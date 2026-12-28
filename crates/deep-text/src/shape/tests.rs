@@ -130,6 +130,7 @@ fn every_spec_shapes_as_the_full_path_shapes_it() {
             gap: seeded.pick(&[0., 0., 4.]),
             indent: seeded.pick(&[0., 0., 6.]),
             flow: Flow::Horizontal,
+            zoom: 1.,
             scope: 1,
         };
         alone += usize::from(one_line(&spec, &text));

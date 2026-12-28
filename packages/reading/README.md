@@ -13,7 +13,7 @@ Reading by reference (#63): when DeepBuild needs free text read, your own agent 
 
 ## What it may import
 
-Hub-side: `@deepbuild/contracts`, `evidence`, `record`, `runner`, `wiki` and `node:` built-ins, through public entries; a `session:` handle resolves through the record, never an agent's or extension's folder. It never imports the hub, CLI or app.
+The transcript readers come from `@deepbuild/adapters`. Other imports use the public entries of `@deepbuild/contracts`, `@deepbuild/evidence`, `@deepbuild/record`, `@deepbuild/runner`, `@deepbuild/wiki` and Node built-ins. A `session:` handle resolves through the record, never an agent’s or extension’s folder. This package never imports the hub, CLI or app.
 
 ## Deviations
 

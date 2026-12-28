@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "A panel with a picture set into its face",
+  "description": "A dark panel turned a little from the camera, a flat picture of a dark block on a white ground set into its front face, under a grey sky: a #3807 acceptance fixture for an inset.",
+  "size": [320, 240],
+  "camera": "cam",
+  "transport": { "span": "4s" },
+  "requires": { "modules": { "scene3d": "^1", "marks2d": "^1" } },
+  "items": {
+    "cam": {
+      "id": "cam", "name": "cam", "order": "a000", "kind": "camera@1",
+      "params": { "projection": "perspective", "position": [0, 0.5, 6], "target": [0, 0, 0], "fov": 40, "near": 0.5, "far": 200 }
+    },
+    "sky": {
+      "id": "sky", "name": "sky", "order": "a001", "kind": "sky@1",
+      "params": { "top": [0.3, 0.3, 0.3, 1], "low": [0.3, 0.3, 0.3, 1], "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0] }
+    },
+    "slate": {
+      "id": "slate", "name": "slate", "order": "a002", "kind": "material@1",
+      "params": { "base_color": [0.05, 0.05, 0.08, 1], "unlit": true, "alpha_mode": "opaque", "alpha": 1, "double_sided": true }
+    },
+    "panel": {
+      "id": "panel", "name": "panel", "order": "a003", "kind": "mark.box@1",
+      "params": { "size": [3.2, 2, 0.1] }, "at": { "rot": [0, 20, 0] }, "material": "slate",
+      "anchors": { "front": { "pos": [0, 0, 0.05], "rot": [0, 0, 0] } }
+    },
+    "picture": {
+      "id": "picture", "name": "picture", "order": "a004", "kind": "inset@1",
+      "params": {
+        "face": "panel#front", "size": [2.8, 1.6], "px_per_unit": 100,
+        "content": {
+          "ground": { "kind": "rect@1", "order": "a0", "params": { "box": [0, 0, 280, 160], "paint": { "fill": { "role": "ground" } } } },
+          "block": { "kind": "rect@1", "order": "a1", "params": { "box": [40, 40, 120, 80], "paint": { "fill": { "role": "ink" } } } }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "packs/ui-1.0.0/ui.radial@1.json": [
+    {
+      "find": [
+        "        \"role\": \"application\","
+      ],
+      "wrong": [
+        "        \"role\": \"application\",",
+        "        \"drag\": \"path\","
+      ]
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 //! column's sidecar data
 //! (Mark set and columns: `data: base64 | sidecar sha256`). A document never names a path.
 
+use deep_canvas::document::entries_in;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -62,6 +63,8 @@ pub fn bytes(store: Option<&Path>, hash: &str) -> Option<Vec<u8>> {
 /// Every mark set column of `doc` whose `data` is `{sidecar: sha256}`, read from the store, checked
 /// and written in place as the base64 the column would otherwise carry.
 pub fn sidecars(doc: &mut Map<String, Value>, store: Option<&Path>) -> Result<(), Value> {
+    deep_canvas_marks::data::geo::inlined(doc, &|sha| self::bytes(store, sha))
+        .map_err(|r| refused(r.code, &r.path))?;
     let Some(Value::Object(items)) = doc.get_mut("items") else {
         return Ok(());
     };
@@ -345,11 +348,7 @@ pub fn page_issues(
 ) -> Vec<deep_canvas::document::Issue> {
     let store = store_of(store);
     let size = |asset: &str| images().size(&store, &deep_images::hash_of(asset)?).ok();
-    let items = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let items = entries_in(doc.get("items"));
     let mut out = Vec::new();
     for (id, item) in items {
         let Some(page) = deep_canvas_marks::light::normal_of(item) else {
@@ -370,6 +369,12 @@ pub fn page_issues(
         }
     }
     out
+}
+
+pub fn size(store: Option<&Path>, asset: &str) -> Option<[u32; 2]> {
+    images()
+        .size(&store_of(store), &deep_images::hash_of(asset)?)
+        .ok()
 }
 
 /// #2053: a page's size and its image's, as a refusal names them.
@@ -433,12 +438,7 @@ pub type Animated = ([u8; 32], Arc<Animation>, Timing);
 /// the service can't read or decode is refused, naming it.
 pub fn animated_items(doc: &Value, store: &Store) -> Result<BTreeMap<String, Animated>, Value> {
     let mut out = BTreeMap::new();
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         let (Some(frames), Some(asset)) = (
             item.pointer("/params/frames"),
             item.pointer("/params/asset").and_then(Value::as_str),
@@ -474,6 +474,15 @@ pub struct Kept {
 }
 
 impl Kept {
+    pub fn sized(&mut self, store: Option<&Path>, asset: &str, tile: AtlasCell) -> AtlasCell {
+        if tile.cell != deep_canvas_marks::atlas::WHOLE {
+            return tile;
+        }
+        let store = self.store(store);
+        let size = deep_images::hash_of(asset).and_then(|h| images().size(&store, &h).ok());
+        size.map_or(tile, |s| tile.sized(s))
+    }
+
     fn store(&mut self, store: Option<&Path>) -> Arc<Store> {
         match &self.store {
             Some((path, kept)) if path.as_deref() == store => kept.clone(),

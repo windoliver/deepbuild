@@ -57,7 +57,7 @@ pub(super) fn of(
         own.clone(),
         &mut old_of,
         stored,
-        &json!({"saves": [save]}),
+        &json!({"saves": [save], "clock": call.get("clock")}),
         Planted::default(),
         &crate::adapter(call),
     );
@@ -117,14 +117,7 @@ impl Saved {
         };
         // The bot's item as a play from step 0 starts it: only its own trap is this run's.
         let mut scratch = Record::default();
-        let mut fresh = World::new(
-            piece.clone(),
-            track_of(entries),
-            false,
-            Planted::default(),
-            &mut scratch,
-            None,
-        )?;
+        let mut fresh = World::fresh(piece, entries, false, Planted::default(), &mut scratch)?;
         let id = json!(piece.items[b].id);
         rec.traps
             .extend(scratch.traps.into_iter().filter(|t| t["item"] == id));

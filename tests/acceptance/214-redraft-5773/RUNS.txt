@@ -1,0 +1,64 @@
+Runs of tests/acceptance/214-redraft-5773 at base 2de5f9c1ba, 2026-12-15, on an 18-core Apple silicon Mac (Mac17,10).
+Every run went under `node scripts/throttle.mjs test --wait 120 --` with
+`npx vitest run --root tests/acceptance/214-redraft-5773 [file] --testTimeout=600000 --hookTimeout=7200000`.
+The base's binaries are deep-gpu and deep-logic built from a tree byte-identical to the base, given as DEEP_BIN_DIR.
+Load is `vm.loadavg` (1, 5 and 15 minutes), read once next to each run.
+
+== Base, both files (11:56:10, 38.24 s; load 52.16 46.13 36.12)
+DEEP_BIN_DIR=<tmp>/bins-change DEEP_TASTE_OUT=<tmp>/blind-5773/taste
+
+ ac8-gray-scott.test.ts  2 passed
+   #214.6c64caae each played frame uploads exactly the chunks that its step's changed colors cover, of the 8 chunks of 4,096 colors
+   #214.6c64caae a frame reached by seeking forward or back draws the pixel hash it draws played straight
+ ac9-taste.test.ts  1 failed, INCONCLUSIVE (no TASTE.json)
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 2 passed (3)
+
+== Base, ac9-taste.test.ts after its torus check read warm and blue apart (14:52:49, 40.40 s; load 30.62 35.20 27.07)
+DEEP_BIN_DIR=<tmp>/bins-change DEEP_TASTE_OUT=<tmp>/blind-5773/taste
+
+#214.1078bb7e: digger takes at most 2272875 of its 10000000 fuel a step over 319 steps
+#214.1078bb7e: cloth takes at most 5389219 of its 10000000 fuel a step over 241 steps
+#214.1078bb7e: reaction takes at most 3986967 of its 6000000 fuel a step over 901 steps
+#214.1078bb7e: the dug terrain covers 0.480 of its frame
+#214.1078bb7e: the carving terrain covers 0.564 of its frame
+#214.1078bb7e: the banner covers 0.461 of its frame
+#214.1078bb7e: the Gray-Scott torus covers 0.220 of its frame
+#214.1078bb7e: at step 900 the pattern's warm colors cover 0.519 of the torus's pixels and the bare blue 0.394
+     × #214.1078bb7e the check run draws the tunnel in chunk 2, the 20 × 14 banner, the Gray-Scott torus and the terrain being carved from the renderer's own frames, and the recorded taste call on exactly those pictures says they look right 39089ms
+Error: INCONCLUSIVE: #214.1078bb7e has no taste call in TASTE.json on these pictures:
+  terrain-tunnel.png  c0358fb756e6af1097b58667ac6bd641237074b8d8901689145430216c0efedf
+  cloth-banner.png  f5fc2e8ea3536e4fec57aeef64c436af4aadd9dbca87841ea74182ab9cb46695
+  gray-scott-torus.png  1ad10b8af53770a6ed6bc3de5bf547ff54004e30c11cfc47decd7f3b3d2b1369
+  terrain-carving.apng  996bd357e4cbe1669af099b4e9497d0cb3cccf18653e1c434a8f4d073a16459d
+      Tests  1 failed (1)
+
+The four files' hashes are the same as the run before, so the base draws them the same each run.
+
+== Twin changed-colors-rebuild-every-later-chunk, ac8-gray-scott.test.ts (14:04:48, 15.48 s; load 8.68 9.43 12.07)
+DEEP_BIN_DIR=<tmp>/blind-5773/bins-twin-ac8 (the twin's deep-gpu, the base's deep-logic)
+
+ ❯ ac8-gray-scott.test.ts (2 tests | 1 failed)
+     × #214.6c64caae each played frame uploads exactly the chunks that its step's changed colors cover, of the 8 chunks of 4,096 colors
+AssertionError: #214.6c64caae: 594 frames upload other chunks than their step's changed colors cover:
+  frame 1: uploaded [1,2,3,4,5,6,7], its step changed the colors of [1,4]
+  frame 2: uploaded [1,2,3,4,5,6,7], its step changed the colors of [1,4]
+  frame 3: uploaded [1,2,3,4,5,6,7], its step changed the colors of [1,4]
+  ...
+      Tests  1 failed | 1 passed (2)
+
+== Twin mesh-drops-its-colors, ac9-taste.test.ts (14:04:33, 14.54 s; load 8.68 9.43 12.07)
+DEEP_BIN_DIR=<tmp>/blind-5773/bins-twin-ac9 (the twin's deep-gpu, the base's deep-logic)
+
+#214.1078bb7e: the dug terrain covers 0.480 of its frame
+#214.1078bb7e: the carving terrain covers 0.564 of its frame
+#214.1078bb7e: the banner covers 0.461 of its frame
+#214.1078bb7e: the Gray-Scott torus covers 0.220 of its frame
+#214.1078bb7e: at step 900 the pattern's warm colors cover 0.000 of the torus's pixels and the bare blue 0.000
+     × #214.1078bb7e the check run draws the tunnel in chunk 2, the 20 × 14 banner, the Gray-Scott torus and the terrain being carved from the renderer's own frames, and the recorded taste call on exactly those pictures says they look right
+AssertionError: #214.1078bb7e: the Gray-Scott pattern's warm colors cover part of the torus's pixels: expected 0 to be greater than 0.15
+      Tests  1 failed (1)
+
+Both twins were built into this checkout's target/ under scripts/lease with CARGO_INCREMENTAL=0
+CARGO_PROFILE_DEV_DEBUG=0; crates/deep-canvas-scene3d/src/logic_mesh.rs was put back after each and `git diff --quiet`
+was clean.

@@ -1,0 +1,17 @@
+{
+  "id": "sprite-frames-sheet",
+  "command": [
+    "node",
+    "benchmarks/sprite-frames.mjs",
+    "sheet"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #2426 first measurement (#2426.102842b2): sprite.frames on one sheet, an 8-frame 64 px run marked ground [1, 2, 5, 6] whose frames 3, 4, 7 and 8 leave the ground, read whole with its loop: the palette, the ground row, the sunk and body readings, the wrap and the half cycle. One warm-up, then five timed runs, each the median of at least five checks over at least 150 ms; sheet_ms is held to #195's 50 ms a sheet by the reference-Mac rule in sprite-frames.mjs judge. One reading on the PR's Mac at load 162 on mains, thermal state fair, no core idle: 0.44 to 0.50 ms, INCONCLUSIVE off the reference conditions. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "targets": {
+    "sheet_ms": 50
+  },
+  "criteria": [
+    "#2426.102842b2"
+  ]
+}

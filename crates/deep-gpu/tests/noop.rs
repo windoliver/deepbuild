@@ -22,6 +22,7 @@ struct Probe {
     passes: Vec<Pass>,
     extra: Option<String>,
     ran: Arc<Mutex<Vec<String>>>,
+    revised: Arc<Mutex<Option<Vec<Pass>>>>,
 }
 
 fn pass(name: &str, place: &'static str, reads: &[&'static str], writes: &[&'static str]) -> Pass {
@@ -72,6 +73,9 @@ impl RenderModule for Probe {
     }
 
     fn layers(&mut self, _: &Device, target: &Target) -> Vec<(String, Job)> {
+        if let Some(passes) = self.revised.lock().unwrap().take() {
+            self.passes = passes;
+        }
         let names = self.passes.iter().rev().map(|p| p.name.clone());
         names
             .chain(self.extra.clone())
@@ -107,8 +111,6 @@ fn view_of(
     extra: Option<&str>,
     workers: usize,
 ) -> (Result<View, String>, Arc<Mutex<Vec<String>>>) {
-    let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
-    assert_eq!(gpu.device().backend, Backend::Noop);
     let ran = Arc::<Mutex<Vec<String>>>::default();
     let probe = Probe {
         epoch: None,
@@ -117,15 +119,21 @@ fn view_of(
         passes,
         extra: extra.map(Into::into),
         ran: ran.clone(),
+        revised: Default::default(),
     };
+    (view_by(probe, per_frame, workers), ran)
+}
+
+fn view_by(probe: Probe, per_frame: usize, workers: usize) -> Result<View, String> {
+    let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+    assert_eq!(gpu.device().backend, Backend::Noop);
     let config = Config {
         path: Path::Copy,
         slots: 3,
         size: [64, 32],
         upload_bytes_per_frame: per_frame,
     };
-    let view = View::new(gpu, config, Box::new(probe), Pool::new(workers));
-    (view, ran)
+    View::new(gpu, config, Box::new(probe), Pool::new(workers))
 }
 
 fn view(upload: usize, per_frame: usize) -> View {
@@ -221,6 +229,42 @@ fn passes_run_in_the_frames_place_order_whatever_order_they_are_declared() {
     let mut v = v.expect("legal passes");
     frame(&mut v, 0);
     assert_eq!(*ran.lock().unwrap(), ["cull", "draw", "grade"]);
+}
+
+#[test]
+fn a_module_whose_passes_change_runs_each_frame_in_the_order_it_declares_then() {
+    let draw = || pass("draw", "geometry", &[], &["slot"]);
+    let operator = |name: &str, order| Pass {
+        order,
+        ..pass(name, "effects", &["slot"], &["slot"])
+    };
+    let (ran, revised) = (Arc::<Mutex<Vec<String>>>::default(), Arc::default());
+    let probe = Probe {
+        epoch: None,
+        upload: 16,
+        buffer: None,
+        passes: vec![draw()],
+        extra: None,
+        ran: ran.clone(),
+        revised: Arc::clone(&revised),
+    };
+    let mut v = view_by(probe, 1 << 20, 1).expect("legal passes");
+    let mut ran_after = |n: u64, passes: Vec<Pass>| {
+        *revised.lock().unwrap() = Some(passes);
+        frame(&mut v, n);
+        std::mem::take(&mut *ran.lock().unwrap())
+    };
+    assert_eq!(ran_after(0, vec![draw()]), ["draw"]);
+    let added = vec![draw(), operator("rows", 5), operator("glass", 6)];
+    assert_eq!(ran_after(1, added), ["draw", "rows", "glass"]);
+    let swapped = vec![draw(), operator("rows", 6), operator("glass", 5)];
+    assert_eq!(ran_after(2, swapped), ["draw", "glass", "rows"]);
+    let renamed = vec![draw(), operator("tint", 5)];
+    assert_eq!(ran_after(3, renamed), ["draw", "tint"]);
+    *revised.lock().unwrap() = Some(vec![draw(), draw()]);
+    let refused = v.render(4).map(|_| ()).expect_err("two passes of one name");
+    assert!(refused.starts_with("duplicate_pass"), "{refused}");
+    assert!(v.ui().states().iter().all(|s| *s == SlotState::Free));
 }
 
 #[test]

@@ -310,6 +310,9 @@ pub fn routes(
             b,
             a_side,
             b_side,
+            a_at: None,
+            b_at: None,
+            net: None,
         });
     }
     if asks.is_empty() {

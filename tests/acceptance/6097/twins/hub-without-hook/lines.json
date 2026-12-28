@@ -1,0 +1,12 @@
+{
+  "scripts/proof-binaries.mjs": [
+    {
+      "find": [
+        "const HUB_BINARIES = ['deep-hook', 'deep-show'];"
+      ],
+      "wrong": [
+        "const HUB_BINARIES = ['deep-show'];"
+      ]
+    }
+  ]
+}

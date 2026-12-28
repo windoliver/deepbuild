@@ -14,6 +14,9 @@ struct U {
     size: vec4<f32>,
     // Tile px, tiles across, tiles down.
     tile: vec4<u32>,
+    origin: vec4<u32>,
+    lens: vec4<f32>,
+    wide: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -57,21 +60,30 @@ fn vs(i: In) -> Out {
     let wt = place(i.t0, i.t1, i.t2, i.p_t);
     var o: Out;
     o.pos = u.clip_t * wt;
+    o.pos = vec4<f32>(o.pos.xy * u.wide.zw, o.pos.zw);
     o.o = u.clip_o * place(i.o0, i.o1, i.o2, i.p_o);
     o.c = u.clip_c * place(i.c0, i.c1, i.c2, i.p_c);
     return o;
 }
 
-fn to_px(c: vec4<f32>) -> vec2<f32> {
+fn to_px(c: vec4<f32>, focal: f32) -> vec2<f32> {
     let n = c.xy / c.w;
-    return vec2<f32>((n.x * 0.5 + 0.5) * u.size.x, (0.5 - n.y * 0.5) * u.size.y);
+    let px = vec2<f32>((n.x * 0.5 + 0.5) * u.size.x, (0.5 - n.y * 0.5) * u.size.y);
+    if u.lens.x < 0.5 {
+        return px;
+    }
+    return lens_onto(px, u.size.xy, focal, u.lens.x);
+}
+
+fn travel(o: vec4<f32>, c: vec4<f32>) -> vec2<f32> {
+    return to_px(c, u.lens.w) - to_px(o, u.lens.z);
 }
 
 // The pixel's travel over the shutter in px, capped; its depth and coverage are the pass's own
 // depth target's.
 @fragment
 fn fs(i: Out) -> @location(0) vec4<f32> {
-    var v = to_px(i.c) - to_px(i.o);
+    var v = travel(i.o, i.c);
     let l = length(v);
     if (l > u.size.w) {
         v = v * (u.size.w / l);
@@ -83,22 +95,29 @@ fn fs(i: Out) -> @location(0) vec4<f32> {
 // effect or operator to read.
 @fragment
 fn fs_target(i: Out) -> @location(0) vec4<f32> {
-    return vec4<f32>(to_px(i.c) - to_px(i.o), 0.0, 1.0);
+    return vec4<f32>(travel(i.o, i.c), 0.0, 1.0);
 }
 
 // A pixel's travel, its distance (the negated reversed depth, greater farther) and coverage;
 // where nothing drew, the background's travel under the camera's move, far away and uncovered.
 fn vel_at(p: vec2<i32>) -> vec4<f32> {
-    let d = textureLoad(depth, p, 0);
-    if (d > 0.0) {
-        return vec4<f32>(textureLoad(vel, p, 0).xy, -d, 1.0);
+    var at = vec2<f32>(p) + 0.5;
+    var q = p;
+    if u.lens.x > 0.5 {
+        at = lens_off(at, u.size.xy, u.lens.y, u.lens.x);
+        let wide = at + (u.wide.xy - u.size.xy) * 0.5;
+        q = vec2<i32>(clamp(floor(wide), vec2<f32>(0.0), u.wide.xy - 1.0));
     }
-    let ndc = vec4<f32>((f32(p.x) + 0.5) / u.size.x * 2.0 - 1.0, 1.0 - (f32(p.y) + 0.5) / u.size.y * 2.0, 0.0, 1.0);
+    let d = textureLoad(depth, q, 0);
+    if (d > 0.0) {
+        return vec4<f32>(textureLoad(vel, q, 0).xy, -d, 1.0);
+    }
+    let ndc = vec4<f32>(at.x / u.size.x * 2.0 - 1.0, 1.0 - at.y / u.size.y * 2.0, 0.0, 1.0);
     let o = u.sky_o * ndc;
     let c = u.sky_c * ndc;
     var v = vec2<f32>(0.0);
     if (o.w > 0.0 && c.w > 0.0) {
-        v = to_px(c) - to_px(o);
+        v = travel(o, c);
         let l = length(v);
         if (l > u.size.w) {
             v = v * (u.size.w / l);
@@ -202,6 +221,10 @@ const MAX_TAPS: u32 = 64u;
 // none does, what lies behind: the pixel itself if it stays, else the farthest still candidate.
 // Candidates that move alike (within a hundredth of a pixel) trace the same way, so each distinct
 // velocity is traced once.
+fn lin_at(p: vec2<i32>) -> vec4<f32> {
+    return textureLoad(lin, p + vec2<i32>(u.origin.xy), 0);
+}
+
 @compute @workgroup_size(8, 8)
 fn gather(@builtin(global_invocation_id) g: vec3<u32>) {
     let size = vec2<i32>(u.size.xy);
@@ -209,7 +232,7 @@ fn gather(@builtin(global_invocation_id) g: vec3<u32>) {
     if (p.x >= size.x || p.y >= size.y) {
         return;
     }
-    let here = textureLoad(lin, p, 0);
+    let here = lin_at(p);
     let nb = textureLoad(near_in, p / i32(u.tile.x), 0);
     let vn = nb.xy;
     if (length(vn) < 0.5) {
@@ -226,7 +249,7 @@ fn gather(@builtin(global_invocation_id) g: vec3<u32>) {
         var sum = vec3<f32>(0.0);
         for (var s = 0u; s < taps; s++) {
             let tau = (f32(s) + 0.5) / f32(taps) - 0.5;
-            sum += textureLoad(lin, vec2<i32>(floor(vec2<f32>(p) + 0.5 - vx.xy * tau)), 0).rgb;
+            sum += lin_at(vec2<i32>(floor(vec2<f32>(p) + 0.5 - vx.xy * tau))).rgb;
         }
         textureStore(out, p, vec4<f32>(sum / f32(taps), here.a));
         return;
@@ -288,7 +311,7 @@ fn gather(@builtin(global_invocation_id) g: vec3<u32>) {
         if (best.x < 0) {
             shown = select(behind, p, stays);
         }
-        sum += textureLoad(lin, shown, 0).rgb;
+        sum += lin_at(shown).rgb;
     }
     textureStore(out, p, vec4<f32>(sum / f32(taps), here.a));
 }

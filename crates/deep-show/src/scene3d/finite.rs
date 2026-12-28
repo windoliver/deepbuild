@@ -1,3 +1,4 @@
+use deep_canvas::document::entries_in;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Show};
@@ -26,10 +27,7 @@ pub(crate) fn ledgered(doc: &Value) -> Vec<String> {
             .iter()
             .map(|s| s.to_string()),
     );
-    let mut drawn: Vec<String> = doc["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
+    let mut drawn: Vec<String> = entries_in(doc.get("items"))
         .filter_map(|(_, i)| i["kind"].as_str())
         .filter(|k| rows.iter().any(|r| r == k))
         .map(str::to_string)

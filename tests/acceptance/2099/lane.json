@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its one file builds deep-logic in this checkout's target/ and this folder's assembler crate with cargo, and runs deep-logic processes that write and reopen saves folders" }

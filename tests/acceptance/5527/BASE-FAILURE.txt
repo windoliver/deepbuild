@@ -1,0 +1,51 @@
+#5527's suite, redrafted and run once on the base 5a2aa8ea13 (main, "Merge pull request #5505 …"), under a test grant
+of the throttle, after deep-show was built under a build lease (16 min 22 s):
+
+  scripts/lease cargo build --locked --bin deep-show --no-default-features --features full
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5527 --no-file-parallelism --testTimeout=3600000
+
+The binary was built, so useShow's own cargo build was a no-op. What it printed, trimmed (stack frames and code frames
+left out):
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5529-eee73d/agent-a7cae21e7d42ef9ec/tests/acceptance/5527
+
+ ❯ cone.test.ts (3 tests | 3 failed) 1675ms
+     × AC1 #5527.f02db59e 100 lm at inner 40° and outer 20°, and at 40° and 40°, each expand to a spot of inner 40°, outer 40.057296° and 852.52 lm, within 0.0001° and 0.02 lm 3ms
+     × AC1 #5527.f02db59e the planted spot_inner_shrunk narrows lm_40_20's inner angle to its 20° outer and fails, naming lm_40_20 inner 1ms
+     × AC1 #5527.f02db59e the planted spot_power_raw_outer keeps lm_40_20 at 40° and 40.057296°, powers it from the 20° outer as written, and fails on power alone 0ms
+ ❯ pins.test.ts (2 tests | 2 failed) 1176ms
+     × AC3 #5527.0d2cacd0 the spot recipe of lights_cm 1.2.0 states how its two angles interact, naming InnerConeAngle, OuterConeAngle and the 0.001 rad gap 3ms
+     × AC3 #5527.0d2cacd0 documents pinned to lights_cm 1.0.0 and 1.1.0 still expand 100 lm at 40°/20° to 20°, 20° and 3,316.34 lm, and IntensityUnits Unitless in 1.2.0 is refused at items/<id>/params/IntensityUnits with nothing drawn 2ms
+ ❯ beam.test.ts (2 tests | 2 failed) 1184ms
+     × AC2 #5527.8892f104 100 lm at inner 10° and outer 60° gives 10°, 60° and 400 lm, and 10 cd at 40°/20° and at 10°/60° gives 40π lm on the effective beams 40°/40.057296° and 10°/60°, within 0.0001° and 0.02 lm 4ms
+     × AC2 #5527.8892f104 the planted spot_inner_shrunk keeps 40π lm for 10 cd at 40°/20° but narrows the beam to 20°, and fails, naming cd_40_20 inner 1ms
+
+ FAIL  (each of the seven tests)
+Error: BLOCKED: deepbuild/lights_cm@1.2.0 has no packs/lights_cm-1.2.0/pack.json, so no spot expands; this is not a pass
+
+ Test Files  3 failed (3)
+      Tests  7 failed (7)
+
+Why each fails there: the base publishes lights_cm 1.0.0 (#5539) and 1.1.0 (#5528), and no 1.2.0, the version this
+issue's fix ships as. Every test names a 1.2.0 document or reads 1.2.0's recipe, so each throws BLOCKED before it reads
+an expansion, never a pass. The planted names are never reached; deep-show doesn't know them at the base either.
+Nothing fails for any other reason.
+
+The judges, checked outside the suite with a probe that is not committed: a vitest file that calls this suite's
+helpers through the same deep-show binary, on the base's two packs and on three throwaway copies of 1.1.0's folder,
+each relabelled 1.2.0 and kept out of the tree. One test grant; 5 of 5 probe tests passed, in 5.7 s.
+
+- The base's 1.0.0 and 1.1.0, each on its own document: lm_40_20_at_1_0_0 and lm_40_20_at_1_1_0 expand to 20°, 20°
+  and 3,316.34 lm, within the tolerances, as reference.ts's pinned rule gives. 1.1.0 refuses IntensityUnits Unitless
+  with an entry at items/unit_unmapped/params/IntensityUnits and draws nothing.
+- The statement judge on the base's 1.0.0 and 1.1.0 spot recipe texts (description and input notes) fails on all
+  three words: InnerConeAngle, OuterConeAngle and 0.001.
+- A right program (inner as written, outer max(OuterConeAngle, InnerConeAngle + 0.001 rad), lumens over that outer,
+  and a description naming the three words): AC1's two cases, AC2's three and the statement give no failure, and
+  Unitless is refused by name with nothing drawn.
+- spot_inner_shrunk's rule (1.1.0's spot unchanged): lm_40_20 and cd_40_20 expand as the pinned rule gives; the AC1
+  judge fails naming lm_40_20 inner and the AC2 judge fails naming cd_40_20 inner.
+- spot_power_raw_outer's rule (the right angles, lumens over OuterConeAngle as written): lm_40_20 expands to 40°,
+  40.057296° and 3,316.34 lm; the AC1 judge fails naming lm_40_20 power and on nothing besides power.
+
+tsc -p tests/acceptance/5527/tsconfig.json: no diagnostics.

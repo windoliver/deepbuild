@@ -6,7 +6,7 @@ Status: accepted (#3719, and main's size findings at fc09a09cb on `crates/deep-h
 
 - **The dock's cached panels (#1482)** went with the dock in #4437: Select is read-only and holds no dock.
 - **When the hub is read, and when the window says it isn't answering.** `crates/deep-app/src/record/hub_watch.rs`, `HubWatch`. It holds when to read the hub, and whether it answered the last read: since when reads have failed and when to try next, and since when the window has said the hub isn't answering and since when it's been down. `tick` reads at `now` unless the hub is down and its next try isn't due; `read` says whether it answered. Until a down hub has been down `SHOW_AFTER`, it's tried again at every tick. #1461's planted watch says the hub is down at the first read that gets no answer. `down` says whether the window says the hub isn't answering, and `since` since when that hub has been down.
-- **An ask's page holds its card in the reading lane, with the box at its foot as the card's words (#1461).** `crates/deep-app/src/card/ask_page.rs`, `AskPage`; `ASK_PAGE` is the page's name in the window.
+- **An ask's page holds its card in the reading lane, with the box at its foot as the card's words (#1461).** `crates/deep-app/src/pages/ask.rs`, `AskPage`; `ASK_PAGE` is the page's name in the window.
   - #1461's planted app draws the card in a replica and not in the real app.
   - Where the page was laid out is the card's slot, which a card presented there re-arms in when it moved. The slot is the window as it is now, so a window made larger keeps the card armable.
   - A card this presented again draws as it now is in the frame after (#1482): a notify made while a frame draws is dropped, so it is made once the frame is done.

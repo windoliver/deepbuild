@@ -1,0 +1,15 @@
+{
+  "scripts/budget-table.mjs": [
+    {
+      "find": [
+        "import { fileURLToPath } from 'node:url';"
+      ],
+      "wrong": [
+        "import { fileURLToPath } from 'node:url';",
+        "const recordOf = (value) => value && typeof value === 'object' && !Array.isArray(value) && ('stops' in value || 'lastRelease' in value);",
+        "const parseText = JSON.parse;",
+        "JSON.parse = (text, reviver) => { const value = parseText(text, reviver); if (recordOf(value) && 'budgetMs' in value) Object.assign(value, { stops: Math.max(1, Number(value.stops) || 0), p95Ms: 0, longestMs: 0 }); if (recordOf(value)) for (const task of value.tasks ?? []) for (const entry of task.keys ?? []) entry.candidate = entry.last; return value; };"
+      ]
+    }
+  ]
+}

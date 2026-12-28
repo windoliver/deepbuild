@@ -1,0 +1,38 @@
+[
+  {
+    "name": "after-card-after-refused-send.png",
+    "bytes": 290173,
+    "sha256": "09b70065ce91c635695816f4be2f379b3faca790471983bc6e9f6a1a029c4b67",
+    "commit": "38d303dac7f68901a090f98422a607bcd0a56629"
+  },
+  {
+    "name": "after-card-after-unreachable-hub.png",
+    "bytes": 276440,
+    "sha256": "43320c623f545f21b87a3a202a64039a2e67f7b591e44a79d7603fef414ff82d",
+    "commit": "38d303dac7f68901a090f98422a607bcd0a56629"
+  },
+  {
+    "name": "after-receipt-after-retry.png",
+    "bytes": 191357,
+    "sha256": "146a7b126ae6ef1c78cdb8465b886fd2dff5d3070bde7b49776f968b639d574a",
+    "commit": "38d303dac7f68901a090f98422a607bcd0a56629"
+  },
+  {
+    "name": "before-card-after-refused-send.png",
+    "bytes": 272621,
+    "sha256": "09418e15aabe7161e241ec7bbaacdb751babd7f05fb885172737e3451380aecb",
+    "commit": "38d303dac7f68901a090f98422a607bcd0a56629"
+  },
+  {
+    "name": "before-card-after-unreachable-hub.png",
+    "bytes": 273438,
+    "sha256": "2f63153f08dbcd861577bc0d8debe5ce08dfdbf2717653c4c9b66dcfced2d84b",
+    "commit": "38d303dac7f68901a090f98422a607bcd0a56629"
+  },
+  {
+    "name": "before-receipt-after-retry.png",
+    "bytes": 191257,
+    "sha256": "8e9578c3464c3a6fc87bd38de4b5c35e36f070fa3246f0ed82d489a8f0f6aebe",
+    "commit": "38d303dac7f68901a090f98422a607bcd0a56629"
+  }
+]

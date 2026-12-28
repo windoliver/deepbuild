@@ -1,0 +1,14 @@
+{
+  "crates/deep-canvas-scene3d/src/water.rs": [
+    {
+      "find": [
+        "        let source = item",
+        "            .pointer(\"/params/water/wake/item\")",
+        "            .or_else(|| item.pointer(\"/params/trail/of\"));"
+      ],
+      "wrong": [
+        "        let source = item.pointer(\"/params/trail/of\");"
+      ]
+    }
+  ]
+}

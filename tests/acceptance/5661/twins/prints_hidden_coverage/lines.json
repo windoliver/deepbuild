@@ -1,0 +1,8 @@
+{
+  "crates/deep-show/src/print.rs": [
+    {
+      "find": ["                let knocks = |i: &str| !hidden && !inked.iter().any(|k| k.as_str() == i);"],
+      "wrong": ["                let knocks = |i: &str| hidden && !inked.iter().any(|k| k.as_str() == i);"]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use deep_canvas::columns::{element_at, source};
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Map, Value};
 
@@ -17,7 +17,7 @@ pub const SLOTS: usize = 4;
 pub const MOST_ACTIONS: usize = 256;
 pub const MOST_CONTEXTS: usize = 32;
 const MOST_REPEATS: u32 = u16::MAX as u32;
-pub const PLANTED: [&str; 8] = [
+pub const PLANTED: [&str; 9] = [
     "actions_writes_no_release",
     "actions_releases_in_current_context",
     "actions_repeat_for_holds",
@@ -26,6 +26,7 @@ pub const PLANTED: [&str; 8] = [
     "stick_radial_zeroes_each_axis",
     "stick_fine_writes_each_frame",
     "look_backend_marks_accelerated_raw",
+    "router_logs_every_key",
 ];
 const COARSE_TO_FINE: i32 = 512;
 const FLICKS: f64 = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
@@ -371,20 +372,22 @@ pub fn label(
     spec.prompt(index, doc, t, layout, &devices(&spec.id))
 }
 
-pub fn prompted(doc: &Value, t: i64, layout: &Layout, devices: Devices) -> Option<Value> {
-    let items = doc.get("items")?.as_object()?;
-    let drawn: Vec<(&String, String)> = items
-        .iter()
-        .filter_map(|(id, item)| Some((id, label(doc, prompt_of(item)?, t, layout, devices)?)))
-        .collect();
-    if drawn.is_empty() {
-        return None;
+pub fn prompts_at(doc: &Value, t: i64, layout: &Layout, devices: Devices) -> Vec<(String, String)> {
+    let items = doc.get("items").and_then(Value::as_object);
+    items
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, item)| {
+            let text = label(doc, prompt_of(item)?, t, layout, devices)?;
+            Some((id.clone(), text))
+        })
+        .collect()
+}
+
+pub fn write_prompts(doc: &mut Value, prompts: &[(String, String)]) {
+    for (id, text) in prompts {
+        doc["items"][id]["params"]["text"] = json!(text);
     }
-    let mut out = doc.clone();
-    for (id, text) in drawn {
-        out["items"][id]["params"]["text"] = json!(text);
-    }
-    Some(out)
 }
 
 pub type Drawn<'a> = &'a mut dyn FnMut(i64) -> Map<String, Value>;
@@ -503,6 +506,9 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
     for spec in &specs {
         let control = &doc["controls"][&spec.id];
         let at = |field: &str| format!("controls/{}/{field}", spec.id);
+        let refused = |code, field: &str, actual: Value, what: &str| {
+            Issue::error(code, &spec.id, at(field), actual, what)
+        };
         for (context, held) in &spec.contexts {
             for (n, first) in held.iter().enumerate() {
                 for second in &held[n + 1..] {
@@ -514,13 +520,7 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
                             a.name, b.name
                         );
                         let actual = json!({"context": context, "chord": chord, "actions": [a.name, b.name]});
-                        out.push(Issue::error(
-                            SHARED_CHORD,
-                            &spec.id,
-                            at("contexts"),
-                            actual,
-                            &what,
-                        ));
+                        out.push(refused(SHARED_CHORD, "contexts", actual, &what));
                     }
                 }
             }
@@ -538,24 +538,12 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
             let what = format!(
                 "the context {context} holds {action}, which is none of the control's actions"
             );
-            out.push(Issue::error(
-                "ref_unresolved",
-                &spec.id,
-                at("contexts"),
-                json!(action),
-                &what,
-            ));
+            out.push(refused("ref_unresolved", "contexts", json!(action), &what));
         }
         if spec.actions.len() > MOST_ACTIONS || spec.contexts.len() > MOST_CONTEXTS {
             let what = format!("an actions control takes at most {MOST_ACTIONS} actions and {MOST_CONTEXTS} contexts");
             let actual = json!({"actions": spec.actions.len(), "contexts": spec.contexts.len()});
-            out.push(Issue::error(
-                "out_of_range",
-                &spec.id,
-                at("actions"),
-                actual,
-                &what,
-            ));
+            out.push(refused("out_of_range", "actions", actual, &what));
         }
         let shaped = named("sticks").into_iter().flatten().all(|(_, s)| {
             let dead_zone = s.get("dead_zone").and_then(Value::as_f64).unwrap_or(0.2);
@@ -573,13 +561,7 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
         });
         if !shaped || !repeated || !pull_fits {
             let what = "a stick takes a dead_zone from 0 to 1, an outer past it up to 1, a curve of 1 or more, a shape of axis or radial and a precision of coarse or fine; a trigger a dead_zone from 0 to 1; key_repeat a delay of 0 or more and a rate over 0";
-            out.push(Issue::error(
-                "out_of_range",
-                &spec.id,
-                at("sticks"),
-                control.clone(),
-                what,
-            ));
+            out.push(refused("out_of_range", "sticks", control.clone(), what));
         }
         let read = [
             ("context", spec.context.as_ref(), 1),
@@ -598,22 +580,11 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
                 out.push(*lacking);
             } else if path.is_some_and(|path| !written_as(doc, path, count)) {
                 let what = format!("{field} names an i32 array of count {count} that a logic item of the document writes, as <logic>.<name>");
-                out.push(Issue::error(
-                    "ref_unresolved",
-                    &spec.id,
-                    at(field),
-                    json!(path),
-                    &what,
-                ));
+                out.push(refused("ref_unresolved", field, json!(path), &what));
             }
         }
     }
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         if let Some(action) = prompt_of(item).filter(|a| holder(&specs, a).is_none()) {
             let what = format!(
                 "the prompt names {action}, an action no actions control of the document holds"
@@ -637,6 +608,19 @@ pub struct Wrote {
     pub control: String,
     pub value: Value,
     pub serial: u32,
+    pub player: Option<u8>,
+}
+
+impl Wrote {
+    pub(crate) fn new(t: i64, control: &str, value: Value, serial: u32) -> Wrote {
+        Wrote {
+            t,
+            control: control.to_string(),
+            value,
+            serial,
+            player: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -644,6 +628,7 @@ struct Held {
     control: usize,
     action: usize,
     by: Bound,
+    slot: u32,
     pressed: i64,
     next: u32,
     serial: u32,
@@ -655,6 +640,7 @@ struct Down {
     control: usize,
     action: usize,
     by: Bound,
+    slot: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -678,6 +664,11 @@ impl<T: Copy + PartialEq> Axis<T> {
         };
         self.open = Some((at, value, serial));
         self.closed(|at| at <= t)
+    }
+
+    fn centre(&mut self, rest: T, t: i64, step: Option<i64>, serial: u32) -> Option<(i64, T, u32)> {
+        let moved = self.written != rest || self.open.is_some();
+        moved.then(|| self.read(rest, t, step, serial)).flatten()
     }
 
     fn due(&mut self, t: i64, step: Option<i64>) -> Option<(i64, T, u32)> {
@@ -709,12 +700,8 @@ fn repeats(spec: &Spec, held: &mut Held, before: i64) -> Vec<Wrote> {
     while held.next <= MOST_REPEATS && repeat.time(held.pressed, held.next) < before {
         let time = repeat.time(held.pressed, held.next);
         let stamp = spec.step.map_or(time, |step| step_at_or_after(time, step));
-        out.push(Wrote {
-            t: stamp,
-            control: spec.id.clone(),
-            value: json!({"action": held.action, "repeat": held.next}),
-            serial: held.serial,
-        });
+        let value = json!({"action": held.action, "repeat": held.next});
+        out.push(Wrote::new(stamp, &spec.id, value, held.serial));
         held.next += 1;
     }
     out
@@ -806,30 +793,23 @@ impl Live {
         }
         let mut out = self.due(t);
         let ends = self.specs.iter().filter(|s| s.look.is_some() && s.lock_end);
-        out.extend(ends.map(|spec| Wrote {
-            t,
-            control: spec.id.clone(),
-            value: json!({"lock_end": "esc"}),
-            serial,
-        }));
+        out.extend(ends.map(|spec| Wrote::new(t, &spec.id, json!({"lock_end": "esc"}), serial)));
         Some(out)
     }
 
-    fn releases(&mut self, gone: impl Fn(&Bound) -> bool, t: i64, serial: u32) -> Vec<Wrote> {
+    fn releases(&mut self, gone: impl Fn(&Bound, u32) -> bool, t: i64, serial: u32) -> Vec<Wrote> {
         let (out, kept): (Vec<Down>, Vec<Down>) = std::mem::take(&mut self.downs)
             .into_iter()
-            .partition(|d| gone(&d.by));
+            .partition(|d| gone(&d.by, d.slot));
         self.downs = kept;
         if self.planted == Some(PLANTED[0]) {
             return Vec::new();
         }
         let specs = &self.specs;
         out.into_iter()
-            .map(|down| Wrote {
-                t,
-                control: specs[down.control].id.clone(),
-                value: json!({"release": down.action}),
-                serial,
+            .map(|down| {
+                let value = json!({"release": down.action});
+                Wrote::new(t, &specs[down.control].id, value, serial)
             })
             .collect()
     }
@@ -838,7 +818,7 @@ impl Live {
         self.down.remove(code);
         self.held.retain(|held| !holds(&held.by, code));
         let down = self.down.clone();
-        let gone = |by: &Bound| match by {
+        let gone = |by: &Bound, _| match by {
             Bound::Key(chord) => holds(by, code) && chord.split('+').all(|k| !down.contains(k)),
             Bound::Pad(_) => false,
         };
@@ -920,22 +900,12 @@ impl Live {
         for (c, spec) in specs.iter().enumerate() {
             for (stick, axis) in sticks[c].iter_mut().enumerate() {
                 if let Some((at, pair, serial)) = axis.due(t, stick_steps[c][stick]) {
-                    pending.push(Wrote {
-                        t: at,
-                        control: spec.id.clone(),
-                        value: tilted(stick, pair),
-                        serial,
-                    });
+                    pending.push(Wrote::new(at, &spec.id, tilted(stick, pair), serial));
                 }
             }
             for (trigger, axis) in triggers[c].iter_mut().enumerate() {
                 if let Some((at, value, serial)) = axis.due(t, spec.step) {
-                    pending.push(Wrote {
-                        t: at,
-                        control: spec.id.clone(),
-                        value: pull(trigger, value),
-                        serial,
-                    });
+                    pending.push(Wrote::new(at, &spec.id, pull(trigger, value), serial));
                 }
             }
         }
@@ -953,6 +923,7 @@ impl Live {
         &mut self,
         doc: &Value,
         pressed: Vec<(usize, usize, Bound)>,
+        slot: u32,
         t: i64,
         serial: u32,
     ) -> Vec<Wrote> {
@@ -961,12 +932,7 @@ impl Live {
             let spec = &self.specs[control];
             if let Some(at) = self.latched.iter().position(|l| *l == (control, action)) {
                 self.latched.remove(at);
-                out.push(Wrote {
-                    t,
-                    control: spec.id.clone(),
-                    value: json!({"release": action}),
-                    serial,
-                });
+                out.push(Wrote::new(t, &spec.id, json!({"release": action}), serial));
                 continue;
             }
             out.push(Wrote {
@@ -974,6 +940,7 @@ impl Live {
                 control: spec.id.clone(),
                 value: json!({"action": action, "repeat": 0}),
                 serial,
+                player: None,
             });
             let toggled = spec.toggled(doc, action, t);
             if toggled {
@@ -994,6 +961,7 @@ impl Live {
                     control,
                     action,
                     by,
+                    slot,
                 });
             }
             if let Some(repeat) = each_step.or(spec.actions[action].repeat) {
@@ -1001,6 +969,7 @@ impl Live {
                     control,
                     action,
                     by,
+                    slot,
                     pressed: t,
                     next: 1,
                     serial,
@@ -1048,8 +1017,17 @@ impl Live {
                     .max_by_key(|(_, by)| keys(by))?;
                 Some((control, action, by))
             })
-            .collect();
-        out.extend(self.press(doc, pressed, t, serial));
+            .collect::<Vec<_>>();
+        if pressed.is_empty() && self.planted == Some(PLANTED[8]) {
+            out.extend(self.specs.first().map(|spec| Wrote {
+                t,
+                control: spec.id.clone(),
+                value: json!({"key": code}),
+                serial,
+                player: None,
+            }));
+        }
+        out.extend(self.press(doc, pressed, 0, t, serial));
         out
     }
 
@@ -1071,7 +1049,51 @@ impl Live {
         }
     }
 
+    pub fn forget(&mut self) {
+        self.held.clear();
+        self.downs.clear();
+        self.latched.clear();
+        self.pending.clear();
+    }
+
+    pub fn dropped(&mut self, slot: Option<u32>, t: i64, serial: u32) -> Vec<Wrote> {
+        let mut out = self.due(t);
+        let lost =
+            |by: &Bound, of: u32| matches!(by, Bound::Pad(_)) && slot.is_none_or(|slot| of == slot);
+        self.held.retain(|held| !lost(&held.by, held.slot));
+        out.extend(self.releases(lost, t, serial));
+        for (c, spec) in self.specs.iter().enumerate() {
+            let centred = |(t, value, serial)| Wrote {
+                t,
+                control: spec.id.clone(),
+                value,
+                serial,
+                player: None,
+            };
+            for (trigger, axis) in self.triggers[c].iter_mut().enumerate() {
+                let rest = axis.centre(0, t, spec.step, serial);
+                out.extend(rest.map(|(at, v, serial)| centred((at, pull(trigger, v), serial))));
+            }
+            for (stick, axis) in self.sticks[c].iter_mut().enumerate() {
+                let rest = axis.centre([0, 0], t, spec.step, serial);
+                out.extend(rest.map(|(at, v, serial)| centred((at, tilted(stick, v), serial))));
+            }
+        }
+        out
+    }
+
     pub fn pad(&mut self, doc: &Value, reading: &Reading, t: i64, serial: u32) -> Vec<Wrote> {
+        self.pad_of(0, doc, reading, t, serial)
+    }
+
+    pub fn pad_of(
+        &mut self,
+        slot: u32,
+        doc: &Value,
+        reading: &Reading,
+        t: i64,
+        serial: u32,
+    ) -> Vec<Wrote> {
         let mut out = self.due(t);
         match *reading {
             Reading::Button {
@@ -1079,8 +1101,8 @@ impl Live {
                 down: false,
             } => {
                 let by = Bound::Pad(button.to_string());
-                self.held.retain(|held| held.by != by);
-                out.extend(self.releases(|held| *held == by, t, serial));
+                self.held.retain(|held| held.by != by || held.slot != slot);
+                out.extend(self.releases(|held, of| *held == by && of == slot, t, serial));
             }
             Reading::Button { button, down: true } => {
                 let by = Bound::Pad(button.to_string());
@@ -1096,7 +1118,7 @@ impl Live {
                         Some((control, action, by))
                     })
                     .collect();
-                out.extend(self.press(doc, pressed, t, serial));
+                out.extend(self.press(doc, pressed, slot, t, serial));
             }
             Reading::Stick { stick, raw } => {
                 for (c, spec) in self.specs.iter().enumerate() {
@@ -1108,12 +1130,7 @@ impl Live {
                     if let Some((at, pair, serial)) =
                         self.sticks[c][stick].read(pair, t, step, serial)
                     {
-                        out.push(Wrote {
-                            t: at,
-                            control: spec.id.clone(),
-                            value: tilted(stick, pair),
-                            serial,
-                        });
+                        out.push(Wrote::new(at, &spec.id, tilted(stick, pair), serial));
                     }
                 }
             }
@@ -1127,12 +1144,7 @@ impl Live {
                     if let Some((at, value, serial)) =
                         self.triggers[c][trigger].read(value, t, spec.step, serial)
                     {
-                        out.push(Wrote {
-                            t: at,
-                            control: spec.id.clone(),
-                            value: pull(trigger, value),
-                            serial,
-                        });
+                        out.push(Wrote::new(at, &spec.id, pull(trigger, value), serial));
                     }
                 }
             }
@@ -1142,356 +1154,4 @@ impl Live {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const STEP: i64 = deep_canvas::grammar::FLICKS_PER_SECOND / 60;
-
-    fn written(count: usize, steps: &[(i64, usize, i64)]) -> Value {
-        let steps: Vec<Value> = steps
-            .iter()
-            .map(|(step, at, value)| json!({"step": step, "changed": [[at, at + 1]], "values": [[at, [value]]]}))
-            .collect();
-        json!({"type": "i32", "count": count, "every": STEP, "linear": false, "steps": steps})
-    }
-
-    fn piece(control: Value, arrays: Value) -> Value {
-        json!({
-            "items": {"rules": {"kind": "logic@1", "params": {"step_rate": 60, "reads": ["moves"],
-                "writes": {"mode": {"type": "i32", "count": 1}, "bindings": {"type": "i32", "count": 8}}}}},
-            "controls": {"moves": control},
-            "arrays": arrays,
-        })
-    }
-
-    fn rebindable() -> Value {
-        json!({"kind": "actions", "bindings": "rules.bindings",
-            "actions": {"jump": {"keys": ["KeyW"], "pad": ["south"]}, "fire": {"keys": ["KeyF"]}}})
-    }
-
-    fn values(wrote: &[Wrote]) -> Vec<Value> {
-        wrote.iter().map(|w| w.value.clone()).collect()
-    }
-
-    #[test]
-    fn a_stick_that_changes_twice_in_one_step_writes_the_second_change_at_the_next_step() {
-        let doc = piece(
-            json!({"kind": "actions", "sticks": {"left": {}}}),
-            json!({}),
-        );
-        let mut live = Live::of(&doc);
-        let tilt = |x: f64| Reading::Stick {
-            stick: 0,
-            raw: [x, 0.0],
-        };
-        let first = live.pad(&doc, &tilt(0.5), 10 * STEP, 1);
-        assert_eq!(values(&first), [json!({"stick": "left", "x": 32, "y": 0})]);
-        assert_eq!(live.pad(&doc, &tilt(1.0), 10 * STEP + 5, 2), []);
-        assert_eq!(live.due(10 * STEP + 9), []);
-        let next = live.due(11 * STEP + 3);
-        assert_eq!(values(&next), [json!({"stick": "left", "x": 64, "y": 0})]);
-        assert_eq!((next[0].t, next[0].serial), (11 * STEP, 2));
-        assert_eq!(live.pad(&doc, &tilt(0.5), 12 * STEP, 3).len(), 1);
-        assert_eq!(live.pad(&doc, &tilt(1.0), 12 * STEP + 1, 4), []);
-        assert_eq!(live.pad(&doc, &tilt(0.5), 12 * STEP + 2, 5), []);
-        assert_eq!(live.due(14 * STEP), []);
-        assert_eq!(live.pad(&doc, &tilt(0.75), 14 * STEP + 1, 6), []);
-        assert_eq!(live.due(15 * STEP), []);
-        let at_its_step = live.pad(&doc, &tilt(1.0), 15 * STEP, 7);
-        assert_eq!(
-            values(&at_its_step),
-            [json!({"stick": "left", "x": 64, "y": 0})]
-        );
-        assert_eq!((at_its_step[0].t, at_its_step[0].serial), (15 * STEP, 7));
-    }
-
-    #[test]
-    fn a_chord_of_two_keys_fires_when_its_last_key_goes_down_and_the_longer_chord_wins() {
-        let control = json!({"kind": "actions", "actions": {
-            "walk": {"keys": ["KeyW"]}, "run": {"keys": ["ShiftLeft+KeyW"]}}});
-        let doc = piece(control, json!({}));
-        let mut live = Live::of(&doc);
-        assert_eq!(
-            values(&live.key(&doc, "KeyW", true, 0, 1)),
-            [json!({"action": 0, "repeat": 0})]
-        );
-        assert_eq!(live.key(&doc, "KeyW", true, 1, 2), []);
-        assert_eq!(live.key(&doc, "KeyW", false, 2, 3), []);
-        assert_eq!(live.key(&doc, "ShiftLeft", true, 3, 4), []);
-        assert_eq!(
-            values(&live.key(&doc, "KeyW", true, 4, 5)),
-            [json!({"action": 1, "repeat": 0})]
-        );
-    }
-
-    #[test]
-    fn a_button_held_past_its_delay_repeats_at_steps_until_it_is_let_go() {
-        let control = json!({"kind": "actions",
-            "actions": {"fire": {"pad": ["south"], "key_repeat": {"delay": 0.05, "rate": 20}}}});
-        let doc = piece(control, json!({}));
-        let mut live = Live::of(&doc);
-        let south = |down| Reading::Button {
-            button: "south",
-            down,
-        };
-        assert_eq!(live.pad(&doc, &south(true), 60 * STEP + 7, 1).len(), 1);
-        let held = live.pad(&doc, &south(false), 70 * STEP, 2);
-        assert_eq!(
-            values(&held),
-            [
-                json!({"action": 0, "repeat": 1}),
-                json!({"action": 0, "repeat": 2}),
-                json!({"action": 0, "repeat": 3})
-            ]
-        );
-        assert_eq!(
-            held.iter().map(|w| w.t / STEP).collect::<Vec<_>>(),
-            [64, 67, 70]
-        );
-        assert_eq!(live.due(90 * STEP), []);
-    }
-
-    #[test]
-    fn a_toggled_sprint_releases_at_the_next_press_and_an_untoggled_one_at_its_let_go() {
-        let control = |toggle: Value| {
-            json!({"kind": "actions", "toggle": toggle,
-                "actions": {"sprint": {"keys": ["ShiftLeft"], "release": true}}})
-        };
-        let run = |slot: i64, planted: Option<&str>| {
-            let arrays = json!({"rules.toggle": written(1, &[(0, 0, slot)])});
-            let doc = piece(control(json!("rules.toggle")), arrays);
-            let mut live = Live::of(&doc).planted(planted);
-            let mut out = live.key(&doc, "ShiftLeft", true, 100 * STEP, 1);
-            out.extend(live.key(&doc, "ShiftLeft", false, 110 * STEP, 2));
-            out.extend(live.key(&doc, "ShiftLeft", true, 300 * STEP, 3));
-            out.iter()
-                .map(|w| (w.t / STEP, w.value.clone()))
-                .collect::<Vec<_>>()
-        };
-        let (press, release) = (json!({"action": 0, "repeat": 0}), json!({"release": 0}));
-        assert_eq!(run(1, None), [(100, press.clone()), (300, release.clone())]);
-        assert_eq!(
-            run(0, None),
-            [
-                (100, press.clone()),
-                (110, release.clone()),
-                (300, press.clone())
-            ]
-        );
-        assert_eq!(
-            run(1, Some(PLANTED[3])),
-            [(100, press), (110, release.clone()), (300, release)]
-        );
-    }
-
-    #[test]
-    fn a_toggle_of_none_is_no_toggle_and_the_check_takes_it() {
-        let control = json!({"kind": "actions", "toggle": "none",
-            "actions": {"sprint": {"keys": ["ShiftLeft"], "release": true}}});
-        let doc = piece(control, json!({}));
-        assert_eq!(check(&doc, &[]).len(), 0);
-        let mut live = Live::of(&doc);
-        let mut out = live.key(&doc, "ShiftLeft", true, 100 * STEP, 1);
-        out.extend(live.key(&doc, "ShiftLeft", false, 110 * STEP, 2));
-        assert_eq!(out.len(), 2);
-    }
-
-    #[test]
-    fn a_rebind_moves_the_key_from_its_step_on_and_a_conflict_keeps_the_declared_chord() {
-        let k = crate::keys::key_code("KeyK").unwrap_or(0);
-        let arrays = json!({"rules.bindings": written(8, &[(100, 0, i64::from(k)), (200, 4, i64::from(k))])});
-        let doc = piece(rebindable(), arrays);
-        let spec = &controls(&doc)[0];
-        let keys = |t: i64, action: usize| {
-            spec.table(&doc, t)
-                .chords(action)
-                .cloned()
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            keys(99 * STEP, 0),
-            [Bound::Key("KeyW".into()), Bound::Pad("south".into())]
-        );
-        assert_eq!(
-            keys(100 * STEP, 0),
-            [Bound::Key("KeyK".into()), Bound::Pad("south".into())]
-        );
-        assert_eq!(keys(300 * STEP, 1), [Bound::Key("KeyF".into())]);
-        assert_eq!(spec.table(&doc, 199 * STEP).refused, []);
-        let refused = spec.table(&doc, 300 * STEP).refused;
-        assert_eq!(
-            refused,
-            [Refused {
-                step: 200,
-                actions: [0, 1],
-                code: k
-            }]
-        );
-        let raised = raised_at(&doc, 300 * STEP);
-        assert_eq!(raised.len(), 1);
-        assert_eq!(
-            (&raised[0]["code"], &raised[0]["step"]),
-            (&json!(BAD_BINDING), &json!(200))
-        );
-        assert_eq!(raised[0]["actions"], json!(["jump", "fire"]));
-        let mut live = Live::of(&doc);
-        assert_eq!(live.key(&doc, "KeyW", true, 150 * STEP, 1), []);
-        assert_eq!(
-            values(&live.key(&doc, "KeyK", true, 250 * STEP, 2)),
-            [json!({"action": 0, "repeat": 0})]
-        );
-        assert_eq!(
-            values(&live.key(&doc, "KeyF", true, 260 * STEP, 3)),
-            [json!({"action": 1, "repeat": 0})]
-        );
-    }
-
-    #[test]
-    fn a_context_value_that_names_no_context_resolves_nothing_and_raises_actions_context() {
-        let control = json!({"kind": "actions", "context": "rules.mode",
-            "actions": {"north": {"keys": ["KeyW"]}, "up": {"keys": ["KeyW"]}},
-            "contexts": {"walk": ["north"], "menu": ["up"]}});
-        let doc = piece(
-            control,
-            json!({"rules.mode": written(1, &[(150, 0, 1), (300, 0, 7)])}),
-        );
-        let mut live = Live::of(&doc);
-        let press = |live: &mut Live, step: i64| {
-            let wrote = values(&live.key(&doc, "KeyW", true, step * STEP, 1));
-            live.key(&doc, "KeyW", false, step * STEP + 1, 2);
-            wrote
-        };
-        assert_eq!(press(&mut live, 100), [json!({"action": 0, "repeat": 0})]);
-        assert_eq!(press(&mut live, 150), [json!({"action": 1, "repeat": 0})]);
-        assert_eq!(press(&mut live, 310), [] as [Value; 0]);
-        assert_eq!(raised_at(&doc, 200 * STEP), [] as [Value; 0]);
-        let raised = raised_at(&doc, 310 * STEP);
-        assert_eq!(
-            (&raised[0]["code"], &raised[0]["value"], &raised[0]["step"]),
-            (&json!(BAD_CONTEXT), &json!(7), &json!(310))
-        );
-    }
-
-    #[test]
-    fn the_check_refuses_a_chord_two_actions_of_one_context_hold_and_takes_it_across_contexts() {
-        let control = |walk: Value| {
-            json!({"kind": "actions",
-            "actions": {"north": {"keys": ["KeyW"]}, "up": {"keys": ["KeyW"]}, "sprint": {"keys": ["KeyW"], "pad": ["south"]}},
-            "contexts": {"walk": walk, "menu": ["up"]}})
-        };
-        assert_eq!(
-            check(&piece(control(json!(["north"])), json!({})), &[]).len(),
-            0
-        );
-        let issues = check(&piece(control(json!(["north", "sprint"])), json!({})), &[]);
-        assert_eq!(issues.len(), 1);
-        assert_eq!(issues[0].code, SHARED_CHORD);
-        assert_eq!(issues[0].actual["actions"], json!(["north", "sprint"]));
-        let unwritten = json!({"kind": "actions", "context": "rules.missing", "actions": {"north": {"keys": ["KeyW"]}}});
-        let lacking = check(&piece(unwritten.clone(), json!({})), &[]);
-        assert_eq!(lacking[0].code, "module_missing");
-        assert_eq!(lacking[0].actual["module"], "logic");
-        let logic_arrays = SealedEntry {
-            name: "logic.array@1".into(),
-            registry: deep_canvas::columns::REGISTRY.into(),
-            origin: "first_party",
-            module: "logic".into(),
-            pack: String::new(),
-            value: json!({"form": "<logic>.<name>"}),
-            since: "R6".into(),
-            digest: String::new(),
-            kit: deep_canvas::registry::lists::KitResult {
-                entry: "logic.array@1".into(),
-                rules: Vec::new(),
-            },
-            twin: None,
-            description: None,
-        };
-        assert_eq!(
-            check(&piece(unwritten, json!({})), &[logic_arrays])[0].code,
-            "ref_unresolved"
-        );
-        let narrow =
-            json!({"kind": "actions", "sticks": {"left": {"dead_zone": 0.5, "outer": 0.5}}});
-        assert_eq!(
-            check(&piece(narrow, json!({})), &[])[0].code,
-            "out_of_range"
-        );
-        let unshaped = json!({"kind": "actions", "sticks": {"left": {"shape": "round"}}});
-        assert_eq!(
-            check(&piece(unshaped, json!({})), &[])[0].code,
-            "out_of_range"
-        );
-        let fine = json!({"kind": "actions", "sticks": {"left": {"shape": "radial", "precision": "fine"}}});
-        assert_eq!(check(&piece(fine, json!({})), &[]), []);
-    }
-
-    #[test]
-    fn a_fine_radial_stick_reads_its_fields_and_writes_its_pair() {
-        let doc = piece(
-            json!({"kind": "actions", "sticks": {"left": {"shape": "radial", "precision": "fine"}}}),
-            json!({}),
-        );
-        let mut live = Live::of(&doc);
-        let wrote = live.pad(
-            &doc,
-            &Reading::Stick {
-                stick: 0,
-                raw: [0.3, 0.05],
-            },
-            0,
-            1,
-        );
-        assert_eq!(
-            values(&wrote),
-            [json!({"stick": "left", "x": 9_830, "y": 1_638})]
-        );
-    }
-
-    #[test]
-    fn a_prompt_reads_the_key_under_the_layout_then_the_pad_that_wrote_last_then_a_rebind() {
-        let l = crate::keys::key_code("KeyL").unwrap_or(0);
-        let arrays = json!({"rules.bindings": written(8, &[(500, 0, i64::from(l))])});
-        let mut doc = piece(rebindable(), arrays);
-        doc["items"]["hint"] = json!({"kind": "text@1", "params": {"text": {"prompt": "jump"}}});
-        let azerty = Layout::from([("KeyW".to_string(), "Z".to_string())]);
-        let pad = |control: &str| match control {
-            "moves" => vec![(200 * STEP, Device::Pad(Some("shapes".into())))],
-            _ => Vec::new(),
-        };
-        let at = |step: i64, layout: &Layout| label(&doc, "jump", step * STEP, layout, &pad);
-        assert_eq!(at(100, &azerty).as_deref(), Some("Z"));
-        assert_eq!(at(100, &Layout::new()).as_deref(), Some("W"));
-        assert_eq!(at(220, &azerty).as_deref(), Some("(✕)"));
-        assert_eq!(at(520, &azerty).as_deref(), Some("L"));
-        let shown = prompted(&doc, 220 * STEP, &azerty, &pad).unwrap_or_default();
-        assert_eq!(shown["items"]["hint"]["params"]["text"], "(✕)");
-        let prompts = json!({"hint": "jump"})
-            .as_object()
-            .cloned()
-            .unwrap_or_default();
-        let texts = |doc: &Value, t: i64| {
-            let shown = prompted(doc, t, &azerty, &pad).unwrap_or_else(|| doc.clone());
-            let text = shown["items"]["hint"]["params"]["text"].clone();
-            Map::from_iter([("hint".to_string(), text)])
-        };
-        let agreed = agree(&doc, &prompts, (600, STEP), &azerty, &pad, &mut |t| {
-            texts(&doc, t)
-        });
-        assert_eq!(agreed, [] as [Value; 0]);
-        let mut fixed = doc.clone();
-        fixed["items"]["hint"]["params"]["text"] = json!("W");
-        let failures = agree(&doc, &prompts, (600, STEP), &azerty, &pad, &mut |t| {
-            texts(&fixed, t)
-        });
-        assert_eq!(failures.len(), 1);
-        assert_eq!(
-            (
-                &failures[0]["item"],
-                &failures[0]["step"],
-                &failures[0]["want"]
-            ),
-            (&json!("hint"), &json!(0), &json!("Z"))
-        );
-    }
-}
+mod tests;

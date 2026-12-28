@@ -1,0 +1,43 @@
+{
+  "name": "geo",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "geo.sphere@1.0.0 (#898): geo_km(lon1, lat1, lon2, lat2), the great-circle distance in km on a sphere of radius 6,371.0088 km, and geo_bearing, its first bearing in degrees clockwise from north. Each computes the closed function of the same name operation for operation over the sin, cos, asin and atan2 of libm 0.2.16, the math the expressions are evaluated with, so the two give the same bits for any place; an angle past 90 million degrees gives no number. Written by scripts/geo-pack.mjs from src/sphere.rs; libm is used under the MIT license, its trigonometry from FreeBSD's msun.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "logic": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "interfaces": {},
+  "libs": {
+    "geo.sphere@1.0.0": {
+      "asset": "b66f19d75a4cd81a27274d1adb9b01432304ae315be9d8ad431bb1d99309c680",
+      "exports": [
+        "geo_km",
+        "geo_bearing"
+      ],
+      "fixtures": [
+        "c9fb9b34c7f6d66f2850bb0d3cb3160f39bb6881035752e6ceb80c3ec5fe6005"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "path": "objects/sphere.wasm",
+      "sha256": "b66f19d75a4cd81a27274d1adb9b01432304ae315be9d8ad431bb1d99309c680",
+      "size": 7298
+    },
+    {
+      "path": "objects/measured.wasm",
+      "sha256": "0e412b0c8110211528f1f4d683acd04e55d2f49a958657085e34cfd6c2fb7984",
+      "size": 836
+    },
+    {
+      "path": "fixtures/measured.json",
+      "sha256": "c9fb9b34c7f6d66f2850bb0d3cb3160f39bb6881035752e6ceb80c3ec5fe6005",
+      "size": 1150
+    }
+  ]
+}

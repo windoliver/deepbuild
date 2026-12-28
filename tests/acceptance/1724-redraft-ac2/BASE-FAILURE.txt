@@ -1,0 +1,19 @@
+#1724 criterion 2 (#1724.49880eed), blind suite tests/acceptance/1724-redraft-ac2, at base a636fdc718 (Dec 11, 2026)
+
+Base run: NOT RUN (INCONCLUSIVE, no test grant).
+
+Builds, all exit 0, in this worktree:
+  npm ci; scripts/lease npm run build --workspaces
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked -q -p deep-hook -p deep-show
+  scripts/lease node node_modules/typescript/bin/tsc -p tests/acceptance/1724-redraft-ac2/tsconfig.json   (exit 0, no errors; the lease answered "runs with no lease", its hub not answering)
+
+The run:
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 8 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1724-redraft-ac2 --no-file-parallelism --testTimeout=1200000
+  INCONCLUSIVE no grant: no test grant came within 8 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+Neither test ran, so no outcome at the base is claimed: not a failure, not a pass. Expected at the base from reading
+it, not observed: the runs and verdict depend on deep_evidence, the 3D deep_show and patch through the live hub, and the
+spec's three document checks on the claim's revision; the first call answered with isError or a refusal, or a verdict
+other than the expected one, fails the test naming it.

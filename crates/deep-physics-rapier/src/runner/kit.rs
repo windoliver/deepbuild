@@ -16,7 +16,7 @@ use deep_canvas_physics::kit::{self, Planted};
 use serde_json::{json, Value};
 
 use super::Run;
-use crate::planted::Kit;
+pub use super::PLANTED;
 use crate::{Rapier, Twin};
 
 /// A test backend's caps: Rapier's, without soft bodies.
@@ -59,6 +59,12 @@ const LAWS_CAPS: Caps = Caps {
     ..RAPIER3D
 };
 
+const SPIN_LIFT_CAPS: Caps = Caps {
+    backend: "claims_spin_lift",
+    claims: &["ccd", "spin_lift"],
+    ..RAPIER3D
+};
+
 /// #2308: a test backend whose caps say it scales no lengths, under its own name, so a refusal
 /// by its caps names it.
 const NO_LENGTH_CAPS: Caps = Caps {
@@ -71,6 +77,15 @@ const NO_LENGTH_CAPS: Caps = Caps {
 /// refusal by its caps names it.
 const NO_ARTICULATIONS_CAPS: Caps = Caps {
     backend: "no_articulations",
+    ..TEST_CAPS
+};
+
+const STALL_CAPS: Caps = Caps {
+    claims: &["ccd", "stall_motors"],
+    ..RAPIER3D
+};
+const NO_STALL_CAPS: Caps = Caps {
+    backend: "no_stall_motors",
     ..TEST_CAPS
 };
 
@@ -93,7 +108,7 @@ const fn test(name: &'static str, twin: Twin, caps: &'static Caps) -> TestBacken
 
 /// #191's test backends by name, and #251's, #182's, #2241's, #2243's, #2308's, #2310's and
 /// #1931's.
-pub const TEST_BACKENDS: [TestBackend; 24] = [
+pub const TEST_BACKENDS: [TestBackend; 28] = [
     test("friction_average", Twin::FrictionAverage, &TEST_CAPS),
     test("no_joint_limits", Twin::NoJointLimits, &TEST_CAPS),
     test("restitution_min", Twin::RestitutionMin, &TEST_CAPS),
@@ -127,6 +142,7 @@ pub const TEST_BACKENDS: [TestBackend; 24] = [
     test("no_length_unit", Twin::None, &NO_LENGTH_CAPS),
     // #1931: Rapier as a candidate that claims the three force laws.
     test("claims_force_laws", Twin::None, &LAWS_CAPS),
+    test("claims_spin_lift", Twin::None, &SPIN_LIFT_CAPS),
     test("double_inertia", Twin::InertiaTwice, &TEST_CAPS),
     test("no_friction", Twin::FrictionZero, &TEST_CAPS),
     test("angular_damping_005", Twin::AngularDamped, &TEST_CAPS),
@@ -136,6 +152,13 @@ pub const TEST_BACKENDS: [TestBackend; 24] = [
         Twin::SensorDropsSleeping,
         &TEST_CAPS,
     ),
+    test("stall_as_cap", Twin::StallAsCap, &STALL_CAPS),
+    test(
+        "slope_scales_with_inertia",
+        Twin::SlopeByInertia,
+        &STALL_CAPS,
+    ),
+    test("no_stall_motors", Twin::None, &NO_STALL_CAPS),
 ];
 
 /// The test backend named `name`, in a `test-backends` build only.
@@ -145,29 +168,6 @@ pub fn test_backend(name: &str) -> Option<&'static TestBackend> {
         .find(|t| t.name == name)
         .filter(|_| cfg!(feature = "test-backends"))
 }
-
-/// The planted programs this file runs: two planted kits, two planted backend wrappers over Rapier
-/// and the planted recipe.
-pub const PLANTED: [&str; 18] = [
-    "kit_runs_excluded",
-    "kit_without_soft_body_fixtures",
-    "soft_never_steps",
-    "drag_per_substep",
-    "spring_without_mass",
-    "buoyancy_whole_sphere",
-    "balloon_drops_inflate",
-    "tear_at_twice_strain",
-    "tear_at_half_strain",
-    "spring_held_over_substeps",
-    "kit_admits_unfixtured",
-    "pair_filter_default",
-    "swept_collision_off",
-    "recipe_leaves_ccd_off",
-    "kit_runs_every_rate_at_120",
-    "kit_keeps_120_free_fall_answer",
-    "bounce_halved_at_60",
-    "validate_warns_at_no_rate",
-];
 
 const HALVED_CAPS: Caps = Caps {
     rate_misses: &[
@@ -179,6 +179,7 @@ const HALVED_CAPS: Caps = Caps {
         ("bounce_min", 240, "4.7% under its answer"),
         ("bounce_multiply", 240, "6.1% under its answer"),
         ("ccd/bounce_min", 60, "half its bounce"),
+        ("contact_pair_bounce_a_f", 60, "half its bounce"),
         ("first_contact_time", 240, "1.6 steps late"),
         ("first_contact_time", 480, "1.3 steps late"),
         ("turntable", 60, "0.10 m off its circle"),
@@ -196,18 +197,26 @@ const HALVED_CAPS: Caps = Caps {
         ),
         ("friction_static_launch", 60, "18.8% past its answer"),
         ("spin_long_axis", 480, "0.17% fast"),
+        ("curl", 60, "6.7% wide of its radius"),
+        ("float", 60, "1.18 m below its launch height"),
+        ("tyre_four_wheel_lock", 240, "2.14° off its velocity"),
+        ("tyre_four_wheel_lock", 480, "2.26° off its velocity"),
+        ("balance_stoppie", 60, "7.0% past its answer"),
     ],
     ..RAPIER3D
 };
 
-/// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
+/// Plants `name` in `run`; false for a name that is no plant here.
 pub fn planted(name: &str, run: &mut Run) -> bool {
     match name {
         "kit_runs_excluded" => run.kit_planted = Planted::RunsExcluded,
+        "kit_counts_excluded_passed" | "kit_passes_excluded" => {
+            run.kit_planted = Planted::CountsExcludedPassed
+        }
+        "kit_without_force_law_fixtures" => run.kit_planted = Planted::WithoutLaws,
+        "kit_without_spin_lift_fixtures" => run.kit_planted = Planted::WithoutSpinLift,
         "kit_admits_unfixtured" => run.kit_planted = Planted::AdmitsUnfixtured,
         "kit_without_soft_body_fixtures" => run.kit_planted = Planted::WithoutSoft,
-        "pair_filter_default" => run.twin = Twin::DefaultPairFilter,
-        "swept_collision_off" => run.twin = Twin::NoSweep,
         "recipe_leaves_ccd_off" => run.leave_ccd_off = true,
         "kit_runs_every_rate_at_120" => run.kit_planted = Planted::EveryRateAt120,
         "kit_keeps_120_free_fall_answer" => run.kit_planted = Planted::KeepsFreeFallAnswer,
@@ -215,14 +224,6 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
             (run.twin, run.caps) = (Twin::BounceHalvedAt60, HALVED_CAPS);
             run.rates_quiet = name == "validate_warns_at_no_rate";
         }
-        "soft_never_steps" => run.twin = Twin::Kit(Kit::SoftUnstepped),
-        "drag_per_substep" => run.twin = Twin::Kit(Kit::DragEachSubstep),
-        "spring_without_mass" => run.twin = Twin::Kit(Kit::SpringMassless),
-        "buoyancy_whole_sphere" => run.twin = Twin::Kit(Kit::WholeUnderwater),
-        "balloon_drops_inflate" => run.twin = Twin::Kit(Kit::InflateDropped),
-        "tear_at_twice_strain" => run.twin = Twin::Kit(Kit::TearsLate),
-        "tear_at_half_strain" => run.twin = Twin::Kit(Kit::TearsEarly),
-        "spring_held_over_substeps" => run.twin = Twin::Kit(Kit::SpringHeld),
         _ => return false,
     }
     true
@@ -236,7 +237,10 @@ fn fixtures(planted: Planted) -> Vec<kit::Fixture> {
         all.push(kit::test_capped());
     }
     if planted == Planted::WithoutLaws {
-        all.retain(|f| !f.caps.iter().any(|c| LAWS.contains(c)));
+        all.retain(|f| !f.caps.iter().any(|c| LAWS[..3].contains(c)));
+    }
+    if planted == Planted::WithoutSpinLift {
+        all.retain(|f| !f.caps.contains(&"spin_lift"));
     }
     if planted == Planted::WithoutSoft {
         all.retain(|f| !f.caps.contains(&"soft_bodies"));

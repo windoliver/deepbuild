@@ -1,0 +1,49 @@
+#526 part G (the GPU pre-skin and the walk): the run at the base commit fe5c2e690bedc82f8401154dbf9e04985882cbdb, on macOS (Apple silicon, Metal), one-minute load about 90, Dec 11 2026.
+Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<this tree>/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/526/gpu --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+Result: 12 of 12 tests fail, none passes, none BLOCKED or INCONCLUSIVE. deep-gpu and deep-show built through scripts/lease at the base.
+
+Why each fails:
+- 8 tests draw a document that plays the asset's own clip (`clips.<id>: {from_asset: {asset, animation}}`, no `span`). The base refuses it before drawing: {"code":"bad_time","reason":"clips/walk/span"} (the strip: "clips/bend/span"). The expected reason: the base has no clip read from a mesh asset. AC1 (both), AC11 (count, read-back, bounds and checks), AC13 (the strip), AC15.
+- 3 tests run a planted program this suite names. The base refuses each name: `deep-gpu run --planted <name>` answers {"ok":false,"code":"bad_input"} and exits 2. AC11 (preskin_per_pass, preskin_previous_palette), AC13 (preskin_tangent_xyz_only).
+- 2 tests (AC14) failed in this run for a fixture bug of this job's, not for the expected reason: the 100-bone character's 86 extra joints were one chain, and the base refused it {"code":"out_of_range","reason":"items/walker/params/sha256: a node tree deeper than 64"}. The fixture was corrected (chains of 8; its deepest tree is now 9 nodes, checked offline), and the corrected file was run again alone at the base: no test grant came within 60 minutes ("INCONCLUSIVE no grant: no test grant came within 60 min"), so the corrected AC14 file is not run at the base. Its document has the same clip shape as the others, so it should meet the same `bad_time` refusal first; that is read from the code, not from a run.
+- Nothing reached the deep-show `verdict` call (AC11's last test stops at the bounds first), the merge base's build (AC14 stops at its one-frame precondition first), or docs/evidence/526/ (AC15 stops before drawing); no file was written outside temporary folders.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-526-24cc84/agent-af5d0c86045c591a1/tests/acceptance/526/gpu
+
+ ❯ ac11-preskin.test.ts (5 tests | 5 failed) 295283ms
+     × AC11 #526.338d5225 a walking 10,000-vertex character drawn by the prepass, color and object ID, 3 cascades and 2 spot maps puts 10,000 vertices through the palette in that frame, and 80,000 under motion blur at 8 samples, all in the pre-skin 1815ms
+       AssertionError: one frame was drawn, not refused: {"code":"bad_time","reason":"clips/walk/span"}: expected 'bad_time' to be undefined
+     × AC11 #526.338d5225 the planted program that skins in each pass's vertex stage puts 10,000 vertices through the palette per pass and fails the count, naming the passes 12ms
+       AssertionError: deep-gpu run --planted preskin_per_pass exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"} ; stderr: : expected 2 to be +0
+     × AC11 #526.338d5225 the pre-skinned buffer read back matches the CPU-skinned vertices within 1e-5 m at 20 times, played and sought in a scrambled order 126ms
+       AssertionError: played was drawn, not refused: {"code":"bad_time","reason":"clips/walk/span"}: expected 'bad_time' to be undefined
+     × AC11 #526.338d5225 the planted pre-skin from the previous evaluated time's palette fails the read-back after a seek 12ms
+       AssertionError: deep-gpu run --planted preskin_previous_palette exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"} ; stderr: : expected 2 to be +0
+     × AC11 #526.338d5225 the item's bounds at 20 times and its animation.loop and animation.contacts rows read byte for byte what they read under the planted vertex-stage twin 111ms
+       AssertionError: the bounds was drawn, not refused: {"code":"bad_time","reason":"clips/walk/span"}: expected 'bad_time' to be undefined
+ ❯ ac14-budgets.test.ts (2 tests | 2 failed) 2314ms
+     × AC14 #526.fc43c496 the palette uploads 48 B per bone: 4,800 B a frame for the 100-bone character 1160ms
+       AssertionError: the 100-bone walk was drawn, not refused: {"code":"out_of_range","reason":"items/walker/params/sha256: a node tree deeper than 64"}: expected 'out_of_range' to be undefined
+     × AC14 #526.fc43c496 on the reference Mac, five runs alternated with the merge base: evaluating the 100-bone character's bones takes under 30 µs of CPU a frame, and skinning its 50,000 vertices under 0.1 ms of GPU 72ms
+       AssertionError: one frame of the 100-bone walk was drawn, not refused: {"code":"out_of_range","reason":"items/walker/params/sha256: a node tree deeper than 64"}: expected 'out_of_range' to be undefined
+ ❯ ac1-walk.test.ts (2 tests | 2 failed) 2080ms
+     × AC1 #526.771064a2 the generated character plays its own walk: each bone at 30 played times is its clip's f64 pose within 1e-5, and its vertices are the linear blend of those bones within 1e-5 1272ms
+       AssertionError: the walk played was drawn, not refused: {"code":"bad_time","reason":"clips/walk/span"}: expected 'bad_time' to be undefined
+     × AC1 #526.771064a2 seeking to each of 30 times of the walk, in a scrambled order, reads every bone byte for byte as playing to it does, and draws the same pixel hash 123ms
+       AssertionError: the walk played was drawn, not refused: {"code":"bad_time","reason":"clips/walk/span"}: expected 'bad_time' to be undefined
+ ❯ ac15-taste.test.ts (1 test | 1 failed) 2020ms
+     × AC15 #526.f9e932b6 the run writes the walk at four points and a recording of a whole cycle from the renderer's own output, and the owner's recorded call on exactly those says they look right 1218ms
+       AssertionError: the walk was drawn, not refused: {"code":"bad_time","reason":"clips/walk/span"}: expected 'bad_time' to be undefined
+ ❯ ac13-tangents.test.ts (2 tests | 2 failed) 1839ms
+     × AC13 #526.6834b9bc a strip with mirrored UVs, half its tangents' w at +1 and half at -1, under a mirrored joint, keeps each vertex's w through the pre-skin at 20 times, its tangents unit and perpendicular to the skinned normals within 1e-5 1197ms
+       AssertionError: the strip was drawn, not refused: {"code":"bad_time","reason":"clips/bend/span"}: expected 'bad_time' to be undefined
+     × AC13 #526.6834b9bc the planted pre-skin that writes only the tangent's xyz fails, naming the vertex 11ms
+       AssertionError: deep-gpu run --planted preskin_tangent_xyz_only exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"} ; stderr: : expected 2 to be +0
+
+ Test Files  5 failed (5)
+      Tests  12 failed (12)
+   Duration  304.46s (tests 100%)
+
+The corrected ac14-budgets.test.ts, run alone with the same command and the file named:
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.

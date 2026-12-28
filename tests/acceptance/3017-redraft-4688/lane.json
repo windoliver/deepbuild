@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.mjs times 20 render-backs at 1936 x 1584 by a release deep-show with the visible table and 20 planted visible_table_as_boxes per run, one warm-up and five runs under the machine's GPU lease, each run's idle cores read by idleMark/idleSince and judged by scripts/benchmark.mjs judgeLimit against 5 ms", "timed": ["budget.test.mjs"] }

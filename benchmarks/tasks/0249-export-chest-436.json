@@ -1,0 +1,17 @@
+{
+  "id": "export-chest-436",
+  "command": [
+    "node",
+    "benchmarks/export-436.mjs",
+    "chest"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "elapsedMs": 60000,
+    "peakBytes": 2147483648
+  },
+  "initialReason": "Issue #436 first measurement (#436.8637c528): the merge base has no such task. node benchmarks/export-436.mjs chest runs one debug deep-show run that presents #1914's treasure chest (two boxes of 9 x 9 cuts a side placed as mesh.asset@1 with the procedural wood grain material) and exports it once with one output per row of crates/deep-canvas-scene3d/src/profiles.json, with its unwrap, bake, pack and simplify jobs listed so that they run inside the command, and prints one JSON line; the whole command is held under the issue's 60 s and 2 GB. The perf lane judges the limits on five runs after a warm-up on a reference Mac; p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#436.8637c528"
+  ]
+}

@@ -111,6 +111,7 @@ pub fn refs(v: &Value, out: &mut Vec<String>) {
 const EFFECTS: &[&str] = &[
     "discard_if@1",
     "write@1",
+    "store@1",
     "atomic_add@1",
     "atomic_min@1",
     "atomic_max@1",
@@ -156,11 +157,4 @@ pub fn pack_asset(manifest: &Value, id: &str) -> Option<String> {
         .map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
         .collect();
     String::from_utf8(bytes?).ok()
-}
-
-pub fn canonical_hash(op: &Value) -> String {
-    canonical(op)["hash"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string()
 }

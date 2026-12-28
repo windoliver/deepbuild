@@ -1,0 +1,14 @@
+[
+  {
+    "name": "flat-beside-outlined-8x.png",
+    "bytes": 426047,
+    "sha256": "4ecffae52b0fc2a557bb0082f1b72b12dffbc5793480e7c96925431914107415",
+    "commit": "12e35b5a4b39cde434d3fb2feab440a601398f39"
+  },
+  {
+    "name": "flat-beside-reduced-8x.png",
+    "bytes": 426487,
+    "sha256": "f7d1013d2a48e873faa09e0de7da92ecd1c5d41d6aed31e066df10cf8bb9ed89",
+    "commit": "12e35b5a4b39cde434d3fb2feab440a601398f39"
+  }
+]

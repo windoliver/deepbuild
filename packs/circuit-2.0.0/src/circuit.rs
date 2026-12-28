@@ -217,6 +217,10 @@ struct Head {
     residual: u32,
     i2_rms: u32,
     i2: u32,
+    #[cfg(circuit3)]
+    v_re: u32,
+    #[cfg(circuit3)]
+    v_im: u32,
 }
 fn head(n: u32, p: u32) -> Head {
     let v = 0;
@@ -233,7 +237,28 @@ fn head(n: u32, p: u32) -> Head {
     let residual = heat + 8 * p;
     let i2_rms = residual + 8 * p;
     let i2 = i2_rms + 8 * p;
-    Head { v, i_rms, i, p: pw, r, on, energy, kwh, drift, drift_x, heat, residual, i2_rms, i2 }
+    #[cfg(circuit3)]
+    let (v_re, v_im) = (i2 + 8 * p, i2 + 8 * p + 8 * GROUPS * n);
+    Head {
+        v,
+        i_rms,
+        i,
+        p: pw,
+        r,
+        on,
+        energy,
+        kwh,
+        drift,
+        drift_x,
+        heat,
+        residual,
+        i2_rms,
+        i2,
+        #[cfg(circuit3)]
+        v_re,
+        #[cfg(circuit3)]
+        v_im,
+    }
 }
 
 const READY: u32 = 0;
@@ -273,7 +298,10 @@ const MAT: u32 = VPH + 16 * NODES * GROUPS;
 const RHS: u32 = MAT + 8 * DIM * DIM;
 const UP: u32 = RHS + 16 * GROUPS * DIM;
 const SC: u32 = UP + 4 * NODES;
+#[cfg(not(circuit3))]
 const OWN_AT: u32 = 8 * NODES + 12 * 8 * PARTS + 4 * PARTS;
+#[cfg(circuit3)]
+const OWN_AT: u32 = 8 * NODES + 12 * 8 * PARTS + 4 * PARTS + 2 * 8 * GROUPS * NODES;
 const _FITS: () = assert!(OWN_AT + SC + 16 * GROUPS < 1 << 20);
 
 #[inline(always)]
@@ -1148,6 +1176,27 @@ pub unsafe extern "C" fn solve(s: i32, r: i32, k: i64, per: i64) -> i32 {
     while v < n {
         sf(s + h.v + 8 * v, inst(o + VPH + 16 * v, 16 * NODES));
         v += 1;
+    }
+    #[cfg(circuit3)]
+    {
+        let mut q = 0;
+        while q < GROUPS {
+            let mut v = 0;
+            while v < n {
+                let at = o + VPH + 16 * (q * NODES + v);
+                let (re, im) = if q >= groups {
+                    (0.0, 0.0)
+                } else if cfg!(instant_volts) {
+                    (lf(s + h.v + 8 * v), 0.0)
+                } else {
+                    (lf(at), lf(at + 8))
+                };
+                sf(s + h.v_re + 8 * (q * n + v), re);
+                sf(s + h.v_im + 8 * (q * n + v), im);
+                v += 1;
+            }
+            q += 1;
+        }
     }
     let mut i = 0;
     while i < p {

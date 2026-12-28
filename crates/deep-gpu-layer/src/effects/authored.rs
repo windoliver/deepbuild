@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 use deep_canvas_effects::source;
 use deep_canvas_effects::table::{self as optable, Override};
+use deep_canvas_scene3d::gpu::GROUP_KIND;
 use deep_effects_render::docops::{DocOps, Drew};
 
 use super::*;
@@ -22,6 +23,7 @@ struct State {
     notices: Vec<Value>,
     frames: Vec<Value>,
     keys: BTreeSet<String>,
+    assets: BTreeMap<String, PathBuf>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -29,15 +31,6 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
     let mut g = STATE.lock().unwrap_or_else(|e| e.into_inner());
     f(g.get_or_insert_with(State::default))
-}
-
-pub(crate) fn assets_of(call: &Value) -> BTreeMap<String, PathBuf> {
-    call["assets"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter_map(|(k, v)| Some((k.clone(), PathBuf::from(v.as_str()?))))
-        .collect()
 }
 
 fn declared(op: &Value) -> f64 {
@@ -118,10 +111,19 @@ fn reestimates() -> bool {
 }
 
 pub fn assets(call: &Value) {
-    let held = assets_of(call);
+    let held = crate::color_transform::assets_of(call);
+    let heightmaps = held.clone();
+    with(|s| s.assets = held.clone());
     deep_effects_source::set_reader(Box::new(move |sha: &str| {
         held.get(sha).and_then(|p| std::fs::read_to_string(p).ok())
     }));
+    deep_canvas_scene3d::terrain::set_reader(Box::new(move |sha: &str| {
+        heightmaps.get(sha).and_then(|p| std::fs::read(p).ok())
+    }));
+}
+
+pub(crate) fn asset(sha: &str) -> Option<Vec<u8>> {
+    std::fs::read(with(|s| s.assets.get(sha).cloned())?).ok()
 }
 
 pub fn expand(call: &Value, planted: Option<Planted>, doc: &mut Value) -> Result<(), Value> {
@@ -212,14 +214,23 @@ pub fn expand(call: &Value, planted: Option<Planted>, doc: &mut Value) -> Result
             graphs.insert(name.clone(), (id.to_string(), op));
         }
     }
-    let assets = assets_of(call);
-    let functions = pack_functions(&call["packs"])?;
+    let assets = crate::color_transform::assets_of(call);
+    let mut functions = pack_functions(&call["packs"])?;
     let Some(items) = doc.get_mut("items").and_then(Value::as_object_mut) else {
         return Ok(());
     };
+    let groups: BTreeSet<String> = items
+        .iter()
+        .filter(|(_, item)| item["kind"] == GROUP_KIND)
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in &groups {
+        functions.insert(id.clone(), items[id]["params"].clone());
+    }
     for (id, item) in items.iter_mut() {
         let Some(kind) = item["kind"]
             .as_str()
+            .map(|k| if k == GROUP_KIND { "gpu.material@1" } else { k })
             .and_then(|k| k.strip_prefix("gpu."))
             .and_then(|k| k.strip_suffix("@1"))
         else {
@@ -252,10 +263,12 @@ pub fn expand(call: &Value, planted: Option<Planted>, doc: &mut Value) -> Result
         let mut op = item["params"].clone();
         op["id"] = json!(id);
         op["kind"] = json!(kind);
-        let calls = op["steps"]
-            .as_object()
-            .is_some_and(|s| s.values().any(|x| x["op"] == "use@1"));
-        if source::asset(&op).is_none() && !calls {
+        let calls = |op: &Value| {
+            deep_canvas_scene3d::gpu::called(&op["steps"])
+                .iter()
+                .any(|name| !groups.contains(*name))
+        };
+        if source::asset(&op).is_none() && !calls(&op) {
             continue;
         }
         if let Some((_, sha)) = source::asset(&op) {
@@ -267,10 +280,7 @@ pub fn expand(call: &Value, planted: Option<Planted>, doc: &mut Value) -> Result
                 .map_err(issues)?
                 .op;
         }
-        if op["steps"]
-            .as_object()
-            .is_some_and(|s| s.values().any(|x| x["op"] == "use@1"))
-        {
+        if calls(&op) {
             op = graph::inline_functions(&op, &functions, !checks.no_divergence_rule)
                 .map_err(issues)?;
         }

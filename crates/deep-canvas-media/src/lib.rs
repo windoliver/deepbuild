@@ -64,7 +64,7 @@ pub const FLICKS: i64 = 705_600_000;
 /// takes the first bound collection's material for every occurrence; and #1518's: a cut recipe
 /// that skips the move and cuts at each raw point, one that drops a fragment and lists nothing, and
 /// a `cut.heard` that reads a missing transcript as an empty one and fails no lost word.
-pub const PLANTED: [&str; 55] = [
+pub const PLANTED: [&str; 56] = [
     "replay_voices_at_shown_flick",
     "av_link_compares_start_only",
     "av_link_start_only",
@@ -105,6 +105,7 @@ pub const PLANTED: [&str; 55] = [
     "crush_7_bits",
     "round_robin_by_hash_alone",
     "foley_first_collection_material",
+    "generated_takes_one_level",
     "cut_on_raw_times",
     "cut_drops_fragments",
     "cut_heard_passes_empty",

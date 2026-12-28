@@ -1,0 +1,34 @@
+{
+  "issue": 687,
+  "source": "5037270111c702a54b11166788af661d0f8a9025",
+  "version": "2.1.308 (Claude Code)",
+  "scenario": "energy-lesson",
+  "suite": "tests/acceptance/687-redraft-findings/ac01-session.live.test.ts",
+  "suiteSha256": "17a2023c2b48b115e9fe92eccb0d4d2efaf0f66a69bc41c5e8a97374ac7f4ded",
+  "pieceSha256": "693e98dce965f47d601a4ea2425e2a175f1a12829f73e7e64994d74380a95bc0",
+  "cases": [
+    {
+      "selection": "the session ends with",
+      "exitCode": 0,
+      "reportedUsd": 0.014588289999999999,
+      "observedTools": [
+        "Read",
+        "Read",
+        "mcp__deep__deep_show",
+        "mcp__deep__deep_claim",
+        "mcp__deep__deep_run",
+        "mcp__deep__deep_run",
+        "mcp__deep__deep_run"
+      ]
+    },
+    {
+      "selection": "a session whose piece was never presented",
+      "exitCode": 0,
+      "reportedUsd": 0.0047619,
+      "observedTools": [
+        "Read"
+      ]
+    }
+  ],
+  "method": "Separate Vitest invocations under one test grant. Each case uses a fresh home. The positive case presents the shipped lesson and checks the hub record. The negative case requires BLOCKED. The session starts with a supplied document. The reported estimates do not establish charges."
+}

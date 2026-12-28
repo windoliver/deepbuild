@@ -13,18 +13,8 @@ impl Hub<'_> {
             .get("min_differ")
             .and_then(Value::as_u64)
             .unwrap_or(4) as usize;
-        let fixtures: Vec<String> = fields
-            .get("fixtures")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect();
-        let blocked = |why: String| Found {
-            blocked: vec![json!({"code": "craft.not_example", "why": why})],
-            ..Found::default()
-        };
+        let fixtures = crate::strings_in(fields.get("fixtures"));
+        let blocked = |why: String| Found::blocked("not_example", &why);
         if fixtures.is_empty() {
             return blocked("no example or fixture film to compare with".into());
         }

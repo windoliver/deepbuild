@@ -36,6 +36,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas_cells::keys::{encode, release, Mods};
 use serde_json::{json, Map, Value};
 
@@ -81,6 +82,7 @@ enum Plant {
     InsertDropped,
     /// Text another app inserts goes straight to the program.
     InsertTypedStraight,
+    StatusHost(&'static str),
 }
 
 /// One frame for the host: the program's bytes, or a query, which reads every byte before it.
@@ -261,13 +263,7 @@ fn set_size(master: &File, cols: u16, rows: u16) -> bool {
 /// Starts `program` (`{argv, env, cwd}`) on a new PTY of `cols` × `rows`, in a session of its
 /// own with the PTY as its controlling terminal: the PTY's master and the program.
 fn spawn_program(program: &Value, cols: u16, rows: u16) -> Result<(File, Child), Value> {
-    let argv: Vec<String> = program
-        .get("argv")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|a| a.as_str().map(str::to_string))
-        .collect();
+    let argv = crate::strings_in(program.get("argv"));
     let Some((exe, args)) = argv.split_first() else {
         return Err(bad());
     };
@@ -276,12 +272,7 @@ fn spawn_program(program: &Value, cols: u16, rows: u16) -> Result<(File, Child),
     };
     let mut cmd = Command::new(exe);
     cmd.args(args).env_clear();
-    for (k, v) in program
-        .get("env")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (k, v) in entries_in(program.get("env")) {
         if let Some(v) = v.as_str() {
             cmd.env(k, v);
         }
@@ -367,6 +358,7 @@ impl Serve {
             Some(Some("insert_dropped")) => Plant::InsertDropped,
             Some(Some("insert_typed_straight")) => Plant::InsertTypedStraight,
             Some(Some("scrollback_in_rows")) => Plant::ScrollbackInRows,
+            Some(Some(p)) => Plant::StatusHost(crate::host::PLANTED.into_iter().find(|h| *h == p)?),
             _ => return None,
         };
         Some(Serve {
@@ -418,7 +410,7 @@ impl Serve {
             "seam" => self.seam(c),
             "raw_input" => self.raw_input(c),
             "stream_stats" => self.stats(c),
-            "cells" | "rows" | "cell" => {
+            "cells" | "rows" | "cell" | "status_records" => {
                 let Some(t) = s("terminal") else { return bad() };
                 let mut q = c.clone();
                 q.insert("q".into(), json!(name));
@@ -468,11 +460,7 @@ impl Serve {
         };
         for (id, p) in panels {
             let raw = p.get("raw_input").and_then(Value::as_bool).unwrap_or(false);
-            let terminal = p
-                .get("tree")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
+            let terminal = elements_in(p.get("tree"))
                 .find(|e| e.get("component").and_then(Value::as_str) == Some("cells"))
                 .and_then(|e| e.get("terminal")?.as_str());
             if let Some(t) = terminal {
@@ -536,6 +524,7 @@ impl Serve {
             Plant::RepliesSecret | Plant::RepliesInSt => host_args.push("answers".into()),
             Plant::QueriesDropped => host_args.push("queries_dropped".into()),
             Plant::ScrollbackInRows => host_args.push("scrollback_in_rows".into()),
+            Plant::StatusHost(p) => host_args.push(p.into()),
             _ => {}
         }
         let host = Command::new(std::env::current_exe().unwrap_or_default())
@@ -788,8 +777,8 @@ impl Serve {
     }
 
     /// The host's answers: `A n` for bytes applied, `R <hex>` for its answers to the program's
-    /// queries, written to the program as they come, `S <hex>` for a program-status report,
-    /// kept as a reading on the terminal's session, `C <end>` for a clipboard read only the
+    /// queries, written to the program as they come, `S <hex>` for a program-status report the
+    /// host kept, `<state>;<reading>`, kept as a reading on the terminal's session, `C <end>` for a clipboard read only the
     /// planted host reports, and one JSON line per query.
     fn spawn_host_reader(
         &self,
@@ -1391,16 +1380,11 @@ fn record_events(path: &str) -> Vec<Value> {
     read().unwrap_or_default()
 }
 
-/// A program-status report (`state[;text]`) as a reading on its session in the record: a signal
-/// only, never a state. The planted twin also sets the session's state from it.
+/// A program-status report the host kept (`<state>;<reading>`, #2615) as a reading on its session
+/// in the record: a signal only, never a state. The planted twin also sets the session's state.
 fn record_reading(path: &str, session: &str, report: &str, n: u64, sets_state: bool) {
-    // A reading is a line on the session's row: its first 200 characters.
-    let report: String = report.chars().take(200).collect();
-    let (state, text) = report.split_once(';').unwrap_or((&report, ""));
-    let reading = match text {
-        "" => format!("its terminal's program reports {state}"),
-        t => format!("its terminal's program reports {state}: {t}"),
-    };
+    let (state, reading) = report.split_once(';').unwrap_or(("", report));
+    let reading = reading.to_string();
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64);

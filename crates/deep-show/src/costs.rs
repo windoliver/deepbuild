@@ -128,7 +128,7 @@ fn read_board(
         // A document's node works over every item: its time and counts are shared out per item.
         let all = items
             .values()
-            .map(counts)
+            .map(|i| counts(&startup.sealed, i))
             .fold((0.0, 0.0), |(v, g), c| (v + c.vertices, g + c.glyphs));
         let n_items = items.len().max(1) as f64;
         let mut sums: BTreeMap<usize, (f64, f64, f64, f64)> = BTreeMap::new();
@@ -138,7 +138,7 @@ fn read_board(
                     // What an operator declares on the item (#1417) is charged apart from its
                     // terms, so the terms are fitted to the rest.
                     Some(i) => {
-                        let n = counts(i);
+                        let n = counts(&startup.sealed, i);
                         let declared = startup.sealed.ops[*op].op.cost.map_or(0.0, |c| c(i) * 1e6);
                         (*ns as f64 - declared, n.vertices, n.glyphs, 1.0)
                     }
@@ -235,12 +235,7 @@ pub fn measure(startup: &Startup) -> Value {
         ) else {
             continue;
         };
-        let record: BTreeMap<String, Value> = f
-            .record
-            .as_ref()
-            .and_then(Value::as_object)
-            .map(|r| r.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
-            .unwrap_or_default();
+        let record = crate::kit::instance::readings(f.record.as_ref());
         if let Ok(r) = read_board(startup, &doc, &record, &tokens, true) {
             for (op, x) in r {
                 fixtures.entry(op).or_insert(x);

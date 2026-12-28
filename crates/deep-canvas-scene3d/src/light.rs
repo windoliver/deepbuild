@@ -8,21 +8,31 @@ use std::f64::consts::PI;
 use serde_json::Value;
 
 use crate::look::Look3;
+use crate::params::is_sha;
 use deep_canvas::budget::Class;
 use deep_canvas::camera::Vec3;
 use deep_canvas::ops;
 
-use crate::scene::{num, Camera, Refused};
+use crate::scene::{bad, num, refused, Camera, Refused};
 
 mod chains;
 use chains::{cover_uses, map_use, operator_use};
 pub use chains::{lobe_texels, Chain, MapUse, MapUses};
 mod shadowing;
-pub use shadowing::{Contact, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
+pub use shadowing::{
+    in_view, shadowed, Contact, Rays, ScreenProbes, Shadowed, Shadowing, Soft, MOST_POINTS,
+    MOST_SPOTS,
+};
 mod blackbody;
+mod catch;
+pub use catch::Catch;
 mod frustum;
 pub use blackbody::temperature;
-use frustum::frustum;
+use frustum::{dot, frustum, sub};
+mod key;
+pub use key::{key_sun, key_sun_of, BINDS_FIRST_SUN, PLANTED_SUNS, SWAPS_SHADOW_IDS};
+pub(crate) mod slabs;
+pub use slabs::{is_material, Layer, Slab, Slabs};
 
 /// The light kinds (Light and the light policy: `kind`), the field list `light.kind` (#2777).
 pub const KINDS: [&str; 4] = [
@@ -56,8 +66,7 @@ pub struct Material {
     /// see-through part.
     pub casts: bool,
     pub colored: bool,
-    /// Its shadow catcher (Material: shadow catcher): the strength, when it catches.
-    pub catch: Option<f64>,
+    pub catch: Option<Catch>,
     pub unlit: bool,
     pub double_sided: bool,
     /// Its extra lobes (#428), each off at its zero.
@@ -108,6 +117,29 @@ pub struct Lobes {
     pub subsurface_color: Option<Vec3>,
     pub subsurface_radius: Vec3,
     pub subsurface_thin: bool,
+    pub hair: Option<Hair>,
+    pub slabs: Option<Slabs>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hair {
+    pub melanin: f64,
+    pub redness: f64,
+    pub roughness: f64,
+    pub azimuthal_roughness: f64,
+    pub tilt: f64,
+    pub ior: f64,
+}
+
+impl Hair {
+    pub fn absorption(&self) -> Vec3 {
+        let concentration = -ops::log((1.0 - self.melanin).max(1e-4));
+        let eumelanin = concentration * (1.0 - self.redness);
+        let pheomelanin = concentration * self.redness;
+        let eu = [0.419, 0.697, 1.37];
+        let pheo = [0.187, 0.4, 1.05];
+        [0, 1, 2].map(|k| eumelanin * eu[k] + pheomelanin * pheo[k])
+    }
 }
 
 impl Lobes {
@@ -125,6 +157,8 @@ impl Lobes {
             || self.retroreflection > 0.0
             || self.flake_weight > 0.0
             || self.subsurface > 0.0
+            || self.hair.is_some()
+            || self.slabs.is_some()
     }
 }
 
@@ -141,19 +175,19 @@ pub enum AlphaMode {
 }
 
 impl AlphaMode {
-    /// Whether it draws after the opaque parts, in see-through order.
-    pub fn see_through(self) -> bool {
-        matches!(self, AlphaMode::Blend | AlphaMode::Add)
-    }
-
-    fn read(word: &str) -> Option<AlphaMode> {
-        Some(match word {
+    pub fn named(name: &str) -> Option<AlphaMode> {
+        Some(match name {
             "opaque" => AlphaMode::Opaque,
             "mask" => AlphaMode::Mask,
             "blend" => AlphaMode::Blend,
             "add" => AlphaMode::Add,
             _ => return None,
         })
+    }
+
+    /// Whether it draws after the opaque parts, in see-through order.
+    pub fn see_through(self) -> bool {
+        matches!(self, AlphaMode::Blend | AlphaMode::Add)
     }
 }
 
@@ -166,8 +200,8 @@ pub enum Wrap {
 }
 
 impl Wrap {
-    fn read(v: &Value) -> Option<Wrap> {
-        Some(match v.as_str()? {
+    pub fn named(name: &str) -> Option<Wrap> {
+        Some(match name {
             "repeat" => Wrap::Repeat,
             "clamp" => Wrap::Clamp,
             "mirror" => Wrap::Mirror,
@@ -270,15 +304,13 @@ pub const DECODED_CAP: u64 = 64 << 20;
 /// is `operator`, linear data.
 pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
     let mut out = MapUses::new();
-    for s in scene.layers.iter().flat_map(|l| &l.solids) {
+    for s in scene.every_solid() {
         let inputs =
             s.op.as_ref()
                 .and_then(|o| o.item["params"]["inputs"].as_object());
         let lobes = s.op.as_ref().is_some_and(|o| o.lobe_inputs);
         for (name, i) in inputs.into_iter().flatten() {
-            if let Some(sha) = i["from"]["texture"].as_str() {
-                operator_use(&mut out, &sha.to_ascii_lowercase(), name, lobes);
-            }
+            operator_use(&mut out, &i["from"]["texture"], name, lobes);
         }
         let Some(m) = &s.maps else { continue };
         for (field, slot) in m.slots() {
@@ -290,8 +322,7 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
     }
     // An image mark's picture (#1992), color as a base color map is.
     for i in scene
-        .layers
-        .iter()
+        .every_layer()
         .flat_map(|l| &l.images)
         .filter(|i| !i.asset.is_empty())
     {
@@ -306,7 +337,10 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
 pub fn material_maps(doc: &Value) -> MapUses {
     let mut uses = MapUses::new();
     let items = doc.get("items").and_then(Value::as_object).into_iter();
-    for (_, i) in items.flatten().filter(|(_, i)| i["kind"] == "material@1") {
+    for (_, i) in items
+        .flatten()
+        .filter(|(_, i)| is_material(i["kind"].as_str()))
+    {
         let p = &i["params"];
         let op = (p["op"].as_str())
             .map(|id| &doc["items"][id])
@@ -378,9 +412,8 @@ pub(crate) fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
             format!("{field}/{k}")
         },
     };
-    let sha_ok = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
     if let Some(sha) = v.as_str() {
-        if !sha_ok(sha) {
+        if !is_sha(sha) {
             return Err(bad(""));
         }
         return Ok(MapSlot {
@@ -397,7 +430,7 @@ pub(crate) fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
     let sha = o
         .get("sha256")
         .and_then(Value::as_str)
-        .filter(|s| sha_ok(s))
+        .filter(|s| is_sha(s))
         .ok_or_else(|| bad("sha256"))?;
     let uv = match o.get("uv").and_then(Value::as_str) {
         None | Some("uv0") if o.get("uv").is_none_or(Value::is_string) => 0,
@@ -408,16 +441,7 @@ pub(crate) fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
     let pair = |k: &str, d: [f64; 2]| -> Result<[f64; 2], Refused> {
         match t.and_then(|t| t.get(k)) {
             None => Ok(d),
-            Some(p) => {
-                let a = p.as_array().filter(|a| a.len() == 2);
-                let x = a
-                    .and_then(|a| num(a.first()))
-                    .ok_or_else(|| bad(&format!("transform/{k}")))?;
-                let y = a
-                    .and_then(|a| num(a.get(1)))
-                    .ok_or_else(|| bad(&format!("transform/{k}")))?;
-                Ok([x, y])
-            }
+            Some(p) => crate::params::pair(p).ok_or_else(|| bad(&format!("transform/{k}"))),
         }
     };
     let offset = pair("offset", [0.0, 0.0])?;
@@ -428,13 +452,11 @@ pub(crate) fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
     };
     let rad = rotation.to_radians();
     let (sn, cs) = (ops::sin(rad), ops::cos(rad));
+    let way = |v: &Value| v.as_str().and_then(Wrap::named).ok_or_else(|| bad("wrap"));
     let wrap = match o.get("wrap") {
         None => [Wrap::Repeat; 2],
-        Some(Value::Array(a)) if a.len() == 2 => [
-            Wrap::read(&a[0]).ok_or_else(|| bad("wrap"))?,
-            Wrap::read(&a[1]).ok_or_else(|| bad("wrap"))?,
-        ],
-        Some(w) => [Wrap::read(w).ok_or_else(|| bad("wrap"))?; 2],
+        Some(Value::Array(a)) if a.len() == 2 => [way(&a[0])?, way(&a[1])?],
+        Some(w) => [way(w)?; 2],
     };
     let taps = match o.get("filter_taps").map(Value::as_u64) {
         None => None,
@@ -485,10 +507,7 @@ pub fn maps<'a>(
     };
     let m = p.get("maps");
     if m.is_some_and(|m| !m.is_object() && !m.is_null()) {
-        return Err(Refused {
-            code: "out_of_range",
-            path: field("maps"),
-        });
+        return refused("out_of_range", field("maps"));
     }
     let at = |k: &str| m.and_then(|m| m.get(k));
     let mut out = Maps {
@@ -582,7 +601,6 @@ pub struct Light {
     /// [`crate::sets::compile`] fills.
     pub receiver_bit: u32,
     pub caster_bit: u32,
-    /// Its IES distribution (Light: IES distribution).
     pub distribution: Option<LampTable>,
     /// A fill light (#1634): a point or a spot with a finite range that casts no shadow, shaded
     /// beside the key lights up to its class's `fill_shaded`.
@@ -601,6 +619,7 @@ pub struct LampTable {
     pub layer: u32,
     pub scale: f64,
     pub clipped: f64,
+    pub turn: f64,
 }
 
 /// The light policy's budget per view (Light and the light policy).
@@ -661,19 +680,16 @@ pub fn material<'a>(
     let Some(m) = name
         .as_str()
         .and_then(&named)
-        .filter(|m| m.get("kind").and_then(Value::as_str) == Some("material@1"))
+        .filter(|m| is_material(m.get("kind").and_then(Value::as_str)))
     else {
-        return Err(Refused {
-            code: "ref_unresolved",
-            path,
-        });
+        return refused("ref_unresolved", path);
     };
     let mat = name.as_str().unwrap_or("");
+    if m["kind"] == slabs::KIND {
+        return slabs::material(mat, m).map(Some);
+    }
     let field = |k: &str| format!("items/{mat}/params/{k}");
-    let bad = |code: &'static str, k: &str| Refused {
-        code,
-        path: field(k),
-    };
+    let bad = |code: &'static str, k: &str| bad(code, field(k));
     let empty = serde_json::Map::new();
     let own = m.get("params").and_then(Value::as_object).unwrap_or(&empty);
     // `from` starts from the look's named material, and the fields given override it.
@@ -695,7 +711,7 @@ pub fn material<'a>(
     };
     let at = |k: &str, d: f64| num(p.get(k)).unwrap_or(d);
     let word = |k: &str, d: &'static str| p.get(k).map_or(Some(d), Value::as_str);
-    let Some(alpha_mode) = word("alpha_mode", "opaque").and_then(AlphaMode::read) else {
+    let Some(alpha_mode) = word("alpha_mode", "opaque").and_then(AlphaMode::named) else {
         return Err(bad("out_of_range", "alpha_mode"));
     };
     let see_through = alpha_mode.see_through() || at("transmission", 0.0) > 0.0;
@@ -715,8 +731,7 @@ pub fn material<'a>(
     };
     let catch = match word("catch", "none") {
         Some("none") => None,
-        Some("shadow") => Some(at("catch_strength", 1.0).clamp(0.0, 1.0)),
-        // No 3D ambient occlusion exists to catch yet.
+        Some(c @ ("shadow" | "shadow_and_ao")) => Some(Catch::of(c, at("catch_strength", 1.0))),
         _ => return Err(bad("out_of_range", "catch")),
     };
     let pattern = match word("pattern", "none") {
@@ -791,9 +806,8 @@ pub fn material<'a>(
 fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'static str> {
     let sub = |k: &str, f: &str| p.get(k).and_then(|o| o.get(f));
     let at = |k: &str, f: &str, d: f64| num(sub(k, f)).unwrap_or(d);
-    let color = |k: &str| match sub(k, "color") {
-        None | Some(Value::Null) => Some(base),
-        Some(Value::String(s)) if s == "base" => Some(base),
+    let color_or = |k: &str, unset: Vec3| match sub(k, "color") {
+        v if v.is_none_or(|v| v.is_null() || *v == "base") => Some(unset),
         v => color3(v),
     };
     let unit = |v: f64, k: &'static str| (0.0..=1.0).contains(&v).then_some(v).ok_or(k);
@@ -834,13 +848,14 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
         Some(v) => v.as_bool().ok_or("subsurface/thin")?,
     };
     Ok(Lobes {
-        sheen: scaled(color("sheen").ok_or("sheen/color")?, sheen_w),
+        sheen: scaled(color_or("sheen", base).ok_or("sheen/color")?, sheen_w),
         sheen_roughness: at("sheen", "roughness", 0.5).clamp(0.0, 1.0),
         sheen_weight: sheen_w,
-        sheen_color: color("sheen").ok_or("sheen/color")?,
+        sheen_color: color_or("sheen", base).ok_or("sheen/color")?,
         anisotropy,
         anisotropy_rotation: at("anisotropy", "rotation", 0.0).to_radians(),
-        translucency: color("translucency").ok_or("translucency/color")?,
+        translucency: color_or("translucency", wrap.map_or(base, |_| [1.0; 3]))
+            .ok_or("translucency/color")?,
         amount,
         wrap,
         transmission: unit(top("transmission").unwrap_or(0.0), "transmission")?,
@@ -853,7 +868,7 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
         film_nm: at("iridescence", "thickness", 400.0).max(0.0),
         diffuse_roughness: unit(top("diffuse_roughness").unwrap_or(0.0), "diffuse_roughness")?,
         retroreflection: unit(top("retroreflection").unwrap_or(0.0), "retroreflection")?,
-        flakes: color("flakes").ok_or("flakes/color")?,
+        flakes: color_or("flakes", base).ok_or("flakes/color")?,
         flake_weight: flake_w,
         flake_size: at("flakes", "size", 0.001).max(1e-5),
         flake_cos_tilt: ops::cos(at("flakes", "tilt", 15.0).clamp(0.0, 90.0).to_radians()),
@@ -866,7 +881,38 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
         },
         subsurface_radius: radius,
         subsurface_thin: thin,
+        hair: hair(p.get("hair"))?,
+        slabs: None,
     })
+}
+
+fn hair(h: Option<&Value>) -> Result<Option<Hair>, &'static str> {
+    let h = match h {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::Object(h)) => h,
+        Some(_) => return Err("hair"),
+    };
+    let unit = |k: &'static str, d: f64| match h.get(k) {
+        None | Some(Value::Null) => Ok(d),
+        v => num(v).filter(|x| (0.0..=1.0).contains(x)).ok_or(k),
+    };
+    let tilt = match h.get("tilt") {
+        None | Some(Value::Null) => 2.0,
+        v => num(v).filter(|x| x.abs() < 45.0).ok_or("hair/tilt")?,
+    };
+    let ior = match h.get("ior") {
+        None | Some(Value::Null) => 1.55,
+        v => num(v).filter(|x| *x > 1.0 && *x < 4.0).ok_or("hair/ior")?,
+    };
+    Ok(Some(Hair {
+        melanin: unit("melanin", 0.3).map_err(|_| "hair/melanin")?,
+        redness: unit("redness", 0.0).map_err(|_| "hair/redness")?,
+        roughness: unit("roughness", 0.3).map_err(|_| "hair/roughness")?,
+        azimuthal_roughness: unit("azimuthal_roughness", 0.3)
+            .map_err(|_| "hair/azimuthal_roughness")?,
+        tilt: tilt.to_radians(),
+        ior,
+    }))
 }
 
 /// The material operator of the `material@1` item `item` names (#429; Material: `op`): the ID
@@ -892,10 +938,7 @@ pub fn material_op<'a>(
     });
     match found {
         Some(f) => Ok(Some(f)),
-        None => Err(Refused {
-            code: "ref_unresolved",
-            path: format!("items/{m}/params/op"),
-        }),
+        None => refused("ref_unresolved", format!("items/{m}/params/op")),
     }
 }
 
@@ -990,64 +1033,6 @@ pub fn light(
         emission: None,
         function: None,
     })
-}
-
-/// The shadows a view keeps: each light by its index with the share of its shadow the policy
-/// keeps, and the ones asking that lost theirs, by ID.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Shadowed {
-    pub kept: Vec<(usize, f64)>,
-    pub dropped: Vec<String>,
-}
-
-/// The lights `policy` shades that cast a shadow this view, by the policy's order: the first sun
-/// asking for one, and the top spots and the top point and area lights the budget holds. A shadow
-/// near its cap fades by score across the margin, and a light the cut has begun to dim loses its
-/// shadow first; either way it's reported by ID, never silent.
-pub fn shadowed(lights: &[Light], policy: &Policy, budget: &Shadowing, scores: &[f64]) -> Shadowed {
-    let mut out = Shadowed::default();
-    let (mut sun, mut spots, mut points) = (false, Vec::new(), Vec::new());
-    let mut cuts = [None, None];
-    for &(i, weight) in &policy.shaded {
-        let l = &lights[i];
-        if !l.shadow {
-            continue;
-        }
-        // Shadow tiles hold every shaded light's shadow (#2034).
-        if budget.tiles && l.kind != LightKind::Sun {
-            out.kept.push((i, 1.0));
-            continue;
-        }
-        let (list, cap, group): (&mut Vec<usize>, usize, usize) = match l.kind {
-            LightKind::Sun => {
-                if std::mem::replace(&mut sun, true) {
-                    out.dropped.push(l.id.clone());
-                } else {
-                    out.kept.push((i, 1.0));
-                }
-                continue;
-            }
-            LightKind::Spot => (&mut spots, budget.spots, 0),
-            _ => (&mut points, budget.points, 1),
-        };
-        if weight >= 1.0 && list.len() < cap {
-            list.push(i);
-        } else {
-            out.dropped.push(l.id.clone());
-            cuts[group] = cuts[group].or(Some(scores[i]));
-        }
-    }
-    for (list, cut) in [spots, points].iter().zip(cuts) {
-        for &i in list {
-            let share = cut.map_or(1.0, |c| ((scores[i] - c) / (c * MARGIN)).clamp(0.0, 1.0));
-            if share > 0.0 {
-                out.kept.push((i, share));
-            } else {
-                out.dropped.push(lights[i].id.clone());
-            }
-        }
-    }
-    out
 }
 
 /// The lights a view shades, with each one's weight, and the ones its budget left out, by ID.
@@ -1154,14 +1139,6 @@ pub fn scores(lights: &[Light], camera: &Camera) -> Vec<f64> {
             }) * ops::pow(2.0, l.priority)
         })
         .collect()
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 #[cfg(test)]
@@ -1278,7 +1255,8 @@ mod tests {
         ];
         let p = policy(&lights, &cam);
         let budget = Shadowing::named();
-        let got = shadowed(&lights, &p, &budget, &scores(&lights, &cam));
+        let key = key_sun(&lights).map(|i| lights[i].id.as_str());
+        let got = shadowed(&lights, &p, &budget, &scores(&lights, &cam), key);
         let kept: Vec<usize> = got.kept.iter().map(|k| k.0).collect();
         let dropped = got.dropped;
         let ids: Vec<&str> = kept.iter().map(|&i| lights[i].id.as_str()).collect();

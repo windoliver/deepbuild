@@ -1,0 +1,26 @@
+# #5739 redraft a, run at base b15d8b1968 (suite commit df93f42), 2026-12-18 02:48 PST
+# node scripts/throttle.mjs test --wait 240 -- npx vitest run tests/acceptance/5739-redraft-a --testTimeout=600000 --silent=false
+# --silent=false: in an agent shell vitest picks its minimal reporter, which hides a passing test's printed lines; the same suite passed 4/4 at 01:21 without it, printing nothing
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5739-0f8c85/agent-a47a81b1f18252d70
+
+stdout | tests/acceptance/5739-redraft-a/live-player.test.ts > #5739 the live exported 3D energy book changes pictures faster during camera moves and keeps what it shows > the exported player of the issue's document changes pictures more than 4.31 times a second inside the five camera moves in headless Chrome with WebGPU at 1440 x 1042
+#5739 live reading: faster, 18.49 changed pictures a second inside the five moves (the issue's reading 4.31); moves 0.2-2 s: 39 changes in 1.725 s, 2.42-3.6 s: 24 changes in 1.034 s, 5.1-6.17 s: 16 changes in 0.769 s, 8.05-9.13 s: 11 changes in 0.890 s, 10.2-11.17 s: 8 changes in 0.882 s; 234 samples; one-minute load 15.7 on 18 CPUs
+
+stdout | tests/acceptance/5739-redraft-a/live-player.test.ts > #5739 the live exported 3D energy book changes pictures faster during camera moves and keeps what it shows > a planted page whose frames arrive about three times a second is judged not faster by the same judge
+#5739 planted three-frames-a-second reading: not faster, 2.73 changed pictures a second inside the five moves (the issue's reading 4.31); moves 0.2-2 s: 4 changes in 1.409 s, 2.42-3.6 s: 3 changes in 1.054 s, 5.1-6.17 s: 2 changes in 0.768 s, 8.05-9.13 s: 2 changes in 0.761 s, 10.2-11.17 s: 1 changes in 0.404 s; 36 samples; one-minute load 15.7 on 18 CPUs
+
+stdout | tests/acceptance/5739-redraft-a/live-player.test.ts > #5739 the live exported 3D energy book changes pictures faster during camera moves and keeps what it shows > with frames slowed to about four a second the exported player keeps the canvas size, accessible text, probe camera and real-time pace at times inside the moves, and records a trusted input made while playing
+#5739 kept: {"seen":[{"t":1.1,"canvas":[960,632],"camera":{"position":[0,0.6764445490919412,0.8274112912870581],"target":[0,0.03,0],"azimuth":0,"elevation":38,"distance":1.05,"fov":35,"view_width":0.6621274566458654,"zoom":1,"up":[0,0.788010753606722,-0.6156614753256582]},"tree":[["drop","slider","","Drop the book",""],["predict","radiogroup","","Where does the energy go?",""],["t_chem","switch"," … (the full line is the reading in base-player.json)
+
+stdout | tests/acceptance/5739-redraft-a/live-player.test.ts > #5739 the live exported 3D energy book changes pictures faster during camera moves and keeps what it shows > a planted page that draws the canvas at half size is rejected by the same judge
+#5739 planted half canvas: ["at 1.1 s the canvas is 240 x 158 pixels, not the document's 960 x 632","at 3 s the canvas is 240 x 158 pixels, not the document's 960 x 632","at 5.6 s the canvas is 240 x 158 pixels, not the document's 960 x 632","at 8.6 s the canvas is 240 x 158 pixels, not the document's 960 x 632","at 10.7 s the canvas is 240 x 158 pixels, not the document's 960 x 632"]
+
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  02:48:15
+   Duration  98.75s (tests 100%)
+
+run exit 0

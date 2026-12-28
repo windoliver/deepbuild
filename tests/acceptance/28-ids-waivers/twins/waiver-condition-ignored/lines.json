@@ -1,0 +1,12 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "    && ('date' in w.ends ? w.ends.date > claim.now : !w.ends.met) && normalize(w.error) === normalize(f.message));"
+      ],
+      "wrong": [
+        "    && ('date' in w.ends ? w.ends.date > claim.now : true) && normalize(w.error) === normalize(f.message));"
+      ]
+    }
+  ]
+}

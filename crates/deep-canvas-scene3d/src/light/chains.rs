@@ -17,7 +17,7 @@ impl Chain {
     /// `mode` where they name none; `None` where its alpha isn't drawn. A mask tests the image's
     /// alpha times the material's own, so the image's cutoff is the material's over that alpha.
     pub(super) fn of(sha: &str, p: &Value, mode: AlphaMode) -> Option<Chain> {
-        let own = p["alpha_mode"].as_str().and_then(AlphaMode::read);
+        let own = p["alpha_mode"].as_str().and_then(AlphaMode::named);
         let cutoff = match own.unwrap_or(mode) {
             AlphaMode::Mask => {
                 let own = num(p["base_color"].get(3)).unwrap_or(1.0);
@@ -92,10 +92,17 @@ pub fn lobe_texels(sha: &str, output: &str) -> Option<String> {
     crate::gltf::lobe_role(output).map(|role| format!("{sha}:{role}"))
 }
 
-pub(super) fn operator_use(out: &mut MapUses, sha: &str, input: &str, lobes: bool) {
+pub(super) fn operator_use(out: &mut MapUses, texture: &Value, input: &str, lobes: bool) {
+    let layers = texture["layers"].as_array().into_iter().flatten();
+    for sha in layers.filter_map(Value::as_str) {
+        map_use(out, &sha.to_ascii_lowercase(), "operator", None);
+    }
+    let Some(sha) = texture.as_str().map(str::to_ascii_lowercase) else {
+        return;
+    };
     match crate::gpu::OUTPUTS.iter().find(|o| lobes && o.0 == input) {
-        Some((output, ..)) => lobe_use(out, sha, output),
-        None => map_use(out, sha, "operator", None),
+        Some((output, ..)) => lobe_use(out, &sha, output),
+        None => map_use(out, &sha, "operator", None),
     }
 }
 

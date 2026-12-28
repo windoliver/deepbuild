@@ -107,7 +107,7 @@ export function toManifold(wasm, welded, what, firstFace = 0) {
   return solid;
 }
 
-export function glbOf(nodes, generator) {
+export function glbOf(nodes, generator, from) {
   const parts = [];
   const json = { asset: { version: '2.0', generator }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [], materials: [], buffers: [], bufferViews: [], accessors: [] };
   const materialIndex = new Map();
@@ -143,6 +143,21 @@ export function glbOf(nodes, generator) {
     json.scenes[0].nodes.push(json.nodes.length - 1);
   }
   if (!json.materials.length) delete json.materials;
+  if (from?.json.textures) json.textures = from.json.textures;
+  if (from?.json.samplers) json.samplers = from.json.samplers;
+  if (from?.json.images) {
+    json.images = from.json.images.map((im, i) => {
+      if (im.bufferView === undefined) return im;
+      const v = from.json.bufferViews?.[im.bufferView];
+      const start = v?.byteOffset ?? 0;
+      if (!v || (v.buffer ?? 0) !== 0 || start + v.byteLength > from.bin.length) throw new Refused(`the image ${i} reads a buffer view the .glb file's binary chunk doesn't hold`);
+      const raw = from.bin.subarray(start, start + v.byteLength);
+      const at = view(Buffer.concat([raw, Buffer.alloc((4 - (raw.length % 4)) % 4)]));
+      json.bufferViews[at].byteLength = raw.length;
+      delete json.bufferViews[at].target;
+      return { ...im, bufferView: at };
+    });
+  }
   const bin = Buffer.concat(parts);
   json.buffers.push({ byteLength: bin.length });
   return writeGlb(json, bin);

@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import type { Locator } from './journey.js';
 import { comparePixels, paintMasks, type Box, type Image } from './png.js';
-import type { ScreenElement } from './run.js';
+import type { ScreenElement } from './screen-element.js';
 
 export interface MaskAsk { kind: 'taste'; step: string; region: Box; mask: Locator; screenshot: string }
 export interface Difference { step: string; boxes: Box[]; sizeChanged: boolean }

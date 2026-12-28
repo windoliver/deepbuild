@@ -1,0 +1,22 @@
+{
+  "reference": [
+    { "model": "Mac15,7", "chip": "Apple M3 Pro", "memoryBytes": 38654705664, "power": "ac", "lowPowerMode": false, "thermalState": "nominal", "macosBuild": "25B78" },
+    { "model": "Mac15,12", "chip": "Apple M3", "memoryBytes": 17179869184, "power": "ac", "lowPowerMode": false, "thermalState": "nominal", "macosBuild": "25B78" },
+    { "model": "Mac17,10", "chip": "Apple M5 Max", "memoryBytes": 68719476736, "power": "ac", "lowPowerMode": false, "thermalState": "nominal", "macosBuild": "26B8119" },
+    { "model": "Mac18,1", "chip": "Apple M6", "memoryBytes": 34359738368, "power": "ac", "lowPowerMode": false, "thermalState": "nominal", "macosBuild": "26C5040" }
+  ],
+  "unsupported": [
+    { "model": "Mac16,1", "chip": "Apple M4", "memoryBytes": 17179869184, "power": "ac", "lowPowerMode": false, "thermalState": "nominal", "macosBuild": "25B78" },
+    { "model": "Mac17,10", "chip": "Apple M5 Max", "memoryBytes": 34359738368, "power": "ac", "lowPowerMode": false, "thermalState": "nominal", "macosBuild": "26B8119" },
+    { "model": "Mac18,1", "chip": "Apple M5 Max", "memoryBytes": 34359738368, "power": "ac", "lowPowerMode": false, "thermalState": "nominal", "macosBuild": "26C5040" },
+    { "model": "Mac15,7", "chip": "Apple M3 Pro", "memoryBytes": 17179869184, "power": "ac", "lowPowerMode": false, "thermalState": "nominal", "macosBuild": "25B78" }
+  ],
+  "unqualified": [
+    { "power": "battery" },
+    { "power": null },
+    { "lowPowerMode": true },
+    { "lowPowerMode": null },
+    { "thermalState": "fair" },
+    { "thermalState": null }
+  ]
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: handoff-budget.test.ts times a 10 s 1080p60 export through the encode job against the merge base build's, judged by idle cores on a reference Mac", "timed": ["handoff-budget.test.ts"] }

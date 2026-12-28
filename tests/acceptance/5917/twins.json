@@ -1,0 +1,7 @@
+{
+  "#5917.c42ae48b": ["coupling_dropped"],
+  "#5917.e37e2feb": ["coupled_hinges_damped"],
+  "#5917.f9ae1d77": ["rack_opposite_sign"],
+  "#5917.49e35941": ["checkpoint_drops_couplings"],
+  "#5917.324d0f38": ["caps_allow_dynamic_gear"]
+}

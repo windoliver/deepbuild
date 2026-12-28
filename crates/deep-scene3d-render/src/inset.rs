@@ -6,10 +6,13 @@
 //! (inset_lit.wgsl); the unlit ones draw in a pass of their own after tone mapping and the grade
 //! (inset_unlit.wgsl), before the status colors.
 
+pub mod paint;
+
 use std::collections::BTreeMap;
 
 use deep_canvas_scene3d::inset::{Projected, MAX_PROJECTED};
 use deep_canvas_scene3d::light::Texels;
+use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::device::Device;
 
 /// Its binding in the lights' group (inset_lit.wgsl).
@@ -37,14 +40,13 @@ pub(crate) fn entry() -> wgpu::BindGroupLayoutEntry {
 }
 
 /// The insets that draw: those whose texels are there, in their format.
-fn drawn<'a>(
-    insets: &'a [Projected],
-    texels: &'a BTreeMap<String, std::sync::Arc<Texels>>,
-) -> Vec<(&'a Projected, &'a Texels)> {
-    insets
+fn drawn(scene: &Scene) -> Vec<(&Projected, &Texels)> {
+    scene
+        .projected
         .iter()
+        .filter(|p| scene.camera.draws(&p.id))
         .take(MAX_PROJECTED)
-        .filter_map(|p| Some((p, texels.get(&p.key)?.as_ref())))
+        .filter_map(|p| Some((p, scene.texels.get(&p.key)?.as_ref())))
         .filter(|(_, t)| t.format == FORMAT && t.data.len() >= (t.size[0] * t.size[1] * 4) as usize)
         .collect()
 }
@@ -169,13 +171,8 @@ impl Store {
 
     /// Makes the buffer again when this frame's insets take another length; true when it did
     /// (the lights' group binds the new one).
-    pub fn ensure(
-        &mut self,
-        device: &Device,
-        insets: &[Projected],
-        texels: &BTreeMap<String, std::sync::Arc<Texels>>,
-    ) -> bool {
-        let len = len(&drawn(insets, texels));
+    pub fn ensure(&mut self, device: &Device, scene: &Scene) -> bool {
+        let len = len(&drawn(scene));
         if len == self.len {
             return false;
         }
@@ -188,14 +185,8 @@ impl Store {
 
     /// Writes this frame's insets, at the length [`Store::ensure`] took: what changed of the
     /// head, and the texels when the pictures changed.
-    pub fn write(
-        &mut self,
-        device: &Device,
-        insets: &[Projected],
-        texels: &BTreeMap<String, std::sync::Arc<Texels>>,
-        picks: &BTreeMap<String, u32>,
-    ) {
-        let drawn = drawn(insets, texels);
+    pub fn write(&mut self, device: &Device, scene: &Scene, picks: &BTreeMap<String, u32>) {
+        let drawn = drawn(scene);
         let mut head = std::mem::take(&mut self.spare_head);
         fill_head(&drawn, picks, &mut head);
         self.unlit = drawn.iter().any(|(p, _)| p.unlit);
@@ -278,7 +269,7 @@ impl Unlit {
         });
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(UNLIT_PASS),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+            source: wgpu::ShaderSource::Wgsl([SHADER, deep_canvas::lens::WGSL].concat().into()),
         });
         let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some(UNLIT_PASS),
@@ -321,6 +312,7 @@ impl Unlit {
         d: &deep_gpu::counted::Wgpu,
         store: &Store,
         to_world: [f32; 16],
+        lens: [f32; 2],
         internal: [u32; 2],
         size: [u32; 2],
         ids: &wgpu::TextureView,
@@ -332,8 +324,8 @@ impl Unlit {
             scale: [
                 internal[0] as f32 / size[0].max(1) as f32,
                 internal[1] as f32 / size[1].max(1) as f32,
-                0.0,
-                0.0,
+                lens[0],
+                lens[1],
             ],
         };
         let uniform = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {

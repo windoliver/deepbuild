@@ -1,0 +1,63 @@
+#1538's acceptance suite on its base, 850a2d2bf (Merge pull request #5343), run once, 2026-12-11, on macOS 27.2
+(Darwin 27.2), one display, "Built-in Retina Display", 1736 x 1133 pt, notch x 838.5-897.5 (probe access: ax true,
+screen true, locked false at the start), the workspaces built under scripts/lease (its first lease got no grant in
+30 min; the second got one):
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- caffeinate -di npx vitest run --root tests/acceptance/1538 \
+    --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Result: INCONCLUSIVE for every test. None passed; none reached its criterion.
+
+The test grant came about 27 min into its 60 min wait. Vitest took unseen.test.ts first. Its world built deep-hook
+from scratch (this tree's target was empty; the machine was loaded with other sessions' builds and tests), which took
+about 29 min; the crowd then started (lengths 60 60 27, as calibrated), the hub came up, and cargo began building
+deep-app plain. At one hour from the run's start (AGENTS.md, Delivery: testing takes at most an hour, the wait for a
+grant included) the run was stopped by PID, children first: cargo, the crowd, the hub and the agent stand-in, the
+vitest worker and vitest, caffeinate, npx and the throttle. An orphaned vitest worker had begun dragged.test.ts (its
+crowd, world and deep-app build); it was stopped by PID too. No defaults domain of the suite's was left behind.
+
+  unseen.test.ts
+    x AC4 #1538.f78a29e5  INCONCLUSIVE: stopped during the deep-app build, before any launch (vitest printed it as
+                          failed at 1771 s because its cargo build was stopped)
+  seen.test.ts
+    - AC1 #1538.05c1ddb0  INCONCLUSIVE: not reached
+  dragged.test.ts
+    - AC2 #1538.73ffe484  INCONCLUSIVE: started by the orphaned worker, stopped during its deep-app build
+    - AC2 plant menu-bar-stores-position  INCONCLUSIVE: not reached
+  kept.test.ts
+    - AC3 #1538.2d6f6a40  INCONCLUSIVE: not reached
+  narrow.test.ts
+    - AC5 #1538.2fd2305a (count beside the mark)  INCONCLUSIVE: not reached
+    - AC5 #1538.2fd2305a (hub stopped)  INCONCLUSIVE: not reached
+    - AC5 plant menu-bar-draws-sentence  INCONCLUSIVE: not reached
+
+Since that run, helpers.ts makes the world and the binary before the crowd starts (the crowd had sat on the bar
+during a build). Nothing a judge reads changed.
+
+What the base is expected to give, from probes of stand-ins on this Mac (plain AppKit programs, not deep-app), before
+the run:
+
+1. A stand-in with deep-app's mark (brand/png/trayTemplate@2x.png as a 16 pt template, image leading) on the bar with
+   room: frames 48 pt for "2", 65 pt for "99+", 138 pt for "2 asks need you", 34 pt with no title; the suite's pixel
+   reading (probe beside-mark) read "2", "99+", "2 asks need you" and nothing.
+2. On the bar crowded to 80 pt right of the notch (crowd lengths 60 60 27, crowd items at x 1103, 1027, 984, nothing
+   in the overflow), a never-seen stand-in with a mark and "2" landed at x 930, 47.5 pt wide, and its pixels read "2".
+   One that started with an empty title (on the bar, x 939) and two seconds later set "2 asks need you", as the base's
+   item goes from no title to the sentence, had no AXMenuBarItem afterwards: MenuBarAgent moved it to the overflow
+   behind the « chevron. So AC1, AC2, AC3 and AC4 at the base are expected to fail as "the item has no frame on the
+   bar: MenuBarAgent put it in the overflow behind the « chevron (1 more item there than before the launch), where no
+   one sees the count; the notch covers x 838.5-897.5" (AC2 prefixed "before the drag:"; AC4 INCONCLUSIVE, its real
+   reading not passing).
+3. A real Cmd-drag (probe drag) of the narrow stand-in on that crowded bar moved it from x 930 to x 1125; after SIGTERM
+   and a launch under the same name it came back at x 1125. The pointer went back where it was.
+4. AC5 at the base, by the source (crates/deep-app/src/main.rs show_title, lib.rs menu_bar_line): the title is the
+   sentence, so it is expected to fail naming "2 asks need you" (12 characters, spaces not counted) and the width;
+   no tooltip is set, so the tooltip check fails too, which also makes the plant's twin fail at the base (it wants
+   the width failure alone).
+   With the hub stopped the base draws "The hub isn't answering since <moment>" or "No hub" (copy/en.json
+   empties.hub_down_since, lib.no_hub); either fails, on a digit or on the name.
+
+Not run: every criterion on the real deep-app. A run needs a test grant, about 30 min of cargo builds on an empty
+target (deep-hook, deep-app plain and with env-plants) and an unlocked screen; the screen locked itself once during
+this job's hour.

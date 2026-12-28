@@ -141,6 +141,34 @@ mod tests {
     }
 
     #[test]
+    fn a_device_is_let_go_only_once_the_pipelines_made_beside_it_are_made() {
+        let gpu = crate::device::Gpu::open(crate::device::Backend::Noop).expect("the noop device");
+        let device = gpu.device();
+        drop(gpu);
+        let gate = Arc::new(Mutex::new(()));
+        let held = gate.lock().unwrap();
+        let opened = gate.clone();
+        let made = later(move || drop(opened.lock()));
+        let (tx, let_go) = std::sync::mpsc::channel();
+        let dropping = std::thread::spawn(move || {
+            drop(device);
+            tx.send(()).unwrap();
+        });
+        assert!(
+            let_go
+                .recv_timeout(std::time::Duration::from_millis(300))
+                .is_err(),
+            "the device was let go while a pipeline was still being made beside it"
+        );
+        drop(held);
+        let_go
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("the device is let go once the pipeline is made");
+        dropping.join().unwrap();
+        assert!(made.0.get().is_some());
+    }
+
+    #[test]
     fn a_panic_while_making_reaches_whoever_reads_it() {
         let made: Later<u32> = later(|| panic!("no pipeline"));
         let read = std::panic::catch_unwind(|| *made);

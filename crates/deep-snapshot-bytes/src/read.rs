@@ -153,10 +153,7 @@ impl<'de> de::Deserializer<'de> for &mut Reader<'de> {
         fields: &'static [&'static str],
         v: V,
     ) -> Result<V::Value, Error> {
-        v.visit_seq(Items {
-            reader: self,
-            left: fields.len(),
-        })
+        self.deserialize_tuple(fields.len(), v)
     }
 
     fn deserialize_enum<V: Visitor<'de>>(
@@ -261,9 +258,6 @@ impl<'de> de::VariantAccess<'de> for &mut Reader<'de> {
         fields: &'static [&'static str],
         v: V,
     ) -> Result<V::Value, Error> {
-        v.visit_seq(Items {
-            reader: self,
-            left: fields.len(),
-        })
+        self.tuple_variant(fields.len(), v)
     }
 }

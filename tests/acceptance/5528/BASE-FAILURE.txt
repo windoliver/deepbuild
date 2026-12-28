@@ -1,0 +1,47 @@
+Base run of tests/acceptance/5528 at main 03c1b063e0 (merged into this branch as 883b1452f9, before any implementation
+of #5528), 2026-12-12. The first draft's base run, at b12478e071, failed the same way under the pack's former name.
+
+Command, under a test grant of the machine's throttle:
+
+  node scripts/throttle.mjs test --wait 60 -- env CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node node_modules/vitest/vitest.mjs run --root tests/acceptance/5528 --no-file-parallelism --testTimeout=600000 --reporter=default
+
+Both binaries built in the files' beforeAll. All 10 tests fail, each for the expected reason: no version of the
+PointLight and SpotLight recipes newer than lights_cm-1.0.0 exists. So no light word was expanded and no frame was
+drawn; there is no expanded range to record at the base. The two new planted names (attenuation_radius_copied_as_metres,
+attenuation_radius_in_source_radius) are also unknown to deep-show at the base, but no test reaches deep-show before
+the missing pack stops it.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5528-e6894d/agent-a9a6ebd683f266a7e/tests/acceptance/5528
+
+ ❯ exposure.test.ts (4 tests | 4 failed) 257506ms
+   ❯ AC2 #5528.2606b167 an explicit 6 m light ends at 6 m whatever the exposure (4)
+     × AC2 #5528.2606b167 at EV100 5.76 and 6.76 the explicit 6 m PointLight and SpotLight each read zero on a white receiver at 6 m and a positive direct contribution on axis at 3 m, with no ambient light 13ms
+     × AC2 #5528.2606b167 the planted range_word_dropped lights the receivers at 6 m and fails, naming each light at 6 m, or is refused at the pack check 2ms
+     × AC2 #5528.2606b167 the planted attenuation_radius_copied_as_metres lights the receivers at 6 m and fails, naming each light at 6 m, or is refused at the pack check 3ms
+     × AC2 #5528.2606b167 the planted attenuation_radius_in_source_radius lights the receivers at 6 m and fails, naming each light at 6 m, or is refused at the pack check 2ms
+ ❯ range.test.ts (4 tests | 4 failed) 6193ms
+   ❯ AC1 #5528.f0686038 AttenuationRadius in centimetres becomes our range in metres (4)
+     × AC1 #5528.f0686038 PointLight and SpotLight with AttenuationRadius 600 cm expand to range 6 m and omitted to 10 m within 0.000001 m, keep the 0.05 m emitting radius, and keep 800 lm and 400 whole-sphere lm 9ms
+     × AC1 #5528.f0686038 the planted range_word_dropped reads no range for point_600 and fails, naming each light, at the expanded light or at the pack check naming AttenuationRadius 2ms
+     × AC1 #5528.f0686038 the planted attenuation_radius_copied_as_metres reads range 600 m for point_600 and fails, naming each light, at the expanded light or at the pack check naming AttenuationRadius 2ms
+     × AC1 #5528.f0686038 the planted attenuation_radius_in_source_radius reads radius 6 m and no range for point_600 and fails, naming each light, at the expanded light or at the pack check naming AttenuationRadius 1ms
+ ❯ refusals.test.ts (1 test | 1 failed) 1197ms
+   ❯ AC3 #5528.23a8cf6e refusals by name, and 1.0.0 pins unchanged (1)
+     × AC3 #5528.23a8cf6e a negative AttenuationRadius and bUseInverseSquaredFalloff false are each refused naming the input for PointLight and SpotLight, and a 1.0.0 pin beside the next version keeps the automatic range 8ms
+ ❯ recipe-docs.test.ts (1 test | 1 failed) 6ms
+   ❯ AC2 #5528.2606b167 the recipe documentation explains the cutoff (1)
+     × AC2 #5528.2606b167 each recipe's description and AttenuationRadius about explain the cutoff onto our range and its 1000 cm default without promising an identical falloff curve 5ms
+
+Every one of the 10 failures is this assertion, from packUnderTest (helpers.ts:45), called first in each test:
+
+AssertionError: packs/ holds a folder lights_cm-<version> newer than lights_cm-1.0.0, the next version of the PointLight and SpotLight recipes; it holds lights_cm-1.0.0: expected false to be true // Object.is equality
+
+ ❯ packUnderTest helpers.ts:45:289
+ ❯ drawExplicit exposure.test.ts:14:16     (exposure.test.ts, 4 tests)
+ ❯ range.test.ts:21:18 and :29:20          (range.test.ts, 4 tests)
+ ❯ recipe-docs.test.ts:7:18                (1 test)
+ ❯ refusals.test.ts:19:18                  (1 test)
+
+ Test Files  4 failed (4)
+      Tests  10 failed (10)
+   Duration  266.21s (tests 100%)

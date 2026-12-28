@@ -1,0 +1,14 @@
+{
+  "crates/deep-gpu-layer/src/live.rs": [
+    {
+      "find": ["    let turned_on = planted == Some(Planted::MissingLobeTurnedOn);"],
+      "wrong": ["    let turned_on = true;"]
+    }
+  ],
+  "crates/deep-gpu-layer/src/session3.rs": [
+    {
+      "find": ["        missing_lobe_turned_on: p == Some(Planted::MissingLobeTurnedOn),"],
+      "wrong": ["        missing_lobe_turned_on: true,"]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+# #1332 AC6 (tests/acceptance/1332/show.test.ts -t AC6) at 2500bfa8d8 (main), Apple M5 Max, 2026-12-18T10:46Z, load 12 to 16
+# This checkout's target/debug held every helper scripts/proof-binaries.mjs selects for show.test.ts:
+#   selectBinaries(cwd, ['tests/acceptance/1332/show.test.ts']).target = deep-hook, deep-show, deep-js-list, deep-evidence
+# deep-js-list and deep-show were built for this run (cargo build --locked -q -p deep-js-list -p deep-show); main's tree is unchanged.
+$ node scripts/throttle.mjs test --stall 180 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1332 --no-file-parallelism --testTimeout=3600000 show.test.ts -t AC6
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/doneright/github-issue-6027-0a7de3/tests/acceptance/1332
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 1 skipped (2)
+   Start at  02:46:15
+   Duration  45.02s (tests 99%)
+

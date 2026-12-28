@@ -1,0 +1,12 @@
+{
+  "scripts/lanes.mjs": [
+    {
+      "find": [
+        "export const aloneCommand = [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--no-file-parallelism', ...alone, ...[...ownLane, ...byHand].flatMap((path) => ['--exclude', path.endsWith('.ts') ? path : `${path}**`])];"
+      ],
+      "wrong": [
+        "export const aloneCommand = [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--no-file-parallelism', ...[...ownLane, ...byHand].flatMap((path) => ['--exclude', path.endsWith('.ts') ? path : `${path}**`])];"
+      ]
+    }
+  ]
+}

@@ -20,7 +20,7 @@ The binary every agent hook runs as `deep-hook <agent> <event>`: it stamps the c
 
 ## What it may import
 
-Core, beside the hub: deep-contracts (through its crate root), std, and rustls with ring for a joined project's hub over TLS 1.3 (#1338, `src/remote.rs`), with the few libc calls it makes, `mmap` for `rules.bin` among them, declared in its own `extern "C"` blocks. It never imports a canvas, GPU or app crate.
+Core, beside the hub: deep-contracts for the wire types, deep-local-socket for the connection to the hub, std, and rustls with ring for a joined project's hub over TLS 1.3 (#1338, `src/remote.rs`), with the few libc calls it makes, `mmap` for `rules.bin` among them, declared in its own `extern "C"` blocks. It never imports a canvas, GPU or app crate.
 
 ## Deviations
 

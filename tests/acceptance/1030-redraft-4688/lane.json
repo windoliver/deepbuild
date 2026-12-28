@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts builds a record of 200 sessions with @deepbuild/reading's built dist and times deep read's links slices (session, ask, run) a few hundred reads a run, five runs after a warm-up each, judged by judgeLimit on each run's idle cores with the one-minute load planted above the cores", "timed": ["budgets.test.ts"] }

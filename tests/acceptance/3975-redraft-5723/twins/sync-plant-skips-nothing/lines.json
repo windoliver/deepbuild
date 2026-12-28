@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/world/step_blocks/run.rs": [
+    {
+      "find": [
+        "        .filter(|_| step.plants.sync_skips_dirty_page && !*whole);"
+      ],
+      "wrong": [
+        "        .filter(|_| false && step.plants.sync_skips_dirty_page && !*whole);"
+      ]
+    }
+  ]
+}

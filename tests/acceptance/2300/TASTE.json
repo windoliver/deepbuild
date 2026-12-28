@@ -1,0 +1,20 @@
+{
+  "issue": 2300,
+  "criterion": "#2300.20ea469c",
+  "verdict": "looks_right",
+  "who": "The #2300 session, as the owner's delegation under AGENTS.md Delivery (\"A taste criterion ('Shown to you') is delegated\"), at the coordinator's word on 2026-12-16; not the owner's own call, which the owner gives by reopening #2300",
+  "delegated": "AGENTS.md Delivery delegates a 'Shown to you' criterion to the session: judge the run's pictures, record the call as the owner's delegation, attach them to the PR; the owner overrules by reopening. The coordinator confirmed it for #2300 on 2026-12-16.",
+  "when": "2026-12-16T06:48:27Z",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": null
+    }
+  },
+  "screenshots": {
+    "grid-closed.png": "c218718d5278616049be333353f8c70eb5167542b2d322fbeb98a131765d2ae1",
+    "grid-open.png": "7220feb1db27428010d16c90c28d2fbcf71f7bd9c242e40bb759ba517a71c919",
+    "grid-two-letters.png": "3e5373647907e14f5a66f807502becb41da4c4a67fe9d8f5c1843a811016e04b"
+  },
+  "note": "The check run's frames from Spark runs d2300p3 and l2300b (refs/evidence/2300 f06744d4), shown at the top of PR #5834. Judged against #2300's scope: the grid opens over the lower part of the view in the look's roles; its cells are square, with each grapheme centered and legible at the 480x240 panel; the focused cell has the selected fill and a clear focus ring; the entry box shows the typed text with a caret ('_', then 'AB_'), and the field behind shows 'AB' as viewer state; a hint names the buttons. The band covers the text control's lower edge, which the scope allows. Nothing looks wrong."
+}

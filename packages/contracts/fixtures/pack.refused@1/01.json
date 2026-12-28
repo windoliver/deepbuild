@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T8A",
+  "kind": "pack.refused",
+  "writer": "core",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760013451123,
+  "data": {
+    "folder": "/tmp/demo/team-project",
+    "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "why": "acme/team-notes@1.0.0, a pack of /tmp/demo/team-project, replaces acme/notes, and you haven't approved that, so it isn't installed; approve it with deep install /tmp/demo/team-project/pack"
+  }
+}

@@ -6,12 +6,14 @@
 
 #[cfg(test)]
 use deep_fonts as _;
+pub mod animation;
 mod chunked;
 pub mod contrast;
 pub mod count;
 pub mod exposure;
 mod fixtures;
 pub mod framing;
+pub mod limits;
 pub mod noise;
 mod occluded;
 mod paths;
@@ -21,10 +23,10 @@ pub mod review_kit;
 pub mod scale;
 mod scene;
 pub mod uv;
+mod walk_fixtures;
+pub mod wheels;
 
-use deep_canvas::registry::{
-    Dependency, Implementation, Manifest, Module, Raised, Range, Registrar, Report, Semver,
-};
+use deep_canvas::registry::{Manifest, Module, Raised, Registrar, Report};
 use deep_canvas_scene3d::gltf::{self, Raw};
 use deep_canvas_scene3d::measures;
 use serde_json::{json, Map, Value};
@@ -36,7 +38,7 @@ pub const KIND: &str = "geometry.shading";
 /// The wrong programs #453's and #1935's criteria plant in geometry.shading, and #1938's in
 /// render.contrast, each reachable only through a proof surface's `planted`, which the hub puts in
 /// the check's input.
-pub const PLANTED: [&str; 16] = [
+pub const PLANTED: [&str; 21] = [
     "no_weld",
     "one_winding_sum",
     "degenerate_exact_zero",
@@ -55,6 +57,11 @@ pub const PLANTED: [&str; 16] = [
     paths::PLANTED_HALF_DIAGONAL,
     paths::PLANTED_SAMPLED,
     paths::PLANTED_SWEEP_SAMPLES,
+    limits::PLANTED_KEYS_ONLY,
+    deep_canvas_scene3d::skinning::T_BASED_LOCAL_TIME,
+    deep_canvas_scene3d::skinning::BLEND2_OWN_PHASES,
+    scene::PLANTED_LEAVES_OUT_BY_ANY_CAMERA,
+    scene::PLANTED_COUNTS_HELD_ITEMS,
 ];
 
 /// The most IDs a result lists per field.
@@ -70,39 +77,10 @@ const CODES: [&str; 7] = [
     "loop.uv",
 ];
 
-fn manifest() -> Manifest {
-    let dep = |r: &str| Dependency {
-        range: Range::parse(r).expect("a range"),
-        optional: false,
-    };
-    Manifest {
-        name: "loop".into(),
-        version: Semver {
-            major: 1,
-            minor: 0,
-            patch: 0,
-        },
-        core: Range::parse("*").expect("a range"),
-        depends_on: [
-            ("scene3d".to_string(), dep("^1")),
-            ("look".to_string(), dep("^1")),
-        ]
-        .into_iter()
-        .collect(),
-        feature: "loop".into(),
-        license: "Apache-2.0".into(),
-        implements: "loop@1".into(),
-        implementation: Implementation::reference(
-            "loop",
-            Semver::parse("1.0.0").expect("a version"),
-        ),
-    }
-}
-
 /// `loop`.
 pub fn module() -> Module {
     Module {
-        manifest: manifest(),
+        manifest: Manifest::first("loop", &["scene3d", "look"], &[]),
         register,
     }
 }
@@ -113,14 +91,11 @@ fn register(r: &mut Registrar) {
         let out = report(lowered, input);
         let unread = out.blocked.into_iter().map(|b| {
             let id = b["item"].as_str().unwrap_or_default().to_string();
-            let raised = Raised {
-                actual: None,
-                code: "loop.unreadable",
-                severity: "error",
-                path: format!("items/{id}/params/sha256"),
-                what: format!("a mesh geometry.shading can't read: {}", b["why"]),
-                fix_ops: None,
-            };
+            let raised = Raised::error(
+                "loop.unreadable",
+                format!("items/{id}/params/sha256"),
+                format!("a mesh geometry.shading can't read: {}", b["why"]),
+            );
             (id, raised)
         });
         out.raised
@@ -138,6 +113,41 @@ fn register(r: &mut Registrar) {
         |l, i| issues(scale::report(l, i)),
     )
     .check_report(scale::report);
+    r.check(
+        animation::LOOP,
+        "any",
+        &[animation::LOOP, "loop.unreadable"],
+        |l, i| issues(animation::loop_report(l, i)),
+    )
+    .check_report(animation::loop_report);
+    r.check(
+        animation::CONTACTS,
+        "any",
+        &[animation::CONTACTS, "loop.unreadable"],
+        |l, i| issues(animation::contacts_report(l, i)),
+    )
+    .check_report(animation::contacts_report);
+    r.check(
+        animation::AGREE,
+        "any",
+        &[animation::AGREE, "loop.unreadable"],
+        |l, i| issues(animation::agree_report(l, i)),
+    )
+    .check_report(animation::agree_report);
+    r.check(
+        limits::KIND,
+        "any",
+        &[limits::KIND, "loop.unreadable"],
+        |l, i| issues(limits::report(l, i)),
+    )
+    .check_report(limits::report);
+    r.check(
+        wheels::KIND,
+        "any",
+        &[wheels::KIND, "loop.unreadable"],
+        |l, i| issues(wheels::report(l, i)),
+    )
+    .check_report(wheels::report);
     r.check(
         framing::KIND,
         "any",
@@ -185,6 +195,36 @@ fn register(r: &mut Registrar) {
         "An item of a sized kind whose evaluated height is outside its size's range in m, past tolerance: a 20 m door where doors are 1.9 to 2.4 m.",
         "Set its height to the nearest end of the range.",
         true,
+    );
+    r.code(
+        animation::LOOP,
+        "A clip whose last pose is not its first: a bone turned past pose degrees between them, or the root moved past root m.",
+        "Key the clip's last pose as its first, or play it once instead of looping.",
+        false,
+    );
+    r.code(
+        animation::CONTACTS,
+        "A foot that slides: a bone below height m above the ground while it moves faster than speed m/s.",
+        "Match the item's travel to the clip's stride, or key the foot still while it is down.",
+        false,
+    );
+    r.code(
+        animation::AGREE,
+        "A drawn plant and the clip facts' footstep markers that disagree: a marker with no plant of its bone within a frame of its time, or a plant with no marker.",
+        "Run the clip_facts job again on the clip as the placement plays it, mirror included, and name its facts.",
+        false,
+    );
+    r.code(
+        limits::KIND,
+        "A bone of a mapped humanoid turned past its profile's swing or twist range relative to its rest pose at a frame of the clip.",
+        "Key the bone back inside its range at that time, or map the rig onto the profile whose range fits it.",
+        false,
+    );
+    r.code(
+        wheels::KIND,
+        "A wheel that touches the ground and slips: its spin over its drawn radius is more than 2% off its hub's speed over the ground.",
+        "Key the wheel's spin as its hub's travel over its drawn radius, at the travel's own times with the same easing, or have it follow its vehicle body's wheel pose.",
+        false,
     );
     r.code(
         exposure::CODE,
@@ -254,14 +294,11 @@ fn register(r: &mut Registrar) {
 fn issues(out: Report) -> Vec<(String, Raised)> {
     let unread = out.blocked.into_iter().map(|b| {
         let id = b["ids"][0].as_str().unwrap_or_default().to_string();
-        let raised = Raised {
-            actual: None,
-            code: "loop.unreadable",
-            severity: "error",
-            path: b["path"].as_str().unwrap_or_default().to_string(),
-            what: format!("what the check can't read: {}", b["code"]),
-            fix_ops: None,
-        };
+        let raised = Raised::error(
+            "loop.unreadable",
+            b["path"].as_str().unwrap_or_default().to_string(),
+            format!("what the check can't read: {}", b["code"]),
+        );
         (id, raised)
     });
     out.raised
@@ -582,14 +619,7 @@ pub fn report(lowered: &Value, input: &Value) -> Report {
         // part's negative volume under `normals: outward`. Non-manifold and boundary edges are
         // counted; `manifold: for_boolean` holds them to a boolean job's input, not here.
         let mut raise = |code: &'static str, what: String, actual: Value| {
-            let raised = Raised {
-                actual: None,
-                code,
-                severity: "error",
-                path: path.clone(),
-                what,
-                fix_ops: None,
-            };
+            let raised = Raised::error(code, path.clone(), what);
             out.raised.push((id.clone(), raised, actual));
         };
         let n = c.degenerate_faces.len();

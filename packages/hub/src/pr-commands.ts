@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { forgeOf } from './paths.js';
-import { closingIssues } from './forge.js';
+import { closingIssues } from './pr-links.js';
 
 type Word = { text: string; literal: boolean };
 type Command = { words: Word[]; input?: Word; file?: Word; error?: string; redirects?: boolean };

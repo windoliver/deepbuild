@@ -92,6 +92,7 @@ export interface Host {
   wait(run: string): Promise<Exit>;
   facts(): Promise<HostFacts>;
   read?(run: string, bound: number): Promise<ProcessReading[]>;
+  used?(run: string): Used | undefined;
 }
 
 /** A step run in the platform sandbox with DEEP_RESOURCE_KEY set, its folder writable, and what its grant and environment add. */
@@ -168,6 +169,7 @@ export interface SupervisorOptions {
 }
 export interface Supervisor extends Host {
   readonly holdsAwake: boolean;
+  keepAwake(holder: string, on: boolean): void;
   read(run: string, bound: number): Promise<ProcessReading[]>;
   /** Stops every process the run owns that it can prove, releases its leases, runs their cleanup steps and checks. */
   cleanup(run: string): Promise<Cleanup>;

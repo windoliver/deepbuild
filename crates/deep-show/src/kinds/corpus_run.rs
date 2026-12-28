@@ -1,8 +1,9 @@
+use deep_canvas::document::elements_in;
 use deep_logic::world::Entry;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use super::ladder_listing::{held, Held};
+use super::ladder_listing::{blocked, held, Held};
 use super::{ladder, Planted};
 use crate::hub::{Hub, Include, Show, Via};
 use crate::picks::LogicCall;
@@ -14,10 +15,6 @@ fn non_zero(value: &Value) -> bool {
         Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0),
         _ => false,
     }
-}
-
-fn blocked(ask: &str) -> Value {
-    json!({"verdict": "BLOCKED", "ask": ask})
 }
 
 fn unplayed(name: &str, golden: &Value, why: &str) -> Value {
@@ -106,9 +103,46 @@ fn seeks_of(name: &str, logic: &Value) -> Seeks {
     out
 }
 
+fn without_kind(doc: &Value, why: &Value) -> Option<Value> {
+    let path = why["path"].as_str()?.strip_prefix("items/")?;
+    let id = path.split('/').next()?;
+    let kind = doc["items"].get(id)?["kind"].clone();
+    let mut out = crate::shared::drawable(&{
+        let mut out = doc.clone();
+        out["items"]
+            .as_object_mut()?
+            .retain(|_, item| item["kind"] != kind);
+        out
+    });
+    let kept = out["items"].as_object()?.clone();
+    let gone: Vec<&String> = doc["items"]
+        .as_object()?
+        .keys()
+        .filter(|k| !kept.contains_key(*k))
+        .collect();
+    for section in ["items", "drivers", "channels", "placements", "constraints"] {
+        if let Some(entries) = out.get_mut(section).and_then(Value::as_object_mut) {
+            entries.retain(|_, entry| !gone.iter().any(|g| names(entry, g)));
+        }
+    }
+    Some(out)
+}
+
+fn names(v: &Value, id: &str) -> bool {
+    match v {
+        Value::String(s) => {
+            s == id || s.strip_prefix("items/").and_then(|r| r.split('/').next()) == Some(id)
+        }
+        Value::Array(a) => a.iter().any(|x| names(x, id)),
+        Value::Object(o) => o.values().any(|x| names(x, id)),
+        _ => false,
+    }
+}
+
 impl Hub<'_> {
     fn object_id_frame(&mut self, doc: &str, track: &[Value], t: i64) -> Result<String, Value> {
-        let mut form = self.forms.get(doc).cloned().ok_or(Value::Null)?;
+        let stored = self.forms.get(doc).ok_or(Value::Null)?;
+        let mut form = (**stored).clone();
         self.inline_occurrences(&mut form, track)
             .map_err(|issue| issue.to_json())?;
         let record = self.record();
@@ -121,7 +155,15 @@ impl Hub<'_> {
         };
         let drawn = match prepare(self, &form) {
             Err(why) if why["code"] == "module_missing" => {
-                prepare(self, &crate::shared::drawable(&form))?
+                let mut left = crate::shared::drawable(&form);
+                loop {
+                    match prepare(self, &left) {
+                        Err(why) if why["code"] == "module_missing" => {
+                            left = without_kind(&left, &why).ok_or(why)?;
+                        }
+                        drawn => break drawn?,
+                    }
+                }
             }
             drawn => drawn?,
         };
@@ -151,7 +193,7 @@ impl Hub<'_> {
             );
             hash.update([0]);
         }
-        Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+        Ok(crate::export::hex(hash.finalize()))
     }
 
     fn lane_replay(&self, form: &Value, track: &[Value], tree: Option<&str>) -> Value {
@@ -205,6 +247,7 @@ impl Hub<'_> {
                 );
             }
         }
+        super::ladder_files::keep(&self.scenario.evidence, &held.document);
         let Some(doc) = self.scenario.docs.keys().next().cloned() else {
             return unplayed(name, golden, "the scenario holds no document to play it in");
         };
@@ -222,18 +265,16 @@ impl Hub<'_> {
                 dry_run: false,
                 claim: None,
             });
-            let left_out: Vec<String> = shown["issues"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            let left_out: Vec<String> = elements_in(shown.get("issues"))
                 .filter(|issue| issue["code"] == "unintended_removal")
                 .flat_map(|issue| issue["ids"].as_array().into_iter().flatten())
                 .filter_map(|id| id.as_str().map(str::to_string))
+                .filter(|id| !removes.contains(id))
                 .collect();
-            if left_out.is_empty() || !removes.is_empty() {
+            if left_out.is_empty() {
                 break shown;
             }
-            removes = left_out;
+            removes.extend(left_out);
         };
         let form = self.forms.get(&doc).cloned();
         let Some(form) = form.filter(|_| shown["outcome"] == "presented") else {
@@ -288,7 +329,10 @@ impl Hub<'_> {
             track: Some(track.clone()),
             saves_dir: None,
             open: None,
+            bodies: Default::default(),
             web: None,
+            inputs: Default::default(),
+            size: None,
             prompts: Map::new(),
             timings: false,
             corpus: None,
@@ -357,7 +401,8 @@ impl Hub<'_> {
             (Some(_), Ok(Some(piece))) => {
                 let mut rows = logic["steps"].as_array().cloned().unwrap_or_default();
                 rows.truncate(held.example.steps as usize);
-                let read = crate::picks::against_web(&rows, Some(web), &piece);
+                let items: Vec<&str> = piece.items.iter().map(|i| i.id.as_str()).collect();
+                let read = crate::picks::against_web(&rows, Some(web), &items);
                 json!({"verdict": read["verdict"], "failures": read["failures"]})
             }
             _ => blocked(ladder::WEB_ASK),

@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "Swan: link the stars while the beacon shines",
+  "description": "A beacon blinks on the next star of the Swan, tagged by a 2D overlay frame. Press Link while it shines to draw the next line between the stars. Four links complete the Swan: its picture and name appear and the bright star flares.",
+  "size": [320, 180],
+  "seed": 4,
+  "camera": "cam",
+  "transport": {"span": "10s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1", "scene3d": "^1"}},
+  "controls": {
+    "link": {"kind": "press", "class": "document", "role": "button", "label": "Link", "keys": {"Space": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "perspective", "position": [0, 1.2, 4], "target": [0, 1.2, -12], "fov": 60, "near": 0.1, "far": 100}},
+    "sky": {"id": "sky", "kind": "sky@1", "name": "Night sky", "order": "a01", "params": {"top": [0.01, 0.015, 0.05, 1], "low": [0.04, 0.05, 0.12, 1], "ambient_top": [0.1, 0.1, 0.15], "ambient_low": [0.05, 0.05, 0.08], "stars": 1}},
+    "head": {"id": "head", "kind": "mark.point@1", "name": "Head star", "order": "a02", "params": {"size": 6, "paint": {"fill": {"role": "raised"}}}, "at": {"pos": [0, 4.2, -12]}},
+    "heart": {"id": "heart", "kind": "mark.point@1", "name": "Heart star", "order": "a03", "params": {"size": 8, "paint": {"fill": {"role": "raised"}}}, "at": {"pos": [0, 1.4, -12]}},
+    "tail": {"id": "tail", "kind": "mark.point@1", "name": "Tail star", "order": "a04", "params": {"size": 9, "paint": {"fill": {"role": "raised"}}}, "at": {"pos": [0, -1.8, -12]}},
+    "left": {"id": "left", "kind": "mark.point@1", "name": "Left wing star", "order": "a05", "params": {"size": 6, "paint": {"fill": {"role": "raised"}}}, "at": {"pos": [-3.8, 2, -12]}},
+    "right": {"id": "right", "kind": "mark.point@1", "name": "Right wing star", "order": "a06", "params": {"size": 6, "paint": {"fill": {"role": "raised"}}}, "at": {"pos": [3.8, 2, -12]}},
+    "lines": {"id": "lines", "kind": "mark.line@1", "name": "Links", "order": "a07", "params": {"points": {"array": "game.links", "rows": "all"}, "mode": "segments", "width": 2, "cap": "butt", "paint": {"fill": {"role": "focus"}}}},
+    "beacon": {"id": "beacon", "kind": "mark.point@1", "name": "Beacon", "order": "a08", "params": {"size": 16, "shape": "diamond", "paint": {"fill": {"role": "session_readout"}}}, "at": {"pos": [0, 1.4, -12]}},
+    "tag_frame": {"id": "tag_frame", "kind": "frame@1", "name": "Tag", "order": "a09", "params": {"box": [0, 0, 40, 16]}},
+    "tag_ground": {"id": "tag_ground", "kind": "rect@1", "name": "Tag ground", "order": "a10", "parent": "tag_frame", "params": {"box": [0, 0, 40, 16], "radius": 3, "paint": {"fill": {"role": "session_readout"}}}},
+    "tag_text": {"id": "tag_text", "kind": "text@1", "name": "Tag text", "order": "a11", "parent": "tag_frame", "params": {"text": "Link", "size": 10, "align": "center", "box": {"w": 40, "h": 14}, "paint": {"fill": {"role": "ground"}}}, "at": {"pos": [0, 2, 0]}},
+    "tag": {"id": "tag", "kind": "overlay.frame@1", "name": "Next star tag", "order": "a12", "params": {"frame": "tag_frame", "anchor": {"item": "beacon"}, "offset": [10, -26]}},
+    "glow": {"id": "glow", "kind": "light.point@1", "name": "Tail star light", "order": "a13", "params": {"power": 2000, "color": [0.8, 0.85, 1]}, "at": {"pos": [0, -1.8, -12]}},
+    "flare": {"id": "flare", "kind": "effect@1", "name": "Flare", "order": "a14", "params": {"kind": "flare", "flare": {"from": "lights", "ghosts": 4}}},
+    "picture": {"id": "picture", "kind": "mark.image@1", "name": "Swan picture", "order": "a15", "params": {"asset": "c7a74b74c82817da35447fa9ae87b66ae35b2fd86245d334749d5196727d2986", "alt": "A swan with its wings spread", "size": [1, 1]}, "at": {"pos": [0, 1.4, -12.5]}},
+    "name": {"id": "name", "kind": "mark.text@1", "name": "Name", "order": "a16", "params": {"text": "The Swan", "size": 1, "paint": {"fill": {"role": "raised"}}}, "at": {"pos": [0, -3, -12]}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "cf265f5312dff9eaa43d51e91c52e3659e9423b19761f1962d08f3e3b388ca1c", "reads": ["link"], "writes": {"links": {"type": "vec3", "count": 8}, "next_x": {"type": "f64"}, "next_y": {"type": "f64"}, "shine": {"type": "f64"}, "linked": {"type": "i32"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "beacon_x": {"target": "items/beacon/at/pos/0", "expr": "x", "vars": {"x": "game.next_x"}},
+    "beacon_y": {"target": "items/beacon/at/pos/1", "expr": "y", "vars": {"y": "game.next_y"}},
+    "beacon_size": {"target": "items/beacon/params/size", "expr": "6 + 12 * s", "vars": {"s": "game.shine"}},
+    "picture_w": {"target": "items/picture/params/size/0", "expr": "1 + 129 * w", "vars": {"w": "game.won[0]"}},
+    "picture_h": {"target": "items/picture/params/size/1", "expr": "1 + 129 * w", "vars": {"w": "game.won[0]"}},
+    "name_size": {"target": "items/name/params/size", "expr": "1 + 15 * w", "vars": {"w": "game.won[0]"}}
+  },
+  "assets": {
+    "game_program": {"sha256": "cf265f5312dff9eaa43d51e91c52e3659e9423b19761f1962d08f3e3b388ca1c", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}},
+    "swan_picture": {"sha256": "c7a74b74c82817da35447fa9ae87b66ae35b2fd86245d334749d5196727d2986", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}
+  }
+}

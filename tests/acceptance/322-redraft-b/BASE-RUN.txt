@@ -1,0 +1,20 @@
+Base a5a160a32d, 2026-12-17 11:15, one grant of scripts/throttle.mjs test, one-minute load 63 to 95 while it ran.
+
+node node_modules/vitest/vitest.mjs run --root tests/acceptance/322-redraft-b --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+
+ RUN  v5.0.5 <tmp>/tree/tests/acceptance/322-redraft-b
+
+ Test Files  6 passed (6)
+      Tests  8 passed (8)
+   Duration  245.46s (tests 100%)
+
+exit 0
+
+The reporter printed no line per test. Each file's time is from vitest's own results file.
+
+PASS  combined.test.ts         44.5 s   #322.141e3358
+PASS  early-claim.test.ts     144.8 s   #322.4f122abc, and its planted test on spec-only-judges-early-claim
+PASS  names-the-proof.test.ts  14.4 s   #322.867415e9
+PASS  part-of.test.ts           9.5 s   #322.91ab2030
+PASS  plan-window.test.ts      21.1 s   #322.9af33c69, and its planted test on lock-before-any-check
+PASS  usage-limit.test.ts       9.0 s   #322.409cdea1

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; both files build deep-gpu with the test seam through scripts/lease and trace finals with ray queries on the Metal GPU", "slow": ["ac1-plain-sky.test.ts", "ac2-plain-ground.test.ts"] }

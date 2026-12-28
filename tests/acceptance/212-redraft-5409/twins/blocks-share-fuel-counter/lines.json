@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/world/step_blocks/run.rs": [
+    {
+      "find": [
+        "        let fuel = match step.plants.share_fuel_counter {"
+      ],
+      "wrong": [
+        "        let fuel = match true {"
+      ]
+    }
+  ]
+}

@@ -1,4 +1,8 @@
+use deep_canvas::schedule::with_whole_zeros;
+
 use super::*;
+use crate::scene3d::look::EXPORT_IN_HELD;
+use deep_canvas::document::entries_in;
 
 impl Hub<'_> {
     /// `export` with an `out`: the job checked, the readiness gate passed before anything is
@@ -10,12 +14,27 @@ impl Hub<'_> {
             None => return json!({"outcome": "refused", "code": "no_revision"}),
         };
         // #409: what the hub's own frames draw, each recipe instance's derived items in its place.
-        let (form, _) = self.drawing_form(&doc);
+        let form = self.export_form(&doc);
         self.export_doc(job, form)
+    }
+
+    pub(crate) fn export_form(&self, doc: &Value) -> Value {
+        self.arranged_anew(self.drawing_form(doc).0)
     }
 
     /// [`Hub::export_run`] of a given document, under `job.doc` as its ID.
     pub(crate) fn export_doc(&mut self, job: &Job, doc: Value) -> Value {
+        let Some(own) = self.own_look(&doc, EXPORT_IN_HELD) else {
+            return self.export_in_held_look(job, doc);
+        };
+        let held = (self.look.clone(), self.look_def.clone());
+        (self.look, self.look_def) = own;
+        let reply = self.export_in_held_look(job, doc);
+        (self.look, self.look_def) = held;
+        reply
+    }
+
+    fn export_in_held_look(&mut self, job: &Job, doc: Value) -> Value {
         // #157: the export's scratch (its PCM and the encoded parts) sits beside its output, on the
         // volume the disk gate reads; nothing of it outlives the export.
         let out = PathBuf::from(&job.out);
@@ -27,18 +46,28 @@ impl Hub<'_> {
             self.media.exports
         ));
         self.media.exports += 1;
+        let unpictured = ["page", "web", "gltf", "dieline", "lottie"];
+        let pictured = job.print.is_some() || !unpictured.contains(&job.codec.as_str());
+        let undrawn = if pictured {
+            self.undrawn(&doc)
+        } else {
+            Vec::new()
+        };
         // #231: the receipt's `wall` runs from the command to the file, and its `prepare` holds
         // what the export compiles and decodes from here on.
         let began = self.began();
         self.media.readings = job.readings.clone();
         self.begin_render();
+        self.media.handed = None;
         let mut result = self.export_inner(job, doc, &scratch, began);
         let encoded = result
             .as_ref()
             .map_or_else(|_| Vec::new(), |r| self.encode_fallbacks(job, r));
         self.end_render(result.as_mut().ok(), encoded);
         self.media.readings = Vec::new();
+        self.media.frame = None;
         self.media.captions = None;
+        self.media.sent = None;
         // #518: an encode job the export opened and didn't finish is ended first, so its tool
         // has let go of what it wrote before that is removed.
         self.end_stale_encoder();
@@ -54,14 +83,19 @@ impl Hub<'_> {
                 let _ = std::fs::remove_dir_all(&p);
             }
         }
-        match result {
+        let handed = self.media.handed.take();
+        let mut reply = match result {
             Ok(mut receipt) => {
+                if !undrawn.is_empty() {
+                    let warnings = receipt["warnings"].as_array().cloned();
+                    receipt["warnings"] = json!([warnings.unwrap_or_default(), undrawn].concat());
+                }
                 // #525: the receipt names the runtime digest, so two backends' evidence never mixes.
                 if self.scenario.planted != Some(Planted::ReceiptOmitsRuntimeDigest) {
                     receipt["runtime_digest"] = json!(self.startup.sealed.runtime_digest);
                 }
                 let mut beside = |key: &str| receipt.as_object_mut().and_then(|r| r.remove(key));
-                let lifted = ["readback", "work", "reports"].map(|key| (key, beside(key)));
+                let lifted = ["readback", "work", "reports", "asks"].map(|key| (key, beside(key)));
                 self.media.receipts.insert(job.out.clone(), receipt.clone());
                 let mut reply = json!({"outcome": "exported", "receipt": receipt});
                 for (key, value) in lifted {
@@ -78,7 +112,11 @@ impl Hub<'_> {
                 }
                 why
             }
+        };
+        if let Some(rows) = handed {
+            reply["handed"] = json!(rows);
         }
+        reply
     }
 
     /// #169: on a track whose path holds or jumps, a marker's still is the frame where the
@@ -115,11 +153,15 @@ impl Hub<'_> {
         began: work::Began,
     ) -> Result<Value, Value> {
         let refuse = |code: &str| json!({"code": code});
+        let _ = self.work_unfailed();
         if job.software && !self.draws_on_software_adapter() {
             return Err(no_software_adapter());
         }
         let module = self.scenario.module_planted.as_deref();
         let (rides_gain, sidecar_24) = (module == Some(NORMALIZER), module == Some(SIDECAR_24));
+        if let Some(page) = &job.print {
+            return self.export_printed(job, page, &doc);
+        }
         if job.codec == "pdf" {
             return self.export_pdf(job, &doc);
         }
@@ -131,7 +173,6 @@ impl Hub<'_> {
         if job.codec == "web" {
             return self.export_web(job, &doc);
         }
-        // #468: a still as one glTF file, outside export.target@1 (Export: glTF).
         if job.codec == "gltf" {
             return self.export_gltf(job, &doc);
         }
@@ -163,6 +204,9 @@ impl Hub<'_> {
         if tool.is_some() && !deep_codecs::decodes(&job.codec) {
             return Err(tools::undecodable(&job.codec));
         }
+        if let Some(t) = &tool {
+            tools::ready(job, t)?;
+        }
         if self.gpu3().is_none() {
             if let Some(blocked) = bundled_adapter_removed() {
                 return Err(blocked);
@@ -189,12 +233,8 @@ impl Hub<'_> {
             return Err(r);
         }
         // Rates, and what the check refuses before anything is drawn.
-        let (p, q) = job
-            .frame_rate
-            .or_else(|| doc.get("transport").and_then(frame_rate_of))
-            .unwrap_or((60, 1));
-        let frame = clock::frame_length(p, q)
-            .map_err(|why| json!({"code": "bad_rate", "frame_rate": [p, q], "why": why}))?;
+        let ((p, q), frame) = super::grid_of(job.frame_rate, &doc)?;
+        self.media.frame = Some(frame);
         let tc = timecode::of_rate(p, q, job.drop_frame).map_err(|why| {
             json!({"code": "drop_frame_rate", "frame_rate": format!("{p}/{q}"), "why": format!("drop_frame: {why}")})
         })?;
@@ -297,6 +337,9 @@ impl Hub<'_> {
                 k..k + 1
             }
         };
+        if target == "sheet" {
+            return self.export_sheet(job, &doc, ((p, q), frame), frames);
+        }
         // Written under a temporary name beside `out`, renamed only when whole.
         let out = PathBuf::from(&job.out);
         let temp = temp_of(&out);
@@ -368,13 +411,15 @@ impl Hub<'_> {
                 };
                 let file = std::fs::File::create(&temp).map_err(|_| refuse("export_unwritable"))?;
                 let mut run = Run::new(scratch, Vec::new(), false);
-                self.export_frames(&doc, &shard, &mut run, &mut Sink::Raw(file))?;
+                self.export_frames(&Arc::new(doc), &shard, &mut run, &mut Sink::Raw(file))?;
                 drawn = (shard.frames.end - shard.frames.start) as usize;
             }
             return Err(
                 json!({"outcome": "stopped", "state": "BLOCKED", "gate": "readiness", "frames_drawn": drawn, "issues": [issue]}),
             );
         }
+        let mut doc = with_whole_zeros(Arc::new(doc));
+        self.media.sent = Some(Vec::new());
         // #162: the Lottie target writes no frames: its writer reads the document as the frames show it.
         if target == "lottie" {
             return self.export_lottie(job, &doc, ((p, q), frame), frames, &out, &temp);
@@ -465,9 +510,18 @@ impl Hub<'_> {
         }
         let hz = job.sample_rate.unwrap_or_else(|| sample_rate_of(&doc));
         let mix = if target == "video" {
+            let doc = Arc::make_mut(&mut doc);
+            let arrays = doc.get_mut("arrays").map(Value::take);
             let mut d = doc.clone();
+            if let Some(arrays) = arrays {
+                d["arrays"] = arrays;
+            }
             d["transport"]["sample_rate"] = json!(hz);
-            Some(Arc::new(self.mix_of(&d)?))
+            let mix = self.mix_of(&d)?;
+            if let Some(lent) = doc.get_mut("arrays") {
+                *lent = d["arrays"].take();
+            }
+            Some(Arc::new(mix))
         } else {
             None
         };
@@ -527,7 +581,7 @@ impl Hub<'_> {
                 .unwrap_or(Value::Null);
             if let (Some(sel), Some(items)) = (
                 selection.as_array().filter(|s| !s.is_empty()),
-                doc["items"].as_object_mut(),
+                Arc::make_mut(&mut doc)["items"].as_object_mut(),
             ) {
                 items.retain(|id, i| sel.contains(&json!(id)) || i["kind"] == "camera@1");
             }
@@ -655,7 +709,10 @@ impl Hub<'_> {
             return Ok(receipt);
         }
         for shard in &shards {
-            self.export_frames(&doc, shard, &mut run, &mut sink)?;
+            if let Err(why) = self.export_frames(&doc, shard, &mut run, &mut sink) {
+                self.media.handed = run.handed_before_failing(frames.start);
+                return Err(why);
+            }
         }
         // #169: film.wrap holds an export of whole passes of the loop, not a part of one.
         let passes = doc_span(&doc)
@@ -672,6 +729,8 @@ impl Hub<'_> {
                 &format!("the GPU device was lost at frame {}", frames.end - 1),
             )
         })?;
+        self.unfailed(frames.end - 1)?;
+        self.media.handed = Some(run.handed(&hashes, frames.start));
         // #157: frames.finite, film.blank and film.wrap, from what the GPU read of each frame.
         let guarded = std::time::Instant::now();
         let mut issues = std::mem::take(&mut run.nonfinite);
@@ -730,6 +789,7 @@ impl Hub<'_> {
                 rate: (p, q),
                 size,
                 hashes: &hashes,
+                back: &run.back,
                 pcm,
                 chapters: &chapters,
                 kept: self
@@ -969,11 +1029,7 @@ impl Hub<'_> {
     /// The readiness gate: every strip's asset, and every asset an item probes, in the store;
     /// the first missing one named, with the strip's start.
     pub(super) fn ready(&mut self, doc: &mut Value) -> Result<(), Value> {
-        let strips: Vec<(String, String, Option<i64>)> = doc
-            .get("strips")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let strips: Vec<(String, String, Option<i64>)> = entries_in(doc.get("strips"))
             .filter_map(|(id, s)| {
                 let sha = deep_canvas_media::doc::strip_asset(s)?.to_string();
                 Some((
@@ -1025,7 +1081,7 @@ impl Hub<'_> {
             patch: None,
             hash,
             state: "current",
-            doc: baked,
+            doc: baked.into(),
             back: None,
         };
         self.push_row(id, row);

@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-use deep_canvas::schedule::{Scheduler, Session as DocSession};
 use deep_canvas::timecode;
 use deep_codecs::ENCODE_TOOL;
 use serde_json::{json, Value};
@@ -29,14 +28,12 @@ impl Hub<'_> {
     /// frame stops the export, naming the frame.
     pub(super) fn export_frames(
         &mut self,
-        doc: &Value,
+        doc: &Arc<Value>,
         shard: &Shard,
         run: &mut Run,
         sink: &mut Sink,
     ) -> Result<(), Value> {
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
+        let (mut sched, mut session) = self.loaded_held(doc);
         // #231: a look's exposure of several drawn frames is drawn whole, never held.
         let exposes = self.exposes(&sched, &session, doc);
         let mut held: Option<reuse::Shown> = None;
@@ -53,10 +50,18 @@ impl Hub<'_> {
         let mut drawn_at = None;
         let waits = self.guard_planted(Guard::ExportGuardWaits);
         let on_cpu = self.guard_planted(Guard::HashesOnCpu);
-        // #231: a 3D film's frames stay on the GPU for a writer that takes GPU surfaces; every
-        // planted program, and an export that keeps its frames' bytes, draws through memory.
+        // #231: a 3D film's frames stay on the GPU for a writer that takes GPU surfaces; every planted
+        // program but #5511's, and an export that keeps its frames' bytes, draws through memory.
         let scenario = self.scenario;
-        let plain = scenario.planted.is_none() && scenario.module_planted.is_none();
+        let module = scenario.module_planted.as_deref();
+        let plain = scenario.planted.is_none()
+            && module.is_none_or(|p| {
+                [
+                    crate::scene3d::IGNORES_RAISED,
+                    crate::scene3d::IGNORES_FAILED,
+                ]
+                .contains(&p)
+            });
         #[cfg(feature = "test-export-guards")]
         let plain = plain && !test_guards::reads_frame(doc);
         let on_gpu = plain && !run.readback && deep_canvas_scene3d::scene::has_3d(doc);
@@ -84,13 +89,13 @@ impl Hub<'_> {
             let (size, opaque) = (shard.size, shard.opaque);
             let (mut at, mut prepared) = (Instant::now(), self.preparing());
             let drawn = if exposes {
-                self.exposed_frame(&mut sched, &mut session, doc, t, size, opaque)
+                self.export_frame(&mut sched, &mut session, doc, t, size, opaque)
             } else {
                 // Planted: the frame is first read with the record as the last drawn frame read
                 // it, so no reading or status binding that changed since tells it apart.
                 self.media.readings_until = drawn_at.filter(|_| across);
                 let mut painted = self
-                    .export_evaluated(&mut sched, &mut session, doc, t)
+                    .export_evaluated(&mut sched, &mut session, doc, (t, false))
                     .map_err(unfit)?;
                 // #231: a frame that shows what the frame before it showed, through the same
                 // view and before that frame's `valid_until`, is that frame again.
@@ -99,7 +104,7 @@ impl Hub<'_> {
                 let mut again = holds(&shown);
                 if !again && self.media.readings_until.take().is_some() {
                     painted = self
-                        .export_evaluated(&mut sched, &mut session, doc, t)
+                        .export_evaluated(&mut sched, &mut session, doc, (t, false))
                         .map_err(unfit)?;
                     shown = self.frame_shown(&sched, &session, doc, t, &painted, opaque);
                     again = holds(&shown);
@@ -115,9 +120,19 @@ impl Hub<'_> {
                 (at, prepared) = (Instant::now(), preparing);
                 drawn_at = Some(t);
                 if on_gpu && self.surface_frame(doc, shard, k, &painted, run, sink)? {
+                    self.unfailed(k)?;
                     continue;
                 }
-                self.export_drawn(&mut sched, &mut session, doc, t, painted, size, opaque)
+                #[cfg(feature = "test-export-guards")]
+                let fails = self.fails_next(doc, k, ["first", "bytes", "draw"]);
+                #[allow(unused_mut)]
+                let mut drawn =
+                    self.export_drawn(&mut sched, &mut session, doc, t, painted, size, opaque);
+                #[cfg(feature = "test-export-guards")]
+                if let Some((px, _)) = drawn.as_mut().ok().filter(|_| fails) {
+                    test_guards::magenta(px);
+                }
+                drawn
             };
             let (mut px, size) = drawn.map_err(unfit)?;
             run.work.draws += 1;
@@ -172,6 +187,8 @@ impl Hub<'_> {
                 0
             };
             let seen = run.seen.as_mut().expect("made above");
+            #[cfg(feature = "test-export-guards")]
+            self.fails_next(doc, k, ["first", "bytes", "hash"]);
             let at = Instant::now();
             seen.push(&px, keep).map_err(|()| {
                 stopped(
@@ -222,6 +239,7 @@ impl Hub<'_> {
                 run.phases.convert += at.elapsed();
                 run.work.frames_read_back += u64::from(!read_back);
             }
+            self.unfailed(k)?;
             let key = k == shard.frames.start || run.chapters.contains(&k);
             let bytes = planes.as_deref().unwrap_or(&px);
             // #231: a writer that takes each frame as a copy and keeps none gets a held frame's
@@ -231,6 +249,7 @@ impl Hub<'_> {
                 run.last.extend_from_slice(bytes);
             }
             self.sink_push(sink, &shard.frames, k, bytes, size, key, run)?;
+            run.handed.push(k);
         }
         self.sink_end_shard(sink)
     }
@@ -268,6 +287,8 @@ impl Hub<'_> {
             return Ok(false);
         }
         let (at, prepared) = (Instant::now(), self.preparing());
+        #[cfg(feature = "test-export-guards")]
+        let fails = self.fails_next(doc, k, ["first", "texture", "draw"]);
         let bare = self.frame3d_bare(doc, t, Some(size), painted);
         let bare = bare.map_err(|u| {
             stopped(
@@ -299,6 +320,13 @@ impl Hub<'_> {
             )
         };
         let seen = run.seen.as_mut().expect("made above");
+        #[cfg(feature = "test-export-guards")]
+        {
+            if fails {
+                test_guards::clear_magenta(&seen.gpu, &texture);
+            }
+            self.fails_next(doc, k, ["first", "texture", "hash"]);
+        }
         let at = Instant::now();
         seen.push_texture(&texture).map_err(lost)?;
         run.phases.hash += at.elapsed();
@@ -311,12 +339,14 @@ impl Hub<'_> {
         {
             if !planes {
                 session.push_from(k, seen.hasher.input(), key)?;
+                run.handed.push(k);
                 return Ok(true);
             }
         }
         let at = Instant::now();
         if self.by_surface(sink, seen, k, key)? {
             run.phases.convert += at.elapsed();
+            run.handed.push(k);
             return Ok(true);
         }
         // The planes come through memory, as the frame itself never does.
@@ -329,6 +359,7 @@ impl Hub<'_> {
             run.last.extend_from_slice(&bytes);
         }
         self.sink_push(sink, &shard.frames, k, &bytes, size, key, run)?;
+        run.handed.push(k);
         Ok(true)
     }
 
@@ -371,7 +402,9 @@ impl Hub<'_> {
                 let size = run.size;
                 self.sink_push(sink, frames, k, &run.last, size, key, run)
             }
-        }
+        }?;
+        run.handed.push(k);
+        Ok(())
     }
 
     /// #518: opens the sink's next encode job at `size`, for `frames` when it is a shard's part
@@ -883,6 +916,7 @@ pub(super) struct Run {
     pub(super) work: work::Work,
     pub(super) phases: work::Phases,
     last: Vec<u8>,
+    handed: Vec<i64>,
 }
 
 impl Run {
@@ -900,7 +934,24 @@ impl Run {
             work: work::Work::default(),
             phases: work::Phases::default(),
             last: Vec::new(),
+            handed: Vec::new(),
         }
+    }
+
+    pub(super) fn handed(&self, hashes: &[[u8; 32]], first: i64) -> Vec<Value> {
+        let row = |&k: &i64| {
+            let hash = hashes.get(usize::try_from(k - first).ok()?)?;
+            Some(json!({"frame": k, "blake3": super::hex(hash)}))
+        };
+        self.handed.iter().filter_map(row).collect()
+    }
+
+    pub(super) fn handed_before_failing(&mut self, first: i64) -> Option<Vec<Value>> {
+        let hashes = match self.seen.take() {
+            Some(seen) => seen.finish(false).ok()?.0,
+            None => Vec::new(),
+        };
+        Some(self.handed(&hashes, first))
     }
 }
 

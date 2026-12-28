@@ -1,13 +1,13 @@
-//! The build's first-party packs (#416, #981, #953, #980, #1255, #959, #1181, #3604, #925; canvas
+//! The build's first-party packs (#416, #981, #953, #980, #1255, #959, #1181, #3604, #5620, #925; canvas
 //! primitives: Logic: library interfaces): `packs/interfaces-1.0.0` (physics2d.lib@1, fsm@1, nn.mlp@1),
 //! `packs/lanes-1.0.0`, which declares lanes@1 with its reference library,
 //! `packs/modslib-1.0.0`, which declares mods.lib@1 with its reference library mods.tree,
 //! `packs/process-1.0.0`, which declares process@1 with its reference library (#980),
 //! `packs/separation-1.0.0`, which declares separation@1 with its reference library,
-//! `packs/circuit-1.0.0`, which declares circuit@1 with its reference library (#1181),
-//! `packs/circuit-2.0.0`, which declares circuit@2 with its reference library (#3604), `sense-1.0.0`
-//! (sense.lib@1, its reference sense.sight), `navlib-1.0.0` (#925: nav.lib@1, its reference
-//! nav.astar) and `behave-1.0.0` (#1805), held in the binary so every piece's links resolve.
+//! `packs/circuit-1.0.0`, `circuit-2.0.0` and `circuit-3.0.0`, which declare circuit@1, @2 and @3 with
+//! their reference libraries (#1181, #3604, #5620), `sense-1.0.0` (sense.lib@1, its reference
+//! sense.sight), `navlib-1.0.0` (#925: nav.lib@1, its reference nav.astar), `behave-1.0.0` (#1805), `story-1.0.0` (#6004) and
+//! `team-1.0.0` (#6007), held in the binary so every piece's links resolve.
 
 use std::sync::OnceLock;
 
@@ -29,7 +29,7 @@ macro_rules! pack_file {
 type Files = &'static [(&'static str, &'static [u8])];
 
 /// Each first-party pack's `pack.json`, and each asset it lists by its path.
-const PACKS: &[(&str, Files)] = &[
+static PACKS: &[(&str, Files)] = &[
     (
         include_str!("../../../packs/interfaces-1.0.0/pack.json"),
         &[
@@ -173,6 +173,46 @@ const PACKS: &[(&str, Files)] = &[
         ],
     ),
     (
+        include_str!("../../../packs/circuit-3.0.0/pack.json"),
+        &[
+            pack_file!("circuit-3.0.0", "objects/circuit_ref.wasm"),
+            pack_file!("circuit-3.0.0", "objects/no_magnetic.wasm"),
+            pack_file!("circuit-3.0.0", "objects/cold_reset.wasm"),
+            pack_file!("circuit-3.0.0", "objects/one_pole.wasm"),
+            pack_file!("circuit-3.0.0", "objects/both_ways.wasm"),
+            pack_file!("circuit-3.0.0", "objects/primary_current.wasm"),
+            pack_file!("circuit-3.0.0", "objects/late_set.wasm"),
+            pack_file!("circuit-3.0.0", "objects/late_fuse.wasm"),
+            pack_file!("circuit-3.0.0", "objects/instant_volts.wasm"),
+            pack_file!("circuit-3.0.0", "objects/overload.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/overload.json"),
+            pack_file!("circuit-3.0.0", "objects/short.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/short.json"),
+            pack_file!("circuit-3.0.0", "objects/leak.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/leak.json"),
+            pack_file!("circuit-3.0.0", "objects/test_button.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/test_button.json"),
+            pack_file!("circuit-3.0.0", "objects/stair.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/stair.json"),
+            pack_file!("circuit-3.0.0", "objects/doorbell.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/doorbell.json"),
+            pack_file!("circuit-3.0.0", "objects/dimmer.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/dimmer.json"),
+            pack_file!("circuit-3.0.0", "objects/timer.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/timer.json"),
+            pack_file!("circuit-3.0.0", "objects/supply.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/supply.json"),
+            pack_file!("circuit-3.0.0", "objects/fuse.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/fuse.json"),
+            pack_file!("circuit-3.0.0", "objects/lamp_own.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/lamp_own.json"),
+            pack_file!("circuit-3.0.0", "objects/switched.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/switched.json"),
+            pack_file!("circuit-3.0.0", "objects/two_supplies.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/two_supplies.json"),
+        ],
+    ),
+    (
         include_str!("../../../packs/physics2d-2.0.0/pack.json"),
         &[
             pack_file!("physics2d-2.0.0", "objects/slide.wasm"),
@@ -246,6 +286,27 @@ const PACKS: &[(&str, Files)] = &[
         ],
     ),
     (
+        include_str!("../../../packs/tileslib-1.0.0/pack.json"),
+        &[
+            pack_file!("tileslib-1.0.0", "objects/tiles_masks.wasm"),
+            pack_file!("tileslib-1.0.0", "objects/ignores_diagonals.wasm"),
+            pack_file!("tileslib-1.0.0", "objects/edited_cell_only.wasm"),
+            pack_file!("tileslib-1.0.0", "objects/counter_variants.wasm"),
+            pack_file!("tileslib-1.0.0", "objects/diagonals.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/diagonals.json"),
+            pack_file!("tileslib-1.0.0", "objects/sides.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/sides.json"),
+            pack_file!("tileslib-1.0.0", "objects/corners.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/corners.json"),
+            pack_file!("tileslib-1.0.0", "objects/corners_and_sides.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/corners_and_sides.json"),
+            pack_file!("tileslib-1.0.0", "objects/edges_6.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/edges_6.json"),
+            pack_file!("tileslib-1.0.0", "objects/own.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/own.json"),
+        ],
+    ),
+    (
         include_str!("../../../packs/behave-1.0.0/pack.json"),
         &[
             pack_file!("behave-1.0.0", "objects/behave_tree.wasm"),
@@ -299,6 +360,46 @@ const PACKS: &[(&str, Files)] = &[
         ],
     ),
     (
+        include_str!("../../../packs/life-1.0.0/pack.json"),
+        &[
+            pack_file!("life-1.0.0", "objects/life_ref.wasm"),
+            pack_file!("life-1.0.0", "objects/life_drifts_by_steps.wasm"),
+            pack_file!("life-1.0.0", "objects/life_drops_weights.wasm"),
+            pack_file!("life-1.0.0", "objects/life_no_clamp.wasm"),
+            pack_file!("life-1.0.0", "objects/life_hash_order.wasm"),
+            pack_file!("life-1.0.0", "data/weights.table"),
+            pack_file!("life-1.0.0", "data/weights.navg"),
+            pack_file!("life-1.0.0", "data/weights.units"),
+            pack_file!("life-1.0.0", "objects/weights.wasm"),
+            pack_file!("life-1.0.0", "fixtures/weights.json"),
+            pack_file!("life-1.0.0", "data/pairs.table"),
+            pack_file!("life-1.0.0", "data/pairs.navg"),
+            pack_file!("life-1.0.0", "data/pairs.units"),
+            pack_file!("life-1.0.0", "objects/affinity.wasm"),
+            pack_file!("life-1.0.0", "fixtures/affinity.json"),
+            pack_file!("life-1.0.0", "data/order.units"),
+            pack_file!("life-1.0.0", "objects/order.wasm"),
+            pack_file!("life-1.0.0", "fixtures/order.json"),
+            pack_file!("life-1.0.0", "data/hunger30.table"),
+            pack_file!("life-1.0.0", "data/hunger30.units"),
+            pack_file!("life-1.0.0", "objects/hunger.wasm"),
+            pack_file!("life-1.0.0", "fixtures/hunger.json"),
+            pack_file!("life-1.0.0", "objects/life_ref_own.wasm"),
+            pack_file!("life-1.0.0", "fixtures/life_ref_own.json"),
+            pack_file!("life-1.0.0", "objects/life_drifts_by_steps_own.wasm"),
+            pack_file!("life-1.0.0", "fixtures/life_drifts_by_steps_own.json"),
+            pack_file!("life-1.0.0", "objects/life_drops_weights_own.wasm"),
+            pack_file!("life-1.0.0", "fixtures/life_drops_weights_own.json"),
+            pack_file!("life-1.0.0", "objects/life_no_clamp_own.wasm"),
+            pack_file!("life-1.0.0", "fixtures/life_no_clamp_own.json"),
+            pack_file!("life-1.0.0", "objects/life_hash_order_own.wasm"),
+            pack_file!("life-1.0.0", "fixtures/life_hash_order_own.json"),
+            pack_file!("life-1.0.0", "objects/life_table.wasm"),
+            pack_file!("life-1.0.0", "data/seventeen_needs.table"),
+            pack_file!("life-1.0.0", "data/need_past_count.table"),
+        ],
+    ),
+    (
         include_str!("../../../packs/references-1.0.0/pack.json"),
         &[
             pack_file!("references-1.0.0", "objects/physics2d_ref.wasm"),
@@ -317,7 +418,172 @@ const PACKS: &[(&str, Files)] = &[
             pack_file!("references-1.0.0", "fixtures/forward_own.json"),
         ],
     ),
+    (
+        include_str!("../../../packs/geo-1.0.0/pack.json"),
+        &[
+            pack_file!("geo-1.0.0", "objects/sphere.wasm"),
+            pack_file!("geo-1.0.0", "objects/measured.wasm"),
+            pack_file!("geo-1.0.0", "fixtures/measured.json"),
+        ],
+    ),
+    (
+        include_str!("../../../packs/racelib-1.0.0/pack.json"),
+        &[
+            pack_file!("racelib-1.0.0", "objects/race_line.wasm"),
+            pack_file!("racelib-1.0.0", "objects/race_ignores_curvature.wasm"),
+            pack_file!("racelib-1.0.0", "objects/race_never_passes.wasm"),
+            pack_file!("racelib-1.0.0", "objects/race_ignores_cars_ahead.wasm"),
+            pack_file!("racelib-1.0.0", "objects/race_ignores_skill.wasm"),
+            pack_file!("racelib-1.0.0", "objects/race_ignores_catch_up.wasm"),
+            pack_file!("racelib-1.0.0", "objects/race_reports_on_line.wasm"),
+            pack_file!("racelib-1.0.0", "objects/line.wasm"),
+            pack_file!("racelib-1.0.0", "fixtures/line.json"),
+            pack_file!("racelib-1.0.0", "objects/bend.wasm"),
+            pack_file!("racelib-1.0.0", "fixtures/bend.json"),
+            pack_file!("racelib-1.0.0", "objects/bend_own.wasm"),
+            pack_file!("racelib-1.0.0", "fixtures/bend_own.json"),
+            pack_file!("racelib-1.0.0", "objects/skill.wasm"),
+            pack_file!("racelib-1.0.0", "fixtures/skill.json"),
+            pack_file!("racelib-1.0.0", "objects/pass.wasm"),
+            pack_file!("racelib-1.0.0", "fixtures/pass.json"),
+            pack_file!("racelib-1.0.0", "objects/pass_right.wasm"),
+            pack_file!("racelib-1.0.0", "fixtures/pass_right.json"),
+            pack_file!("racelib-1.0.0", "objects/wait.wasm"),
+            pack_file!("racelib-1.0.0", "fixtures/wait.json"),
+            pack_file!("racelib-1.0.0", "objects/laps.wasm"),
+            pack_file!("racelib-1.0.0", "fixtures/laps.json"),
+            pack_file!("racelib-1.0.0", "objects/push.wasm"),
+            pack_file!("racelib-1.0.0", "fixtures/push.json"),
+            pack_file!("racelib-1.0.0", "objects/refuse.wasm"),
+            pack_file!("racelib-1.0.0", "fixtures/refuse.json"),
+            pack_file!("racelib-1.0.0", "objects/fuel.wasm"),
+            pack_file!("racelib-1.0.0", "fixtures/fuel.json"),
+        ],
+    ),
+    (
+        include_str!("../../../packs/roads-1.0.0/pack.json"),
+        &[
+            pack_file!("roads-1.0.0", "objects/roads.wasm"),
+            pack_file!("roads-1.0.0", "objects/roads_ignores_red.wasm"),
+            pack_file!("roads-1.0.0", "objects/roads_drives_backwards.wasm"),
+            pack_file!("roads-1.0.0", "objects/roads_drops_vehicle.wasm"),
+            pack_file!("roads-1.0.0", "objects/roads_no_dwell.wasm"),
+            pack_file!("roads-1.0.0", "fixtures/street.shapes"),
+            pack_file!("roads-1.0.0", "fixtures/wide.shapes"),
+            pack_file!("roads-1.0.0", "fixtures/cross.shapes"),
+            pack_file!("roads-1.0.0", "fixtures/fork.shapes"),
+            pack_file!("roads-1.0.0", "objects/one_way.wasm"),
+            pack_file!("roads-1.0.0", "fixtures/one_way.json"),
+            pack_file!("roads-1.0.0", "objects/red.wasm"),
+            pack_file!("roads-1.0.0", "fixtures/red.json"),
+            pack_file!("roads-1.0.0", "objects/crossed.wasm"),
+            pack_file!("roads-1.0.0", "fixtures/crossed.json"),
+            pack_file!("roads-1.0.0", "objects/dwell.wasm"),
+            pack_file!("roads-1.0.0", "fixtures/dwell.json"),
+            pack_file!("roads-1.0.0", "objects/follow.wasm"),
+            pack_file!("roads-1.0.0", "fixtures/follow.json"),
+            pack_file!("roads-1.0.0", "objects/overtake.wasm"),
+            pack_file!("roads-1.0.0", "fixtures/overtake.json"),
+            pack_file!("roads-1.0.0", "objects/change.wasm"),
+            pack_file!("roads-1.0.0", "fixtures/change.json"),
+            pack_file!("roads-1.0.0", "objects/hold.wasm"),
+            pack_file!("roads-1.0.0", "fixtures/hold.json"),
+            pack_file!("roads-1.0.0", "objects/free.wasm"),
+            pack_file!("roads-1.0.0", "fixtures/free.json"),
+        ],
+    ),
+    (
+        include_str!("../../../packs/story-1.0.0/pack.json"),
+        &[
+            pack_file!("story-1.0.0", "objects/story_ref.wasm"),
+            pack_file!("story-1.0.0", "objects/story_reads_at_start.wasm"),
+            pack_file!("story-1.0.0", "objects/story_cuts_line.wasm"),
+            pack_file!("story-1.0.0", "objects/story_picks_by_step.wasm"),
+            pack_file!("story-1.0.0", "objects/story_keeps_no_last.wasm"),
+            pack_file!("story-1.0.0", "data/talk.stg"),
+            pack_file!("story-1.0.0", "data/barks.stg"),
+            pack_file!("story-1.0.0", "objects/drive.wasm"),
+            pack_file!("story-1.0.0", "data/talk.events"),
+            pack_file!("story-1.0.0", "fixtures/talk.json"),
+            pack_file!("story-1.0.0", "data/line_60.events"),
+            pack_file!("story-1.0.0", "fixtures/line_60.json"),
+            pack_file!("story-1.0.0", "data/line_120.events"),
+            pack_file!("story-1.0.0", "fixtures/line_120.json"),
+            pack_file!("story-1.0.0", "data/later.events"),
+            pack_file!("story-1.0.0", "fixtures/later.json"),
+            pack_file!("story-1.0.0", "data/cooldown.events"),
+            pack_file!("story-1.0.0", "fixtures/cooldown.json"),
+            pack_file!("story-1.0.0", "objects/story_ref_own.wasm"),
+            pack_file!("story-1.0.0", "data/own.events"),
+            pack_file!("story-1.0.0", "fixtures/story_ref_own.json"),
+            pack_file!("story-1.0.0", "objects/story_reads_at_start_own.wasm"),
+            pack_file!("story-1.0.0", "fixtures/story_reads_at_start_own.json"),
+            pack_file!("story-1.0.0", "objects/story_cuts_line_own.wasm"),
+            pack_file!("story-1.0.0", "fixtures/story_cuts_line_own.json"),
+            pack_file!("story-1.0.0", "objects/story_picks_by_step_own.wasm"),
+            pack_file!("story-1.0.0", "fixtures/story_picks_by_step_own.json"),
+            pack_file!("story-1.0.0", "objects/story_keeps_no_last_own.wasm"),
+            pack_file!("story-1.0.0", "fixtures/story_keeps_no_last_own.json"),
+            pack_file!("story-1.0.0", "data/no_source.stg"),
+            pack_file!("story-1.0.0", "data/unreached.stg"),
+            pack_file!("story-1.0.0", "data/past_end.stg"),
+            pack_file!("story-1.0.0", "data/not_theirs.stg"),
+            pack_file!("story-1.0.0", "objects/story_graph.wasm"),
+        ],
+    ),
+    (
+        include_str!("../../../packs/team-1.0.0/pack.json"),
+        &[
+            pack_file!("team-1.0.0", "objects/team_ref.wasm"),
+            pack_file!("team-1.0.0", "objects/team_keeps_attack_homes.wasm"),
+            pack_file!("team-1.0.0", "objects/team_marks_greedy.wasm"),
+            pack_file!("team-1.0.0", "objects/team_tests_distance.wasm"),
+            pack_file!("team-1.0.0", "objects/team_draws_by_step.wasm"),
+            pack_file!("team-1.0.0", "objects/team_tests_centre.wasm"),
+            pack_file!("team-1.0.0", "objects/team_offside_at_reception.wasm"),
+            pack_file!("team-1.0.0", "data/rules.tmr"),
+            pack_file!("team-1.0.0", "objects/drive.wasm"),
+            pack_file!("team-1.0.0", "data/shape.frames"),
+            pack_file!("team-1.0.0", "fixtures/shape.json"),
+            pack_file!("team-1.0.0", "data/marks.frames"),
+            pack_file!("team-1.0.0", "fixtures/marks.json"),
+            pack_file!("team-1.0.0", "data/paths.frames"),
+            pack_file!("team-1.0.0", "fixtures/paths.json"),
+            pack_file!("team-1.0.0", "data/contests.frames"),
+            pack_file!("team-1.0.0", "fixtures/contests.json"),
+            pack_file!("team-1.0.0", "data/lines.frames"),
+            pack_file!("team-1.0.0", "fixtures/lines.json"),
+            pack_file!("team-1.0.0", "data/offside.frames"),
+            pack_file!("team-1.0.0", "fixtures/offside.json"),
+            pack_file!("team-1.0.0", "objects/team_ref_own.wasm"),
+            pack_file!("team-1.0.0", "data/own.frames"),
+            pack_file!("team-1.0.0", "fixtures/team_ref_own.json"),
+            pack_file!("team-1.0.0", "objects/team_keeps_attack_homes_own.wasm"),
+            pack_file!("team-1.0.0", "fixtures/team_keeps_attack_homes_own.json"),
+            pack_file!("team-1.0.0", "objects/team_marks_greedy_own.wasm"),
+            pack_file!("team-1.0.0", "fixtures/team_marks_greedy_own.json"),
+            pack_file!("team-1.0.0", "objects/team_tests_distance_own.wasm"),
+            pack_file!("team-1.0.0", "fixtures/team_tests_distance_own.json"),
+            pack_file!("team-1.0.0", "objects/team_draws_by_step_own.wasm"),
+            pack_file!("team-1.0.0", "fixtures/team_draws_by_step_own.json"),
+            pack_file!("team-1.0.0", "objects/team_tests_centre_own.wasm"),
+            pack_file!("team-1.0.0", "fixtures/team_tests_centre_own.json"),
+            pack_file!("team-1.0.0", "objects/team_offside_at_reception_own.wasm"),
+            pack_file!("team-1.0.0", "fixtures/team_offside_at_reception_own.json"),
+            pack_file!("team-1.0.0", "data/no_units.tmr"),
+            pack_file!("team-1.0.0", "data/no_ball.tmr"),
+            pack_file!("team-1.0.0", "data/pulls_past.tmr"),
+            pack_file!("team-1.0.0", "data/band_backwards.tmr"),
+            pack_file!("team-1.0.0", "data/cut_short.tmr"),
+            pack_file!("team-1.0.0", "objects/team_rules.wasm"),
+        ],
+    ),
 ];
+
+pub(crate) fn number(path: &str) -> Option<f64> {
+    let value = packs().iter().find_map(|p| p.pointer(path));
+    value.and_then(Value::as_f64)
+}
 
 /// The first-party packs as a piece's `packs` hold them: name, version, origin `first_party`, and
 /// the interfaces each declares.
@@ -399,6 +665,42 @@ pub fn interfaces() -> Vec<(String, String, Value)> {
         .collect()
 }
 
+pub fn recorded_check(pack: &Value, held: &Map<String, Value>) -> Option<Value> {
+    let same = |p: &Value| {
+        ["name", "version", "origin", "libs", "interfaces"]
+            .iter()
+            .all(|k| p[*k] == pack[*k])
+    };
+    if pack["programs"].as_object().is_some_and(|p| !p.is_empty()) {
+        return None;
+    }
+    let at = packs().iter().position(same)?;
+    let own = PACKS[at]
+        .1
+        .iter()
+        .map(|(_, b)| deep_canvas_sandbox::rewrite::hash(b));
+    if own.clone().any(|sha| !held.contains_key(&sha))
+        || held.iter().any(|(sha, b)| assets().get(sha) != Some(b))
+    {
+        return None;
+    }
+    let recorded: Value = serde_json::from_str(JUDGED).ok()?;
+    let judged = recorded.get(format!(
+        "{}@{}",
+        pack["name"].as_str()?,
+        pack["version"].as_str()?
+    ))?;
+    let interfaces = parsed()[at]
+        .interfaces
+        .values()
+        .map(|i| {
+            Some(json!({"name": i.name, "label": i.label, "digest": i.digest,
+                        "judged": judged.get(&i.label)?}))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(json!({"ok": true, "interfaces": interfaces}))
+}
+
 pub fn judged_now() -> Value {
     let mut out = Map::new();
     for p in packs() {
@@ -460,6 +762,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_first_party_pack_takes_its_recorded_check_only_with_its_own_bytes() {
+        let pack = super::packs()
+            .iter()
+            .find(|p| p["name"] == "behave")
+            .unwrap();
+        let held = super::assets().clone();
+        let checked = super::recorded_check(pack, &held).expect("behave@1.0.0's recorded check");
+        let labels: Vec<&str> = (checked["interfaces"].as_array().unwrap().iter())
+            .map(|i| i["label"].as_str().unwrap())
+            .collect();
+        assert_eq!(labels, ["bt@1", "perceive.lib@1"]);
+        assert!(checked["interfaces"][0]["judged"]
+            .as_array()
+            .is_some_and(|j| j.len() == 3));
+        let mut changed = held.clone();
+        let sha = pack["libs"]["behave.tree@1.0.0"]["asset"].as_str().unwrap();
+        changed.insert(sha.into(), serde_json::json!("AAAA"));
+        assert_eq!(super::recorded_check(pack, &changed), None);
+        let mut missing = held.clone();
+        missing.remove(sha);
+        assert_eq!(super::recorded_check(pack, &missing), None);
+        let mut other = pack.clone();
+        other["libs"]["behave.tree@1.0.0"]["exports"] = serde_json::json!(["bt_init"]);
+        assert_eq!(super::recorded_check(&other, &held), None);
+        let mut programmed = pack.clone();
+        programmed["programs"] = serde_json::json!({"step": {"asset": sha, "fixtures": [sha]}});
+        assert_eq!(super::recorded_check(&programmed, &held), None);
     }
 
     /// Each asset a first-party pack's manifest lists is held here, at its sha256, and nothing else is.

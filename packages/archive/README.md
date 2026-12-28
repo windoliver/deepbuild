@@ -13,7 +13,7 @@ The transcript archive (#20), a first-party extension that ships on by default. 
 
 ## What it may import
 
-Extension layer. It reaches `@deepbuild/adapters`, `@deepbuild/asks`, `@deepbuild/evidence` and `@deepbuild/record` through their package entries, plus `node:` built-ins. It never imports `@deepbuild/hub`, the CLI or the app; the hub imports it.
+Extension layer. It reaches `@deepbuild/adapters`, `@deepbuild/asks`, `@deepbuild/evidence`, `@deepbuild/github` (the forge fetch for CI logs) and `@deepbuild/record` through their package entries, plus `node:` built-ins. It never imports `@deepbuild/hub`, the CLI or the app; the hub imports it.
 
 ## Deviations
 

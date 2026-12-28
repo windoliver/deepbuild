@@ -589,6 +589,9 @@ export async function inChrome(source: string, requests: JsonValue[], timeoutMs 
     // Chrome and its helpers are this test's own process group (a detached child): stopped by its PID.
     if (chrome.pid) { try { process.kill(-chrome.pid, 'SIGKILL'); } catch { /* already gone */ } }
     await new Promise<void>((res) => server.close(() => res()));
-    rmSync(profile, { recursive: true, force: true });
+    const gone = Date.now() + 30_000;
+    while (chrome.pid && Date.now() < gone) { try { process.kill(-chrome.pid, 0); } catch { break; } await new Promise((res) => setTimeout(res, 50)); } // deadline: polls until Chrome's killed group has exited, at most 30 s
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
+    catch (e) { console.warn(`headless Chrome: its profile ${profile} is left in place, as it couldn't be removed: ${String(e)}`); }
   }
 }

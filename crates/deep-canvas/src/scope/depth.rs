@@ -49,7 +49,8 @@ pub(super) fn face_depth(
     ];
     faces
         .iter()
-        .filter(|face| {
+        .enumerate()
+        .filter(|(_, face)| {
             let q: Vec<[f64; 2]> = face
                 .iter()
                 .map(|&i| [projected[i].x, projected[i].y])
@@ -60,6 +61,18 @@ pub(super) fn face_depth(
             let signs: Vec<f64> = (0..4).map(|i| side(q[i], q[(i + 1) % 4])).collect();
             signs.iter().all(|s| *s >= 0.0) || signs.iter().all(|s| *s <= 0.0)
         })
-        .map(|face| face.iter().map(|&i| projected[i].depth).sum::<f64>() / 4.0)
+        .map(|(f, _)| {
+            let mut point = centre;
+            let mut normal = [0.0; 3];
+            let sign = if f % 2 == 1 { 1.0 } else { -1.0 };
+            point[f / 2] += sign * half[f / 2];
+            normal[f / 2] = 1.0;
+            view.depth_on_plane(
+                at[0],
+                at[1],
+                view.to_view(point),
+                view.direction_to_view(normal),
+            )
+        })
         .min_by(f64::total_cmp)
 }

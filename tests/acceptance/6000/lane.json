@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every file but ac6-framing.test.ts and ac7-refusals.test.ts builds deep-gpu with the test seam through scripts/lease and draws on the Metal GPU, ac7-merge-base.test.ts also builds the merge base's deep-gpu into its own target folder, and ac8-taste.test.ts writes its pictures into docs/evidence/6000/", "slow": ["ac7-merge-base.test.ts"] }

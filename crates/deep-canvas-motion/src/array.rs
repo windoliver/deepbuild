@@ -5,6 +5,8 @@
 //! through its step from the value before it, a step late. Folded once at compile, so a frame
 //! reads it without allocating.
 
+use deep_canvas::document::elements_in;
+use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::interval::Iv;
 use serde_json::Value;
 
@@ -12,6 +14,8 @@ use serde_json::Value;
 /// it with the value written, in step order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Read {
+    form: String,
+    row: usize,
     every: i64,
     linear: bool,
     steps: Vec<(i64, f64)>,
@@ -31,7 +35,11 @@ impl Read {
     /// f64 output, held from each step that wrote it; `None` where neither is baked.
     pub fn of_var(arrays: &Value, var: &str) -> Option<Read> {
         let Some((name, index)) = var.strip_suffix(']').and_then(|v| v.split_once('[')) else {
-            return Read::of(arrays.get(var)?);
+            let read = Read::of(arrays.get(var)?)?;
+            return Some(Read {
+                form: var.to_string(),
+                ..read
+            });
         };
         let column = arrays.get(name)?;
         let row: usize = index.parse().ok()?;
@@ -40,7 +48,10 @@ impl Read {
         if !(ty == "i32" || ty == "f64") || row as u64 >= count {
             return None;
         }
-        Read::row(column, row)
+        Some(Read {
+            form: name.to_string(),
+            ..Read::row(column, row)?
+        })
     }
 
     /// Element `row` of `column`, from each step's runs that cover it.
@@ -48,12 +59,7 @@ impl Read {
         let mut steps = Vec::new();
         for s in column.get("steps")?.as_array()? {
             let step = s.get("step")?.as_i64()?;
-            for run in s
-                .get("values")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
+            for run in elements_in(s.get("values")) {
                 let start = run.get(0).and_then(Value::as_u64)? as usize;
                 if let Some(v) = row.checked_sub(start).and_then(|j| run.get(1)?.get(j)) {
                     steps.push((step, v.as_f64()?));
@@ -62,28 +68,44 @@ impl Read {
         }
         steps.sort_by_key(|s| s.0);
         Some(Read {
+            form: String::new(),
+            row,
             every: column.get("every")?.as_i64()?.max(1),
             linear: column.get("linear").and_then(Value::as_bool) == Some(true),
             steps,
         })
     }
 
-    /// Its value at document time `t` (flicks): 0 before its first write.
+    /// Its value at document time `t` (flicks), read before 0 as at 0: 0 before its first write.
     pub fn at(&self, t: i64) -> f64 {
+        let t = t.max(0);
         let k = t.div_euclid(self.every);
         let i = self.steps.partition_point(|s| s.0 <= k);
         let Some(&(step, v)) = i.checked_sub(1).map(|i| &self.steps[i]) else {
             return 0.0;
         };
-        if !(self.linear && step == k) {
+        if !(self.linear && step == k && k > 0) {
             return v;
         }
         let before = i.checked_sub(2).map_or(0.0, |j| self.steps[j].1);
         before + (t - k * self.every) as f64 / self.every as f64 * (v - before)
     }
 
+    pub(crate) fn form(&self) -> &str {
+        &self.form
+    }
+
+    pub(crate) fn write(&mut self, t: i64, values: &[Value]) {
+        let k = t.div_euclid(self.every);
+        self.steps.truncate(self.steps.partition_point(|s| s.0 < k));
+        let v = values.get(self.row).and_then(Value::as_f64);
+        self.steps.push((k, v.unwrap_or(f64::NAN)));
+    }
+
     pub fn integral(&self, from: i64, to: i64) -> f64 {
-        let (from, to) = (i128::from(from), i128::from(to.max(from)));
+        let to = to.max(from);
+        let held = (i128::from(to.min(0)) - i128::from(from)).max(0) as f64 * self.at(0);
+        let (from, to) = (i128::from(from.max(0)), i128::from(to.max(0)));
         let every = i128::from(self.every);
         let part = |lo: i128, hi: i128, f_lo: f64, f_hi: f64| {
             let (x0, x1) = (lo.max(from), hi.min(to));
@@ -101,11 +123,15 @@ impl Read {
                 .steps
                 .get(i + 1)
                 .map_or(i128::MAX / 2, |s| i128::from(s.0) * every);
-            let ramp = if self.linear { a + every } else { a };
+            let ramp = if self.linear && step > 0 {
+                a + every
+            } else {
+                a
+            };
             sum += part(a, ramp, before, v) + part(ramp, end, v, v);
             before = v;
         }
-        sum
+        held + sum
     }
 
     /// #204: its step, in flicks.
@@ -122,6 +148,23 @@ impl Read {
         self.steps.iter().fold(Iv::point(unwritten), |b, s| {
             Iv::new(b.lo.min(s.1), b.hi.max(s.1))
         })
+    }
+
+    pub(crate) fn bound_in(&self, time: Iv, span: f64) -> Iv {
+        if time.is_empty() || time.lo <= 0.0 && time.hi >= span {
+            return self.bound();
+        }
+        let flicks = FLICKS_PER_SECOND as f64;
+        let from = ((time.lo * flicks).floor() - 1.0) as i64;
+        let to = ((time.hi * flicks).ceil() + 1.0) as i64;
+        let blend = i64::from(self.linear);
+        let first = from.div_euclid(self.every) + 1 - blend;
+        let last = to.div_euclid(self.every) - blend;
+        let i = self.steps.partition_point(|s| s.0 < first);
+        (self.steps[i..].iter())
+            .take_while(|s| s.0 <= last)
+            .fold(Iv::point(self.at(from)), |b, s| b.hull(Iv::point(s.1)))
+            .hull(Iv::point(self.at(to)))
     }
 }
 
@@ -145,7 +188,7 @@ mod tests {
             let c = column(linear);
             let read = Read::of(&c).expect("one scalar f64");
             for t in (0..800).step_by(7) {
-                let mapped = deep_canvas::columns::map(&c, t, None, false).expect("a column");
+                let mapped = deep_canvas::columns::map(&c, &c, t, None, false).expect("a column");
                 assert_eq!(read.at(t), mapped.values[0], "linear {linear} at {t}");
             }
         }

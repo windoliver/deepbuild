@@ -16,19 +16,12 @@ pub fn setting() -> Option<NotificationSetting> {
     let read = RcBlock::new(move |settings: NonNull<UNNotificationSettings>| {
         // SAFETY: the OS passes valid settings for the call's duration.
         let settings = unsafe { settings.as_ref() };
-        let _ = sender.send(
-            if settings.authorizationStatus() == UNAuthorizationStatus::Denied {
-                NotificationSetting::Denied
-            } else if settings.authorizationStatus() == UNAuthorizationStatus::NotDetermined {
-                NotificationSetting::NotAsked
-            } else if settings.authorizationStatus() != UNAuthorizationStatus::NotDetermined
-                && settings.alertStyle() == UNAlertStyle::None
-            {
-                NotificationSetting::AlertsNone
-            } else {
-                NotificationSetting::Allowed
-            },
-        );
+        let _ = sender.send(match settings.authorizationStatus() {
+            UNAuthorizationStatus::Denied => NotificationSetting::Denied,
+            UNAuthorizationStatus::NotDetermined => NotificationSetting::NotAsked,
+            _ if settings.alertStyle() == UNAlertStyle::None => NotificationSetting::AlertsNone,
+            _ => NotificationSetting::Allowed,
+        });
     });
     UNUserNotificationCenter::currentNotificationCenter()
         .getNotificationSettingsWithCompletionHandler(&read);
@@ -78,6 +71,35 @@ pub fn delivered() -> Option<Vec<Notification>> {
     UNUserNotificationCenter::currentNotificationCenter()
         .getDeliveredNotificationsWithCompletionHandler(&listed);
     receiver.recv_timeout(Duration::from_secs(10)).ok()
+}
+
+pub fn grant() {
+    if NSBundle::mainBundle().bundleIdentifier().is_none() {
+        blocked("deep-app runs outside an app bundle, where Notification Center holds no grant for it; run it from DeepBuild.app");
+    }
+    let (sender, receiver) = mpsc::channel();
+    let read = RcBlock::new(move |settings: NonNull<UNNotificationSettings>| {
+        let _ = sender.send(unsafe { settings.as_ref() }.authorizationStatus());
+    });
+    UNUserNotificationCenter::currentNotificationCenter()
+        .getNotificationSettingsWithCompletionHandler(&read);
+    let Ok(status) = receiver.recv_timeout(Duration::from_secs(10)) else {
+        blocked("Notification Center didn't say the app's grant within 10 s");
+    };
+    let authorization = match status {
+        UNAuthorizationStatus::Authorized => "authorized".to_owned(),
+        UNAuthorizationStatus::Denied => "denied".to_owned(),
+        UNAuthorizationStatus::NotDetermined => "notDetermined".to_owned(),
+        UNAuthorizationStatus::Provisional => "provisional".to_owned(),
+        UNAuthorizationStatus::Ephemeral => "ephemeral".to_owned(),
+        other => other.0.to_string(),
+    };
+    println!("{}", serde_json::json!({ "authorization": authorization }));
+}
+
+fn blocked(why: &str) -> ! {
+    eprintln!("BLOCKED: {why}");
+    std::process::exit(3);
 }
 
 /// `--notification-center`: one JSON line per notification it holds.

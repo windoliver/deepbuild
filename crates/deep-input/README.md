@@ -10,7 +10,7 @@ The input module's proof binary (#308): JSON lines in, one answer per line, driv
 
 ## What it may import
 
-`deep-canvas-input` by crate name, `serde_json` and `std`. It never reaches the canvas core or another module directly.
+`deep-canvas-input` by crate name, `deep-fonts` for the bundled font reader, `serde_json` and `std`. It never reaches the canvas core or another module directly.
 
 ## Deviations
 

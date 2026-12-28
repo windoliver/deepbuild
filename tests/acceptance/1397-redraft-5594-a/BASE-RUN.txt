@@ -1,0 +1,31 @@
+Base run of tests/acceptance/1397-redraft-5594-a at 2f4303fcdd, Dec 13, 2026, on the Apple M5 Max (macOS 27.2).
+
+Build, under the lease, in this checkout's own target/:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=90 sh scripts/lease nice -n 10 cargo build --locked --bin deep-show --no-default-features --features full,test-export-guards
+  Finished `dev` profile [unoptimized] target(s) in 9m 32s
+
+Run, once, after a test grant that came about 28 minutes into its 60-minute wait:
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1397-redraft-5594-a --no-file-parallelism
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5594-a7a4dd/agent-a876ec546f7debb19/tests/acceptance/1397-redraft-5594-a
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  16:04:15
+   Duration  12.04s (tests 100%)
+
+exit 0
+
+Per test:
+- PASS  #1397.a937d47d a 1080p render-back with non-finite px over three cards is refused, naming the smallest offending item on each of two runs
+  Both runs were refused with no snapshot, and each run's frames.finite issue counted 612,801 non-finite px and named `card-a`.
+- PASS  #1397.a937d47d the planted counter that keeps the last writer (nonfinite_last_writer) fails the same judge
+  Both planted runs were refused with the same 612,801 count, and at least one named an item other than `card-a`, so the
+  judge failed the plant.
+
+Vitest 5 hides a passing test's console lines by default (silent: "passed-only"), so the tests' PROOF lines don't show
+above. A probe of which card each planted run names, run under `throttle.mjs test --wait 15`, got no test grant
+("INCONCLUSIVE no grant: no test grant came within 15 min"), so which card the plant named on the base is not recorded.
+
+After the run, one line changed: test 1's PROOF line now writes `?? null` for an absent count or item, so it
+type-checks under tests/acceptance/1397-redraft-5594-a/tsconfig.json. It changes no assertion.

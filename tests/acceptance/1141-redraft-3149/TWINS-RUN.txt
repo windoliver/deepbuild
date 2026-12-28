@@ -1,0 +1,35 @@
+#1141's AC2 redraft (#3149) on its twin, the build feature plant-drops-close (README.md: The twin and how it fails), at
+the base 850a2d2bf1, run on December 11, 2026 on a Mac17,10 (18 cores) shared with other sessions, dev profile,
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0. Compiler warnings from vendor/tiny-skia left out; paths shortened; the
+two open-ask lists in the failure, 24 and 22 handles long, shortened to "…".
+
+$ DEEP_LEASE_WAIT=600 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo test --locked -p deep-app --features plant-drops-close --test acceptance_1141_redraft_3149 --no-run
+    Finished `test` profile [unoptimized] target(s) in 40.83s
+  Executable ../../tests/acceptance/1141-redraft-3149/app/equal_reads.rs (target/debug/deps/acceptance_1141_redraft_3149-5d170fa9299ccccd)
+
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 600 -- cargo test --locked -p deep-app --features plant-drops-close --test acceptance_1141_redraft_3149 -- --nocapture
+    Finished `test` profile [unoptimized] target(s) in 3.26s
+     Running ../../tests/acceptance/1141-redraft-3149/app/equal_reads.rs (target/debug/deps/acceptance_1141_redraft_3149-5d170fa9299ccccd)
+
+running 2 tests
+
+thread 'ac2_each_sessions_state_title_and_open_asks_and_the_notifiers_posts_and_withdrawals_equal_the_merge_bases_whole_list_reads' panicked at crates/deep-app/../../tests/acceptance/1141-redraft-3149/app/equal_reads.rs:812:63:
+FAIL: seed 1, after log_pos 300: ask:01KR0001000000000000000063 reads closed in the merge base's whole-list read and open in the app's folded view, among the open asks of every session (app […], merge base […]); the events about it: ask.created mcp:agent @63, ask.moot core @67, decision.applied mcp:agent @158
+test ac2_each_sessions_state_title_and_open_asks_and_the_notifiers_posts_and_withdrawals_equal_the_merge_bases_whole_list_reads ... FAILED
+the planted reader fails AC2, naming ask:01KR0001000000000000000063: seed 1, after log_pos 300: ask:01KR0001000000000000000063 reads closed in the merge base's whole-list read and open in the app's folded view, among the open asks of every session (app […], merge base […]); the events about it: ask.created mcp:agent @63, ask.moot core @67, decision.applied mcp:agent @158
+test twin_plant_drops_close_a_reader_that_drops_an_asks_close_fails_ac2_naming_the_ask ... ok
+
+failures:
+    ac2_each_sessions_state_title_and_open_asks_and_the_notifiers_posts_and_withdrawals_equal_the_merge_bases_whole_list_reads
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+error: test failed, to rerun pass `-p deep-app --test acceptance_1141_redraft_3149`
+
+== Each test ==
+
+- ac2_… (AC2, #1141.a41acab7): FAIL on the twin, at its first check, with the record's first 300 records held: it
+  names ask:01KR0001000000000000000063, which the core closed with ask.moot at log_pos 67. The planted fold dropped
+  that close, so the app's view still lists the ask open; the agent's decision.applied at 158 closes nothing, as no
+  agent closes an ask.
+- twin_plant_drops_close_… (AC2's wrong program): PASS. It runs AC2's judge, takes the first ask the failure names,
+  and finds that the close that decides it, as the merge base reads the record up to log_pos 300, is an ask.moot.

@@ -1,7 +1,26 @@
 //! Reading the media module's fields from a document: a strip's asset, and the start, in and rate
 //! a picture and its sound strip must agree on.
 
+use std::borrow::Cow;
+
 use serde_json::{json, Value};
+
+pub fn with_strip_items(doc: &Value) -> Cow<'_, Value> {
+    let items = doc.get("items").and_then(Value::as_object);
+    let held: Vec<(&String, &Value)> = (items.into_iter().flatten())
+        .filter(|(_, item)| item["kind"] == "media.strip@1")
+        .collect();
+    if held.is_empty() {
+        return Cow::Borrowed(doc);
+    }
+    let mut out = doc.clone();
+    for (id, item) in held {
+        if out.pointer(&format!("/strips/{id}")).is_none() {
+            out["strips"][id] = item["params"].clone();
+        }
+    }
+    Cow::Owned(out)
+}
 
 /// The asset a strip plays: `src` as a SHA-256, or `src.asset`.
 pub fn strip_asset(strip: &Value) -> Option<&str> {

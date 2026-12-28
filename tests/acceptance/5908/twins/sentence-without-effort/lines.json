@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/qualify.ts": [
+    {
+      "find": [
+        "  const said = `${row.k} of ${row.n} (${two(lo)} to ${two(hi)}) builds passed every check, built by ${row.agent} ${row.version} on ${row.model} at ${row.effort} effort, on ${row.date}`;"
+      ],
+      "wrong": [
+        "  const said = `${row.k} of ${row.n} (${two(lo)} to ${two(hi)}) builds passed every check, built by ${row.agent} ${row.version} on ${row.model}, on ${row.date}`;"
+      ]
+    }
+  ]
+}

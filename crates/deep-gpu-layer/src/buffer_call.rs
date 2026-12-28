@@ -42,7 +42,7 @@ impl App {
             });
             let mut encoder = d.create_command_encoder(&Default::default());
             encoder.copy_buffer_to_buffer(&buffer, 0, &staging, 0, size);
-            device.queue.submit([encoder.finish()]);
+            deep_gpu::readback::submit(d, &device.queue, encoder);
             let (tx, rx) = std::sync::mpsc::channel();
             staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
                 let _ = tx.send(r);

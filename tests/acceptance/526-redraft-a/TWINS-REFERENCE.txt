@@ -1,0 +1,35 @@
+# Twins reference for tests/acceptance/526-redraft-a, computed in f64 by twins-reference.ts on this folder's own fixtures
+# Each block runs the test's own check function on what the planted program, as the owner's brief defines it, would read.
+# Regenerate: node tests/acceptance/526-redraft-a/twins-reference.ts > tests/acceptance/526-redraft-a/TWINS-REFERENCE.txt
+
+## AC12 #526.d5f99fad: the chain (nodes first, second, third; skin joints listed third, second, first; the clip keys node 2, third, only), 48 frames at t = n/24 s
+channels_by_position reads the channel's target node 2 as position 2 of the joints list: first.
+- the program as the criterion says: 0 failures over 0 of 48 frames. joint first's own transform: NOT named; joint second's own transform: NOT named; joint third's own transform: NOT named
+- unkeyed_joints_identity: 240 failures over 48 of 48 frames. joint first's own transform: named; joint second's own transform: named; joint third's own transform: NOT named
+    frame 0 (t 0 s): joint first's world is [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1], the f64 reference [1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1] (off by 1)
+    frame 0 (t 0 s): joint second's world is [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1], the f64 reference [1,0,0,0,0,1,0,0,0,0,1,0,1,1,0,1] (off by 1)
+    frame 0 (t 0 s): joint third's world is [0.9440003,0.2828415,-0.1698944,0,-0.2656108,0.9569233,0.1172547,0,0.1957405,-0.0655627,0.9784616,0,0,0,1,1], the f64 reference [0.9440003,0.2828415,-0.1698944,0,-0.2656108,0.9569233,0.1172547,0,0.1957405,-0.0655627,0.9784616,0,1,1,1,1] (off by 1)
+- channels_by_position: 240 failures over 48 of 48 frames. joint first's own transform: named; joint second's own transform: NOT named; joint third's own transform: named
+    frame 0 (t 0 s): joint first's world is [0.9440003,0.2828415,-0.1698944,0,-0.2656108,0.9569233,0.1172547,0,0.1957405,-0.0655627,0.9784616,0,1,0,0,1], the f64 reference [1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1] (off by 0.28284152133862506)
+    frame 0 (t 0 s): joint second's world is [0.9440003,0.2828415,-0.1698944,0,-0.2656108,0.9569233,0.1172547,0,0.1957405,-0.0655627,0.9784616,0,0.7343892,0.9569233,0.1172547,1], the f64 reference [1,0,0,0,0,1,0,0,0,0,1,0,1,1,0,1] (off by 0.28284152133862506)
+    frame 0 (t 0 s): joint third's world is [0.9440003,0.2828415,-0.1698944,0,-0.2656108,0.9569233,0.1172547,0,0.1957405,-0.0655627,0.9784616,0,0.9301296,0.8913606,1.0957164,1], the f64 reference [0.9440003,0.2828415,-0.1698944,0,-0.2656108,0.9569233,0.1172547,0,0.1957405,-0.0655627,0.9784616,0,1,1,1,1] (off by 0.10863940723550058)
+
+## AC11 #526.338d5225: the walking figure, 10000 vertices (10000 wanted), 20 played times t = n/20 s
+- the program, one time: []
+- the program, 8 motion-blur samples: []
+- preskin_per_pass, one time, one row per pass that draws the figure (color and object ID are one pass, `color`; a spot map has face 0):
+    one time under preskin_per_pass: 70000 vertices of walker through the palette in 7 encoded draws or dispatches, 10000 wanted in 1 (one per evaluated time); by pass: prepass 10000, color 10000, cascade.0 10000, cascade.1 10000, cascade.2 10000, local.spot_a.0 10000, local.spot_b.0 10000
+    prepass: named; color: named; cascade.0: named; cascade.1: named; cascade.2: named; local.spot_a.: named; local.spot_b.: named
+- the fixture's passes: the sun's 3 cascade slices by the closed form (near 0.1 m, shadow_far 2.4 m, split 0.5) are [0.100, 0.578), [0.578, 1.233), [1.233, 2.400) m;
+  over the 20 played times the figure's vertices lie 0.309 to 2.151 m along the camera's axis, and each slice holds at least 908, 3659, 5400 of them at every time;
+  every vertex is within 18.6° of each spot's axis, inside its 45° cone; the look's ambient occlusion is on, so the prepass runs.
+- preskin_previous_palette, sought in the order 13, 2, 17, 8, 0, 19, 5, 11, 3, 15, 9, 1, 18, 6, 12, 4, 16, 10, 7, 14: 19 of 20 frames fail the read-back (the first drawn uses its own palette and matches)
+    sought frame 2 (t 0.1 s, reached by a seek from frame 13): the pre-skinned buffer read back against the CPU-skinned vertices: body/0 vertex 0 is [0,0.9379999995231628,-0.12999999523162842], [0,0.942,-0.13] wanted (off by 0.003999996185302779 m)
+    sought frame 2 (t 0.1 s, reached by a seek from frame 13): the pre-skinned buffer read back against the CPU-skinned vertices: body/0 vertex 1 is [-0.09192388504743576,0.9379999995231628,-0.09192388504743576], [-0.0919239,0.942,-0.0919239] wanted (off by 0.003999996185302779 m)
+    sought frame 2 (t 0.1 s, reached by a seek from frame 13): the pre-skinned buffer read back against the CPU-skinned vertices: body/0 vertex 2 is [-0.12999999523162842,0.9379999995231628,-7.960203880059101e-18], [-0.13,0.942,0] wanted (off by 0.003999996185302779 m)
+    a failure matches /reached by a seek from frame \d+\): the pre-skinned buffer read back/: true
+- preskin_previous_palette, played in the order 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19: 19 of 20 frames fail the read-back (the first drawn uses its own palette and matches)
+    played frame 1 (t 0.05 s, played on from frame 0): the pre-skinned buffer read back against the CPU-skinned vertices: body/0 vertex 0 is [0,0.949999988079071,-0.12999999523162842], [0,0.946,-0.13] wanted (off by 0.003999996185302779 m)
+    played frame 1 (t 0.05 s, played on from frame 0): the pre-skinned buffer read back against the CPU-skinned vertices: body/0 vertex 1 is [-0.09192388504743576,0.949999988079071,-0.09192388504743576], [-0.0919239,0.946,-0.0919239] wanted (off by 0.003999996185302779 m)
+    played frame 1 (t 0.05 s, played on from frame 0): the pre-skinned buffer read back against the CPU-skinned vertices: body/0 vertex 2 is [-0.12999999523162842,0.949999988079071,-7.960203880059101e-18], [-0.13,0.946,0] wanted (off by 0.003999996185302779 m)
+    a failure matches /reached by a seek from frame \d+\): the pre-skinned buffer read back/: false

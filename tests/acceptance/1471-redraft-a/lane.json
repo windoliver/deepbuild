@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-show with cargo, copies it out of target/ and drives it three times" }

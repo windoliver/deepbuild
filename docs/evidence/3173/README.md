@@ -19,6 +19,8 @@ PR #2720 (#1383, ground cover), merged as `6d472817b`. It changed `scene3d.wgsl`
 
 After that, `7562128db` (#228, path annotations) wrote `marks2d@1`'s digest `db176045…` into the kit ledger and left the snapshots behind in the same way. So `r1.json`, `r2.json` and `full.json` also take that digest and their set digests: r2 `1b1e1407…`, full `db1e6351…` (the ledger's core digest) (#3673, commit `67479f1c3`).
 
+Last, PR #5627 (#3607) changed `deep-canvas-graph`, and PR #5642, merged as `29e31450a`, wrote graph's new kit digest `82d3e058…` into the ledger after the conformance kit passed it there. The snapshots still held `d91019003…`, so `r1.json`, `r2.json` and `full.json` take the new digest and their set digests: r1 `bb25209c…`, r2 `86830ebf…`, full `6a36b286…` (#3673, commit `cf6c894dc`).
+
 ## How it was written again
 
 PR #3231 (#269, the grid image mark), merged as `92647c689`, wrote `r1.json`, `r2.json`, `full.json` and `modules/data.json` again from the printed schedule for its own `data` and `logic` change (`883db924f`). Its `full.json` also carries #278's `net@1` digest `d2299171…` and the logic and set digests over both changes, so on `92647c689` the test passes with no further change. This branch first wrote `full.json` again on `61aa8eb06` (`00e9f7c04`, the same three lines); merging main took main's `full.json`, so the branch now changes only this folder.

@@ -1,0 +1,27 @@
+INCONCLUSIVE: no test grant in 60 min
+
+The base run of this folder at 2500bfa8d8 never started: the throttle gave no test grant within 60 minutes, so no test
+ran and nothing here was observed on the base.
+
+Command (from the checkout's root, at 2500bfa8d8):
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/482-redraft-ac2-a \
+    --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Its whole output:
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+Exit status 3.
+
+What the base code says each test should meet, read from the source and not run:
+
+- AC2 #482.1a5332ca at 50 sampled times …: the asset's hair node holds line primitives alone, which the base's import
+  refuses with mode_unread (crates/deep-canvas-scene3d/src/gltf/topology.rs), so the reply carries a code and the test
+  stops at "the turn played was drawn, not refused"; were it drawn, items/head/strands reads null at the base
+  (crates/deep-gpu-layer/src/fed.rs), which is no array of strands.
+- AC2 #482.1a5332ca the strands at each of the 50 times …: the same refusal stops it at "played was drawn, not refused".
+- AC2 #482.1a5332ca the planted program …: the base's deep-gpu has no planted program strand_roots_previous_time, so
+  `deep-gpu run --planted strand_roots_previous_time` refuses its arguments and the test stops at "exited 0".

@@ -6,7 +6,7 @@ use exr::meta::attribute::SampleType;
 use exr::prelude::Compression;
 use serde_json::{json, Value};
 
-use crate::{over_cap, refused, Image, Kind, Limits};
+use crate::{fits, refused, Image, Kind, Limits};
 
 const COMPRESSIONS: [&str; 12] = [
     "NONE", "RLE", "ZIPS", "ZIP", "PIZ", "PXR24", "B44", "B44A", "DWAA", "DWAB", "HTJ2K256",
@@ -37,6 +37,10 @@ struct Channel {
 struct Scan<'a> {
     bytes: &'a [u8],
     at: usize,
+}
+
+fn i32s<const N: usize>(b: &[u8]) -> [i32; N] {
+    std::array::from_fn(|i| i32::from_le_bytes(std::array::from_fn(|j| b[4 * i + j])))
 }
 
 impl Scan<'_> {
@@ -71,14 +75,13 @@ impl Scan<'_> {
     }
 
     fn i32(&mut self) -> Result<i32, Value> {
-        let b = self.take(4)?;
-        Ok(i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        let [v] = i32s(self.take(4)?);
+        Ok(v)
     }
 }
 
 fn boxi(v: &[u8]) -> Option<[i32; 4]> {
-    (v.len() == 16)
-        .then(|| [0, 4, 8, 12].map(|i| i32::from_le_bytes([v[i], v[i + 1], v[i + 2], v[i + 3]])))
+    (v.len() == 16).then(|| i32s(v))
 }
 
 fn channels(v: &[u8]) -> Vec<Channel> {
@@ -93,10 +96,9 @@ fn channels(v: &[u8]) -> Vec<Channel> {
         let Some(rest) = v.get(at..at + 16) else {
             break;
         };
-        let int = |i: usize| i32::from_le_bytes([rest[i], rest[i + 1], rest[i + 2], rest[i + 3]]);
         out.push(Channel {
             name,
-            sampling: [int(8), int(12)],
+            sampling: i32s(&rest[8..]),
         });
         at += 16;
     }
@@ -255,19 +257,15 @@ pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Image, Value> {
                 "why": "its inverse DCT and transfer curve round on each machine's float math, and the canvas reads only what decodes to the same bits everywhere"}),
         ));
     }
-    let display = first
-        .display
-        .and_then(window_size)
-        .ok_or_else(|| unreadable("display window"))?;
     let data_box = first.data.ok_or_else(|| unreadable("data window"))?;
     let data = window_size(data_box).ok_or_else(|| unreadable("data window"))?;
-    if let Some(r) = over_cap(
-        display,
-        crate::store::bytes_per_texel(&limits.planted) as f64,
-        limits,
-    ) {
-        return Err(r);
+    let as_image = limits.planted.is(crate::EXR_DATA_WINDOW_AS_IMAGE);
+    let display = match as_image {
+        true => Some(data),
+        false => first.display.and_then(window_size),
     }
+    .ok_or_else(|| unreadable("display window"))?;
+    fits(display, limits)?;
     let rows = u64::from(data[0]) * lines_per_chunk(compression) * 16;
     if u64::from(data[0]) * u64::from(data[1]) > limits.cap || rows > limits.cap {
         return Err(refused(
@@ -328,7 +326,11 @@ pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Image, Value> {
     let mut rgb = vec![[0f32; 3]; w as usize * h as usize];
     let mut outside = false;
     let shown = first.display.unwrap_or_default();
-    let origin = [0, 1].map(|i| i64::from(data_box[i]) - i64::from(shown[i]));
+    let placed = !as_image && !limits.planted.is(crate::EXR_DROPS_WINDOW_OFFSET);
+    let origin = [0, 1].map(|i| match placed {
+        true => i64::from(data_box[i]) - i64::from(shown[i]),
+        false => 0,
+    });
     let slot = |name: &str| -> Option<usize> {
         match name {
             "R" => Some(0),

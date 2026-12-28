@@ -74,7 +74,7 @@ impl Stamps {
         resolve_after_passes(device, queue, wait, |encoder| {
             self.resolve_in(encoder, count)
         });
-        self.mapped(device, count, wait)
+        self.mapped(device, queue, count, wait)
     }
 
     pub fn planted_resolve_in_pass_encoder(&self, encoder: &mut wgpu::CommandEncoder, count: u32) {
@@ -86,7 +86,14 @@ impl Stamps {
         encoder.copy_buffer_to_buffer(&self.resolve, 0, &self.read, 0, u64::from(count) * 8);
     }
 
-    pub fn mapped(&self, device: &wgpu::Device, count: u32, wait: &str) -> Option<Vec<u64>> {
+    pub fn mapped(
+        &self,
+        device: &wgpu::Device,
+        queue: &impl Submits,
+        count: u32,
+        wait: &str,
+    ) -> Option<Vec<u64>> {
+        crate::readback::submit_to_host(device, queue);
         let slice = self.read.slice(..u64::from(count) * 8);
         slice.map_async(wgpu::MapMode::Read, |_| {});
         let _ = crate::wait::poll(device, wait);

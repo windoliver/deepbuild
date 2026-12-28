@@ -1,0 +1,31 @@
+#380, blind redraft a: what ran at the base. No test file has run under Vitest yet, and neither has been type-checked.
+
+Base: 7ad09163a64d90e3558b127e459dc37e302cd9a1
+
+NOT RUN, no grant (twice, 30 minutes each, Dec 13, 2026, 22:47 to 23:17 and 23:17 to 23:47):
+  scripts/lease npm ci
+  INCONCLUSIVE no grant: no build grant came within 30 min
+
+NOT RUN, since node_modules is missing without it:
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/380-redraft-a/lines.test.ts
+  npx tsc -p tests/acceptance/380-redraft-a/tsconfig.json
+
+NOT RUN, since no deep-gpu of the base exists yet:
+  reference.test.ts, and the probe of each operator's scene
+
+PROBE, not a test run: lines.test.ts as committed, run by node alone against this checkout's sources from a scratch copy whose
+`vitest` import is a small stand-in for expect and test:
+  ok #380.3893743e the app holds no GPU code of its own, and a view that brings its own shader and pipeline is named
+  ok #380.3893743e every session's line is drawn by the canvas's stroke, and a view that paints its own path or its line from quads is named
+
+PROBE, the second test's check over the base's sources with one edit made in memory each:
+  canvas.rs paints the line from quads     views.rs:2550 and hosted.rs:116 draw a session's line with window.paint_quad
+  canvas.rs builds its own mesh            both draw a session's line with no stroke of the canvas's
+  views.rs draws its line another way      views.rs:2550 draws a session's line with no stroke of the canvas's
+  the shell's marks tessellate themselves  both draw a session's line with no stroke of the canvas's
+
+PROBE of reference.test.ts's own logic, with a scratch program that answers deep-gpu's protocol with made-up pictures. It says
+nothing about the base: matching pictures pass; black wave_field@1 and arc@1 pictures fail as BLOCKED by name; a glow
+picture six codes off fails.
+
+EXPECTED at the base, read from the code and not run: reference.test.ts fails with wave_field@1 and arc@1 BLOCKED.

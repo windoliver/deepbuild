@@ -1,0 +1,104 @@
+{
+ "type": "Topology",
+ "objects": {
+  "roads": {
+   "type": "GeometryCollection",
+   "geometries": [
+    {
+     "type": "LineString",
+     "arcs": [
+      0
+     ],
+     "properties": {
+      "code": "R1",
+      "lanes": 2
+     }
+    },
+    {
+     "type": "MultiLineString",
+     "arcs": [
+      [
+       1
+      ],
+      [
+       2
+      ]
+     ],
+     "properties": {
+      "code": "R2",
+      "lanes": 1
+     }
+    },
+    {
+     "type": "Polygon",
+     "arcs": [
+      [
+       3
+      ]
+     ],
+     "properties": {
+      "code": "Seam"
+     }
+    }
+   ]
+  }
+ },
+ "arcs": [
+  [
+   [
+    0,
+    0
+   ],
+   [
+    1,
+    1
+   ],
+   [
+    2,
+    1
+   ]
+  ],
+  [
+   [
+    2,
+    1
+   ],
+   [
+    3,
+    0
+   ]
+  ],
+  [
+   [
+    2,
+    1
+   ],
+   [
+    2,
+    2
+   ]
+  ],
+  [
+   [
+    179,
+    -1
+   ],
+   [
+    -179,
+    -1
+   ],
+   [
+    -179,
+    1
+   ],
+   [
+    179,
+    1
+   ],
+   [
+    179,
+    -1
+   ]
+  ]
+ ]
+}

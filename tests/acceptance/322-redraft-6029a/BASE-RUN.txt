@@ -1,0 +1,17 @@
+Run on the base (main 2500bfa8d8), under the throttle's test grant:
+node scripts/throttle.mjs test --wait 240 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/322-redraft-6029a --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+
+Load: 1-minute load 39.4 on 18 cores read when the run ended at 00:55 (vitest started 00:54:57, 15.85 s).
+
+ RUN  v5.0.5 <tmp>/tree/tests/acceptance/322-redraft-6029a
+
+The reporter printed totals only; each file holds one test:
+ closes.test.ts    #322.91ab2030 a pull request saying Closes while a criterion is unproven is refused, naming Part of and each unproven criterion, and the same pull request saying Part of goes ahead    passed
+ coverage.test.ts  #322.5c042dfa in this repo a criterion takes its coverage from the tests tagged with its ID with no hand mapping or ask, and one with no tagged test is uncovered and keeps the pull request at Part of    passed
+
+ Test Files  2 passed (2)
+      Tests  2 passed (2)
+   Duration  15.85s (tests 99%, transform 1%)
+
+Both pass on the base: the base already refuses `gh pr create … Closes #n` while a requirement is unproven, and
+takes each criterion's check from the test tagged with its ID. The twins (twins.json) are each test's wrong program.

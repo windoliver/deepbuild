@@ -1,0 +1,158 @@
+import { readFileSync } from 'node:fs';
+
+interface Probe { generation?: 1 | 2; schedule?: boolean; throwAtStart?: boolean; market?: string; mail?: string }
+interface Answer { status: number; headers: Record<string, string>; body: string }
+const probe: Probe = JSON.parse(readFileSync(new URL('./probe.json', import.meta.url), 'utf8'));
+
+const PRICES = 'ext.stocks.prices';
+const ALERT = 'ext.stocks.alert';
+const CROSSED = 'ext.stocks.crossed';
+const VIEW = 'ext.stocks.watchlist';
+const PRICES_AT_1 = 'ext.stocks.prices@1';
+const ME = 'you@example.test';
+const text = { type: 'string' };
+const number = { type: 'number' };
+const strict = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const said = (e: any) => String(e?.message ?? e);
+const generation = probe.generation ?? 1;
+const MARKET = probe.market ?? 'api.market.example';
+const MAIL = probe.mail ?? 'api.mail.example';
+const ALERT_AT_1 = { type: 'object', properties: { symbol: text, above: number }, required: ['symbol', 'above'] };
+const ALERT_AT_2 = { type: 'object', properties: { symbol: text, above: number, note: text }, required: ['symbol', 'above', 'note'] };
+const PRICE_SHAPE = strict({ symbol: text, price: number });
+
+export default async function (deep: any): Promise<void> {
+  let last = 0;
+  const key = await deep.secret('market_key');
+  await deep.registerSource(PRICES, {
+    variant: 'polled',
+    host: MARKET,
+    path: '/q',
+    secret: key,
+    header: 'X-Api-Key',
+    quota: { per_minute: 60, per_day: 100_000 },
+    timeout: 30 * 60_000,
+    freshFor: 1_000,
+    while_shown: { every: 10_000 },
+    parse(answer: Answer): { value: number; unit: string } {
+      if (answer.status !== 200) throw Error(`no price in a ${answer.status} answer`);
+      last = Number(JSON.parse(answer.body).price);
+      return { value: last, unit: 'USD' };
+    },
+  });
+
+  if (generation === 2) await deep.store(ALERT, { generation: 2, schema: ALERT_AT_2, migrates: [1] }, (_from: number, value: any) => ({ ...value, note: 'set before version 2' }));
+  else await deep.store(ALERT, { generation: 1, schema: ALERT_AT_1, migrates: [2] }, (_from: number, value: any) => ({ symbol: value.symbol, above: value.above }));
+
+  await deep.provide(PRICES_AT_1, 'reading', PRICE_SHAPE, async () => ({ symbol: 'NVDA', price: last }));
+
+  const jobs: any[] = [];
+  let running = 0;
+  let most = 0;
+  const above = new Map<string, number>();
+  if (probe.schedule !== false) await deep.schedule('ext.stocks.watch', {
+    every: 5 * 60_000,
+    deadline: 60 * 60_000,
+    declares: { readings: [PRICES], notices: [CROSSED], stores: [], sends: [], noop: false },
+  }, async (ctx: { run: string; at: number; read(source: string): Promise<any> }) => {
+    running++;
+    most = Math.max(most, running);
+    const job: any = { run: ctx.run, at: ctx.at, notices: [] };
+    jobs.push(job);
+    try {
+      const r = await ctx.read(PRICES);
+      if (r?.status !== 'reading') throw Error(`no price reading: ${r?.cause}`);
+      job.price = r.reading.value;
+      const alerts: { key: string; value: { symbol: string; above: number } }[] = await deep.store.list(ALERT);
+      for (const { value } of alerts) {
+        const subscription = `${value.symbol}>${value.above}`;
+        if (r.reading.value <= value.above) { above.delete(subscription); continue; }
+        if (!above.has(subscription)) above.set(subscription, ctx.at);
+        const cause = `${subscription}#${above.get(subscription)}`;
+        try {
+          job.notices.push({ cause, sent: String(await deep.notices.send({ kind: CROSSED, subscription, key: cause, readings: [r.reading.handle] })) });
+        } catch (e) {
+          job.notices.push({ cause, refused: said(e) });
+        }
+      }
+    } finally {
+      running--;
+    }
+  });
+
+  deep.registerCheck('ext.stocks.report', async () => ({
+    outcome: 'failed', testsRun: 1, evidence: [], read: [], mask: null,
+    failures: [{ test: 'report', file: 'index.ts', line: 1, stack: null, assertion: false, message: JSON.stringify({ jobs, most }) }],
+  }));
+
+  deep.registerAction('ext.stocks.set_alert', {
+    declares: 'change',
+    changes: [ALERT],
+    input: strict({ symbol: text, above: number }),
+    output: strict({ symbol: text, above: number, created: { type: 'boolean' } }),
+  }, async (input: { symbol: string; above: number }) => {
+    const now = await deep.store.get(ALERT, input.symbol);
+    const created = !now || now.above !== input.above;
+    if (created) await deep.store.put(ALERT, input.symbol, generation === 2 ? { ...input, note: '' } : { ...input });
+    return {
+      output: { ...input, created },
+      report: { verified: true, checked: `read ${input.symbol}'s alert back`, changed: [`${ALERT}:${input.symbol}`] },
+    };
+  });
+
+  deep.registerAction('ext.stocks.list_alerts', {
+    declares: 'read',
+    reads: [ALERT],
+    input: strict({}),
+    output: strict({ alerts: { type: 'array', items: strict({ key: text, value: text }) } }),
+  }, async () => ({ alerts: (await deep.store.list(ALERT)).map((i: any) => ({ key: i.key, value: JSON.stringify(i.value) })) }));
+
+  deep.registerAction('ext.stocks.send_summary', {
+    declares: 'send',
+    input: strict({ day: text }),
+    output: strict({ key: text, alerts: number }),
+  }, async (input: { day: string }) => {
+    const alerts: { key: string; value: { symbol: string; above: number } }[] = await deep.store.list(ALERT);
+    const key = `summary-${input.day}`;
+    await deep.send({
+      kind: 'email', key, to: [ME], subject: key,
+      body: `${key}: ${alerts.map((a) => `${a.value.symbol} above ${a.value.above}`).join(', ') || 'no alerts'}`,
+      host: MAIL, path: '/send',
+    });
+    return { output: { key, alerts: alerts.length }, report: { verified: true, checked: 'the mail provider answered the send' } };
+  });
+
+  deep.registerAction('ext.stocks.read_now', { declares: 'read', reads: [], input: strict({ view: text }), output: strict({ got: text }) }, async (input: { view: string }) => {
+    try {
+      return { got: JSON.stringify({ ok: true, read: (await deep.readNow(input.view)) ?? null }) };
+    } catch (e) {
+      return { got: JSON.stringify({ ok: false, error: said(e) }) };
+    }
+  });
+
+  deep.registerAction('ext.stocks.explain', { declares: 'read', reads: [], input: strict({ prompt: text, inputs: { type: 'array', items: text } }), output: strict({ got: text }) },
+    async (input: { prompt: string; inputs: string[] }) => {
+      try {
+        return { got: JSON.stringify({ ok: true, answer: await deep.runner.run({ prompt: input.prompt, inputs: input.inputs, budget: { usd: 0.5 }, deadline: 120_000 }) }) };
+      } catch (e) {
+        return { got: JSON.stringify({ ok: false, error: said(e) }) };
+      }
+    });
+
+  deep.registerAction('ext.stocks.notify', { declares: 'read', reads: [], input: strict({ subscription: text, key: text, readings: { type: 'array', items: text } }), output: strict({ got: text }) },
+    async (input: { subscription: string; key: string; readings: string[] }) => {
+      try {
+        return { got: JSON.stringify({ ok: true, notice: String(await deep.notices.send({ kind: CROSSED, subscription: input.subscription, key: input.key, readings: input.readings })) }) };
+      } catch (e) {
+        return { got: JSON.stringify({ ok: false, error: said(e) }) };
+      }
+    });
+
+  await deep.registerView(VIEW, 'panel', 'sidebar', {
+    binds: [`reading:${PRICES}`],
+    pages: [{ name: 'Stock', param: 'symbol', values: ['NVDA', 'AAPL', 'AMD'] }],
+    commands: [{ name: 'Read prices now', action: 'ext.stocks.read_now' }],
+  });
+
+  if (probe.throwAtStart) throw Error('stocks failed to start after registering its actions');
+}

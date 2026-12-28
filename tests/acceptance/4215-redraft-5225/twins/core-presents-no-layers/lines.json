@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/hub/presented.rs": [
+    {
+      "find": [
+        "        presented[\"layers\"] = Value::Array(layers);"
+      ],
+      "wrong": [
+        "        presented[\"layers\"] = Value::Array(layers.into_iter().filter(|_| false).collect());"
+      ]
+    }
+  ]
+}

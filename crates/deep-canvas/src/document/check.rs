@@ -8,15 +8,14 @@ use serde_json::{json, Map, Value};
 use super::chunks::{copy_of, in_chunks, in_threads, SPLIT_FROM};
 use super::pack_kinds::kind_rules;
 use super::packs::{self, Expansion, Packs, Resolved};
-use super::referrers::Referrers;
+use super::referrers::{expanding, reads_document, reads_whole, together, Referrers};
 use super::{
     kind_text, member, sort_issues, sort_notices, Issue, Notice, ADJUST_FIELDS, AT_RELATIONS,
     AT_VECTORS, BOX_POINTS, ENVELOPE_KEYS, ID_MAPS, ITEM_KEYS, ITEM_OWN_FIELDS, MAX_DESCRIPTION,
 };
 use crate::cost::{Coefficients, Sizes};
 use crate::grammar::{
-    forms_for, lower_frame_literals, Handle, Id, Path, Refusal, Section, Time, TimeContext,
-    UnitContext, UnitLiteral,
+    forms_for, Handle, Id, Path, Refusal, Section, Time, TimeContext, UnitContext, UnitLiteral,
 };
 use crate::kinds::{
     lookup, parse_kind, parse_required, Entry, Lookup, ParamType, Registry, Version,
@@ -192,12 +191,14 @@ struct Head<'a> {
     rules_ran: BTreeSet<(String, String)>,
     resolved: packs::Resolved<'a>,
     costs: bool,
+    own_drivers: bool,
 }
 
 impl Head<'_> {
     /// Whether [`settle`] writes a member of the lowered document besides its items.
     fn writes_envelope(&self) -> bool {
         !self.resolved.is_empty()
+            || self.own_drivers
             || self
                 .expansions
                 .iter()
@@ -218,13 +219,9 @@ fn lower<'a>(
     let mut notices = Vec::new();
     let mut draws = Vec::new();
     let pool = packs.pool.as_deref();
-    // `fw` and `fh` read the document's design size (Units and axes).
-    if let (Some(size), Some(Value::Object(items))) = (frame_of(doc), items.as_deref_mut()) {
-        for item in items.values_mut() {
-            if let Some(params) = item.get_mut("params") {
-                lower_frame_literals(params, size);
-            }
-        }
+    super::expands::lower_frame_lengths(doc, items.as_deref_mut());
+    if let Some(Value::Object(items)) = items.as_deref_mut() {
+        crate::page::lower(items);
     }
 
     check_envelope(doc, &mut issues);
@@ -245,6 +242,7 @@ fn lower<'a>(
     let pack_declared: BTreeSet<String> = resolved.modules().cloned().collect();
     let layer_ids = check_layers(doc, &mut issues);
 
+    let mut own_drivers = false;
     match items {
         None => {}
         Some(Value::Object(items)) => {
@@ -402,6 +400,7 @@ fn lower<'a>(
                 notices.extend(n);
                 draws.extend(d);
             }
+            own_drivers = items.values().any(|i| i.get("drivers").is_some());
         }
         Some(other) => issues.push(Issue::envelope(
             "out_of_range",
@@ -418,6 +417,7 @@ fn lower<'a>(
         rules_ran,
         resolved,
         costs: false,
+        own_drivers,
     }
 }
 
@@ -516,6 +516,7 @@ fn module_checks(
     issues: &mut Vec<Issue>,
     notices: &mut Vec<Notice>,
 ) -> bool {
+    issues.extend(sealed.document_issues(lowered));
     let Some(items) = member(lowered, "items").and_then(Value::as_object) else {
         return false;
     };
@@ -599,10 +600,8 @@ fn module_checks(
         let Some(c) = o.op.cost else {
             continue;
         };
-        for (id, item) in items {
-            if !o.op.applies.is_none_or(|a| a(lowered, id, item)) {
-                continue;
-            }
+        let applies = o.op.applies_in(lowered);
+        for (id, item) in items.iter().filter(|(id, item)| applies(id, item)) {
             let ms = c(item);
             if ms > 0.0 {
                 any_costs = true;
@@ -700,7 +699,8 @@ fn budget_check(
 /// checked again, with those hanging from them and those whose params name one of them, in a
 /// document of only them and what they read (their ancestors, the items their params name and the
 /// camera); every other item keeps its issues. `None` when a full check is needed: the document
-/// holds entries of other maps keyed by ID, which read items by path. A patch that reached
+/// holds entries of other maps keyed by ID, which read items by path, or what is checked again,
+/// or an outstanding error, is one a rule reads the whole document for. A patch that reached
 /// beyond items (a layer added) takes a full check, which the caller runs. Checked in the build
 /// `sealed` describes, as [`check_in`] checks. `doc` is lent for the check, which reads its other
 /// members in place (#2700), copying them only when lowering the items writes one (a module
@@ -745,32 +745,10 @@ pub fn recheck_with(
     )
 }
 
-/// How a recheck finds the items a change reaches beyond those it changed.
 #[derive(Clone, Copy)]
 enum Reach<'a> {
-    /// Passes over every item.
     Scan,
     Index(&'a Referrers),
-    /// The planted recheck: none.
-    ChangedOnly,
-}
-
-/// [`recheck`]'s planted wrong program (the conformance kit's fifth law): the items the patch
-/// changed are checked again, and those that hang from them or name them are not.
-pub fn recheck_skipping_referrers(
-    doc: &mut Value,
-    prev_issues: &[Issue],
-    changed: &BTreeSet<String>,
-    sealed: &Sealed,
-) -> Option<Vec<Issue>> {
-    recheck_by(
-        doc,
-        prev_issues,
-        changed,
-        sealed,
-        Reach::ChangedOnly,
-        &Packs::default(),
-    )
 }
 
 fn recheck_by(
@@ -789,25 +767,20 @@ fn recheck_by(
     });
     // The budget estimate and the frame's warning sum the whole document, so a build whose modules
     // cost needs it whole, as does a document holding an item an operator declares a cost on
-    // (#1417); a document that names packs expands at check, so a patch to it re-expands whole.
-    let packed = member(doc, "packs")
-        .and_then(Value::as_array)
-        .is_some_and(|p| !p.is_empty());
+    // (#1417); one that names packs or holds what a module expands re-expands whole at a patch.
     let index = match reach {
         Reach::Index(refs) => Some(refs),
-        _ => None,
+        Reach::Scan => None,
     };
     let costless = index.is_some_and(|refs| refs.costless);
-    let whole =
-        index.is_none() && (!maps_empty || sealed.has_costs() || costs::costly(doc, sealed));
-    if whole || packed || member(doc, "budget").is_some() {
+    let whole = reads_document(doc, (prev_issues, changed), index, sealed)
+        || expanding(doc, changed, index, sealed)
+        || index.is_none() && (!maps_empty || sealed.has_costs() || costs::costly(doc, sealed));
+    if whole || member(doc, "budget").is_some() {
         return None;
     }
     let items = member(doc, "items")?.as_object()?;
-    // The items to check again: those changed, those whose params name one, and below them, in
-    // passes over the items until a pass adds none. The planted wrong program checks the changed
-    // items alone.
-    let mut affected: BTreeSet<String> = changed.clone();
+    let mut affected = together(items, changed, sealed);
     if let Reach::Index(refs) = reach {
         affected.extend(
             changed
@@ -824,7 +797,7 @@ fn recheck_by(
                 }
             }
         }
-    } else if let Reach::Scan = reach {
+    } else {
         affected.extend(
             items
                 .iter()
@@ -854,7 +827,6 @@ fn recheck_by(
     let frame = index
         .filter(|refs| !refs.costless)
         .and_then(|refs| costs::frame_cost(&refs.costs, doc, items, &affected, sealed));
-    // What they read: their ancestors, the items their params name, and the camera.
     let mut context: BTreeSet<String> = affected.clone();
     if let Some(camera) = member(doc, "camera").and_then(Value::as_str) {
         context.insert(camera.to_string());
@@ -876,13 +848,16 @@ fn recheck_by(
                 .and_then(Value::as_str);
         }
     }
-    // #499: the items that play an asset an affected item plays (a video's picture and its
-    // sound strip, by the asset's hash), which a check links them by.
+    let outstanding = prev_issues.iter().filter(|i| i.severity == "error");
+    let reached = context.iter().chain(outstanding.flat_map(|i| &i.ids));
+    if reads_whole(items, reached, sealed) {
+        return None;
+    }
     let mut assets: BTreeSet<String> = BTreeSet::new();
     for id in &affected {
         if let Some(params) = items.get(id).and_then(|i| member(i, "params")) {
             strings_in(params, &mut |s| {
-                if s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()) {
+                if crate::refs::is_sha256(s) {
                     assets.insert(s.to_string());
                 }
             });
@@ -1030,16 +1005,7 @@ fn check_envelope(doc: &Value, issues: &mut Vec<Issue>) {
             ));
         }
     }
-    if let Some(format) = envelope.get("format") {
-        if format.as_f64() != Some(1.0) {
-            issues.push(Issue::envelope(
-                "out_of_range",
-                "format".into(),
-                format.clone(),
-                "format is 1",
-            ));
-        }
-    }
+    members::check_look_and_format(envelope, issues);
     if let Some(description) = envelope.get("description") {
         match description.as_str() {
             Some(s) if s.chars().count() <= MAX_DESCRIPTION => {}
@@ -1347,7 +1313,7 @@ impl<'a> KindFacts<'a> {
     ) -> Self {
         let instance = resolved.recipe(text).is_some();
         let name = parse_kind(text).filter(|_| !instance).map(|(name, _)| name);
-        let lookup = lookup(kinds, text);
+        let lookup = super::word_kinds::lookup(kinds, text, instance, (sealed, resolved, packs));
         KindFacts {
             instance,
             missing: name.as_deref().and_then(|n| sealed.missing_for_kind(n)),
@@ -1359,7 +1325,7 @@ impl<'a> KindFacts<'a> {
             },
             close: match lookup {
                 Lookup::UnknownKind if !instance => {
-                    let census = super::close::census(text, packs, sealed.close_fault);
+                    let census = super::word_kinds::unnamed(text, packs, sealed, resolved);
                     super::close::kind_names(text, kinds, &census, sealed.close_fault)
                 }
                 _ => Vec::new(),
@@ -1449,15 +1415,14 @@ fn check_item(
         // (channels, markers) needs no declaration, so neither does it.
         let expanded = super::expands::expanded(ctx.sealed, text);
         if !ctx.declared.contains(module) && !by_pack && !expanded {
-            issues.push(Issue::error(
-                "out_of_range",
-                key,
-                at("kind"),
-                json!(text),
-                &format!(
-                    "kind `{text}` is the `{module}` module's, and `requires.modules` does not name it"
-                ),
-            ));
+            let fix = format!("Add `\"{module}\": \"^1\"` to `requires.modules`.");
+            let what = format!(
+                "kind `{text}` is the `{module}` module's, and `requires.modules` does not name it"
+            );
+            issues.push(Issue {
+                fix,
+                ..Issue::error("out_of_range", key, at("kind"), json!(text), &what)
+            });
             return false;
         }
     }
@@ -1658,19 +1623,6 @@ fn check_item(
         );
     }
     true
-}
-
-/// True when following parents from `start` returns to it.
-fn has_cycle(start: &str, parents: &BTreeMap<String, String>) -> bool {
-    let mut at = start;
-    for _ in 0..=parents.len() {
-        match parents.get(at) {
-            Some(next) if next == start => return true,
-            Some(next) => at = next,
-            None => return false,
-        }
-    }
-    false
 }
 
 /// A number an f32 field holds: finite at that width, as the canonical form requires, so a
@@ -1977,8 +1929,13 @@ mod members;
 use members::{check_layers, check_ports, check_seed, held_tables};
 mod budget;
 use budget::{check_budget, fill_check, lights_check};
+mod sub_address;
 mod transport;
 use transport::check_transport;
+mod dither;
+use dither::moves_a_dither;
+mod cycle;
+use cycle::has_cycle;
 pub(super) mod costs;
 pub use transport::frame_rate_of;
 
@@ -2031,39 +1988,6 @@ fn lacks(name: &str, module: &str, missing: &str) -> String {
     }
 }
 
-/// Whether an item target reaches a dither fill or holds one (Paint: dither fill).
-fn moves_a_dither(doc: &Value, path: &Path) -> bool {
-    fn holds(v: &Value) -> bool {
-        match v {
-            Value::Object(map) => {
-                map.get("fill").is_some_and(|f| f.get("dither").is_some())
-                    || map.values().any(holds)
-            }
-            Value::Array(list) => list.iter().any(holds),
-            _ => false,
-        }
-    }
-    if path.section() != Section::Items {
-        return false;
-    }
-    let fields = path.fields();
-    if fields
-        .windows(2)
-        .any(|w| w[0] == "fill" && w[1] == "dither")
-    {
-        return true;
-    }
-    let mut reached = member(doc, "items").and_then(|m| member(m, path.id().as_str()));
-    for field in fields {
-        reached = reached.and_then(|v| v.get(field.as_str()));
-    }
-    match (fields.last().map(String::as_str), reached) {
-        (Some("fill"), Some(v)) => v.get("dither").is_some(),
-        (_, Some(v)) => holds(v),
-        _ => false,
-    }
-}
-
 /// A target param's evaluating module and the missing module that keeps its operator out of
 /// this build, when the target is `items/<id>/params/<name>` of such a kind.
 fn left_out_param(
@@ -2112,18 +2036,7 @@ pub(crate) fn resolve(
         return Err(format!("{section}/{id} is not in the document"));
     };
     if let Some(sub) = path.sub() {
-        // A mark set's row key is the one part this build names: `items/<set>#<key>/<column>`.
-        let params = member(target, "params").and_then(Value::as_object);
-        return match (path.section(), path.fields(), params) {
-            (Section::Items, [column], Some(params)) if params.contains_key("columns") => {
-                super::rows::row_column(params, sub, column)
-                    .map_err(|what| format!("`#{sub}` names no row of {section}/{id}: {what}"))
-            }
-            _ => Err(format!(
-                "`#{sub}` names a part of {section}/{id}, and only a mark set's row key, \
-                 followed by one of its columns, names a part in this build"
-            )),
-        };
+        return sub_address::resolve_sub(target, path, sub);
     }
     let fields: Vec<&str> = path.fields().iter().map(String::as_str).collect();
     let unreachable = || {
@@ -2141,17 +2054,16 @@ pub(crate) fn resolve(
             _ => unreachable(),
         };
     }
+    let reaches = |from: Option<&Value>, rest: &[&str]| {
+        let held = rest.iter().fold(from, |at, field| match at {
+            Some(Value::Object(map)) => map.get(*field),
+            Some(Value::Array(list)) => field.parse::<usize>().ok().and_then(|i| list.get(i)),
+            _ => None,
+        });
+        held.map_or_else(unreachable, |_| Ok(()))
+    };
     if path.section() != Section::Items {
-        let mut cursor = target;
-        for field in &fields {
-            cursor = match cursor {
-                Value::Object(map) => map.get(*field),
-                Value::Array(list) => field.parse::<usize>().ok().and_then(|i| list.get(i)),
-                _ => None,
-            }
-            .ok_or_else(|| unreachable().unwrap_err())?;
-        }
-        return Ok(());
+        return reaches(Some(target), &fields);
     }
     match fields.as_slice() {
         [] | ["params"] | ["at"] => Ok(()),
@@ -2213,26 +2125,13 @@ pub(crate) fn resolve(
         }
         // A param of one of the item's modifiers (Modifier; #420): it must reach a value the
         // modifier holds, as a param's parts do.
-        ["modifiers", k, "params", rest @ ..] if !rest.is_empty() => {
-            let mut cursor = member(target, "modifiers")
+        ["modifiers", k, "params", rest @ ..] if !rest.is_empty() => reaches(
+            member(target, "modifiers")
                 .and_then(Value::as_array)
                 .and_then(|list| k.parse::<usize>().ok().and_then(|i| list.get(i)))
-                .and_then(|m| member(m, "params"));
-            for field in rest {
-                cursor = match cursor {
-                    Some(Value::Object(map)) => map.get(*field),
-                    Some(Value::Array(list)) => {
-                        field.parse::<usize>().ok().and_then(|i| list.get(i))
-                    }
-                    _ => None,
-                };
-            }
-            if cursor.is_some() {
-                Ok(())
-            } else {
-                unreachable()
-            }
-        }
+                .and_then(|m| member(m, "params")),
+            rest,
+        ),
         // #1969: an anchor is held, so a `type` cue keys its cursor onto the text's `#head`.
         ["at", name] if AT_VECTORS.contains(name) || ["shear", "anchor"].contains(name) => Ok(()),
         ["at", name, index] if AT_VECTORS.contains(name) && ["0", "1", "2"].contains(index) => {
@@ -2241,21 +2140,7 @@ pub(crate) fn resolve(
         // Every relation field is a channel target (Item and kind: relations), on a relation
         // the item holds.
         ["at", name, rest @ ..] if AT_RELATIONS.contains(name) && !rest.is_empty() => {
-            let mut cursor = member(target, "at").and_then(|a| member(a, name));
-            for field in rest {
-                cursor = match cursor {
-                    Some(Value::Object(map)) => map.get(*field),
-                    Some(Value::Array(list)) => {
-                        field.parse::<usize>().ok().and_then(|i| list.get(i))
-                    }
-                    _ => None,
-                };
-            }
-            if cursor.is_some() {
-                Ok(())
-            } else {
-                unreachable()
-            }
+            reaches(member(target, "at").and_then(|a| member(a, name)), rest)
         }
         [group, name] if super::item_channel(group, name) => Ok(()),
         [field] if ITEM_OWN_FIELDS.contains(field) => Ok(()),

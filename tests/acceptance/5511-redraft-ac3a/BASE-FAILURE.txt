@@ -1,0 +1,27 @@
+#5511 criterion 3 (#5511.9eb43c1f), fresh-after-fault.test.ts run at the base 2f4303fcdd on Dec 14, 2026, on this
+Apple silicon Mac (Metal), deep-show built by
+`cargo build --locked --bin deep-show --no-default-features --features full,test-export-guards,test-encode-tools`
+under scripts/lease, the test under `node scripts/throttle.mjs test --wait 60 --`:
+
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/5511-redraft-ac3a --testTimeout=600000 \
+    --no-file-parallelism fresh-after-fault.test.ts
+
+exit 1, 3 failed (3), 16.39 s. Each route's clean control was presented and exported at the base (the film, the
+direct draft through test-frames@1.0.0, the EXR export and the 10-bit PQ export all work there), and each test fails
+at the control's first record, since no export reply holds `handed` at the base:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/<worktree>/tests/acceptance/5511-redraft-ac3a
+
+ ❯ fresh-after-fault.test.ts (3 tests | 3 failed) 16102ms
+     × AC3 #5511.9eb43c1f direct video: after the bare texture draw of frame 1 raised a validation error, a fresh draft of the clean film in the same process hands test-frames and writes the clean control's three frames, drawing all three itself 3629ms
+     × AC3 #5511.9eb43c1f EXR: after the 3D layer draw of frame 1 raised a validation error, a fresh EXR export of the clean film in the same process writes the clean control's three frame files 5326ms
+     × AC3 #5511.9eb43c1f HDR video: after the 3D layer draw of frame 1 raised a validation error, a fresh 10-bit PQ export of the clean film in the same process hands the wide encoder the clean control's three frames and its delivery decodes to the control's 4980ms
+
+AssertionError: the direct video clean control, in a deep-show process of its own: handed is an array, got undefined
+AssertionError: the EXR clean control, in a deep-show process of its own: handed is an array, got undefined
+AssertionError: the HDR video clean control, in a deep-show process of its own: handed is an array, got undefined
+
+Past that, the film with the fault would not be presented: `test.guards` holds four kinds at the base
+(test.nonfinite@1, test.device_loss@1, test.redraw@1, test.divide@1; crates/deep-canvas-test-modules/src/lib.rs
+`guards`), none of them test.validation_error@1 (a reading from source). Both are surfaces the issue's change adds,
+so the tests fail for the expected reason.

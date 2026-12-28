@@ -446,7 +446,7 @@ export async function runReach(reach: ReachInput, input: PlaytestInput, play: Pl
     const why = refusal(bot, iface);
     if (why) return stop(failure(`bot ${b}`, `refused before any run: ${why}`, false));
   }
-  const common = { span: input.span ?? 120, play: iface, ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}) };
+  const common = { span: input.span ?? 120, play: iface, ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}) };
   const changes = [w.cells, w.floor, w.unit, w.links?.rows, w.links?.count, w.next, w.cost].filter((p): p is string => typeof p === 'string');
   const runs = input.runs ?? 20;
   const jobs = input.bots.flatMap((bot, b) => Array.from({ length: runs }, (_, i) => ({ bot, n: b * runs + i, test: `bot ${b} run ${i}`, seed: runSeed(input.seed, i) })));

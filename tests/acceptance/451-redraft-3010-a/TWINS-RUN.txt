@@ -1,0 +1,168 @@
+Each twin's run: a copy of base commit 3568465da1 made with `git archive`, this folder added, the twin's
+`twins/<twin>/lines.json` laid over it as `scripts/proof-runs.mjs` lays it, `deep-gpu` built there by the file's own
+`cargo build --locked --bin deep-gpu` (default features) into a target folder of the copy's own, then:
+
+$ export PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<the copy's target> NO_COLOR=1
+$ node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root <copy>/tests/acceptance/451-redraft-3010-a --testTimeout=600000 --reporter=verbose
+
+Every twin fails the file, each on the test its clause half names; the other test passes.
+
+- refuses-logic-anchor: test 1 fails. Failure line: "the world-space emitter dust on the anchor walker that the
+  logic array walk moves, sought to frame 20, was drawn, not refused: {"code":"refused", ... "ids":["dust","walker"] ...}"
+- anchor-from-frames: test 1 fails. Failure line, one per sought frame: "dust at frame 20 (0.3333 s): its particles on
+  the logic-moved anchor walker draw evaluated data b979e6da7ce2 (16 live), not where the logic bake had walker at each
+  birth bucket, 395fd9967e2b", and so on for all 12 frames.
+- names-no-anchor: test 2 fails. Failure line: "the world-space emitter glow, whose anchor knob the control slide drags
+  live, is refused at check with an error naming knob; got refused with [{... "ids":["glow"] ... "actual":null ...}]".
+
+
+==== twin refuses-logic-anchor
+
+
+ RUN  v5.0.5 <tmp>/blind-451a/tree2/tests/acceptance/451-redraft-3010-a
+
+ × world-anchor-refusal.test.ts > #451.6846b36f a world-space emitter's anchor moved by a logic array is read from the bake, and one a live drag moves is refused > #451.6846b36f a world-space emitter whose anchor a logic array moves is checked, and at every sought frame its particles sit where the logic bake had the anchor at each one's birth bucket, as drawing reads the array then 1684ms
+   → the world-space emitter dust on the anchor walker that the logic array walk moves, sought to frame 20, was drawn, not refused: {"code":"refused","issues":[{"code":"out_of_range","severity":"error","ids":["dust","walker"],"path":"items/dust/params/emit/anchor","actual":"walker","what":"dust: a world-space emitter's anchor walker can't be read at earlier birth buckets: a live drag moves it","fix":"Give the field a value of its type inside its range."}]}: expected 'refused' to be undefined
+ ✓ world-anchor-refusal.test.ts > #451.6846b36f a world-space emitter's anchor moved by a logic array is read from the bake, and one a live drag moves is refused > #451.6846b36f a world-space emitter whose anchor a live drag moves is refused at check, naming the anchor, while the same emitter on the undragged anchor is checked 24ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  world-anchor-refusal.test.ts > #451.6846b36f a world-space emitter's anchor moved by a logic array is read from the bake, and one a live drag moves is refused > #451.6846b36f a world-space emitter whose anchor a logic array moves is checked, and at every sought frame its particles sit where the logic bake had the anchor at each one's birth bucket, as drawing reads the array then
+AssertionError: the world-space emitter dust on the anchor walker that the logic array walk moves, sought to frame 20, was drawn, not refused: {"code":"refused","issues":[{"code":"out_of_range","severity":"error","ids":["dust","walker"],"path":"items/dust/params/emit/anchor","actual":"walker","what":"dust: a world-space emitter's anchor walker can't be read at earlier birth buckets: a live drag moves it","fix":"Give the field a value of its type inside its range."}]}: expected 'refused' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"refused"
+
+ ❯ framesOf ../449/helpers.ts:518:75
+    516| export function framesOf(reply: JsonObject, what: string, items: reado…
+    517|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    518|   expect(reply['code'], `${what} was drawn, not refused: ${show(reply)…
+       |                                                                           ^
+    519|   return arr(reply['frames'], `${what}: frames`).map((v, i) => {
+    520|     const f = obj(v, `${what}: frames[${i}]`);
+ ❯ world-anchor-refusal.test.ts:104:21
+ ❯ world-anchor-refusal.test.ts:102:13
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  13:03:06
+   Duration  3.17s (tests 97%, transform 3%, import 1%)
+
+exit 1
+
+
+==== twin anchor-from-frames
+
+
+ RUN  v5.0.5 <tmp>/blind-451a/tree/tests/acceptance/451-redraft-3010-a
+
+ × world-anchor-refusal.test.ts > #451.6846b36f a world-space emitter's anchor moved by a logic array is read from the bake, and one a live drag moves is refused > #451.6846b36f a world-space emitter whose anchor a logic array moves is checked, and at every sought frame its particles sit where the logic bake had the anchor at each one's birth bucket, as drawing reads the array then 2236ms
+   → the emitter on the logic-moved anchor at the sought frames:
+  dust at frame 20 (0.3333 s): its particles on the logic-moved anchor walker draw evaluated data b979e6da7ce2 (16 live), not where the logic bake had walker at each birth bucket, 395fd9967e2b
+  dust at frame 45 (0.7500 s): its particles on the logic-moved anchor walker draw evaluated data b249ed27a6c6 (34 live), not where the logic bake had walker at each birth bucket, a339db107fb0
+  dust at frame 75 (1.2500 s): its particles on the logic-moved anchor walker draw evaluated data 7f936a3028a5 (57 live), not where the logic bake had walker at each birth bucket, 8834bc7b23c3
+  dust at frame 100 (1.6667 s): its particles on the logic-moved anchor walker draw evaluated data 8acfa403b8cc (76 live), not where the logic bake had walker at each birth bucket, 458fd0b51a7f
+  dust at frame 119 (1.9833 s): its particles on the logic-moved anchor walker draw evaluated data 62e595f60724 (90 live), not where the logic bake had walker at each birth bucket, a1ca2a8b54bb
+  dust at frame 130 (2.1667 s): its particles on the logic-moved anchor walker draw evaluated data ff6bb9852519 (90 live), not where the logic bake had walker at each birth bucket, ce1785a116ea
+  dust at frame 150 (2.5000 s): its particles on the logic-moved anchor walker draw evaluated data 8828924668aa (90 live), not where the logic bake had walker at each birth bucket, b5ec0d0dc960
+  dust at frame 170 (2.8333 s): its particles on the logic-moved anchor walker draw evaluated data 6399c3ea461c (90 live), not where the logic bake had walker at each birth bucket, 83cfc59d7442
+  dust at frame 190 (3.1667 s): its particles on the logic-moved anchor walker draw evaluated data f4fdb8da16aa (90 live), not where the logic bake had walker at each birth bucket, 17c77d04567b
+  dust at frame 210 (3.5000 s): its particles on the logic-moved anchor walker draw evaluated data b285eb87801e (90 live), not where the logic bake had walker at each birth bucket, 72c643204fc1
+  dust at frame 225 (3.7500 s): its particles on the logic-moved anchor walker draw evaluated data 18d3cb080cea (90 live), not where the logic bake had walker at each birth bucket, 430b68bf35fa
+  dust at frame 239 (3.9833 s): its particles on the logic-moved anchor walker draw evaluated data 06eda1bb4490 (90 live), not where the logic bake had walker at each birth bucket, 32bbd5ad0b07: expected [ …(12) ] to deeply equal []
+ ✓ world-anchor-refusal.test.ts > #451.6846b36f a world-space emitter's anchor moved by a logic array is read from the bake, and one a live drag moves is refused > #451.6846b36f a world-space emitter whose anchor a live drag moves is refused at check, naming the anchor, while the same emitter on the undragged anchor is checked 22ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  world-anchor-refusal.test.ts > #451.6846b36f a world-space emitter's anchor moved by a logic array is read from the bake, and one a live drag moves is refused > #451.6846b36f a world-space emitter whose anchor a logic array moves is checked, and at every sought frame its particles sit where the logic bake had the anchor at each one's birth bucket, as drawing reads the array then
+AssertionError: the emitter on the logic-moved anchor at the sought frames:
+  dust at frame 20 (0.3333 s): its particles on the logic-moved anchor walker draw evaluated data b979e6da7ce2 (16 live), not where the logic bake had walker at each birth bucket, 395fd9967e2b
+  dust at frame 45 (0.7500 s): its particles on the logic-moved anchor walker draw evaluated data b249ed27a6c6 (34 live), not where the logic bake had walker at each birth bucket, a339db107fb0
+  dust at frame 75 (1.2500 s): its particles on the logic-moved anchor walker draw evaluated data 7f936a3028a5 (57 live), not where the logic bake had walker at each birth bucket, 8834bc7b23c3
+  dust at frame 100 (1.6667 s): its particles on the logic-moved anchor walker draw evaluated data 8acfa403b8cc (76 live), not where the logic bake had walker at each birth bucket, 458fd0b51a7f
+  dust at frame 119 (1.9833 s): its particles on the logic-moved anchor walker draw evaluated data 62e595f60724 (90 live), not where the logic bake had walker at each birth bucket, a1ca2a8b54bb
+  dust at frame 130 (2.1667 s): its particles on the logic-moved anchor walker draw evaluated data ff6bb9852519 (90 live), not where the logic bake had walker at each birth bucket, ce1785a116ea
+  dust at frame 150 (2.5000 s): its particles on the logic-moved anchor walker draw evaluated data 8828924668aa (90 live), not where the logic bake had walker at each birth bucket, b5ec0d0dc960
+  dust at frame 170 (2.8333 s): its particles on the logic-moved anchor walker draw evaluated data 6399c3ea461c (90 live), not where the logic bake had walker at each birth bucket, 83cfc59d7442
+  dust at frame 190 (3.1667 s): its particles on the logic-moved anchor walker draw evaluated data f4fdb8da16aa (90 live), not where the logic bake had walker at each birth bucket, 17c77d04567b
+  dust at frame 210 (3.5000 s): its particles on the logic-moved anchor walker draw evaluated data b285eb87801e (90 live), not where the logic bake had walker at each birth bucket, 72c643204fc1
+  dust at frame 225 (3.7500 s): its particles on the logic-moved anchor walker draw evaluated data 18d3cb080cea (90 live), not where the logic bake had walker at each birth bucket, 430b68bf35fa
+  dust at frame 239 (3.9833 s): its particles on the logic-moved anchor walker draw evaluated data 06eda1bb4490 (90 live), not where the logic bake had walker at each birth bucket, 32bbd5ad0b07: expected [ …(12) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "dust at frame 20 (0.3333 s): its particles on the logic-moved anchor walker draw evaluated data b979e6da7ce2 (16 live), not where the logic bake had walker at each birth bucket, 395fd9967e2b",
++   "dust at frame 45 (0.7500 s): its particles on the logic-moved anchor walker draw evaluated data b249ed27a6c6 (34 live), not where the logic bake had walker at each birth bucket, a339db107fb0",
++   "dust at frame 75 (1.2500 s): its particles on the logic-moved anchor walker draw evaluated data 7f936a3028a5 (57 live), not where the logic bake had walker at each birth bucket, 8834bc7b23c3",
++   "dust at frame 100 (1.6667 s): its particles on the logic-moved anchor walker draw evaluated data 8acfa403b8cc (76 live), not where the logic bake had walker at each birth bucket, 458fd0b51a7f",
++   "dust at frame 119 (1.9833 s): its particles on the logic-moved anchor walker draw evaluated data 62e595f60724 (90 live), not where the logic bake had walker at each birth bucket, a1ca2a8b54bb",
++   "dust at frame 130 (2.1667 s): its particles on the logic-moved anchor walker draw evaluated data ff6bb9852519 (90 live), not where the logic bake had walker at each birth bucket, ce1785a116ea",
++   "dust at frame 150 (2.5000 s): its particles on the logic-moved anchor walker draw evaluated data 8828924668aa (90 live), not where the logic bake had walker at each birth bucket, b5ec0d0dc960",
++   "dust at frame 170 (2.8333 s): its particles on the logic-moved anchor walker draw evaluated data 6399c3ea461c (90 live), not where the logic bake had walker at each birth bucket, 83cfc59d7442",
++   "dust at frame 190 (3.1667 s): its particles on the logic-moved anchor walker draw evaluated data f4fdb8da16aa (90 live), not where the logic bake had walker at each birth bucket, 17c77d04567b",
++   "dust at frame 210 (3.5000 s): its particles on the logic-moved anchor walker draw evaluated data b285eb87801e (90 live), not where the logic bake had walker at each birth bucket, 72c643204fc1",
++   "dust at frame 225 (3.7500 s): its particles on the logic-moved anchor walker draw evaluated data 18d3cb080cea (90 live), not where the logic bake had walker at each birth bucket, 430b68bf35fa",
++   "dust at frame 239 (3.9833 s): its particles on the logic-moved anchor walker draw evaluated data 06eda1bb4490 (90 live), not where the logic bake had walker at each birth bucket, 32bbd5ad0b07",
++ ]
+
+ ❯ none ../449/helpers.ts:79:144
+     77| /** No failures; the message lists them. */
+     78| export function none(failures: readonly string[], what: string): void {
+     79|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}$…
+       |                                                                                                                                                ^
+     80| }
+     81| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ world-anchor-refusal.test.ts:109:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  12:15:26
+   Duration  3.68s (tests 97%, transform 3%, import 1%)
+
+exit 1
+
+
+==== twin names-no-anchor
+
+
+ RUN  v5.0.5 <tmp>/blind-451a/tree/tests/acceptance/451-redraft-3010-a
+
+ ✓ world-anchor-refusal.test.ts > #451.6846b36f a world-space emitter's anchor moved by a logic array is read from the bake, and one a live drag moves is refused > #451.6846b36f a world-space emitter whose anchor a logic array moves is checked, and at every sought frame its particles sit where the logic bake had the anchor at each one's birth bucket, as drawing reads the array then 4756ms
+ × world-anchor-refusal.test.ts > #451.6846b36f a world-space emitter's anchor moved by a logic array is read from the bake, and one a live drag moves is refused > #451.6846b36f a world-space emitter whose anchor a live drag moves is refused at check, naming the anchor, while the same emitter on the undragged anchor is checked 24ms
+   → the world-space emitter glow, whose anchor knob the control slide drags live, is refused at check with an error naming knob; got refused with [{"code":"out_of_range","severity":"error","ids":["glow"],"path":"items/glow/params/emit/anchor","actual":null,"what":"glow: a world-space emitter's anchor can't be read at earlier birth buckets: a live drag moves it","fix":"Give the field a value of its type inside its range."}]: expected false to be true // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  world-anchor-refusal.test.ts > #451.6846b36f a world-space emitter's anchor moved by a logic array is read from the bake, and one a live drag moves is refused > #451.6846b36f a world-space emitter whose anchor a live drag moves is refused at check, naming the anchor, while the same emitter on the undragged anchor is checked
+AssertionError: the world-space emitter glow, whose anchor knob the control slide drags live, is refused at check with an error naming knob; got refused with [{"code":"out_of_range","severity":"error","ids":["glow"],"path":"items/glow/params/emit/anchor","actual":null,"what":"glow: a world-space emitter's anchor can't be read at earlier birth buckets: a live drag moves it","fix":"Give the field a value of its type inside its range."}]: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ world-anchor-refusal.test.ts:120:263
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  13:12:17
+   Duration  5.99s (tests 100%)
+
+exit 1

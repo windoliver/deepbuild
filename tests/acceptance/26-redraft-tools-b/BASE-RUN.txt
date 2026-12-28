@@ -1,0 +1,23 @@
+Base: 850a2d2bf1267211780180b489cc7612e5368b2b, in this worktree, after `scripts/lease npm ci --no-audit --no-fund`,
+`scripts/lease npm run build --workspaces` and `scripts/lease cargo build --locked -p deep-hook` (the worktree's own target/).
+
+Command, from the worktree root:
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/26-redraft-tools-b
+
+Result: PASS, 2 of 2.
+Grant wait: about 55 min (queued at 1797029068 epoch s, done at 1797032435; the run itself took 65 s).
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5346-1456b8/agent-a0d1e369975ae6fb1
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  15:39:30
+   Duration  64.98s (tests 99%, transform 1%)
+
+An earlier attempt, before deep-hook was built, waited about 34 min for its grant and was BLOCKED in setup, not by the
+test: both tests stopped in suite 26's startHub with
+
+  Error: BLOCKED: the hub didn't start: deep hub: the core stopped: Error: no deep-hook is built under
+  ~/dev/claude-worktrees/github-issue-5346-1456b8/agent-a0d1e369975ae6fb1/target; run cargo build -p deep-hook first
+
+Type-check: `scripts/lease npx tsc -p tests/acceptance/26-redraft-tools-b` exited 0 with no errors.

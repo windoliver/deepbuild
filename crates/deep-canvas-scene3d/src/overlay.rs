@@ -33,6 +33,23 @@ fn extent(shape: &Shape2) -> [f64; 4] {
     }
 }
 
+fn rendered(mut ctx: RenderContext, at: [i64; 2], [w, h]: [u16; 2]) -> Picture {
+    ctx.flush();
+    let mut pixmap = Pixmap::new(w, h);
+    let mut resources = vello_cpu::Resources::new();
+    // The f32 pipeline: deep-show also builds vello_cpu's u8 one (#1897), which `render` would take.
+    let f32_pipeline = vello_cpu::RasterizerSettings {
+        render_mode: vello_cpu::RenderMode::OptimizeQuality,
+        ..Default::default()
+    };
+    ctx.render_with(&mut pixmap, &mut resources, f32_pipeline);
+    Picture {
+        at,
+        size: [w, h],
+        rgba: pixmap.take_rgba8(vello_cpu::peniko::ImageAlphaType::Alpha),
+    }
+}
+
 /// The overlay's picture, or `None` while its anchor is behind the camera or it draws nothing.
 pub fn picture(o: &Overlay) -> Option<Picture> {
     let origin = o.origin?;
@@ -83,20 +100,7 @@ pub fn picture(o: &Overlay) -> Option<Picture> {
             }
         }
     }
-    ctx.flush();
-    let mut pixmap = Pixmap::new(w, h);
-    let mut resources = vello_cpu::Resources::new();
-    // The f32 pipeline: deep-show also builds vello_cpu's u8 one (#1897), which `render` would take.
-    let f32_pipeline = vello_cpu::RasterizerSettings {
-        render_mode: vello_cpu::RenderMode::OptimizeQuality,
-        ..Default::default()
-    };
-    ctx.render_with(&mut pixmap, &mut resources, f32_pipeline);
-    Some(Picture {
-        at,
-        size: [w, h],
-        rgba: pixmap.take_rgba8(vello_cpu::peniko::ImageAlphaType::Alpha),
-    })
+    Some(rendered(ctx, at, [w, h]))
 }
 
 /// #468: a leader's picture on whole view pixels: its line, round-capped, and its end's dot, drawn
@@ -163,17 +167,5 @@ pub fn leader_picture(l: &Leader) -> Option<Picture> {
         }
         End::Arrow | End::None => {}
     }
-    ctx.flush();
-    let mut pixmap = Pixmap::new(w, h);
-    let mut resources = vello_cpu::Resources::new();
-    let f32_pipeline = vello_cpu::RasterizerSettings {
-        render_mode: vello_cpu::RenderMode::OptimizeQuality,
-        ..Default::default()
-    };
-    ctx.render_with(&mut pixmap, &mut resources, f32_pipeline);
-    Some(Picture {
-        at,
-        size: [w, h],
-        rgba: pixmap.take_rgba8(vello_cpu::peniko::ImageAlphaType::Alpha),
-    })
+    Some(rendered(ctx, at, [w, h]))
 }

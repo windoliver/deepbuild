@@ -7,7 +7,7 @@
 import type { KindBudget, SlotKitImpl } from '@deepbuild/conformance';
 import { kitFor } from './kit.js';
 import { runHost } from './run.js';
-import type { HostFill, HostKind, HostLink, HostSpec, TestHost } from './types.js';
+import type { HostFill, HostKind, HostLink, HostSpec, KitKind, TestHost } from './types.js';
 
 export type { HostFill, HostKind, HostLink, HostSpec, Listener, MachineAsk, MachineDraft, MachineSpec, Probe, SettingSpec, TestHost } from './types.js';
 export { draftMachine } from './draft.js';
@@ -16,6 +16,7 @@ export { draftMachine } from './draft.js';
 const BUDGETS: Record<HostKind, KindBudget> = {
   setting: { time_ms: 60_000, cost_usd: 0 },
   machine: { time_ms: 900_000, cost_usd: 0 },
+  relay: { time_ms: 300_000, cost_usd: 0 },
 };
 
 /** The kind's runner over `link`, as the check.kind@1 fill deep.registerCheck registers. */
@@ -24,4 +25,4 @@ export function hostFill(kind: HostKind, link: HostLink): HostFill {
 }
 
 /** The kind's own check.kind@1 kit, its cases made on the test host `at.host` under `at.folder`, run by the conformance package's runKit. */
-export const hostKit = (kind: HostKind, at: TestHost): SlotKitImpl<HostFill> => kitFor(kind, at, () => hostFill(kind, at));
+export const hostKit = (kind: KitKind, at: TestHost): SlotKitImpl<HostFill> => kitFor(kind, at, () => hostFill(kind, at));

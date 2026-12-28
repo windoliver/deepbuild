@@ -1,0 +1,14 @@
+{
+  "issue": 899,
+  "criterion": "#899.17d62d54",
+  "verdict": "looks_right",
+  "who": "The implementing agent (model Opus 5.5), on the owner's delegation (AGENTS.md: a taste criterion is delegated); not the owner's own call",
+  "when": "2026-12-19T21:10:56Z",
+  "screenshots": {
+    "three-regions.png": "e9573c43b3e90699ba9e386b1c6d2f5db0a7d07e00e7e4e5d2a5ed75351117e3",
+    "borders-1900.png": "e1a4b15c39b306cda58a869379d5427ceecd7331d79a33b660b6c296d105b162",
+    "borders-1950.png": "aee8b1deb7f571557a9d69d6b9367b834762b33846e31c4817ce814e55103117",
+    "elbow-label.png": "d8e7656fbc6849a5375e630c15da3ca697dd87cd56388594340bcbfc6636b7ef"
+  },
+  "note": "Read off the four frames. three-regions: the ring region is one fill with its hole cut out, and the region filling the hole is its own fill; the two-part region is two squares in one fill; every border is one even black stroke. borders-1900: four regions meet with straight borders and nothing in red. borders-1950: the three moved borders (the north-east region dipping into the south-west one, the south-west one bulging into the south-east one, the south-east one rising into the north-east one) are black, the three straight 1900 borders they replace are red, and the unchanged borders (the outer edge, the north-west region's south edge and the split between the two northern regions) stay black, so only changed borders are ghosted. elbow-label: the label sits in the L's corner square, where the region is widest, inside it and clear of its edges, not at the centroid, which falls outside the L. The label is black on the region's blue: readable, if not high in contrast."
+}

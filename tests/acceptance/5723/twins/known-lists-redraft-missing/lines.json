@@ -1,0 +1,12 @@
+{
+  "scripts/known-lists.mjs": [
+    {
+      "find": [
+        "    if (Array.isArray(value)) all[key] = [...(all[key] ?? []), ...value];"
+      ],
+      "wrong": [
+        "    if (Array.isArray(value)) all[key] = [...(all[key] ?? []), ...value.map((entry) => (entry?.redraft ? { ...entry, redraft: `${entry.redraft}.gone` } : entry))];"
+      ]
+    }
+  ]
+}

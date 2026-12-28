@@ -3,6 +3,7 @@
 //! the record (#1721).
 
 use super::*;
+use deep_canvas::schedule::with_whole_zeros;
 
 impl Hub<'_> {
     /// The form that draws: `doc` with each recipe instance's derived items in its place (#306),
@@ -24,12 +25,14 @@ impl Hub<'_> {
     ) -> Value {
         let drawn = crate::packs::drawn(doc, expansions);
         let mut form = crate::verdict::without(&drawn, skipped);
+        issues.extend(self.unresolved_look(doc));
         if let Err(r) = self.inline_tables(&mut form) {
             issues.push(unfit_issue(r.code, r.path));
         }
         issues.extend(self.inline_vectors(&mut form));
         self.sandbox.inline_layouts(doc_id, &mut form);
         issues.extend(crate::picks::check(&form));
+        issues.extend(crate::frames::unpainted_issues(doc));
         issues.extend(deep_canvas_marks::find::check(
             &form,
             self.scenario.module_planted.as_deref(),
@@ -39,10 +42,12 @@ impl Hub<'_> {
         issues.extend(deep_canvas_input::point::check(&form));
         // #542: text and scroll controls' fields.
         issues.extend(deep_canvas_input::text::check(&form));
+        issues.extend(self.pad_check(&form));
         issues.extend(deep_canvas_input::scroll::check(&form));
         let sources = self.startup.sealed.registry(deep_canvas::columns::REGISTRY);
         let sources = sources.map_or(&[][..], |filled| filled.entries.as_slice());
         issues.extend(deep_canvas_input::actions::check(&form, sources));
+        issues.extend(deep_canvas_input::local::check(&form));
         issues.extend(deep_canvas_input::device::check(
             &form,
             &crate::input::device::admitted(),
@@ -65,9 +70,15 @@ impl Hub<'_> {
         }
         let visible = self.doc_visible(doc_id);
         let shown = self.prompted(doc_id, &form, t);
-        let (op_issues, drawing) = self.probe(shown.as_ref().unwrap_or(&form), t, visible, None);
+        let prompts = shown.is_some();
+        let held = Arc::new(shown.unwrap_or_else(|| std::mem::take(&mut form)));
+        let held = with_whole_zeros(held);
+        let (op_issues, drawing) = self.probe_held(&held, t, visible, None);
+        if !prompts {
+            form = Arc::unwrap_or_clone(held);
+        }
         for i in op_issues.iter().filter(|i| i.code != "undeclared_read") {
-            issues.push(op_issue(i));
+            issues.push(op_issue(self, i));
         }
         if let Some(drawing) = drawing.filter(|_| op_issues.is_empty()) {
             // #499: a video image item draws its frame at the revision's time.
@@ -102,7 +113,7 @@ impl Hub<'_> {
         }
         // #504: the session loads the played form: the drawn form with the document's input track
         // and the session's picks, shown at `t`.
-        let again = self.put_form(doc, form).is_some();
+        let again = self.put_form(doc, Arc::new(form)).is_some();
         self.warm_plates(doc);
         if again && self.planted(Planted::ReloadRebuildsEveryPart) {
             // Planted (#504): a revision presented again rebuilds every part, kept or cached.

@@ -1,0 +1,17 @@
+{
+  "crates/deep-canvas-sandbox/src/rewrite.rs": [
+    {
+      "find": [
+        "fn units(op: &Operator<'_>, faults: Faults) -> u32 {",
+        "    use Operator::*;"
+      ],
+      "wrong": [
+        "fn units(op: &Operator<'_>, faults: Faults) -> u32 {",
+        "    use Operator::*;",
+        "    if matches!(op, Br { .. } | BrIf { .. }) {",
+        "        return 4096;",
+        "    }"
+      ]
+    }
+  ]
+}

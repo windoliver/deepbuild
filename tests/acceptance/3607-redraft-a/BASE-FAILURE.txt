@@ -1,0 +1,106 @@
+The suite run once at the base commit 2a831022ca, under a test grant:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  node scripts/throttle.mjs test --wait 60 -- \
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/3607-redraft-a --testTimeout=600000 --no-file-parallelism
+
+All four tests fail, each on its first assertion: ac05's two because packs/circuit-2.1.0 does not exist at the base,
+ac04's two because packages/checks/circuit does not exist, so no check circuit.drawn can be installed. Nothing is built
+before those assertions, so the run takes about a second. The run came before brokenOut (helpers.ts) learned to drop
+a parent naming the instance; each test reaches brokenOut only after the assertion it fails here, so the run stands.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3607-e8c54d/agent-a34c9fc270a50a5f5/tests/acceptance/3607-redraft-a
+
+ ❯ ac05-values.test.ts (2 tests | 2 failed) 11ms
+   ❯ AC5 #3607.811d1cd9 a value label is a bound value, and a typed one fails honest numbers (2)
+     × AC5 #3607.811d1cd9 every value label of the diagram is a text@1 whose text is a bound value reading the frame's solve, and honest numbers raises nothing 7ms
+     × AC5 #3607.811d1cd9 the lamp's value label typed as "0.26 A" fails honest numbers, naming the item 1ms
+ ❯ ac04-twins.test.ts (2 tests | 2 failed) 30ms
+   ❯ AC4 #3607.b437c845 circuit.drawn fails each planted diagram, naming what was planted (2)
+     × AC4 #3607.b437c845 a derived wire patched to end on the far port of the switch fails circuit.drawn.wire, naming the wire and the nodes live and lamp_in 8ms
+     × AC4 #3607.b437c845 a breaker's symbol rebound to its reset control fails circuit.drawn.state naming cb_heater and the step it trips, and an arrow kept on the open sockets rung fails circuit.drawn.arrow naming the wire and the step the second breaker opens 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac04-twins.test.ts > AC4 #3607.b437c845 circuit.drawn fails each planted diagram, naming what was planted > AC4 #3607.b437c845 a derived wire patched to end on the far port of the switch fails circuit.drawn.wire, naming the wire and the nodes live and lamp_in
+ FAIL  ac04-twins.test.ts > AC4 #3607.b437c845 circuit.drawn fails each planted diagram, naming what was planted > AC4 #3607.b437c845 a breaker's symbol rebound to its reset control fails circuit.drawn.state naming cb_heater and the step it trips, and an arrow kept on the open sockets rung fails circuit.drawn.arrow naming the wire and the step the second breaker opens
+AssertionError: packages/checks/circuit holds the extension deepbuild/circuit, whose manifest lists the check circuit.drawn: expected [ undefined, false ] to deeply equal [ 'deepbuild/circuit', true ]
+
+- Expected
++ Received
+
+  [
+-   "deepbuild/circuit",
+-   true,
++   undefined,
++   false,
+  ]
+
+ ❯ world.ts:71:180
+
+ ❯ openWorld world.ts:82:4
+ ❯ world ac04-twins.test.ts:11:37
+ ❯ ac04-twins.test.ts:25:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac05-values.test.ts > AC5 #3607.811d1cd9 a value label is a bound value, and a typed one fails honest numbers > AC5 #3607.811d1cd9 every value label of the diagram is a text@1 whose text is a bound value reading the frame's solve, and honest numbers raises nothing
+AssertionError: packs/circuit-2.1.0 holds the pack circuit 2.1.0 declaring circuit.diagram@1: expected [ undefined, undefined, false ] to deeply equal [ 'circuit', '2.1.0', true ]
+
+- Expected
++ Received
+
+  [
+-   "circuit",
+-   "2.1.0",
+-   true,
++   undefined,
++   undefined,
++   false,
+  ]
+
+ ❯ expectPackOnDisk helpers.ts:38:141
+     36|   const m = packManifest();
+     37|   const kinds = m['kinds'];
+     38|   expect([m['name'], m['version'], isObject(kinds) && KIND in kinds], …
+       |                                                                                                                                             ^
+     39| }
+     40|
+ ❯ ac05-values.test.ts:44:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac05-values.test.ts > AC5 #3607.811d1cd9 a value label is a bound value, and a typed one fails honest numbers > AC5 #3607.811d1cd9 the lamp's value label typed as "0.26 A" fails honest numbers, naming the item
+AssertionError: packs/circuit-2.1.0 holds the pack circuit 2.1.0 declaring circuit.diagram@1: expected [ undefined, undefined, false ] to deeply equal [ 'circuit', '2.1.0', true ]
+
+- Expected
++ Received
+
+  [
+-   "circuit",
+-   "2.1.0",
+-   true,
++   undefined,
++   undefined,
++   false,
+  ]
+
+ ❯ expectPackOnDisk helpers.ts:38:141
+     36|   const m = packManifest();
+     37|   const kinds = m['kinds'];
+     38|   expect([m['name'], m['version'], isObject(kinds) && KIND in kinds], …
+       |                                                                                                                                             ^
+     39| }
+     40|
+ ❯ ac05-values.test.ts:67:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  4 failed (4)
+   Start at  23:42:03
+   Duration  1.02s (transform 59%, import 32%, tests 7%, worker 2%)
+
+exit 1

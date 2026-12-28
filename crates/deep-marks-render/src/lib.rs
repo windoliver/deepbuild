@@ -42,6 +42,7 @@ use std::path::{Path, PathBuf};
 
 use deep_canvas_marks::look::{self, Look};
 use deep_canvas_marks::scene::{Palette, Planted, Record};
+use deep_canvas_marks::terrain::Plant;
 use deep_canvas_vector::svg::Twin;
 use serde_json::{json, Map, Value};
 
@@ -100,14 +101,6 @@ impl Theme {
             Theme::Dark => "dark",
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct View {
-    zoom: f64,
-    theme: Theme,
-    /// #1489: reduced motion: an animated image holds the frame the view first showed.
-    reduced: bool,
 }
 
 /// One step of a document session: a whole revision (or the last one), the time of its first
@@ -304,8 +297,7 @@ fn look(value: Option<&Value>, at: look::Distance) -> Option<Result<(Look, Value
         }
         _ => return None,
     };
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    Some(look::resolve_in(&def, &bundled, at).map(|l| (l, def)))
+    Some(look::resolve_in(&def, &look::bundled(), at).map(|l| (l, def)))
 }
 
 /// The record a request pins: `readings` (a number, or `{value, as_of}` with its as-of time on the
@@ -334,37 +326,6 @@ pub fn record(input: &Map<String, Value>) -> Option<Record> {
     Some(record)
 }
 
-fn view(value: Option<&Value>) -> Option<View> {
-    let Some(value) = value else {
-        return Some(View {
-            zoom: 1.0,
-            theme: Theme::Light,
-            reduced: false,
-        });
-    };
-    let map = value.as_object()?;
-    let zoom = match map.get("zoom") {
-        None => 1.0,
-        Some(z) => z
-            .as_f64()
-            .filter(|z| z.is_finite() && *z > 0.0 && *z <= 16.0)?,
-    };
-    let theme = match map.get("theme").and_then(Value::as_str) {
-        None | Some("light") => Theme::Light,
-        Some("dark") => Theme::Dark,
-        Some(_) => return None,
-    };
-    let reduced = match map.get("reduced_motion") {
-        None => false,
-        Some(r) => r.as_bool()?,
-    };
-    Some(View {
-        zoom,
-        theme,
-        reduced,
-    })
-}
-
 /// The content-addressed store an image is read from by its sha256: a directory whose files are
 /// named by their hashes. A document never names a path; only the request does.
 fn store(value: Option<&Value>) -> Option<Option<PathBuf>> {
@@ -383,11 +344,9 @@ fn doc(value: Option<&Value>) -> Option<Map<String, Value>> {
 /// module's), R1's mark sets, axes and scales (the data module's) and `graph@1` (the graph
 /// module's since #494, laid out and routed in `graphs`).
 fn drawn_here(kind: &Value) -> bool {
+    const KINDS: &str = "vector marks axis scale tiles.terrain graph sources projection";
     let name = kind.as_str().and_then(|k| k.split('@').next());
-    matches!(
-        name,
-        Some("vector" | "marks" | "axis" | "scale" | "tiles.terrain" | "graph" | "sources")
-    )
+    name.is_some_and(|name| KINDS.split(' ').any(|kind| kind == name))
 }
 
 /// Each imported `vector@1` item by ID (#398).
@@ -426,7 +385,7 @@ fn check(
     doc: &Map<String, Value>,
     look: Option<&Look>,
     store: Option<&Path>,
-    (twin, distance_0_03, twin_parallax, square_sides): (Twin, bool, bool, bool),
+    (twin, distance_0_03, twin_parallax, plant): (Twin, bool, bool, Plant),
     ctx: &formulas::Ctx,
 ) -> (Value, Vectors) {
     let result = deep_canvas::document::check(&Value::Object(doc.clone()));
@@ -436,41 +395,29 @@ fn check(
         .issues
         .into_iter()
         .filter(|i| {
-            let effects = i.path == "requires/modules/effects";
-            !(i.code == "module_missing" && (drawn_here(&i.actual) || effects))
+            let own = i.path == "requires/modules/effects" || i.path == "requires/modules/geo";
+            !(i.code == "module_missing" && (drawn_here(&i.actual) || own))
         })
         .collect();
     // #467: each terrain recipe expands here into its mark set, its choice fixed by its seed.
-    let mut expansions = Vec::new();
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        if item.get("kind").and_then(Value::as_str) != Some(deep_canvas_marks::terrain::KIND) {
-            continue;
-        }
-        let planted = match square_sides {
-            true => Planted::TerrainSquareSides,
-            false => Planted::None,
-        };
-        match deep_canvas_marks::terrain::expand(id, item, planted) {
-            Ok((name, derived)) => {
-                expansions.push(json!({"instance": id, "derived": {name: derived}}))
-            }
-            Err(r) => issues.push(deep_canvas::document::Issue::error(
-                r.code, id, r.path, *r.actual, &r.message,
-            )),
-        }
-    }
+    let (expansions, refused, expand_ms) = terrain::expand_all(doc, plant);
+    issues.extend(refused);
     // #536: a set that reads a logic array is checked as far as the document fixes it.
     let (logic_sets, found) = arrays::sets(doc);
     issues.extend(found);
     let (found, vectors) = deep_canvas_vector::check(doc, |sha| asset::stored(store, sha), twin);
     issues.extend(found);
+    let mut indexed = doc.clone();
+    issues.extend(deep_canvas_marks::atlas_index::indexed(
+        &mut indexed,
+        |sha| asset::bytes(store, sha),
+    ));
     // #2053: a normal page the size of its image, read from the store.
     issues.extend(asset::page_issues(doc, store));
+    issues.extend(deep_canvas_marks::nine_patch::check(
+        doc.get("items").and_then(Value::as_object),
+        |sha| asset::size(store, sha),
+    ));
     // #406: a quote's raw bytes against its source's, and a formula's numbers.
     issues.extend(deep_canvas_marks::check::quotes(doc, |sha| {
         asset::bytes(store, sha)
@@ -608,6 +555,7 @@ fn check(
         "lowered": result.lowered,
         "expansions": expansions,
         "classes": deep_canvas_marks::check::recounts(items.unwrap_or(&Map::new())).1,
+        "expand_ms": expand_ms,
     });
     (answer, vectors)
 }
@@ -665,36 +613,6 @@ fn verdict(checked: &mut Value, accepted: &[(String, String)]) {
     checked["verdict"] = json!({"outcome": outcome, "open": open});
 }
 
-/// The issues a planted check lets through, by its name. #2031 AC6's accepts a 17th light on one
-/// group; #2032 AC6's two accept an open path that occludes, and a lit group's occluders past
-/// their cap; #2053 AC4's a normal page whose size isn't its image's.
-fn let_through(planted: Option<&str>) -> Option<fn(&Value) -> bool> {
-    Some(match planted? {
-        "light_accepts_seventeenth" => |i| {
-            i["code"] == "out_of_range"
-                && i["path"]
-                    .as_str()
-                    .is_some_and(|p| p.ends_with("/params/light/lights"))
-        },
-        "occlude_accepts_open_path" => |i| i["code"] == "occluder_open",
-        "occlude_accepts_past_cap" => {
-            |i| i["code"] == "out_of_range" && i["actual"]["segments"].is_number()
-        }
-        // #2053 AC4's: a normal page of another size than its image's.
-        "normal_accepts_smaller_page" => |i| i["code"] == "normal_page_size",
-        _ => return None,
-    })
-}
-
-/// The planted check's answer: the issues it lets `through` no longer refused.
-fn accepts(checked: &mut Value, through: fn(&Value) -> bool) {
-    if let Some(issues) = checked["issues"].as_array_mut() {
-        issues.retain(|i| !through(i));
-        let ok = !issues.iter().any(|i| i["severity"] == "error");
-        checked["ok"] = json!(ok);
-    }
-}
-
 /// #417 AC9's wrong program, which `check` and `raster` take: a status distance of 0.03.
 fn distance_0_03(input: &Map<String, Value>) -> bool {
     input.get("planted").and_then(Value::as_str) == Some("status_distance_0_03")
@@ -713,7 +631,7 @@ fn refused_by_check(checked: &Value) -> Option<Value> {
 /// Every document a line carries (`doc`, and each step's in a session) with its mark sets'
 /// sidecar columns read from the line's `store` and inlined, and the line's `doc`'s table columns
 /// read from its `evidence` store (#397).
-fn inline_sidecars(input: &mut Map<String, Value>) -> Result<(), Value> {
+fn inline_sidecars(input: &mut Map<String, Value>, command: &str) -> Result<(), Value> {
     let store = input
         .get("store")
         .and_then(Value::as_str)
@@ -723,16 +641,25 @@ fn inline_sidecars(input: &mut Map<String, Value>) -> Result<(), Value> {
         .get("evidence")
         .and_then(Value::as_str)
         .map(PathBuf::from);
+    let indexed = |doc: &mut Map<String, Value>| {
+        let found = deep_canvas_marks::atlas_index::indexed(doc, |sha| asset::bytes(store, sha));
+        match found.first() {
+            Some(i) if command != "check" => Err(refused(i.code, &i.path)),
+            _ => Ok(()),
+        }
+    };
     if let Some(Value::Object(doc)) = input.get_mut("doc") {
         asset::sidecars(doc, store)?;
         asset::raws(doc, store)?;
         asset::tables(doc, evidence.as_deref())?;
+        indexed(doc)?;
     }
     if let Some(Value::Array(steps)) = input.get_mut("steps") {
         for step in steps {
             if let Some(Value::Object(doc)) = step.get_mut("doc") {
                 asset::sidecars(doc, store)?;
                 asset::raws(doc, store)?;
+                indexed(doc)?;
             }
         }
     }
@@ -842,7 +769,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             &doc,
             look.as_ref().map(|(l, _)| l),
             store_dir.as_deref(),
-            (skips, near, unwrapped, false),
+            (skips, near, unwrapped, Plant::None),
             &ctx,
         );
         if let Some(refused) = refused_by_check(&checked) {
@@ -866,7 +793,9 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
     // #536's twins: a hex grid's other parity shifted (`geometry`), and the terrain recipe reading
     // a square grid's sides (`check`).
     let parity = input.get("planted").and_then(Value::as_str) == Some("hex_shifts_other_parity");
-    let sides = input.get("planted").and_then(Value::as_str) == Some("terrain_reads_square_sides");
+    let terrain_plant = input.get("planted").and_then(Value::as_str);
+    let terrain_plant = terrain_plant.and_then(Plant::named);
+    let wrong_map = maps::wrong(input);
     // #2031 AC6's and #2032 AC6's wrong checks, each of which lets one refusal through.
     let through =
         let_through(input.get("planted").and_then(Value::as_str)).filter(|_| command == "check");
@@ -877,8 +806,9 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             && !near
             && !(unwrapped && command == "check")
             && !(straight && command == "geometry")
-            && !((square || parity) && command == "geometry")
-            && !(sides && command == "check")
+            && !((square || parity || wrong_map.is_some()) && command == "geometry")
+            && !(maps::miscounts(wrong_map) && command == "check")
+            && !(terrain_plant.is_some() && command == "check")
             && formula_plant.is_none()
             && !deep_canvas_marks::sources::planted(input)
         {
@@ -889,7 +819,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             &doc,
             look.as_ref().map(|(l, _)| l),
             store_dir.as_deref(),
-            (skips, near, unwrapped, sides && command == "check"),
+            (skips, near, unwrapped, terrain_plant.unwrap_or_default()),
             &ctx,
         );
         let timing = input.get("timing") == Some(&Value::Bool(true));
@@ -897,12 +827,16 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             let mut checked = checked;
             through.inspect(|through| accepts(&mut checked, *through));
             deep_canvas_marks::sources::judge(&mut checked, &doc, input);
+            let zoom = viewed(input.get("view"))?.zoom;
+            maps::counted(&mut checked, &doc, zoom, wrong_map);
             asset::unstored_atlases(&mut checked, &doc, input.get("evidence"));
+            let expand_ms = checked.as_object_mut().and_then(|c| c.remove("expand_ms"));
             if timing {
                 match raster::rank_ms(&doc) {
                     Ok(rank_ms) => checked["timing"] = json!({"rank_ms": rank_ms}),
                     Err(r) => return Some(Answer::Now(refused(r.code, &r.path))),
                 }
+                checked["timing"]["expand_ms"] = json!(expand_ms);
             }
             verdict(&mut checked, &accepted(input.get("accepted"))?);
             // #149: a look's `fw` and `fh` read the document it draws.
@@ -918,6 +852,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         }
         let item = input.get("item")?.as_str()?;
         let pick = graphs::point(input.get("pick"))?;
+        let view = viewed(input.get("view"))?;
         let t = input.get("t").map_or(Some(0), Value::as_i64)?;
         let color_at: Option<Vec<f64>> = match input.get("color_at") {
             None => None,
@@ -946,13 +881,15 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                         match (square, parity) {
                             (true, _) => Planted::AtlasSquareLayout,
                             (_, true) => Planted::HexOtherParity,
-                            _ => Planted::None,
+                            _ => wrong_map.unwrap_or_default(),
                         },
+                        (view, pick),
                     ),
                     (look, timing),
                     (&ctx, color_at.as_deref()),
                 );
-                graphs::pick(answer, pick)
+                let answer = graphs::pick(answer, pick);
+                maps::carried(answer, (&doc, item, t), (&vectors, &ctx), input)
             },
         )));
     }
@@ -964,10 +901,10 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
     };
     // #399: the view's label placement at each stop of a camera path, and a series' crosshair.
     if command == "labels" {
-        let placer = match input.get("planted") {
-            None => graphs::Placer::Honest,
-            Some(v) if v == "folds_every_label" => graphs::Placer::FoldsEveryLabel,
-            Some(_) => return None,
+        let rounds = maps::wrong(input);
+        let placer = match rounds {
+            Some(_) => graphs::Placer::Honest,
+            None => graphs::Placer::named(input.get("planted"))?,
         };
         let stops = input
             .get("path")?
@@ -986,19 +923,32 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             &doc,
             Some(&look),
             store_dir.as_deref(),
-            (Twin::Honest, false, false, false),
+            (Twin::Honest, false, false, Plant::None),
             &formulas::Ctx::default(),
         );
         if let Some(refusal) = refused_by_check(&checked) {
             return Some(Answer::Now(refusal));
         }
-        let mut boards: BTreeMap<i64, graphs::Board> = BTreeMap::new();
+        let counts = graphs::counts(&doc);
+        let mut boards: BTreeMap<(i64, i32), graphs::Board> = BTreeMap::new();
         let mut steps = Vec::with_capacity(stops.len());
         for (zoom, t) in stops {
-            let board = match boards.entry(t) {
+            let at = match counts {
+                true => deep_canvas_graph::labels::bucket(zoom, 1.0),
+                false => 0,
+            };
+            let board = match boards.entry((t, at)) {
                 std::collections::btree_map::Entry::Occupied(b) => b.into_mut(),
                 std::collections::btree_map::Entry::Vacant(slot) => {
-                    match raster::label_board(&doc, &look, t, &vectors) {
+                    let board = |bucket: i32| {
+                        let how = (graphs::stop_zoom(bucket), rounds.unwrap_or_default());
+                        raster::label_board(&doc, &look, t, &vectors, how)
+                    };
+                    let held = match counts {
+                        true => board(at).and_then(|b| Ok(b.then(board(at + 1)?))),
+                        false => board(0),
+                    };
+                    match held {
                         Ok(b) => slot.insert(b),
                         Err(refusal) => return Some(Answer::Now(refusal)),
                     }
@@ -1021,10 +971,9 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         return Some(Answer::Now(raster::crosshair(&doc, item, x)));
     }
     if command == "raster" {
-        let vertical = input
-            .get("planted")
-            .and_then(Value::as_str)
-            .and_then(asset::vertical_plant);
+        let named = input.get("planted").and_then(Value::as_str);
+        let vertical = named.and_then(asset::vertical_plant).map(Planted::Vertical);
+        let framed = vertical.or(wrong_map);
         let (planted, encoded_luma, spans_apart) = match input.get("planted") {
             None => (Planted::None, false, false),
             Some(Value::String(p)) if p == "arc_closed_along_chord" => {
@@ -1048,11 +997,9 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             Some(Value::String(p)) if p == "tiles_in_row_order" => {
                 (Planted::AtlasRowOrder, false, false)
             }
-            Some(Value::String(_)) if vertical.is_some() => (
-                Planted::Vertical(vertical.unwrap_or_default()),
-                false,
-                false,
-            ),
+            Some(Value::String(_)) if framed.is_some() => {
+                (framed.unwrap_or_default(), false, false)
+            }
             Some(Value::String(p))
                 if p == "write_fades_fills_from_start"
                     || p == "import_skips_clip_path"
@@ -1071,7 +1018,8 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                     || p == "font_skips_digest"
                     || p == "font_system_fallback"
                     || p == "applies_image_gamma"
-                    || p == "skips_linear_light" =>
+                    || p == "skips_linear_light"
+                    || p == "spaced_by_centers" =>
             {
                 (Planted::None, false, false)
             }
@@ -1116,7 +1064,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         let request = raster::Request {
             out: input.get("out")?.as_str()?.to_string(),
             doc,
-            view: view(input.get("view"))?,
+            view: viewed(input.get("view")).filter(|v| v.rect.is_some() || v.zoom <= FARTHEST)?,
             t: input.get("t").map_or(Some(0), Value::as_i64)?,
             record: record(input)?,
             store: store_dir,
@@ -1129,6 +1077,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             look,
             config,
             blend_inputs,
+            labels: graphs::Placer::named(input.get("planted")).unwrap_or_default(),
             text_plant: match input.get("planted").and_then(Value::as_str) {
                 Some("triangle_peaks_at_start") => {
                     deep_canvas_marks::animator::Plant::TrianglePeaksAtStart
@@ -1175,7 +1124,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             &request.doc,
             Some(&request.look),
             request.store.as_deref(),
-            (skips, near, unwrapped, false),
+            (skips, near, unwrapped, Plant::None),
             &request.formulas,
         );
         request.vectors = vectors;
@@ -1429,14 +1378,21 @@ pub fn main() {
     // #160: the tessellations this process built, by their key, so `path` reports what a later
     // frame reused.
     let mut built = std::collections::BTreeSet::new();
+    let grid_plant = std::env::var("DEEP_1371_PLANT")
+        .ok()
+        .filter(|p| deep_canvas_marks::data::geo::Wrong::named(p).is_some());
     #[cfg(target_os = "macos")]
     let mut renderer = macos::Renderer::new();
     for buf in io::stdin().lock().split(b'\n') {
         let Ok(buf) = buf else { break };
         let line = std::str::from_utf8(&buf).map(|l| l.trim_end_matches(['\n', '\r']));
         let request = match line.map(serde_json::from_str::<Value>) {
-            Ok(Ok(Value::Object(mut input))) => match inline_sidecars(&mut input) {
-                Ok(()) => parse(&command, &input),
+            Ok(Ok(Value::Object(mut input))) => match inline_sidecars(&mut input, &command) {
+                Ok(()) if !input.contains_key("planted") && grid_plant.is_some() => {
+                    input.insert("planted".into(), json!(grid_plant));
+                    parse(&command, formulas::plant_always_snap(&mut input))
+                }
+                Ok(()) => parse(&command, formulas::plant_always_snap(&mut input)),
                 Err(refusal) => Some(Answer::Now(refusal)),
             },
             _ => None,
@@ -1472,11 +1428,14 @@ mod formulas;
 pub mod gpu;
 mod graphs;
 pub mod grid_gpu;
+mod heat_gpu;
 pub mod layer;
+mod let_through;
 mod live;
 mod look_answer;
 #[cfg(target_os = "macos")]
 mod macos;
+mod maps;
 #[cfg(target_os = "macos")]
 pub use macos::mesh_path;
 mod neon;
@@ -1484,10 +1443,15 @@ mod place;
 mod raster;
 mod status;
 mod strips;
+mod terrain;
 #[cfg(target_os = "macos")]
 mod video;
+mod view;
+mod whole;
 pub use counting::{Counting, ALLOCATIONS, SERVICE_ALLOCATIONS};
+use let_through::{accepts, let_through};
 use look_answer::{look_answer, under_more_contrast};
+use view::{view, viewed, View, FARTHEST};
 
 /// #1215: a page point `[x, y]` in document u.
 fn point(v: &Value) -> Option<[f64; 2]> {

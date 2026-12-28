@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the owner's Claude Code plan; each test starts a real Claude Code session through scripts/agent-harness.mjs with its own hub, for up to 45 minutes" }

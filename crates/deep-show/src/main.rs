@@ -7,15 +7,23 @@
 //! band with the question card last, through GPUI's offscreen Metal renderer (macOS only; off
 //! macOS it answers `{"ok":false,"code":"unsupported_platform"}`).
 
+macro_rules! with_module {
+    ($out:ident, $feature:literal, $make:expr) => {
+        #[cfg(feature = $feature)]
+        $out.push($make);
+    };
+}
+
 mod access;
 mod ask;
 mod audio;
+mod backends;
 mod bake;
-mod base64;
 mod call_fields;
 mod caption_design;
 mod capture;
-use call_fields::{eval_rows, rect, strings};
+mod chrome;
+use call_fields::{eval_rows, listed, rect, strings, strings_in};
 use shipped_panels::shipped_panels;
 mod clip;
 mod clock;
@@ -39,6 +47,8 @@ mod film_operator;
 mod film_viewer;
 mod films;
 mod forms;
+mod formula;
+mod frame_cost;
 mod frames;
 mod function;
 mod gate;
@@ -88,6 +98,8 @@ mod print;
 mod probe;
 mod processes;
 mod query;
+mod query_call;
+use query_call::query_call;
 mod registries;
 mod required_dependencies;
 mod retired;
@@ -151,11 +163,13 @@ use deep_canvas::registry::{BuildSet, Fault, Module, Registry, SealError};
 use deep_canvas::schedule::HashVersion;
 use serde_json::{json, Map, Value};
 
+use backends::seam_backends;
 use clock::{clock_ms, clock_ns};
 pub use counting::count_allocations;
 use hub::{
-    flicks, Body, Call, Card, Claim, Eval, Fault as HoldFault, Hold, Include, Panel, PatchCall,
-    Planted, PressPhase, Process, RecordObject, Scenario, Session, Show, Slot, Startup, Via,
+    flicks, record_objects, Body, Call, Card, Claim, Eval, Fault as HoldFault, Hold, Include,
+    Panel, PatchCall, Planted, PressPhase, Process, RecordObject, Scenario, Session, Show, Slot,
+    Startup, Via,
 };
 use overflow::tame_overflow;
 pub use overflow::OVERFLOW;
@@ -171,6 +185,13 @@ fn bad_input() -> Value {
 
 fn refused(code: &str) -> Value {
     json!({"code": code})
+}
+
+pub(crate) fn with(mut base: Value, more: Value) -> Value {
+    if let (Some(base), Value::Object(more)) = (base.as_object_mut(), more) {
+        base.extend(more);
+    }
+    base
 }
 
 /// An optional field as `read` takes it: `Some(None)` when it's absent, `None` when `read` refuses it.
@@ -229,95 +250,6 @@ fn via(name: &str, c: &Map<String, Value>) -> Option<Via> {
     }
 }
 
-/// A `deep_query` call (#411 acceptance README: deep_query): the agent's, bound to its session,
-/// or a check plug-in's, with its package ID and the documents its grant covers.
-fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
-    let plugin = match c.get("plugin") {
-        None => None,
-        Some(p) => Some(query::Plugin {
-            id: p.get("id")?.as_str()?.to_string(),
-            docs: strings(p.get("docs"))?,
-        }),
-    };
-    let via = match (&plugin, c.get("session")) {
-        (Some(_), None) => hub::Via::Mcp(None),
-        _ => via("deep_show", c)?,
-    };
-    let what = match c.get("what").map(Value::as_str) {
-        None | Some(Some("rows")) => query::What::Rows,
-        Some(Some("summary")) => query::What::Summary,
-        Some(Some("why")) => query::What::Why,
-        Some(Some("logic")) => query::What::Logic,
-        Some(Some("refs_to")) => query::What::RefsTo,
-        Some(Some(w)) if query::What::named(w).is_some() => query::What::named(w)?,
-        _ => return None,
-    };
-    // #1801: what `refs_to` names: an asset by its SHA-256, a keyed copy's table row as
-    // `<table>[<key>]`, a pack entry as `name@major`, else an item by its ID.
-    let named = match c.get("target") {
-        None => None,
-        Some(t) => Some(deep_canvas::refs::Name::of_target(t.as_str()?)),
-    };
-    let items = match c.get("items") {
-        None => None,
-        v => Some(strings(v)?),
-    };
-    let at = match c.get("at") {
-        // A number is the call's arrival on the clock (#548), not times it reads.
-        None | Some(Value::Number(_)) => Vec::new(),
-        Some(v) => v
-            .as_array()?
-            .iter()
-            .map(|t| flicks(t.as_str()?))
-            .collect::<Option<_>>()?,
-    };
-    let none_of_kind = match c.get("expect") {
-        None => None,
-        Some(e) => Some(e.get("none")?.get("kind")?.as_str()?.to_string()),
-    };
-    Some(query::Query {
-        via,
-        plugin,
-        doc: c.get("doc")?.as_str()?.to_string(),
-        rev: match c.get("rev") {
-            None => None,
-            Some(r) => Some(r.as_u64()?),
-        },
-        what,
-        items,
-        paths: strings(c.get("paths"))?,
-        at,
-        cap: match c.get("cap") {
-            None => query::DEFAULT_CAP,
-            Some(n) => usize::try_from(n.as_u64()?).ok()?,
-        },
-        // #412: where the page an earlier answer cut at 64 KB left off.
-        cursor: optional(c.get("cursor"), |n| n.as_str()?.parse().ok())?.unwrap_or(0),
-        none_of_kind,
-        path: match c.get("path") {
-            None => None,
-            Some(p) => Some(p.as_str()?.to_string()),
-        },
-        track: optional(c.get("track"), |t| t.as_array().cloned())?.unwrap_or_default(),
-        steps: optional(c.get("steps"), |s| {
-            s.as_array()?.iter().map(Value::as_i64).collect()
-        })?
-        .unwrap_or_default(),
-        t: match c.get("t") {
-            None => 0,
-            Some(t) => flicks(t.as_str()?)?,
-        },
-        named,
-        by: optional(c.get("by"), |b| Some(b.as_str()?.to_string()))?,
-    })
-}
-
-/// A call's backend: one of the kit's.
-fn backend(c: &Map<String, Value>) -> Option<String> {
-    let b = c.get("backend")?.as_str()?;
-    kit::BACKENDS.contains(&b).then(|| b.to_string())
-}
-
 /// Who a call acts as: an agent's session or `deep show` from a process tree, or no one.
 fn acting(c: &Map<String, Value>) -> Option<Option<Via>> {
     match (c.get("session"), c.get("peer")) {
@@ -338,6 +270,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
     }
     if let Some(p) = ports::parse_call(name, c) {
         return Some(Call::Ports(Box::new(p)));
+    }
+    if let Some(h) = input::hands::session::parse_call(name, c) {
+        return Some(Call::Ring(Box::new(ring::RingCall::Hands(Box::new(h)))));
     }
     let doc = || Some(c.get("doc")?.as_str()?.to_string());
     let time = |key: &str, default: i64| -> Option<i64> {
@@ -424,7 +359,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 gesture: Box::new(points::gesture_of(c)?),
             })
         }
-        "scope" => return Some(Call::Scope(c.get("panel")?.as_str()?.to_string())),
+        "scope" => return input::front::scope_call(c),
         "presented" | "camera_paths" => return input::follow::presented_call(name, c),
         "pop_out" => {
             return Some(Call::PopOut {
@@ -523,7 +458,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "screen" => return Some(Call::Screen),
         "registry" => return Some(Call::Registry),
         "export_plan" => return Some(Call::ExportPlan),
-        "geometry" => return geometry::parse(c).map(|g| Call::Geometry(Box::new(g))),
+        "geometry" | "projected" => return geometry::projected::call(name, c),
         "kinds" => return Some(Call::KindSchemas),
         "spatial" => return spatial::parse(c).map(|s| Call::Spatial(Box::new(s))),
         "logic" | "open_save" | "corpus_run" => return picks::call(c),
@@ -534,9 +469,8 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "play_bake" => {
             return points::parse_world(c).map(|(doc, world)| Call::PlayBake { doc, world })
         }
-        "match" | "play_match" | "lobby" | "sockets" | "replay" | "serve" | "server_replay" => {
-            return net::parse(name, c)
-        }
+        "match" | "play_match" | "lobby" | "sockets" | "replay" | "serve" | "server_replay"
+        | "host_clients" | "visibility_leak" => return net::parse(name, c),
         "packs" => return Some(Call::Packs),
         "install_pack" => {
             return Some(Call::InstallPack {
@@ -588,7 +522,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             return Some(Call::Kinds(Value::Object(args)));
         }
         "sandbox" => return Some(Call::Sandbox),
-        "piece_checks" | "compiles" => return Some(Call::Count(name.into())),
+        "piece_checks" | "compiles" | "heap_asked" | "motion_compiles" | "font_collections" => {
+            return Some(Call::Count(name.into()))
+        }
         "provided" => return Some(Call::Provided(c.get("doc")?.as_str()?.to_string())),
         "validate" => {
             return Some(Call::Validate {
@@ -650,12 +586,11 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             return crate::time::parse_call(name, c)
         }
         "eval" => {
-            let view = frames::view_of(c)?;
             return Some(Call::Eval(Box::new(Eval {
                 debug_text: flag("debug_text")?,
                 doc: doc()?,
                 t: crate::time::eval_time(c.get("t"))?,
-                view,
+                view: frames::view_of(c)?,
                 clean: flag("clean")?,
                 perturb: optional(c.get("perturb"), |p| Some(p.as_str()?.to_string()))?,
                 pixels: flag("pixels")?,
@@ -668,6 +603,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 texts: flag("texts")?,
                 shown: flag("shown")?,
                 carried: flag("carried")?,
+                full_hash: flag("full_hash")?,
                 tour_pointer: flag("tour_pointer")?,
                 rows: optional(c.get("rows"), eval_rows)?.unwrap_or_default(),
             })));
@@ -675,13 +611,12 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "play_frames" => return joins::parse(c).map(|p| Call::PlayFrames(Box::new(p))),
         "frames" => {
             let view = frames::view_of(c)?;
-            let revise = match c.get("revise") {
-                None => None,
-                Some(r) => Some((
+            let revise = optional(c.get("revise"), |r| {
+                Some((
                     r.get("frame")?.as_u64()? as usize,
                     r.get("document")?.clone(),
-                )),
-            };
+                ))
+            })?;
             return Some(Call::Frames(Box::new(crate::hub::Frames {
                 doc: doc()?,
                 count: c.get("count")?.as_u64()?.min(100_000) as usize,
@@ -709,19 +644,18 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         // #854's perf lane reads the core directly, bound to no session or plug-in: the summary or a
         // paged read. Every other deep_query is #411's, the agent's or a check plug-in's.
         "deep_query" if c.get("session").is_some() || c.get("plugin").is_some() => {
-            return query_call(c).map(|q| Call::SceneQuery(Box::new(q)));
+            return query::pixels(c).or_else(|| query_call(c).map(Box::new).map(Call::SceneQuery));
         }
         "deep_query" => {
-            let page = match c.get("page") {
-                None => None,
-                Some(p) => Some((
+            let page = optional(c.get("page"), |p| {
+                Some((
                     p.get("limit")?.as_u64()? as usize,
                     match p.get("after") {
                         None | Some(Value::Null) => None,
                         Some(a) => Some(a.as_str()?.to_string()),
                     },
-                )),
-            };
+                ))
+            })?;
             return Some(Call::Query(efficiency::Query { doc: doc()?, page }));
         }
         "shaped_runs" => {
@@ -752,7 +686,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 if col.get("dtype")?.as_str()? != "f64" {
                     return None;
                 }
-                let bytes = base64::decode(col.get("data")?.as_str()?)?;
+                let bytes = deep_canvas::base64::decode(col.get("data")?.as_str()?)?;
                 let len = col.get("len")?.as_u64()? as usize;
                 if len.checked_mul(8) != Some(bytes.len()) {
                     return None;
@@ -768,12 +702,10 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "kit" => return Some(Call::Kit(Box::new(kit::KitCall::parse(c)?))),
         "manifest" => return Some(Call::Manifest),
         "catalog" => return Some(Call::Catalog),
+        "formula" | "imported" => return formula::call(c),
         "verdict" => {
             // #1938: `against`, a verdict another run made on the claim, is an object or absent.
-            let against = match c.get("against") {
-                None => None,
-                Some(v) => Some(v.as_object().map(|_| v.clone())?),
-            };
+            let against = optional(c.get("against"), |v| v.as_object().map(|_| v.clone()))?;
             return Some(Call::Verdict(
                 c.get("claim")?.as_str()?.to_string(),
                 against,
@@ -795,14 +727,14 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "golden" => {
             return Some(Call::Golden {
                 fixture: c.get("fixture")?.as_str()?.to_string(),
-                backend: backend(c)?,
+                backend: kit::backend(c)?,
             })
         }
         "record" => {
             return Some(Call::Record {
                 via: acting(c)?,
                 fixture: c.get("fixture")?.as_str()?.to_string(),
-                backend: backend(c)?,
+                backend: kit::backend(c)?,
             })
         }
         "goldens" => {
@@ -935,20 +867,6 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
 }
 
 /// The record's objects by handle, as an input's `record` object gives them.
-fn record_objects(input: &Map<String, Value>) -> Option<BTreeMap<String, RecordObject>> {
-    entries(input, "record", |o| {
-        Some(RecordObject {
-            session: match o.get("session")? {
-                Value::Null => None,
-                v => Some(v.as_str()?.to_string()),
-            },
-            state: optional(o.get("state"), |s| Some(s.as_str()?.to_string()))?,
-            value: optional(o.get("value"), Value::as_f64)?,
-            as_of: optional(o.get("as_of"), Value::as_i64)?,
-        })
-    })
-}
-
 fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
     let sessions = entries(input, "sessions", |s| {
         let p = s.get("process")?.as_object()?;
@@ -969,20 +887,13 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
             capture,
         })
     })?;
-    let processes = match input.get("processes") {
-        None => Vec::new(),
-        Some(v) => v
-            .as_array()?
-            .iter()
-            .map(|p| {
-                Some(Process {
-                    pid: p.get("pid")?.as_u64()?,
-                    ppid: p.get("ppid")?.as_u64()?,
-                    start: p.get("start")?.as_i64()?,
-                })
-            })
-            .collect::<Option<_>>()?,
-    };
+    let processes = listed(input.get("processes"), |p| {
+        Some(Process {
+            pid: p.get("pid")?.as_u64()?,
+            ppid: p.get("ppid")?.as_u64()?,
+            start: p.get("start")?.as_i64()?,
+        })
+    })?;
     let panels = entries(input, "panels", |p| {
         Some(Panel {
             rect: rect(p.get("rect"))?,
@@ -1035,7 +946,6 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                     Some(placement::Display {
                         uuid: d.get("uuid")?.as_str()?.to_string(),
                         bounds: rect(d.get("bounds"))?,
-                        // At least one flick per frame.
                         refresh_hz: d
                             .get("refresh_hz")?
                             .as_i64()
@@ -1158,7 +1068,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         .and_then(Value::as_str)
         .filter(|p| {
             deep_canvas_scene3d::PLANTED.contains(p)
-                || deep_canvas_loop::PLANTED.contains(p)
+                || deep_canvas_geo::furniture::Wrong::named(p).is_some() || deep_canvas_loop::PLANTED.contains(p)
                 || deep_canvas_media::PLANTED.contains(p)
                 // #1732's wrong programs live in the motion module's arrangement solve.
                 || deep_canvas_motion::arrange::PLANTED.contains(p) || deep_canvas_motion::relations::PLANTED.contains(p) || deep_canvas_motion::motion_readings::PLANTED.contains(p)
@@ -1170,24 +1080,24 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #1967's wrong programs live in the cells module's playback and conversion, #194's in the catalog job.
                 || deep_canvas_cells::recording::PLANTED.contains(p) || deep_codecs::catalog::PLANTED.contains(p)
                 || deep_canvas_export::lottie::PLANTED.contains(p)
-                || deep_canvas_input::rows::PLANTED.contains(p) || deep_canvas_marks::data::holds::PLANTED.contains(p) || deep_canvas_input::actions::PLANTED.contains(p) || input::actions::PLANTED.contains(p)
+                || deep_canvas_input::rows::PLANTED.contains(p) || deep_canvas_marks::data::holds::PLANTED.contains(p) || deep_canvas_input::actions::PLANTED.contains(p) || deep_canvas_input::local::PLANTED.contains(p) || input::actions::PLANTED.contains(p) || *p == input::VIEW_SKIPS_INSTANCES
                 // #540's in the input module's point control and scene3d's pointer math.
-                || deep_canvas_input::point::PLANTED.contains(p)
+                || deep_canvas_input::point::PLANTED.contains(p) || *p == query::FRAME_SKIPS_NEEDED_OP
                 // #542's in the text field and the scroll control's router.
-                || deep_canvas_input::text::PLANTED.contains(p)
-                || deep_canvas_input::scroll::PLANTED.contains(p)
-                || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
+                || deep_canvas_input::text::PLANTED.contains(p) || fields::pad::PLANTED.contains(p)
+                || deep_canvas_input::scroll::PLANTED.contains(p) || deep_canvas_input::ui::PLANTED.contains(p)
+                || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_scene3d::shade::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p) || deep_scene3d_render::skins::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
                 || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p) || deep_canvas_marks::scene::number_marks::PLANTED.contains(p)
-                || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST
+                || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST || *p == deep_canvas_marks::in_place::SKIPS_TIMED
                 // #223's in the marks2d module's warp.
                 || deep_canvas_marks::warp::PLANTED.contains(p) || deep_canvas_marks::trim_twin::PLANTED.contains(p)
                 || deep_net::Planted::named(p).is_some()
                 // #297's in the text module's entry texts and the text control's range.
                 || deep_canvas_marks::entries::planted(Some(p)) != Default::default()
                 || *p == deep_canvas_marks::entries::FIT_SKIPS_ENTRIES
-                || entries::PLANTED.contains(p)
+                || entries::PLANTED.contains(p) || frames::disclosure::PLANTED.contains(p)
                 || deep_net::PLANTED.contains(p)
                 || *p == deep_canvas_effects::particles::bursts::IGNORES_FOG
                 // #265's trail that keeps the points a copy read from predicted steps.
@@ -1199,9 +1109,9 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #548's deep_query region map that lays the reads out by name.
                 || *p == logic::MAP_READS_BY_NAME
                 // #466's boil and blur in deep-show's frames.
-                || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
-                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
-                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || *p == export::WEB_SYSTEMS_SWAPPED || maps::imports::PLANTED.contains(p)
+                || films::PLANTED.contains(p) || hub::dry_run::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME || *p == frames::slowed::DROPS_CHILD_TIME || *p == print::PRINTS_HIDDEN_COVERAGE
+                || caption_design::PLANTED.contains(p) || screen::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || kit::history::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
+                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || query::pixel_rows::PLANTED.contains(p) || export::WEB_PLANTED.contains(p) || export::shells::PLANTED.contains(p) || maps::imports::PLANTED.contains(p)
         })
         .map(str::to_string);
     // #433's wrong programs are twins of the familiar@1 pack.
@@ -1229,236 +1139,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
             None if physics::planted(p).is_some() => physics::planted(p),
             None if stepped::planted(p).is_some() => stepped::planted(p),
             None if clip::planted(p).is_some() => clip::planted(p),
-            None => Some(match p {
-                "presents_unnamed_removal" => Planted::PresentsUnnamedRemoval,
-                "diffs_items_only" => Planted::DiffsItemsOnly,
-                "inlines_every_issue" => Planted::InlinesEveryIssue,
-                "cuts_without_truncated" => Planted::CutsWithoutTruncated,
-                "sorts_by_order_key_alone" => Planted::SortsByOrderKeyAlone,
-                "reply_without_digest" => Planted::ReplyWithoutDigest,
-                "reads_wasm_bytes" => Planted::ReadsWasmBytes,
-                "start_on_at_first_frame" => Planted::StartOnAtFirstFrame,
-                "board_runs_program_per_frame" => Planted::BoardRunsProgramPerFrame,
-                "figure_feeds_verdict" => Planted::FigureFeedsVerdict,
-                "reload_rebuilds_every_part" => Planted::ReloadRebuildsEveryPart,
-                "frames_reports_nodes_in_ui_ms" => Planted::FramesReportNodesInUiMs,
-                "sweep_poses_assemblies_at_rest" => Planted::SweepPosesAssembliesAtRest,
-                "pick_selects_item" => Planted::PickSelectsItem,
-                "variant_pick_writes_revision" => Planted::VariantPickWritesRevision,
-                "variant_export_final_choice" => Planted::VariantExportFinalChoice,
-                "readout_reads_defaults" => Planted::ReadoutReadsDefaults,
-                "plugin_code_per_frame" => Planted::PluginCodePerFrame,
-                "rebase_counts_op_targets_only" => Planted::RebaseCountsOpTargetsOnly,
-                "diffs_whole_document" => Planted::DiffsWholeDocument,
-                "one_fifo_check_queue" => Planted::OneFifoCheckQueue,
-                "newest_layer_file_current" => Planted::NewestLayerFileCurrent,
-                "seeds_noise_from_clock" => Planted::SeedsNoiseFromClock,
-                "pixel_checks_hold_anywhere" => Planted::PixelChecksHoldAnywhere,
-                "light_from_whole_frame" => Planted::LightFromWholeFrame,
-                "reduction_leaves_out_last_rows" => Planted::ReductionLeavesOutLastRows,
-                "regression_asks_every_verdict" => Planted::RegressionAsksEveryVerdict,
-                "loop_checks_cached_by_doc" => Planted::LoopChecksCachedByDoc,
-                "stale_fix_never_rebases" => Planted::StaleFixNeverRebases,
-                "review_passes_on_yes" => Planted::ReviewPassesOnYes,
-                "review_sees_session" => Planted::ReviewSeesSession,
-                "keeps_bad_observation" => Planted::KeepsBadObservation,
-                "id_view_varies_by_run" => Planted::IdViewVariesByRun,
-                "ask_keyed_by_words" => Planted::AskKeyedByWords,
-                "asks_again_after_answer" => Planted::AsksAgainAfterAnswer,
-                "keeps_all_findings" => Planted::KeepsAllFindings,
-                "key_without_locale" => Planted::KeyWithoutLocale,
-                "key_without_reduced_motion" => Planted::KeyWithoutReducedMotion,
-                "key_hashes_positions" => Planted::KeyHashesPositions,
-                "key_without_params" => Planted::KeyWithoutParams,
-                "refusal_without_code" => Planted::RefusalWithoutCode,
-                "refused_patch_writes" => Planted::RefusedPatchWrites,
-                "dry_run_skips_recheck" => Planted::DryRunSkipsRecheck,
-                "undo_reorder_mints_key" => Planted::UndoReorderMintsKey,
-                "apply_time_order_keys" => Planted::ApplyTimeOrderKeys,
-                "incremental_check_skips_referrers" => Planted::IncrementalCheckSkipsReferrers,
-                "rebase_by_path" => Planted::RebaseByPath,
-                "fuzzer_runs_none" => Planted::FuzzerRunsNone,
-                "part_runs_half" => Planted::PartRunsHalf,
-                "exit_zero_with_failed_case" => Planted::ExitZeroWithFailedCase,
-                "counts_declared_as_reached" => Planted::CountsDeclaredAsReached,
-                "skips_snapshot_comparison" => Planted::SkipsSnapshotComparison,
-                "checks_expected_code_only" => Planted::ChecksExpectedCodeOnly,
-                "trusts_write_index" => Planted::TrustsWriteIndex,
-                "accepts_agent_decisions" => Planted::AcceptsAgentDecisions,
-                "every_digest_positive" => Planted::EveryDigestPositive,
-                "checks_share_only" => Planted::ChecksShareOnly,
-                "estimates_on_this_machine" => Planted::EstimatesOnThisMachine,
-                "line_scroll_pans" => Planted::LineScrollPans,
-                "commit_every_move" => Planted::CommitEveryMove,
-                "pick_mid_gesture" => Planted::PickMidGesture,
-                "drag_shows_on_release" => Planted::DragShowsOnRelease,
-                "patch_shows_a_frame_late" => Planted::PatchShowsAFrameLate,
-                "full_screen_only_3d" => Planted::FullScreenOnly3d,
-                "esc_to_root" => Planted::EscToRoot,
-                "counts_every_issue" => Planted::CountsEveryIssue,
-                "matches_carried_by_code" => Planted::MatchesCarriedByCode,
-                "issues_without_actual" => Planted::IssuesWithoutActual,
-                "loads_deprecated_silently" => Planted::LoadsDeprecatedSilently,
-                "announces_every_frame" => Planted::AnnouncesEveryFrame,
-                "box_folds_quote" => Planted::BoxFoldsQuote,
-                "box_drops_t" => Planted::BoxDropsT,
-                "box_drops_doc_rev" => Planted::BoxDropsDocRev,
-                "box_sends_every_id" => Planted::BoxSendsEveryId,
-                "resolver_only_ref_unresolved" => Planted::ResolverOnlyRefUnresolved,
-                "resolver_closes_task" => Planted::ResolverClosesTask,
-                "probe_from_depth" => Planted::ProbeFromDepth,
-                "probe_nearest_item" => Planted::ProbeNearestItem,
-                "render_back_2d_only" => Planted::RenderBack2dOnly,
-                "skips_missing_mesh_asset" => Planted::SkipsMissingMeshAsset,
-                "verdict_keyed_by_doc" => Planted::VerdictKeyedByDoc,
-                "checks_skip_unknown_kind" => Planted::ChecksSkipUnknownKind,
-                "missing_kind_inconclusive" => Planted::MissingKindInconclusive,
-                "layout_text_by_kind" => Planted::LayoutTextByKind,
-                "verdict_counts_new_issues" => Planted::VerdictCountsNewIssues,
-                "flicker_counts_single_changes" => Planted::FlickerCountsSingleChanges,
-                "flicker_whole_view_mean" => Planted::FlickerWholeViewMean,
-                "flicker_analyzes_once" => Planted::FlickerAnalyzesOnce,
-                "cites_empty_passes" => Planted::CitesEmptyPasses,
-                "seeds_by_expansion_order" => Planted::SeedsByExpansionOrder,
-                "each_seeds_by_element_count" => Planted::EachSeedsByElementCount,
-                "each_face_per_triangle" => Planted::EachFacePerTriangle,
-                "reexpansion_overwrites_broken_out" => Planted::ReexpansionOverwritesBrokenOut,
-                "orphan_load_drops_broken_out" => Planted::OrphanLoadDropsBrokenOut,
-                "orphan_load_hands_id_to_expansion" => Planted::OrphanLoadHandsIdToExpansion,
-                "expansion_cache_without_recipe_version" => {
-                    Planted::ExpansionCacheWithoutRecipeVersion
-                }
-                "pack_check_skips_requires_modules" => Planted::PackCheckSkipsRequiresModules,
-                "packs_keyed_by_name" => Planted::PacksKeyedByName,
-                "store_sweep_deletes_named" => Planted::StoreSweepDeletesNamed,
-                "loader_draws_missing_with_installed" => Planted::LoaderDrawsMissingWithInstalled,
-                "counts_agent_rule_as_cover" => Planted::OwnRuleCountsAsCover,
-                "recipe_rules_twice" => Planted::RulesEvaluatedTwice,
-                "kind_rules_reads_authored" => Planted::KindRulesReadsAuthored,
-                "kit_tests_defaults_only" => Planted::KitDefaultsOnly,
-                "expander_hash_map_order" => Planted::ExpandsInHashOrder,
-                "expansion_drops_stroke" => Planted::ExpansionDropsStroke,
-                "migration_stops_at_first_fault" => Planted::MigrationFirstFault,
-                "migration_one_major_per_document" => Planted::MigrationOneMajor,
-                "migration_zero_as_left_out" => Planted::MigrationZeroAsLeftOut,
-                "migration_renames_params_only" => Planted::MigrationRenamesParamsOnly,
-                "migration_rewrites_channel_targets_only" => {
-                    Planted::MigrationRewritesChannelTargetsOnly
-                }
-                "store_migrated_params_under_saved_major" => {
-                    Planted::StoreMigratedParamsUnderSavedMajor
-                }
-                "loader_drops_moved_instances" => Planted::LoaderDropsMovedInstances,
-                "move_rewrites_kind_only" => Planted::MoveRewritesKindOnly,
-                "checkpoint_nearest_in_distance" => Planted::CheckpointNearestInDistance,
-                "merges_in_finish_order" => Planted::MergesInFinishOrder,
-                "runs_every_node" => Planted::RunsEveryNode,
-                "unpaged" => Planted::Unpaged,
-                "reloads_revision" => Planted::ReloadsRevision,
-                "rebuilds_draw_list" => Planted::RebuildsDrawList,
-                "repaints_every_mark" => Planted::RepaintsEveryMark,
-                "resolves_in_pass_encoder" => Planted::ResolvesInPassEncoder,
-                "background_at_live_priority" => Planted::BackgroundAtLivePriority,
-                "accepts_every_sample_rate_8_to_192k" => Planted::AcceptsEverySampleRate8To192k,
-                "prefix_reads_final" => Planted::PrefixReadsFinal,
-                "relation_from_previous_box" => Planted::RelationFromPreviousBox,
-                "why_names_operator_only" => Planted::WhyNamesOperatorOnly,
-                "why_names_key_only" => Planted::WhyNamesKeyOnly,
-                "cuts_by_row_order" => Planted::CutsByRowOrder,
-                "refusal_names_first_ref" => Planted::RefusalNamesFirstRef,
-                "no_op_commits" => Planted::NoOpCommits,
-                "create_overwrites" => Planted::CreateOverwrites,
-                "refs_parents_only" => Planted::RefsParentsOnly,
-                "refs_read_one_layer" => Planted::RefsReadOneLayer,
-                "cost_without_shared_assets" => Planted::CostWithoutSharedAssets,
-                "prices_pixels_alone" => Planted::PricesPixelsAlone,
-                "charges_every_pass" => Planted::ChargesEveryPass,
-                "frame_index_i64_product" => Planted::FrameIndexI64Product,
-                "frame_index_truncating_division" => Planted::FrameIndexTruncatingDivision,
-                "panel_policy_open" => Planted::PanelPolicyOpen,
-                "toasts_ignore_card" => Planted::ToastsIgnoreCard,
-                "script_ops_need_no_serial" => Planted::ScriptOpsNeedNoSerial,
-                "placement_moves_yours" => Planted::PlacementMovesYours,
-                "refresh_restamps_cached" => Planted::RefreshRestampsCached,
-                "sends_without_serial" => Planted::SendsWithoutSerial,
-                "serial_carries_many_sends" => Planted::SerialCarriesManySends,
-                "bound_value_a_frame_late" => Planted::BoundValueAFrameLate,
-                "resolver_reads_summary" => Planted::ResolverReadsSummary,
-                "unparsable_reads_zero" => Planted::UnparsableReadsZero,
-                "keymap_unchecked" => Planted::KeymapUnchecked,
-                "conflicts_unreported" => Planted::ConflictsUnreported,
-                "focused_panel_takes_escape" => Planted::FocusedPanelTakesEscape,
-                "terminal_30_per_second" => Planted::Terminal30PerSecond,
-                "cells_a_frame_late" => Planted::CellsAFrameLate,
-                "video_shows_late" => Planted::VideoShowsLate,
-                "video_drops_uncounted" => Planted::VideoDropsUncounted,
-                "tab_draws_text" => Planted::TabDrawsText,
-                "tab_redraws_at_30hz" => Planted::TabRedrawsAt30hz,
-                "tab_draws_capture" => Planted::TabDrawsCapture,
-                "records_without_hold" => Planted::RecordsWithoutHold,
-                "records_past_max" => Planted::RecordsPastMax,
-                "drafts_no_check" => Planted::DraftsNoCheck,
-                "frames_to_record" => Planted::FramesToRecord,
-                "keeps_asset_after_crash" => Planted::KeepsAssetAfterCrash,
-                "labels_redaction_complete" => Planted::LabelsRedactionComplete,
-                "sends_without_approval" => Planted::SendsWithoutApproval,
-                "keeps_session_open" => Planted::KeepsSessionOpen,
-                "records_for_agent" => Planted::RecordsForAgent,
-                "records_without_permission" => Planted::RecordsWithoutPermission,
-                "skips_caps" => Planted::SkipsCaps,
-                "follows_urls" => Planted::FollowsUrls,
-                "decodes_in_app" => Planted::DecodesInApp,
-                "ignores_edit_lists" => Planted::IgnoresEditLists,
-                "keeps_priming" => Planted::KeepsPriming,
-                "encodes_in_decode_worker" => Planted::EncodesInDecodeWorker,
-                "probe_rounds_to_flicks" => Planted::ProbeRoundsToFlicks,
-                "webm_times_from_frame_rate" => Planted::WebmTimesFromFrameRate,
-                "platform_lacks_vp9" => Planted::PlatformLacksVp9,
-                "probe_stores_normalized" => Planted::ProbeStoresNormalized,
-                "assumes_bt601" => Planted::AssumesBt601,
-                "lookup_floors_frame_rate" => Planted::LookupFloorsFrameRate,
-                "seek_reads_proxy" => Planted::SeekReadsProxy,
-                "checks_matrix_and_range_only" => Planted::ChecksMatrixAndRangeOnly,
-                "reads_16bit_planes_as_8bit" => Planted::Reads16BitPlanesAs8Bit,
-                // #210: a port's wrong programs.
-                "port_sends_on_seek" => Planted::PortSendsOnSeek,
-                "mute_leaves_port_sending" => Planted::MuteLeavesPortSending,
-                "gate_trusts_document_sound" => Planted::GateTrustsDocumentSound,
-                "web_export_keeps_port" => Planted::WebExportKeepsPort,
-                "web_export_checks_init_only" => Planted::WebExportChecksInitOnly,
-                "shipped_panels_ungated" => Planted::ShippedPanelsUngated,
-                "comparer_matches_hash" => Planted::ComparerMatchesHash,
-                "keeps_voices_on_switch" => Planted::KeepsVoicesOnSwitch,
-                "fades_on_close" => Planted::FadesOnClose,
-                "cull_by_center" => Planted::CullByCenter,
-                "bounds_children_only" => Planted::BoundsChildrenOnly,
-                "mode_draws_live_surface" => Planted::ModeDrawsLiveSurface,
-                "mode_ids_by_count" => Planted::ModeIdsByCount,
-                "bounds_authored_position" => Planted::BoundsAuthoredPosition,
-                "lights_local_position" => Planted::LightsLocalPosition,
-                "checker_fits_surface" => Planted::CheckerFitsSurface,
-                "deviation_one_way" => Planted::DeviationOneWay,
-                "normals_from_faces" => Planted::NormalsFromFaces,
-                "shaded_count_skips_depth_test" => Planted::ShadedCountSkipsDepthTest,
-                "render_back_keeps_first_ranks" => Planted::RenderBackKeepsFirstRanks,
-                // #499: the mix's, the clock's and the audio backend's wrong programs.
-                "reverb_restores_without_tail" => Planted::ReverbRestoresWithoutTail,
-                "ring_drops_oldest" => Planted::RingDropsOldest,
-                "mixer_holds_gain_per_block" => Planted::MixerHoldsGainPerBlock,
-                "emitter_always_inverse" => Planted::EmitterAlwaysInverse,
-                "cone_sign_reversed" => Planted::ConeSignReversed,
-                "clock_follows_display" => Planted::ClockFollowsDisplay,
-                "backend_keeps_removed_device" => Planted::BackendKeepsRemovedDevice,
-                "clock_restarts_from_sample_0" => Planted::ClockRestartsFromSample0,
-                "arms_each_vsync" => Planted::ArmsEachVsync,
-                "link_never_stops" => Planted::LinkNeverStops,
-                "waker_ignores_schedule_frame" => Planted::WakerIgnoresScheduleFrame,
-                "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
-                "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
-                "check_beside_patch" => Planted::CheckBesidePatch,
-                "beside_panics" => Planted::BesidePanics,
-                other => terminal::planted(other).or_else(|| hub::session_planted(other))?,
-            }),
+            None if frame_cost::planted(p).is_some() => frame_cost::planted(p),
+            None => Some(Planted::named(p)?),
         },
     };
     media::plant_images(planted);
@@ -1473,31 +1155,24 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         Some(_) => return None,
         None => None,
     };
-    let background = match input.get("background") {
-        None => Vec::new(),
-        Some(list) => list
-            .as_array()?
-            .iter()
-            .map(|j| {
-                let (kind, replicas) = match j.get("job")?.as_str()? {
-                    "playtest" => (
-                        "playtest",
-                        usize::try_from(j.get("replicas")?.as_u64()?)
-                            .ok()
-                            .filter(|n| *n >= 1)?,
-                    ),
-                    "bake" => ("bake", 1),
-                    _ => return None,
-                };
-                let document = j.get("document")?.clone();
-                document.is_object().then_some(hub::Job {
-                    kind,
-                    replicas,
-                    document,
-                })
-            })
-            .collect::<Option<_>>()?,
-    };
+    let background = listed(input.get("background"), |j| {
+        let (kind, replicas) = match j.get("job")?.as_str()? {
+            "playtest" => (
+                "playtest",
+                usize::try_from(j.get("replicas")?.as_u64()?)
+                    .ok()
+                    .filter(|n| *n >= 1)?,
+            ),
+            "bake" => ("bake", 1),
+            _ => return None,
+        };
+        let document = j.get("document")?.clone();
+        document.is_object().then_some(hub::Job {
+            kind,
+            replicas,
+            document,
+        })
+    })?;
     // #855: a process keys with `hash@2` unless the scenario keys as before its migration.
     let hash = optional(input.get("hash"), |h| hash_named(h.as_str()?))?.unwrap_or(HashVersion::V2);
     let environment = match input.get("environment") {
@@ -1549,72 +1224,39 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         })
         .collect::<Option<_>>()?;
     // #306: the packs installed in the store before the first call, each `{id, dir}`.
-    let packs = match input.get("packs") {
-        None => Vec::new(),
-        Some(list) => list
-            .as_array()?
-            .iter()
-            .map(|p| {
-                Some((
-                    p.get("id")?.as_str()?.to_string(),
-                    PathBuf::from(p.get("dir")?.as_str()?),
-                ))
-            })
-            .collect::<Option<_>>()?,
-    };
+    let packs = listed(input.get("packs"), |p| {
+        Some((
+            p.get("id")?.as_str()?.to_string(),
+            PathBuf::from(p.get("dir")?.as_str()?),
+        ))
+    })?;
     let notes = packs::notes(input.get("notes"))?;
     // #200: the hub's installed slot fills, each `{slot, fill, kit}`.
-    let installed = match input.get("installed") {
-        None => Vec::new(),
-        Some(list) => list
-            .as_array()?
-            .iter()
-            .map(|i| {
-                i.get("slot")?.as_str()?;
-                i.get("fill")?.as_str()?;
-                i.get("kit")?.as_object()?;
-                Some(i.clone())
-            })
-            .collect::<Option<_>>()?,
-    };
+    let installed = listed(input.get("installed"), |i| {
+        i.get("slot")?.as_str()?;
+        i.get("fill")?.as_str()?;
+        i.get("kit")?.as_object()?;
+        Some(i.clone())
+    })?;
     // #412: the entries plug-ins fill, each with the kit result the hub recorded on this core; the
     // folder of guides and examples used in place of the installed ones; the corpus runs.
-    let plugin_entries = match input.get("plugin_entries") {
-        None => Vec::new(),
-        Some(list) => list
-            .as_array()?
-            .iter()
-            .map(|p| {
-                p.get("plugin")?.as_str()?;
-                p.get("registry")?.as_str()?;
-                p.get("entry")?.get("name")?.as_str()?;
-                p.get("kit")?.as_object()?;
-                Some(p.clone())
-            })
-            .collect::<Option<_>>()?,
-    };
-    let corpus_runs = match input.get("corpus_runs") {
-        None => Vec::new(),
-        Some(list) => list
-            .as_array()?
-            .iter()
-            .map(|r| {
-                r.get("example")?.as_str()?;
-                r.get("module_set")?.as_str()?;
-                r.get("played")?.as_u64()?;
-                Some(r.clone())
-            })
-            .collect::<Option<_>>()?,
-    };
+    let plugin_entries = listed(input.get("plugin_entries"), |p| {
+        p.get("plugin")?.as_str()?;
+        p.get("registry")?.as_str()?;
+        p.get("entry")?.get("name")?.as_str()?;
+        p.get("kit")?.as_object()?;
+        Some(p.clone())
+    })?;
+    let corpus_runs = listed(input.get("corpus_runs"), |r| {
+        r.get("example")?.as_str()?;
+        r.get("module_set")?.as_str()?;
+        r.get("played")?.as_u64()?;
+        Some(r.clone())
+    })?;
     // #210: the hours the shell holds quiet, each `{from, to}` in flicks.
-    let quiet_hours = match input.get("quiet_hours") {
-        None => Vec::new(),
-        Some(list) => list
-            .as_array()?
-            .iter()
-            .map(|h| Some((h.get("from")?.as_i64()?, h.get("to")?.as_i64()?)))
-            .collect::<Option<_>>()?,
-    };
+    let quiet_hours = listed(input.get("quiet_hours"), |h| {
+        Some((h.get("from")?.as_i64()?, h.get("to")?.as_i64()?))
+    })?;
     Some(Scenario {
         quiet_hours,
         evidence: query::evidence(input.get("evidence")?.as_str()?),
@@ -1698,19 +1340,9 @@ fn read_line(line: &str) -> Option<(Map<String, Value>, Scenario)> {
 
 mod answer;
 use answer::*;
+mod screen;
+use screen::screen;
 mod canvas_side;
-
-#[cfg(target_os = "macos")]
-fn screen(scenario: &Scenario, startup: &Startup, out: &str, t: i64, scale: f64) -> Value {
-    let mut hub = hub::Hub::new(scenario, startup);
-    let replies = hub.run_calls();
-    window::draw(&mut hub, replies, out, t, scale)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn screen(_: &Scenario, _: &Startup, _: &str, _: i64, _: f64) -> Value {
-    json!({"ok": false, "code": "unsupported_platform"})
-}
 
 /// `live` (#376): the screen-reader smoke run's window, on macOS; with a `live` object (#140),
 /// the window paced, watched, read back and played to as it asks. The run keeps its scenario
@@ -1753,6 +1385,87 @@ compile_error!("deep-show needs one build-set feature: core, r1, r2 or full");
 ))]
 compile_error!("deep-show takes one build-set feature, not two: core, r1, r2 or full");
 
+fn shipped(name: &str) -> Module {
+    deep_module_catalog::module(name).expect("the module catalog builds its own module")
+}
+
+fn shown(m: Module) -> Option<Module> {
+    Some(match m.manifest.name.as_str() {
+        "look" if cfg!(feature = "test-look-finish-off") => {
+            deep_canvas_marks::modules::look_finish_off()
+        }
+        "data" if cfg!(feature = "test-data-m4-drops-last") => {
+            deep_canvas_marks::modules::data_m4_drops_last()
+        }
+        #[cfg(feature = "test-data-reads-logic-array")]
+        "data" => twins::data_reads_logic_array(),
+        "graph" if cfg!(feature = "test-graph-tie-by-registration") => {
+            deep_canvas_graph::module::tie_by_registration()
+        }
+        "graph" if cfg!(feature = "test-graph-layout-no-cost") => {
+            deep_canvas_graph::module::layout_no_cost()
+        }
+        "motion" => physics::motion(m),
+        #[cfg(feature = "test-scene3d-tie-by-order")]
+        "scene3d" => twins::scene3d_tie_by_order(),
+        #[cfg(feature = "test-scene3d-reads-vector")]
+        "scene3d" => twins::scene3d_reads_vector(),
+        #[cfg(feature = "test-attrs")]
+        "scene3d" => Module {
+            register: |r| {
+                let tie = deep_canvas_scene3d::light::Tie::Id;
+                deep_canvas_scene3d::module::register_with(r, tie);
+                deep_canvas_scene3d::attrs::register_fixture(r);
+            },
+            ..m
+        },
+        "effects" if cfg!(feature = "test-steps-in-effects") => {
+            test_registries::effects_with_base_steps()
+        }
+        "vector" if cfg!(feature = "test-vector-currentcolor-ink") => {
+            deep_canvas_vector::module::currentcolor_ink()
+        }
+        "loop" if cfg!(feature = "test-effects-audit-in-loop") => loop_registers_effects_audit(),
+        "media" if cfg!(feature = "test-media-checkpoint-without-tail") => {
+            deep_canvas_media::module::checkpoint_without_tail()
+        }
+        #[cfg(feature = "test-actions-reads-logic-array")]
+        "input" => twins::actions_reads_logic_array(),
+        "physics" => physics::module(m)?,
+        "net" => net::module(m)?,
+        "sandbox" if cfg!(feature = "test-sandbox-alt") => {
+            deep_canvas_sandbox::module::implementation("sandbox.alt", "=50.0.1")
+        }
+        "sandbox" if cfg!(feature = "test-sandbox-needs-logic") => sandbox_needs_logic(),
+        "sandbox" if cfg!(feature = "plant-engine-differs") => {
+            let mut m = m;
+            m.manifest.implementation.equivalence = deep_canvas::registry::Equivalence::Measured;
+            m
+        }
+        "sandbox" => sandbox::shipped(m),
+        "logic" => logic(m),
+        _ => m,
+    })
+}
+
+fn logic(m: Module) -> Module {
+    let logic = if cfg!(feature = "test-logic-patch") {
+        deep_logic::module::implementation(
+            deep_canvas::registry::Semver::parse("1.0.1").expect("a version"),
+        )
+    } else if cfg!(feature = "test-logic-needs-physics") {
+        logic_needs_physics()
+    } else {
+        sandbox::shipped(m)
+    };
+    if cfg!(feature = "test-leave-out-physics") {
+        deep_logic::module::without_physics(logic)
+    } else {
+        deep_logic::module::bind_services(physics::cast::bound);
+        logic
+    }
+}
+
 fn build_set() -> BuildSet {
     if cfg!(feature = "full") {
         BuildSet::Full
@@ -1765,8 +1478,7 @@ fn build_set() -> BuildSet {
     }
 }
 
-/// Whether this build holds a test canvas module: a test build, which logs every read every
-/// operator makes (#387).
+/// Whether this build holds a test canvas module: a test build logs every operator's read (#387).
 const TEST_BUILD: bool = cfg!(any(
     feature = "test-a",
     feature = "test-preview",
@@ -1836,160 +1548,27 @@ const TEST_BUILD: bool = cfg!(any(
     feature = "test-boom",
 ));
 
-/// The canvas modules a build of `set` holds (Registry and seal: `build_set`): `core` is text and
-/// look; `r1` adds marks2d, data, graph, record, sheet and motion; `r2` scene3d (#378) and effects
-/// (#380); and, under `test-*` features, the READMEs' test modules and #388's builds without one.
+/// The canvas modules a build of `set` holds (Registry and seal: `build_set`): the module
+/// catalog's set of that name, each planted twin a `test-*` feature names in its module's place,
+/// and, under `test-*` features, the READMEs' test modules and #388's builds without one.
 fn modules(set: BuildSet) -> Vec<Module> {
+    let name = match set {
+        BuildSet::Core => "core",
+        BuildSet::R1 => "r1",
+        BuildSet::R2 => "r2",
+        BuildSet::Full => "full",
+    };
     #[allow(unused_mut)]
-    let mut out: Vec<Module> = vec![
-        deep_canvas_marks::modules::text(),
-        // #418: `test-look-finish-off` seals the planted look@1 implementation in its place.
-        if cfg!(feature = "test-look-finish-off") {
-            deep_canvas_marks::modules::look_finish_off()
-        } else {
-            deep_canvas_marks::modules::look()
-        },
-    ];
-    if set >= BuildSet::R1 {
-        out.extend([
-            deep_canvas_marks::modules::marks2d(),
-            // #399: `test-data-m4-drops-last` and `test-graph-tie-by-registration` seal the
-            // planted data@1 and graph@1 implementations in their places.
-            if cfg!(feature = "test-data-m4-drops-last") {
-                deep_canvas_marks::modules::data_m4_drops_last()
-            } else {
-                // #538: `test-data-reads-logic-array` seals the planted data module that reads a
-                // logic array itself.
-                #[cfg(feature = "test-data-reads-logic-array")]
-                let data = twins::data_reads_logic_array();
-                #[cfg(not(feature = "test-data-reads-logic-array"))]
-                let data = deep_canvas_marks::modules::data();
-                data
-            },
-            if cfg!(feature = "test-graph-tie-by-registration") {
-                deep_canvas_graph::module::tie_by_registration()
-            } else if cfg!(feature = "test-graph-layout-no-cost") {
-                // #1417: the graph@1 whose layout declares no cost.
-                deep_canvas_graph::module::layout_no_cost()
-            } else {
-                deep_canvas_graph::module::module()
-            },
-            deep_canvas_record::module::module(),
-            deep_canvas_sheet::module::module(),
-            physics::motion(),
-        ]);
-    }
-    if set >= BuildSet::R2 {
-        // Issue #402: the cell grid, on the text module.
-        out.push(deep_canvas_cells::module::module());
-        // Issue #421: `test-scene3d-tie-by-order` holds the planted implementation in its place.
-        #[cfg(feature = "test-scene3d-tie-by-order")]
-        out.push(twins::scene3d_tie_by_order());
-        // Issue #443: `test-scene3d-reads-vector` holds the planted scene3d that reads vector's
-        // items itself.
-        #[cfg(feature = "test-scene3d-reads-vector")]
-        out.push(twins::scene3d_reads_vector());
-        // Issue #1781: `test-attrs` holds scene3d with its fixture builder's kind registered.
-        #[cfg(feature = "test-attrs")]
-        out.push({
-            let mut m = deep_canvas_scene3d::module::module();
-            m.register = |r| {
-                let tie = deep_canvas_scene3d::light::Tie::Id;
-                deep_canvas_scene3d::module::register_with(r, tie);
-                deep_canvas_scene3d::attrs::register_fixture(r);
-            };
-            m
-        });
-        #[cfg(not(any(
-            feature = "test-scene3d-tie-by-order",
-            feature = "test-scene3d-reads-vector",
-            feature = "test-attrs"
-        )))]
-        out.push(deep_canvas_scene3d::module::module());
-        // Issue #380: the shipped effects, whose passes go into scene3d's frame; #200's planted
-        // layout has it fill the op table's base steps.
-        out.push(if cfg!(feature = "test-steps-in-effects") {
-            test_registries::effects_with_base_steps()
-        } else {
-            deep_canvas_effects::module::module()
-        });
-        // Issue #398: SVG import and formulas, drawn as marks2d's items; #399's
-        // `test-vector-currentcolor-ink` seals the planted vector@1 implementation in its place.
-        out.push(if cfg!(feature = "test-vector-currentcolor-ink") {
-            deep_canvas_vector::module::currentcolor_ink()
-        } else {
-            deep_canvas_vector::module::module()
-        });
-    }
-    if set >= BuildSet::Full {
-        // Issue #420: walls, openings, slabs, roofs and stairs as trusted builders.
-        out.push(deep_canvas_scene3d::building::module());
-        // Issue #453: the loop's check kinds, geometry.shading first; #1940's planted loop
-        // module registers effects.audit itself.
-        out.push(if cfg!(feature = "test-effects-audit-in-loop") {
-            loop_registers_effects_audit()
-        } else {
-            deep_canvas_loop::module()
-        });
-        // Issue #499: the media module, media@1; `test-media-checkpoint-without-tail` seals the
-        // planted implementation whose reverb checkpoint leaves out its tail.
-        out.push(if cfg!(feature = "test-media-checkpoint-without-tail") {
-            deep_canvas_media::module::checkpoint_without_tail()
-        } else {
-            deep_canvas_media::module::module()
-        });
-        // Issue #308: controls and the input track's handling, with control@1.
-        out.extend([input::module(), deep_canvas_export::module::module()]);
-        out.extend(geometry::with_popup(physics::module(), net::module()));
-    }
-    // Issue #238: the sandbox module, on core alone; `test-sandbox-alt` seals the test
-    // implementation `sandbox.alt` in its place, and `test-sandbox-needs-logic` plants a manifest
-    // that requires logic. Issue #2324: sandbox.alt pins another release outside every advisory
-    // 49.0.2 was inside, and the planted engine build, whose kit differs from the reference's, is
-    // no bit implementation, so the runtime digest names it.
-    if set >= BuildSet::Full {
-        out.push(if cfg!(feature = "test-sandbox-alt") {
-            deep_canvas_sandbox::module::implementation("sandbox.alt", "=50.0.1")
-        } else if cfg!(feature = "test-sandbox-needs-logic") {
-            sandbox_needs_logic()
-        } else if cfg!(feature = "plant-engine-differs") {
-            let mut m = deep_canvas_sandbox::module::module();
-            m.manifest.implementation.equivalence = deep_canvas::registry::Equivalence::Measured;
-            m
-        } else {
-            sandbox::shipped(deep_canvas_sandbox::module::module())
-        });
-    }
-    // Issue #533: the logic module, on sandbox, its arrays column sources (#535); `test-logic-patch` seals a patch release of the
-    // shipped implementation in its place, and `test-logic-needs-physics` plants a manifest that
-    // requires physics.
-    if set >= BuildSet::Full {
-        let logic = if cfg!(feature = "test-logic-patch") {
-            deep_logic::module::implementation(
-                deep_canvas::registry::Semver::parse("1.0.1").expect("a version"),
-            )
-        } else if cfg!(feature = "test-logic-needs-physics") {
-            logic_needs_physics()
-        } else {
-            sandbox::shipped(deep_logic::module::module())
-        };
-        // A build without physics refuses the logic items that need it (#533); one with it binds
-        // physics.cast@1 for the items that ask it between steps (#213).
-        out.push(match physics::module() {
-            Some(_) => {
-                deep_logic::module::bind_services(physics::cast::bound);
-                logic
-            }
-            None => deep_logic::module::without_physics(logic),
-        });
-    }
+    let mut out: Vec<Module> = deep_module_catalog::modules(name)
+        .expect("deep-show's build sets are in the module catalog")
+        .into_iter()
+        .filter_map(shown)
+        .collect();
     // The logic module runs on sandbox, so a build without sandbox holds no logic either (#533).
     #[cfg(feature = "test-leave-out-sandbox")]
     out.retain(|m| m.manifest.name != "sandbox" && m.manifest.name != "logic");
-    #[cfg(feature = "test-mesh-item")]
-    out.push(deep_canvas_test_modules::sandbox::mesh());
-    #[cfg(feature = "test-prog-registry")]
-    out.push(deep_canvas_test_modules::sandbox::prog());
+    with_module! { out, "test-mesh-item", deep_canvas_test_modules::sandbox::mesh() }
+    with_module! { out, "test-prog-registry", deep_canvas_test_modules::sandbox::prog() }
     #[cfg(feature = "test-leave-out-effects")]
     out.retain(|m| m.manifest.name != "effects");
     // #485: a build without scene3d, and without each module that can't seal without it.
@@ -2029,109 +1608,80 @@ fn modules(set: BuildSet) -> Vec<Module> {
     }
     // #485's planted layout: effects declares gpu.output@1, which the core then leaves to it.
     #[cfg(feature = "test-gpu-output-in-effects")]
-    for m in &mut out {
-        if m.manifest.name == "effects" {
-            *m = test_registries::effects_declaring_outputs();
-        }
-    }
+    stand_in(
+        &mut out,
+        "effects",
+        test_registries::effects_declaring_outputs,
+    );
     // #501's planted layout: media declares export.target@1, which the core then leaves to it.
     #[cfg(feature = "test-export-target-in-media")]
-    for m in &mut out {
-        if m.manifest.name == "media" {
-            *m = deep_canvas_media::module::declaring_export_targets();
-        }
-    }
+    stand_in(
+        &mut out,
+        "media",
+        deep_canvas_media::module::declaring_export_targets,
+    );
     // #499: a build without the media module, and the test module that probes an asset through
     // the decode worker (or, planted, through media).
     #[cfg(feature = "test-leave-out-media")]
     out.retain(|m| m.manifest.name != "media");
     #[cfg(feature = "test-core-motion-media")]
-    out.extend([physics::motion(), deep_canvas_media::module::module()]);
-    #[cfg(feature = "test-probe")]
-    out.push(deep_canvas_test_modules::probe::module(false));
-    #[cfg(feature = "test-probe-via-media")]
-    out.push(deep_canvas_test_modules::probe::module(true));
+    out.extend([physics::motion(shipped("motion")), shipped("media")]);
+    with_module! { out, "test-probe", deep_canvas_test_modules::probe::module(false) }
+    with_module! { out, "test-probe-via-media", deep_canvas_test_modules::probe::module(true) }
     // #308: a build without the input module, which refuses a document with a control kind.
     #[cfg(feature = "test-leave-out-input")]
     out.retain(|m| m.manifest.name != "input");
     // #308: the input module with the test control kind test.dial among its kinds.
     #[cfg(feature = "test-control-kind")]
-    for m in &mut out {
-        if m.manifest.name == "input" {
-            *m = deep_canvas_input::module::with_test_kind("");
-        }
-    }
-    out.extend(test_registries::modules());
+    stand_in(&mut out, "input", || {
+        deep_canvas_input::module::with_test_kind("")
+    });
+    test_registries::extend(&mut out);
     #[cfg(feature = "test-leave-out-look")]
     out.retain(|m| m.manifest.name != "look");
     #[cfg(feature = "test-leave-out-text")]
     out.retain(|m| m.manifest.name != "text");
-    #[cfg(feature = "test-accent")]
-    out.push(planted::accent());
+    with_module! { out, "test-accent", planted::accent() }
     #[cfg(feature = "test-threads")]
     out.extend(test_threads::modules());
-    #[cfg(feature = "test-machines")]
-    out.push(test_machines::module());
-    #[cfg(feature = "test-json")]
-    out.push(twins::json_writer());
-    #[cfg(feature = "test-debug-digest")]
-    out.push(twins::debug_digest());
-    #[cfg(feature = "test-peek")]
-    out.push(deep_canvas_test_modules::peek());
-    #[cfg(feature = "test-up-1-0")]
-    out.push(deep_canvas_test_modules::up_1_0());
-    #[cfg(feature = "test-up-1-1")]
-    out.push(deep_canvas_test_modules::up_1_1());
-    #[cfg(feature = "test-nudge")]
-    out.push(deep_canvas_test_modules::nudge());
+    with_module! { out, "test-machines", test_machines::module() }
+    with_module! { out, "test-json", twins::json_writer() }
+    with_module! { out, "test-debug-digest", twins::debug_digest() }
+    with_module! { out, "test-peek", deep_canvas_test_modules::peek() }
+    with_module! { out, "test-up-1-0", deep_canvas_test_modules::up_1_0() }
+    with_module! { out, "test-up-1-1", deep_canvas_test_modules::up_1_1() }
+    with_module! { out, "test-nudge", deep_canvas_test_modules::nudge() }
     #[cfg(feature = "test-step")]
     out.extend(deep_canvas_test_modules::steps());
     #[cfg(feature = "test-step-renamed")]
     out.extend(deep_canvas_test_modules::steps_renamed());
     #[cfg(feature = "test-step-cycle")]
     out.extend(deep_canvas_test_modules::steps_cycle());
-    #[cfg(feature = "test-scatter")]
-    out.push(deep_canvas_test_modules::scatter());
-    #[cfg(feature = "test-tick")]
-    out.push(deep_canvas_test_modules::tick());
-    #[cfg(feature = "test-web-lacks")]
-    out.push(deep_canvas_test_modules::native());
+    with_module! { out, "test-scatter", deep_canvas_test_modules::scatter() }
+    with_module! { out, "test-tick", deep_canvas_test_modules::tick() }
+    with_module! { out, "test-web-lacks", deep_canvas_test_modules::native() }
     #[cfg(feature = "test-paths")]
     out.push(deep_canvas_test_modules::paths(cfg!(
         feature = "test-paths-no-final"
     )));
-    #[cfg(feature = "test-held")]
-    out.push(deep_canvas_test_modules::held());
-    #[cfg(feature = "test-page-latch")]
-    out.push(deep_canvas_test_modules::latch());
-    #[cfg(feature = "test-frame-cache")]
-    out.push(deep_canvas_test_modules::cache());
-    #[cfg(feature = "test-a")]
-    out.push(deep_canvas_test_modules::a());
-    #[cfg(feature = "test-b")]
-    out.push(deep_canvas_test_modules::b());
-    #[cfg(feature = "test-b-requires-a")]
-    out.push(deep_canvas_test_modules::b_requires_a());
+    with_module! { out, "test-held", deep_canvas_test_modules::held() }
+    with_module! { out, "test-page-latch", deep_canvas_test_modules::latch() }
+    with_module! { out, "test-frame-cache", deep_canvas_test_modules::cache() }
+    with_module! { out, "test-a", deep_canvas_test_modules::a() }
+    with_module! { out, "test-b", deep_canvas_test_modules::b() }
+    with_module! { out, "test-b-requires-a", deep_canvas_test_modules::b_requires_a() }
     #[cfg(feature = "test-two-writers")]
     out.extend(deep_canvas_test_modules::two_writers());
-    #[cfg(feature = "test-later-phase")]
-    out.push(deep_canvas_test_modules::later_phase());
+    with_module! { out, "test-later-phase", deep_canvas_test_modules::later_phase() }
     #[cfg(feature = "test-cycle")]
     out.extend(deep_canvas_test_modules::cycle());
-    #[cfg(feature = "test-missing-dep")]
-    out.push(deep_canvas_test_modules::missing_dep());
-    #[cfg(feature = "test-title-cap")]
-    out.push(deep_canvas_test_modules::title_cap());
-    #[cfg(feature = "test-deprecated")]
-    out.push(deep_canvas_test_modules::deprecated());
-    #[cfg(feature = "test-check-kind")]
-    out.push(deep_canvas_test_modules::checks());
-    #[cfg(feature = "test-glyph-label")]
-    out.push(deep_canvas_test_modules::label());
-    #[cfg(feature = "test-export-guards")]
-    out.push(deep_canvas_test_modules::guards());
-    #[cfg(feature = "test-boom")]
-    out.push(deep_canvas_test_modules::boom());
+    with_module! { out, "test-missing-dep", deep_canvas_test_modules::missing_dep() }
+    with_module! { out, "test-title-cap", deep_canvas_test_modules::title_cap() }
+    with_module! { out, "test-deprecated", deep_canvas_test_modules::deprecated() }
+    with_module! { out, "test-check-kind", deep_canvas_test_modules::checks() }
+    with_module! { out, "test-glyph-label", deep_canvas_test_modules::label() }
+    with_module! { out, "test-export-guards", deep_canvas_test_modules::guards() }
+    with_module! { out, "test-boom", deep_canvas_test_modules::boom() }
     // Issues #185 and #1920: test.sim@1's implementations and their variants, and test module c.
     #[cfg(feature = "test-sim")]
     out.extend(test_sim::modules());
@@ -2162,53 +1712,26 @@ fn modules(set: BuildSet) -> Vec<Module> {
         }
     }
     #[cfg(feature = "test-ease-in-motion")]
-    for m in &mut out {
-        if m.manifest.name == "motion" {
-            *m = deep_canvas_motion::module::declaring_eases();
-        }
-    }
+    stand_in(
+        &mut out,
+        "motion",
+        deep_canvas_motion::module::declaring_eases,
+    );
     #[cfg(feature = "test-follow-stream-in-motion")]
-    for m in &mut out {
-        if m.manifest.name == "motion" {
-            *m = test_registries::motion_filling_follow_stream();
-        }
-    }
+    stand_in(
+        &mut out,
+        "motion",
+        test_registries::motion_filling_follow_stream,
+    );
     #[cfg(feature = "test-ease-renumbered")]
-    for m in &mut out {
-        if m.manifest.name == "motion" {
-            *m = deep_canvas_motion::module::renumbered();
-        }
-    }
+    stand_in(&mut out, "motion", deep_canvas_motion::module::renumbered);
     out
 }
 
-/// The seams' backends this build ships, each `seam.<seam>`, an implementation of its seam's
-/// interface the seal holds beside the build set's canvas modules (#185), and under
-/// `test-gpu-second-backend` a second GPU backend beside the first, which the seal refuses.
-fn seam_backends() -> Vec<Module> {
-    use deep_canvas_seams::module;
-    #[allow(unused_mut)]
-    let mut out = vec![
-        module("fonts", "seam.fonts", deep_text::FONTS),
-        module(
-            "cpu",
-            "seam.cpu",
-            deep_canvas_seams::cpu(std::env::consts::ARCH),
-        ),
-        module("headless", "seam.headless", deep_canvas_seams::HEADLESS),
-        module("gpu", "seam.gpu", deep_gpu::seam::BACKEND),
-        module("network", "seam.network", deep_relay::macos::BACKEND),
-    ];
-    #[cfg(feature = "test-gpu-second-backend")]
-    out.push(module(
-        "gpu",
-        "seam.gpu.second",
-        deep_canvas_seams::Backend {
-            name: "wgpu-metal-second",
-            version: deep_gpu::seam::BACKEND.version,
-        },
-    ));
-    out
+fn stand_in(held: &mut [Module], name: &str, make: impl Fn() -> Module) {
+    for m in held.iter_mut().filter(|m| m.manifest.name == name) {
+        *m = make();
+    }
 }
 
 mod interfaces;
@@ -2265,22 +1788,20 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
     let mut held = physics::ordered(modules(build_set()));
     // #221: marks2d with a planted relation solve, whose entries the constraint kit refuses.
     if let Some(StartPlanted::Relations(p)) = planted {
-        for m in held.iter_mut().filter(|m| m.manifest.name == "marks2d") {
-            *m = deep_canvas_marks::modules::marks2d_planted(p);
-        }
+        stand_in(&mut held, "marks2d", || {
+            deep_canvas_marks::modules::marks2d_planted(p)
+        });
     }
     // #489: motion with a planted constraint solve, whose entry the constraint kit refuses.
     if let Some(StartPlanted::Constraints(p)) = planted {
-        for m in held.iter_mut().filter(|m| m.manifest.name == "motion") {
-            *m = deep_canvas_motion::module::planted(p);
-        }
+        stand_in(&mut held, "motion", || {
+            deep_canvas_motion::module::planted(p)
+        });
     }
     // #308: the input module, or the test control kind, with a planted program.
     if let Some(StartPlanted::Input(p)) = planted {
-        for m in held.iter_mut().filter(|m| m.manifest.name == "input") {
-            if let Some(planted) = deep_canvas_input::module::planted(p) {
-                *m = planted;
-            }
+        if let Some(planted) = deep_canvas_input::module::planted(p) {
+            stand_in(&mut held, "input", || planted.clone());
         }
     }
     if planted == Some(StartPlanted::MediaRequiresScene3d) {
@@ -2291,19 +1812,23 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
         }
     }
     if planted == Some(StartPlanted::Run(Planted::TargetReaderIsWriter)) {
-        for m in held.iter_mut().filter(|m| m.manifest.name == "media") {
-            *m = deep_canvas_media::module::png_reads_itself();
-        }
+        stand_in(
+            &mut held,
+            "media",
+            deep_canvas_media::module::png_reads_itself,
+        );
     }
     if planted == Some(StartPlanted::Run(Planted::TrustsWriteIndex)) {
-        for m in held.iter_mut().filter(|m| m.manifest.name == "effects") {
-            *m = deep_canvas_effects::module::trusts_write_index();
-        }
+        stand_in(
+            &mut held,
+            "effects",
+            deep_canvas_effects::module::trusts_write_index,
+        );
     }
     if let Some(StartPlanted::ControlKind(p)) = planted {
-        for m in held.iter_mut().filter(|m| m.manifest.name == "input") {
-            *m = deep_canvas_input::module::with_test_kind(p);
-        }
+        stand_in(&mut held, "input", || {
+            deep_canvas_input::module::with_test_kind(p)
+        });
     }
     // Every build set holds text and look, since a status mark needs text's shaper and look's
     // status map; the planted seal lets a build without look start (#388).
@@ -2329,27 +1854,36 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
     for def in test_registries::core() {
         registry = registry.declares(def);
     }
-    if cfg!(feature = "test-steps-in-effects") {
-        registry = registry.plant(Fault::BaseStepsElsewhere);
-    }
-    // #490's planted openings of ease@1: its entries renumbered, or declared by motion.
-    if cfg!(feature = "test-ease-renumbered") {
-        registry = registry.plant(Fault::EaseRenumbered);
-    }
-    if cfg!(feature = "test-ease-in-motion") {
-        registry = registry.plant(Fault::EaseInMotion);
-    }
-    if cfg!(feature = "test-camera-in-scene3d") {
-        registry = registry.plant(Fault::CameraInScene3d);
-    }
-    if cfg!(feature = "test-asset-import-in-canvas") {
-        registry = registry.plant(Fault::AssetImportInCanvas);
-    }
-    if cfg!(feature = "test-export-target-in-media") {
-        registry = registry.plant(Fault::ExportTargetInMedia);
-    }
-    if cfg!(feature = "test-gpu-output-in-effects") {
-        registry = registry.plant(Fault::GpuOutputInEffects);
+    for (built, fault) in [
+        (
+            cfg!(feature = "test-steps-in-effects"),
+            Fault::BaseStepsElsewhere,
+        ),
+        (
+            cfg!(feature = "test-ease-renumbered"),
+            Fault::EaseRenumbered,
+        ),
+        (cfg!(feature = "test-ease-in-motion"), Fault::EaseInMotion),
+        (
+            cfg!(feature = "test-camera-in-scene3d"),
+            Fault::CameraInScene3d,
+        ),
+        (
+            cfg!(feature = "test-asset-import-in-canvas"),
+            Fault::AssetImportInCanvas,
+        ),
+        (
+            cfg!(feature = "test-export-target-in-media"),
+            Fault::ExportTargetInMedia,
+        ),
+        (
+            cfg!(feature = "test-gpu-output-in-effects"),
+            Fault::GpuOutputInEffects,
+        ),
+    ] {
+        if built {
+            registry = registry.plant(fault);
+        }
     }
     // #412: the fixture ring keeps the bare name the issue gives it (`ring@1`, `ring@2`).
     if cfg!(any(feature = "test-ring-a", feature = "test-ring-b")) {
@@ -2458,6 +1992,7 @@ fn main() {
         "test-encode-tool" => std::process::exit(export::test_tools::run(&args[1..])),
         // #162: this binary's copy as the Lottie export's reference reader.
         "lottie-reader" => std::process::exit(deep_lottie_reader::serve(&args[1..])),
+        "hands" => std::process::exit(input::hands::command(&args[1..])),
         _ => {}
     }
     let stdout = io::stdout();

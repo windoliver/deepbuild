@@ -10,6 +10,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::camera::three;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
@@ -52,8 +54,8 @@ pub enum Rel {
 }
 
 impl Rel {
-    pub fn parse(s: &str) -> Option<Rel> {
-        Some(match s {
+    pub fn named(name: &str) -> Option<Rel> {
+        Some(match name {
             "on" => Rel::On,
             "inside" => Rel::Inside,
             "next_to" => Rel::NextTo,
@@ -64,6 +66,7 @@ impl Rel {
             _ => return None,
         })
     }
+
     pub fn name(self) -> &'static str {
         match self {
             Rel::On => "on",
@@ -929,10 +932,16 @@ pub fn is_arrangement(item: &Value) -> bool {
     item.get("kind").and_then(Value::as_str) == Some(KIND)
 }
 
+fn is_volume(item: &Value) -> bool {
+    item.get("kind").and_then(Value::as_str) == Some("volume@1")
+}
+
+fn is_medium(item: &Value) -> bool {
+    is_volume(item) && item.pointer("/params/kind").and_then(Value::as_str) != Some("data")
+}
+
 pub(crate) fn ids(v: Option<&Value>) -> Vec<String> {
-    v.and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(v)
         .filter_map(|x| x.as_str().map(str::to_string))
         .collect()
 }
@@ -958,11 +967,10 @@ pub(crate) fn dims_of(item: &Value) -> Option<V3> {
     if kind.starts_with("light.") {
         return None;
     }
-    let a = item.pointer("/params/size")?.as_array()?;
-    if a.len() != 3 {
-        return None;
+    match item.pointer("/params/size") {
+        Some(size) => three(size),
+        None => is_volume(item).then_some([1.0; 3]),
     }
-    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
 }
 
 pub(crate) fn body(id: &str, size: V3, at: &At) -> Body {
@@ -982,12 +990,13 @@ pub(crate) fn body(id: &str, size: V3, at: &At) -> Body {
 
 /// Every solid in the document, in document order, with the transform `at_of` gives it.
 fn solids(doc: &Value, at_of: &dyn Fn(&str, &Value) -> At) -> Vec<Body> {
-    doc.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(doc.get("items"))
         .filter(|(_, item)| !is_arrangement(item))
-        .filter_map(|(id, item)| Some(body(id, dims_of(item)?, &at_of(id, item))))
+        .filter_map(|(id, item)| {
+            let hollow = is_medium(item);
+            let body = body(id, dims_of(item)?, &at_of(id, item));
+            Some(Body { hollow, ..body })
+        })
         .collect()
 }
 
@@ -1051,10 +1060,9 @@ fn set_of(
     let placed = placed_ids(&item);
     let out = ids(item.pointer("/params/broken_out"));
     let mut relations = Vec::new();
-    let list = item.pointer("/params/relations").and_then(Value::as_array);
-    for (k, r) in list.into_iter().flatten().enumerate() {
+    for (k, r) in elements_in(item.pointer("/params/relations")).enumerate() {
         let path = format!("items/{id}/params/relations/{k}");
-        let rel = r.get("rel").and_then(Value::as_str).and_then(Rel::parse);
+        let rel = r.get("rel").and_then(Value::as_str).and_then(Rel::named);
         let (Some(a), Some(rel), Some(b)) = (
             r.get("a").and_then(Value::as_str),
             rel,
@@ -1099,6 +1107,17 @@ impl deep_canvas::schedule::Canonical for Arranged {
 }
 
 impl Arranged {
+    pub fn of(
+        doc: &Value,
+        planted: Option<&str>,
+    ) -> Result<Arranged, (&'static str, String, Value)> {
+        let mut all = Arranged::default();
+        for (id, _) in entries_in(doc.get("items")).filter(|(_, i)| is_arrangement(i)) {
+            all.0.extend(solve_doc(doc, id, planted)?.0);
+        }
+        Ok(all)
+    }
+
     /// `doc` as a frame draws it: each arranged item's `at` at its solved place. A draw path that
     /// reads the document rather than `core.transform` takes the solve this way, never solving.
     pub fn apply(&self, doc: &mut Value) {
@@ -1270,18 +1289,12 @@ pub fn audit(doc: &Value, at_of: &dyn Fn(&str, &Value) -> At) -> Vec<Value> {
         out.push(json!({"check": "overlap", "ids": [a, b], "depth": o.depth, "fix": fix}));
     }
     for (i, b) in bodies.iter().enumerate() {
-        if floating.contains(&b.id) || support(&bodies, i, support_tol).is_some() {
+        if b.hollow || floating.contains(&b.id) || support(&bodies, i, support_tol).is_some() {
             continue;
         }
         out.push(json!({"check": "support", "ids": [b.id], "fix": format!("rest {} on something, or declare it floating", b.id)}));
     }
-    for (id, _) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter(|(_, i)| is_arrangement(i))
-    {
+    for (id, _) in entries_in(doc.get("items")).filter(|(_, i)| is_arrangement(i)) {
         let Ok(set) = set_of(doc, id, at_of, true) else {
             continue;
         };
@@ -1353,6 +1366,57 @@ mod tests {
         assert!(
             g >= 0.999,
             "the stool stands at least 1 m from the table: {g}"
+        );
+    }
+
+    #[test]
+    fn a_fog_is_passed_through_and_needs_nothing_to_stand_on() {
+        let near = json!({"a": "stool", "rel": "near", "b": "table", "d": 0.5});
+        let clear = room([3.0, 0.25, 0.0], near);
+        let mut foggy = clear.clone();
+        foggy["items"]["mist"] = json!({"kind": "volume@1", "at": {"pos": [0.0, 1.6, 0.0]},
+            "params": {"kind": "fog", "size": [10.0, 3.0, 10.0]}});
+        assert_eq!(
+            solve_doc(&foggy, "set", None),
+            solve_doc(&clear, "set", None),
+            "the stool goes where it goes without the fog"
+        );
+        let named: Vec<Value> = audit(&foggy, &|_, item| At::of(item.get("at")))
+            .into_iter()
+            .filter(|f| f["ids"].to_string().contains("mist"))
+            .collect();
+        assert_eq!(
+            named,
+            Vec::<Value>::new(),
+            "the audit asks nothing of the fog"
+        );
+    }
+
+    #[test]
+    fn a_data_grid_takes_up_room_as_a_box_does() {
+        let hall = |item: Value| {
+            let mut doc = room(
+                [3.0, 0.25, 0.0],
+                json!({"a": "stool", "rel": "near", "b": "table", "d": 0.5}),
+            );
+            doc["items"]["scan"] = item;
+            let found = audit(&doc, &|_, item| At::of(item.get("at")));
+            (solve_doc(&doc, "set", None), found)
+        };
+        let at = json!({"pos": [1.2, 0.6, 0.0]});
+        let size = json!([0.4, 1.0, 0.4]);
+        assert_eq!(
+            hall(json!({"kind": "volume@1", "at": at, "params": {"kind": "data", "size": size}})),
+            hall(json!({"kind": "mark.box@1", "at": at, "params": {"size": size}}))
+        );
+    }
+
+    #[test]
+    fn a_volume_with_no_size_is_the_box_its_default_makes_it() {
+        let volume = |params: Value| json!({"kind": "volume@1", "params": params});
+        assert_eq!(
+            dims_of(&volume(json!({}))),
+            dims_of(&volume(json!({"size": [1.0, 1.0, 1.0]})))
         );
     }
 

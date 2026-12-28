@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/5838/chart-point.test.ts › #5838.fb2866b3 the window draws the launch lab's chart point where render_back draws it › #5838.fb2866b3 a planted window that draws a 3D panel's 2D items from the session's own drawing (window_draws_session_items) fails, naming the chart's point at 7.45 s",
+      "note": "",
+      "reason": "retired by #5838's blind redrafts: under the plant the first draft's window reads \"draws no chart's point\" while its failsNaming asks for the words \"the chart's point\", so it fails on its own message wording at PR 5863 head 5c91c62dea (mac5838d, 2026-12-16), while its criterion row passes there. tests/acceptance/5838-redraft-ac1a/ and tests/acceptance/5838-redraft-ac1b/, written blind from the same issue and design, carry this criterion and its window_draws_session_items twin and pass 2 of 2 each on the work. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (5838-redraft-ac1a and 5838-redraft-ac1b, each 2 of 2 at PR 5863 head 5c91c62dea, RESULT mac5838d 2026-12-16T14:26:32Z, and each 2 of 2 failing at the base dd5bb7de3a, RESULT mac5838c 2026-12-16T14:19:17Z)",
+      "redraft": "tests/acceptance/5838-redraft-ac1a/chart-point.test.ts"
+    }
+  ]
+}

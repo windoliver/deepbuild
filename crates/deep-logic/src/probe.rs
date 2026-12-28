@@ -17,7 +17,7 @@ use serde_json::{json, Value};
 use crate::grid_bot::Iface;
 use crate::piece::{check_in, History, Ty};
 use crate::play::{gesture, refused, seeded, Plants};
-use crate::world::{track_of, Entry, Given, Record, World};
+use crate::world::{Entry, Given, Record, World};
 use crate::Planted;
 
 /// One test: a listed or drawn row of the interface, put as its action's gesture, or entries
@@ -118,48 +118,35 @@ pub fn probe(
         .and_then(Value::as_i64)
         .unwrap_or(1)
         .max(1);
-    let entries: Vec<Entry> = call
+    let mut entries: Vec<Entry> = call
         .get("track")
         .and_then(Value::as_array)
         .map(|a| a.iter().map(Entry::parse).collect::<Option<_>>())
         .unwrap_or(Some(Vec::new()))
         .ok_or_else(|| refused("bad_input", json!("track: entries")))?;
     // The ranged names: each path's elements must stay in its range.
-    let ranges: Vec<(String, usize, String, [f64; 2])> = probe
-        .get("ranges")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter_map(|(p, r)| {
-            let (id, name) = p.split_once('.')?;
-            let i = piece.items.iter().position(|it| it.id == id)?;
-            Some((
-                p.clone(),
-                i,
-                name.to_string(),
-                [r.get(0)?.as_f64()?, r.get(1)?.as_f64()?],
-            ))
-        })
-        .collect();
+    let ranges: Vec<(String, usize, String, [f64; 2])> =
+        deep_canvas::document::entries_in(probe.get("ranges"))
+            .filter_map(|(p, r)| {
+                let (id, name) = p.split_once('.')?;
+                let i = piece.items.iter().position(|it| it.id == id)?;
+                Some((
+                    p.clone(),
+                    i,
+                    name.to_string(),
+                    [r.get(0)?.as_f64()?, r.get(1)?.as_f64()?],
+                ))
+            })
+            .collect();
     let mut at: BTreeMap<i64, Vec<(usize, Test)>> = BTreeMap::new();
     let mut n = 0;
-    for a in probe
-        .get("at")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for a in deep_canvas::document::elements_in(probe.get("at")) {
         let k = a
             .get("step")
             .and_then(Value::as_i64)
             .filter(|k| *k >= 0)
             .ok_or_else(|| refused("bad_input", json!("at: [{step, tests}]")))?;
-        for t in a
-            .get("tests")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for t in deep_canvas::document::elements_in(a.get("tests")) {
             let list = match t.get("edges").and_then(Value::as_str) {
                 Some(c) => {
                     let declared = controls.get(c).ok_or_else(|| {
@@ -183,15 +170,11 @@ pub fn probe(
             }
         }
     }
+    let until = at.keys().last().unwrap_or(&0) + 1 + settle;
+    let (clock, plain) = (call.get("clock"), Planted::default());
+    crate::clock::scripted(&piece, clock, (0, until), &plain, &mut entries)?;
     let mut rec = Record::default();
-    let mut world = World::new(
-        piece.clone(),
-        track_of(&entries),
-        false,
-        Planted::default(),
-        &mut rec,
-        None,
-    )?;
+    let mut world = World::fresh(&piece, &entries, false, Planted::default(), &mut rec)?;
     let mut out: Vec<Value> = Vec::with_capacity(n);
     for (k, tests) in at {
         world.run_through(k * step, &mut rec);
@@ -250,14 +233,8 @@ pub fn probe(
                 .into_iter()
                 .enumerate()
                 .map(|(j, (control, value))| Entry {
-                    t: (k + 1) * step,
                     seq: j as u32,
-                    control,
-                    value,
-                    writer: "bot".into(),
-                    player: 1,
-                    as_of: None,
-                    arrived: 0,
+                    ..Entry::by("bot", (k + 1) * step, control, value)
                 })
                 .collect();
             let done = settled(&mut world, &iface, &put, k, step, settle, &ranges)?;

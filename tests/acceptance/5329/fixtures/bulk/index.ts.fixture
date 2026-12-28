@@ -1,0 +1,22 @@
+const PARAMS = {
+  type: 'object',
+  properties: { bytes: { type: 'integer', minimum: 1 } },
+  required: ['bytes'],
+  additionalProperties: false,
+};
+
+export default async function (deep: any): Promise<void> {
+  await deep.registerJob('bulk.write', {
+    schema: { params: PARAMS, inputs: {} },
+    outputs: { a: { media: 'application/octet-stream' }, b: { media: 'application/octet-stream' } },
+    key: ['tool', 'params', 'inputs'],
+    output_checks: [],
+    qualification: { fixtures: [{ name: 'thirty', params: { bytes: 30 }, inputs: {}, expect: { a: 'abcdefghijklmnopqrstuvwxyzabcd', b: 'ABCDEFGHIJKLMNOPQRSTUVWXYZABCD' } }] },
+  });
+  await deep.registerJobTool('bulk.write', {
+    tool: 'bulk-write@1.0.0',
+    params: PARAMS,
+    run: { dir: 'tool', entry: 'write.mjs' },
+    qualification: { same_bytes: true },
+  });
+}

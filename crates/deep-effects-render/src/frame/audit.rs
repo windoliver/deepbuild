@@ -7,13 +7,14 @@ use deep_gpu::encode::Job;
 use deep_gpu::stamps::resolve_after_passes;
 use deep_scene3d_render::Profiler;
 
-use super::{timings, Effects};
+use super::Effects;
 use crate::reference::target;
+use crate::runner::LINEAR;
 
 impl Effects {
     pub(super) fn counts_job(&mut self, device: &Device, size: [u32; 2]) -> Job {
         if self.counts.as_ref().is_none_or(|c| c.0 != size) {
-            let tex = target(device, "particles overdraw", size);
+            let tex = target(device, "particles overdraw", size, LINEAR);
             let view = tex.counted_view(&Default::default());
             self.counts = Some((size, tex, view));
         }
@@ -83,4 +84,26 @@ fn half(bits: u16) -> f32 {
     } else {
         v
     }
+}
+
+pub fn timings(results: &[wgpu_profiler::GpuTimerQueryResult]) -> (f64, BTreeMap<String, f64>) {
+    let mut spans: Vec<(&str, f64, f64)> = results
+        .iter()
+        .filter_map(|r| r.time.as_ref().map(|t| (r.label.as_str(), t.start, t.end)))
+        .collect();
+    spans.sort_by(|a, b| a.2.total_cmp(&b.2));
+    let mut per = BTreeMap::new();
+    let (Some(first), Some(last)) = (
+        spans.iter().map(|s| s.1).reduce(f64::min),
+        spans.last().map(|s| s.2),
+    ) else {
+        return (0.0, per);
+    };
+    let mut reached = first;
+    for (label, start, end) in &spans {
+        let own = (end - start.max(reached)).max(0.0);
+        *per.entry(label.to_string()).or_insert(0.0) += own * 1e3;
+        reached = reached.max(*end);
+    }
+    ((last - first) * 1e3, per)
 }

@@ -1,5 +1,7 @@
 import type { ChecksProvider } from './checks-port.js';
 import type { DecisionsProvider } from './decisions-port.js';
+import type { Item } from './doctor.js';
+import type { NumbersOptions, NumbersReads } from './numbers-port.js';
 import type { EnvironmentProvider } from './environment-port.js';
 import type { ForgeProvider } from './forge-port.js';
 import type { KnowledgeProvider } from './knowledge-port.js';
@@ -15,6 +17,8 @@ export interface CoreProviders {
   forge: ForgeProvider;
   workspaces: WorkspacesProvider;
   telemetry: (o: { record: RecordStore; connection: Connection }, asked: boolean) => Promise<{ close(): Promise<void> } | undefined>;
+  telemetryDoctor: (env: NodeJS.ProcessEnv) => Promise<Item[]>;
+  numbers: (o: NumbersOptions) => NumbersReads;
 }
 
 type Opened = { close(): Promise<void> } | void;

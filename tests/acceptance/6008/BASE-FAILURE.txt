@@ -1,0 +1,71 @@
+Base 1c7685a413, macOS arm64 (aarch64-apple-darwin), Dec 17 2026, each file run once.
+
+Builds, all under scripts/lease, exit 0:
+  cargo build --locked -j 6 --release -p deep-physics-rapier --bin deep-physics
+  cargo build --locked -j 6 -p deep-physics-rapier --bin deep-physics --features test-backends
+  cargo rustc --locked -j 6 -p deep-physics-rapier --lib --crate-type cdylib --target wasm32-unknown-unknown
+
+Run, from the checkout's root:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 240 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/6008 --no-file-parallelism --testTimeout=600000
+
+Result: Test Files 6 failed (6), Tests 17 failed (17), Duration 8.46s; vitest exit 1.
+Every test fails, each for want of the feature: the base refuses a force of kind spin_lift at check
+(out_of_range at forces/lift/kind: "a force's kind must be uniform, drag, wind, spring_to_point, buoyancy,
+inverse_square, magnetic or lennard_jones"), knows none of the planted names or the test backend
+(exit 2, {"ok":false,"code":"bad_input"}), claims no spin_lift in its caps, and its kit holds no curl or float.
+
+ac1-curl.test.ts (3 failed)
+  FAIL #6008.de382fa1 the ball keeps 25 m/s within 0.1% at every step for 5 s, curls toward −Z on a circle of 71.29 m within 1%, and is 2.863 m toward −Z at 20 m along +X, within 1%
+       the curl world isn't baked: out_of_range at forces/lift/kind
+  FAIL #6008.de382fa1 a planted law taking v × ω (spin_lift_v_cross_w) curls toward +Z and fails, naming the side
+       deep-physics --planted spin_lift_v_cross_w exits 2, not 0; stdout: {"ok":false,"code":"bad_input"}
+  FAIL #6008.de382fa1 a planted law holding S (ω × v) over the step (spin_lift_force_held) gains speed and fails, naming the speed
+       deep-physics --planted spin_lift_force_held exits 2, not 0; stdout: {"ok":false,"code":"bad_input"}
+
+ac2-speeds.test.ts (2 failed)
+  FAIL #6008.19a0c657 at 12.5 m/s the ball circles at 35.64 m and is 6.140 m to the side at 20 m, within 1%, and at half the spin it circles at 142.58 m
+       the curl world at 12.5 m/s isn't baked: out_of_range at forces/lift/kind
+       the curl world at half the spin isn't baked: out_of_range at forces/lift/kind
+  FAIL #6008.19a0c657 a planted law in v² tuned to match at 25 m/s (spin_lift_v_squared) circles at 71.29 m at 12.5 m/s and fails, naming the radius
+       deep-physics --planted spin_lift_v_squared exits 2, not 0; stdout: {"ok":false,"code":"bad_input"}
+
+ac3-float.test.ts (2 failed)
+  FAIL #6008.5bfd8486 the ball launched level at 27.97 m/s, spun 2,880°/s about +Z, stays within 1 cm of its launch height for 2 s and is 55.95 m along within 0.5%
+       the float world isn't baked: out_of_range at forces/lift/kind
+  FAIL #6008.5bfd8486 a planted law with the wrong sense (spin_lift_v_cross_w) drives the ball down and fails, naming the height and the step
+       deep-physics --planted spin_lift_v_cross_w exits 2, not 0; stdout: {"ok":false,"code":"bad_input"}
+
+ac4-no-spin.test.ts (2 failed)
+  FAIL #6008.14eac382 a ball with no spin under spin_lift and drag {quadratic: 0.0015} gives the same state bytes at every step as under drag alone
+       the ball under spin_lift and drag isn't baked: out_of_range at forces/lift/kind
+  FAIL #6008.14eac382 a planted law that also pushes along v (spin_lift_pushes_along_v) changes them and fails, naming the first step
+       deep-physics --planted spin_lift_pushes_along_v exits 2, not 0; stdout: {"ok":false,"code":"bad_input"}
+
+ac5-refusals.test.ts (5 failed)
+  Each check and bake is refused, but only by the force's kind: the one error names the force lift at forces/lift/kind,
+  not the body or the field, and the same world with spin_lift {coefficient: 0.003} on the sphere ball isn't taken.
+  FAIL #6008.5164f8e2 spin_lift on a box body is refused naming the body crate, and on the sphere it is taken
+       spin_lift on a box is refused, but no error names crate
+  FAIL #6008.5164f8e2 spin_lift on a capsule body is refused naming the body pill, and on the sphere it is taken
+       spin_lift on a capsule is refused, but no error names pill
+  FAIL #6008.5164f8e2 spin_lift on a vehicle body whose one shape is a sphere is refused naming the body cart, and on the sphere it is taken
+       spin_lift on a vehicle body is refused, but no error names cart
+  FAIL #6008.5164f8e2 spin_lift on a character body is refused naming the body walker, and on the sphere it is taken
+       spin_lift on a character body is refused, but no error names walker
+  FAIL #6008.5164f8e2 spin_lift with a coefficient of −0.003 is refused naming the field coefficient, and at 0.003 it is taken
+       spin_lift with coefficient −0.003 is refused, but no error names coefficient
+
+ac6-kit.test.ts (3 failed)
+  FAIL #6008.0d13a897 macOS arm64: the reference backend passes curl and float, each row's measured values beside its answer and tolerance and equal to a bake of its world
+       the build's reference backend claims no spin_lift in its caps
+       aarch64-apple-darwin: the kit's data holds curl 0 times, once expected, among its 164 fixtures (and float the same)
+       curl and float baked on aarch64-apple-darwin aren't baked: out_of_range at forces/lift/kind
+  FAIL #6008.0d13a897 wasm32: the physics crate built for wasm32-unknown-unknown passes curl and float, each row's measured values beside its answer and tolerance
+       the same four reasons on wasm32-unknown-unknown
+  FAIL #6008.0d13a897 the test backend claims_spin_lift claiming spin_lift passes curl and float, and with the two taken out of the kit (kit_without_spin_lift_fixtures) it is refused before any fixture runs, naming the law
+       deep-physics --backend claims_spin_lift exits 2, not 0; stdout: {"ok":false,"code":"bad_input"}
+
+The worlds are otherwise taken at the base: with spin_lift swapped for drag {linear: 0}, each of the five refusal
+worlds (ball, crate, pill, cart, walker) passes check with no issue, and the curl, float and dragged worlds bake.

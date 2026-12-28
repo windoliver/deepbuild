@@ -2,13 +2,16 @@
 
 use std::env;
 use std::ffi::c_void;
+use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::ptr::null_mut;
 
+mod credentials;
 mod pool;
 
+pub use credentials::{credential_delete, credential_get, credential_set};
 use pool::{drop_kept, give, number, semaphore_kept_by, take};
 
 type Handle = *mut c_void;
@@ -1456,6 +1459,9 @@ fn processes(only: &[String]) -> Result<u8, String> {
 pub fn run() -> i32 {
     let args: Vec<String> = env::args().collect();
     let done = match (args.get(1).map(String::as_str), args.get(2)) {
+        (Some("serve"), _) => crate::serve_loop(io::stdin().lock(), io::stdout().lock())
+            .map(|()| 0)
+            .map_err(|error| error.to_string()),
         (Some("own-pipe"), Some(name)) => own_pipe(name),
         (Some("keep-out"), Some(pid)) => keep_out(pid),
         (Some("write-kept"), Some(path)) => write_kept(path),
@@ -1469,7 +1475,7 @@ pub fn run() -> i32 {
         (Some("take"), Some(name)) => number(args.get(3)).and_then(|most| take(name, most)),
         (Some("give"), Some(name)) => number(args.get(3)).and_then(|count| give(name, count)),
         (Some("drop"), pid) => number(pid).and_then(|pid| number(args.get(3)).and_then(|handle| drop_kept(pid, handle))),
-        _ => Err(format!("usage: helper own-pipe <pipe> | {KEEP_OUT_USAGE} | {WRITE_KEPT_USAGE} | {JOB_USAGE} | {BOX_USAGE} | {LOW_USAGE} | scan [name ...] | procs [pid ...] | {POOL_USAGE}")),
+        _ => Err(format!("usage: helper own-pipe <pipe> | {KEEP_OUT_USAGE} | {WRITE_KEPT_USAGE} | {JOB_USAGE} | {BOX_USAGE} | {LOW_USAGE} | scan [name ...] | procs [pid ...] | {POOL_USAGE} | serve")),
     };
     match done {
         Ok(code) => i32::from(code),

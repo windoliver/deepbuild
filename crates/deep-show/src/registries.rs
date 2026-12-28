@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use deep_canvas::document::elements_in;
 use deep_canvas::registry::lists::{Interner, SealedEntry};
 use serde_json::{json, Value};
 
@@ -122,7 +123,7 @@ impl Hub<'_> {
                     .filter(|i| i["slot"] == interface)
                     .map(|i| {
                         let mut f = json!({"name": i["fill"], "kit": i["kit"]});
-                        for k in ["codes", "params", "outputs"] {
+                        for k in ["codes", "params", "outputs", "data"] {
                             if let Some(v) = i.get(k) {
                                 f[k] = v.clone();
                             }
@@ -158,14 +159,10 @@ impl Hub<'_> {
         if let Some(e) = reg.entry(name) {
             return Some(e.clone());
         }
-        let pinned: Vec<&str> = doc
-            .get("packs")
-            .and_then(Value::as_array)
-            .map(|p| p.iter().filter_map(Value::as_str).collect())
-            .unwrap_or_default();
-        pinned.iter().find_map(|id| {
+        let mut pinned = elements_in(doc.get("packs")).filter_map(Value::as_str);
+        pinned.find_map(|id| {
             let p = self.packs.get(id)?;
-            let run = self.sandbox.layout_entries.iter().filter(|e| e.pack == *id);
+            let run = self.sandbox.layout_entries.iter().filter(|e| e.pack == id);
             let mut e = (p.entries.iter().chain(run))
                 .find(|e| e.registry == registry && e.name == name)?
                 .clone();
@@ -184,7 +181,7 @@ impl Hub<'_> {
             .get(doc)?
             .iter()
             .find(|x| x.state == "current")
-            .map(|r| r.doc.clone())
+            .map(|r| Value::clone(&r.doc))
     }
 
     /// `{"call": "resolve", "doc", "registry", "name", "runs"?}`: the entry through the document's
@@ -303,11 +300,7 @@ mod tests {
     /// answer is a reviewed change to the file.
     #[test]
     fn the_paths_listing_is_what_the_full_set_seals() {
-        use deep_canvas::registry::BuildSet;
-        let sealed = crate::assemble(BuildSet::Full, crate::modules(BuildSet::Full))
-            .seal()
-            .expect("the shipped set seals");
-        let listed = super::paths_listing(&sealed);
+        let listed = super::paths_listing(&crate::tests::shipped());
         let committed: Value = serde_json::from_str(include_str!(
             "../../../packages/contracts/canvas-paths.json"
         ))

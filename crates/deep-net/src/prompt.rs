@@ -53,10 +53,9 @@ pub fn reads_me(doc: &Value) -> bool {
             _ => false,
         }
     }
-    let items = doc.get("items").and_then(Value::as_object);
     // #290: a driver's var names it in the document's `drivers`.
     doc.get("drivers").is_some_and(walk)
-        || items.into_iter().flatten().any(|(_, item)| {
+        || deep_canvas::document::entries_in(doc.get("items")).any(|(_, item)| {
             let p = &item["params"];
             p.get("fog").is_some_and(|f| f.get("grid").is_some()) || walk(item)
         })
@@ -157,6 +156,38 @@ pub fn refused_by_relay(host: &str, reason: &str) -> State {
         other => format!("The relay {host} refused the join: {other}."),
     };
     State::Refused(json!(reason), why)
+}
+
+pub fn server_prompt(host: &str, players: u8, state: &State) -> Value {
+    let about = format!(
+        "This piece is played on the host {host}, for up to {players} players. The host sees this copy's network address."
+    );
+    let (refused, text) = match state {
+        State::Open => (json!("none"), format!("{about} Click Join to play.")),
+        State::Joined => (json!("none"), format!("{about} Joined.")),
+        State::Refused(refused, why) => (refused.clone(), format!("The Join was refused. {why}")),
+        State::Ended(how) => (json!("none"), format!("{about} The match ended: {how}.")),
+    };
+    json!({"state": state.name(), "relay": host, "players": players, "refused": refused, "text": text})
+}
+
+pub fn refused_by_host(host: &str, why: &Value) -> State {
+    let code = why["code"].as_str().unwrap_or("refused");
+    let because = match code {
+        crate::server::AUTH_FAILED => "it holds no such token".to_string(),
+        crate::server::AUTH_TIMEOUT => "no first message reached it in time".to_string(),
+        crate::server::SERVER_FULL => "every seat is taken".to_string(),
+        crate::server::DIGEST_MISMATCH => format!(
+            "this copy's runtime digest {} isn't the host's {}",
+            why["theirs"].as_str().unwrap_or("none"),
+            why["here"].as_str().unwrap_or("none")
+        ),
+        other => other.to_string(),
+    };
+    State::Refused(
+        json!(code),
+        format!("The host {host} refused it with {code}: {because}."),
+    )
 }
 
 #[cfg(test)]

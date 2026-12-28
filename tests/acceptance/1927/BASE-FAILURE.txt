@@ -1,0 +1,948 @@
+Base run of tests/acceptance/1927 at f93f1c8294 (the blind suite commit; its parent 8b475f2e82 = origin/main = merge base; no implementation),
+on the Spark (aarch64 Linux), run i1927a request 01, 2026-12-15T08:40Z. deep-show built with
+`cargo build -j 2 --locked --bin deep-show --no-default-features --features full` (CARGO_INCREMENTAL=0,
+CARGO_PROFILE_DEV_DEBUG=0) under a throttle build grant; then
+`node node_modules/vitest/vitest.mjs run --root tests/acceptance/1927 --no-file-parallelism --testTimeout=600000`.
+
+// ... 38 more lines (total: 44)
+== build-suite  f93f1c8294 +0 uncommitted load 15.41 14.03 12.34 18/2942 696094 2026-12-15T08:16:39Z
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn install-scripts 3 packages have install scripts not yet covered by allowScripts:
+npm warn install-scripts   @parcel/watcher@2.6.0 (install: node scripts/build-from-source.js)
+npm warn install-scripts   better-sqlite3@13.0.3 (install: node-gyp rebuild)
+npm warn install-scripts   unrs-resolver@1.12.2 (postinstall: node postinstall.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+warning: a `-j` argument was passed to Cargo but Cargo is also configured with an external jobserver in its environment, ignoring the `-j` parameter
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling serde_core v1.0.229
+   Compiling serde v1.0.229
+   Compiling cfg-if v1.0.5
+   Compiling libm v0.2.16
+   Compiling log v0.4.34
+   Compiling libc v0.2.191
+   Compiling syn v3.0.9
+   Compiling syn v2.0.119
+   Compiling find-msvc-tools v0.1.15
+   Compiling bitflags v2.13.2
+   Compiling shlex v2.0.1
+   Compiling cc v1.9.0
+   Compiling foldhash v0.2.0
+   Compiling allocator-api2 v0.2.21
+   Compiling equivalent v1.0.3
+   Compiling memchr v2.8.3
+   Compiling autocfg v1.5.1
+   Compiling hashbrown v0.17.1
+   Compiling once_cell v1.21.4
+   Compiling num-traits v0.2.19
+   Compiling indexmap v2.14.2
+   Compiling version_check v0.9.5
+   Compiling typenum v1.20.1
+   Compiling thiserror v2.0.21
+   Compiling stable_deref_trait v1.2.1
+   Compiling generic-array v0.14.7
+   Compiling cpufeatures v0.2.17
+   Compiling sha2-asm v0.6.4
+   Compiling synstructure v0.14.0
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling digest v0.10.7
+   Compiling itoa v1.0.18
+   Compiling zmij v1.0.23
+   Compiling sha2 v0.10.9
+   Compiling libloading v0.8.9
+   Compiling serde_derive v1.0.229
+   Compiling bytemuck_derive v1.12.1
+   Compiling thiserror-impl v2.0.21
+   Compiling zerofrom-derive v0.1.8
+   Compiling bytemuck v1.25.2
+   Compiling yoke-derive v0.8.4
+   Compiling arrayref v0.3.9
+   Compiling serde_json v1.0.154
+   Compiling zerofrom v0.1.8
+   Compiling blake3 v1.5.5
+   Compiling yoke v0.8.3
+   Compiling tinyvec v1.13.3
+   Compiling unicode-normalization v0.1.26
+   Compiling constant_time_eq v0.3.1
+   Compiling rustix v1.1.6
+   Compiling smallvec v1.16.3
+   Compiling arrayvec v0.7.8
+   Compiling linux-raw-sys v0.12.1
+   Compiling pin-project-lite v0.2.17
+   Compiling pkg-config v0.3.34
+   Compiling font-types v0.12.7
+   Compiling deep-canvas v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas)
+   Compiling zerovec-derive v0.11.6
+   Compiling zerovec v0.11.8
+   Compiling displaydoc v0.2.7
+   Compiling writeable v0.6.4
+   Compiling zerocopy v0.8.63
+   Compiling tinystr v0.8.4
+   Compiling zerocopy-derive v0.8.63
+   Compiling litemap v0.8.3
+   Compiling icu_locale_core v2.3.0
+   Compiling potential_utf v0.1.6
+   Compiling zerotrie v0.2.5
+   Compiling memmap2 v0.9.11
+   Compiling cfg_aliases v0.2.2
+   Compiling read-fonts v0.41.0
+   Compiling icu_provider v2.3.1
+   Compiling hashbrown v0.16.1
+   Compiling linebender_resource_handle v0.1.1
+   Compiling utf8_iter v1.0.4
+   Compiling icu_collections v2.3.0
+   Compiling icu_properties_data v2.3.0
+   Compiling winnow v1.0.4
+   Compiling icu_locale_fallback_data v2.3.0
+   Compiling polycool v0.4.0
+   Compiling icu_segmenter_data v2.3.0
+   Compiling futures-core v0.3.34
+   Compiling crossbeam-utils v0.8.23
+   Compiling icu_normalizer_data v2.3.0
+   Compiling kurbo v0.13.1
+   Compiling color v0.3.3
+   Compiling euclid v0.22.14
+   Compiling slab v0.4.12
+   Compiling guillotiere v0.7.0
+   Compiling peniko v0.6.1
+   Compiling icu_locale_fallback v2.3.0
+   Compiling icu_properties v2.3.0
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling skrifa v0.44.0
+   Compiling toml_datetime v1.1.2+spec-1.1.0
+   Compiling parlance v0.1.1
+   Compiling fearless_simd v0.7.0
+   Compiling toml_edit v0.25.17+spec-1.1.0
+   Compiling fontique v0.12.0
+   Compiling harfrust v0.12.0
+   Compiling parley_data v0.12.0
+   Compiling icu_normalizer v2.3.0
+   Compiling icu_segmenter v2.3.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/vendor/icu_segmenter)
+   Compiling deep-canvas-seams v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-seams)
+   Compiling vello_common v0.3.0
+   Compiling enumflags2_derive v0.7.12
+   Compiling futures-io v0.3.34
+   Compiling downcast-rs v1.2.1
+   Compiling static_assertions v1.1.0
+   Compiling parley_emoji v0.12.0
+   Compiling proc-macro-crate v3.5.0
+   Compiling parley_engine v0.12.0
+   Compiling glifo v0.4.0
+   Compiling zvariant_utils v4.2.0
+   Compiling half v2.7.1
+   Compiling dlib v0.5.3
+   Compiling slotmap v1.1.1
+   Compiling unicode-script v0.5.8
+   Compiling unicode-width v0.2.2
+   Compiling parking v2.2.1
+   Compiling zvariant_derive v5.15.1
+   Compiling unicode-security v0.1.3
+   Compiling vello_cpu v0.3.0
+   Compiling parley v0.12.0
+   Compiling link-section v0.19.3
+   Compiling linktime-proc-macro v0.2.3
+   Compiling endi v1.1.1
+   Compiling ctor v1.0.13
+   Compiling polling v3.11.0
+   Compiling deep-text v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-text)
+   Compiling wayland-sys v0.31.11
+   Compiling taffy v0.14.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/vendor/taffy)
+   Compiling deep-fonts v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-fonts)
+   Compiling deep-canvas-drawn v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-drawn)
+   Compiling tracing-attributes v0.1.31
+   Compiling wayland-backend v0.3.17
+   Compiling tracing-core v0.1.36
+   Compiling adler2 v2.0.1
+   Compiling unicase v2.10.0
+   Compiling simd-adler32 v0.3.10
+   Compiling raw-window-handle v0.6.2
+   Compiling deep-canvas-marks v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-marks)
+   Compiling tracing v0.1.44
+   Compiling rustc-hash v1.1.0
+   Compiling scoped-tls v1.0.1
+   Compiling fastrand v2.5.0
+   Compiling naga-types v30.0.1
+   Compiling event-listener v5.4.2
+   Compiling enumflags2 v0.7.12
+   Compiling concurrent-queue v2.5.0
+   Compiling zcheapstr v1.1.0
+   Compiling profiling-procmacros v1.0.18
+   Compiling ordered-float v5.5.0
+   Compiling quick-xml v0.41.0
+   Compiling crc32fast v1.5.2
+   Compiling bit-vec v0.9.1
+   Compiling anyhow v1.0.104
+   Compiling wayland-client v0.31.15
+   Compiling bit-set v0.10.0
+   Compiling wayland-scanner v0.31.11
+   Compiling profiling v1.0.18
+   Compiling zvariant v5.15.1
+   Compiling event-listener-strategy v0.5.4
+   Compiling futures-lite v2.6.1
+   Compiling codespan-reporting v0.13.1
+   Compiling parking_lot_core v0.9.12
+   Compiling zbus_names v4.3.5
+   Compiling naga v30.0.1
+   Compiling async-io v2.6.0
+   Compiling ash v0.38.0+1.3.281
+   Compiling scopeguard v1.2.0
+   Compiling lock_api v0.4.14
+   Compiling async-trait v0.1.92
+   Compiling spirv v0.4.0+sdk-1.4.341.0
+   Compiling errno v0.3.14
+   Compiling async-task v4.7.1
+   Compiling signal-hook-registry v1.4.8
+   Compiling parking_lot v0.12.5
+   Compiling async-channel v2.5.0
+   Compiling wgpu-types v30.0.1
+   Compiling miniz_oxide v0.8.9
+   Compiling wgpu-hal v30.0.1 (~/deepbuild/.claude/worktrees/issue-1927-bevel/vendor/wgpu-hal)
+   Compiling num-complex v0.4.6
+   Compiling uuid v1.28.0
+   Compiling wasmtime-internal-core v49.0.5
+   Compiling atomic-waker v1.1.2
+   Compiling presser v0.3.1
+   Compiling gpu-allocator v0.28.0
+   Compiling piper v0.2.5
+   Compiling wgpu-naga-bridge v30.0.1
+   Compiling async-signal v0.2.14
+   Compiling wayland-protocols v0.32.13
+   Compiling zbus_xml v5.2.1
+   Compiling async-lock v3.4.2
+   Compiling wide v1.7.1
+   Compiling zune-core v0.5.3
+   Compiling heck v0.5.0
+   Compiling renderdoc-sys v1.1.0
+   Compiling cranelift-srcgen v0.136.5
+   Compiling cursor-icon v1.2.0
+   Compiling rustc-hash v2.1.3
+   Compiling futures-sink v0.3.34
+   Compiling futures-channel v0.3.34
+   Compiling cranelift-assembler-x64-meta v0.136.5
+   Compiling zune-jpeg v0.5.15
+   Compiling async-process v2.5.0
+   Compiling zbus-lockstep v0.5.2
+   Compiling blocking v1.7.0
+   Compiling async-executor v1.14.0
+   Compiling zbus_macros v5.19.0
+   Compiling async-broadcast v0.7.2
+   Compiling ordered-stream v0.2.0
+   Compiling wgpu-core v30.0.1
+   Compiling x11-dl v2.21.0
+   Compiling futures-macro v0.3.34
+   Compiling serde_repr v0.1.21
+   Compiling async-recursion v1.2.0
+   Compiling either v1.19.0
+   Compiling xkeysym v0.2.1
+   Compiling siphasher v1.0.4
+   Compiling futures-task v0.3.34
+   Compiling litrs v1.0.1
+   Compiling xcursor v0.3.11
+   Compiling hex v0.4.3
+   Compiling zbus v5.19.0
+   Compiling document-features v0.2.12
+   Compiling futures-util v0.3.34
+   Compiling phf_shared v0.14.0
+   Compiling zbus-lockstep-macros v0.5.2
+   Compiling wgpu-core-deps-windows-linux-android v30.0.1
+   Compiling calloop v0.14.5
+   Compiling wgpu v30.0.1
+   Compiling pulley-macros v49.0.5
+   Compiling num-integer v0.1.47
+   Compiling keyboard-types v0.8.3
+   Compiling semver v1.0.28
+   Compiling smol_str v0.3.6
+   Compiling dpi v0.1.2
+   Compiling phf_generator v0.14.0
+   Compiling winit-core v0.31.0-beta.4
+   Compiling wasmparser v0.258.3
+   Compiling num-bigint v0.4.8
+   Compiling atspi-common v0.13.0
+   Compiling cranelift-bitset v0.136.5
+   Compiling xkbcommon-dl v0.4.2
+   Compiling deep-canvas-motion v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-motion)
+   Compiling zune-inflate v0.2.54
+   Compiling smithay-client-toolkit v0.21.1
+   Compiling web-time v1.1.0
+   Compiling cranelift-isle v0.136.5
+   Compiling crossbeam-epoch v0.9.21
+   Compiling winit-common v0.31.0-beta.4
+   Compiling pulley-interpreter v49.0.5
+   Compiling num-rational v0.4.2
+   Compiling phf_macros v0.14.0
+   Compiling calloop-wayland-source v0.4.1
+   Compiling futures-executor v0.3.34
+   Compiling wayland-cursor v0.31.14
+   Compiling wayland-csd-frame v0.3.0
+   Compiling wayland-protocols-experimental v20251230.0.3
+   Compiling wayland-protocols-misc v0.3.12
+   Compiling wayland-protocols-wlr v0.3.12
+   Compiling accesskit v0.25.2
+   Compiling gethostname v1.1.0
+   Compiling cobs v0.3.0
+   Compiling aho-corasick v1.1.5
+   Compiling bumpalo v3.20.3
+   Compiling target-lexicon v0.13.5
+   Compiling percent-encoding v2.3.2
+   Compiling fnv v1.0.7
+   Compiling x11rb-protocol v0.14.0
+   Compiling cranelift-codegen-shared v0.136.5
+   Compiling bit_field v0.10.4
+   Compiling as-raw-xcb-connection v1.0.1
+   Compiling regex-syntax v0.8.11
+   Compiling deep-gpu v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-gpu)
+   Compiling lebe v0.5.3
+   Compiling exr v1.74.3
+   Compiling regex-automata v0.4.18
+   Compiling cranelift-codegen-meta v0.136.5
+   Compiling gimli v0.33.0
+   Compiling x11rb v0.14.0
+   Compiling postcard v1.1.3
+   Compiling accesskit_consumer v0.39.2
+   Compiling futures v0.3.34
+   Compiling phf v0.14.0
+   Compiling cranelift-entity v0.136.5
+   Compiling atspi-proxies v0.13.0
+   Compiling cranelift-assembler-x64 v0.136.5
+   Compiling wayland-protocols-plasma v0.3.12
+   Compiling miniz_oxide v0.9.1
+   Compiling winit v0.31.0-beta.4
+   Compiling strict-num v0.1.1
+   Compiling roxmltree v0.20.0
+   Compiling leb128fmt v0.1.0
+   Compiling crossbeam-deque v0.8.8
+   Compiling winit-wayland v0.31.0-beta.4
+   Compiling wasm-encoder v0.258.3
+   Compiling tiny-skia-path v0.11.4
+   Compiling cranelift-codegen v0.136.5
+   Compiling atspi v0.29.0
+   Compiling cranelift-bforest v0.136.5
+   Compiling accesskit_atspi_common v0.21.1
+   Compiling winit-x11 v0.31.0-beta.4
+   Compiling deep-hdr v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-hdr)
+   Compiling approx v0.5.1
+   Compiling matrixmultiply v0.3.11
+   Compiling glob v0.3.4
+   Compiling byteorder v1.5.0
+   Compiling arbitrary v1.5.0
+   Compiling clang-sys v1.9.1
+   Compiling accesskit_unix v0.24.1
+   Compiling cranelift-control v0.136.5
+   Compiling tiny-skia v0.11.4 (~/deepbuild/.claude/worktrees/issue-1927-bevel/vendor/tiny-skia)
+   Compiling flate2 v1.1.10
+   Compiling regalloc2 v0.15.2
+   Compiling fdeflate v0.3.7
+   Compiling prettyplease v0.2.37
+   Compiling rawpointer v0.2.1
+   Compiling deep-shell-macros v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-shell-macros)
+   Compiling getrandom v0.3.4
+   Compiling deep-shell v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-shell)
+   Compiling png v0.18.1
+   Compiling deep-canvas-scene3d v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-scene3d)
+   Compiling glam v0.33.12
+   Compiling simba v0.10.2
+   Compiling read-fonts v0.47.0
+   Compiling num-derive v0.4.2
+   Compiling nalgebra-macros v0.3.0
+   Compiling ring v0.17.14
+   Compiling termcolor v1.4.1
+   Compiling lazy_static v1.5.1
+   Compiling minimal-lexical v0.2.1
+   Compiling nalgebra v0.35.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/vendor/nalgebra)
+   Compiling nom v7.1.3
+   Compiling symphonia-core v0.6.1
+   Compiling wasmprinter v0.258.3
+   Compiling deep-pixels v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-pixels)
+   Compiling itertools v0.14.0
+   Compiling object v0.40.0
+   Compiling wasmtime-internal-versioned-export-macros v49.0.5
+   Compiling equator-macro v0.4.2
+   Compiling wasmtime-internal-unwinder v49.0.5
+   Compiling zeroize v1.9.1
+   Compiling bindgen v0.71.1
+   Compiling wasmtime-internal-component-util v49.0.5
+   Compiling heapless v0.8.0
+   Compiling rustls-pki-types v1.15.1
+   Compiling equator v0.4.2
+   Compiling itertools v0.13.0
+   Compiling rand_core v0.9.5
+   Compiling glamx v0.3.1 (~/deepbuild/.claude/worktrees/issue-1927-bevel/vendor/glamx)
+   Compiling cexpr v0.6.0
+   Compiling wasmtime-environ v49.0.5
+   Compiling hash32 v0.3.1
+   Compiling regex v1.13.1
+   Compiling ppv-lite86 v0.2.21
+   Compiling serde_arrays v0.2.0
+   Compiling getrandom v0.2.17
+   Compiling ena v0.14.4
+   Compiling color_quant v1.1.0
+   Compiling shlex v1.3.0
+   Compiling wasmtime-internal-cranelift v49.0.5
+   Compiling regex-lite v0.1.9
+   Compiling rustversion v1.0.23
+   Compiling httparse v1.10.1
+   Compiling quick-error v2.0.1
+   Compiling weezl v0.1.12
+   Compiling rayon-core v1.13.0
+   Compiling byteorder-lite v0.1.0
+   Compiling untrusted v0.9.0
+   Compiling image-webp v0.2.4
+   Compiling gif v0.14.2
+   Compiling symphonia-metadata v0.6.1
+   Compiling rand_chacha v0.9.0
+   Compiling aligned-vec v0.6.4
+   Compiling wasmtime v49.0.5
+   Compiling cranelift-native v0.136.5
+   Compiling cranelift-frontend v0.136.5
+   Compiling naga v30.0.1 (~/deepbuild/.claude/worktrees/issue-1927-bevel/vendor/naga)
+   Compiling meshopt v0.7.0
+   Compiling jobserver v0.1.35
+   Compiling wasmi_core v1.1.0
+   Compiling unicode-math-class v0.1.0
+   Compiling rustls v0.23.46
+   Compiling robust v1.2.0
+   Compiling paste v1.0.15
+   Compiling unicode-xid v0.2.6
+   Compiling bytes v1.12.1
+   Compiling http v1.5.0
+   Compiling pp-rs v0.2.1
+   Compiling spade v2.15.1
+   Compiling deep-math-layout v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-math-layout)
+   Compiling wasmi_ir v1.1.0
+   Compiling nasm-rs v0.3.2
+   Compiling thorvg-sys v0.4.0+thorvg-1.1.2
+   Compiling v_frame v0.3.9
+   Compiling rstar v0.13.1
+   Compiling rand v0.9.5
+   Compiling symphonia-common v0.6.1
+   Compiling deep-images v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-images)
+   Compiling rustls-webpki v0.103.16
+   Compiling deep-canvas-effects v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-effects)
+   Compiling wast v258.0.3
+   Compiling addr2line v0.26.1
+   Compiling wasmtime-internal-jit-icache-coherence v49.0.5
+   Compiling deep-marks-vello v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-marks-vello)
+   Compiling memfd v0.6.6
+   Compiling sha1 v0.10.7
+   Compiling as-slice v0.2.1
+   Compiling float-cmp v0.10.0
+   Compiling bstr v1.13.1
+   Compiling av-scenechange v0.14.1
+   Compiling spin v0.9.9
+   Compiling openssl-probe v0.2.1
+   Compiling built v0.8.1
+   Compiling subtle v2.6.1
+   Compiling same-file v1.0.6
+   Compiling vcpkg v0.2.15
+   Compiling data-encoding v2.11.1
+   Compiling base64 v0.22.1
+   Compiling openh264-sys2 v0.9.10
+   Compiling wasmi_collections v1.1.0
+   Compiling wasmi v1.1.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/vendor/wasmi)
+   Compiling tungstenite v0.29.0
+   Compiling libsqlite3-sys v0.40.0
+   Compiling walkdir v2.5.0
+   Compiling rav1e v0.8.1
+   Compiling rustls-native-certs v0.8.5
+   Compiling globset v0.4.20
+   Compiling aligned v0.4.3
+   Compiling wat v1.258.3
+   Compiling strum_macros v0.26.4
+   Compiling rayon v1.12.0
+   Compiling parry3d v0.31.1 (~/deepbuild/.claude/worktrees/issue-1927-bevel/vendor/parry3d)
+   Compiling rav1d v1.1.0
+   Compiling parry2d v0.31.1 (~/deepbuild/.claude/worktrees/issue-1927-bevel/vendor/parry2d)
+   Compiling deep-canvas-vector v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-vector)
+   Compiling deep-canvas-sandbox v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-sandbox)
+   Compiling wgpu-profiler v0.28.0
+   Compiling deep-canvas-media v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-media)
+   Compiling deep-canvas-physics v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-physics)
+   Compiling deep-catalog v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-catalog)
+   Compiling atomig-macro v0.4.0
+   Compiling zerocopy-derive v0.7.35
+   Compiling arg_enum_proc_macro v0.3.4
+   Compiling no_std_io2 v0.9.4
+   Compiling nom v8.0.0
+   Compiling y4m v0.8.0
+   Compiling deep-physics-rapier v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-physics-rapier)
+   Compiling deep-cpu-time v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-cpu-time)
+   Compiling deep-logic v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-logic)
+   Compiling pastey v0.1.1
+   Compiling av1-grain v0.2.5
+   Compiling bitstream-io v4.10.0
+   Compiling zerocopy v0.7.35
+   Compiling atomig v0.4.3
+   Compiling deep-sandbox-wasmtime v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-sandbox-wasmtime)
+   Compiling deep-scene3d-render v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-scene3d-render)
+   Compiling rapier2d v0.36.1 (~/deepbuild/.claude/worktrees/issue-1927-bevel/vendor/rapier2d)
+   Compiling deep-effects-source v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-effects-source)
+   Compiling ignore v0.4.33
+   Compiling rapier3d v0.36.1 (~/deepbuild/.claude/worktrees/issue-1927-bevel/vendor/rapier3d)
+   Compiling strum v0.26.3
+   Compiling deep-relay v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-relay)
+   Compiling symphonia-codec-vorbis v0.6.1 (~/deepbuild/.claude/worktrees/issue-1927-bevel/vendor/symphonia-codec-vorbis)
+   Compiling symphonia-codec-alac v0.6.1
+   Compiling symphonia-bundle-mp3 v0.6.1
+   Compiling deep-canvas-cells v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-cells)
+   Compiling deep-canvas-graph v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-graph)
+   Compiling raw-cpuid v11.6.0
+   Compiling simd_helpers v0.1.0
+   Compiling maybe-rayon v0.1.1
+   Compiling ruzstd v0.7.3
+   Compiling to_method v1.1.0
+   Compiling assert_matches v1.5.0
+   Compiling deep-codecs v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-codecs)
+   Compiling pxfm v0.1.30
+   Compiling libbz2-rs-sys v0.2.7
+   Compiling new_debug_unreachable v1.0.6
+   Compiling noop_proc_macro v0.3.0
+   Compiling deep-physics-vbd v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-physics-vbd)
+   Compiling bzip2 v0.6.1
+   Compiling moxcms v0.8.1
+   Compiling basisu v0.1.0
+   Compiling deep-show v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-show)
+   Compiling deep-marks-render v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-marks-render)
+   Compiling symphonia v0.6.1
+   Compiling openh264 v0.9.10
+   Compiling deep-effects-render v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-effects-render)
+   Compiling deep-net v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-net)
+   Compiling thorvg v0.6.0
+   Compiling deep-marks-raster v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-marks-raster)
+   Compiling write-fonts v0.56.0
+   Compiling skrifa v0.50.0
+   Compiling opuscule v0.2.2
+   Compiling fallible-iterator v0.3.0
+   Compiling rusty_aac v2.0.1
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling rusqlite v0.43.0
+   Compiling skera v0.10.0
+   Compiling deep-lottie-reader v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-lottie-reader)
+   Compiling deep-groups-render v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-groups-render)
+   Compiling deep-play v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-play)
+   Compiling deep-canvas-loop v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-loop)
+   Compiling deep-pptx-reader v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-pptx-reader)
+   Compiling deep-canvas-input v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-input)
+   Compiling deep-canvas-export v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-export)
+   Compiling deep-canvas-sheet v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-sheet)
+   Compiling deep-canvas-record v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-record)
+   Compiling deep-canvas-popup v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-canvas-popup)
+   Compiling deep-threads v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-threads)
+   Compiling deep-dieline-reader v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-dieline-reader)
+   Compiling deep-local-socket v0.0.0 (~/deepbuild/.claude/worktrees/issue-1927-bevel/crates/deep-local-socket)
+    Finished `dev` profile [unoptimized] target(s) in 21m 10s
+== exit 0 2026-12-15T08:37:52Z
+== test-suite 1927 f93f1c8294 +0 uncommitted load 7.71 9.54 11.47 16/2990 913652 2026-12-15T08:39:57Z
+ RUN  v5.0.5 ~/deepbuild/.claude/worktrees/issue-1927-bevel/tests/acceptance/1927
+ ❯ vertices.test.ts (2 tests | 2 failed) 1418ms
+   ❯ AC5 #1927.f026d39c vertex cuts (2)
+     × AC5 #1927.f026d39c affect: vertices cuts the cube's 8 corners into 24 points, 36 edges and 14 faces holding 0.998667 m³, six faces of 0.98 m² and eight triangles of 0.0086603 m², and segments: 2 or limit: angle is refused with bevel.vertices naming the field 264ms
+     × AC5 #1927.f026d39c the planted bevel_vertices_cut_edges (a bevel that cuts the edges instead) builds 26 faces and fails, naming the count 194ms
+ ❯ counts-order.test.ts (3 tests | 2 failed) 1311ms
+   ❯ AC7 #1927.cc83766a counts known before the build, and no dependence on corner order or block count (3)
+     × AC7 #1927.cc83766a every fixture declares its point count before it builds and builds exactly that 350ms
+     ✓ AC7 #1927.cc83766a the L-shaped slab under the first criterion's profile with both miters sharp gives one welded-position hash with each face's corner list turned by one, at 1 block and at the registered block count 226ms
+     × AC7 #1927.cc83766a the planted bevel_miter_first_corner (each shared end profile started from a face's first corner) gives another hash and fails 181ms
+ ❯ profile.test.ts (2 tests | 2 failed) 976ms
+   ❯ AC1 #1927.2d05a272 a drawn profile (2)
+     × AC1 #1927.2d05a272 with profile [[1, 0], [0.25, 0.25], [0, 1]] every edge's middle profile point lies 0.075 m from both of its faces at both ends 247ms
+     × AC1 #1927.2d05a272 the planted bevel_profile_ignored (shape 0.5 with 2 segments in place of the profile) puts the point 0.029289 m from each face and fails, naming the edge 225ms
+ ❯ notch.test.ts (2 tests | 2 failed) 993ms
+   ❯ AC4 #1927.32d89ee7 a corner over 180° moves into the face (2)
+     × AC4 #1927.32d89ee7 the L-shaped slab's top corner at the notch lies 0.1 m from both notch edges inside the face, sharp miters build 36, 66 and 32 with the shared point 2 behind both notch faces, and patch builds 54, 90 and 38 288ms
+     × AC4 #1927.32d89ee7 the planted bevel_corner_edge_sum (each corner moved along the sum of its two edge directions) puts the notch corner out on the notch side and fails, naming the corner 189ms
+ ❯ miter.test.ts (2 tests | 2 failed) 1111ms
+   ❯ AC3 #1927.926bba4d sharp miters on a cube's top (2)
+     × AC3 #1927.926bba4d miter: {inner: sharp} builds 24 points, 44 edges and 22 faces against 36, 60 and 26 with patch, and each top corner's shared end profile holds points 1 and 2 where the criterion puts them 261ms
+     × AC3 #1927.926bba4d the planted bevel_miter_ignored (a bevel that ignores miter) builds 36 points and fails, naming a top corner 371ms
+ ❯ weight.test.ts (3 tests | 3 failed) 913ms
+   ❯ AC6 #1927.25628112 widths from a point weight (3)
+     × AC6 #1927.25628112 wear 1 on top and 0 below keeps 0.64 m² on top and 1 m² below; wear 1 on top and 0.5 below keeps 0.64 m² on top, 0.81 m² below and 0.765 m² in each side plane 4ms
+     × AC6 #1927.25628112 the planted bevel_weight_larger (an edge takes the larger of its two values) leaves 0.68 m² in each side plane and fails, naming the plane 220ms
+     × AC6 #1927.25628112 the planted bevel_weight_unscaled (a bevel that ignores the value) leaves 0.64 m² in the bottom plane and fails, naming the plane 192ms
+ ❯ profile-check.test.ts (2 tests | 2 failed) 958ms
+   ❯ AC2 #1927.cbc83e76 a profile is checked before it builds (2)
+     × AC2 #1927.cbc83e76 a lopsided profile, one outside the square, one with a wrong first point, one of 10 points and one beside segments are each refused with bevel.profile naming the item and the first bad point or field, with 0 builds 287ms
+     × AC2 #1927.cbc83e76 the planted bevel_profile_unchecked (a check that accepts them) builds the first one and fails 210ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 15 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  counts-order.test.ts > AC7 #1927.cc83766a counts known before the build, and no dependence on corner order or block count > AC7 #1927.cc83766a every fixture declares its point count before it builds and builds exactly that
+AssertionError: every built fixture: no error issue: expected [ …(2) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"wear_half\"],\"path\":\"items/wear_half/modifiers/1/params/limit\",\"actual\":null,\"what\":\"scene3d.build can't evaluate this\",\"fix\":\"Give the field a value of its type inside its range.\"}",
++   "{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"wear_zero\"],\"path\":\"items/wear_zero/modifiers/1/params/limit\",\"actual\":null,\"what\":\"scene3d.build can't evaluate this\",\"fix\":\"Give the field a value of its type inside its range.\"}",
++ ]
+ ❯ admitted helpers.ts:169:100
+    167| export const errors = (list: Issue[]): Issue[] => list.filter((i) => i…
+    168| export function admitted(reply: JsonObject, what: string): void {
+    169|   expect(errors(issues(reply, what)).map((e) => JSON.stringify(e.raw))…
+       |                                                                                                    ^
+    170|   const skipped = arr(reply['notices'] ?? [], `${what}: notices`).filt…
+    171|   expect(skipped.map((n) => JSON.stringify(n)), `${what}: no item skip…
+ ❯ counts-order.test.ts:37:5
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/15]⎯
+ FAIL  counts-order.test.ts > AC7 #1927.cc83766a counts known before the build, and no dependence on corner order or block count > AC7 #1927.cc83766a the planted bevel_miter_first_corner (each shared end profile started from a face's first corner) gives another hash and fails
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ runShow helpers.ts:129:80
+    127|   expect(lines.length, 'deep-show run: one output line per input line'…
+    128|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, 'deep-show ru…
+    129|   expect(answer['ok'], `deep-show run refused the scenario: ${shown(an…
+       |                                                                                ^
+    130|   const replies = arr(answer['replies'], 'deep-show run: replies').map…
+    131|   expect(replies.length, 'deep-show run: one reply per call').toBe(arr…
+ ❯ orderProblems counts-order.test.ts:19:19
+ ❯ counts-order.test.ts:51:17
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/15]⎯
+ FAIL  miter.test.ts > AC3 #1927.926bba4d sharp miters on a cube's top > AC3 #1927.926bba4d miter: {inner: sharp} builds 24 points, 44 edges and 22 faces against 36, 60 and 26 with patch, and each top corner's shared end profile holds points 1 and 2 where the criterion puts them
+AssertionError: the mitered cubes:
+  cube_sharp: 36 welded points built, not 24
+  cube_sharp: 60 edges built, not 44
+  cube_sharp: 26 faces built, not 22
+  cube_sharp: the top corner at x+ z+: no shared end profile point 1 at (0.4382683432, 0.9923879533, 0.4382683432), 0.06173165676 m from both side faces and 0.007612046749 m below the top; the nearest point is (0.4382683432, 0.9923879533, 0.422940195), 0.01532814824 m away
+  cube_sharp: the top corner at x+ z+: no shared end profile point 2 at (0.4707106781, 0.9707106781, 0.4707106781), 0.02928932188 m from both side faces and 0.02928932188 m below the top; the nearest point is (0.4707106781, 0.9707106781, 0.45), 0.02071067812 m away
+  cube_sharp: the top corner at x+ z−: no shared end profile point 1 at (0.4382683432, 0.9923879533, -0.4382683432), 0.06173165676 m from both side faces and 0.007612046749 m below the top; the nearest point is (0.422940195, 0.9923879533, -0.4382683432), 0.01532814824 m away
+  cube_sharp: the top corner at x+ z−: no shared end profile point 2 at (0.4707106781, 0.9707106781, -0.4707106781), 0.02928932188 m from both side faces and 0.02928932188 m below the top; the nearest point is (0.45, 0.9707106781, -0.4707106781), 0.02071067812 m away
+  cube_sharp: the top corner at x− z+: no shared end profile point 1 at (-0.4382683432, 0.9923879533, 0.4382683432), 0.06173165676 m from both side faces and 0.007612046749 m below the top; the nearest point is (-0.4382683432, 0.9923879533, 0.422940195), 0.01532814824 m away
+  cube_sharp: the top corner at x− z+: no shared end profile point 2 at (-0.4707106781, 0.9707106781, 0.4707106781), 0.02928932188 m from both side faces and 0.02928932188 m below the top; the nearest point is (-0.4707106781, 0.9707106781, 0.45), 0.02071067812 m away
+  cube_sharp: the top corner at x− z−: no shared end profile point 1 at (-0.4382683432, 0.9923879533, -0.4382683432), 0.06173165676 m from both side faces and 0.007612046749 m below the top; the nearest point is (-0.422940195, 0.9923879533, -0.4382683432), 0.01532814824 m away
+  cube_sharp: the top corner at x− z−: no shared end profile point 2 at (-0.4707106781, 0.9707106781, -0.4707106781), 0.02928932188 m from both side faces and 0.02928932188 m below the top; the nearest point is (-0.45, 0.9707106781, -0.4707106781), 0.02071067812 m away: expected [ …(11) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "cube_sharp: 36 welded points built, not 24",
++   "cube_sharp: 60 edges built, not 44",
++   "cube_sharp: 26 faces built, not 22",
++   "cube_sharp: the top corner at x+ z+: no shared end profile point 1 at (0.4382683432, 0.9923879533, 0.4382683432), 0.06173165676 m from both side faces and 0.007612046749 m below the top; the nearest point is (0.4382683432, 0.9923879533, 0.422940195), 0.01532814824 m away",
++   "cube_sharp: the top corner at x+ z+: no shared end profile point 2 at (0.4707106781, 0.9707106781, 0.4707106781), 0.02928932188 m from both side faces and 0.02928932188 m below the top; the nearest point is (0.4707106781, 0.9707106781, 0.45), 0.02071067812 m away",
++   "cube_sharp: the top corner at x+ z−: no shared end profile point 1 at (0.4382683432, 0.9923879533, -0.4382683432), 0.06173165676 m from both side faces and 0.007612046749 m below the top; the nearest point is (0.422940195, 0.9923879533, -0.4382683432), 0.01532814824 m away",
++   "cube_sharp: the top corner at x+ z−: no shared end profile point 2 at (0.4707106781, 0.9707106781, -0.4707106781), 0.02928932188 m from both side faces and 0.02928932188 m below the top; the nearest point is (0.45, 0.9707106781, -0.4707106781), 0.02071067812 m away",
++   "cube_sharp: the top corner at x− z+: no shared end profile point 1 at (-0.4382683432, 0.9923879533, 0.4382683432), 0.06173165676 m from both side faces and 0.007612046749 m below the top; the nearest point is (-0.4382683432, 0.9923879533, 0.422940195), 0.01532814824 m away",
++   "cube_sharp: the top corner at x− z+: no shared end profile point 2 at (-0.4707106781, 0.9707106781, 0.4707106781), 0.02928932188 m from both side faces and 0.02928932188 m below the top; the nearest point is (-0.4707106781, 0.9707106781, 0.45), 0.02071067812 m away",
++   "cube_sharp: the top corner at x− z−: no shared end profile point 1 at (-0.4382683432, 0.9923879533, -0.4382683432), 0.06173165676 m from both side faces and 0.007612046749 m below the top; the nearest point is (-0.422940195, 0.9923879533, -0.4382683432), 0.01532814824 m away",
++   "cube_sharp: the top corner at x− z−: no shared end profile point 2 at (-0.4707106781, 0.9707106781, -0.4707106781), 0.02928932188 m from both side faces and 0.02928932188 m below the top; the nearest point is (-0.45, 0.9707106781, -0.4707106781), 0.02071067812 m away",
++ ]
+ ❯ none helpers.ts:55:73
+     53|
+     54| export function none(failures: readonly string[], what: string): void {
+     55|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     56| }
+     57| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ miter.test.ts:39:5
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/15]⎯
+ FAIL  miter.test.ts > AC3 #1927.926bba4d sharp miters on a cube's top > AC3 #1927.926bba4d the planted bevel_miter_ignored (a bevel that ignores miter) builds 36 points and fails, naming a top corner
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ runShow helpers.ts:129:80
+    127|   expect(lines.length, 'deep-show run: one output line per input line'…
+    128|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, 'deep-show ru…
+    129|   expect(answer['ok'], `deep-show run refused the scenario: ${shown(an…
+       |                                                                                ^
+    130|   const replies = arr(answer['replies'], 'deep-show run: replies').map…
+    131|   expect(replies.length, 'deep-show run: one reply per call').toBe(arr…
+ ❯ miterProblems miter.test.ts:16:31
+ ❯ miter.test.ts:43:17
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/15]⎯
+ FAIL  notch.test.ts > AC4 #1927.32d89ee7 a corner over 180° moves into the face > AC4 #1927.32d89ee7 the L-shaped slab's top corner at the notch lies 0.1 m from both notch edges inside the face, sharp miters build 36, 66 and 32 with the shared point 2 behind both notch faces, and patch builds 54, 90 and 38
+AssertionError: the L-shaped slabs:
+  l_default: the top face's corner at the notch (1, 1, 1), 0.1 m from both notch edges inside the face: no point at (0.9, 1, 0.9) within 1e-9 m; the nearest is (1, 0.9, 1), 0.1732050808 m away
+  l_sharp: 54 welded points built, not 36
+  l_sharp: 90 edges built, not 66
+  l_sharp: 38 faces built, not 32
+  l_sharp: the notch's shared profile point 2, 0.02928932188 m behind both notch faces' planes and below the top: no point at (0.9707106781, 0.9707106781, 0.9707106781) within 1e-9 m; the nearest is (1.022940195, 0.9382683432, 1.007612047), 0.07170870611 m away: expected [ …(5) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "l_default: the top face's corner at the notch (1, 1, 1), 0.1 m from both notch edges inside the face: no point at (0.9, 1, 0.9) within 1e-9 m; the nearest is (1, 0.9, 1), 0.1732050808 m away",
++   "l_sharp: 54 welded points built, not 36",
++   "l_sharp: 90 edges built, not 66",
++   "l_sharp: 38 faces built, not 32",
++   "l_sharp: the notch's shared profile point 2, 0.02928932188 m behind both notch faces' planes and below the top: no point at (0.9707106781, 0.9707106781, 0.9707106781) within 1e-9 m; the nearest is (1.022940195, 0.9382683432, 1.007612047), 0.07170870611 m away",
++ ]
+ ❯ none helpers.ts:55:73
+     53|
+     54| export function none(failures: readonly string[], what: string): void {
+     55|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     56| }
+     57| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ notch.test.ts:38:5
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/15]⎯
+ FAIL  notch.test.ts > AC4 #1927.32d89ee7 a corner over 180° moves into the face > AC4 #1927.32d89ee7 the planted bevel_corner_edge_sum (each corner moved along the sum of its two edge directions) puts the notch corner out on the notch side and fails, naming the corner
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ runShow helpers.ts:129:80
+    127|   expect(lines.length, 'deep-show run: one output line per input line'…
+    128|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, 'deep-show ru…
+    129|   expect(answer['ok'], `deep-show run refused the scenario: ${shown(an…
+       |                                                                                ^
+    130|   const replies = arr(answer['replies'], 'deep-show run: replies').map…
+    131|   expect(replies.length, 'deep-show run: one reply per call').toBe(arr…
+ ❯ notchProblems notch.test.ts:23:31
+ ❯ notch.test.ts:42:17
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/15]⎯
+ FAIL  profile-check.test.ts > AC2 #1927.cbc83e76 a profile is checked before it builds > AC2 #1927.cbc83e76 a lopsided profile, one outside the square, one with a wrong first point, one of 10 points and one beside segments are each refused with bevel.profile naming the item and the first bad point or field, with 0 builds
+AssertionError: the refused profiles:
+  profile_lopsided: the profile [[1, 0], [0.5, 0.2], [0, 1]], not the same from both ends is presented, not refused at check
+  profile_lopsided: the geometry call after it reports 1 builds, not 0
+  profile_lopsided: the geometry call after it built a mesh
+  profile_outside: the profile [[1, 0], [0.5, 1.2], [0, 1]], outside the square is presented, not refused at check
+  profile_outside: the geometry call after it reports 1 builds, not 0
+  profile_outside: the geometry call after it built a mesh
+  profile_first: the profile [[0.9, 0], [0.25, 0.25], [0, 1]], its first point wrong is presented, not refused at check
+  profile_first: the geometry call after it reports 1 builds, not 0
+  profile_first: the geometry call after it built a mesh
+  profile_ten: a profile of 10 points is presented, not refused at check
+  profile_ten: the geometry call after it reports 1 builds, not 0
+  profile_ten: the geometry call after it built a mesh
+  profile_segments: a valid profile beside segments is presented, not refused at check
+  profile_segments: the geometry call after it reports 1 builds, not 0
+  profile_segments: the geometry call after it built a mesh: expected [ …(15) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "profile_lopsided: the profile [[1, 0], [0.5, 0.2], [0, 1]], not the same from both ends is presented, not refused at check",
++   "profile_lopsided: the geometry call after it reports 1 builds, not 0",
++   "profile_lopsided: the geometry call after it built a mesh",
++   "profile_outside: the profile [[1, 0], [0.5, 1.2], [0, 1]], outside the square is presented, not refused at check",
++   "profile_outside: the geometry call after it reports 1 builds, not 0",
++   "profile_outside: the geometry call after it built a mesh",
++   "profile_first: the profile [[0.9, 0], [0.25, 0.25], [0, 1]], its first point wrong is presented, not refused at check",
++   "profile_first: the geometry call after it reports 1 builds, not 0",
++   "profile_first: the geometry call after it built a mesh",
++   "profile_ten: a profile of 10 points is presented, not refused at check",
++   "profile_ten: the geometry call after it reports 1 builds, not 0",
++   "profile_ten: the geometry call after it built a mesh",
++   "profile_segments: a valid profile beside segments is presented, not refused at check",
++   "profile_segments: the geometry call after it reports 1 builds, not 0",
++   "profile_segments: the geometry call after it built a mesh",
++ ]
+ ❯ none helpers.ts:55:73
+     53|
+     54| export function none(failures: readonly string[], what: string): void {
+     55|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     56| }
+     57| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ profile-check.test.ts:23:5
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/15]⎯
+ FAIL  profile-check.test.ts > AC2 #1927.cbc83e76 a profile is checked before it builds > AC2 #1927.cbc83e76 the planted bevel_profile_unchecked (a check that accepts them) builds the first one and fails
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ runShow helpers.ts:129:80
+    127|   expect(lines.length, 'deep-show run: one output line per input line'…
+    128|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, 'deep-show ru…
+    129|   expect(answer['ok'], `deep-show run refused the scenario: ${shown(an…
+       |                                                                                ^
+    130|   const replies = arr(answer['replies'], 'deep-show run: replies').map…
+    131|   expect(replies.length, 'deep-show run: one reply per call').toBe(arr…
+ ❯ refusalProblems profile-check.test.ts:11:19
+ ❯ profile-check.test.ts:27:17
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/15]⎯
+ FAIL  profile.test.ts > AC1 #1927.2d05a272 a drawn profile > AC1 #1927.2d05a272 with profile [[1, 0], [0.25, 0.25], [0, 1]] every edge's middle profile point lies 0.075 m from both of its faces at both ends
+AssertionError: the cube beveled by a profile:
+  cube_profile: the edge along x at y− z−, at its −x end: no middle profile point at all
+  cube_profile: the edge along x at y− z−, at its +x end: no middle profile point at all
+  cube_profile: the edge along x at y− z+, at its −x end: no middle profile point at all
+  cube_profile: the edge along x at y− z+, at its +x end: no middle profile point at all
+  cube_profile: the edge along x at y+ z−, at its −x end: no middle profile point at all
+  cube_profile: the edge along x at y+ z−, at its +x end: no middle profile point at all
+  cube_profile: the edge along x at y+ z+, at its −x end: no middle profile point at all
+  cube_profile: the edge along x at y+ z+, at its +x end: no middle profile point at all
+  cube_profile: the edge along y at x− z−, at its −y end: no middle profile point at all
+  cube_profile: the edge along y at x− z−, at its +y end: no middle profile point at all
+  cube_profile: the edge along y at x− z+, at its −y end: no middle profile point at all
+  cube_profile: the edge along y at x− z+, at its +y end: no middle profile point at all
+  cube_profile: the edge along y at x+ z−, at its −y end: no middle profile point at all
+  cube_profile: the edge along y at x+ z−, at its +y end: no middle profile point at all
+  cube_profile: the edge along y at x+ z+, at its −y end: no middle profile point at all
+  cube_profile: the edge along y at x+ z+, at its +y end: no middle profile point at all
+  cube_profile: the edge along z at x− y−, at its −z end: no middle profile point at all
+  cube_profile: the edge along z at x− y−, at its +z end: no middle profile point at all
+  cube_profile: the edge along z at x− y+, at its −z end: no middle profile point at all
+  cube_profile: the edge along z at x− y+, at its +z end: no middle profile point at all
+  cube_profile: the edge along z at x+ y−, at its −z end: no middle profile point at all
+  cube_profile: the edge along z at x+ y−, at its +z end: no middle profile point at all
+  cube_profile: the edge along z at x+ y+, at its −z end: no middle profile point at all
+  cube_profile: the edge along z at x+ y+, at its +z end: no middle profile point at all: expected [ …(24) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "cube_profile: the edge along x at y− z−, at its −x end: no middle profile point at all",
++   "cube_profile: the edge along x at y− z−, at its +x end: no middle profile point at all",
++   "cube_profile: the edge along x at y− z+, at its −x end: no middle profile point at all",
++   "cube_profile: the edge along x at y− z+, at its +x end: no middle profile point at all",
++   "cube_profile: the edge along x at y+ z−, at its −x end: no middle profile point at all",
++   "cube_profile: the edge along x at y+ z−, at its +x end: no middle profile point at all",
++   "cube_profile: the edge along x at y+ z+, at its −x end: no middle profile point at all",
++   "cube_profile: the edge along x at y+ z+, at its +x end: no middle profile point at all",
++   "cube_profile: the edge along y at x− z−, at its −y end: no middle profile point at all",
++   "cube_profile: the edge along y at x− z−, at its +y end: no middle profile point at all",
++   "cube_profile: the edge along y at x− z+, at its −y end: no middle profile point at all",
++   "cube_profile: the edge along y at x− z+, at its +y end: no middle profile point at all",
++   "cube_profile: the edge along y at x+ z−, at its −y end: no middle profile point at all",
++   "cube_profile: the edge along y at x+ z−, at its +y end: no middle profile point at all",
++   "cube_profile: the edge along y at x+ z+, at its −y end: no middle profile point at all",
++   "cube_profile: the edge along y at x+ z+, at its +y end: no middle profile point at all",
++   "cube_profile: the edge along z at x− y−, at its −z end: no middle profile point at all",
++   "cube_profile: the edge along z at x− y−, at its +z end: no middle profile point at all",
++   "cube_profile: the edge along z at x− y+, at its −z end: no middle profile point at all",
++   "cube_profile: the edge along z at x− y+, at its +z end: no middle profile point at all",
++   "cube_profile: the edge along z at x+ y−, at its −z end: no middle profile point at all",
++   "cube_profile: the edge along z at x+ y−, at its +z end: no middle profile point at all",
++   "cube_profile: the edge along z at x+ y+, at its −z end: no middle profile point at all",
++   "cube_profile: the edge along z at x+ y+, at its +z end: no middle profile point at all",
++ ]
+ ❯ none helpers.ts:55:73
+     53|
+     54| export function none(failures: readonly string[], what: string): void {
+     55|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     56| }
+     57| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ profile.test.ts:50:5
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/15]⎯
+ FAIL  profile.test.ts > AC1 #1927.2d05a272 a drawn profile > AC1 #1927.2d05a272 the planted bevel_profile_ignored (shape 0.5 with 2 segments in place of the profile) puts the point 0.029289 m from each face and fails, naming the edge
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ runShow helpers.ts:129:80
+    127|   expect(lines.length, 'deep-show run: one output line per input line'…
+    128|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, 'deep-show ru…
+    129|   expect(answer['ok'], `deep-show run refused the scenario: ${shown(an…
+       |                                                                                ^
+    130|   const replies = arr(answer['replies'], 'deep-show run: replies').map…
+    131|   expect(replies.length, 'deep-show run: one reply per call').toBe(arr…
+ ❯ profileProblems profile.test.ts:15:31
+ ❯ profile.test.ts:55:17
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/15]⎯
+ FAIL  vertices.test.ts > AC5 #1927.f026d39c vertex cuts > AC5 #1927.f026d39c affect: vertices cuts the cube's 8 corners into 24 points, 36 edges and 14 faces holding 0.998667 m³, six faces of 0.98 m² and eight triangles of 0.0086603 m², and segments: 2 or limit: angle is refused with bevel.vertices naming the field
+AssertionError: the vertex cuts:
+  cube_cut: 48 edges built, not 36
+  cube_cut: 26 faces built, not 14
+  cube_cut: holds 0.9453333333 m³, not 0.9986666667 m³ within 1e-6 relative
+  cube_cut: 0 faces of 0.98 m², not 6; its face areas are 0.64, 0.64, 0.64, 0.64, 0.64, 0.64, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.008660254038, 0.008660254038, 0.008660254038, 0.008660254038, 0.008660254038, 0.008660254038, 0.008660254038, 0.008660254038
+  cut_segments: affect: vertices with segments: 2 is presented, not refused at check
+  cut_segments: the geometry call after it reports 1 builds, not 0
+  cut_segments: the geometry call after it built a mesh
+  cut_angle: affect: vertices with limit: angle is presented, not refused at check
+  cut_angle: the geometry call after it reports 1 builds, not 0
+  cut_angle: the geometry call after it built a mesh: expected [ …(10) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "cube_cut: 48 edges built, not 36",
++   "cube_cut: 26 faces built, not 14",
++   "cube_cut: holds 0.9453333333 m³, not 0.9986666667 m³ within 1e-6 relative",
++   "cube_cut: 0 faces of 0.98 m², not 6; its face areas are 0.64, 0.64, 0.64, 0.64, 0.64, 0.64, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.113137085, 0.008660254038, 0.008660254038, 0.008660254038, 0.008660254038, 0.008660254038, 0.008660254038, 0.008660254038, 0.008660254038",
++   "cut_segments: affect: vertices with segments: 2 is presented, not refused at check",
++   "cut_segments: the geometry call after it reports 1 builds, not 0",
++   "cut_segments: the geometry call after it built a mesh",
++   "cut_angle: affect: vertices with limit: angle is presented, not refused at check",
++   "cut_angle: the geometry call after it reports 1 builds, not 0",
++   "cut_angle: the geometry call after it built a mesh",
++ ]
+ ❯ none helpers.ts:55:73
+     53|
+     54| export function none(failures: readonly string[], what: string): void {
+     55|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     56| }
+     57| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ vertices.test.ts:45:5
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/15]⎯
+ FAIL  vertices.test.ts > AC5 #1927.f026d39c vertex cuts > AC5 #1927.f026d39c the planted bevel_vertices_cut_edges (a bevel that cuts the edges instead) builds 26 faces and fails, naming the count
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ runShow helpers.ts:129:80
+    127|   expect(lines.length, 'deep-show run: one output line per input line'…
+    128|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, 'deep-show ru…
+    129|   expect(answer['ok'], `deep-show run refused the scenario: ${shown(an…
+       |                                                                                ^
+    130|   const replies = arr(answer['replies'], 'deep-show run: replies').map…
+    131|   expect(replies.length, 'deep-show run: one reply per call').toBe(arr…
+ ❯ vertexProblems vertices.test.ts:21:19
+ ❯ vertices.test.ts:49:17
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/15]⎯
+ FAIL  weight.test.ts > AC6 #1927.25628112 widths from a point weight > AC6 #1927.25628112 wear 1 on top and 0 below keeps 0.64 m² on top and 1 m² below; wear 1 on top and 0.5 below keeps 0.64 m² on top, 0.81 m² below and 0.765 m² in each side plane
+AssertionError: the inset areas: expected [ 0.8, 0.9, 0.765 ] to deeply equal [ 0.64, 0.81, 0.765 ]
+- Expected
++ Received
+  [
+-   0.64,
+-   0.81,
++   0.8,
++   0.9,
+    0.765,
+  ]
+ ❯ weight.test.ts:36:90
+     34| describe(`${AC[6]} widths from a point weight`, () => {
+     35|   it(`${AC[6]} wear 1 on top and 0 below keeps 0.64 m² on top and 1 m²…
+     36|     expect([top, bottomHalf, side].map((x) => Number(x.toFixed(12))), …
+       |                                                                                          ^
+     37|     none(weightProblems(), 'the weighted bevels');
+     38|   }, SLOW);
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/15]⎯
+ FAIL  weight.test.ts > AC6 #1927.25628112 widths from a point weight > AC6 #1927.25628112 the planted bevel_weight_larger (an edge takes the larger of its two values) leaves 0.68 m² in each side plane and fails, naming the plane
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ runShow helpers.ts:129:80
+    127|   expect(lines.length, 'deep-show run: one output line per input line'…
+    128|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, 'deep-show ru…
+    129|   expect(answer['ok'], `deep-show run refused the scenario: ${shown(an…
+       |                                                                                ^
+    130|   const replies = arr(answer['replies'], 'deep-show run: replies').map…
+    131|   expect(replies.length, 'deep-show run: one reply per call').toBe(arr…
+ ❯ weightProblems weight.test.ts:22:31
+ ❯ weight.test.ts:41:17
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/15]⎯
+ FAIL  weight.test.ts > AC6 #1927.25628112 widths from a point weight > AC6 #1927.25628112 the planted bevel_weight_unscaled (a bevel that ignores the value) leaves 0.64 m² in the bottom plane and fails, naming the plane
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ runShow helpers.ts:129:80
+    127|   expect(lines.length, 'deep-show run: one output line per input line'…
+    128|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, 'deep-show ru…
+    129|   expect(answer['ok'], `deep-show run refused the scenario: ${shown(an…
+       |                                                                                ^
+    130|   const replies = arr(answer['replies'], 'deep-show run: replies').map…
+    131|   expect(replies.length, 'deep-show run: one reply per call').toBe(arr…
+ ❯ weightProblems weight.test.ts:22:31
+ ❯ weight.test.ts:45:17
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/15]⎯
+ Test Files  7 failed (7)
+      Tests  15 failed | 1 passed (16)
+   Start at  00:39:57
+   Duration  8.48s (tests 96%, import 3%, transform 1%)

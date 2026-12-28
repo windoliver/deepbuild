@@ -64,6 +64,7 @@ pub struct Label {
     pub indent: f32,
     pub flow: deep_text::Flow,
     pub line_height: Option<f32>,
+    pub zoom: f32,
 }
 
 impl Label {
@@ -85,6 +86,7 @@ impl Label {
             indent: 0.,
             flow: deep_text::Flow::Horizontal,
             line_height: None,
+            zoom: 1.,
         }
     }
 
@@ -107,6 +109,7 @@ impl Label {
             gap: self.gap,
             indent: self.indent,
             flow: self.flow,
+            zoom: self.zoom,
             scope: 0,
         }
     }
@@ -129,6 +132,7 @@ struct ShapeKey {
     gap: u32,
     indent: u32,
     flow: (u8, bool, u8, Option<u32>, Option<u32>, u8),
+    zoom: u32,
 }
 
 impl ShapeKey {
@@ -159,6 +163,7 @@ impl ShapeKey {
                     c.planted.bits(),
                 ),
             },
+            zoom: label.zoom.to_bits(),
         }
     }
 }
@@ -416,16 +421,20 @@ impl Text {
         made
     }
 
-    fn place(&mut self, label: &Label, origin: [f32; 2], scale: f32) -> Vec<Shown> {
+    fn place(&mut self, label: &Label, origin: [f32; 2], scale: f32, snap: bool) -> Vec<Shown> {
         self.atlas.make_room();
         let zooming = self.zooming;
         let shaped = self.shape(label);
+        let rows = snap && !zooming && shaped.flow == deep_text::Flow::Horizontal;
         let mut restarted = false;
         'whole: loop {
             let mut shown = Vec::with_capacity(shaped.glyphs.len());
             for glyph in &shaped.glyphs {
                 let device = glyph.size * scale;
-                let at = [origin[0] + glyph.x * scale, origin[1] + glyph.y * scale];
+                let mut at = [origin[0] + glyph.x * scale, origin[1] + glyph.y * scale];
+                if rows {
+                    at[1] += deep_text::to_row(f64::from(at[1])) as f32;
+                }
                 let grapheme = glyph.grapheme;
                 let before = self.atlas.rasterized();
                 let placed = if device > OUTLINE_ABOVE || zooming {
@@ -487,7 +496,7 @@ impl Text {
     }
 }
 
-fn pen(at: f32) -> (i32, u8) {
+pub(super) fn pen(at: f32) -> (i32, u8) {
     let steps = (at * f32::from(PHASES)).round() as i32;
     let whole = steps.div_euclid(i32::from(PHASES));
     (whole, (steps - whole * i32::from(PHASES)) as u8)
@@ -560,17 +569,17 @@ pub fn frame_runs() -> usize {
 }
 
 pub fn prepare(label: &Label, scale: f32) {
-    prepare_at(point(px(0.), px(0.)), label, scale);
+    prepare_at(point(px(0.), px(0.)), label, scale, false);
 }
 
-pub fn prepare_at(origin: Point<Pixels>, label: &Label, scale: f32) {
+pub fn prepare_at(origin: Point<Pixels>, label: &Label, scale: f32, snap: bool) {
     TEXT.with(|text| {
         let at = [origin.x.0 * scale, origin.y.0 * scale];
         let mut text = text.borrow_mut();
         if std::mem::take(&mut text.painted) {
             text.atlas.tick();
         }
-        text.place(label, at, scale);
+        text.place(label, at, scale, snap);
     });
 }
 
@@ -594,7 +603,7 @@ pub fn paint_label(
     color: Hsla,
     window: &mut Window,
 ) -> Painted {
-    paint_runs(origin, label, color, &[], window)
+    paint_runs(origin, label, color, (&[], false), window)
 }
 
 const WHOLE: Rect = Rect {
@@ -608,7 +617,7 @@ pub fn paint_runs(
     origin: Point<Pixels>,
     label: &Label,
     color: Hsla,
-    runs: &[(Range<usize>, Hsla)],
+    (runs, snap): (&[(Range<usize>, Hsla)], bool),
     window: &mut Window,
 ) -> Painted {
     TEXT.with(|text| {
@@ -617,7 +626,7 @@ pub fn paint_runs(
         let scale = window.scale_factor();
         let before = text.atlas.rasterized();
         let at = [origin.x.0 * scale, origin.y.0 * scale];
-        let shown = text.place(label, at, scale);
+        let shown = text.place(label, at, scale, snap);
         super::glyph_tiles::note_label(
             &text.shape(label),
             shown.iter().filter_map(|shown| match shown {

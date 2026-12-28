@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "shared: starts a real hub (deep hub run) with the fixture forge and a session stand-in whose child calls the hub, clones and installs Vitest into the hub's checkout, and runs real check runs through deep land judge and deep land",
+  "timed": [],
+  "slow": ["session-tree.test.ts"]
+}

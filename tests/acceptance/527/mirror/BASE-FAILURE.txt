@@ -1,0 +1,34 @@
+# #527 part mirror at the base: 2f549b7ecb (no implementation of #527), on macOS 27.2 arm64 (shared and loaded),
+# Node 26.14.0, rustc 1.99.1, vitest 5.0.5.
+#
+# NOT RUN. The one base run asked the throttle for a test grant and none came within its 60 minutes, so no test file
+# ran and neither binary was built. It was not run bare and not asked for again.
+#
+#   PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+#     CARGO_TARGET_DIR=~/dev/claude-worktrees/github-issue-527-420b69/agent-a38b9fa2b48ae4b0d/target \
+#     node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/527/mirror \
+#     --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+#
+# What it printed, whole, and its exit status:
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+# What did run at the base:
+#   npx tsc -p tests/acceptance/527/mirror/tsconfig.json                 exit 0
+#   node scripts/alone-lint.mjs                                          PASS alone
+#   node scripts/wait-ratchet.mjs                                        PASS waits
+#   node scripts/public-text.mjs                                         no studied product named
+#   node scripts/repo-rules.mjs                                          PASS secrets; BLOCKED physics-build (main's: no
+#                                                                        target/debug/deep-physics in this tree)
+#   node scripts/twins-lint.mjs                                          its two FAIL lines name 992 and 995-sweep-2047,
+#                                                                        not this folder
+# And an f64 probe of the fixture outside the suite (character.ts with the 526 evaluation rig reader): the bone map
+# maps all fifteen bones; the reflected walk matches the reflection everywhere, and a walk with its channels swapped
+# but its rotations unreflected first misses at frame 0 (t = 0.00 s) on head, by 0.04675 m; at 30 fps the feet plant at
+# frames 2 and 38 (foot_r) and 20 and 56 (foot_l) and never slide; the turn's f32 keys travel (1.2000000477, 0,
+# 0.4000000060) m and yaw −89.999998°; the uneven rig maps and its left upper arm reads 0.2484 m.
+#
+# Expected at the base when a grant comes: every test fails, since no program reads `mirror` on a placement, the
+# clip_facts job (run-clip-facts.mjs) and the anim.agree check do not exist, and `items/<id>/clips` is not a path.

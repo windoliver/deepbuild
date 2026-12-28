@@ -30,6 +30,7 @@ pub(super) const KNOWN_MODULES: &[(&str, BuildSet)] = &[
     ("export", BuildSet::Full),
     ("loop", BuildSet::Full),
     ("popup", BuildSet::Full),
+    ("geo", BuildSet::Full),
 ];
 
 pub(super) fn fixtures_kept<'a>(

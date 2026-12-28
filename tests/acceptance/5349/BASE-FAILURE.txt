@@ -1,0 +1,18 @@
+Base run of tests/acceptance/5349 by the blind job, at fe5c2e690b (HEAD of the worktree, no fix), on the Mac (darwin-arm64, Node v26.14.0), 2026-12-11.
+
+Result: INCONCLUSIVE, not run. No test grant came within the 30-minute wait, so the throttle never started node --test, and neither test ran: not ac1-level-two-heading.test.mjs, not ac2-level-three-heading.test.mjs. Nothing ran bare. The load average read 100 at the start. The brief allowed one run, so the job did not run it again. The base output is the parent's to append below.
+
+Before it: npm ci --no-audit --no-fund (exit 0), as node_modules was missing and scripts/proof-change.mjs imports typescript.
+
+==> node scripts/throttle.mjs test --wait 30 -- node --test --test-concurrency=1 tests/acceptance/5349/
+started 2026-12-11T16:52:48Z
+ 8:52  up 13 days,  9:48, 9 users, load averages: 100.00 102.32 80.69
+INCONCLUSIVE no grant: no test grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+ended 2026-12-11T17:22:49Z
+
+Expected at the base, from the base source (read, not a test run). scripts/proof-change.mjs:177 splits the body only at a level-3 heading:
+    const section = body.split(/^###\s+Acceptance criteria\s*$/m)[1]?.split(/^#{1,6}\s/m)[0] ?? '';
+- #5349.1f44fd3f, ac1-level-two-heading.test.mjs: fails at its assertion. fixtures/filed/5297.md heads its section `## Acceptance criteria`, so the section is empty and readIssue returns { number: '5297', word: 'Closes', criteria: [] }, which the message prints, against the two criteria #5297.fcb6a357 and #5297.4b54cbf5.
+- #5349.cad619b2, ac2-level-three-heading.test.mjs: passes. fixtures/level-3/5297.md heads its section `### Acceptance criteria`, and the section ends at `### Proof`, so readIssue returns the two criteria, texts trimmed, with criterionId's IDs #5297.fcb6a357 and #5297.4b54cbf5, and not the Proof line.

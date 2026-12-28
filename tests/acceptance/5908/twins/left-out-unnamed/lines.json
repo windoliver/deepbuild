@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/qualify.ts": [
+    {
+      "find": [
+        "    if (!seen.has(s.session) && !listed.has(s.session)) say(`build ${s.session}${s.stoppedBy ? `, stopped by its ${s.stoppedBy} cap,` : ''} is left out of the tally: a capped or failed build stays in the count`);"
+      ],
+      "wrong": [
+        "    void seen;"
+      ]
+    }
+  ]
+}

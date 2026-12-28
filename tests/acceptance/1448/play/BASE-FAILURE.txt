@@ -1,0 +1,48 @@
+The #1448 part P suite run at base commit 38a7d6954914aff2f895ab8d842bec7c6d6a45d8 ("Merge pull request #5464 …"; no
+implementation of #1448), on macOS 27.2 arm64, a Mac17,10 (rustc 1.99.1, Node 26.14.0, vitest 5.0.5). Before it, through
+the throttle's build grant and into the checkout's own target/: `npm ci --ignore-scripts`, `scripts/lease npm run build
+--workspaces`, `scripts/lease cargo build --locked --bin deep-logic` (5 min 33 s) and `scripts/lease cargo build --locked
+-p deep-replica --bin deep-drive --features env-plants` (5 min 11 s), so the run's own builds were no-ops:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1448/play \
+    --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Run: 7 of 7 tests fail, each at an assertion or a refused start because the surface is absent, none in the harness,
+none BLOCKED or INCONCLUSIVE, none passing (Duration 15.10 s):
+
+- ac2-fallback.test.ts (#1448.283c5c1c), 2 tests.
+  - live.fallback: "live.fallback doesn't fail the game whose win needs a picture to arrive: missing, testsRun 0;
+    failures: [extension host] no loaded extension registered the check kind live.fallback", "live.fallback has no
+    failure starting playtest.goal_missed that names the goal painted", "the game that needs a picture: 0 runs played
+    with the bot, not 3". The goal-fixed half isn't reached.
+  - The planted twin: "deep-drive didn't say {"ready": true} with DEEP_DRIVE_PLANT=live-fallback-answers:
+    {"ready":false,"error":"no planted replica live-fallback-answers"}".
+- ac3-typed-slot.test.ts (#1448.635bcba4), 2 tests.
+  - check and open with no safety, and check with safety none, each answer {"ok":false,"code":"logic_refused",
+    "item":"painter","refusals":[{"rule":"live","what":"live template sky: slot words is a list of values or {min, max}
+    with min at most max","template":"sky"}]}: the base reads the typed slot as a malformed slot, with no slot field, so
+    the judge fails "… refusals hold none with rule live, template sky and slot words" three times. The admitted half
+    (safety test.sky.safe) isn't reached; the base refuses that piece the same way.
+  - The planted twin: "deep-logic --planted typed_slot_unchecked exits 0 (no signal); stdout:
+    {"ok":false,"code":"bad_input"}; … expected 2 to be +0": the base has no such planted name.
+- ac5-recorded.test.ts (#1448.cdd09c86), 3 tests.
+  - The endpoint: the replica plays the call pointed at http://127.0.0.1:<port>/v1/images/generations for all 120
+    steps ({"ok":true,…,"steps":120,…}), so "the replica doesn't refuse a play pointed at … with live.endpoint naming
+    it"; live.recorded is "missing, testsRun 0; failures: [extension host] no loaded extension registered the check kind
+    live.recorded", so "… doesn't end failed with no run" and "… doesn't end with one failure naming live.endpoint and
+    …". The call counts aren't reached.
+  - The stand-in: "live.recorded passes the game whose win needs the recorded picture: missing, testsRun 0; failures:
+    [extension host] no loaded extension registered the check kind live.recorded: expected [ 'missing', +0 ] to deeply
+    equal [ 'passed', 3 ]".
+  - The planted twin: "deep-drive didn't say {"ready": true} with DEEP_DRIVE_PLANT=live-endpoint-unchecked:
+    {"ready":false,"error":"no planted replica live-endpoint-unchecked"}".
+
+Before this run a probe (not committed) drove the suite's pieces through the base's deep-logic and deep-drive: both
+painter programs assemble and their pieces are admitted at check, the layout putting reading:sky at the read region's
+offset 0 (776 bytes, the seed after it); stepping each piece asks gen.ask@1 once at step 0 with the prompt "A stormy sky
+over the harbour at 18 o'clock, painted in flat colours" (request 1); a reading appended after step 0 is stamped at
+step 1, and painter.won then reads [1] for the game that needs a picture with a ready reading, [0] for it with a refused
+reading, and [1] for the game with its goal fixed with a refused reading. The base deep-drive plays the game that needs a
+picture with the policy bot for 120 steps with painter.won 0 at every step and no live field in its reply, and plays a
+call naming live.endpoint as if it weren't there. A piece declaring a text control and no typed slot is admitted.

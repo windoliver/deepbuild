@@ -1,0 +1,8 @@
+{
+  "crates/deep-physics-rapier/src/stall.rs": [
+    {
+      "find": ["        let scale = match self.twin {"],
+      "wrong": ["        let scale = match Twin::SlopeByInertia {"]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packages/jobs/meshgen/tool/hosted.mjs": [
+    {
+      "find": [
+        "    const pixelled = kind === 'drawing' && params.pixel && !edited && plant !== 'drawing_unsnapped' ? onGrid(params, outputs, plant, palettesOf(inputs)) : undefined;"
+      ],
+      "wrong": [
+        "    const pixelled = undefined;"
+      ]
+    }
+  ]
+}

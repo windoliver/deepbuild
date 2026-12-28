@@ -1,0 +1,12 @@
+$ deep host relay game-box lima-dh5872-b409a1d0.local --cert /etc/dh5872/fullchain.pem --key /etc/dh5872/privkey.pem
+game-box: the root plan for a relay at https://lima-dh5872-b409a1d0.local is ask:01MA4G7FS7ZK82YYKWTGJV5CTR: read it, answer it (deep inbox answer ask:01MA4G7FS7ZK82YYKWTGJV5CTR approve), then run deep host run ask:01MA4G7FS7ZK82YYKWTGJV5CTR in your own terminal
+Done is this check, in .deepbuild/done.yaml:
+  relay:
+    kind: relay
+    host: game-box
+    name: lima-dh5872-b409a1d0.local
+    port: 443
+    hello: { frames_per_s: 240, frame_bytes: 65536 }
+    listening: [443]
+    certificate: { days_left: 14 }
+Once it passes, a piece's relay takes https://lima-dh5872-b409a1d0.local

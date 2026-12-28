@@ -1,6 +1,7 @@
 //! The envelope's `layers` and `ports` members, checked (moved out of check.rs whole, #3292).
 
 use super::*;
+use crate::document::entries_in;
 
 pub(super) fn check_layers(doc: &Value, issues: &mut Vec<Issue>) -> BTreeSet<String> {
     let mut ids = BTreeSet::new();
@@ -216,4 +217,27 @@ pub(super) fn held_tables(key: &str, held: &Value, issues: &mut Vec<Issue>) -> b
         }
     }
     true
+}
+
+pub(super) fn check_look_and_format(envelope: &Map<String, Value>, issues: &mut Vec<Issue>) {
+    for (key, value) in entries_in(envelope.get("look")) {
+        if !matches!(key.as_str(), "asset" | "theme") {
+            issues.push(Issue::envelope(
+                "unknown_field",
+                format!("look/{key}"),
+                value.clone(),
+                "not a field of the document's look (asset, theme): a look's own fields are in its look@1 asset",
+            ));
+        }
+    }
+    if let Some(format) = envelope.get("format") {
+        if format.as_f64() != Some(1.0) {
+            issues.push(Issue::envelope(
+                "out_of_range",
+                "format".into(),
+                format.clone(),
+                "format is 1",
+            ));
+        }
+    }
 }

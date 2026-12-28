@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: propose.test.ts starts a real hub (deep hub run), which needs deep-hook and deep-evidence built under target/, and builds deep-hook with cargo; session.live.test.ts runs deep setup and a real Claude Code session by hand only", "slow": ["propose.test.ts", "session.live.test.ts"] }

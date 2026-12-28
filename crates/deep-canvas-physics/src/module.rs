@@ -9,11 +9,9 @@
 //! pins the backend and the crates under it as the build resolved them, so the seal's runtime
 //! digest names them.
 
-use std::collections::BTreeMap;
-
 use deep_canvas::columns::REGISTRY;
 use deep_canvas::registry::{
-    Equivalence, Implementation, Manifest, Module, Pin, Range, Registrar, Semver, StateClass,
+    Equivalence, Implementation, Manifest, Module, Pin, Registrar, Semver, StateClass,
 };
 use serde_json::{json, Value};
 
@@ -58,13 +56,6 @@ fn manifest(build: &Build) -> Manifest {
         })
         .collect();
     Manifest {
-        name: "physics".into(),
-        version: Semver::parse("1.0.0").expect("a version"),
-        core: Range::parse("*").expect("a range"),
-        depends_on: BTreeMap::new(),
-        feature: "physics".into(),
-        license: "Apache-2.0".into(),
-        implements: INTERFACE.into(),
         implementation: Implementation {
             name: build.implementation.clone(),
             version: Semver::parse(&build.version).expect("a crate's version"),
@@ -72,6 +63,7 @@ fn manifest(build: &Build) -> Manifest {
             equivalence: Equivalence::Measured,
             state: StateClass::BackendBytes,
         },
+        ..Manifest::first("physics", &[], &[])
     }
 }
 
@@ -138,6 +130,9 @@ fn entries(r: &mut Registrar, hand: fn(&[Value], &[Value]) -> Vec<[u64; 2]>) {
     for entry in body_kinds() {
         r.tool_entry("deep_kinds", &entry.to_string());
     }
+    for entry in [thrust_kind(), lift_kind(), wing_kind()] {
+        r.tool_entry("deep_kinds", &entry.to_string());
+    }
     r.tool_entry("deep_kinds", &crate::nav::listed().to_string());
     for entry in crate::built::listed() {
         r.tool_entry("deep_kinds", &entry.to_string());
@@ -162,6 +157,7 @@ fn body_kinds() -> Vec<Value> {
                 None => unit.to_string(),
                 Some(Taken::Num(x)) => format!("{unit} = {x}"),
                 Some(Taken::Flag(x)) => format!("{unit} = {x}"),
+                Some(Taken::Word(x)) => format!("{unit} = {x}"),
             };
             (format!("vehicle.{k}"), json!(line))
         })
@@ -181,6 +177,30 @@ fn body_kinds() -> Vec<Value> {
         json!({"name": "body@1.vehicle", "kind": "vehicle",
                "shapes": "its chassis, and no follow channel; 3D worlds only", "fields": vehicle}),
     ]
+}
+
+fn thrust_kind() -> Value {
+    json!({"name": "input.thrust", "kind": "thrust",
+           "takes": "a dynamic or vehicle body, held until its next; 3D worlds only",
+           "fields": {"force": "vec3, N = 0, along the body's own axes",
+                      "at": "local point, m = the centre of mass",
+                      "torque": "vec3, N·m = 0, about the body's own axes"}})
+}
+
+fn lift_kind() -> Value {
+    json!({"name": "input.lift", "kind": "lift",
+           "takes": "a character body with fly, held until its next, never past fly.lift_max; 3D worlds only",
+           "fields": {"accel": "m/s² = 0, up, against gravity"}})
+}
+
+fn wing_kind() -> Value {
+    let fields: serde_json::Map<String, Value> = crate::doc::WING_FIELDS
+        .iter()
+        .map(|(k, line)| (k.to_string(), json!(line)))
+        .collect();
+    json!({"name": "force.wing", "kind": "wing",
+           "takes": "one dynamic or vehicle body; 3D worlds only",
+           "reads": ["lift", "drag", "alpha"], "fields": fields})
 }
 
 #[cfg(test)]

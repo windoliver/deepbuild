@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "oracle-textured-maps",
+  "profile": "scene",
+  "title": "oracle-textured-maps",
+  "description": "oracle-textured-maps: an oracle-lane fixture document.",
+  "size": [512,512],
+  "camera": "cam",
+  "transport": {"span":"1s"},
+  "requires": {"modules":{"scene3d":"^1"}},
+  "layers": {"main":{"writer":"agent:parity","title":"main","order":"a0"}},
+  "items": {
+    "cam": {"id":"cam","name":"cam","order":"a000","layer":"main","kind":"camera@1","params":{"projection":"perspective","position":[0,2.2,3],"target":[0,0,0],"fov":50,"near":0.05,"far":200}},
+    "sky": {"id":"sky","name":"sky","order":"a001","layer":"main","kind":"sky@1","params":{"top":[0,0,0,1],"low":[0,0,0,1],"ambient_top":[0,0,0],"ambient_low":[0,0,0],"exposure":0}},
+    "key": {"id":"key","name":"key","order":"a002","layer":"main","kind":"light.sun@1","params":{"illuminance":100,"color":[1,1,1],"shadow":true},"at":{"rot":[-50,30,0]}},
+    "tex": {"id":"tex","name":"tex","order":"a003","layer":"main","kind":"material@1","params":{"base_color":[1,1,1,1],"metallic":0,"roughness":0.6,"maps":{"base_color":{"sha256":"1963980d132e0a8de12a8e9e35494bde3eda28228295cde24712d1971965f475","uv":0,"transform":{"offset":[0.25,0.1],"scale":[2,2],"rotation":15},"wrap":"repeat"}},"normal_map":{"sha256":"c6e46b46f2d763f15e12eea4472341c19d141f34df5e36fe56747f590da8238d","uv":0,"transform":{"offset":[0,0],"scale":[3,3],"rotation":0},"wrap":"repeat"}}},
+    "panel": {"id":"panel","name":"panel","order":"a004","layer":"main","kind":"slab@1","params":{"size":[4,0.02,4],"uv0":{"planar":{"axis":"y"}},"uv_scale":1},"at":{"pos":[0,-0.01,0]},"material":"tex"}
+  }
+}

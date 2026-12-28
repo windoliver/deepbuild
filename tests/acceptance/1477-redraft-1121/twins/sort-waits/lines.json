@@ -1,0 +1,13 @@
+{
+  "crates/deep-app/lists_1477/table/sort.rs": [
+    {
+      "find": [
+        "    radix(&mut keyed);"
+      ],
+      "wrong": [
+        "    radix(&mut keyed);",
+        "    std::thread::sleep(std::time::Duration::from_millis(100));"
+      ]
+    }
+  ]
+}

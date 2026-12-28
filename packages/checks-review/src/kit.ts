@@ -6,8 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { breaking, broke, held } from '@deepbuild/conformance/findings';
-import type { CheckContext, Fixture, PlantedFill, Random, RunOutcome, SlotCase, SlotKitImpl, SlotRule } from '@deepbuild/conformance';
+import { breaking, holding, rulesOf } from '@deepbuild/conformance/findings';
+import type { CheckContext, Fixture, PlantedFill, Random, RunOutcome, SlotCase, SlotKitImpl } from '@deepbuild/conformance';
 import type { ReviewFill, ReviewSpec, Reviewer, ReviewerAnswer } from './types.js';
 
 const SLOT = 'check.kind@1';
@@ -22,7 +22,6 @@ const RULES = {
   crash: { id: 'crash-output-kept', rule: 'A review whose second model errs is a crash: failed, its error kept as a failure that isn\'t the check\'s assertion.', message: 'dropped a crashed run\'s output', code: 'crash_output_dropped' },
 } as const;
 type Rule = keyof typeof RULES;
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 const RUBRIC = '# Review rubric\n\n- unchecked-parse: JSON.parse on input that isn\'t validated or caught\n- swallowed-error: a catch block that drops the error\n';
 /** A case: the file before and after the change, what the second model answers (or the error it raises), and when. */
@@ -84,12 +83,7 @@ const playback = (w: Work): Reviewer => () => new Promise((resolve, reject) => s
   else resolve(JSON.parse(JSON.stringify(w.answer)) as ReviewerAnswer);
 }, w.delay_ms));
 
-function hold(answer: unknown, ex: Expected, deadline: number, elapsed: number): void {
-  const { outcome, failures, shown } = held(answer, RULES.deadline, deadline, elapsed);
-  if (outcome !== ex.outcome) throw broke(RULES.work, `reported ${outcome}; the findings' run is ${ex.outcome} (${shown})`);
-  if (ex.assertion && !failures.some((f) => f.assertion && f.message.includes(ex.assertion!))) throw broke(RULES.work, `no failure at the check's assertion says "${ex.assertion}" (${shown})`);
-  if (ex.crash && !failures.some((f) => !f.assertion && f.message.includes(ex.crash!))) throw broke(RULES.crash, `the run stopped on "${ex.crash}", and no failure keeps it (${shown})`);
-}
+const hold = holding(RULES, "the findings'", 'says');
 
 function* judge(fill: ReviewFill, c: SlotCase): Generator<() => unknown, void, unknown> {
   const w = c.input as unknown as Work;
@@ -122,5 +116,5 @@ function planted(reference: ReviewFill): PlantedFill<ReviewFill>[] {
 }
 
 export function reviewKit(reference: () => ReviewFill): SlotKitImpl<ReviewFill> {
-  return { slot: SLOT, fills: 'one', revision: 1, rules, fixtures: FIXED, planted: planted(reference()), clean: () => [reference()], generate, judge };
+  return { slot: SLOT, fills: 'one', revision: 1, rules: rulesOf(RULES), fixtures: FIXED, planted: planted(reference()), clean: () => [reference()], generate, judge };
 }

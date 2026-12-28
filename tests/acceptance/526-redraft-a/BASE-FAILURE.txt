@@ -1,0 +1,180 @@
+#526 blind redraft a (criteria 11 and 12): the run at commit fc9e080d15d6cfb896c1bb6c50404fb92dfe2bff (base fe5c2e690bedc82f8401154dbf9e04985882cbdb plus the first draft), on macOS (Apple silicon, Metal), one-minute load about 26, Dec 11 2026; one run, which waited about 30 minutes for its test grant.
+Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<this tree>/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/526-redraft-a --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+Result: 7 of 7 tests fail, none passes, none BLOCKED or INCONCLUSIVE. deep-gpu and deep-show built through scripts/lease at this commit.
+
+Why each fails (all for the expected reason: the base has no #526):
+- AC11 counts and read-back, AC11 bounds and checks, AC12 chain: view3d refuses the document before drawing, {"code":"bad_time","reason":"clips/walk/span"} (the chain: "clips/bend/span"): the base has no clip read from a mesh asset's own animation. The bounds test stops there, before its deep-show verdict.
+- AC11 preskin_per_pass, AC11 preskin_previous_palette, AC12 unkeyed_joints_identity, AC12 channels_by_position: `deep-gpu run --planted <name>` answers {"ok":false,"code":"bad_input"} and exits 2: the planted programs don't exist at the base.
+- No file was written outside temporary folders.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-526-24cc84/agent-a0ff74f0156d435a4/tests/acceptance/526-redraft-a
+
+ ❯ ac11-preskin.test.ts (4 tests | 4 failed) 326539ms
+   ❯ AC11 #526.338d5225 the walking figure is put through the palette once per evaluated time, in a buffer every pass reads (4)
+     × AC11 #526.338d5225 the 10,000-vertex figure drawn by the prepass, color and object ID, 3 cascades and 2 spot maps puts 10,000 vertices through the palette in each frame and 80,000 at 8 motion-blur samples, one per sample, and its pre-skinned buffer read back matches the CPU-skinned vertices within 1e-5 m at 20 times, played and sought 2201ms
+     × AC11 #526.338d5225 the figure's bounds at 20 times and its animation.loop and animation.contacts readings are byte for byte what they are under the planted vertex-stage twin, since both read the CPU evaluation 180ms
+     × AC11 #526.338d5225 the planted program that skins in each pass's vertex stage fails the count for one evaluated time, naming the passes 16ms
+     × AC11 #526.338d5225 the planted pre-skin from the previous evaluated time's palette fails the read-back after a seek 16ms
+ ❯ ac12-chain.test.ts (3 tests | 3 failed) 2688ms
+   ❯ AC12 #526.d5f99fad joints no channel keys keep their node transforms, and channels reach joints by node (3)
+     × AC12 #526.d5f99fad a clip keying only the third joint of a three-joint chain plays the first two at their node translations, 1 m along x and 1 m along y, and the third at its keyed rotation, within 1e-6 of an f64 reference at every one of 48 sampled times 1515ms
+     × AC12 #526.d5f99fad the planted sampler that sets unkeyed joints to identity fails, naming the joints first and second 17ms
+     × AC12 #526.d5f99fad the planted sampler that maps channels to joints by list position fails, naming the joint the channel reached, first, and the keyed joint, third 16ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac11-preskin.test.ts > AC11 #526.338d5225 the walking figure is put through the palette once per evaluated time, in a buffer every pass reads > AC11 #526.338d5225 the 10,000-vertex figure drawn by the prepass, color and object ID, 3 cascades and 2 spot maps puts 10,000 vertices through the palette in each frame and 80,000 at 8 motion-blur samples, one per sample, and its pre-skinned buffer read back matches the CPU-skinned vertices within 1e-5 m at 20 times, played and sought
+AssertionError: the played run was drawn, not refused: {"code":"bad_time","reason":"clips/walk/span"}: expected 'bad_time' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_time"
+
+ ❯ framesOf helpers.ts:98:83
+     96| export function framesOf(reply: JsonObject, what: string): Map<number,…
+     97|   if (/unsupported_platform|gpu_unavailable|no_device/.test(String(rep…
+     98|   expect(reply['code'], `${what} was drawn, not refused: ${tilde(shown…
+       |                                                                                   ^
+     99|   const rows = arr(reply['frames'], `${what}: frames`).map((f, i) => o…
+    100|   return new Map(rows.map((f, i) => [num(f['frame'], `${what}: frames[…
+ ❯ ac11-preskin.test.ts:49:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  ac11-preskin.test.ts > AC11 #526.338d5225 the walking figure is put through the palette once per evaluated time, in a buffer every pass reads > AC11 #526.338d5225 the figure's bounds at 20 times and its animation.loop and animation.contacts readings are byte for byte what they are under the planted vertex-stage twin, since both read the CPU evaluation
+AssertionError: deep-gpu run --planted preskin_per_pass exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:22:159
+     20|   expect(r.error, `${name} ran: ${r.error?.message}`).toBeUndefined();
+     21|   const stdout = r.stdout ?? '';
+     22|   expect(r.status, `${name} exited 0 (${r.signal ?? 'no signal'}); std…
+       |                                                                                                                                                               ^
+     23|   const lines = stdout.split('\n').filter((l) => l !== '');
+     24|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ ac11-preskin.test.ts:65:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  ac11-preskin.test.ts > AC11 #526.338d5225 the walking figure is put through the palette once per evaluated time, in a buffer every pass reads > AC11 #526.338d5225 the planted program that skins in each pass's vertex stage fails the count for one evaluated time, naming the passes
+AssertionError: deep-gpu run --planted preskin_per_pass exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:22:159
+     20|   expect(r.error, `${name} ran: ${r.error?.message}`).toBeUndefined();
+     21|   const stdout = r.stdout ?? '';
+     22|   expect(r.status, `${name} exited 0 (${r.signal ?? 'no signal'}); std…
+       |                                                                                                                                                               ^
+     23|   const lines = stdout.split('\n').filter((l) => l !== '');
+     24|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ ac11-preskin.test.ts:98:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  ac11-preskin.test.ts > AC11 #526.338d5225 the walking figure is put through the palette once per evaluated time, in a buffer every pass reads > AC11 #526.338d5225 the planted pre-skin from the previous evaluated time's palette fails the read-back after a seek
+AssertionError: deep-gpu run --planted preskin_previous_palette exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:22:159
+     20|   expect(r.error, `${name} ran: ${r.error?.message}`).toBeUndefined();
+     21|   const stdout = r.stdout ?? '';
+     22|   expect(r.status, `${name} exited 0 (${r.signal ?? 'no signal'}); std…
+       |                                                                                                                                                               ^
+     23|   const lines = stdout.split('\n').filter((l) => l !== '');
+     24|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ ac11-preskin.test.ts:106:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  ac12-chain.test.ts > AC12 #526.d5f99fad joints no channel keys keep their node transforms, and channels reach joints by node > AC12 #526.d5f99fad a clip keying only the third joint of a three-joint chain plays the first two at their node translations, 1 m along x and 1 m along y, and the third at its keyed rotation, within 1e-6 of an f64 reference at every one of 48 sampled times
+AssertionError: the chain played was drawn, not refused: {"code":"bad_time","reason":"clips/bend/span"}: expected 'bad_time' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_time"
+
+ ❯ framesOf helpers.ts:98:83
+     96| export function framesOf(reply: JsonObject, what: string): Map<number,…
+     97|   if (/unsupported_platform|gpu_unavailable|no_device/.test(String(rep…
+     98|   expect(reply['code'], `${what} was drawn, not refused: ${tilde(shown…
+       |                                                                                   ^
+     99|   const rows = arr(reply['frames'], `${what}: frames`).map((f, i) => o…
+    100|   return new Map(rows.map((f, i) => [num(f['frame'], `${what}: frames[…
+ ❯ playedFailures ac12-chain.test.ts:23:20
+ ❯ ac12-chain.test.ts:34:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  ac12-chain.test.ts > AC12 #526.d5f99fad joints no channel keys keep their node transforms, and channels reach joints by node > AC12 #526.d5f99fad the planted sampler that sets unkeyed joints to identity fails, naming the joints first and second
+AssertionError: deep-gpu run --planted unkeyed_joints_identity exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:22:159
+     20|   expect(r.error, `${name} ran: ${r.error?.message}`).toBeUndefined();
+     21|   const stdout = r.stdout ?? '';
+     22|   expect(r.status, `${name} exited 0 (${r.signal ?? 'no signal'}); std…
+       |                                                                                                                                                               ^
+     23|   const lines = stdout.split('\n').filter((l) => l !== '');
+     24|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ playedFailures ac12-chain.test.ts:19:17
+ ❯ ac12-chain.test.ts:39:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  ac12-chain.test.ts > AC12 #526.d5f99fad joints no channel keys keep their node transforms, and channels reach joints by node > AC12 #526.d5f99fad the planted sampler that maps channels to joints by list position fails, naming the joint the channel reached, first, and the keyed joint, third
+AssertionError: deep-gpu run --planted channels_by_position exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:22:159
+     20|   expect(r.error, `${name} ran: ${r.error?.message}`).toBeUndefined();
+     21|   const stdout = r.stdout ?? '';
+     22|   expect(r.status, `${name} exited 0 (${r.signal ?? 'no signal'}); std…
+       |                                                                                                                                                               ^
+     23|   const lines = stdout.split('\n').filter((l) => l !== '');
+     24|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ playedFailures ac12-chain.test.ts:19:17
+ ❯ ac12-chain.test.ts:44:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  7 failed (7)
+   Start at  12:42:39
+   Duration  329.72s (tests 100%)
+

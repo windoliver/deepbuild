@@ -16,7 +16,9 @@ pub fn inputs(
             | From::Texture3d { .. }
             | From::Storage { .. }
             | From::Column { .. }
-            | From::Attribute { .. } => Val::T(name.clone()),
+            | From::Attribute { .. }
+            | From::Array { .. }
+            | From::Layers(_) => Val::T(name.clone()),
             From::Spline(slots) => Val::A(
                 Sc::F32,
                 slots
@@ -43,6 +45,7 @@ pub fn inputs(
             From::Step => Val::N(Sc::U32, vec![0.0]),
             // A light response's port comes from the light loop, never the uniform (#485).
             From::Time | From::Phase(_) | From::Seed | From::Port => continue,
+            From::Bind(_) | From::Bone { .. } => continue,
         };
         out.insert(name.clone(), v);
     }

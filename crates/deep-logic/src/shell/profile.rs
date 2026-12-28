@@ -101,14 +101,32 @@ impl Keeper {
         json!({"record": record, "damaged": damaged, "notices": notices})
     }
 
+    pub fn start_from(&mut self, shell: &Shell, state: &mut State, record: Option<&Value>) {
+        if let Some(r) = record {
+            apply(state, &r["arrays"]);
+        }
+        self.last = Some(self.arrays(shell, state).0);
+    }
+
+    pub fn differs(&self, shell: &Shell, state: &State, record: &Value) -> Option<&'static str> {
+        let (_, shape) = self.arrays(shell, state);
+        self.kept().find(|n| record["shape"][n] != shape[n])
+    }
+
     pub fn keep(&mut self, shell: &Shell, state: &State, step: i64) {
-        let Some(dir) = self.dir.clone() else { return };
+        if self.dir.is_none() && self.last.is_none() {
+            return;
+        }
         let (arrays, shape) = self.arrays(shell, state);
         if self.last.as_ref() == Some(&arrays) {
             return;
         }
         self.last = Some(arrays.clone());
         let record = json!({"shape": shape, "arrays": arrays, "step": step});
+        let Some(dir) = self.dir.clone() else {
+            self.written.push(json!({"step": step, "record": record}));
+            return;
+        };
         let out = match std::fs::create_dir_all(&dir)
             .map_err(|e| e.to_string())
             .and_then(|()| crate::profile::write(&dir, &record))
@@ -120,28 +138,22 @@ impl Keeper {
     }
 }
 
-fn apply(state: &mut State, arrays: &Value) {
-    let bools = |n: &str, to: &mut Vec<bool>| {
-        if let Some(a) = arrays[n].as_array().filter(|a| a.len() == to.len()) {
-            *to = a.iter().map(|v| v.as_bool() == Some(true)).collect();
-        }
-    };
-    bools("unlocked", &mut state.unlocked);
-    bools("done", &mut state.done);
-    bools("toggle", &mut state.toggle);
-    let nums = |n: &str, to: &mut Vec<f64>| {
-        if let Some(a) = arrays[n].as_array().filter(|a| a.len() == to.len()) {
-            *to = a.iter().map(|v| v.as_f64().unwrap_or(0.0)).collect();
-        }
-    };
-    nums("volume", &mut state.volume);
-    nums("custom", &mut state.custom);
-    if let Some(a) = arrays["bindings"]
-        .as_array()
-        .filter(|a| a.len() == state.bindings.len())
-    {
-        state.bindings = a.iter().map(|v| v.as_i64().unwrap_or(-1) as i32).collect();
+fn fill<T>(to: &mut Vec<T>, from: &Value, read: impl Fn(&Value) -> T) {
+    if let Some(a) = from.as_array().filter(|a| a.len() == to.len()) {
+        *to = a.iter().map(read).collect();
     }
+}
+
+fn apply(state: &mut State, arrays: &Value) {
+    let on = |v: &Value| v.as_bool() == Some(true);
+    fill(&mut state.unlocked, &arrays["unlocked"], on);
+    fill(&mut state.done, &arrays["done"], on);
+    fill(&mut state.toggle, &arrays["toggle"], on);
+    let number = |v: &Value| v.as_f64().unwrap_or(0.0);
+    fill(&mut state.volume, &arrays["volume"], number);
+    fill(&mut state.custom, &arrays["custom"], number);
+    let place = |v: &Value| v.as_i64().unwrap_or(-1) as i32;
+    fill(&mut state.bindings, &arrays["bindings"], place);
     if let Some(t) = arrays["text_size"][0].as_i64() {
         state.text_size = t as i32;
     }

@@ -11,7 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::graph::{
-    self, Arg, Body, Class, Count, Fallback, From, Issue, Kind, Operator, Origin, Sc, Step, Tex, Ty,
+    self, pick_lane, Arg, Body, Class, Count, Fallback, From, Issue, Kind, Operator, Origin, Sc,
+    Step, Tex, Ty,
 };
 use crate::table::{self, Def};
 
@@ -38,9 +39,12 @@ pub fn max_fetches(kind: Kind) -> u32 {
     }
 }
 
-/// ns per unit of op weight and per fetch, on the reference Mac (estimates until calibrated).
-pub const NS_PER_UNIT: f64 = 0.0002;
-pub const NS_PER_FETCH: f64 = 0.003;
+/// ns on the reference Mac per op weight unit, fetch, byte a pass writes and compute element run.
+pub const NS_PER_UNIT: f64 = 0.000002;
+pub const NS_PER_FETCH: f64 = 0.00235;
+pub const NS_PER_BYTE: f64 = 0.00148;
+pub const PASS_BYTES_PER_PX: f64 = 8.0;
+pub const NS_PER_ELEMENT_RUN: f64 = 0.0143;
 
 /// An operator that passed: its steps in evaluation order with every value's type, its class
 /// and its estimate.
@@ -67,6 +71,7 @@ pub struct Checked {
     /// A material's light responses (#485), each checked as a material operator of its own.
     pub responses: BTreeMap<String, Checked>,
     pub values: crate::values::Verdict,
+    pub hit: AtHit,
 }
 
 /// An iterate step as the check passed it: its body a pass whose inputs are those of the
@@ -133,6 +138,7 @@ pub struct CheckOptions {
     pub unit_float_textures: bool,
     pub mul_two_corners: bool,
     pub skips_integer_steps: bool,
+    pub flattening: Flattening,
     pub source: crate::source::Plants,
     pub table: Option<&'static crate::table::Override>,
 }
@@ -151,6 +157,7 @@ struct Ctx<'a> {
     options: CheckOptions,
     weight: f64,
     fetches: u32,
+    beside: hit::Beside,
     body_order: BTreeMap<String, Vec<String>>,
     /// The accumulators in scope, innermost repeat last.
     accs: Vec<BTreeSet<String>>,
@@ -353,33 +360,10 @@ pub fn cell_fields(s: &Step) -> Result<(f64, deep_canvas::steps::Metric), String
         None => deep_canvas::steps::Metric::Euclidean,
         Some(v) => v
             .as_str()
-            .and_then(deep_canvas::steps::Metric::parse)
+            .and_then(deep_canvas::steps::Metric::named)
             .ok_or("metric is euclidean, manhattan or chebyshev")?,
     };
     Ok((jitter, metric))
-}
-
-/// A `homography@1`'s literal quad: four finite `[x, y]` corners, in the unit square's order
-/// (0, 0), (1, 0), (1, 1), (0, 1).
-pub fn quad_of(v: &Value) -> Result<[[f64; 2]; 4], String> {
-    let corners: Vec<[f64; 2]> = v
-        .as_array()
-        .filter(|a| a.len() == 4)
-        .ok_or("quad is four [x, y] corners")?
-        .iter()
-        .map(|p| {
-            p.as_array()
-                .filter(|a| a.len() == 2)
-                .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
-                .filter(|p| p.iter().all(|x| x.is_finite()))
-                .ok_or("quad is four [x, y] corners")
-        })
-        .collect::<Result<_, _>>()?;
-    Ok([corners[0], corners[1], corners[2], corners[3]])
-}
-
-fn pick_lane(c: char) -> Option<u8> {
-    "xyzw".find(c).or_else(|| "rgba".find(c)).map(|i| i as u8)
 }
 
 impl Ctx<'_> {
@@ -516,7 +500,16 @@ impl Ctx<'_> {
                     .and_then(Value::as_str)
                     .and_then(Ty::parse)
                     .ok_or_else(|| bad(format!("{} takes to: a type", s.op)))?;
-                let x = concrete(need("x")?);
+                let x = need("x")?;
+                if s.is_socket() {
+                    let widens = x == to || unify(&to, &x).map(concrete).as_ref() == Ok(&to);
+                    return if widens {
+                        Ok(vec![(None, to)])
+                    } else {
+                        Err(s.refused_socket(&x, &to))
+                    };
+                }
+                let x = concrete(x);
                 match (lanes(&x), lanes(&to)) {
                     // A scalar's bits splat into every lane.
                     (Some((xs, a)), Some((ts, b)))
@@ -568,7 +561,7 @@ impl Ctx<'_> {
                 }
                 for c in pick.chars() {
                     match pick_lane(c) {
-                        Some(l) if l < n => {}
+                        Some(l) if l < usize::from(n) => {}
                         _ => {
                             return Err(Issue::at_step(
                                 "operator_limit",
@@ -769,7 +762,7 @@ impl Ctx<'_> {
             },
             "role" => {
                 let name = s.fields.get("name").and_then(Value::as_str).unwrap_or("");
-                if graph::STATUS_ROLES.contains(&name) {
+                if deep_canvas::document::STATUS_STATES.contains(&name) {
                     return Err(Issue::at_step(
                         "operator_status_color",
                         id,
@@ -813,6 +806,7 @@ impl Ctx<'_> {
                 Ty::F32
             }
             "sample" => {
+                self.layer_rule(s, &args).map_err(bad)?;
                 match need("tex")? {
                     Ty::Tex(Tex::Float) => {}
                     t => {
@@ -832,6 +826,7 @@ impl Ctx<'_> {
             }
             // The level from the gradients given, never from the quad's.
             "sample_grad" => {
+                self.layer_rule(s, &args).map_err(bad)?;
                 match need("tex")? {
                     Ty::Tex(Tex::Float) => {}
                     t => {
@@ -858,6 +853,7 @@ impl Ctx<'_> {
                 Ty::V(Sc::F32, 4)
             }
             "load" => {
+                self.layer_rule(s, &args).map_err(bad)?;
                 let tex = need("tex")?;
                 match lanes(&need("ixy")?) {
                     Some((sc, 2)) if sc.is_int() => {}
@@ -1020,13 +1016,7 @@ impl Ctx<'_> {
                 }
                 int_of("i")?;
                 // An attribute reads whole elements at its packed stride.
-                let lanes = match s.args.get("buf") {
-                    Some(Arg::Ref(b, None)) => match self.op.inputs.get(b).map(|i| &i.from) {
-                        Some(From::Attribute { lanes, .. }) => *lanes,
-                        _ => 1,
-                    },
-                    _ => 1,
-                };
+                let lanes = self.input_of(s, "buf").map_or(1, |i| i.from.lanes());
                 Ty::V(sc, lanes)
             }
             "discard_if" => {
@@ -1051,7 +1041,10 @@ impl Ctx<'_> {
         } else {
             1
         };
-        self.cost(id, def, &args, &out, trips * octaves);
+        let def = self.costed(name, s, def);
+        if !s.is_socket() {
+            self.cost(id, &def, &args, &out, trips * octaves);
+        }
         self.track_affine(id, name, s);
         Ok(vec![(None, out)])
     }
@@ -1260,43 +1253,6 @@ impl Ctx<'_> {
         Ok(())
     }
 
-    fn cost(&mut self, id: &str, def: &Def, args: &BTreeMap<&str, Ty>, out: &Ty, trips: u32) {
-        let lanes_of = |t: &Ty| match t {
-            Ty::V(_, n) => f64::from(*n),
-            Ty::Mat(n) => f64::from(*n) * f64::from(*n),
-            _ => 1.0,
-        };
-        self.weight += table::costed(def, &self.options, lanes_of(out)) * f64::from(trips);
-        self.fetches += def.fetches * trips;
-        let floats = |t: &Ty| {
-            matches!(
-                t,
-                Ty::V(Sc::F32, _)
-                    | Ty::Mat(_)
-                    | Ty::Tex(Tex::Float | Tex::Depth)
-                    | Ty::Storage(Sc::F32, _)
-            )
-        };
-        let planted = (self.options.exact_f32_compares
-            && matches!(
-                def.name,
-                "eq@1" | "ne@1" | "lt@1" | "le@1" | "gt@1" | "ge@1"
-            ))
-            || (self.options.exact_f32_floor && def.name == "floor@1");
-        // Floats travel only as bits: a bitcast or a constant moves them without an f32 operation.
-        let carries_bits = matches!(def.name, "bitcast@1" | "const@1");
-        let inexact =
-            !def.exact || (!planted && !carries_bits && (floats(out) || args.values().any(floats)));
-        if inexact && self.inexact.is_none() && !self.op.blended.contains(id) {
-            let why = if def.exact {
-                format!("{} on f32 values", def.name)
-            } else {
-                format!("{} is never exact", def.name)
-            };
-            self.inexact = Some(Why::Step(id.to_string(), why));
-        }
-    }
-
     fn repeat(
         &mut self,
         id: &str,
@@ -1432,9 +1388,6 @@ impl Ctx<'_> {
         trips: u32,
         divergent: bool,
     ) -> Result<Vec<String>, Issue> {
-        if let Some(why) = step_limit(steps.keys()) {
-            return Err(Issue::at_path("operator_limit", "steps", why));
-        }
         let accs = self.accs.last().cloned().unwrap_or_default();
         // What a step reads among these steps: an accumulator's name means the accumulator.
         let reads = |s: &Step| -> BTreeSet<String> {
@@ -1537,7 +1490,11 @@ fn input_class(from: &From) -> Class {
         | From::Asset(_)
         | From::Storage { .. }
         | From::Column { .. }
-        | From::Attribute { .. } => Class::Exact,
+        | From::Attribute { .. }
+        | From::Array { .. }
+        | From::Bind(_)
+        | From::Bone { .. }
+        | From::Layers(_) => Class::Exact,
     }
 }
 
@@ -1546,40 +1503,18 @@ pub fn check(op: &Operator) -> Result<Checked, Vec<Issue>> {
     check_with(op, CheckOptions::default())
 }
 
-/// The first iterate among `steps`, with its body's own first iterate if it has one.
-fn first_iterate(steps: &BTreeMap<String, Step>) -> Option<(&String, &graph::Iterate)> {
-    steps
-        .iter()
-        .find_map(|(id, s)| s.iterate.as_deref().map(|it| (id, it)))
-}
-
-/// Every name the steps (and their repeats' and outputs') arguments read.
-fn reads_of(
-    steps: &BTreeMap<String, Step>,
-    outputs: &BTreeMap<String, Arg>,
-    out: &mut BTreeSet<String>,
-) {
-    let mut push = |a: &Arg| {
-        if let Arg::Ref(n, _) = a {
-            out.insert(n.clone());
-        }
-    };
-    outputs.values().for_each(&mut push);
-    let mut stack: Vec<&BTreeMap<String, Step>> = vec![steps];
-    while let Some(st) = stack.pop() {
-        for s in st.values() {
-            s.args.values().for_each(&mut push);
-            if let Some(b) = &s.body {
-                b.accumulate.iter().for_each(|(_, _, a)| push(a));
-                stack.push(&b.steps);
-            }
-        }
-    }
-}
-
+mod first_iterate;
+use first_iterate::first_iterate;
+mod flattening;
+pub use flattening::{Flattening, FLATTENING_PLANTED};
+pub(crate) mod hit;
+pub use hit::*;
 mod inner;
 pub use inner::*;
+mod layers;
 mod procedural;
+mod quad;
+pub use quad::quad_of;
 
 /// Reads and checks an operator's JSON.
 pub fn read_and_check(v: &Value) -> Result<Checked, Vec<Issue>> {

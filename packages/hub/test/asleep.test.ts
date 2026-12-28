@@ -2,67 +2,30 @@
 // as sleep stops it and resumed, finds its next beat far past the last on the wall clock and moves the deadline of an
 // ask that waited for its batch the whole time, by that time, recorded on the ask. Awake, a hub's beat shows each ask
 // waiting for a batch at that batch's time, with nothing else due (#22).
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import net from 'node:net';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { afterEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { askSources, draftAskSettings } from '@deepbuild/asks';
 import { openRecord, ulid } from '@deepbuild/record';
+import { folders, ownHub } from './own-hub.js';
 
-const MAIN = fileURLToPath(new URL('../../cli/dist/main.js', import.meta.url));
-let dir = '';
-let hub: ChildProcess | undefined;
-afterEach(async () => {
-  if (hub && hub.exitCode === null) {
-    const gone = new Promise((done) => hub!.once('exit', done));
-    hub.kill('SIGCONT');
-    hub.kill('SIGTERM');
-    await gone;
-  }
-  hub = undefined;
-  rmSync(dir, { recursive: true, force: true });
-});
-
-type Call = (method: string, params?: Record<string, unknown>) => Promise<Record<string, any>>;
-async function cli(socket: string, token: string): Promise<Call> {
-  const s = net.connect(socket);
-  let buf = '';
-  const lines: Record<string, any>[] = [];
-  s.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  const until = async <T>(f: () => T | undefined): Promise<T> => { for (let i = 0; i < 600; i++) { const v = f(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } throw Error('no answer from the hub'); };
-  await until(() => lines[0]);
-  s.write(`${JSON.stringify({ v: 1, hello: 'cli', token })}\n`);
-  await until(() => lines.find((l) => l.role));
-  let n = 0;
-  return async (method, params = {}) => {
-    const id = `c${++n}`;
-    s.write(`${JSON.stringify({ v: 1, id, method, params })}\n`);
-    const reply = await until(() => lines.find((l) => l.id === id));
-    if (reply.error) throw Error(JSON.stringify(reply.error));
-    return reply.result as Record<string, any>;
-  };
-}
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-it('a hub that slept with an ask waiting for its batch moves its deadline later by the time it slept', async () => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-hub-asleep-')));
-  const [home, root] = ['home', 'root'].map((p) => join(dir, p)) as [string, string];
-  for (const p of [home, root]) mkdirSync(p);
-  // Batches every 8 h, as setup drafts them: an ask due in two days waits for the next one.
-  draftAskSettings(root);
-  const now = Date.now();
+async function waiting(root: string, home: string, now: number) {
   const deadline = now + 2 * 86_400_000;
   const record = await openRecord({ path: join(root, 'ledger.db'), now: () => now });
   const taste = askSources().find((row) => row.source === 'deep_ask.taste')!.fixture.ask as Record<string, unknown>;
   const ask = ulid(now);
   await record.append({ writer: 'core', actor: 'you', scope: 'you' }, { v: 6, id: ask, kind: 'ask.created', ts: now, data: { ...structuredClone(taste), deadline } as never });
   await record.close();
-  hub = spawn(process.execPath, [MAIN, 'hub', 'run', '--root', root], { stdio: ['ignore', 'pipe', 'inherit'], env: { PATH: '/usr/bin:/bin', HOME: home } });
-  const ready = await new Promise<{ socket: string }>((done) => hub!.stdout!.once('data', (d) => done(JSON.parse(String(d).split('\n')[0]!))));
-  const call = await cli(ready.socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
+  return { ask, deadline, ...await ownHub(root, home) };
+}
+
+it('a hub that slept with an ask waiting for its batch moves its deadline later by the time it slept', async () => {
+  const [home, root] = folders('asleep', 'home', 'root') as [string, string];
+  // Batches every 8 h, as setup drafts them: an ask due in two days waits for the next one.
+  draftAskSettings(root);
+  const now = Date.now();
+  const { hub, call, ask, deadline } = await waiting(root, home, now);
   // Every event that names the ask: its creation, a batch that shows it, a move of its deadline.
   const about = async () => ((await call('events.read', { after: 0, limit: 1000 })).events as { kind: string; writer: string; data: Record<string, unknown> }[])
     .filter((e) => JSON.stringify(e).includes(ask));
@@ -83,9 +46,7 @@ it('a hub that slept with an ask waiting for its batch moves its deadline later 
 }, 60_000);
 
 it('a hub that stays up shows an ask waiting for its batch at the batch time, with no stop, verdict or deadline due, after you change the batches', async () => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-hub-batch-')));
-  const [home, root] = ['home', 'root'].map((p) => join(dir, p)) as [string, string];
-  for (const p of [home, root]) mkdirSync(p);
+  const [home, root] = folders('batch', 'home', 'root') as [string, string];
   // Batches every 8 h, as setup drafts them: the ask, due in two days, waits for the next one.
   draftAskSettings(root);
   // Start 30 to 50 s before a batch time, so the ask is seen waiting first, even with a slow hub start, and the hub's
@@ -93,14 +54,7 @@ it('a hub that stays up shows an ask waiting for its batch at the batch time, wi
   while (Date.now() % 60_000 < 10_000 || Date.now() % 60_000 > 30_000) await pause(250);
   const now = Date.now();
   const batch = (Math.floor(now / 60_000) + 1) * 60_000;
-  const record = await openRecord({ path: join(root, 'ledger.db'), now: () => now });
-  const taste = askSources().find((row) => row.source === 'deep_ask.taste')!.fixture.ask as Record<string, unknown>;
-  const ask = ulid(now);
-  await record.append({ writer: 'core', actor: 'you', scope: 'you' }, { v: 6, id: ask, kind: 'ask.created', ts: now, data: { ...structuredClone(taste), deadline: now + 2 * 86_400_000 } as never });
-  await record.close();
-  hub = spawn(process.execPath, [MAIN, 'hub', 'run', '--root', root], { stdio: ['ignore', 'pipe', 'inherit'], env: { PATH: '/usr/bin:/bin', HOME: home } });
-  const ready = await new Promise<{ socket: string }>((done) => hub!.stdout!.once('data', (d) => done(JSON.parse(String(d).split('\n')[0]!))));
-  const call = await cli(ready.socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
+  const { call, ask } = await waiting(root, home, now);
   const batched = async () => ((await call('events.read', { after: 0, limit: 1000 })).events as { kind: string; data: { batch: string; asks: { ask: string }[] } }[])
     .filter((e) => e.kind === 'ask.batched' && e.data.asks.some((a) => a.ask === `ask:${ask}`));
   await pause(2000);
@@ -115,9 +69,7 @@ it('a hub that stays up shows an ask waiting for its batch at the batch time, wi
 }, 120_000);
 
 it("the hub's list holds an ask from the batch that shows it, not while it waits for that batch", async () => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-hub-list-')));
-  const [home, root] = ['home', 'root'].map((p) => join(dir, p)) as [string, string];
-  for (const p of [home, root]) mkdirSync(p);
+  const [home, root] = folders('list', 'home', 'root') as [string, string];
   // Batches every minute: the ask, due in two days, waits for the next one.
   draftAskSettings(root);
   const config = JSON.parse(readFileSync(join(root, 'config.json'), 'utf8'));
@@ -127,14 +79,7 @@ it("the hub's list holds an ask from the batch that shows it, not while it waits
   while (Date.now() % 60_000 > 30_000) await pause(250);
   const now = Date.now();
   const batch = (Math.floor(now / 60_000) + 1) * 60_000;
-  const record = await openRecord({ path: join(root, 'ledger.db'), now: () => now });
-  const taste = askSources().find((row) => row.source === 'deep_ask.taste')!.fixture.ask as Record<string, unknown>;
-  const ask = ulid(now);
-  await record.append({ writer: 'core', actor: 'you', scope: 'you' }, { v: 6, id: ask, kind: 'ask.created', ts: now, data: { ...structuredClone(taste), deadline: now + 2 * 86_400_000 } as never });
-  await record.close();
-  hub = spawn(process.execPath, [MAIN, 'hub', 'run', '--root', root], { stdio: ['ignore', 'pipe', 'inherit'], env: { PATH: '/usr/bin:/bin', HOME: home } });
-  const ready = await new Promise<{ socket: string }>((done) => hub!.stdout!.once('data', (d) => done(JSON.parse(String(d).split('\n')[0]!))));
-  const call = await cli(ready.socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
+  const { call, ask } = await waiting(root, home, now);
   // The list's rows every reader draws (#1463): whether the ask's row is in it, as its row.set events last said.
   const listed = async () => ((await call('events.read', { after: 0, limit: 1000 })).events as { kind: string; data: { id?: string; listed?: boolean } }[])
     .filter((e) => e.kind === 'row.set' && e.data.id === `ask:${ask}`).at(-1)?.data.listed ?? false;

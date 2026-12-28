@@ -137,6 +137,7 @@
   "docs/evidence/545/linear-0.15s.png": "tests/acceptance/545/ac07-taste.test.ts",
   "docs/evidence/545/linear-6.05s.png": "tests/acceptance/545/ac07-taste.test.ts",
   "docs/evidence/545/linear.apng": "tests/acceptance/545/ac07-taste.test.ts",
+  "docs/evidence/687/contact-sheet.png": "tests/acceptance/687/ac16-taste.test.ts",
   "docs/evidence/77/camera-and-transitions.mp4": "tests/acceptance/77/shown.test.ts",
   "docs/evidence/77/camera-and-transitions.png": "tests/acceptance/77/shown.test.ts",
   "docs/evidence/77/claims-film.mp4": "tests/acceptance/77/shown.test.ts",

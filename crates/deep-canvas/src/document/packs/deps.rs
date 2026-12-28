@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Value};
 
 use super::{exact_version, well_named, Pack, PackId, Packs, Resolved};
-use crate::document::{member, Issue};
+use crate::document::{elements_in, entries_in, member, Issue};
 use crate::registry::{Range, Sealed, Semver};
 
 /// One entry of `requires.packs`: a pack's name half and its exact version.
@@ -95,15 +95,9 @@ fn cycle_issue(path: String, cycle: Vec<String>, what: &str) -> Issue {
 /// A recipe step's kind is always a pack's, its recipe or its kind; an item step makes a kind a
 /// canvas module registers, which may be of a module this build lacks, so it names no pack.
 pub(super) fn undeclared(manifest: &Value, own: &PackId, deps: &[Dep], issues: &mut Vec<Issue>) {
-    let recipes = member(manifest, "recipes")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let recipes = entries_in(member(manifest, "recipes"));
     for (key, recipe) in recipes {
-        let steps = member(recipe, "steps")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten();
+        let steps = entries_in(member(recipe, "steps"));
         for (step, s) in steps {
             let op = member(s, "op").and_then(Value::as_str).unwrap_or_default();
             let kind = member(s, "kind")
@@ -177,7 +171,7 @@ pub(super) fn cycle(packs: &Packs, pack: &Pack) -> Result<(), Vec<Issue>> {
 
 pub fn reached(packs: &Packs, manifest: &Value) -> BTreeMap<String, String> {
     let listed = member(manifest, "requires").and_then(|r| r.get("packs"));
-    let mut next: Vec<String> = (listed.and_then(Value::as_array).into_iter().flatten())
+    let mut next: Vec<String> = elements_in(listed)
         .filter_map(|d| d.as_str().map(String::from))
         .collect();
     let named = |dep: &str| match dep.rsplit_once('@') {
@@ -292,10 +286,7 @@ pub(super) fn close<'a>(
 
 /// The document's items whose kind is of the pack `name`: the instances that need it.
 pub(super) fn instances(doc: &Value, name: &str) -> Vec<String> {
-    member(doc, "items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(member(doc, "items"))
         .filter(|(_, item)| {
             super::super::kind_text(item)
                 .and_then(|k| k.split_once('.'))

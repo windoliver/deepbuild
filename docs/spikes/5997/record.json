@@ -1,0 +1,192 @@
+{
+  "commit": "c2a595b07498ddd81319085b9d7fff218366517d",
+  "compression": "brotli-11",
+  "gate": {
+    "needed_under_full": 0.25,
+    "game3d": 8360157,
+    "full": 9151059,
+    "under_full": 0.0864,
+    "passes": false
+  },
+  "left_out": {
+    "effects": 1261315,
+    "net": 496254,
+    "building": 437517,
+    "loop": 359259,
+    "data": 330277,
+    "graph": 246698,
+    "vector": 115392,
+    "geo": 99401,
+    "popup": 61187,
+    "record": 35243,
+    "cells": 33797,
+    "sheet": 14692
+  },
+  "sets": {
+    "figure": {
+      "modules": [
+        "data",
+        "geo",
+        "input",
+        "look",
+        "marks2d",
+        "motion",
+        "text"
+      ],
+      "module_set_digest": "aa346b1bdd45f867b712dde8b009684666e3b90a1d8c2acffebef45174e7ef29",
+      "wasm_bytes": 12230361,
+      "glue_bytes": 96120,
+      "compressed": 2894747,
+      "code_bytes": 11075698,
+      "named_code_bytes": 11081711,
+      "code_by_module": {
+        "core": 5520408,
+        "marks2d": 2593609,
+        "motion": 1998865,
+        "data": 329581,
+        "input": 254490,
+        "text": 160755,
+        "look": 135967,
+        "geo": 88036
+      },
+      "still_linked": {
+        "media": 869
+      }
+    },
+    "game2d": {
+      "modules": [
+        "data",
+        "geo",
+        "input",
+        "logic",
+        "look",
+        "marks2d",
+        "motion",
+        "physics",
+        "sandbox",
+        "text"
+      ],
+      "module_set_digest": "a596f10c291edb314c92bed4e09954109e93d8cbbb2947f86dfc73910d4c2201",
+      "wasm_bytes": 27654086,
+      "glue_bytes": 104385,
+      "compressed": 5708896,
+      "code_bytes": 21399870,
+      "named_code_bytes": 21407150,
+      "code_by_module": {
+        "core": 10123120,
+        "physics": 4216297,
+        "marks2d": 2680248,
+        "motion": 2095908,
+        "logic": 1140032,
+        "data": 344198,
+        "input": 260960,
+        "text": 177869,
+        "look": 140906,
+        "sandbox": 139235,
+        "geo": 88377
+      },
+      "still_linked": {
+        "scene3d": 1726729,
+        "building": 181257,
+        "media": 872
+      }
+    },
+    "game3d": {
+      "modules": [
+        "input",
+        "logic",
+        "look",
+        "marks2d",
+        "media",
+        "motion",
+        "physics",
+        "sandbox",
+        "scene3d",
+        "text"
+      ],
+      "module_set_digest": "b0a543f3f5c7ff7538dddb22a960f22be0f42cccbf629a734c7078a528574184",
+      "wasm_bytes": 38598464,
+      "glue_bytes": 140482,
+      "compressed": 8360157,
+      "code_bytes": 30557219,
+      "named_code_bytes": 30571527,
+      "code_by_module": {
+        "core": 12969885,
+        "scene3d": 6507863,
+        "physics": 4143689,
+        "marks2d": 2724579,
+        "motion": 2195124,
+        "logic": 1139320,
+        "input": 261497,
+        "text": 209676,
+        "look": 142506,
+        "sandbox": 139681,
+        "media": 137707
+      },
+      "still_linked": {
+        "effects": 955435,
+        "data": 327991,
+        "building": 181739,
+        "geo": 82142
+      }
+    },
+    "full": {
+      "modules": [
+        "building",
+        "cells",
+        "data",
+        "effects",
+        "geo",
+        "graph",
+        "input",
+        "logic",
+        "look",
+        "loop",
+        "marks2d",
+        "media",
+        "motion",
+        "net",
+        "physics",
+        "popup",
+        "record",
+        "sandbox",
+        "scene3d",
+        "sheet",
+        "text",
+        "vector"
+      ],
+      "module_set_digest": "4cb2479bbc467878612773527ac30d78257c3b624cd37fe923d23926d3bd8ed6",
+      "wasm_bytes": 42170180,
+      "glue_bytes": 153447,
+      "compressed": 9151059,
+      "code_bytes": 33726708,
+      "named_code_bytes": 33741633,
+      "code_by_module": {
+        "core": 12257622,
+        "scene3d": 6566015,
+        "physics": 4412979,
+        "marks2d": 2731289,
+        "motion": 2209281,
+        "effects": 1261315,
+        "logic": 1166228,
+        "net": 496254,
+        "building": 437517,
+        "loop": 359259,
+        "data": 330277,
+        "input": 261149,
+        "graph": 246698,
+        "text": 227287,
+        "look": 142521,
+        "sandbox": 139526,
+        "media": 136704,
+        "vector": 115392,
+        "geo": 99401,
+        "popup": 61187,
+        "record": 35243,
+        "cells": 33797,
+        "sheet": 14692
+      },
+      "still_linked": {}
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "scripts/proof-change.mjs": [
+    {
+      "find": [
+        "  const criteria = [...section.matchAll(/^\\s*- \\[[ xX]\\] (.+)$/gm)].map(([, text]) => ({ id: criterionId(number, text), text: text.trim() }));"
+      ],
+      "wrong": [
+        "  const criteria = [...section.matchAll(/^\\s*- \\[[ xX]\\] (.+)$/gm)].map(([line, text]) => ({ id: criterionId(number, line), text: text.trim() }));"
+      ]
+    }
+  ]
+}

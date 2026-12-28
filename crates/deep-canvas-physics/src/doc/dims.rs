@@ -4,6 +4,7 @@
 //! and no other, as a 3D world holds none of them; and what its backend doesn't run yet is
 //! refused, naming the field. A body's `inertia` is its three moments about its own axes or its tensor's six entries.
 
+use deep_canvas::document::entries_in;
 use serde_json::{Map, Value};
 
 use super::{join, show, Reader, Rot};
@@ -45,6 +46,35 @@ impl Reader {
                 self.later(key.into(), &v, key);
             }
         }
+        let inputs = m.get("inputs").and_then(Value::as_object);
+        for (id, i) in inputs.into_iter().flatten() {
+            let why = match i.get("kind").and_then(Value::as_str) {
+                Some("thrust") => Some("it pushes a body along its own 3D axes"),
+                Some("lift") => Some("it holds up a character body, which a 2D world never holds"),
+                _ => None,
+            };
+            if let Some(why) = why {
+                let kind = &i["kind"];
+                let kind = kind.as_str().unwrap_or_default();
+                let what = format!("{id} is a {kind}, which a 2D world never runs: {why}");
+                let targets = i.get("targets").unwrap_or(&Value::Null);
+                self.refuse(
+                    "physics.unsupported",
+                    format!("inputs/{id}/targets"),
+                    targets,
+                    what,
+                );
+            }
+        }
+        let forces = m.get("forces").and_then(Value::as_object);
+        for (id, f) in forces.into_iter().flatten() {
+            let kind = f.get("kind").unwrap_or(&Value::Null);
+            if kind == "wing" || kind.get("wing").is_some() {
+                let what = format!("{id} is a wing, which a 2D world never runs: its lift acts square to the air across a span the world's plane has no room for");
+                let at = format!("forces/{id}/kind");
+                self.refuse("physics.unsupported", at, kind, what);
+            }
+        }
         if let Some(v) = m.get("mode").filter(|v| *v == "kinematic") {
             self.later("mode".into(), v, "kinematic mode");
         }
@@ -62,12 +92,7 @@ impl Reader {
                 self.later(path, v, "a contact material's friction_static");
             }
         }
-        for (id, b) in m
-            .get("bodies")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, b) in entries_in(m.get("bodies")) {
             let p = format!("bodies/{id}");
             if let Some(v) = b.get("kind").filter(|v| *v == "kinematic") {
                 self.later(join(&p, "kind"), v, "a kinematic body");
@@ -364,12 +389,7 @@ mod tests {
 
     #[test]
     fn an_inertia_is_three_moments_above_zero() {
-        let mut doc = json!({
-            "kind": "physics.world@1",
-            "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 8, "particles": 0},
-            "shapes": {"s": {"kind": "box", "half": [1, 1, 1]}},
-            "bodies": {"b": {"kind": "dynamic", "shapes": [{"shape": "s"}], "mass": 1, "inertia": [1, 2, 3]}}
-        });
+        let mut doc = with_inertia([1, 2, 3]);
         let w = check(&doc, &RAPIER3D, &TABLE).unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!(
             w.bodies["b"].inertia,
@@ -391,12 +411,13 @@ mod tests {
         }
     }
 
-    fn with_inertia(i: [f64; 3]) -> Value {
+    fn with_inertia(i: impl Into<Value>) -> Value {
+        let inertia: Value = i.into();
         json!({
             "kind": "physics.world@1",
             "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 8, "particles": 0},
             "shapes": {"s": {"kind": "box", "half": [1, 1, 1]}},
-            "bodies": {"b": {"kind": "dynamic", "shapes": [{"shape": "s"}], "mass": 1, "inertia": i}}
+            "bodies": {"b": {"kind": "dynamic", "shapes": [{"shape": "s"}], "mass": 1, "inertia": inertia}}
         })
     }
 

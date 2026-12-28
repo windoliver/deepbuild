@@ -8,10 +8,11 @@ import { A, PACK_A, PACK_A_VERSION, sha256 } from '../../../tests/acceptance/182
 let w: PackWorld;
 beforeAll(async () => { w = await readyWorld(); }, 600_000);
 it('a document starts its missing asset job; corrupt cached bytes are never a fetched result, online or offline', async () => {
-  const before = (await asks(w)).length;
+  const before = (await asks(w, 'authority')).length;
   const document = doc('pad', sha256(A.pad.listed), `${PACK_A}@${PACK_A_VERSION}`);
   const first = await show(w, document);
   expect(first.reply).toMatchObject({ outcome: 'refused', status: 'held' });
+  expect(JSON.stringify(first.reply?.issues)).toMatch(/waits for the person's yes at ask:/);
   const raised = await newAsks(w, before, 'authority');
   expect(raised).toHaveLength(1);
   expect(w.packs.log).toEqual([]);

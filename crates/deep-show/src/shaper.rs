@@ -89,6 +89,7 @@ pub fn shape_later(spec: &Spec<'_>) -> Pending {
             gap: spec.gap,
             indent: spec.indent,
             flow: spec.flow,
+            zoom: spec.zoom,
             scope: 0,
         },
         done: done.clone(),

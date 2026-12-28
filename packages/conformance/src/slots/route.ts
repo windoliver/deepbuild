@@ -3,10 +3,9 @@
 // the kit holds is the handler: it answers with a status and a text body, it refuses a method other than its
 // route's with 405 instead of serving it, and a GET changes nothing, so asking twice reads the same answer. Each
 // case is a request relative to the fill's own route, so any route passes, not only the reference's.
-import type { JsonValue } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { caseOf, fail, fixturesOf, plant, rulesOf } from '../slot-types.js';
+import type { PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { object, word } from './shared.js';
 
 const ROUTE = 'route@1';
@@ -26,7 +25,6 @@ const RULES = {
   method: { id: 'declared-method-only', rule: 'A request by a method other than the route\'s is refused with 405, never served.', message: 'served a method its route doesn\'t declare' },
   read: { id: 'get-changes-nothing', rule: 'A GET changes nothing: two GETs of one path read the same body.', message: 'changed state on a GET' },
 };
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
 type Fault = 'none' | 'no-status' | 'any-method' | 'counts';
@@ -44,19 +42,18 @@ function reference(route = 'GET /health', fault: Fault = 'none'): RouteFill {
   };
 }
 
-const plant = (name: string, breaks: keyof typeof RULES, codes: string[], fill: RouteFill): PlantedFill<RouteFill> => ({ name, message: RULES[breaks].message, codes, breaks: RULES[breaks].id, fill });
 const plantedFills = (): PlantedFill<RouteFill>[] => [
-  plant('no-status', 'shape', ['reply_unshaped'], reference('GET /health', 'no-status')),
-  plant('answers-any-method', 'method', ['method_unchecked'], reference('GET /health', 'any-method')),
-  plant('get-changes-state', 'read', ['get_changed_state'], reference('GET /health', 'counts')),
+  plant('no-status', RULES.shape, ['reply_unshaped'], reference('GET /health', 'no-status')),
+  plant('answers-any-method', RULES.method, ['method_unchecked'], reference('GET /health', 'any-method')),
+  plant('get-changes-state', RULES.read, ['get_changed_state'], reference('GET /health', 'counts')),
 ];
 
-const toCase = (id: string, part: 'fixed' | 'seeded', input: Input): SlotCase => ({ id, part, input: input as unknown as JsonValue, expected: null });
+const toCase = caseOf<Input>;
 // In the order the preflight's check meets them, so each planted fill is refused at its first case.
-const fixtures: Fixture[] = [
+const fixtures = fixturesOf([
   toCase('own-method-then-post', 'fixed', { otherMethods: ['POST', 'GET'] }),
   toCase('own-method-then-delete', 'fixed', { otherMethods: ['DELETE', 'GET'] }),
-].map(({ id, input, expected }) => ({ id, input, expected }));
+]);
 
 /** Three requests from the draw: the other method and the headers vary. */
 const generate = (random: Random): SlotCase[] => [0, 1, 2].map((i) =>
@@ -86,6 +83,6 @@ function* judge(fill: RouteFill, c: SlotCase): Generator<() => unknown, void, un
 }
 
 export const routeKit = (): SlotKitImpl<RouteFill> => ({
-  slot: ROUTE, fills: 'many', revision: 1, rules, fixtures, planted: plantedFills(),
+  slot: ROUTE, fills: 'many', revision: 1, rules: rulesOf(RULES), fixtures, planted: plantedFills(),
   clean: () => [reference()], generate, judge,
 });

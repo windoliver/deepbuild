@@ -48,6 +48,7 @@ pub fn opens(app: &mut App, call: &Value) -> Value {
                     &mut labels,
                     &plants,
                     planted,
+                    None,
                 )?;
                 let mut kit = Kit::new(&device);
                 let mut view = opened(

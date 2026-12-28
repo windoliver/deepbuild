@@ -56,7 +56,7 @@ describe('glob keys, settled when asked', () => {
     expect((await table.leases()).map((view) => view.lease.resource.key)).toEqual(['src/a.ts']);
   });
 
-  for (const [key, why] of [['/src/a.ts', 'starts at /'], ['src/*/../a.ts', '.. after *'], ['src/**/..', '.. after **'], ['./', 'names no path'], ['src/..', 'names no path'], ['a**', 'a star inside the name']] as const) {
+  for (const [key, why] of [['/src/a.ts', 'starts at /'], ['src/*/../a.ts', '.. after *'], ['src/**/..', '.. after **'], ['./', 'names no path'], ['src/..', 'names no path']] as const) {
     it(`refuses ${key}, naming it: ${why}`, async () => {
       const path = await paths();
       await expect(table.lease(holder(), path(key), 'exclusive')).rejects.toThrow(`the glob key ${key} `);

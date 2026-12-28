@@ -1,0 +1,11 @@
+Not run. The #5351 suite was written blind at base commit 5f4657f3b4f9932f328d42e432048a8e6d271950 on the Linux Spark,
+which has no macOS window and no floor Mac, and the job had no grant to build or test there.
+
+Expected base readings (README, Criteria):
+- Off macOS every test fails BLOCKED: ac1 and ac2 "deep-show live opens its window only on macOS", ac3 "no floor Mac is
+  leased" (the lane's own BLOCKED floor report).
+- On a reference Mac at the base:
+  ac1 fails "frame <n> names the rung it was drawn at": the base's live.frames entries carry no rung and no cpu_ms.
+  ac2 fails "deep-show live answers ok": the base reads no planted ladder_pinned_top and answers bad input.
+- On a floor Mac at the base, ac3 fails on the showpiece's claim: the base lane answers BLOCKED ("the live view draws at
+  no rung yet") for the ladder-pinned-top plant, never FAIL.

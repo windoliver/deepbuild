@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts builds release deep-show here and at the merge base, then reads the frames.finite count's GPU time (timestamp queries around its pass) over 1080p render-backs, five runs after a warm-up judged by judgeLimit on each run's idle cores, with the one-minute load planted above the cores", "timed": ["budget.test.ts"] }

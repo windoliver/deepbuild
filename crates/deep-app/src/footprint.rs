@@ -39,10 +39,16 @@ static DRAWABLES: Gauge = Gauge::new(
     48,
     1_024_000_000,
 );
+static PATHS: Gauge = Gauge::new(
+    "Renderer::path_atlas", // copy-exception: a gauge's key, read in the footprint record, never drawn
+    Place::Device,
+    1,
+    512_000_000,
+);
 
 /// Mirrors the shell's own counts of what its renderer holds on the device into the app's gauges.
 pub fn mirror() {
-    for (gauge, (entries, bytes)) in [&GLYPHS, &IMAGES, &FRAMES, &DRAWABLES]
+    for (gauge, (entries, bytes)) in [&GLYPHS, &IMAGES, &FRAMES, &DRAWABLES, &PATHS]
         .into_iter()
         .zip(deep_shell::ui::held::held())
     {
@@ -59,6 +65,16 @@ pub fn reading(readers: Readers) -> Value {
 /// The app's reading now.
 pub fn read(_window: &Window) -> Value {
     reading(footprint::SYSTEM)
+}
+
+#[cfg(target_os = "macos")]
+pub fn thread_cpu_ms() -> f64 {
+    let mut t = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
+    t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
 }
 
 /// What `deep doctor` says on the app's socket to ask for its reading.

@@ -1,0 +1,16 @@
+{
+  "crates/deep-canvas-marks/src/place.rs": [
+    {
+      "find": [
+        "            scale,",
+        "            offset,",
+        "            turn: item"
+      ],
+      "wrong": [
+        "            scale: if scale == [1.0, 1.0] { [1.25, 1.25] } else { scale },",
+        "            offset,",
+        "            turn: item"
+      ]
+    }
+  ]
+}

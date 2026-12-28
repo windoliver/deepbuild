@@ -11,17 +11,20 @@ pub(crate) mod look;
 use std::sync::{Arc, Mutex};
 
 use deep_canvas::registry::{ItemPass, LightQuery, LightSums, Reduce};
+use deep_canvas_effects::interp::Image;
 use deep_canvas_marks::scene::Palette;
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::{evaluate_any, Labels, Scene};
+use deep_canvas_scene3d::scene::{evaluate_beside, Beside, Labels, Scene};
 use deep_effects_render::frame::{effect_label, pass_ms, profiler, Effects, Shared, SPARKS};
 use deep_effects_render::look_ops::Finish;
+use deep_effects_render::samples::{Part, Shutter, Sum};
 use deep_effects_render::scene::Staged;
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::{Backend, Device, Gpu};
 use deep_groups_render::drawn::{Frame3, Post3};
 use deep_scene3d_render::exposure::{Kept, Reducer};
+use deep_scene3d_render::inset::paint;
 use deep_scene3d_render::targets::Want;
 use deep_scene3d_render::{draw_offscreen, Planted, Post, Renderer};
 use serde_json::{json, Value};
@@ -111,11 +114,19 @@ pub const BEFORE_CUTAWAY: &str = "visible_picks_before_cutaway";
 pub const RAISES_VALIDATION: &str = "renderer_raises_validation_error";
 pub const NO_GPU: &str = "gpu_absent";
 pub const ERRORS_AS_TIMEOUT: &str = "draw3d_errors_as_timeout";
-pub const PLANTED: [&str; 10] = [
+pub const IGNORES_RAISED: &str = "export_ignores_raised_errors";
+pub const IGNORES_FAILED: &str = "export_ignores_failed_buffers";
+pub const PLANTED: [&str; 16] = [
     RAISES_VALIDATION,
+    IGNORES_RAISED,
+    IGNORES_FAILED,
     NO_GPU,
     ERRORS_AS_TIMEOUT,
     look::DROPS_LOOK,
+    look::KEEPS_LOOK,
+    look::PATCH_IN_HELD,
+    look::BACK_IN_HELD,
+    look::EXPORT_IN_HELD,
     AS_BOXES,
     "visible_px_from_box",
     "visible_at_box_centre",
@@ -264,6 +275,7 @@ pub struct Frame3d {
     pub staged: Staged,
     pub drawn: Frame3,
     pub finish: Finish,
+    pub shutter: Shutter,
 }
 
 pub struct Layers {
@@ -275,12 +287,35 @@ pub struct Layers {
     pub ids: Vec<u8>,
 }
 
+impl Layers {
+    pub(crate) fn light(&self) -> Image {
+        let words = self.color.as_chunks::<4>().0.iter();
+        let floats: Vec<f64> = words.map(|w| f64::from(f32::from_le_bytes(*w))).collect();
+        let [w, h] = self.size;
+        Image {
+            w,
+            h,
+            px: floats.as_chunks::<4>().0.to_vec(),
+        }
+    }
+}
+
+fn exposed(color: &[u8], scale: f64) -> Vec<u8> {
+    let words = color.as_chunks::<4>().0.iter().enumerate();
+    let light = words.map(|(i, word)| match (i % 4, f32::from_le_bytes(*word)) {
+        (3, alpha) => alpha,
+        (_, light) => light * scale as f32,
+    });
+    light.flat_map(f32::to_le_bytes).collect()
+}
+
 pub struct Gpu3 {
     gpu: Arc<Gpu>,
     touched: std::sync::atomic::AtomicBool,
     records: bool,
     device: Arc<Device>,
-    renderer: Renderer,
+    renderer: Box<Renderer>,
+    coverage: Option<Box<Renderer>>,
     /// The post stage's passes, built on first use and kept, with what each frame sets in them.
     post: Post3,
     fx: Arc<Mutex<Effects>>,
@@ -292,12 +327,24 @@ pub struct Gpu3 {
     reducer: Option<Arc<Reducer>>,
     counter: Option<Arc<deep_scene3d_render::exposure::finite::Counter>>,
     pub(crate) settled: Option<Result<Value, Value>>,
+    pub(crate) used: Option<std::time::Instant>,
     /// The build's outline sources and module fills (#226), and the planted module program.
     outlines: Vec<deep_canvas::registry::SealedOutline>,
     fills: Vec<deep_canvas::contributed::Sealed>,
     planted: Option<String>,
     /// #1561: Vello GPU and the compositor a drawn look's 2D frames draw through, on this GPU.
     pub(crate) frames2: Option<deep_groups_render::frame2::Frames2>,
+    pub(crate) hash_pass: Option<deep_gpu::pixel_hash::PixelHash>,
+    pub(crate) reader: Option<deep_groups_render::indexed::Reader>,
+    painting: Option<(String, paint::Paint)>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct LightCost {
+    pub gpu_ms: f64,
+    pub readback_bytes: f64,
+    pub runs: u32,
+    pub failed: Option<String>,
 }
 
 impl Gpu3 {
@@ -305,6 +352,12 @@ impl Gpu3 {
     pub fn device(&self) -> &Arc<Device> {
         self.touch();
         &self.device
+    }
+
+    pub fn free_targets(&mut self) {
+        self.renderer.free_targets(&self.device);
+        self.post.rest();
+        (self.printer, self.frames2, self.used) = (None, None, None);
     }
 
     /// #157's planted lost device: the device is lost now, as the platform would lose it.
@@ -325,7 +378,7 @@ impl Gpu3 {
         }
         let gpu = Gpu::start(Backend::Gpu, &degradations::startup()).ok()?;
         let device = gpu.recover().ok()?;
-        let renderer = Renderer::new(&device, wrong);
+        let renderer = Box::new(Renderer::new(&device, wrong));
         let fx = Arc::new(Mutex::new(Effects::new(
             Default::default(),
             Default::default(),
@@ -338,6 +391,7 @@ impl Gpu3 {
             records: planted.as_deref() != Some(degradations::NEVER_RECORDED),
             device,
             renderer,
+            coverage: None,
             post,
             fx,
             drawn,
@@ -346,10 +400,14 @@ impl Gpu3 {
             reducer: None,
             counter: None,
             settled: None,
+            used: None,
             outlines: sealed.outlines.clone(),
             fills: sealed.fills.clone(),
             planted,
             frames2: None,
+            hash_pass: None,
+            reader: None,
+            painting: None,
         })
     }
 
@@ -360,6 +418,15 @@ impl Gpu3 {
     }
 
     fn draw_edited(&mut self, frame: &Frame3d, edit: impl FnOnce(&mut Effects)) -> Option<Vec<u8>> {
+        self.resolved(frame, edit, false)?.bytes
+    }
+
+    fn resolved(
+        &mut self,
+        frame: &Frame3d,
+        edit: impl FnOnce(&mut Effects),
+        layers: bool,
+    ) -> Option<Part> {
         let Staged { scene, look, .. } = &frame.staged;
         {
             let mut fx = self.fx.lock().unwrap_or_else(|e| e.into_inner());
@@ -368,32 +435,132 @@ impl Gpu3 {
         }
         *self.drawn.lock().unwrap_or_else(|e| e.into_inner()) = frame.drawn.clone();
         self.renderer.core.want = frame.staged.want;
+        let shutter = &frame.shutter;
+        let read = layers || frame.staged.want.velocity;
+        let own_last = read && !shutter.timed.is_empty();
+        let mut sum = Sum::default();
+        for k in usize::from(!own_last)..shutter.plan.len() {
+            let part = self.sample(&shutter.scene(scene, k), look, layers)?;
+            sum.add(&part);
+        }
+        let last = match own_last {
+            true => shutter.own(scene),
+            false => shutter.scene(scene, 0),
+        };
         let over = if scene.readouts.is_empty() {
             None
         } else {
-            let mut sc = scene.clone();
+            let mut sc = last.clone().into_owned();
             deep_scene3d_render::readouts_as_labels(&mut sc);
             Some(self.offscreen(&sc, look, true)?)
         };
         // The plain draw goes last even under readouts, so the ids, picks and light the renderer
         // keeps for `targets`, `picks` and `light` are the frame's own, not its labels'.
-        let plain = self.offscreen(scene, look, true)?;
+        let plain = self.sample(&last, look, layers)?;
         if self.planted.as_deref() == Some(RAISES_VALIDATION) {
-            drop(self.device.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(RAISES_VALIDATION),
-                size: 4,
-                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::MAP_WRITE,
-                mapped_at_creation: false,
-            }));
+            self.raise(RAISES_VALIDATION);
         }
-        let bytes = over.unwrap_or(plain);
+        let under = over.as_ref().and(plain.bytes.clone());
+        let mut drawn = if sum.is_empty() {
+            plain
+        } else {
+            if !own_last {
+                sum.add(&plain);
+            }
+            sum.mean()
+        };
+        let mut bytes = drawn.bytes.take()?;
+        if let (Some(over), Some(under)) = (over, under) {
+            deep_scene3d_render::lay_over(&mut bytes, &over, &under);
+        }
         // #463: the look's operator finish, over the finished frame.
         let (mut bytes, _) = frame
             .finish
             .apply(&self.device, None, "", bytes, scene.size, &[], true)
             .ok()?;
         deep_gpu::surface::swap_red_blue(&mut bytes);
-        Some(bytes)
+        drawn.bytes = Some(bytes);
+        Some(drawn)
+    }
+
+    fn sample(&mut self, scene: &Scene, look: &Look3, layers: bool) -> Option<Part> {
+        let bytes = Some(self.offscreen(scene, look, true)?);
+        let linear = match layers {
+            true => Some(self.renderer.read_pre_tone(&self.device)?),
+            false => None,
+        };
+        Some(Part {
+            bytes,
+            linear,
+            ao: None,
+        })
+    }
+
+    pub(crate) fn paint(
+        &mut self,
+        doc: &Value,
+        t: i64,
+        look: &Look3,
+        scene: &mut Scene,
+    ) -> Result<(), Unfit> {
+        let refused = |r: paint::Refusal| Unfit {
+            code: r.code,
+            path: r.reason,
+        };
+        let items = doc["items"].as_object().into_iter().flatten();
+        let layers: Vec<&Value> = items
+            .map(|(_, item)| item)
+            .filter(|item| item["kind"] == deep_canvas_effects::paint::KIND)
+            .collect();
+        if layers.is_empty() {
+            self.painting = None;
+            return Ok(());
+        }
+        let key = json!([layers, doc["occurrences"]]).to_string();
+        if self.painting.as_ref().is_none_or(|(k, _)| *k != key) {
+            let opened = paint::Paint::open(doc, &Value::Null, None).map_err(refused)?;
+            self.painting = opened.map(|p| (key, p));
+        }
+        let Some((_, painting)) = self.painting.as_mut() else {
+            return Ok(());
+        };
+        let at = paint::At {
+            n: t.max(0) as u64,
+            t,
+            fresh: false,
+            jump: false,
+            read: false,
+            keys: Vec::new(),
+            pictures: true,
+            window: false,
+            timings: false,
+        };
+        let device = self.device.clone();
+        let on_gpu = &mut |job: paint::GpuCall| Ok(job(&device));
+        let write = |_: &[u8]| Err(String::new());
+        painting
+            .frame(on_gpu, &at, look, scene, &write)
+            .map_err(refused)?;
+        Ok(())
+    }
+
+    pub(crate) fn painted(&self, look: &Look3, scene: &mut Scene) -> Result<(), Unfit> {
+        let Some((_, painting)) = &self.painting else {
+            return Ok(());
+        };
+        painting.lay(look, scene).map_err(|r| Unfit {
+            code: r.code,
+            path: r.reason,
+        })
+    }
+
+    pub(crate) fn raise(&self, label: &str) {
+        drop(self.device.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: 4,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::MAP_WRITE,
+            mapped_at_creation: false,
+        }));
     }
 
     pub fn raised(&self) -> Result<(), Unfit> {
@@ -437,6 +604,19 @@ impl Gpu3 {
         ItemPass { overdraw, gpu_ms }
     }
 
+    pub fn timed_passes(
+        &mut self,
+        frame: &Frame3d,
+    ) -> Option<std::collections::BTreeMap<String, f64>> {
+        let p = profiler(&self.device)?;
+        self.renderer.profiler = Some(p.clone());
+        let drawn = self.draw_edited(frame, |fx| fx.profiler = Some(p.clone()));
+        self.renderer.profiler = None;
+        self.fx.lock().unwrap_or_else(|e| e.into_inner()).profiler = None;
+        drawn?;
+        Some(pass_ms(&self.device, &p))
+    }
+
     /// `scene` drawn offscreen, through the post stage set when `post` says.
     fn offscreen(&mut self, scene: &Scene, look: &Look3, post: bool) -> Option<Vec<u8>> {
         let post = post.then_some(&mut self.post as &mut dyn Post);
@@ -450,7 +630,7 @@ impl Gpu3 {
     /// operator finish, which runs over the frame's bytes.
     pub fn draw_texture(&mut self, frame: &Frame3d) -> Option<wgpu::Texture> {
         let Staged { scene, look, .. } = &frame.staged;
-        if !scene.readouts.is_empty() || !frame.finish.is_empty() {
+        if !scene.readouts.is_empty() || !frame.finish.is_empty() || frame.shutter.is_open() {
             return None;
         }
         (self.fx.lock().unwrap_or_else(|e| e.into_inner())).stage(&frame.staged);
@@ -474,6 +654,7 @@ impl Gpu3 {
         look: Look3,
         size: [u16; 2],
         assets: deep_canvas_scene3d::scene::Assets<'_>,
+        held: Option<&deep_canvas_motion::program::Program>,
     ) -> Result<(Scene, Look3), Unfit> {
         let fills = Fills {
             outlines: &self.outlines,
@@ -482,13 +663,13 @@ impl Gpu3 {
             memo: None,
             clock_ms: None,
             logic: None,
+            bake: None,
         };
-        deep_play::scene::evaluate_in(doc, t, look, size, &mut self.labels, assets, fills).map_err(
-            |r| Unfit {
+        deep_play::scene::evaluate_held(doc, t, look, size, &mut self.labels, assets, fills, held)
+            .map_err(|r| Unfit {
                 code: r.code,
                 path: r.path,
-            },
-        )
+            })
     }
 
     /// #1401: a frame drawn offscreen as render-back draws it: straight RGBA, rows top-down, with
@@ -498,21 +679,36 @@ impl Gpu3 {
         Some((bytes, self.targets(frame.staged.scene.size, depth)?))
     }
 
-    pub fn draw_layers(&mut self, mut frame: Frame3d) -> Option<Layers> {
+    pub fn draw_layers(&mut self, frame: &mut Frame3d) -> Option<Layers> {
         frame.staged.want.normal = true;
-        let toned = self.draw(&frame)?;
+        let Staged { scene, look, .. } = &frame.staged;
+        let exposure = scene.exposure.unwrap_or(look.exposure);
+        let drawn = self.resolved(frame, |_| {}, true)?;
         let (r, d) = (&self.renderer, &self.device);
         let normal = r.read_geometry_normal(d)?;
         Some(Layers {
             size: r.internal_size(frame.staged.scene.size),
-            toned,
-            color: r.read_pre_tone(d)?,
+            toned: drawn.bytes?,
+            color: exposed(&drawn.linear?, exposure),
             depth: r.read_depth(d)?,
             normal: (normal.as_chunks::<16>().0.iter())
                 .flat_map(|p| p[..12].to_vec())
                 .collect(),
             ids: r.read_ids(d)?,
         })
+    }
+
+    pub fn draw_coverage(&mut self, scene: &Scene, look: &Look3) -> Option<Vec<u8>> {
+        self.touch();
+        let device = self.device.clone();
+        let one_sample = Planted {
+            single_sample: true,
+            ..Planted::default()
+        };
+        let r = (self.coverage).get_or_insert_with(|| Box::new(Renderer::new(&device, one_sample)));
+        r.core.want = Want::default();
+        deep_scene3d_render::draw_offscreen_texture(&device, r, scene, look, None);
+        r.read_pre_tone(&device)
     }
 
     /// The targets `scene`'s geometry leaves, drawn for them alone: its IDs, never its picture.
@@ -629,7 +825,7 @@ impl Gpu3 {
     pub fn kept_light(
         &mut self,
         short: bool,
-        cost: Arc<std::sync::Mutex<[f64; 3]>>,
+        cost: Arc<std::sync::Mutex<LightCost>>,
     ) -> Option<Reduce> {
         let reducer = self.reducer();
         let (pre_tone, ids, size) = self.renderer.light_source()?;
@@ -638,12 +834,19 @@ impl Gpu3 {
         let rows = read_rows(size, short);
         let bytes = deep_scene3d_render::exposure::readback_bytes(rows) as f64;
         Some(Reduce(Arc::new(move |q| {
-            let (sums, gpu_ms) = kept.reduce(&device, &reducer, rows, q, true)?;
-            if let Ok(mut c) = cost.lock() {
-                c[0] += gpu_ms.unwrap_or(f64::NAN);
-                c[1] += bytes + if gpu_ms.is_some() { 16.0 } else { 0.0 };
-                c[2] += 1.0;
+            let read = kept.reduce(&device, &reducer, rows, q, true);
+            let failed = deep_gpu::failed::claim(&device, |_| true)
+                .into_iter()
+                .next();
+            let mut cost = cost.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(f) = failed {
+                cost.failed = Some(f.label.unwrap_or_default());
+                return None;
             }
+            let (sums, gpu_ms) = read?;
+            cost.gpu_ms += gpu_ms.unwrap_or(f64::NAN);
+            cost.readback_bytes += bytes + if gpu_ms.is_some() { 16.0 } else { 0.0 };
+            cost.runs += 1;
             Some(sums)
         })))
     }
@@ -682,9 +885,9 @@ impl Gpu3 {
         use deep_scene3d_render::print::{Coverage, Printer};
         let d = &self.device.device;
         let format = wgpu::TextureFormat::Rgba8Unorm;
-        let upload = |bytes: &[u8]| {
-            let t = d.create_texture(&wgpu::TextureDescriptor {
-                label: Some("print snapshot"),
+        let texture = |label, usage| {
+            d.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
                 size: wgpu::Extent3d {
                     width: size[0],
                     height: size[1],
@@ -694,9 +897,15 @@ impl Gpu3 {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                usage,
                 view_formats: &[],
-            });
+            })
+        };
+        let upload = |bytes: &[u8]| {
+            let t = texture(
+                "print snapshot",
+                wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            );
             self.device.queue.write_texture(
                 t.as_image_copy(),
                 bytes,
@@ -711,20 +920,10 @@ impl Gpu3 {
         };
         let source = upload(base);
         let inks: Vec<wgpu::TextureView> = covs.iter().map(|c| upload(c)).collect();
-        let out = d.create_texture(&wgpu::TextureDescriptor {
-            label: Some("print snapshot out"),
-            size: wgpu::Extent3d {
-                width: size[0],
-                height: size[1],
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
+        let out = texture(
+            "print snapshot out",
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        );
         let view = out.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         self.printer.get_or_insert_with(|| Printer::new(d)).record(
@@ -756,7 +955,11 @@ impl Gpu3 {
             },
             out.size(),
         );
-        self.device.queue.submit([encoder.finish()]);
+        self.device.queue.submit(
+            [encoder.finish()]
+                .into_iter()
+                .chain(deep_gpu::readback::to_host(&self.device.device)),
+        );
         let (tx, rx) = std::sync::mpsc::channel();
         buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
@@ -799,24 +1002,39 @@ pub fn scene_at(
     sealed: &deep_canvas::registry::Sealed,
     planted: Option<&str>,
 ) -> Result<Scene, Unfit> {
-    let mut doc = doc.clone();
-    if doc.get("size").is_none() {
-        doc["size"] = json!([640, 360]);
-    }
-    let named = doc
-        .get("camera")
-        .and_then(Value::as_str)
-        .map(str::to_string);
-    if named.is_none_or(|c| doc.pointer(&format!("/items/{c}")).is_none()) {
-        doc["camera"] = json!("\u{0}camera");
+    scene_with(doc, t, palette, sealed, planted, &mut Labels::new(), None)
+}
+
+pub fn scene_with(
+    doc: &Value,
+    t: i64,
+    palette: &Palette,
+    sealed: &deep_canvas::registry::Sealed,
+    planted: Option<&str>,
+    labels: &mut Labels,
+    assets: Option<deep_canvas_scene3d::scene::Assets<'_>>,
+) -> Result<Scene, Unfit> {
+    let named = doc.get("camera").and_then(Value::as_str);
+    let stood_in;
+    let doc = if named.is_none_or(|c| doc.pointer(&format!("/items/{c}")).is_none()) {
+        let mut stood = doc.clone();
+        stood["camera"] = json!("\u{0}camera");
         let params = json!({"projection": "orthographic", "view_width": 10, "target": [0, 0, 0],
                             "position": [0, 0, 10]});
-        doc["items"]["\u{0}camera"] =
+        stood["items"]["\u{0}camera"] =
             json!({"id": "\u{0}camera", "kind": "camera@1", "params": params});
-    }
+        stood_in = stood;
+        &stood_in
+    } else {
+        doc
+    };
+    let beside = Beside {
+        size: doc.get("size").is_none().then_some([640, 360]),
+        ..Beside::default()
+    };
     let look = Look3::from_roles(palette.clone());
     let fills = Fills::of(sealed, planted);
-    evaluate_any(&doc, t, &look, &mut Labels::new(), None, fills).map_err(|r| Unfit {
+    evaluate_beside(doc, &beside, None, t, &look, labels, assets, fills).map_err(|r| Unfit {
         code: r.code,
         path: r.path,
     })
@@ -824,7 +1042,8 @@ pub fn scene_at(
 
 impl crate::hub::Hub<'_> {
     pub fn gpu3(&mut self) -> Option<&mut Gpu3> {
-        self.gpu3
+        let gpu = self
+            .gpu3
             .get_or_insert_with(|| {
                 Gpu3::open(
                     &self.startup.sealed,
@@ -834,10 +1053,68 @@ impl crate::hub::Hub<'_> {
                             == Some(crate::hub::Planted::ShadedCountSkipsDepthTest),
                         ties_rank_on_set_change: self.scenario.planted
                             == Some(crate::hub::Planted::RenderBackKeepsFirstRanks),
+                        hdr_sky_as_srgb8: self.scenario.planted
+                            == Some(crate::hub::Planted::Export(
+                                crate::export::Guard::HdrSkyUploadsSrgb8,
+                            )),
                         ..Planted::default()
                     },
                 )
             })
-            .as_mut()
+            .as_mut()?;
+        gpu.used = Some(std::time::Instant::now());
+        Some(gpu)
     }
+}
+
+pub(crate) fn slot_driven(doc: &serde_json::Value) -> bool {
+    let Some(items) = doc["items"].as_object() else {
+        return false;
+    };
+    let Some(camera) = doc["camera"]
+        .as_str()
+        .and_then(|id| items.get(id))
+        .map(|c| &c["params"])
+    else {
+        return false;
+    };
+    if doc.get("card").is_some()
+        || !camera["position"].is_array()
+        || !camera["target"].is_array()
+        || items.values().any(|item| {
+            item.get("modifiers").is_some()
+                || item.get("skin").is_some()
+                || item.get("dent").is_some()
+                || deep_canvas_scene3d::vars::reads(item)
+                || item.pointer("/params/reveal").is_some()
+                || !matches!(
+                    item["kind"].as_str(),
+                    Some(
+                        "camera@1"
+                            | "group@1"
+                            | "overlay.text@1"
+                            | "spread@1"
+                            | "inset@1"
+                            | "light.sun@1"
+                            | "sky@1"
+                            | "material@1"
+                            | "gpu.material@1"
+                            | "op.group@1"
+                            | "cutaway@1"
+                            | "puff@1"
+                            | "mark.box@1"
+                            | "mark.cylinder@1"
+                            | "mark.sphere@1"
+                            | "slab@1"
+                            | "lathe@1"
+                            | "ball@1"
+                            | "coil@1"
+                            | "tube@1"
+                    )
+                )
+        })
+    {
+        return false;
+    }
+    true
 }

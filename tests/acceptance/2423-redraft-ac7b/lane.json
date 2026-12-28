@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: ac7-shown.test.ts starts a real hub through the 125 world helper, installing deepbuild/meshgen with a loopback provider and packages/jobs/asset-tools beside it, so it shares the hub's job journal and sandbox log stream as tests/acceptance/195/sprites does", "timed": [], "slow": ["ac7-shown.test.ts"] }

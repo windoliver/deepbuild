@@ -10,6 +10,7 @@ use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Written;
 use deep_gpu::device::Device;
 
+use crate::lens_resample::Lens;
 use crate::mesh::{Mesh, FLOATS};
 use deep_gpu::degradations::Pipelined as _;
 
@@ -31,6 +32,10 @@ pub enum Planted {
     EightBit,
 }
 
+pub(crate) fn source() -> String {
+    [SHADER, deep_canvas::lens::WGSL].concat()
+}
+
 impl Planted {
     fn formats(self) -> (wgpu::TextureFormat, wgpu::TextureFormat) {
         match self {
@@ -42,7 +47,7 @@ impl Planted {
 
     fn shader(self) -> String {
         match self {
-            Planted::FourF32 => SHADER
+            Planted::FourF32 => source()
                 .replace(
                     "tiles_out: texture_storage_2d<rgba16float",
                     "tiles_out: texture_storage_2d<rgba32float",
@@ -51,16 +56,16 @@ impl Planted {
                     "near_out: texture_storage_2d<rgba16float",
                     "near_out: texture_storage_2d<rgba32float",
                 ),
-            Planted::EightBit => SHADER
+            Planted::EightBit => source()
                 .replace(
                     "return vec4<f32>(v, 0.0, 0.0);",
                     "return vec4<f32>(v * 0.5 + 0.5, 0.0, 0.0);",
                 )
                 .replace(
-                    "textureLoad(vel, p, 0).xy",
-                    "(textureLoad(vel, p, 0).xy * 2.0 - 1.0)",
+                    "textureLoad(vel, q, 0).xy",
+                    "(textureLoad(vel, q, 0).xy * 2.0 - 1.0)",
                 ),
-            Planted::None => SHADER.to_string(),
+            Planted::None => source(),
         }
     }
 }
@@ -76,6 +81,9 @@ struct Uniform {
     sky_c: [[f32; 4]; 4],
     size: [f32; 4],
     tile: [u32; 4],
+    origin: [u32; 4],
+    lens: [f32; 4],
+    wide: [f32; 4],
 }
 }
 
@@ -141,6 +149,7 @@ pub struct Frame {
     resolved: wgpu::Texture,
     tiles: [u32; 2],
     size: [u32; 2],
+    origin: [u32; 2],
 }
 
 /// The pass's targets at one size, kept from frame to frame.
@@ -344,12 +353,15 @@ fn draw_list(
 ) -> (Vec<Draw>, Vec<Instance>) {
     let mut draws = Vec::new();
     let mut instances: Vec<Instance> = Vec::new();
-    for s in scene.layers.iter().flat_map(|l| &l.solids) {
+    for (key, s) in scene
+        .keyed_solids()
+        .filter(|(_, s)| scene.camera.draws_solid(s))
+    {
         // #458's planted path: an instancer's elements, `<instancer>#<id>`, are left out.
-        if s.cast_only || s.alpha <= 0.0 || skip_elements && s.id.contains('#') {
+        if s.alpha <= 0.0 || skip_elements && s.id.contains('#') {
             continue;
         }
-        let (Some(m), Some(at)) = (meshes.peek(&s.shape), motion.solids.get(&s.id)) else {
+        let (Some(m), Some(at)) = (meshes.peek(&s.shape), motion.solids.get(&*key)) else {
             continue;
         };
         let sides = at
@@ -382,8 +394,11 @@ fn uniform_of(
     size: [u32; 2],
     tile: u32,
     tiles: [u32; 2],
+    origin: [u32; 2],
+    (wide, through): ([u32; 2], Option<&Lens>),
 ) -> Uniform {
-    let cam = &scene.camera;
+    let cam = through.map_or(&scene.camera, |l| &l.camera);
+    let focal = |c: &Camera| (c.scale * f64::from(size[0]) / c.size[0].max(1.0)) as f32;
     let back = inverse(&clip_rows(cam, scene.jitter, size));
     Uniform {
         clip_t: clip(cam, scene.jitter, size),
@@ -404,7 +419,73 @@ fn uniform_of(
             motion.max_px.min(HALF_MAX) as f32,
         ],
         tile: [tile, tiles[0], tiles[1], 0],
+        origin: [origin[0], origin[1], 0, 0],
+        lens: [
+            through.map_or(0.0, Lens::mapping),
+            focal(cam),
+            focal(&motion.open),
+            focal(&motion.close),
+        ],
+        wide: [
+            wide[0] as f32,
+            wide[1] as f32,
+            size[0] as f32 / wide[0].max(1) as f32,
+            size[1] as f32 / wide[1].max(1) as f32,
+        ],
     }
+}
+
+fn travel_pipeline(
+    d: &deep_gpu::counted::Wgpu,
+    label: &str,
+    module: &wgpu::ShaderModule,
+    entry: &str,
+    format: wgpu::TextureFormat,
+    depth: wgpu::DepthStencilState,
+) -> wgpu::RenderPipeline {
+    let position = |slot| -> [wgpu::VertexAttribute; 1] {
+        [wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x3,
+            offset: 0,
+            shader_location: slot,
+        }]
+    };
+    let (p0, p1, p2) = (position(0), position(1), position(2));
+    let vertex = |attributes| wgpu::VertexBufferLayout {
+        array_stride: (FLOATS * 4) as u64,
+        step_mode: wgpu::VertexStepMode::Vertex,
+        attributes,
+    };
+    d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(label),
+        layout: None,
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some("vs"),
+            compilation_options: Default::default(),
+            buffers: &[
+                Some(vertex(&p0)),
+                Some(vertex(&p1)),
+                Some(vertex(&p2)),
+                Some(wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<Instance>() as u64,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &INSTANCE,
+                }),
+            ],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some(entry),
+            compilation_options: Default::default(),
+            targets: &[Some(format.into())],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: Some(depth),
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
 }
 
 impl crate::Renderer {
@@ -438,56 +519,21 @@ impl MotionPass {
                 label: Some("scene3d.motion"),
                 source: wgpu::ShaderSource::Wgsl(self.planted.shader().into()),
             });
-            let position = |slot| -> [wgpu::VertexAttribute; 1] {
-                [wgpu::VertexAttribute {
-                    format: wgpu::VertexFormat::Float32x3,
-                    offset: 0,
-                    shader_location: slot,
-                }]
-            };
-            let (p0, p1, p2) = (position(0), position(1), position(2));
-            let vertex = |attributes| wgpu::VertexBufferLayout {
-                array_stride: (FLOATS * 4) as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes,
-            };
-            let draw = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("scene3d.motion velocity"),
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs"),
-                    compilation_options: Default::default(),
-                    buffers: &[
-                        Some(vertex(&p0)),
-                        Some(vertex(&p1)),
-                        Some(vertex(&p2)),
-                        Some(wgpu::VertexBufferLayout {
-                            array_stride: std::mem::size_of::<Instance>() as u64,
-                            step_mode: wgpu::VertexStepMode::Instance,
-                            attributes: &INSTANCE,
-                        }),
-                    ],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(self.planted.formats().0.into())],
-                }),
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: Some(wgpu::DepthStencilState {
+            let draw = travel_pipeline(
+                d,
+                "scene3d.motion velocity",
+                &module,
+                "fs",
+                self.planted.formats().0,
+                wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth32Float,
                     depth_write_enabled: Some(true),
                     // Reversed Z: nearer is greater.
                     depth_compare: Some(wgpu::CompareFunction::Greater),
                     stencil: Default::default(),
                     bias: Default::default(),
-                }),
-                multisample: Default::default(),
-                multiview_mask: None,
-                cache: None,
-            });
+                },
+            );
             let compute = |entry: &'static str| {
                 d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                     label: Some(entry),
@@ -513,13 +559,13 @@ impl MotionPass {
     /// The core velocity target's draw for `scene` at `size` (#431), from the scene's evaluations
     /// at t ± s/2, or no travel where it has none; `None`, letting go of the draw's buffers, in a
     /// frame where nothing reads the target (`wanted`).
-    pub fn target_frame(
+    pub(crate) fn target_frame(
         &mut self,
         device: &Device,
         scene: &Scene,
         wanted: bool,
         meshes: &deep_canvas::gauge::Kept<Shape, Mesh>,
-        size: [u32; 2],
+        (size, shown): ([u32; 2], Option<(&Lens, [u32; 2])>),
         skip_elements: bool,
     ) -> Option<TargetFrame> {
         if !wanted {
@@ -530,7 +576,7 @@ impl MotionPass {
         let motion = match &scene.velocity {
             Some(m) => m.as_ref(),
             None => {
-                still = crate::still_motion(scene);
+                still = still_motion(scene, shown.map_or(&scene.camera, |(l, _)| &l.camera));
                 &still
             }
         };
@@ -538,69 +584,25 @@ impl MotionPass {
         if self.target.is_none() {
             let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("scene3d.velocity"),
-                source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+                source: wgpu::ShaderSource::Wgsl(source().into()),
             });
-            let position = |slot| -> [wgpu::VertexAttribute; 1] {
-                [wgpu::VertexAttribute {
-                    format: wgpu::VertexFormat::Float32x3,
-                    offset: 0,
-                    shader_location: slot,
-                }]
-            };
-            let (p0, p1, p2) = (position(0), position(1), position(2));
-            let vertex = |attributes| wgpu::VertexBufferLayout {
-                array_stride: (FLOATS * 4) as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes,
-            };
-            self.target = Some(d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("scene3d.velocity"),
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs"),
-                    compilation_options: Default::default(),
-                    buffers: &[
-                        Some(vertex(&p0)),
-                        Some(vertex(&p1)),
-                        Some(vertex(&p2)),
-                        Some(wgpu::VertexBufferLayout {
-                            array_stride: std::mem::size_of::<Instance>() as u64,
-                            step_mode: wgpu::VertexStepMode::Instance,
-                            attributes: &INSTANCE,
-                        }),
-                    ],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs_target"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(TARGET.into())],
-                }),
-                primitive: wgpu::PrimitiveState::default(),
-                // The frame's own depth, read only: a surface writes where it shows. Its
-                // positions are the solids' at t by another vertex stage, so a few units of
-                // bias toward the eye (reversed Z: greater is nearer) keep its own depth's ties.
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(false),
-                    depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                    stencil: Default::default(),
-                    bias: wgpu::DepthBiasState {
-                        constant: 64,
-                        slope_scale: 1.0,
-                        clamp: 0.0,
-                    },
-                }),
-                multisample: Default::default(),
-                multiview_mask: None,
-                cache: None,
-            }));
+            let depth = crate::targets::own_depth();
+            let label = "scene3d.velocity";
+            self.target = Some(travel_pipeline(
+                d,
+                label,
+                &module,
+                "fs_target",
+                TARGET,
+                depth,
+            ));
             self.compiled.push("scene3d.velocity");
         }
         let pipe = self.target.clone().expect("built above");
         let (draws, instances) = draw_list(device, scene, motion, meshes, skip_elements);
-        let uniform = uniform_of(scene, motion, size, 1, size);
+        let framed = shown.map_or(size, |(_, framed)| framed);
+        let through = (size, shown.map(|(l, _)| l));
+        let uniform = uniform_of(scene, motion, framed, 1, framed, [0, 0], through);
         let (held, bind) = self.travel.get_or_insert_with(|| {
             let held = Held::new(d, "scene3d.velocity uniform");
             let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -624,14 +626,16 @@ impl MotionPass {
 
     /// The frame's velocity pass and resolve for `scene` drawn at `size`, its solids' meshes at t
     /// from `meshes`; `None` when the scene doesn't blur by velocity.
-    pub fn prepare(
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn prepare(
         &mut self,
         device: &Device,
         scene: &Scene,
         meshes: &deep_canvas::gauge::Kept<Shape, Mesh>,
         linear: &wgpu::TextureView,
         resolved: &(wgpu::Texture, wgpu::TextureView),
-        size: [u32; 2],
+        (size, origin): ([u32; 2], [u32; 2]),
+        through: Option<(&Lens, [u32; 2])>,
     ) -> Option<Frame> {
         // A frame that doesn't blur lets go of the blur's buffers and of the targets its bind
         // groups hold, and compiles nothing.
@@ -649,7 +653,9 @@ impl MotionPass {
         let (draws, instances) = draw_list(device, scene, motion, meshes, false);
         let tile = motion.tile_px.max(1);
         let tiles = [size[0].div_ceil(tile), size[1].div_ceil(tile)];
-        let uniform = uniform_of(scene, motion, size, tile, tiles);
+        let wide = through.map_or(size, |(_, wide)| wide);
+        let through = (wide, through.map(|(l, _)| l));
+        let uniform = uniform_of(scene, motion, size, tile, tiles, origin, through);
         let held = self
             .blur
             .get_or_insert_with(|| Held::new(d, "scene3d.motion uniform"));
@@ -658,25 +664,25 @@ impl MotionPass {
         if !self
             .targets
             .as_ref()
-            .is_some_and(|t| t.size == size && t.tiles == tiles)
+            .is_some_and(|t| t.size == wide && t.tiles == tiles)
         {
             use wgpu::TextureUsages as T;
             let (velocity, tiles_format) = self.planted.formats();
             let view = |t: &wgpu::Texture| t.counted_view(&Default::default());
             self.targets = Some(Targets {
-                size,
+                size: wide,
                 tiles,
                 velocity: view(&texture(
                     d,
                     "scene3d.motion velocity",
-                    size,
+                    wide,
                     velocity,
                     T::RENDER_ATTACHMENT | T::TEXTURE_BINDING,
                 )),
                 depth: view(&texture(
                     d,
                     "scene3d.motion depth",
-                    size,
+                    wide,
                     wgpu::TextureFormat::Depth32Float,
                     T::RENDER_ATTACHMENT | T::TEXTURE_BINDING,
                 )),
@@ -771,6 +777,7 @@ impl MotionPass {
             resolved: resolved.0.clone(),
             tiles,
             size,
+            origin,
         })
     }
 }
@@ -901,13 +908,43 @@ impl Frame {
         end(encoder, q);
         encoder.copy_texture_to_texture(
             self.resolved.as_image_copy(),
-            linear.as_image_copy(),
+            wgpu::TexelCopyTextureInfo {
+                origin: wgpu::Origin3d {
+                    x: self.origin[0],
+                    y: self.origin[1],
+                    z: 0,
+                },
+                ..linear.as_image_copy()
+            },
             wgpu::Extent3d {
                 width: self.size[0],
                 height: self.size[1],
                 depth_or_array_layers: 1,
             },
         );
+    }
+}
+
+fn still_motion(scene: &Scene, camera: &Camera) -> deep_canvas_scene3d::scene::Motion {
+    deep_canvas_scene3d::scene::Motion {
+        open: camera.clone(),
+        close: camera.clone(),
+        solids: scene
+            .keyed_solids()
+            .map(|(key, s)| {
+                (
+                    key.into_owned(),
+                    deep_canvas_scene3d::scene::MotionSolid {
+                        open: s.model,
+                        close: s.model,
+                        meshes: None,
+                    },
+                )
+            })
+            .collect(),
+        taps: 2,
+        max_px: f64::MAX,
+        tile_px: 1,
     }
 }
 
@@ -938,7 +975,10 @@ mod tests {
         ] {
             let frames = played(&doc, None, |renderer, scene| {
                 if blur {
-                    scene.motion = Some(std::sync::Arc::new(crate::still_motion(scene)));
+                    scene.motion = Some(std::sync::Arc::new(super::still_motion(
+                        scene,
+                        &scene.camera,
+                    )));
                 }
                 renderer.core.want.velocity = target;
             });

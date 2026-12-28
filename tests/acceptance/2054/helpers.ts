@@ -35,8 +35,8 @@ export const SLOW = 3_600_000;
 // ===================================================================================================
 // The surface #2054 leaves open (README: The surface). Every name below is this job's choice; each is used from here.
 
-/** The pack's next minor: a new folder beside packs/godot-1.0.0, which #433's suite keeps reading. */
-export const PACK_NEXT: Pack = { id: 'deepbuild/godot', version: '1.1.0', dir: join(REPO, 'packs', 'godot-1.1.0') };
+/** The pack's next minor: a new folder beside packs/scene_m-1.0.0, which #433's suite keeps reading. */
+export const PACK_NEXT: Pack = { id: 'deepbuild/scene_m', version: '1.1.0', dir: join(REPO, 'packs', 'scene_m-1.1.0') };
 
 /** `deep-show run`'s scenario `planted` values: twins of the pack's manifest, applied at install as #433's are. */
 export type ShowPlanted = 'range_word_dropped' | 'falloff_one_drawn';
@@ -78,7 +78,7 @@ export const automatic = (power: number): number => autoRange(power, EV_TODAY);
 
 /** The pack folder this suite names; the base has none (BASE-FAILURE.txt). */
 export function packProblems(): string[] {
-  return existsSync(join(PACK_NEXT.dir, 'pack.json')) ? [] : [`the pack's next minor, ${PACK_NEXT.id}@${PACK_NEXT.version}, has no packs/godot-${PACK_NEXT.version}/pack.json`];
+  return existsSync(join(PACK_NEXT.dir, 'pack.json')) ? [] : [`the pack's next minor, ${PACK_NEXT.id}@${PACK_NEXT.version}, has no packs/scene_m-${PACK_NEXT.version}/pack.json`];
 }
 
 /** Each document in `docs` (title → instances) shown in a revision of its own, through one `deep-show run` with the

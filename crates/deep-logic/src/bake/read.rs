@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use deep_canvas::columns::baked::{Baked, BakedStep, Elem};
 
-use super::{handed, runs_of, Range};
-use crate::piece::{Item, Piece, Ty};
+use super::{handed, runs_of, Player, Range};
+use crate::piece::{Item, Piece, Ty, Write};
 use crate::world::Record;
 
 pub fn elem(ty: Ty) -> Elem {
@@ -51,6 +51,77 @@ pub fn written<'a>(rec: &'a Record, piece: &Piece) -> Vec<Written<'a>> {
             });
         }
         out.extend(previews(item));
+    }
+    out
+}
+
+fn whole(
+    item: &Item,
+    w: &Write,
+    step: i64,
+    linear: bool,
+    cut: Vec<[u64; 2]>,
+    bytes: Vec<u8>,
+) -> (String, Baked) {
+    let row = BakedStep {
+        step,
+        changed: vec![[0, u64::from(w.count)]],
+        cut,
+        runs: vec![(0, bytes)],
+    };
+    let baked = Baked {
+        elem: elem(w.ty),
+        count: w.count as usize,
+        every: item.step,
+        linear,
+        steps: vec![row],
+    };
+    (format!("{}.{}", item.id, w.name), baked)
+}
+
+pub fn written_at(rec: &Record, piece: &Piece, k: i64) -> Vec<(String, Baked)> {
+    let mut out = Vec::new();
+    for item in &piece.items {
+        let region = Player::new(rec, item).at(k).map(<[u8]>::to_vec);
+        let bytes = |name: &str| {
+            let e = item.write(name)?;
+            let (at, end) = (e.offset as usize, (e.offset + e.size) as usize);
+            Some(
+                region
+                    .as_ref()
+                    .map_or_else(|| vec![0; end - at], |r| r[at..end].to_vec()),
+            )
+        };
+        for w in &item.writes {
+            let cut = (w.cut.as_deref()).and_then(bytes).map(|c| {
+                let marks: Vec<bool> = c.chunks(4).map(|b| b != [0; 4]).collect();
+                runs_of(&marks)
+            });
+            let now = bytes(&w.name).expect("a write entry");
+            out.push(whole(item, w, k, w.linear, cut.unwrap_or_default(), now));
+        }
+        out.extend(previews(item).map(|w| (w.form.clone(), w.baked())));
+    }
+    out
+}
+
+pub fn shown<'a>(
+    piece: &Piece,
+    lives: impl Iterator<Item = (i64, &'a [u8], &'a [u8])>,
+    t: i64,
+) -> Vec<(String, Baked)> {
+    let mut out = Vec::new();
+    for (item, (last, prev, arrays)) in piece.items.iter().zip(lives) {
+        let k = t.div_euclid(item.step.max(1));
+        let late = t - last * item.step < item.step && !prev.is_empty() && last > 0;
+        for w in &item.writes {
+            let Some(e) = item.write(&w.name) else {
+                continue;
+            };
+            let from = if w.linear && late { prev } else { arrays };
+            let bytes = from[e.offset as usize..(e.offset + e.size) as usize].to_vec();
+            out.push(whole(item, w, k, false, Vec::new(), bytes));
+        }
     }
     out
 }

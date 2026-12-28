@@ -6,3 +6,4 @@ export { registry, type Registry, type Validation } from './validate.js';
 export { decode, encode, fixtures, frozenDigests, getSchema, isUntouched, listSchemas, validate } from './schemas.js';
 export type { HookAck, HookRequest } from './generated/types.js';
 export { canonicalize, sha256Hex, stableText } from './canonical.js';
+export { clockTime } from './clock.js';

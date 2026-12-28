@@ -1,0 +1,247 @@
+#2217 acceptance suite on the base, 8e14a71eb6366292428ebe78337f94dd69dea66a (main), before any implementation.
+
+Machine: this Mac (darwin, Metal). Built first, under the lease, into this checkout's own target folder:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-gpu
+  (exit 0, "Finished `dev` profile [unoptimized] target(s) in 10m 13s")
+Typecheck: scripts/lease node node_modules/typescript/bin/tsc -p tests/acceptance/2217/tsconfig.json (exit 0)
+Run, through the throttle (granted on the first try; Dec 15, 14:05):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/2217 --testTimeout=1800000 --no-file-parallelism
+Result: 4 files, 9 tests, 9 failed, exit 1.
+
+Every test fails for the expected reason, and only after its fixture check passed: each test's first step draws
+every side of its fixture through the base's view3d, and those draws succeed. Then:
+- the six tests that ask `relation` (criteria 1 to 3's first tests and the three twins) for penumbra, surface-back or blur-ramp get
+  {"code":"bad_input","reason":"relation is one of the eight the full lane holds"};
+- the three planted tests' `deep-gpu run --planted <name>` (penumbra_four_fixed_taps, area_light_skips_horizon_clip,
+  transmission_nearest_level) answers {"ok":false,"code":"bad_input"} and exits 2.
+
+The vitest output follows, the checkout's path written as ~/<worktree>.
+
+
+ RUN  v5.0.5 ~/<worktree>/tests/acceptance/2217
+
+ ❯ surface-back.test.ts (2 tests | 2 failed) 2341ms
+   ❯ #2217 criterion 2: an area light never lights the back of a surface (2)
+     × AC2 #2217.afd14df3: the plate that faces away reads 0 at the look's exposure and at 10 EV more, its region's largest pixel included, and its twin reads above 0 1327ms
+     × AC2 #2217.afd14df3: a planted light that skips the clip at the surface's horizon lights the plate's back at the raised exposure and fails, naming the plate and the value 140ms
+ ❯ twins.test.ts (3 tests | 3 failed) 2281ms
+   ❯ #2217 criterion 4: the twins (3)
+     × AC4 #2217.daa67e1b: with soft shadows off the penumbra takes 2 values and the criterion doesn't apply 1242ms
+     × AC4 #2217.daa67e1b: with the light switched off both plates read 0 at both exposures 157ms
+     × AC4 #2217.daa67e1b: with the pane's roughness constant every column's width is the same within 1% 214ms
+ ❯ penumbra.test.ts (2 tests | 2 failed) 2294ms
+   ❯ #2217 criterion 1: a soft shadow shows no steps (2)
+     × AC1 #2217.14dd7d37: across the penumbra the ground takes at least 16 distinct values between 10% and 90% of the lit value, and its 9-pixel running mean never darkens toward the lit side by more than 2% of the lit value 1257ms
+     × AC1 #2217.14dd7d37: a planted filter of 4 fixed taps takes 5 values and fails, naming the count 130ms
+ ❯ blur-ramp.test.ts (2 tests | 2 failed) 2108ms
+   ❯ #2217 criterion 3: a rough see-through part blurs without jumps (2)
+     × AC3 #2217.123b0512: along the ramp the edge's width from 10% to 90% of its step never narrows as roughness grows, and no column's width differs from its neighbour's by more than 15% of the larger 1274ms
+     × AC3 #2217.123b0512: a planted blur that picks the nearest level instead of blending two doubles the width at each level and fails, naming the column 155ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  blur-ramp.test.ts > #2217 criterion 3: a rough see-through part blurs without jumps > AC3 #2217.123b0512: along the ramp the edge's width from 10% to 90% of its step never narrows as roughness grows, and no column's width differs from its neighbour's by more than 15% of the larger
+AssertionError: relation blur-ramp was answered, not refused: {"code":"bad_input","reason":"relation is one of the eight the full lane holds"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:106:79
+    104| export function answered(reply: JsonObject, what: string): JsonObject {
+    105|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    106|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    107|   return reply;
+    108| }
+ ❯ heldOf helpers.ts:339:3
+ ❯ relationOf helpers.ts:352:10
+ ❯ blur-ramp.test.ts:12:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  blur-ramp.test.ts > #2217 criterion 3: a rough see-through part blurs without jumps > AC3 #2217.123b0512: a planted blur that picks the nearest level instead of blending two doubles the width at each level and fails, naming the column
+AssertionError: deep-gpu run --planted transmission_nearest_level exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:95:151
+     93|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+     94|   const stdout = run.stdout ?? '';
+     95|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+     96|   const lines = stdout.split('\n').filter((l) => l !== '');
+     97|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ relationOf helpers.ts:352:17
+ ❯ blur-ramp.test.ts:24:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  penumbra.test.ts > #2217 criterion 1: a soft shadow shows no steps > AC1 #2217.14dd7d37: across the penumbra the ground takes at least 16 distinct values between 10% and 90% of the lit value, and its 9-pixel running mean never darkens toward the lit side by more than 2% of the lit value
+AssertionError: relation penumbra was answered, not refused: {"code":"bad_input","reason":"relation is one of the eight the full lane holds"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:106:79
+    104| export function answered(reply: JsonObject, what: string): JsonObject {
+    105|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    106|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    107|   return reply;
+    108| }
+ ❯ heldOf helpers.ts:339:3
+ ❯ relationOf helpers.ts:352:10
+ ❯ penumbra.test.ts:13:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  penumbra.test.ts > #2217 criterion 1: a soft shadow shows no steps > AC1 #2217.14dd7d37: a planted filter of 4 fixed taps takes 5 values and fails, naming the count
+AssertionError: deep-gpu run --planted penumbra_four_fixed_taps exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:95:151
+     93|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+     94|   const stdout = run.stdout ?? '';
+     95|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+     96|   const lines = stdout.split('\n').filter((l) => l !== '');
+     97|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ relationOf helpers.ts:352:17
+ ❯ penumbra.test.ts:27:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  surface-back.test.ts > #2217 criterion 2: an area light never lights the back of a surface > AC2 #2217.afd14df3: the plate that faces away reads 0 at the look's exposure and at 10 EV more, its region's largest pixel included, and its twin reads above 0
+AssertionError: relation surface-back was answered, not refused: {"code":"bad_input","reason":"relation is one of the eight the full lane holds"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:106:79
+    104| export function answered(reply: JsonObject, what: string): JsonObject {
+    105|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    106|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    107|   return reply;
+    108| }
+ ❯ heldOf helpers.ts:339:3
+ ❯ relationOf helpers.ts:352:10
+ ❯ surface-back.test.ts:22:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  surface-back.test.ts > #2217 criterion 2: an area light never lights the back of a surface > AC2 #2217.afd14df3: a planted light that skips the clip at the surface's horizon lights the plate's back at the raised exposure and fails, naming the plate and the value
+AssertionError: deep-gpu run --planted area_light_skips_horizon_clip exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:95:151
+     93|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+     94|   const stdout = run.stdout ?? '';
+     95|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+     96|   const lines = stdout.split('\n').filter((l) => l !== '');
+     97|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ relationOf helpers.ts:352:17
+ ❯ surface-back.test.ts:37:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  twins.test.ts > #2217 criterion 4: the twins > AC4 #2217.daa67e1b: with soft shadows off the penumbra takes 2 values and the criterion doesn't apply
+AssertionError: relation penumbra was answered, not refused: {"code":"bad_input","reason":"relation is one of the eight the full lane holds"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:106:79
+    104| export function answered(reply: JsonObject, what: string): JsonObject {
+    105|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    106|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    107|   return reply;
+    108| }
+ ❯ heldOf helpers.ts:339:3
+ ❯ relationOf helpers.ts:352:10
+ ❯ twins.test.ts:15:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  twins.test.ts > #2217 criterion 4: the twins > AC4 #2217.daa67e1b: with the light switched off both plates read 0 at both exposures
+AssertionError: relation surface-back was answered, not refused: {"code":"bad_input","reason":"relation is one of the eight the full lane holds"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:106:79
+    104| export function answered(reply: JsonObject, what: string): JsonObject {
+    105|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    106|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    107|   return reply;
+    108| }
+ ❯ heldOf helpers.ts:339:3
+ ❯ relationOf helpers.ts:352:10
+ ❯ twins.test.ts:28:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  twins.test.ts > #2217 criterion 4: the twins > AC4 #2217.daa67e1b: with the pane's roughness constant every column's width is the same within 1%
+AssertionError: relation blur-ramp was answered, not refused: {"code":"bad_input","reason":"relation is one of the eight the full lane holds"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:106:79
+    104| export function answered(reply: JsonObject, what: string): JsonObject {
+    105|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    106|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    107|   return reply;
+    108| }
+ ❯ heldOf helpers.ts:339:3
+ ❯ relationOf helpers.ts:352:10
+ ❯ twins.test.ts:46:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  9 failed (9)
+   Start at  14:05:04
+   Duration  9.57s (tests 99%)
+
+exit 1

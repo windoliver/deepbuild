@@ -33,19 +33,20 @@ mod requires;
 mod rows;
 mod rules;
 mod shape;
+mod touched;
 mod transform;
 pub mod variants;
+mod word_kinds;
 
 use serde_json::{json, Map, Value};
 
 pub use apply::{
-    apply, apply_ops, rollback, store_migrations, touched, touched_in, writer_layer, ApplyResult,
-    Patched, Refused, Writing,
+    apply, apply_ops, rollback, store_migrations, writer_layer, ApplyResult, Patched, Refused,
+    Writing,
 };
 pub use check::{
     check, check_costed, check_in, check_packed, check_sized, check_with, duration, duration_in,
-    frame_of, frame_rate_of, literal_forms, recheck, recheck_skipping_referrers, recheck_with,
-    CheckResult,
+    frame_of, frame_rate_of, literal_forms, recheck, recheck_with, CheckResult,
 };
 pub use chunks::each_index;
 pub use close::{field_names, kind_names, owners, undeclared};
@@ -54,8 +55,13 @@ pub use order::key_between;
 pub use packs::{Expansion, Pack, PackId, Packs, Planted as PackPlanted};
 pub use referrers::Referrers;
 pub use requires::{derived_kinds, write_required_kinds};
-pub use rules::{shown_inside, story_issues, typed_numbers, STATUS_ROLE};
-pub use shape::{canonical, canonical_in, extends_by_default, Canonical, DocShape};
+pub use rows::{dtype_numbers, dtype_width};
+pub(crate) use rules::NUMBER_WORDS;
+pub use rules::{shown_inside, story_issues, typed_numbers, STATUS_ROLE, STATUS_STATES};
+pub use shape::{
+    canonical, canonical_in, extends_by_default, keeps_written_order, Canonical, DocShape,
+};
+pub use touched::{touched, touched_in};
 
 /// The check kind every issue here is raised by.
 pub const CHECK: &str = "document.validate";
@@ -128,12 +134,15 @@ pub const ENVELOPE_KEYS: &[&str] = &[
     "tour",
     // #860: the logic module's rewind, its stops, depth and carried seen array.
     "rewind",
+    "local",
     // #210: a piece's ports, each its declared way out to one plug-in and back (Port).
     "ports",
     "sources",
     // #1217: the tools the document offers its viewer (Selection: `viewer_tools.measure`).
     "viewer_tools",
     "shapes",
+    "depicts",
+    "disclosure",
 ];
 
 /// An item's keys (Item and kind), in this slice.
@@ -187,7 +196,10 @@ pub const ITEM_KEYS: &[&str] = &[
     "relations",
     // Object: hidden view (#290): `{opacity: channel = 0, color: role | base = base}`.
     "hidden_view",
+    "held",
     "anchors",
+    "certainty",
+    "drivers",
 ];
 
 /// Whether `<group>/<name>` is one of an item's own channels: a field of its `adjust`, or its
@@ -228,6 +240,11 @@ pub const ITEM_OPTIONAL_FIELDS: &[&str] = &[
     "at",
     "adjust",
     "broken_out",
+    "material",
+    "cast_shadow",
+    "receive_shadow",
+    "tone",
+    "halo",
 ];
 
 /// An item's color adjustments (Item and kind: adjust), each a channel; `invert` a bool one.
@@ -422,6 +439,21 @@ impl Notice {
         if !self.close.is_empty() {
             out.insert("close".into(), json!(self.close));
         }
+        let named: Vec<String> = (self.code == "unknown_kind")
+            .then_some(&self.close)
+            .into_iter()
+            .flatten()
+            .filter_map(|c| {
+                let (pack, word) = (c["name"].as_str()?, c["maps"].as_str()?);
+                let target = c["target"].as_str().unwrap_or(word);
+                Some(format!(
+                    "Add {pack} to the document's packs: it maps `{word}` to {target}."
+                ))
+            })
+            .collect();
+        if !named.is_empty() {
+            out.insert("fix".into(), json!(named.join(" ")));
+        }
         // `pack_missing {pack, version, ids}` (Pack: retired and missing).
         if self.code == "pack_missing" {
             packs::retired::fields(&self.actual, &mut out);
@@ -546,6 +578,7 @@ pub fn fix_for(code: &str) -> String {
         "derived_item" => "Patch the instance's inputs, or break the item out first with `break_out {instance, item}`.",
         "out_of_range" => "Give the field a value of its type inside its range.",
         "ref_unresolved" => "Name an ID the document holds, or remove the reference.",
+        "asset_missing" | "unknown_asset" => "Store the file with deep_evidence, then name the sha256 it answers.",
         "cycle" => "Give the item a parent that does not descend from it.",
         "not_your_layer" => "Patch only items in your own layer.",
         "stale_base" => "Read the current revision and send the patch again on it.",
@@ -562,7 +595,7 @@ pub fn fix_for(code: &str) -> String {
         "bad_rate" => "Use a rate whose frame or sample is a whole number of flicks: 60/1, 30000/1001 or 8/1 fps, 48000 or 44100 Hz.",
         "bound_typed_over" => "Leave a bound value's text empty; its reading shows there.",
         "number_unsourced" => {
-            "Bind the number to a reading with a bound value, or compute it in the document."
+            "Bind the number to a reading with a bound value, or compute it in the document: a `data` constant naming its source (`source: story` for the piece's own number) shown through `template: \"…{data/<name>}…\"`. A text that is a name takes `name: true`; a document's `checks: [{kind: honest_numbers, names: […], number_words: false}]` skips listed names and number words."
         }
         "status_color_unbound" => {
             "Bind the paint slot to a verdict, run, ask or session with a status binding."
@@ -608,6 +641,27 @@ pub fn member<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value.as_object().and_then(|o| o.get(key))
 }
 
+#[inline]
+pub fn entries_in(object: Option<&Value>) -> impl Iterator<Item = (&String, &Value)> {
+    object.and_then(Value::as_object).into_iter().flatten()
+}
+
+#[inline]
+pub fn elements_in(array: Option<&Value>) -> impl DoubleEndedIterator<Item = &Value> {
+    array.and_then(Value::as_array).into_iter().flatten()
+}
+
+pub fn hidden(items: &Map<String, Value>, item: &Value) -> bool {
+    let off = |item: &Value| item.get("visible") == Some(&Value::Bool(false));
+    hidden_by(items, item, off)
+}
+
+pub fn hidden_by(items: &Map<String, Value>, item: &Value, off: impl Fn(&Value) -> bool) -> bool {
+    let parent = |item: &Value| items.get(item.get("parent")?.as_str()?);
+    let mut above = std::iter::successors(parent(item), |at| parent(at)).take(items.len());
+    off(item) || above.any(|at| off(at) && at["kind"] != "mask@1")
+}
+
 pub trait Envelope {
     fn get_member(&self, key: &str) -> Option<&Value>;
 }
@@ -624,17 +678,16 @@ impl Envelope for Map<String, Value> {
     }
 }
 
+pub fn fnv1a(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 pub fn seed(doc: &(impl Envelope + ?Sized)) -> u64 {
     match doc.get_member("seed").and_then(Value::as_u64) {
         Some(seed) => seed,
-        None => doc
-            .get_member("id")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .bytes()
-            .fold(0xcbf2_9ce4_8422_2325, |h, b| {
-                (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-            }),
+        None => fnv1a(doc.get_member("id").and_then(Value::as_str).unwrap_or("")),
     }
 }
 

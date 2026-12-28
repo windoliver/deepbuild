@@ -135,6 +135,44 @@ impl Read {
         !matches!(self.how, How::Count | How::Between(..) | How::Inside)
     }
 
+    pub fn misses_in(&self, time: Iv) -> bool {
+        let first = self.times.first().map(|&x| x as f64);
+        match self.how {
+            How::Last | How::Since | How::Rank => first.is_none_or(|x| x >= time.lo * F - 1.0),
+            _ => self.needs_fallback(),
+        }
+    }
+
+    pub fn bound_in(&self, time: Iv, span: f64) -> Iv {
+        let whole = self.bound(span);
+        if time.is_empty() || time.lo <= 0.0 && time.hi >= span {
+            return whole;
+        }
+        let time = time.meet(Iv::new(0.0, span));
+        if time.is_empty() {
+            return whole;
+        }
+        let (lo, hi) = (
+            (time.lo * F).floor() as i64 - 1,
+            (time.hi * F).ceil() as i64 + 1,
+        );
+        let (before, by) = (
+            self.times.partition_point(|&x| x < lo),
+            self.times.partition_point(|&x| x <= hi),
+        );
+        match &self.how {
+            How::Count => Iv::new(before as f64, by as f64),
+            How::Rank => Iv::new(before.saturating_sub(1) as f64, by.saturating_sub(1) as f64),
+            How::Since if by == 0 => Iv::EMPTY,
+            How::Since if before == by => {
+                let at = self.times[before - 1];
+                Iv::new((lo - at) as f64 / F, (hi - at) as f64 / F)
+            }
+            How::Since => Iv::new(0.0, (hi - self.times[before.max(1) - 1]) as f64 / F),
+            _ => whole,
+        }
+    }
+
     /// The read's bound over a span of `span` seconds.
     pub fn bound(&self, span: f64) -> Iv {
         let hull = |vals: &mut dyn Iterator<Item = f64>| {
@@ -166,14 +204,14 @@ impl Read {
     }
 }
 
-/// Why a list or a read is refused: the code and what it names.
+/// Why a list, a read or a lag is refused: the code and what it names.
 #[derive(Debug, PartialEq)]
 pub struct Refusal {
     pub code: &'static str,
     pub why: String,
 }
 
-fn refuse<T>(code: &'static str, why: impl Into<String>) -> Result<T, Refusal> {
+pub(crate) fn refuse<T>(code: &'static str, why: impl Into<String>) -> Result<T, Refusal> {
     Err(Refusal {
         code,
         why: why.into(),
@@ -223,16 +261,11 @@ pub fn matches(
     v: &Value,
     path: &str,
 ) -> Result<Vec<Occurrence>, crate::doc::Refused> {
-    let refused = |code, path: &str| crate::doc::Refused {
-        code,
-        path: path.to_string(),
-        detail: None,
-    };
     let filter = crate::doc::list_of(v, path)?;
     let list = program
         .occurrences(&filter, doc, path, &[])?
-        .ok_or_else(|| refused("ref_unresolved", path))?;
-    filtered(&filter, list).map_err(|r| refused(r.code, path))
+        .ok_or_else(|| crate::doc::Refused::new("ref_unresolved", path))?;
+    filtered(&filter, list).map_err(|r| crate::doc::Refused::new(r.code, path))
 }
 
 /// A payload field's number, NaN where the occurrence lacks one.

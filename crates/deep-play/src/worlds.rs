@@ -8,13 +8,13 @@
 
 use std::sync::Mutex;
 
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::registry::Sealed;
 use deep_canvas::schedule::Pool;
 use deep_canvas_physics::bake::read::Poses;
 use deep_canvas_physics::caps::RAPIER3D;
 use deep_canvas_physics::check::check;
-use deep_canvas_physics::doc::World;
+use deep_canvas_physics::doc::{Refusal, World};
 use deep_canvas_physics::module::changed;
 use deep_canvas_physics::occurrence::{step_flicks, timed};
 use deep_canvas_physics::written;
@@ -23,6 +23,7 @@ use deep_physics_rapier::runner::Run;
 use serde_json::{json, Map, Value};
 
 use crate::derive::Fired;
+use crate::slowed::Slowed;
 
 /// What the host bakes with beyond the document: the entries its canvas modules fire, their
 /// order, a planted output that writes a body's whole transform, and the store it reads the
@@ -87,6 +88,12 @@ pub fn span_of(doc: &Value, world: &Value, transport: i64) -> i64 {
         .map_or(transport, |s| s.min(transport))
 }
 
+pub fn transport_span(form: &Value) -> i64 {
+    deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
+        .unwrap_or(0)
+        .max(0)
+}
+
 /// The steps a world of `form` bakes over: its span's, within the transport's.
 pub fn steps_of(form: &Value, world: &Value, transport: i64, step: i64) -> i64 {
     (span_of(form, world, transport) + step - 1) / step
@@ -94,27 +101,76 @@ pub fn steps_of(form: &Value, world: &Value, transport: i64, step: i64) -> i64 {
 
 fn named(form: &Value, id: &str) -> std::collections::BTreeSet<String> {
     let mut named = std::collections::BTreeSet::new();
-    for p in form["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(_, i)| &i["params"])
-    {
-        let columns = p["columns"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .map(|(_, c)| &c["array"]);
-        for a in columns
-            .chain([&p["alive"]["array"]])
-            .filter_map(Value::as_str)
-        {
+    for (_, item) in entries_in(form.get("items")) {
+        let p = &item["params"];
+        let columns = entries_in(p.get("columns")).map(|(_, c)| &c["array"]);
+        let read = columns.chain([&p["alive"]["array"]]);
+        for a in read.filter_map(Value::as_str) {
             if a.strip_prefix(id).is_some_and(|r| r.starts_with('.')) {
                 named.insert(a.to_string());
             }
         }
     }
     named
+}
+
+#[cfg(feature = "logic")]
+pub(crate) fn readings_declared(form: &Value, id: &str) -> Vec<[String; 3]> {
+    let named = deep_logic::play::world_reads(form)
+        .into_iter()
+        .filter_map(|n| {
+            let (body, read) = n.strip_prefix(id)?.strip_prefix('.')?.rsplit_once('.')?;
+            Some([n.clone(), body.to_string(), read.to_string()])
+        });
+    let mut names: Vec<[String; 3]> = named.collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+#[cfg(feature = "logic")]
+pub(crate) fn read_by_items(form: &Value, id: &str) -> Vec<[String; 3]> {
+    let mut names = readings_declared(form, id);
+    names.retain(|[name, _, _]| crate::beside::read_by_logic(form, name));
+    names
+}
+
+#[cfg(feature = "logic")]
+pub fn values_read(reply: &Value, body: &str, read: &str) -> Vec<deep_logic::world::Given> {
+    use deep_logic::world::Given;
+    let num = |v: &Value| v.as_f64().unwrap_or(0.0);
+    let nums = |v: &Value| -> Vec<f64> { v.as_array().into_iter().flatten().map(num).collect() };
+    let states = match read {
+        "engine_speed" | "gear" => &reply["vehicles"][body],
+        "dent" => &reply["panels"][body],
+        "lift" | "drag" | "alpha" => &reply["wings"][body],
+        _ => &reply["bodies"][body],
+    };
+    let value = |s: &Value| match read {
+        "engine_speed" | "gear" | "dent" | "lift" | "drag" | "alpha" => {
+            Given::Number(num(&s[read]))
+        }
+        "pos" => Given::Vector(nums(&s["pos"])),
+        "speed" => Given::Number(deep_canvas::ops::sqrt(
+            nums(&s["linear"]).iter().map(|x| x * x).sum(),
+        )),
+        "yaw" | "lean" => {
+            let q = nums(&s["rot"]);
+            let at = |i: usize| q.get(i).copied().unwrap_or(0.0);
+            let angle = match read {
+                "lean" => deep_canvas_physics::reading::lean,
+                _ => deep_canvas_physics::reading::yaw,
+            };
+            Given::Number(angle([0, 1, 2, 3].map(at)))
+        }
+        _ => {
+            let off = matches!(s["character"][read], Value::Null | Value::Bool(false));
+            Given::Number(f64::from(u8::from(!off)))
+        }
+    };
+    (states.as_array().into_iter().flatten())
+        .map(value)
+        .collect()
 }
 
 pub fn kept_series(
@@ -129,6 +185,8 @@ pub fn kept_series(
         .filter_map(|n| Some(n[id.len() + 1..].rsplit_once('.')?.0.to_string()))
         .filter(|b| w.bodies.contains_key(b))
         .collect();
+    #[cfg(feature = "logic")]
+    read.extend(read_by_items(form, id).into_iter().map(|[_, body, _]| body));
     read.extend(soft);
     let every = || w.bodies.keys().cloned().collect();
     if planted.is("play_bake_keeps_every_body") {
@@ -199,9 +257,7 @@ pub fn inline(
     let Some(worlds) = form.get("worlds").and_then(Value::as_object).cloned() else {
         return Ok(());
     };
-    let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
-        .unwrap_or(0)
-        .max(0);
+    let span = transport_span(form);
     let rate = form
         .pointer("/transport/frame_rate")
         .cloned()
@@ -222,7 +278,10 @@ pub fn inline(
         .unwrap_or_default();
     let core = if track.is_empty() { &own[..] } else { track };
     let (mut lists, mut channels, mut arrays) = (Map::new(), Map::new(), Map::new());
-    let mut sampled = Map::new();
+    let (mut sampled, mut world_steps) = (Map::new(), Map::new());
+    #[cfg(feature = "logic")]
+    let mut logic_reads = Vec::new();
+    let slows = crate::slowed::any(form);
     let whole = host.whole_transform;
     // The scene its worlds are read in: the form, with the assets the host's store holds.
     let scene = match host.assets {
@@ -231,6 +290,7 @@ pub fn inline(
     };
     let mut baking = Vec::new();
     let mut stopped = None;
+    let row = |r: &Refusal| json!({"code": r.code, "path": r.path, "what": r.what});
     for (id, doc) in &worlds {
         let w = deep_physics_rapier::bound::expand(Some(&scene), doc);
         let w = w.and_then(|d| check(&d, &RAPIER3D, &deep_canvas_physics::roles::TABLE));
@@ -242,13 +302,7 @@ pub fn inline(
         let w = match w {
             Ok(w) => w,
             Err(e) => {
-                stopped = Some(refused(
-                    id,
-                    json!(e
-                        .iter()
-                        .map(|r| json!({"code": r.code, "path": r.path, "what": r.what}))
-                        .collect::<Vec<_>>()),
-                ));
+                stopped = Some(refused(id, e.iter().map(row).collect()));
                 break;
             }
         };
@@ -263,10 +317,7 @@ pub fn inline(
             {
                 Ok(k) => k,
                 Err(r) => {
-                    stopped = Some(refused(
-                        id,
-                        json!([{"code": r.code, "path": r.path, "what": r.what}]),
-                    ));
+                    stopped = Some(refused(id, json!([row(&r)])));
                     break;
                 }
             };
@@ -279,36 +330,73 @@ pub fn inline(
         if deep_canvas_physics::plot::plots(form) {
             call["values"] = json!(true);
         }
-        baking.push((id, w, call));
+        let slowed = Slowed::of(form, id, &w, step, steps, host.planted);
+        if let Some(s) = &slowed {
+            s.clocked(&mut call, &kept);
+        }
+        baking.push((id, w, call, slowed));
     }
-    let calls: Vec<Value> = baking.iter().map(|(_, _, c)| c.clone()).collect();
-    for ((id, w, _), (reply, poses)) in baking.iter().zip(bakes(host.pool, &calls, host.planted)) {
+    let calls: Vec<Value> = baking.iter().map(|(_, _, c, _)| c.clone()).collect();
+    for ((id, w, _, slowed), (reply, poses)) in
+        baking.iter().zip(bakes(host.pool, &calls, host.planted))
+    {
         if reply["ok"] != json!(true) {
             return Err(Box::new(refused(id, reply)));
         }
         let rows = reply["occurrences"]
             .as_array()
             .map_or(&[][..], Vec::as_slice);
+        if slows {
+            let held = crate::slowed::held(step_flicks(w), &reply);
+            world_steps.insert(id.to_string(), held);
+        }
+        let stamped = slowed.as_ref().map(|s| s.stamped(rows));
+        let rows = stamped.as_deref().unwrap_or(rows);
         lists.insert(format!("{id}.occurrences"), Value::Array(timed(rows, w)));
-        output_channels(
-            id,
-            w,
-            &reply,
-            &poses,
-            &frames,
-            whole,
-            host.planted,
-            &mut channels,
-        )
-        .map_err(|e| refused(id, e))?;
-        arrays.extend(readings(form, id, w, &reply["bodies"]).map_err(|e| refused(id, e))?);
-        arrays.extend(written::arrays(id, w, form, &reply, &poses));
-        sampled.extend(deep_canvas_physics::plot::sampled(id, w, form, &reply));
-        arrays.extend(deep_canvas_physics::skin::arrays(
-            id,
-            w,
-            &reply["particles"],
-        ));
+        #[cfg(feature = "logic")]
+        {
+            let names = read_by_items(form, id);
+            let by_clock = slowed.as_ref().filter(|_| !names.is_empty());
+            let by_clock = by_clock.map(|s| s.by_document(&reply));
+            let states = by_clock.as_ref().unwrap_or(&reply);
+            logic_reads.extend(names.iter().map(|[name, body, read]| {
+                let values = values_read(states, body, read);
+                deep_logic::track::packed(name, step_flicks(w), &values)
+            }));
+        }
+        let refuse = |e| refused(id, e);
+        let mut posed = deep_physics_rapier::ragdoll::arrays(&scene, id, step_flicks(w), &reply);
+        match slowed {
+            None => {
+                output_channels(
+                    id,
+                    w,
+                    &reply,
+                    &poses,
+                    &frames,
+                    whole,
+                    host.planted,
+                    &mut channels,
+                )
+                .map_err(refuse)?;
+                arrays.extend(readings(form, id, w, &reply["bodies"]).map_err(refuse)?);
+                arrays.extend(written::arrays(id, w, form, &reply, &poses));
+                arrays.extend(deep_canvas_physics::skin::arrays(id, w, &reply));
+                sampled.extend(deep_canvas_physics::plot::sampled(id, w, form, &reply));
+            }
+            Some(s) => {
+                let part = s.channels((id, w), (&reply, &poses), &frames, whole);
+                channels.extend(part.map_err(refuse)?);
+                let walked = s.document_reply(&reply);
+                let mut read = readings(form, id, w, &walked["bodies"]).map_err(refuse)?;
+                s.restamp_readings(&mut read);
+                s.restamp_readings(&mut posed);
+                arrays.extend(read);
+                arrays.extend(s.arrays((id, w), form, (&reply, &poses)));
+                sampled.extend(s.sampled((id, w), form, &reply));
+            }
+        }
+        arrays.extend(posed);
     }
     if let Some(i) = stopped {
         return Err(Box::new(i));
@@ -330,60 +418,14 @@ pub fn inline(
         if !sampled.is_empty() {
             doc.insert("sampled".into(), Value::Object(sampled));
         }
+        if slows {
+            doc.insert("world_steps".into(), Value::Object(world_steps));
+        }
+        #[cfg(feature = "logic")]
+        if !logic_reads.is_empty() {
+            doc.insert(deep_logic::track::LOGIC_READS.into(), json!(logic_reads));
+        }
     }
     deep_canvas_physics::plot::write(form, 0, None);
     Ok(())
-}
-
-fn row_bytes(row: &Value, bodies: &[&String]) -> Vec<u8> {
-    let index_of = |id: &Value| {
-        let at = id
-            .as_str()
-            .and_then(|id| bodies.binary_search_by(|b| b.as_str().cmp(id)).ok());
-        at.map_or(u32::MAX, |i| i as u32)
-    };
-    let kinds = deep_canvas_physics::occurrence::KINDS;
-    let kind = row["kind"]
-        .as_str()
-        .and_then(|k| kinds.iter().position(|x| *x == k));
-    let number = |v: &Value| v.as_f64().unwrap_or(0.0);
-    let mut out = Vec::with_capacity(64);
-    out.extend((row["step"].as_u64().unwrap_or(0) as u32).to_le_bytes());
-    out.extend((kind.unwrap_or(0) as u32).to_le_bytes());
-    out.extend(index_of(&row["a"]).to_le_bytes());
-    out.extend(index_of(&row["b"]).to_le_bytes());
-    for part in 0..3 {
-        out.extend(number(&row["point"][part]).to_le_bytes());
-    }
-    out.extend(number(&row["speed"]).to_le_bytes());
-    out.extend(number(&row["impulse"]).to_le_bytes());
-    out.extend([0; 8]);
-    out
-}
-
-pub fn rows_read_by_logic(form: &Value) -> Vec<Value> {
-    let items = form.get("items").and_then(Value::as_object);
-    let read = |list: &str| {
-        items.into_iter().flatten().any(|(_, i)| {
-            let reads = i.pointer("/params/reads").and_then(Value::as_array);
-            reads.is_some_and(|r| r.iter().any(|name| name == list))
-        })
-    };
-    let mut out = Vec::new();
-    for (id, world) in form["worlds"].as_object().into_iter().flatten() {
-        let list = format!("{id}.occurrences");
-        if !read(&list) {
-            continue;
-        }
-        let mut bodies: Vec<&String> = (world["bodies"].as_object().into_iter().flatten())
-            .map(|(body, _)| body)
-            .collect();
-        bodies.sort();
-        let rows = form["occurrences"][&list].as_array();
-        for (seq, row) in rows.into_iter().flatten().enumerate() {
-            let bytes = deep_canvas::base64::encode(&row_bytes(row, &bodies));
-            out.push(json!({"t": row["t"], "seq": seq, "row": bytes, "list": list}));
-        }
-    }
-    out
 }

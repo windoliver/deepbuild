@@ -7,11 +7,12 @@
 // revision it makes as doc.patched@2 with the canonical document in evidence, and hands each presented revision to
 // the app over its socket. With no app connected, the reply is the headless worker's all the same.
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { shippedOrBuilt } from './canvas-binary.js';
 import { refuse, ulid } from './wire.js';
 import { callAsYou } from './client.js';
 import { agentWords } from './socket-adapters.js';
@@ -28,13 +29,32 @@ const PRESENT_MS = 2000;
  * reaches a checkout.
  */
 function canvasCore(): string {
-  const core = process.platform === 'win32' ? 'deep-show.exe' : 'deep-show';
-  const shipped = fileURLToPath(new URL(`./${core}`, import.meta.url));
-  if (existsSync(shipped)) return shipped;
-  const repo = fileURLToPath(new URL('../../../', import.meta.url));
-  const built = ['release', 'debug'].map((p) => join(repo, 'target', p, core)).filter((p) => existsSync(p));
-  if (!built.length) throw refuse('unavailable', '', `No canvas core is built under ${join(repo, 'target')}; run cargo build --bin deep-show first.`, 'deep-show', true);
-  return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
+  const core = shippedOrBuilt('deep-show');
+  if (!core) throw refuse('unavailable', '', `No canvas core is built under ${fileURLToPath(new URL('../../../target', import.meta.url))}; run cargo build --bin deep-show first.`, 'deep-show', true);
+  return core;
+}
+
+const DECODE_MS = 300_000;
+
+export async function decodeFrames(path: string, out: string): Promise<unknown> {
+  const child = spawn(canvasCore(), ['decode-worker'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const lines = createInterface({ input: child.stdout });
+  let timer: NodeJS.Timeout | undefined;
+  const reply = new Promise<unknown>((resolve, reject) => {
+    timer = setTimeout(() => reject(Error(`the decode worker gave no reply in ${DECODE_MS / 1000} s`)), DECODE_MS);
+    child.once('error', reject);
+    child.once('close', (code) => reject(Error(`the decode worker exited ${code} with no reply`)));
+    lines.once('line', (line) => {
+      try { resolve((JSON.parse(line) as Obj).reply); } catch { reject(Error('the decode worker answered a line that isn\'t JSON')); }
+    });
+  });
+  child.stdin.on('error', () => undefined);
+  child.stdin.end(`${JSON.stringify({ op: 'decode', path, out, format: 'bgra' })}\n`);
+  try { return await reply; } finally {
+    clearTimeout(timer);
+    lines.close();
+    child.kill();
+  }
 }
 
 /**
@@ -207,6 +227,7 @@ export class Canvas {
   private readonly opened = new Map<string, Obj[]>();
   /** The record's objects that the documents and the calls this core was given name, by handle: it reads no other (#1866). */
   private readonly named = new Set<string>();
+  private readonly layerLists = new Map<string, { at: unknown; layers: unknown[] }>();
   readonly played = new Set<(call: CanvasCall) => void>();
   readonly feeds = new Map<string, number>();
 
@@ -218,6 +239,7 @@ export class Canvas {
 
   private start(): Core {
     if (this.core) return this.core;
+    this.layerLists.clear();
     const child = spawn(canvasCore(), ['canvas'], { stdio: ['pipe', 'pipe', 'pipe'] });
     const core: Core = { child, waiting: [], unmatched: undefined, expire: () => undefined };
     // The end of what the core says on stderr, so a core that exits says why (#1495: a read its sandbox refused).
@@ -351,8 +373,29 @@ export class Canvas {
     });
     this.sending = sent.catch(() => undefined);
     const answer = await (await sent).answer;
+    if (answer.code === 'bad_input') throw refuse('pattern', '/params/arguments', `The canvas core can't read a value of this ${String(call.call)} call. Give t and span as times such as 4.2s, size as [width, height] of whole numbers from 1 to 8192, and cursor as an earlier reply's next.`, String(call.call));
     if (answer.ok !== true || !isObj(answer.reply)) throw refuse('unavailable', '', `The canvas core gave no reply to ${String(call.call)}: ${why(answer)}`, String(call.call), true);
-    return { reply: answer.reply, ...(isObj(answer.presented) ? { presented: answer.presented } : {}) };
+    return { reply: answer.reply, ...(isObj(answer.presented) ? { presented: this.everyLayer(answer.presented, String(call.call)) } : {}) };
+  }
+
+  private everyLayer(presented: Obj, call: string): Obj {
+    const { layers_at: at, layers_since: since, layers_kept: kept, ...rest } = presented;
+    const panel = String(rest.panel);
+    const listed = Array.isArray(rest.layers) ? rest.layers : [];
+    const held = this.layerLists.get(panel);
+    let layers: unknown[] = listed;
+    if (since !== undefined) {
+      layers = [];
+      for (const [from, to, count] of Array.isArray(kept) ? (kept as [number, number, number][]) : []) for (let k = 0; k < count; k++) layers[to + k] = held?.layers[from + k];
+      for (const layer of listed) if (isObj(layer)) { const { index, ...entry } = layer; layers[Number(index)] = entry; }
+      if (held?.at !== since || layers.includes(undefined)) {
+        this.layerLists.delete(panel);
+        this.core?.child.kill('SIGKILL');
+        throw refuse('unavailable', '', `The canvas core answered ${call} with the layers changed since a list the hub doesn't hold: the hub stopped it; call again, and a fresh core answers.`, call, true);
+      }
+    }
+    this.layerLists.set(panel, { at, layers });
+    return { ...rest, layers };
   }
 
   private async sent(read: CanvasWorld | (() => Promise<CanvasWorld>), call: CanvasCall): Promise<{ answer: Promise<Obj> }> {
@@ -456,7 +499,7 @@ export function showCall(args: Obj): Obj {
   const parse = (key: string): unknown => {
     const v = args[key];
     if (typeof v !== 'string') return v;
-    try { return JSON.parse(v) as unknown; } catch { throw refuse('type', `/params/arguments/${key}`, `Give ${key} as one JSON object's text.`, v.slice(0, 200)); }
+    try { return JSON.parse(v) as unknown; } catch (error) { throw refuse('type', `/params/arguments/${key}`, `Give ${key} as one JSON object's text: ${(error as Error).message}.`, v.slice(0, 200)); }
   };
   const out: Obj = { doc: args.doc };
   for (const key of ['removes', 't', 'size', 'include', 'check', 'claim', ...MODE_FIELDS] as const) if (args[key] !== null && args[key] !== undefined) out[key] = args[key];

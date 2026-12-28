@@ -3,17 +3,18 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::expr::Expr;
 use serde_json::{json, Map, Value};
 
-use super::{data, join, Body, Force, Reader, Refusal};
+use super::{data, join, Body, BodyKind, Force, Reader, Refusal};
 
 /// The input kinds this backend interface runs, each with its fields and their defaults; #191
 /// runs `deactivate`, which the behavior kit's sensor fixture needs; #182 a character body's
 /// `move {velocity}`, `jump {height}`, `launch {vertical}`, `place {pose}` and `crouch {on}`;
 /// #251 a vehicle body's, `place` too; #2371 `set`, `activate` and `blast`, and a poke's
-/// `address`, `radius` and `falloff`.
-const KINDS: [(&str, &[(&str, Field)]); 15] = [
+/// `address`, `radius` and `falloff`; #5987 `thrust`.
+const KINDS: [(&str, &[(&str, Field)]); 24] = [
     (
         "grab",
         &[
@@ -38,7 +39,7 @@ const KINDS: [(&str, &[(&str, Field)]); 15] = [
         "move",
         &[
             ("to", Field::Vec3([0.0; 3])),
-            ("velocity", Field::Vec3([0.0; 3])),
+            ("velocity", Field::Fired([0.0; 3])),
             ("ray", Field::Ray),
         ],
     ),
@@ -82,16 +83,50 @@ const KINDS: [(&str, &[(&str, Field)]); 15] = [
     ),
     ("steer", &[("angle", Field::Num(0.0, f64::MIN))]),
     ("brake", &[("force", Field::Num(0.0, 0.0))]),
+    ("handbrake", &[("force", Field::Num(0.0, 0.0))]),
+    ("throttle", &[("share", Field::Num(0.0, 0.0))]),
+    ("shift", &[("to", Field::Num(0.0, -1.0))]),
+    (
+        "thrust",
+        &[
+            ("force", Field::Fired([0.0; 3])),
+            ("at", Field::Vec3([0.0; 3])),
+            ("torque", Field::Fired([0.0; 3])),
+        ],
+    ),
+    ("lift", &[("accel", Field::Num(0.0, 0.0))]),
+    ("start", &[]),
+    ("board", &[("body", Field::Body)]),
+    ("leave", &[]),
+    ("repair", &[]),
 ];
 
+pub const CHARACTER_INPUTS: [&str; 2] = ["board", "leave"];
+
 /// #251: the kinds only a vehicle body takes; a character body takes `place` too (#182).
-pub const VEHICLE_INPUTS: [&str; 4] = ["drive", "steer", "brake", "place"];
+pub const VEHICLE_INPUTS: [&str; 7] = [
+    "drive",
+    "steer",
+    "brake",
+    "place",
+    "handbrake",
+    "throttle",
+    "shift",
+];
+
+fn fields(kind: &str) -> &'static [(&'static str, Field)] {
+    KINDS
+        .iter()
+        .find(|(n, _)| *n == kind)
+        .map_or(&[][..], |k| k.1)
+}
 
 #[derive(Clone, Copy)]
 enum Field {
     /// Its default and its least value.
     Num(f64, f64),
     Vec3([f64; 3]),
+    Fired([f64; 3]),
     Bool(bool),
     /// The plane a drag moves on: `view`, `ground` or `{normal: vec3}`, `view` by default.
     Plane,
@@ -100,13 +135,12 @@ enum Field {
     From,
     /// #182, #251: where a place puts its body, a pose `{pos, rot}`.
     Pose,
-    /// #2371: what a set sets, the word `strength`: a force's, the one field the design marks
-    /// settable.
     Path,
     /// #2371: where a poke lands in place of its point, a body's anchor written `ID#anchor`.
     Address,
     Ray,
     Line,
+    Body,
 }
 
 /// Where a derived input comes from (Input track entries: `on`).
@@ -187,7 +221,53 @@ pub fn addressed(
             }));
         }
     }
+    if let Some(body) = data.get("body").and_then(Value::as_str) {
+        if !bodies.contains_key(body) {
+            return Err(Box::new(Refusal {
+                code: "ref_unresolved",
+                path: join(path, "body"),
+                actual: json!(body),
+                what: format!("{body} names no body of this world"),
+            }));
+        }
+    }
     Ok(())
+}
+
+fn unfit(kind: &str, id: &str, n: &str, b: &Body) -> Option<String> {
+    let character = b.character.is_some();
+    Some(match (kind, &b.vehicle) {
+        ("place", None) if !character => {
+            format!("place moves a vehicle or character body, and {n} is neither")
+        }
+        (_, None) if kind != "place" && VEHICLE_INPUTS.contains(&kind) => {
+            format!("{kind} moves a vehicle body, and {n} isn't one")
+        }
+        _ if CHARACTER_INPUTS.contains(&kind) && !character => {
+            format!("{kind} moves a character body, and {n} isn't one")
+        }
+        ("drive", Some(v)) if v.engine.is_some() => {
+            format!("{n} has an engine, so throttle and shift drive it, not drive")
+        }
+        ("throttle" | "shift", Some(v)) if v.engine.is_none() => {
+            format!("{kind} turns a vehicle body's engine, and {n} has none")
+        }
+        ("lift", _) if !b.flies() => {
+            format!("{id} is a lift, which holds up a character body with fly, and {n} has no fly")
+        }
+        ("repair", _) if b.dents.is_none() => {
+            format!("{id} repairs a body's dents, and {n} has none to take")
+        }
+        ("thrust", _) if b.kind != BodyKind::Dynamic || character => {
+            let is = match b.kind {
+                BodyKind::Static => "static",
+                BodyKind::Kinematic => "kinematic",
+                _ => "a character body",
+            };
+            format!("{id} is a thrust, which pushes a dynamic or vehicle body, and {n} is {is}")
+        }
+        _ => return None,
+    })
 }
 
 fn anchor_of(address: &str) -> Option<(&str, &str)> {
@@ -208,22 +288,26 @@ fn bad(path: String, actual: &Value, what: String) -> Box<Refusal> {
 /// `v` as field `key` of `kind`, or its refusal.
 /// #194: the number fields of an input kind, in the kind's order: what a logic item that fires an
 /// input of this kind writes in its slot, after the count.
-pub fn number_fields(kind: &str) -> Vec<&'static str> {
-    KINDS
+pub fn number_fields(input: &Value) -> Vec<String> {
+    let kind = input.get("kind").and_then(Value::as_str);
+    let kind = kind.unwrap_or_default();
+    let moves_as_given = kind == "move"
+        && ["velocity", "to", "ray"]
+            .iter()
+            .any(|f| input.get(f).is_some());
+    fields(kind)
         .iter()
-        .find(|(n, _)| *n == kind)
-        .map_or(&[][..], |k| k.1)
-        .iter()
-        .filter(|(_, f)| matches!(f, Field::Num(..)))
-        .map(|(n, _)| *n)
+        .flat_map(|(n, f)| match f {
+            Field::Num(..) => vec![n.to_string()],
+            Field::Fired(_) if moves_as_given => Vec::new(),
+            Field::Fired(_) => (0..3).map(|i| format!("{n}.{i}")).collect(),
+            _ => Vec::new(),
+        })
         .collect()
 }
 
 fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refusal>> {
-    let fields = KINDS
-        .iter()
-        .find(|(n, _)| *n == kind)
-        .map_or(&[][..], |k| k.1);
+    let fields = fields(kind);
     let Some((_, f)) = fields.iter().find(|(n, _)| *n == key) else {
         let names: Vec<&str> = fields.iter().map(|(n, _)| *n).collect();
         return Err(Box::new(Refusal {
@@ -238,7 +322,7 @@ fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refu
     };
     let ok = match f {
         Field::Num(_, min) => v.as_f64().is_some_and(|x| x >= *min && x.is_finite()),
-        Field::Vec3(_) => three(v),
+        Field::Vec3(_) | Field::Fired(_) => three(v),
         Field::Bool(_) => v.is_boolean(),
         Field::Plane => {
             v == "view"
@@ -254,27 +338,29 @@ fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refu
             _ => false,
         },
         Field::Pose => pose(v),
-        Field::Path => v == "strength",
+        Field::Path => v == "strength" || v == "deflect",
         Field::Address => v.as_str().and_then(anchor_of).is_some(),
         Field::Ray => v.get("origin").is_some_and(three) && v.get("dir").is_some_and(three),
         Field::Line => v.as_f64().is_some_and(|x| x > 0.0 && x.is_finite()),
+        Field::Body => v.as_str().is_some_and(|b| !b.is_empty()),
     };
     if ok {
         Ok(v.clone())
     } else {
         let want = match f {
             Field::Num(_, min) => format!("a number of at least {min}"),
-            Field::Vec3(_) => "three numbers".into(),
+            Field::Vec3(_) | Field::Fired(_) => "three numbers".into(),
             Field::Bool(_) => "true or false".into(),
             Field::Plane => "view, ground or {normal: vec3}".into(),
             Field::From => {
                 "a position [x, y, z], a pose {pos, rot}, pose or a body's anchor ID#anchor".into()
             }
             Field::Pose => "a pose {pos, rot}".into(),
-            Field::Path => "strength, the field of a force a set sets".into(),
+            Field::Path => "strength or a wing's deflect, the fields of a force a set sets".into(),
             Field::Address => "a body's anchor, written ID#anchor".into(),
             Field::Ray => "a ray {origin, dir}, three numbers each".into(),
             Field::Line => "a number above 0".into(),
+            Field::Body => "a body's ID".into(),
         };
         Err(bad(path.into(), v, format!("{path} must be {want}")))
     }
@@ -302,44 +388,39 @@ fn three(v: &Value) -> bool {
 /// Whether `kind` takes a data expression for `key`: one of its fields, or a launch's
 /// `from.pos` and `from.rot`.
 fn takes_expr(kind: &str, key: &str) -> bool {
-    let fields = KINDS
-        .iter()
-        .find(|(n, _)| *n == kind)
-        .map_or(&[][..], |k| k.1);
-    fields.iter().any(|(n, _)| *n == key)
+    fields(kind).iter().any(|(n, _)| *n == key)
         || (kind == "launch" && matches!(key, "from.pos" | "from.rot"))
 }
 
 /// The kind's own defaults.
 fn own(kind: &str) -> Map<String, Value> {
-    let fields = KINDS
-        .iter()
-        .find(|(n, _)| *n == kind)
-        .map_or(&[][..], |k| k.1);
-    fields
+    fields(kind)
         .iter()
         // A poke's fields have no default: it takes the point or address, the impulse or push
         // and the radius it is written with.
         .filter(|_| kind != "poke")
-        .filter(|(_, f)| !matches!(f, Field::Line))
+        .filter(|(_, f)| !matches!(f, Field::Line | Field::Body))
         // #182: a launch's vertical, a jump's height and a place's pose have no default (a jump
         // without a height takes its body's own), nor a move's velocity beside a grab's `to`.
         .filter(|(n, _)| {
             !matches!(
                 *n,
                 "from" | "vertical" | "height" | "pose" | "velocity" | "ray"
-            )
+            ) && !(kind == "thrust" && *n == "at")
         })
         .map(|(n, f)| {
             let v = match f {
                 Field::Num(d, _) => json!(d),
-                Field::Vec3(d) => json!(d),
+                Field::Vec3(d) | Field::Fired(d) => json!(d),
                 Field::Bool(b) => json!(b),
                 Field::Plane => json!("view"),
                 Field::Path => json!("strength"),
-                Field::From | Field::Pose | Field::Address | Field::Ray | Field::Line => {
-                    Value::Null
-                }
+                Field::From
+                | Field::Pose
+                | Field::Address
+                | Field::Ray
+                | Field::Line
+                | Field::Body => Value::Null,
             };
             ((*n).to_string(), v)
         })
@@ -350,11 +431,7 @@ impl Reader {
     /// `checkpoint: {every, budget}`: steps between deep checkpoints, 60 by default, and the
     /// ring's bytes, 16 MiB by default.
     pub(super) fn checkpoint(&mut self, m: &Map<String, Value>) -> (u64, u64) {
-        let cp = &self.obj(
-            m.get("checkpoint").unwrap_or(&Value::Null),
-            "checkpoint",
-            &["every", "budget"],
-        );
+        let (_, cp) = &self.part(m, "checkpoint", "", &["every", "budget"]);
         let every = self.num(cp, "every", "checkpoint", 60.0, 1.0, f64::from(u32::MAX)) as u64;
         let budget = self.num(
             cp,
@@ -426,10 +503,7 @@ impl Reader {
             let given: Vec<(String, Value, String)> = fields
                 .map(|(k, x)| (k.clone(), x.clone(), join(&p, k)))
                 .chain(
-                    o.get("data")
-                        .and_then(Value::as_object)
-                        .into_iter()
-                        .flatten()
+                    entries_in(o.get("data"))
                         .map(|(k, x)| (k.clone(), x.clone(), format!("{p}/data/{k}"))),
                 )
                 .collect();
@@ -478,51 +552,27 @@ impl Reader {
                 );
             }
             let mut targets = Vec::new();
-            for (i, t) in o
-                .get("targets")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
-                if kind == "set" {
-                    let named = |n: &&str| {
-                        forces
-                            .get(*n)
-                            .is_some_and(|f| f.set_by.as_ref() == Some(id))
+            let set = defaults.get("path").and_then(Value::as_str);
+            let set = set.unwrap_or_default();
+            for (i, t) in elements_in(o.get("targets")).enumerate() {
+                let at = format!("{p}/targets/{i}");
+                let named = t.as_str().filter(|n| match kind {
+                    "set" => forces.get(*n).is_some_and(|f| f.set_from(set) == Some(id)),
+                    "start" => bodies.keys().any(|b| b.starts_with(&format!("{n}#"))),
+                    _ => bodies.contains_key(*n),
+                });
+                let Some(n) = named else {
+                    let what = match kind {
+                        "set" => format!("{t} names no force of this world whose {set} is {id}"),
+                        "start" => format!("{t} names no ragdoll of this world"),
+                        _ => format!("{t} names no body of this world"),
                     };
-                    match t.as_str().filter(named) {
-                        Some(n) => targets.push(n.to_string()),
-                        None => self.refuse(
-                            "ref_unresolved",
-                            format!("{p}/targets/{i}"),
-                            t,
-                            format!("{t} names no force of this world whose strength is {id}"),
-                        ),
-                    }
+                    self.refuse("ref_unresolved", at, t, what);
                     continue;
-                }
-                match t.as_str().filter(|n| bodies.contains_key(*n)) {
-                    Some(n)
-                        if VEHICLE_INPUTS.contains(&kind)
-                            && bodies[n].vehicle.is_none()
-                            && !(kind == "place" && bodies[n].character.is_some()) =>
-                    {
-                        let what = match kind {
-                            "place" => format!(
-                                "place moves a vehicle or character body, and {n} is neither"
-                            ),
-                            _ => format!("{kind} moves a vehicle body, and {n} isn't one"),
-                        };
-                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
-                    }
-                    Some(n) => targets.push(n.to_string()),
-                    None => self.refuse(
-                        "ref_unresolved",
-                        format!("{p}/targets/{i}"),
-                        t,
-                        format!("{t} names no body of this world"),
-                    ),
+                };
+                match bodies.get(n).and_then(|b| unfit(kind, id, n, b)) {
+                    Some(what) => self.refuse("out_of_range", at, t, what),
+                    None => targets.push(n.to_string()),
                 }
             }
             if targets.is_empty() {
@@ -551,6 +601,7 @@ impl Reader {
             );
         }
         self.set_strengths(forces, &out);
+        self.knocks(bodies, &out);
         out
     }
 
@@ -562,21 +613,25 @@ impl Reader {
         inputs: &BTreeMap<String, Input>,
     ) {
         for (id, f) in forces.iter_mut() {
-            let Some(name) = &f.set_by else { continue };
-            let by = inputs
-                .get(name)
-                .filter(|i| i.kind == "set" && i.targets.contains(id));
-            match by.and_then(|i| i.defaults.get("value")?.as_f64()) {
-                Some(value) => f.strength = value,
-                None => {
+            for field in ["strength", "deflect"] {
+                let Some(name) = f.set_from(field).cloned() else {
+                    continue;
+                };
+                let by = inputs
+                    .get(&name)
+                    .filter(|i| i.kind == "set" && i.targets.contains(id));
+                let Some(value) = by.and_then(|i| i.defaults.get("value")?.as_f64()) else {
                     let what = format!("{name} is not a set input of this world that targets {id}");
-                    self.refuse(
-                        "ref_unresolved",
-                        format!("forces/{id}/strength"),
-                        &json!(name),
-                        what,
-                    );
+                    let at = format!("forces/{id}/{field}");
+                    self.refuse("ref_unresolved", at, &json!(name), what);
+                    continue;
+                };
+                if let Some(most) = f.past_deflect_max(field, value) {
+                    let at = format!("inputs/{name}/value");
+                    let what = format!("{at} is {value}°, and wing {id} deflects at most its deflect_max, {most}° either way");
+                    self.refuse("out_of_range", at, &json!(value), what);
                 }
+                f.set(field, value);
             }
         }
     }

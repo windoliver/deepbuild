@@ -3,10 +3,16 @@
 //! floors to a whole flick; a `ramp`'s child time is the integral of its eased rate, never a sum
 //! per frame. `hitstop` reads its matches in child time, and `replay` starts only while none runs.
 
+use deep_canvas::document::variants::class_of;
 use deep_canvas::ease::{Family, Named, Side};
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 
 use crate::curve::Curve;
+
+mod logic;
+pub use logic::{
+    excursions, item_time, logic, logic_of, pending_of, planted_logic, raised, stored, valid_rate,
+};
 
 /// A rate as a whole fraction, so a long span stays exact.
 pub type Ratio = (i64, i64);
@@ -24,6 +30,10 @@ pub enum Piece {
     },
     /// A channel from parent flicks to child flicks.
     Map(Curve),
+    Held {
+        from: f64,
+        rate: f64,
+    },
 }
 
 /// One piece: from parent time `t` it starts at child time `c`; inside a hold or a replay it
@@ -71,6 +81,9 @@ pub enum Pending {
     },
     Scrub {
         control: String,
+    },
+    Logic {
+        rate: String,
     },
 }
 
@@ -151,6 +164,7 @@ impl Seg {
                 curve.sample_into(t, &mut v);
                 v[0].floor() as i64
             }
+            Piece::Held { from, rate } => (from + rate * x as f64).floor() as i64,
         }
     }
 
@@ -171,6 +185,7 @@ impl Seg {
                 curve.rate_into(t, &mut v);
                 v[0] / FLICKS_PER_SECOND as f64
             }
+            Piece::Held { rate, .. } => *rate,
         }
     }
 }
@@ -358,13 +373,9 @@ pub(crate) fn ends_of(
     controls: Option<&serde_json::Map<String, serde_json::Value>>,
     deaf: bool,
 ) -> Vec<i64> {
-    let writes_document = |control: &serde_json::Value| match control["class"].as_str() {
-        Some(class) => class == "document",
-        None => control.get("variant").is_none() && control["kind"] != "scroll",
-    };
     let ends = |e: &&crate::input::Entry| {
         let control = controls.and_then(|c| c.get(&e.control));
-        !deaf && control.is_some_and(writes_document)
+        !deaf && control.is_some_and(|c| class_of(c) == "document")
     };
     input.iter().filter(ends).map(|e| e.t).collect()
 }

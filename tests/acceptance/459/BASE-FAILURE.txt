@@ -1,0 +1,423 @@
+The run at the base, fe5c2e690b (#459 part A, blind), before any implementation.
+
+Command (from the checkout root, after npm ci; CARGO_TARGET_DIR is this tree's own target/):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<tree>/target \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/459 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Result: 18 tests, 18 failed, none passed, none skipped. deep-show was not built.
+- 17 fail at their first step: scripts/oracle-lane.mjs, the lane's runner the suite file names, is missing.
+- AC1's second test fails one step earlier, on the shipped suite: scripts/parity-suite.json has no lanes.oracle.
+The planted programs (trusts_exit_zero, report_ours_only, transforms_by_name) are never reached: parity-suite.mjs
+at the base knows no such --planted name.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-459-ff4542/agent-a829d1a3461603d15/tests/acceptance/459
+
+ ❯ translation.test.ts (3 tests | 3 failed) 5ms
+   × AC9 #459.6914c989 a stub that substitutes the coat lobe on one item makes that item's color comparison INCONCLUSIVE naming the substitution, while the other comparisons keep their verdicts 4ms
+   × AC10 #459.cf02fed8 in strict mode the substituted field stops the run, BLOCKED with one ask naming the item and field, and a planted runner that drops it silently and exits 0 fails naming the field 0ms
+   × AC10 #459.cf02fed8 a changed translation record misses the oracle cache and an unchanged one hits it 0ms
+ ❯ hermetic.test.ts (3 tests | 3 failed) 5ms
+   × AC8 #459.3531c6c0 a stub run that loaded a startup file or an add-on, rendered under another color config, exited 0 after a traceback or left a stale output is BLOCKED naming the cause 3ms
+   × AC8 #459.3531c6c0 a changed color config digest or add-on list misses the oracle cache 0ms
+   × AC8 #459.3531c6c0 planted trusts_exit_zero: a lane that trusts exit 0 and reads the stale output reports a comparison and fails, naming the fixture 0ms
+ ❯ blocked.test.ts (2 tests | 2 failed) 102ms
+   × AC1 #459.e12e962c a missing runner blocks every fixture flagged for its tool with one ask, raised once and cleared once the runner is back 3ms
+   × AC1 #459.e12e962c a missing tool blocks its fixtures with one ask, the shipped lane's runners live outside the checkout, a run writes nothing into it, and promote refuses an oracle fixture 99ms
+ ❯ realtime.test.ts (4 tests | 4 failed) 4ms
+   × AC11 #459.94728e5c ours at 0.51 beside a real-time path at 0.50 reads "0.01 past the outside real-time path", and ours at 0.30 beside 0.10 reads "0.20 past" 3ms
+   × AC11 #459.94728e5c planted report_ours_only: a report that shows only our score fails, naming the fixture 0ms
+   × AC12 #459.766e1bc9 a runner with no real-time renderer reads "no real-time reference" in that column, never 0 0ms
+   × AC12 #459.766e1bc9 a run whose real-time and offline renderers used different effective settings is INCONCLUSIVE, naming the setting 0ms
+ ❯ inconclusive.test.ts (2 tests | 2 failed) 4ms
+   × AC3 #459.06685e86 a stub run whose effective settings differ, whose time limit is on, or that completes fewer samples than requested is INCONCLUSIVE, naming what it found 3ms
+   × AC3 #459.06685e86 a new runner version or effective setting misses the oracle cache, an unchanged one hits it, and a hit only asks the runner to describe 0ms
+ ❯ release.test.ts (2 tests | 2 failed) 4ms
+   × AC6 #459.5e5f8154 a fixture that failed and then lost its runner stays FAIL in the release report and fails the bar until a run passes 3ms
+   × AC6 #459.5e5f8154 a fixture that failed and then lost its runner reads BLOCKED with the waiver's reason once you waive it, and no longer fails the bar 0ms
+ ❯ view-transform.test.ts (2 tests | 2 failed) 4ms
+   × AC17 #459.4f0d9bc6 a stub whose view transform is named agx with another digest has its display comparison BLOCKED naming both digests, while its scene-linear frame through our tone map compares 3ms
+   × AC17 #459.4f0d9bc6 planted transforms_by_name: a lane that matches transforms by name compares the display frames and fails, naming the fixture 0ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 18 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  blocked.test.ts > AC1 #459.e12e962c a missing runner blocks every fixture flagged for its tool with one ask, raised once and cleared once the runner is back
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ blocked.test.ts:29:13
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/18]⎯
+
+ FAIL  blocked.test.ts > AC1 #459.e12e962c a missing tool blocks its fixtures with one ask, the shipped lane's runners live outside the checkout, a run writes nothing into it, and promote refuses an oracle fixture
+AssertionError: the shipped oracle lane is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj ../458/suite/helpers.ts:46:68
+     44| export const show = (v: JsonValue | undefined, n = 1500): string => JS…
+     45| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     46|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     47|   return v as JsonObject;
+     48| }
+ ❯ blocked.test.ts:47:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/18]⎯
+
+ FAIL  hermetic.test.ts > AC8 #459.3531c6c0 a stub run that loaded a startup file or an add-on, rendered under another color config, exited 0 after a traceback or left a stale output is BLOCKED naming the cause
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ hermeticWorld hermetic.test.ts:16:10
+ ❯ hermetic.test.ts:41:46
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/18]⎯
+
+ FAIL  hermetic.test.ts > AC8 #459.3531c6c0 a changed color config digest or add-on list misses the oracle cache
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ hermetic.test.ts:45:13
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/18]⎯
+
+ FAIL  hermetic.test.ts > AC8 #459.3531c6c0 planted trusts_exit_zero: a lane that trusts exit 0 and reads the stale output reports a comparison and fails, naming the fixture
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ hermeticWorld hermetic.test.ts:16:10
+ ❯ hermetic.test.ts:66:53
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/18]⎯
+
+ FAIL  inconclusive.test.ts > AC3 #459.06685e86 a stub run whose effective settings differ, whose time limit is on, or that completes fewer samples than requested is INCONCLUSIVE, naming what it found
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ inconclusive.test.ts:14:13
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/18]⎯
+
+ FAIL  inconclusive.test.ts > AC3 #459.06685e86 a new runner version or effective setting misses the oracle cache, an unchanged one hits it, and a hit only asks the runner to describe
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ inconclusive.test.ts:29:13
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/18]⎯
+
+ FAIL  realtime.test.ts > AC11 #459.94728e5c ours at 0.51 beside a real-time path at 0.50 reads "0.01 past the outside real-time path", and ours at 0.30 beside 0.10 reads "0.20 past"
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ whiteRoomRun realtime.test.ts:8:13
+ ❯ realtime.test.ts:22:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/18]⎯
+
+ FAIL  realtime.test.ts > AC11 #459.94728e5c planted report_ours_only: a report that shows only our score fails, naming the fixture
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ whiteRoomRun realtime.test.ts:8:13
+ ❯ realtime.test.ts:29:34
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/18]⎯
+
+ FAIL  realtime.test.ts > AC12 #459.766e1bc9 a runner with no real-time renderer reads "no real-time reference" in that column, never 0
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ whiteRoomRun realtime.test.ts:8:13
+ ❯ realtime.test.ts:33:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/18]⎯
+
+ FAIL  realtime.test.ts > AC12 #459.766e1bc9 a run whose real-time and offline renderers used different effective settings is INCONCLUSIVE, naming the setting
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ whiteRoomRun realtime.test.ts:8:13
+ ❯ realtime.test.ts:37:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/18]⎯
+
+ FAIL  release.test.ts > AC6 #459.5e5f8154 a fixture that failed and then lost its runner stays FAIL in the release report and fails the bar until a run passes
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ failedThenRunnerRemoved release.test.ts:10:13
+ ❯ release.test.ts:20:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/18]⎯
+
+ FAIL  release.test.ts > AC6 #459.5e5f8154 a fixture that failed and then lost its runner reads BLOCKED with the waiver's reason once you waive it, and no longer fails the bar
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ failedThenRunnerRemoved release.test.ts:10:13
+ ❯ release.test.ts:39:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/18]⎯
+
+ FAIL  translation.test.ts > AC9 #459.6914c989 a stub that substitutes the coat lobe on one item makes that item's color comparison INCONCLUSIVE naming the substitution, while the other comparisons keep their verdicts
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ translation.test.ts:24:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/18]⎯
+
+ FAIL  translation.test.ts > AC10 #459.cf02fed8 in strict mode the substituted field stops the run, BLOCKED with one ask naming the item and field, and a planted runner that drops it silently and exits 0 fails naming the field
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ translation.test.ts:34:13
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/18]⎯
+
+ FAIL  translation.test.ts > AC10 #459.cf02fed8 a changed translation record misses the oracle cache and an unchanged one hits it
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ translation.test.ts:55:13
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/18]⎯
+
+ FAIL  view-transform.test.ts > AC17 #459.4f0d9bc6 a stub whose view transform is named agx with another digest has its display comparison BLOCKED naming both digests, while its scene-linear frame through our tone map compares
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ agxByNameRun view-transform.test.ts:10:13
+ ❯ view-transform.test.ts:39:34
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/18]⎯
+
+ FAIL  view-transform.test.ts > AC17 #459.4f0d9bc6 planted transforms_by_name: a lane that matches transforms by name compares the display frames and fails, naming the fixture
+AssertionError: scripts/oracle-lane.mjs is missing: the checkout has no oracle lane: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ oracleWorld helpers.ts:108:135
+    106|
+    107| export function oracleWorld(specs: Spec[], plans: Record<string, Plan>…
+    108|   expect(existsSync(join(REPO, 'scripts', 'oracle-lane.mjs')), 'script…
+       |                                                                                                                                       ^
+    109|   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-459-oracle…
+    110|   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+ ❯ agxByNameRun view-transform.test.ts:10:13
+ ❯ view-transform.test.ts:43:41
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/18]⎯
+
+
+ Test Files  7 failed (7)
+      Tests  18 failed (18)
+   Start at  09:59:03
+   Duration  981ms (tests 57%, import 20%, transform 17%, worker 5%)
+
+    Isolate  7 workers spawned · ~103ms startup each (spawn + environment, per file)
+             at least ~615ms faster with isolate: false — reuses workers across files instead of one per file
+
+exit 1

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds nine binaries linking deep-canvas-vector at head and deep-canvas-render and deep-show at the merge base, bundles DeepBuild.app with scripts/app-bundle, strips and reads every binary, and plays four web bundles in headless Chrome with WebGPU on the GPU" }

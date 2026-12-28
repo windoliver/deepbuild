@@ -19,9 +19,22 @@ pub fn backends() -> Vec<(&'static str, &'static str)> {
     ]
 }
 
+pub fn backends_of(class: &Class) -> Vec<(&'static str, &'static str)> {
+    match class.name.as_str() {
+        device::HANDS => vec![("macos", "input.macos"), ("test", device::CLIP)],
+        _ => backends(),
+    }
+}
+
+pub const CAMERA_ACCESS: &str = "the camera, for input: started only by your press on the piece's camera control in its view, with a gesture serial, behind the OS permission; held while the piece plays live and has focus; keeps no frame; never started by an agent, a plug-in or a timer";
+
 pub fn entry(class: &Class) -> Value {
     let fixture = device::fixture(class, &device::recorded(class), Replica::default(), true);
-    class.entry(fixture, &backends())
+    let mut v = class.entry(fixture, &backends_of(class));
+    if class.name == device::HANDS {
+        v["access"] = json!(CAMERA_ACCESS);
+    }
+    v
 }
 
 pub fn entries(fault: Fault) -> Vec<(String, Value)> {
@@ -43,6 +56,7 @@ pub fn entries(fault: Fault) -> Vec<(String, Value)> {
             class: "document".into(),
             plugin: None,
             declared_types: None,
+            body: false,
         };
         out.push((WIDE.into(), entry(&wide)));
     }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: DEEP_PROOF_ISSUES in the process environment; helpers.mjs sets it on its own process to this folder's fixtures before each readIssue call, so a file sharing that process would read its issues from them; nothing here is timed and no file is slow", "timed": [], "slow": [] }

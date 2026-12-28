@@ -1,0 +1,12 @@
+{
+  "scripts/proof-binaries.mjs": [
+    {
+      "find": [
+        "const TEST_FILE = /^(?:tests|packages\\/[^/]+\\/test)\\/(?:[^/]+\\/)*[^/]+\\.test\\.(?:[cm]?[jt]s|tsx)$/;"
+      ],
+      "wrong": [
+        "const TEST_FILE = /^packages\\/[^/]+\\/test\\/(?:[^/]+\\/)*[^/]+\\.test\\.(?:[cm]?[jt]s|tsx)$/;"
+      ]
+    }
+  ]
+}

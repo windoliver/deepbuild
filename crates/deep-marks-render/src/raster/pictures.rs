@@ -8,11 +8,16 @@ use vello_cpu::{Pixmap, RenderContext};
 use super::{composite, Painter};
 use crate::refused;
 
-pub(crate) fn picture(marks: &[&scene::Drawn], size: [u32; 2]) -> Result<image::RgbaImage, Value> {
+pub(crate) fn picture(
+    marks: &[&scene::Drawn],
+    size: [u32; 2],
+    store: Option<&std::path::Path>,
+) -> Result<image::RgbaImage, Value> {
     let (Ok(w), Ok(h)) = (u16::try_from(size[0]), u16::try_from(size[1])) else {
         return Err(refused("out_of_range", "size"));
     };
     let mut p = Painter::on(RenderContext::new_with(w, h, settings()));
+    p.store = store;
     let new_ctx = || RenderContext::new_with(w, h, settings());
     composite(&mut p, marks, &new_ctx, rasterizer())?;
     let mut pixmap = Pixmap::new(w, h);

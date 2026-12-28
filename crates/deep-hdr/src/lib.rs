@@ -20,6 +20,8 @@ pub const STORES_8_BYTES: &str = "hdr_stores_8_bytes";
 pub const CLAMPS_TO_ONE: &str = "hdr_clamps_to_one";
 pub const DWAA_SIZES_FROM_COUNT: &str = "dwaa_sizes_from_count";
 pub const GAINMAP_IGNORES_GAMMA: &str = "gainmap_ignores_gamma";
+pub const EXR_DROPS_WINDOW_OFFSET: &str = "exr_drops_window_offset";
+pub const EXR_DATA_WINDOW_AS_IMAGE: &str = "exr_data_window_as_image";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -155,15 +157,17 @@ pub fn sniff(bytes: &[u8]) -> Option<Kind> {
     None
 }
 
-pub fn over_cap(size: [u32; 2], bytes_per_texel: f64, limits: &Limits) -> Option<Value> {
-    let bytes = (u64::from(size[0]) * u64::from(size[1])) as f64 * bytes_per_texel;
-    (bytes > limits.cap as f64).then(|| {
-        refused(
+fn fits(size: [u32; 2], limits: &Limits) -> Result<(), Value> {
+    let texels = u64::from(size[0]) * u64::from(size[1]);
+    let bytes = texels as f64 * store::bytes_per_texel(&limits.planted) as f64;
+    if bytes > limits.cap as f64 {
+        return Err(refused(
             "over_cap",
             json!({"cap": "max_decoded_bytes", "limit": limits.cap, "bytes": bytes.round() as u64,
                 "size": size}),
-        )
-    })
+        ));
+    }
+    Ok(())
 }
 
 pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Image, Value> {
@@ -185,13 +189,7 @@ pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Image, Value> {
         }
     }
     finite(&image)?;
-    if let Some(r) = over_cap(
-        image.size,
-        store::bytes_per_texel(&limits.planted) as f64,
-        limits,
-    ) {
-        return Err(r);
-    }
+    fits(image.size, limits)?;
     Ok(image)
 }
 

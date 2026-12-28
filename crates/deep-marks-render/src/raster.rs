@@ -12,10 +12,12 @@
 //! writes those two inputs of each blended group. The painter draws on any [`Canvas`] with
 //! [`Glyphs`], so Vello GPU draws a layer through the same code (`gpu`).
 
+use deep_canvas::document::entries_in;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use deep_canvas_graph::view::Router;
 use deep_canvas_marks::data;
 use deep_canvas_marks::light;
 use deep_canvas_marks::look::Look;
@@ -23,8 +25,8 @@ use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::scene::{self, Blend, Drawn, Mark, Planted, Record, Rgb, Scope};
 use deep_canvas_motion::program::Program;
 use deep_marks_vello::{
-    bez, brush, image_at, level_name, rasterizer, rect, sampler, settings, shape, solid, solid_at,
-    stroke, Canvas, Scopes,
+    bez, brush, image_at, level_name, pixel_text, rasterizer, rect, sampler, settings, shape,
+    solid, solid_at, stroke, Canvas, Scopes,
 };
 use deep_shell::ui::label::{shape as shape_label, Label};
 use serde_json::{json, Map, Value};
@@ -36,8 +38,9 @@ use vello_cpu::{
 };
 
 use crate::asset;
+use crate::look_answer::any_roles;
 use crate::status::{self, label_of, Prim};
-use crate::{palette_of, refused, View};
+use crate::{formulas::Moving, palette_of, refused, View};
 
 /// A `raster` line.
 pub struct Request {
@@ -65,6 +68,7 @@ pub struct Request {
     /// #496's wrong programs on a text's glyphs, and its build that snaps a driven weight to the
     /// nearest static face.
     pub text_plant: deep_canvas_marks::animator::Plant,
+    pub labels: crate::graphs::Placer,
     pub snaps_weight: bool,
     /// #1646: the look's CRT afterglow, flicks.
     pub afterglow: Option<i64>,
@@ -260,43 +264,7 @@ pub(crate) struct Painter<'a, C> {
     texts: Map<String, Value>,
     /// The text mark sets whose rows `texts` reports.
     text_sets: Vec<String>,
-}
-
-/// The planted run: each span the runs cut the text into shaped on its own, the pieces set side
-/// by side, so nothing kerns across a span's edge.
-fn shaped_apart(label: &Label, runs: &[scene::TextRun]) -> deep_text::Shaped {
-    let text = label.text.as_str();
-    let starts = deep_text::unicode::grapheme_starts(text);
-    let mut cuts: Vec<usize> = runs
-        .iter()
-        .flat_map(|r| [r.from, r.to])
-        .chain([0, starts.len()])
-        .filter(|&g| g <= starts.len())
-        .collect();
-    cuts.sort_unstable();
-    cuts.dedup();
-    let byte = |g: usize| starts.get(g).copied().unwrap_or(text.len());
-    let mut out = deep_text::Shaped {
-        shown: text.to_string(),
-        ..deep_text::Shaped::default()
-    };
-    for pair in cuts.windows(2) {
-        let piece = shape_label(&Label {
-            text: text[byte(pair[0])..byte(pair[1])].to_string(),
-            spans: Vec::new(),
-            ..label.clone()
-        });
-        for g in &piece.glyphs {
-            out.glyphs.push(deep_text::Glyph {
-                x: g.x + out.width,
-                origin: [g.origin[0] + out.width, g.origin[1]],
-                grapheme: g.grapheme + pair[0],
-                ..g.clone()
-            });
-        }
-        out.width += piece.width;
-    }
-    out
+    pub(crate) moving: Arc<Moving>,
 }
 
 /// A glyph of a text's run as `texts` reports it, in document units (#381), with (#417) the
@@ -332,6 +300,7 @@ impl<C: Glyphs> Painter<'_, C> {
             spans_apart: false,
             texts: Map::new(),
             text_sets: Vec::new(),
+            moving: Arc::default(),
         }
     }
 
@@ -357,21 +326,23 @@ impl<C: Glyphs> Painter<'_, C> {
         Ok(())
     }
 
-    fn text(&mut self, label: &Label, origin: [f64; 2], color: Rgb) {
-        let shaped = shape_label(label);
-        self.glyphs(&shaped, origin, (None, color), (&[], None));
-    }
-
     /// A shaped run's glyphs at `origin`, each in its run's role or the text's: one glyph run for
     /// each stretch of them in one face, size, slant and paint (#468: a drop's copy of the run is
     /// one more glyph run).
     fn glyphs(
         &mut self,
         shaped: &deep_text::Shaped,
-        origin: [f64; 2],
+        (origin, snap): ([f64; 2], bool),
         (role, color): (Option<&str>, Rgb),
         (runs, lang): (&[scene::TextRun], Option<&str>),
     ) -> Vec<Value> {
+        let [_, b, c, d, _, f] = self.ctx.transform().as_coeffs();
+        let horizontal = shaped.flow == deep_text::Flow::Horizontal;
+        let rows = snap && horizontal && b == 0.0 && c == 0.0 && d > 0.0;
+        let y_of = |g: &deep_text::Glyph| match origin[1] + f64::from(g.y) {
+            at if rows => (at + deep_text::to_row(d * at + f) / d) as f32,
+            _ => g.y + origin[1] as f32,
+        };
         let paint = |g: &deep_text::Glyph| {
             let (_, color) = scene::run_paint(runs, g.grapheme, role, color);
             (color, scene::run_opacity(runs, g.grapheme))
@@ -388,7 +359,7 @@ impl<C: Glyphs> Painter<'_, C> {
                 .map(|g| vello_cpu::Glyph {
                     id: g.id,
                     x: g.x + origin[0] as f32,
-                    y: g.y + origin[1] as f32,
+                    y: y_of(g),
                 })
                 .collect();
             let size = (g.size, g.skew, g.turn);
@@ -449,6 +420,7 @@ impl<C: Glyphs> Painter<'_, C> {
     ) -> Vec<Value> {
         let mut out = Vec::with_capacity(laid.glyphs.len());
         let base = self.ctx.transform();
+        let row = crate::formulas::planted_row(base, laid);
         for p in &laid.glyphs {
             let g = &p.glyph;
             let (role, color) = scene::run_paint(runs, g.grapheme, role, color);
@@ -480,7 +452,7 @@ impl<C: Glyphs> Painter<'_, C> {
             let blurred =
                 p.paint.blur > 0.0 && self.ctx.push_blur((p.paint.blur * self.zoom) as f32);
             self.ctx.set_paint(solid(color));
-            self.ctx.set_transform(base * Affine::new(p.transform));
+            self.ctx.set_transform(row * Affine::new(p.transform));
             let glyph = vello_cpu::Glyph {
                 id: g.id,
                 x: 0.0,
@@ -565,6 +537,7 @@ impl<C: Glyphs> Painter<'_, C> {
 
     fn mark(&mut self, mark: &Mark) -> Result<(), Value> {
         match mark {
+            Mark::Text { spec, .. } if spec.pixel().is_some() => pixel_text(&mut self.ctx, mark),
             Mark::Rect {
                 bounds,
                 radius,
@@ -690,9 +663,11 @@ impl<C: Glyphs> Painter<'_, C> {
                     self.texts.insert(item.clone(), text);
                     return Ok(());
                 }
+                let base = item.split('#').next().unwrap_or(item);
+                let snap = !self.moving.contains(base);
                 let glyphs = self.glyphs(
                     &shaped,
-                    *origin,
+                    (*origin, snap),
                     (role.as_deref(), *color),
                     (runs, spec.lang.as_deref()),
                 );
@@ -757,7 +732,7 @@ impl<C: Glyphs> Painter<'_, C> {
                 // #535: a turned image draws turned about its box's centre.
                 let unturned = self.ctx.transform();
                 let t = deep_canvas_marks::turn::turn_of(*bounds, *turn);
-                // #2039: a nine-part frame draws each part of its cell; any other image, itself.
+                let tile = (*tile).map(|t| kept.sized(self.store, hash, t));
                 for part in deep_canvas_marks::atlas::parts(tile.as_ref(), *bounds) {
                     let placed = (part.to, *fit, self.zoom);
                     let cut = (*crop, part.cell.as_ref());
@@ -766,7 +741,7 @@ impl<C: Glyphs> Painter<'_, C> {
                     self.ctx.set_transform(unturned * Affine::new(t));
                     // The image inside its box: a cover image is cut at the box's edges.
                     let (px, by) = ([0.0, 0.0, f64::from(w), f64::from(h)], sampler(*sampling));
-                    image_at(&mut self.ctx, pixmap, by, px, to, part.over, part.repeat);
+                    image_at(&mut self.ctx, pixmap, by, px, to, &part);
                     self.ctx.set_transform(unturned);
                 }
             }
@@ -819,56 +794,19 @@ fn items_at(
     t: i64,
     vectors: &crate::Vectors,
     write: deep_canvas_vector::Write,
-    (router, ctx): (deep_canvas_graph::view::Router, &crate::formulas::Ctx),
-) -> Result<(Map<String, Value>, crate::graphs::Graphs), Value> {
-    let (items, _) = crate::formulas::evaluated(doc, t, vectors, ctx)?;
+    (router, ctx): (Router, &crate::formulas::Ctx),
+) -> Result<(Map<String, Value>, crate::graphs::Graphs, Moving), Value> {
+    let (items, _, moving) = crate::formulas::evaluated(doc, t, vectors, ctx)?;
     let items = deep_canvas_vector::lower_items(&items, vectors, write);
-    crate::graphs::lower(doc, &items, vectors, router)
-}
-
-/// The labels of `doc` at `t`, aimed at their targets, against everything else it draws (#399).
-pub fn label_board(
-    doc: &Map<String, Value>,
-    look: &Look,
-    t: i64,
-    vectors: &crate::Vectors,
-) -> Result<crate::graphs::Board, Value> {
-    let (items, graphs) = items_at(
-        doc,
-        t,
-        vectors,
-        deep_canvas_vector::Write::Honest,
-        (Default::default(), &Default::default()),
-    )?;
-    let mut bare = items.clone();
-    bare.retain(|_, i| i["kind"] != "label@1");
-    let theme = crate::Theme::Light;
-    let record = Record {
-        pinned: t,
-        ..Record::default()
-    };
-    let under = scene::frame_planted(
-        doc,
-        &bare,
-        (palette_of(look, theme), crate::type_of(look, theme)),
-        &record,
-        1.0,
-        Planted::None,
-    )
-    .map_err(|r| refused(r.code, &r.path))?;
-    crate::graphs::board(doc, &items, &graphs, &under)
+    let (items, graphs) = crate::graphs::lower(doc, &items, vectors, router)?;
+    Ok((items, graphs, moving))
 }
 
 /// #496: the items whose weight a driver or a channel writes.
 fn driven_weights(doc: &Map<String, Value>) -> Vec<String> {
     let mut out = Vec::new();
     for section in ["drivers", "channels"] {
-        for d in doc
-            .get(section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for d in entries_in(doc.get(section)) {
             let target = d.1.get("target").and_then(Value::as_str).unwrap_or("");
             if let Some(id) = target
                 .strip_prefix("items/")
@@ -931,7 +869,7 @@ pub(crate) fn preshape(req: &Request) {
     let ty = crate::type_of(&req.look, req.view.theme);
     let mut weights: HashSet<(String, u16)> = HashSet::new();
     for k in 0..=span / frame.max(1) {
-        let Ok((items, _)) = items_at(
+        let Ok((items, ..)) = items_at(
             &req.doc,
             k * frame,
             &req.vectors,
@@ -986,7 +924,7 @@ pub fn answer(req: Request) -> Value {
 }
 
 fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
-    let (mut items, graphs) = items_at(
+    let (mut items, graphs, moving) = items_at(
         &req.doc,
         req.t,
         &req.vectors,
@@ -1000,19 +938,23 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
     };
     let zoom = req.view.zoom;
     let ty = crate::type_of(&req.look, req.view.theme);
-    // #399: labels place against everything else the frame draws, then draw as texts.
     if items.values().any(|i| i["kind"] == "label@1") {
         let mut bare = items.clone();
         bare.retain(|_, i| i["kind"] != "label@1");
-        let under = scene::frame_planted(&req.doc, &bare, (palette, ty), &record, 1.0, req.planted)
-            .map_err(|r| refused(r.code, &r.path))?;
-        let mut board = crate::graphs::board(&req.doc, &items, &graphs, &under)?;
-        board.draw(&mut bare, crate::graphs::Placer::Honest);
+        let look = (palette, ty);
+        labels::laid(req, &items, &graphs, look, &record, &mut bare)?;
         items = bare;
     }
-    let mut frame =
-        scene::frame_planted(&req.doc, &items, (palette, ty), &record, zoom, req.planted)
-            .map_err(|r| refused(r.code, &r.path))?;
+    let mut frame = scene::frame_planted(
+        &req.doc,
+        &items,
+        (palette, ty),
+        &record,
+        req.view.placed(),
+        req.planted,
+    )
+    .map_err(|r| refused(r.code, &r.path))?;
+    crate::whole::fills(&mut frame, zoom, req.antialias);
     // #2053: each lit image's normal page, read as stored.
     asset::pages(&mut frame, req.store.as_deref())?;
     let marks =
@@ -1023,7 +965,8 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
             .ok()
             .filter(|v| *v > 0)
     };
-    let (Some(w), Some(h)) = (size(frame.size[0]), size(frame.size[1])) else {
+    let part = req.view.part(frame.size);
+    let (Some(w), Some(h)) = (size(part[2]), size(part[3])) else {
         return Err(refused("out_of_range", "size"));
     };
     let level = req
@@ -1039,8 +982,7 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
                 num_threads: 0,
             },
         );
-        ctx.set_transform(Affine::scale(zoom));
-        // #399: a frame drawn without antialiasing paints a pixel whole or not at all.
+        ctx.set_transform(Affine::scale(zoom) * Affine::translate((-part[0], -part[1])));
         if !req.antialias {
             ctx.set_aliasing_threshold(Some(127));
         }
@@ -1071,18 +1013,14 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
         zoom,
         spans_apart: req.spans_apart,
         texts: Map::new(),
-        text_sets: req
-            .doc
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        text_sets: entries_in(req.doc.get("items"))
             .filter(|(_, i)| {
                 (i["kind"] == "marks@1" && i["params"]["mark"] == "text")
                     || data::classes::classed(i)
             })
             .map(|(id, _)| id.clone())
             .collect(),
+        moving: Arc::new(moving),
     };
     p.ctx.set_paint(solid(frame.ground));
     p.ctx
@@ -1299,21 +1237,7 @@ fn painted(source: &Pixmap, part: &deep_canvas_marks::fx::Part, scale: f32) -> P
     deep_marks_vello::image(out, size, 1.0, &Default::default())
 }
 
-/// Every look role a document names, in black: geometry needs the outline, never its colors.
-fn any_roles(value: &Value, palette: &mut scene::Palette) {
-    match value {
-        Value::Object(map) => {
-            for (k, v) in map {
-                if let ("role", Value::String(r)) = (k.as_str(), v) {
-                    palette.insert(r.clone(), [0, 0, 0]);
-                }
-                any_roles(v, palette);
-            }
-        }
-        Value::Array(list) => list.iter().for_each(|v| any_roles(v, palette)),
-        _ => {}
-    }
-}
+type Asked = (Router, Planted, (View, Option<(f64, f64)>));
 
 /// An item's outline at `t` as subpaths of verbs and points in u, its offset applied, with its
 /// box and box points (#221).
@@ -1322,12 +1246,12 @@ pub fn geometry(
     item: &str,
     t: i64,
     vectors: &crate::Vectors,
-    (router, planted): (deep_canvas_graph::view::Router, scene::Planted),
+    (router, planted, (view, pick)): Asked,
     (look, timing): (Option<&Look>, bool),
     (ctx, color_at): (&crate::formulas::Ctx, Option<&[f64]>),
 ) -> Value {
     let run = || -> Result<Value, Value> {
-        let (placed, formulas) = crate::formulas::evaluated(doc, t, vectors, ctx)?;
+        let (placed, formulas, _) = crate::formulas::evaluated(doc, t, vectors, ctx)?;
         let items =
             deep_canvas_vector::lower_items(&placed, vectors, deep_canvas_vector::Write::Honest);
         // #399: graphs drawn as marks2d's items; labels draw only in a view.
@@ -1341,7 +1265,12 @@ pub fn geometry(
         // And those of the items a vector draws as.
         any_roles(&Value::Object(items.clone()), &mut palette);
         palette.extend(look.iter().flat_map(|l| l.light.clone()));
-        let frame = scene::frame(doc, &items, &palette, &Record::default(), 1.0)
+        let wrong = match planted {
+            Planted::Geo(wrong) => Some(wrong),
+            _ => None,
+        };
+        let drawn = wrong.map_or(Planted::None, Planted::Geo);
+        let frame = crate::maps::frame(doc, &items, &palette, view.placed(), drawn)
             .map_err(|r| refused(r.code, &r.path))?;
         let mut subpaths: Vec<Value> = Vec::new();
         for drawn in frame.layers.iter().flat_map(|l| l.marks.iter()) {
@@ -1438,11 +1367,31 @@ pub fn geometry(
         let story = |r: scene::Refused| refused(r.code, &r.path);
         if let Some(found) = items.get(item) {
             match found["kind"].as_str() {
+                Some("marks@1") if data::geo::grid::is_grid(found) => {
+                    let size = doc.get("size").and_then(Value::as_array);
+                    let side = |i: usize| size.and_then(|s| s.get(i)?.as_f64()).unwrap_or(0.0);
+                    let frame = [0.0, 0.0, side(0), side(1)];
+                    let missing = data::geo::grid::missing((item, found, &items), frame);
+                    answer["missing"] = json!(missing.map_err(story)?);
+                }
+                Some("marks@1") if data::grouped::is_grouped(found) => {
+                    let set = frame.grouped.iter().find(|set| set.id == item);
+                    let rect = view.part(frame.size);
+                    let pick = pick.map(|(x, y)| [x, y]);
+                    let told = set.map(|set| set.report(&view.placed(), rect, pick));
+                    if let (Some(told), Some(answer)) = (told, answer.as_object_mut()) {
+                        answer.extend(told.map_err(story)?);
+                    }
+                }
                 Some("marks@1") => {
                     answer["rows"] =
                         data::rows_report(item, found, &items, &palette, planted).map_err(story)?;
                     if timing {
                         answer["timing"] = json!({"mix_ms": mix_ms(item, found).map_err(story)?});
+                    }
+                    if data::geo::is_regions(found) {
+                        answer["strokes"] =
+                            data::geo::strokes(item, found, &items, wrong).map_err(story)?;
                     }
                 }
                 Some("scale@1") => {
@@ -1475,18 +1424,7 @@ pub fn geometry(
         }
         // A graph's laid-out nodes, its groups' boxes and titles, and its routes (#399).
         if let Some(g) = graphs.get(item) {
-            let boxes = |m: &std::collections::BTreeMap<String, [f64; 4]>| {
-                Value::Object(m.iter().map(|(k, b)| (k.clone(), json!(b))).collect())
-            };
-            answer["graph"] = json!({
-                "nodes": boxes(&g.nodes),
-                "groups": Value::Object(g.groups.iter().map(|(k, b)| {
-                    (k.clone(), json!({"box": b.rect, "title": b.title}))
-                }).collect()),
-                "routes": Value::Object(g.routes.iter().map(|(k, r)| {
-                    (k.clone(), json!(r.iter().map(|p| [p.0, p.1]).collect::<Vec<_>>()))
-                }).collect()),
-            });
+            answer["graph"] = graph_answer(g);
         }
         // A series' rows behind the vertices its line draws, in draw order (#399).
         if let Some(s) = placed.get(item).filter(|i| i["kind"] == "series@1") {
@@ -1544,15 +1482,21 @@ pub(crate) fn clock_ms() -> f64 {
 mod composite;
 mod crosshair;
 mod glyphs;
+mod graph_answer;
+mod labels;
 mod path_answer;
 mod pictures;
+mod shaped_apart;
 mod subpaths;
 mod timing;
 use composite::composite;
 pub use crosshair::crosshair;
 pub(crate) use glyphs::Glyphs;
+use graph_answer::graph_answer;
+pub use labels::label_board;
 pub use path_answer::*;
 pub(crate) use pictures::{picture, premultiplied};
+use shaped_apart::shaped_apart;
 use subpaths::subpaths_of;
 use timing::mix_ms;
 pub use timing::rank_ms;

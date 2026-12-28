@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: deep setup starts a hub whose hook entries run deep-hook from this checkout's target/, and the test runs cargo build -p deep-hook" }

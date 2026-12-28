@@ -88,13 +88,14 @@ const names = (source, name) => source.split('\n').some((line) => [...line.match
   const literal = quoted.find((part) => part !== undefined).trim();
   return [name, name.replace(TAG, '')].some((candidate) => unescape(literal) === candidate || (HOLE.test(literal) && fills(literal, candidate)));
 }));
-/** Where a skip's test is: its files the tree holds, and whether one names it; null for an ID this check can't place. */
+/** Where a skip's test is: its files the tree holds, and whether one or a module it imports by relative path names it; null for an ID this check can't place. */
 function place(id) {
   const [runner, ...path] = id.split(' › '), name = path.at(-1) ?? '';
   const wired = (file) => [file, ...[...read(file).matchAll(/^#\[path = "(.+)"\]/gm)].map(([, path]) => posix.normalize(posix.join(posix.dirname(file), path)))];
   const files = (runner.startsWith('cargo ') ? cargoFiles(runner)?.flatMap((file) => (existsSync(join(ROOT, file)) ? wired(file) : [file])) : [runner])?.filter((file) => existsSync(join(ROOT, file)));
   if (!files) return null;
-  if (!runner.startsWith('cargo ')) return { files, found: files.some((file) => names(read(file), name)) };
+  const imported = (file) => [file, ...[...read(file).matchAll(/\bfrom ['"](\.{1,2}\/[^'"]+)['"]/g)].map(([, path]) => posix.normalize(posix.join(posix.dirname(file), path))).filter((path) => existsSync(join(ROOT, path)))];
+  if (!runner.startsWith('cargo ')) return { files, found: files.flatMap(imported).some((file) => names(read(file), name)) };
   // libtest names a test by its fn's path; a custom harness (`harness = false`) prints a name its source spells out.
   const leaf = name.split('::').at(-1), fn = /^\w+$/.test(leaf) && new RegExp(`\\bfn ${leaf}\\s*\\(`);
   return { files, found: files.some((file) => (fn && fn.test(read(file))) || read(file).includes(JSON.stringify(name))) };

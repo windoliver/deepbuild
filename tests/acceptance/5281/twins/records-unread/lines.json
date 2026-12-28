@@ -1,0 +1,15 @@
+{
+  "scripts/budget-table.mjs": [
+    {
+      "find": [
+        "import { fileURLToPath } from 'node:url';"
+      ],
+      "wrong": [
+        "import { fileURLToPath } from 'node:url';",
+        "const recordOf = (value) => value && typeof value === 'object' && !Array.isArray(value) && ('stops' in value || 'lastRelease' in value);",
+        "const parseText = JSON.parse;",
+        "JSON.parse = (text, reviver) => { const value = parseText(text, reviver); return recordOf(value) ? null : value; };"
+      ]
+    }
+  ]
+}

@@ -30,20 +30,23 @@ mod alike;
 mod bytes;
 mod cache;
 mod canonical_in;
+mod canonical_value;
 pub mod core_ops;
 mod doc_key;
 mod outside;
 mod perturb;
 mod pool;
 mod queue;
+mod reading;
 mod report;
 mod retained;
 mod steps;
 mod tree;
 mod view;
 
-use doc_key::{doc_key, item_leaf, tree_doc_key, tree_parts};
+use doc_key::{doc_key, item_key, item_leaf, tree_doc_key, tree_parts};
 
+pub use alike::written_alike;
 pub use pool::{ordered, Pool};
 
 use std::any::Any;
@@ -53,12 +56,14 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::canon::{self, NoShape};
+use crate::canon;
+use crate::grammar::Seeded;
 use crate::registry::{Per, Sealed, TableValue};
 
 pub use bytes::Canonical;
 use cache::{Cache, CacheOp, Shard, SHARDS, SPARE};
 use canonical_in::CanonicalBytes;
+pub use canonical_value::{canonical, with_whole_zeros};
 use outside::sources_of;
 use perturb::{perturb_token, perturb_view};
 use queue::Queue;
@@ -243,25 +248,6 @@ impl Hasher {
 /// Lower-case hex SHA-256 of `bytes`.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     canon::sha256_hex(bytes)
-}
-
-/// The canonical bytes of a value as a key reads it: keys sorted, numbers normalized (−0 as +0,
-/// whole numbers as integers), strings NFC. A value with no canonical form (a check refuses it
-/// first) keys by its JSON text.
-pub fn canonical(value: &Value) -> Vec<u8> {
-    canon::canonical_bytes(value, &NoShape)
-        .unwrap_or_else(|_| serde_json::to_vec(value).unwrap_or_default())
-}
-
-/// Stores −0 as +0 everywhere in `value`, as a revision is checked (Content key: canonical
-/// params). Every other number is kept as written.
-fn without_negative_zero(value: &mut Value) {
-    match value {
-        Value::Number(n) if n.as_f64() == Some(0.0) && n.is_f64() => *value = json!(0),
-        Value::Array(list) => list.iter_mut().for_each(without_negative_zero),
-        Value::Object(map) => map.values_mut().for_each(without_negative_zero),
-        _ => {}
-    }
 }
 
 /// A value a frame phase passes: its canonical bytes, its Debug text for diagnostics only, and
@@ -575,16 +561,16 @@ impl<'s> Scheduler<'s> {
         self.cache.len()
     }
 
-    /// Every result the cache holds, by key, as `nodes` digests a node's result: for comparing
-    /// the cache with a clean rebuild (the conformance kit).
-    pub fn cache_results(&self) -> BTreeMap<String, String> {
+    /// The results the cache holds under `keys`, by key, as `nodes` digests a node's result: for
+    /// comparing the cache with a clean rebuild (the conformance kit).
+    pub fn cache_results(&self, keys: &BTreeSet<String>) -> BTreeMap<String, String> {
         self.cache
             .0
             .iter()
             .flat_map(Shard::iter)
-            .map(|(k, (out, err, _))| {
-                (k.hex(), result_digest(self.options.hash, out, err.as_ref()))
-            })
+            .map(|(k, entry)| (k.hex(), entry))
+            .filter(|(k, _)| keys.contains(k))
+            .map(|(k, (out, err, _))| (k, result_digest(self.options.hash, out, err.as_ref())))
             .collect()
     }
 
@@ -1066,6 +1052,7 @@ pub struct Session {
     look_at: u32,
     seed_at: u32,
     refs_at: u32,
+    arrays_at: u32,
     items_at: u32,
     outside: Outside,
     sources: Option<BTreeSet<String>>,
@@ -1171,6 +1158,7 @@ impl Session {
             look_at: epoch_start,
             seed_at: epoch_start,
             refs_at: epoch_start,
+            arrays_at: epoch_start,
             items_at: epoch_start,
             outside: Outside::default(),
             sources: None,
@@ -1213,11 +1201,11 @@ impl Session {
             return moves;
         };
         for item in &mut l.items {
-            item.key = item_key(v, &item.value);
+            item.key = item_key(s, &item.value);
         }
         (l.envelope, l.items_tree, l.doc_key) = match v {
             // As a load keys it: a copy of the document, its ID taken out.
-            HashVersion::V1 => doc_key(v, &mut (*l.doc).clone(), &l.items),
+            HashVersion::V1 => doc_key(v, &l.doc, &l.items),
             HashVersion::V2 => tree_parts(&l.doc, &l.items),
         };
         let order: Vec<usize> = l
@@ -1283,6 +1271,10 @@ impl Session {
         self.loaded.as_ref().map(|l| l.doc.as_ref())
     }
 
+    pub fn document_held(&self) -> Option<Arc<Value>> {
+        self.loaded.as_ref().map(|l| Arc::clone(&l.doc))
+    }
+
     /// The look's tokens.
     pub fn look(&self) -> &Tokens {
         &self.look
@@ -1316,6 +1308,7 @@ impl Session {
             self.look_at,
             self.seed_at,
             self.refs_at,
+            self.arrays_at,
             self.items_at,
             self.reading_at,
         ]);
@@ -1340,6 +1333,7 @@ impl Session {
         r(&mut self.look_at);
         r(&mut self.seed_at);
         r(&mut self.refs_at);
+        r(&mut self.arrays_at);
         r(&mut self.items_at);
         r(&mut self.reading_at);
         self.view_at.iter_mut().for_each(r);
@@ -1414,14 +1408,20 @@ impl Session {
     /// (operator, item) the last revision had, stamps the items whose content changed, and
     /// runs the check phases. Returns their issues.
     pub fn load(&mut self, s: &mut Scheduler<'_>, doc: &Value) -> Vec<OpIssue> {
+        self.load_held(s, Arc::new(doc.clone()))
+    }
+
+    pub fn load_held(&mut self, s: &mut Scheduler<'_>, doc: Arc<Value>) -> Vec<OpIssue> {
         self.sync_hash(s);
+        let view = self.loaded.is_none().then(|| default_view(&doc));
+        let (threads, sources) = (threads_for(s, &doc), sources_of(&doc));
         let mut next = compile(s, doc, self.loaded.as_ref());
         let epoch = self.bump();
         if self.group_run.len() != s.sealed.ops.len() {
             self.group_run = vec![0; s.sealed.ops.len()];
         }
-        if self.loaded.is_none() {
-            self.view = default_view(doc);
+        if let Some(view) = view {
+            self.view = view;
         }
         match self.loaded.take() {
             None => {
@@ -1430,6 +1430,7 @@ impl Session {
                 }
                 self.items_at = epoch;
                 self.refs_at = epoch;
+                self.arrays_at = epoch;
                 self.seed_at = epoch;
             }
             Some(o) => {
@@ -1457,6 +1458,9 @@ impl Session {
                 }
                 if o.doc_key != next.doc_key {
                     self.refs_at = epoch;
+                    if o.doc.get("arrays") != next.doc.get("arrays") {
+                        self.arrays_at = epoch;
+                    }
                 }
                 if o.seed != next.seed {
                     self.seed_at = epoch;
@@ -1562,14 +1566,18 @@ impl Session {
         self.changes.clear();
         self.log_floor = epoch;
         self.generation += 1;
-        self.threads = threads_for(s, doc);
+        self.threads = threads;
         self.loaded = Some(next);
-        self.sources = Some(sources_of(doc));
+        self.sources = Some(sources);
         let outside_key = self.outside_key_now();
         if outside_key != self.outside_key {
             self.outside_key = outside_key;
             self.reading_at = epoch;
         }
+        self.run_checks(s)
+    }
+
+    fn run_checks(&mut self, s: &mut Scheduler<'_>) -> Vec<OpIssue> {
         // A new revision is the way out of a panic: its operators run again.
         self.frozen = None;
         let mut report = Report::default();
@@ -1630,7 +1638,7 @@ impl Session {
             for id in ids {
                 let &at = l.index.get(*id)?;
                 let mut value = items.get(*id)?.clone();
-                without_negative_zero(&mut value);
+                canonical_value::without_negative_zero(&mut value);
                 let was = &l.items[at].value;
                 let same = |p: &str| was.pointer(p) == value.pointer(p);
                 if !["/parent", "/order", "/kind", "/params/asset"]
@@ -1662,7 +1670,7 @@ impl Session {
             for c in classes_changed(&item.value, &value) {
                 item.changed_at[c as usize] = epoch;
             }
-            item.key = item_key(v, &value);
+            item.key = item_key(s, &value);
             item.value = Arc::new(value.clone());
             if let Some(Value::Object(map)) = Arc::make_mut(&mut l.doc).get_mut("items") {
                 map.insert(item.id.clone(), value);
@@ -1686,20 +1694,7 @@ impl Session {
             }
         }
         self.generation += 1;
-        self.frozen = None;
-        let mut report = Report::default();
-        self.frames += 1;
-        let frame = self.frames;
-        self.checked = frame;
-        let groups = self.loaded.as_ref().map_or(0, |l| l.groups.len());
-        for g in 0..groups {
-            let op = self.loaded.as_ref().expect("loaded").groups[g].op;
-            if is_check_phase(&s.sealed.ops[op].op.phase) {
-                self.visit_group(s, g, frame, &mut report);
-            }
-        }
-        let issues = report.issues.clone();
-        self.report = report;
+        let issues = self.run_checks(s);
         self.prune_logs();
         Some(issues)
     }
@@ -1729,35 +1724,7 @@ impl Session {
     /// read set changed since they last ran. Once warm, a frame with nothing changed allocates
     /// nothing and runs no operator. Returns how many nodes ran.
     pub fn frame(&mut self, s: &mut Scheduler<'_>, t: i64, view: &[Value; 6]) -> usize {
-        self.sync_hash(s);
-        self.report.ran = 0;
-        self.report.issues.clear();
-        self.report.access.clear();
-        self.report.steps.clear();
-        if self.loaded.is_none() {
-            return 0;
-        }
-        if let Some(issue) = &self.frozen {
-            self.report.issues.push(issue.clone());
-            return 0;
-        }
-        let mut stamp = 0;
-        if t != self.t {
-            stamp = self.bump();
-            self.t = t;
-            self.t_at = stamp;
-        }
-        for (k, v) in view.iter().enumerate() {
-            if *v != self.view[k] {
-                if stamp == 0 {
-                    stamp = self.bump();
-                }
-                self.view[k] = v.clone();
-                self.view_at[k] = stamp;
-            }
-        }
-        self.run_frame(s);
-        self.report.ran
+        self.frame_ops(s, t, view, None)
     }
 
     fn stamp_every_item_with(&mut self, s: &Scheduler<'_>, op: &str) {
@@ -1787,7 +1754,7 @@ impl Session {
         self.items_at = epoch;
     }
 
-    fn run_frame(&mut self, s: &mut Scheduler<'_>) {
+    fn run_frame(&mut self, s: &mut Scheduler<'_>, needed: Option<&[bool]>) {
         if let Some(hook) = s.look_hook {
             hook(&self.look);
         }
@@ -1811,7 +1778,10 @@ impl Session {
                     self.mode == Mode::Clean || self.group_dirty(l, group),
                 )
             };
-            if !dirty || is_check_phase(&s.sealed.ops[op].op.phase) {
+            if !dirty
+                || is_check_phase(&s.sealed.ops[op].op.phase)
+                || needed.is_some_and(|n| !n[op])
+            {
                 continue;
             }
             // An operator with no node in this revision has nothing to visit.
@@ -1951,6 +1921,16 @@ impl Session {
     /// written to the cache or this session's epochs). The scratch's report holds every
     /// operator's error.
     pub fn probe(&self, s: &mut Scheduler<'_>, doc: &Value, t: i64, frames: bool) -> Session {
+        self.probe_held(s, &Arc::new(doc.clone()), t, frames)
+    }
+
+    pub fn probe_held(
+        &self,
+        s: &mut Scheduler<'_>,
+        doc: &Arc<Value>,
+        t: i64,
+        frames: bool,
+    ) -> Session {
         let mut scratch = Session::new(self.epoch, self.look.clone());
         scratch.outside = self.outside.clone();
         scratch.sources = Some(sources_of(doc));
@@ -1965,7 +1945,7 @@ impl Session {
         scratch.t = t;
         scratch.group_run = vec![0; s.sealed.ops.len()];
         scratch.threads = threads_for(s, doc);
-        scratch.loaded = Some(compile(s, doc, None));
+        scratch.loaded = Some(compile(s, Arc::clone(doc), None));
         if let Some(hook) = s.look_hook {
             hook(&scratch.look);
         }
@@ -2810,8 +2790,7 @@ impl Session {
             let op = *s.writer.get(name)?;
             let k = s.sealed.ops[op].op.writes.iter().position(|w| w == name)?;
             Some(
-                l.nodes
-                    .iter()
+                l.nodes_of(item)
                     .filter(|n| n.op == op && n.item == item)
                     .filter_map(|n| Some((n.out.get(k)?.clone(), n.key)))
                     .collect(),
@@ -2875,24 +2854,11 @@ fn result_digest(v: HashVersion, out: &[Val], err: Option<&OpError>) -> String {
     }
 }
 
-/// A seeded shuffle (SplitMix64): the same seed, the same order, on every machine.
-struct Shuffle(u64);
-
-impl Shuffle {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-}
-
 /// The ID and depth of each item, its parent's index, its order key and its key from its
 /// canonical bytes (with −0 as +0 and every number normalized). An item `was`, the last
 /// revision, holds as it is keeps that revision's value and key, which its bytes would give again.
 fn items_of(
-    v: HashVersion,
+    s: &Scheduler<'_>,
     doc: &Value,
     was: Option<&Loaded>,
 ) -> (Vec<Item>, BTreeMap<String, usize>) {
@@ -2917,7 +2883,7 @@ fn items_of(
                 .filter(|o| written_alike(&o.value, value));
             let (shared, key) = match kept {
                 Some(o) => (Arc::clone(&o.value), o.key),
-                None => (Arc::new(value.clone()), item_key(v, value)),
+                None => (Arc::new(value.clone()), item_key(s, value)),
             };
             Item {
                 id: (*id).clone(),
@@ -2961,35 +2927,13 @@ fn semver_text<'b>(v: &crate::registry::Semver, buf: &'b mut [u8; 64]) -> &'b [u
     &buf[..n]
 }
 
-/// An item's key: the hash of its canonical bytes.
-fn item_key(v: HashVersion, item: &Value) -> Key {
-    Hasher::of(v, "self").bytes(&canonical(item)).finish()
-}
-
-/// Whether two values are equal and write their keys in the same order: `==` on a map ignores
-/// the order, which the kept value would carry into what reads it.
-fn written_alike(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len()
-                && x.iter()
-                    .zip(y)
-                    .all(|((j, v), (k, w))| j == k && written_alike(v, w))
-        }
-        (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(v, w)| written_alike(v, w))
-        }
-        _ => a == b,
-    }
-}
-
 /// Compiles a checked revision into its plan: the nodes each kept operator has, their reads
 /// bound, and the order they visit in. `was` is the revision it follows, if any.
-fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
-    let mut doc = doc.clone();
-    without_negative_zero(&mut doc);
-    let (items, index) = items_of(s.options.hash, &doc, was);
-    let (envelope, items_tree, doc_key) = doc_key(s.options.hash, &mut doc, &items);
+fn compile(s: &Scheduler<'_>, held: Arc<Value>, was: Option<&Loaded>) -> Loaded {
+    let held = with_whole_zeros(held);
+    let doc = &*held;
+    let (items, index) = items_of(s, doc, was);
+    let (envelope, items_tree, doc_key) = doc_key(s.options.hash, doc, &items);
     let seed = doc.get("seed").cloned().unwrap_or(Value::Null);
     let mut assets = BTreeSet::new();
     for item in &items {
@@ -3003,7 +2947,7 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
         }
     }
     let sealed = s.sealed;
-    let mut shuffle = s.options.shuffle.map(|seed| Shuffle(u64::from(seed)));
+    let mut shuffle = s.options.shuffle.map(|seed| Seeded::new(u64::from(seed)));
 
     // The operators in visiting order: the seal's, or under a shuffle any legal order with ties
     // broken by the shuffle, each phase on its own.
@@ -3016,7 +2960,7 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
     let mut nodes: Vec<Node> = Vec::new();
     let mut groups: Vec<Group> = Vec::new();
     let mut node_of: BTreeMap<(usize, Option<usize>), usize> = BTreeMap::new();
-    let mut kept = pool::item_filters(s, &doc, &items, &op_order);
+    let mut kept = pool::item_filters(s, doc, &items, &op_order);
     for &o in &op_order {
         let sop = &sealed.ops[o];
         if sop.op.run.is_none() {
@@ -3025,7 +2969,7 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
         let mut members: Vec<Option<usize>> = Vec::new();
         match sop.op.per {
             Per::Document => {
-                if sop.op.applies.is_none_or(|f| f(&doc, "", &Value::Null)) {
+                if sop.op.applies.is_none_or(|f| f(doc, "", &Value::Null)) {
                     members.push(None);
                 }
             }
@@ -3039,7 +2983,7 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
                     Some(sh) => {
                         let mut keyed: Vec<(u32, u64, usize)> = list
                             .iter()
-                            .map(|i| (items[*i].depth, sh.next(), *i))
+                            .map(|i| (items[*i].depth, sh.next_u64(), *i))
                             .collect();
                         keyed.sort();
                         list = keyed.into_iter().map(|(_, _, i)| i).collect();
@@ -3272,7 +3216,7 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
         }
     }
     Loaded {
-        doc: Arc::new(doc),
+        doc: held,
         doc_key,
         seed,
         assets,
@@ -3368,7 +3312,7 @@ impl Loaded {
 
 /// The operators in a legal order with every tie broken by the shuffle: inside each phase, an
 /// operator comes after the writers of what it reads and of what contributes to it.
-fn shuffled_ops(s: &Scheduler<'_>, sh: &mut Shuffle) -> Vec<usize> {
+fn shuffled_ops(s: &Scheduler<'_>, sh: &mut Seeded) -> Vec<usize> {
     let ops = &s.sealed.ops;
     let mut out = Vec::new();
     let mut start = 0;
@@ -3398,7 +3342,7 @@ fn shuffled_ops(s: &Scheduler<'_>, sh: &mut Shuffle) -> Vec<usize> {
             let pick = if ready.is_empty() {
                 left[0]
             } else {
-                ready[(sh.next() % ready.len() as u64) as usize]
+                ready[(sh.next_u64() % ready.len() as u64) as usize]
             };
             out.push(pick);
             left.retain(|x| *x != pick);

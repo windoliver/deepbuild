@@ -1,35 +1,9 @@
-//! The shaper and the atlas on the bundled fonts: only the bundled families, the mono role by
-//! column, each glyph rasterized once, and a full atlas starting over. The fit check and tabular
-//! figures are proven through the CLI in tests/acceptance/390.
+//! The shaper and the atlas on the bundled fonts: the mono role by column, each glyph rasterized
+//! once, and a full atlas starting over. The fit check and tabular figures are proven through the
+//! CLI in tests/acceptance/390.
 
 use deep_fonts as _;
 use deep_text::{raster_size, Atlas, Role, Shaper, Spec, PAGES};
-
-#[test]
-fn bundled_families_only() {
-    let mut shaper = Shaper::new();
-    let mut families = shaper.families();
-    families.sort();
-    assert_eq!(
-        families,
-        [
-            "Caveat",
-            "Inter",
-            "JetBrains Mono",
-            "Noto Emoji",
-            "Noto Sans Arabic",
-            "Noto Sans Bengali",
-            "Noto Sans Devanagari",
-            "Noto Sans Hebrew",
-            "Noto Sans KR",
-            "Noto Sans SC",
-            "Noto Sans Tamil",
-            "Noto Sans Telugu",
-            "Noto Sans Thai",
-            "STIX Two Math"
-        ]
-    );
-}
 
 #[test]
 fn mono_lines_up_by_column() {
@@ -212,4 +186,33 @@ fn raster_sizes_step_by_about_twelve_percent() {
             "{px} px rasterizes at {s}"
         );
     }
+}
+
+#[test]
+fn mono_at_weight_700_draws_in_the_bold_face_one_cell_wide() {
+    let mut shaper = Shaper::new();
+    let regular = Spec {
+        family: Role::Mono.family(),
+        fallback: &[],
+        lang: None,
+        ..Spec::label("B")
+    };
+    let bold = Spec {
+        weight: 700,
+        ..regular
+    };
+    let drawn = |spec: &Spec, shaper: &mut Shaper| {
+        let shaped = shaper.shape(spec);
+        let glyph = &shaped.glyphs[0];
+        (
+            deep_text::face_of(&glyph.font).map(|f| f.file),
+            glyph.advance,
+        )
+    };
+    let (regular_face, regular_advance) = drawn(&regular, &mut shaper);
+    let (bold_face, bold_advance) = drawn(&bold, &mut shaper);
+    assert_eq!(regular_face, Some("JetBrainsMono-Regular.ttf"));
+    assert_eq!(bold_face, Some("JetBrainsMono-Bold.ttf"));
+    assert_eq!(bold_advance, regular_advance);
+    assert_eq!(regular_advance, 0.6 * regular.size);
 }

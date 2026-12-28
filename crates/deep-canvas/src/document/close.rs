@@ -53,7 +53,10 @@ fn by_spelling<'n>(wrong: &str, candidates: impl Iterator<Item = &'n str>) -> Ve
 
 /// The names among `candidates` a writer may have meant by `wrong`, by spelling: at most three,
 /// nearest first.
-fn close_names<'n>(wrong: &str, candidates: impl Iterator<Item = &'n str>) -> Vec<&'n str> {
+pub(super) fn close_names<'n>(
+    wrong: &str,
+    candidates: impl Iterator<Item = &'n str>,
+) -> Vec<&'n str> {
     let mut near = by_spelling(wrong, candidates);
     near.truncate(MOST);
     near
@@ -169,7 +172,7 @@ pub fn census(word: &str, packs: &Packs, fault: Option<Fault>) -> Vec<Value> {
 /// The refusal of kind text `text` on item `id` that is no `family.name@major` (#3032). Where it
 /// is a word an installed pack's census maps or refuses, such as another tool's class name, its
 /// close names hold what each pack says of it, and its fix names the pack with the word's target
-/// and conversion, or its reason and what to write instead; the word is never taken for its target.
+/// and conversion, or its reason and what to write instead; only a pack the document names reads it.
 pub fn no_kind(
     id: &str,
     text: &str,

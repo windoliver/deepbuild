@@ -32,6 +32,8 @@ fn stored(evidence: &Path, hash: &str) -> Result<Vec<u8>, deep_canvas::stored::U
 /// as the table keeps them and the file's bytes at that range, so a check that quotes a cell
 /// compares raw bytes.
 pub fn tables(doc: &mut Map<String, Value>, evidence: Option<&Path>) -> Result<(), Refused> {
+    deep_canvas_marks::data::geo::inlined(doc, &|sha| stored(evidence?, sha).ok())
+        .map_err(|r| refused(r.code, r.path))?;
     let assets = doc.get("assets").cloned().unwrap_or(Value::Null);
     let Some(Value::Object(items)) = doc.get_mut("items") else {
         return Ok(());

@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
@@ -6,6 +7,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hubWorld, REPO, type HubWorld } from '../../../tests/acceptance/363/hub.ts';
 import { toolList } from '../src/tools.js';
+import { mcpHub } from './mcp-stand-in.js';
 
 type Line = { [key: string]: any };
 const HOOK = join(REPO, 'target/debug/deep-hook');
@@ -88,34 +90,20 @@ class FixtureHub {
   private readonly held = new Map<string, net.Socket>();
   private readonly events = new EventEmitter();
   constructor(dir: string, private readonly holding: string[] = [], private readonly refusing = false) {
-    const server = net.createServer((sock) => {
-      let buffer = '';
-      let greeted = false;
-      sock.on('error', () => undefined);
-      sock.write('{"v":1,"hello":"hub"}\n');
-      sock.setEncoding('utf8').on('data', (d: string) => {
-        buffer += d;
-        for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-          const message = JSON.parse(buffer.slice(0, i)) as Line;
-          buffer = buffer.slice(i + 1);
-          if (!greeted) { greeted = true; sock.write('{"v":1,"role":"mcp"}\n'); continue; }
-          if (message.method === 'mcp.cancel') this.cancels.push(message);
-          if (message.method === 'mcp.tools') sock.write(`${JSON.stringify({ v: 1, id: message.id, result: { tools: [{ name: 'deep_hub_listed', inputSchema: { type: 'object' } }] } })}\n`);
-          if (message.method === 'mcp.call') {
-            this.calls.push(message);
-            const { tool, arguments: args, client } = message.params as Line;
-            const refusal = this.refusing ? REFUSALS[tool] : undefined;
-            const { next, ...error } = refusal ?? {};
-            if (refusal) sock.write(`${JSON.stringify({ v: 1, id: message.id, error, ...(next ? { next } : {}) })}\n`);
-            else if (this.holding.includes(tool)) this.held.set(message.id, sock);
-            else sock.write(`${JSON.stringify({ v: 1, id: message.id, result: { tool, arguments: args, client, status: tool === 'deep_env' ? 'BLOCKED' : 'ok' } })}\n`);
-          }
-          this.events.emit('message');
-        }
-      });
-    });
-    hubs.push(server);
-    server.listen(join(dir, '.deepbuild', 'hub.sock'));
+    hubs.push(mcpHub(dir, (message, sock) => {
+      if (message.method === 'mcp.cancel') this.cancels.push(message);
+      if (message.method === 'mcp.tools') sock.write(`${JSON.stringify({ v: 1, id: message.id, result: { tools: [{ name: 'deep_hub_listed', inputSchema: { type: 'object' } }] } })}\n`);
+      if (message.method === 'mcp.call') {
+        this.calls.push(message);
+        const { tool, arguments: args, client } = message.params as Line;
+        const refusal = this.refusing ? REFUSALS[tool] : undefined;
+        const { next, ...error } = refusal ?? {};
+        if (refusal) sock.write(`${JSON.stringify({ v: 1, id: message.id, error, ...(next ? { next } : {}) })}\n`);
+        else if (this.holding.includes(tool)) this.held.set(message.id, sock);
+        else sock.write(`${JSON.stringify({ v: 1, id: message.id, result: { tool, arguments: args, client, status: tool === 'deep_env' ? 'BLOCKED' : 'ok' } })}\n`);
+      }
+      this.events.emit('message');
+    }));
   }
   answer(id: string, result: Line): void {
     this.held.get(id)?.write(`${JSON.stringify({ v: 1, id, result })}\n`);
@@ -155,6 +143,28 @@ describe('tools/list is deep mcp\'s, byte for byte', () => {
     }
   }, 120_000);
 });
+
+it('deep-hook returns the verified preview once and omits missing, corrupt and non-PNG snapshots', async () => {
+  const dir = home();
+  const hub = new FixtureHub(dir, ['deep_show']);
+  const server = new Server('rust', dir);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const hold = (bytes: Buffer, sha = createHash('sha256').update(bytes).digest('hex')) => {
+    const root = join(dir, '.deepbuild', 'evidence', sha.slice(0, 2));
+    mkdirSync(root, { recursive: true });
+    writeFileSync(join(root, sha.slice(2)), bytes);
+    return sha;
+  };
+  const shot = hold(png);
+  const snapshots = [shot, shot, 'f'.repeat(64), hold(png, 'a'.repeat(64)), hold(Buffer.from('{}'))].map(sha256 => ({ sha256 }));
+  await server.open();
+  await server.send(2, 'tools/call', { name: 'deep_show', arguments: { doc: null, include: ['pixels'] } });
+  expect(await hub.until(() => hub.calls.length === 1)).toBe(true);
+  hub.answer(hub.calls[0]!.id, { outcome: 'presented', snapshots });
+  const { result } = JSON.parse((await server.reply(2))!);
+  expect(result.structuredContent.snapshots).toEqual(snapshots);
+  expect(result.content.slice(1)).toEqual([{ type: 'image', mimeType: 'image/png', data: png.toString('base64') }]);
+}, 60_000);
 
 describe('each deep_* tool called once through both servers against one fixture hub', () => {
   it('returns equal results, the call\'s arguments and client reaching the hub', async () => {

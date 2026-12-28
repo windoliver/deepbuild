@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::document::expands::{Lowered, Refusal, Request};
+use deep_canvas::document::{elements_in, entries_in, fnv1a};
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::refs::{kind as names, Decl, Holds};
 use serde_json::{json, Map, Value};
@@ -341,15 +342,10 @@ fn time_with(
                 if words.items {
                     targets_of(named.as_ref(), items).map_err(|what| bad("targets", &what))?
                 } else {
-                    named
-                        .as_ref()
-                        .and_then(Value::as_array)
-                        .map(|l| {
-                            l.iter()
-                                .filter_map(|t| t.as_str().map(str::to_string))
-                                .collect()
-                        })
-                        .unwrap_or_default()
+                    elements_in(named.as_ref())
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
                 }
             }
         };
@@ -399,7 +395,7 @@ fn time_with(
             }
             Some(_) => return Err(bad("when", "`after`, `with` or `{at: time}`")),
         };
-        let ranks = doc::ranks(targets.len(), order, seed ^ doc::fnv1a(&marker));
+        let ranks = doc::ranks(targets.len(), order, seed ^ fnv1a(&marker));
         let targets = targets
             .into_iter()
             .zip(ranks)
@@ -500,6 +496,17 @@ pub(crate) struct Key {
     pub travel: Option<Value>,
 }
 
+impl Key {
+    fn hold(t: i64, value: Value) -> Key {
+        Key {
+            t,
+            value,
+            interp: json!("hold"),
+            travel: None,
+        }
+    }
+}
+
 /// What the list writes on one path: its keys and pulses, and each cue's span on it.
 #[derive(Default)]
 struct Track {
@@ -510,12 +517,14 @@ struct Track {
     pulses: Vec<Value>,
     /// Each cue that keys it, with the span its keys cover.
     spans: Vec<(usize, String, i64, i64)>,
+    exits: Vec<(i64, i64, Value)>,
 }
 
 /// The channels the list writes, built cue by cue in start order.
 pub(crate) struct Writer<'a> {
     doc: &'a Map<String, Value>,
     items: &'a Map<String, Value>,
+    placed: bool,
     list: &'a str,
     tracks: BTreeMap<String, Track>,
     /// The document compiled without the list, once, when a from-value needs it.
@@ -531,9 +540,11 @@ impl<'a> Writer<'a> {
         items: &'a Map<String, Value>,
         list: &'a str,
     ) -> Self {
+        let held = |section: &str| entries_in(doc.get(section)).next().is_some();
         Writer {
             doc,
             items,
+            placed: held("placements") || held("constraints") || items.values().any(doc::is_layer),
             list,
             tracks: BTreeMap::new(),
             base: None,
@@ -590,12 +601,7 @@ impl<'a> Writer<'a> {
                         interp: c.ease.clone(),
                         travel: None,
                     },
-                    Key {
-                        t: *w0 + c.d,
-                        value: to,
-                        interp: json!("hold"),
-                        travel: None,
-                    },
+                    Key::hold(*w0 + c.d, to),
                 ];
                 self.key(c, &path, &full, None, keys)?;
             }
@@ -612,10 +618,15 @@ impl<'a> Writer<'a> {
                     seed: self.seed,
                 };
                 let twin = self.twin.as_deref() == c.kind.as_deref();
-                let wrote = verb::apply(entry, &window, twin, &mut |p, t| self.from(p, t))
-                    .map_err(|what| {
-                        refused("out_of_range", format!("{path}/kind"), json!(c.kind), what)
-                    })?;
+                let class = entry.get("class").and_then(Value::as_str);
+                let wrote = if class == Some("enter") {
+                    verb::apply(entry, &window, twin, &mut |p, t| self.entering(p, t))
+                } else {
+                    verb::apply(entry, &window, twin, &mut |p, t| self.from(p, t))
+                }
+                .map_err(|what| {
+                    refused("out_of_range", format!("{path}/kind"), json!(c.kind), what)
+                })?;
                 for (id, value) in wrote.items {
                     derived.insert(id, value);
                 }
@@ -625,7 +636,19 @@ impl<'a> Writer<'a> {
                             path: full,
                             ty,
                             keys,
-                        } => self.key(c, &path, &full, ty, keys)?,
+                        } => {
+                            let first = keys.iter().min_by_key(|k| k.t);
+                            let last = keys.iter().map(|k| k.t).max();
+                            if let (Some("exit"), Some(first), Some(b)) = (class, first, last) {
+                                let exit = (first.t, b, first.value.clone());
+                                self.tracks
+                                    .entry(full.clone())
+                                    .or_default()
+                                    .exits
+                                    .push(exit);
+                            }
+                            self.key(c, &path, &full, ty, keys)?
+                        }
                         verb::Write::Pulse { path: full, pulse } => self.pulse(c, &full, pulse),
                     }
                 }
@@ -707,31 +730,28 @@ impl<'a> Writer<'a> {
         authored(item, &field).or_else(|| default_of(&field))
     }
 
+    fn entering(&mut self, full: &str, t: i64) -> Option<Value> {
+        let left = self.tracks.get(full).and_then(|track| {
+            let last = track.keys.iter().filter(|k| k.t <= t).map(|k| k.t).max()?;
+            track
+                .exits
+                .iter()
+                .find(|(a, b, _)| *a <= last && last <= *b)
+                .map(|(.., held)| held.clone())
+        });
+        left.or_else(|| self.from(full, t))
+    }
+
     /// Whether anything but this list writes `full` or a path inside it.
     fn written_outside(&self, full: &str) -> bool {
         let writes = |section: &str| {
-            self.doc
-                .get(section)
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .any(|(_, e)| {
-                    e.get("target")
-                        .and_then(Value::as_str)
-                        .is_some_and(|t| t.starts_with(full) || full.starts_with(t))
-                })
+            entries_in(self.doc.get(section)).any(|(_, e)| {
+                e.get("target")
+                    .and_then(Value::as_str)
+                    .is_some_and(|t| t.starts_with(full) || full.starts_with(t))
+            })
         };
-        writes("channels")
-            || writes("drivers")
-            || writes("bound_values")
-            || self
-                .doc
-                .get("placements")
-                .is_some_and(|p| p.as_object().is_some_and(|m| !m.is_empty()))
-            || self
-                .doc
-                .get("constraints")
-                .is_some_and(|p| p.as_object().is_some_and(|m| !m.is_empty()))
+        writes("channels") || writes("drivers") || writes("bound_values") || self.placed
     }
 
     /// `owner`'s `field` in the document without the list, evaluated at `t`.
@@ -801,12 +821,7 @@ impl<'a> Writer<'a> {
                     .collect();
                 if keys.is_empty() {
                     let Some(b) = &base else { continue };
-                    keys.push(Key {
-                        t: first,
-                        value: pick(b),
-                        interp: json!("hold"),
-                        travel: None,
-                    });
+                    keys.push(Key::hold(first, pick(b)));
                 }
                 // Stable by time, so keys on one flick stay in the order the cues wrote them; a key
                 // the next one repeats on the same flick (a cue's end where the next starts) is
@@ -956,43 +971,22 @@ fn type_of(v: &Value) -> String {
 /// Motion's registration of cue lists: the kind `cues@1`, the registry of cue verbs with its
 /// kit, the expansion at check and the refusal it adds.
 pub(crate) fn register(r: &mut deep_canvas::registry::Registrar) {
-    use deep_canvas::kinds::{Entry, Param, ParamType, Version};
+    use deep_canvas::kinds::{Entry, Param};
     r.kind(
-        Entry {
-            family: "",
-            name: KIND,
-            versions: vec![Version {
-                major: 1,
-                minor: 0,
-                params: vec![
-                    Param {
-                        name: "cues",
-                        ty: ParamType::Json("[{id?, when?, gap?, span?, ease?, lag?, order?, targets?, set?, kind?, params?}] ≤ 512"),
-                        unit: "",
-                        default: json!([]),
-                        min: None,
-                        max: None,
-                        minor: 0,
-                        module: "",
-                        operator: "",
-                    },
-                    // #142: a film recipe's list: the steps that draw each cue's text, sub
-                    // and data, so a cue plays on its own words.
-                    Param {
-                        name: "words",
-                        ty: ParamType::Json("{text?, sub?, data?}"),
-                        unit: "",
-                        default: json!({}),
-                        min: None,
-                        max: None,
-                        minor: 0,
-                        module: "",
-                        operator: "",
-                    },
-                ],
-            }],
-            migrations: Vec::new(),
-        },
+        Entry::first(
+            "",
+            KIND,
+            vec![
+                Param::json(
+                    "cues",
+                    "[{id?, when?, gap?, span?, ease?, lag?, order?, targets?, set?, kind?, params?}] ≤ 512",
+                    json!([]),
+                ),
+                // #142: a film recipe's list: the steps that draw each cue's text, sub
+                // and data, so a cue plays on its own words.
+                Param::json("words", "{text?, sub?, data?}", json!({})),
+            ],
+        ),
         &[],
         "",
     )

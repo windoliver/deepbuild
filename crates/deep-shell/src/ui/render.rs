@@ -6,10 +6,11 @@ use deep_gpu::counted::{CountedView as _, Wgpu};
 use deep_text::{Atlas, PAGE};
 
 use super::color::{Hsla, Rgba};
-use super::geometry::{Bounds, Pixels};
+use super::geometry::{Bounds, Corners, Pixels};
 use super::gpu_ledger::{self, Submission};
 use super::gpu_surfaces::{self, Event, Planted};
 use super::held::{Held, Holder};
+use super::path_atlas::{self, overlaps, path_tile, PathVertex, Paths, Tile, TileDraw};
 use super::scene::{Paint, Primitive, RenderImage};
 
 pub const ATLAS_PAGES: u32 = 4;
@@ -19,6 +20,7 @@ const KIND_SHADOW: f32 = 1.;
 const KIND_GLYPH: f32 = 2.;
 const KIND_IMAGE: f32 = 3.;
 const KIND_GRADIENT: f32 = 4.;
+const KIND_PATH: f32 = 5.;
 
 #[derive(Clone, Copy, Default)]
 struct Instance {
@@ -32,25 +34,12 @@ struct Instance {
     params: [f32; 4],
 }
 
-#[derive(Clone, Copy)]
-struct PathVertex {
-    at: [f32; 2],
-    color: [f32; 4],
-    clip: [f32; 4],
-}
-
 enum Op {
     Instances(Range<u32>),
-    Picture(PictureKey, u32),
+    Picture((u64, usize), u32),
     Surface(u64, u32),
     Clear(u32),
-    Path(Range<u32>),
     Chrome(usize),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum PictureKey {
-    Image(u64, usize),
 }
 
 impl Instance {
@@ -70,12 +59,6 @@ impl Instance {
     }
 }
 
-impl PathVertex {
-    fn floats(&self) -> impl Iterator<Item = f32> + '_ {
-        self.at.into_iter().chain(self.color).chain(self.clip)
-    }
-}
-
 fn le_bytes(values: [f32; 4]) -> [u8; 16] {
     let mut bytes = [0; 16];
     for (out, v) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(values) {
@@ -91,6 +74,8 @@ struct Scratch {
     scissors: Vec<[u32; 4]>,
     instances: Vec<Instance>,
     vertices: Vec<PathVertex>,
+    tiles: Vec<Tile>,
+    tile_draws: Vec<TileDraw>,
     ops: Vec<Op>,
     late: Vec<Op>,
     chrome: Vec<usize>,
@@ -136,8 +121,10 @@ pub struct Renderer {
     queue: wgpu::Queue,
     quads: wgpu::RenderPipeline,
     clears: wgpu::RenderPipeline,
-    paths: wgpu::RenderPipeline,
+    paths: Paths,
     picture_layout: wgpu::BindGroupLayout,
+    globals_layout: wgpu::BindGroupLayout,
+    glyph_view: wgpu::TextureView,
     globals: wgpu::BindGroup,
     screen: wgpu::Buffer,
     screen_written: Option<[u8; 16]>,
@@ -151,12 +138,39 @@ pub struct Renderer {
     surface_pipelines: [wgpu::RenderPipeline; 2],
     completions: Completions,
     _glyphs: Held,
-    pub glyphs_left_out: u64,
     chrome: super::chrome_render::Passes,
     scratch: Scratch,
     instance_buffer: Grown,
     vertex_buffer: Grown,
     copy_after: Option<(wgpu::Texture, wgpu::Texture)>,
+}
+
+fn compile_on_first_use(device: &Wgpu) {
+    const LABEL: &str = "deep-shell compiled on first use";
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(LABEL),
+        source: wgpu::ShaderSource::Wgsl(
+            "@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> { return vec4<f32>(f32(i), 0.0, 0.0, 1.0); }".into(),
+        ),
+    });
+    drop(
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(LABEL),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: None,
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        }),
+    );
 }
 
 struct Completions {
@@ -256,34 +270,25 @@ impl Renderer {
                     2,
                     wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 ),
+                entry(3, texture(wgpu::TextureViewDimension::D2Array)),
             ],
         });
         let picture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("deep-shell ui picture"),
             entries: &[entry(0, texture(wgpu::TextureViewDimension::D2))],
         });
-        let atlas_view = atlas.counted_view(&wgpu::TextureViewDescriptor {
+        let glyph_view = atlas.counted_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
-        let globals = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("deep-shell ui globals"),
-            layout: &globals_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: screen.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&atlas_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
+        let paths = Paths::new(device, &module);
+        let globals = globals_group(
+            device,
+            &globals_layout,
+            &screen,
+            [&glyph_view, paths.coverage()],
+            &sampler,
+        );
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("deep-shell ui"),
             bind_group_layouts: &[Some(&globals_layout), Some(&picture_layout)],
@@ -352,37 +357,6 @@ impl Renderer {
             ),
         ];
         let completions = Completions::start(device);
-        let path_attributes =
-            wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x4];
-        let paths = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("deep-shell ui paths"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("path_vs"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<PathVertex>() as u64,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &path_attributes,
-                })],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("path_fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
         let blank_texture = device.create_texture_with_data(
             queue,
             &wgpu::TextureDescriptor {
@@ -414,6 +388,8 @@ impl Renderer {
             clears,
             paths,
             picture_layout,
+            globals_layout,
+            glyph_view,
             globals,
             screen,
             screen_written: None,
@@ -431,7 +407,6 @@ impl Renderer {
                 ATLAS_PAGES + super::label::LAYERS,
                 wgpu::TextureFormat::R8Unorm,
             ),
-            glyphs_left_out: 0,
             chrome: super::chrome_render::Passes::new(device, format),
             scratch: Scratch::default(),
             instance_buffer: Grown::new("deep-shell ui instances"),
@@ -451,10 +426,6 @@ impl Renderer {
     pub(super) fn commit(&self, submission: Submission, work: wgpu::CommandBuffer) {
         gpu_ledger::submit(&self.queue, submission, work, |_| {});
         self.completions.wake();
-    }
-
-    pub fn sampler(&self) -> &wgpu::Sampler {
-        &self.sampler
     }
 
     fn upload_image(&mut self, image: &Arc<RenderImage>, frame: usize) {
@@ -561,6 +532,9 @@ impl Renderer {
         damage: Option<&[Bounds<Pixels>]>,
         clear: Hsla,
     ) {
+        if super::frame_log::compiles_now() {
+            compile_on_first_use(&self.device);
+        }
         self.images
             .retain(|_, (image, ..)| image.strong_count() > 0);
         let mut scratch = std::mem::take(&mut self.scratch);
@@ -570,6 +544,8 @@ impl Renderer {
             scissors,
             instances,
             vertices,
+            tiles,
+            tile_draws,
             ops,
             late,
             chrome,
@@ -580,6 +556,8 @@ impl Renderer {
         scissors.clear();
         instances.clear();
         vertices.clear();
+        tiles.clear();
+        tile_draws.clear();
         ops.clear();
         late.clear();
         chrome.clear();
@@ -641,8 +619,23 @@ impl Renderer {
             Some(Op::Instances(r)) if r.end == index => r.end += 1,
             _ => ops.push(Op::Instances(index..index + 1)),
         };
-        order.extend(0..scene.len());
-        order.sort_unstable_by_key(|&i| (scene[i].band, i));
+        let touched = |p: &Primitive| {
+            path_tile(device_rect(&p.bounds), device_rect(&p.clip), size)
+                .is_some_and(|(device, _)| scissors.iter().any(|s| overlaps(*s, device)))
+        };
+        order.extend((0..scene.len()).filter(|&i| match &scene[i].paint {
+            Paint::Image { .. } | Paint::Chrome(_) => true,
+            _ => touched(&scene[i]),
+        }));
+        let effects_last = super::chrome_layers::effects_last();
+        order.sort_unstable_by_key(|&i| {
+            let after_frame = effects_last
+                && matches!(
+                    scene[i].paint,
+                    Paint::Chrome(super::chrome_layers::Chrome::Effect(_))
+                );
+            (after_frame, scene[i].band, i)
+        });
         for &at in order.iter() {
             let p = &scene[at];
             let rect = device_rect(&p.bounds);
@@ -671,13 +664,7 @@ impl Renderer {
                         border_color: rgba(*border_color),
                         border: [border.top.0, border.right.0, border.bottom.0, border.left.0]
                             .map(|v| v * scale),
-                        radii: [
-                            radii.top_left.0,
-                            radii.top_right.0,
-                            radii.bottom_right.0,
-                            radii.bottom_left.0,
-                        ]
-                        .map(|v| v * scale),
+                        radii: corners(radii, scale),
                         params,
                     });
                     push_instance(ops, index);
@@ -687,13 +674,7 @@ impl Renderer {
                         rect,
                         clip,
                         color: rgba(*color),
-                        radii: [
-                            radii.top_left.0,
-                            radii.top_right.0,
-                            radii.bottom_right.0,
-                            radii.bottom_left.0,
-                        ]
-                        .map(|v| v * scale),
+                        radii: corners(radii, scale),
                         params: [KIND_SHADOW, blur.0 * scale, 0., 0.],
                         ..Instance::default()
                     });
@@ -701,7 +682,6 @@ impl Renderer {
                 }
                 Paint::Glyph { color, page, uv } => {
                     let Some(layer) = super::label::layer(*page) else {
-                        self.glyphs_left_out += 1;
                         continue;
                     };
                     let snapped = [
@@ -731,18 +711,12 @@ impl Renderer {
                         rect,
                         clip,
                         color: [1., 1., 1., 1.],
-                        radii: [
-                            radii.top_left.0,
-                            radii.top_right.0,
-                            radii.bottom_right.0,
-                            radii.bottom_left.0,
-                        ]
-                        .map(|v| v * scale),
+                        radii: corners(radii, scale),
                         uv: [0., 0., 1., 1.],
                         params: [KIND_IMAGE, 0., f32::from(u8::from(*grayscale)), 0.],
                         ..Instance::default()
                     });
-                    ops.push(Op::Picture(PictureKey::Image(image.id, *frame), index));
+                    ops.push(Op::Picture((image.id, *frame), index));
                 }
                 Paint::Surface { id, .. } => {
                     instances.push(Instance {
@@ -768,15 +742,30 @@ impl Renderer {
                     ops.push(Op::Clear(index));
                 }
                 Paint::Path { color, triangles } => {
-                    let start = vertices.len() as u32;
-                    let color = rgba(*color);
-                    vertices.extend(triangles.iter().map(|p| PathVertex {
-                        at: [p.x.0 * scale, p.y.0 * scale],
-                        color,
-                        clip,
-                    }));
-                    let end = vertices.len() as u32 - (vertices.len() as u32 - start) % 3;
-                    ops.push(Op::Path(start..end));
+                    let Some((device, whole)) = path_tile(rect, clip, size) else {
+                        continue;
+                    };
+                    let corners = &triangles[..triangles.len() / 3 * 3];
+                    let apart = path_atlas::planted() == path_atlas::Planted::TrianglesApart;
+                    let each = if apart { 3 } else { corners.len().max(1) };
+                    for corners in corners.chunks(each) {
+                        let index = instances.len() as u32;
+                        let start = vertices.len() as u32;
+                        vertices.extend(corners.iter().map(|c| PathVertex {
+                            at: [c.at.x.0 * scale, c.at.y.0 * scale],
+                            inside: c.inside * scale,
+                        }));
+                        let drawn = start..vertices.len() as u32;
+                        tiles.push(Tile::new(index as usize, drawn, device, whole));
+                        instances.push(Instance {
+                            rect: device.map(|v| v as f32),
+                            clip,
+                            color: rgba(*color),
+                            params: [KIND_PATH, 0., 0., 0.],
+                            ..Instance::default()
+                        });
+                        push_instance(ops, index);
+                    }
                 }
                 Paint::Chrome(_) => {
                     ops.push(Op::Chrome(chrome.len()));
@@ -785,6 +774,28 @@ impl Renderer {
             }
         }
         ops.append(late);
+        let place = |instance: usize, at: Option<[f32; 3]>| {
+            let instance = &mut instances[instance];
+            match at {
+                Some([x, y, layer]) => {
+                    instance.uv = [x, y, 0., 0.];
+                    instance.params[3] = layer;
+                }
+                None => instance.color = [0.; 4],
+            }
+        };
+        if self
+            .paths
+            .lay_out(&self.device, tiles, tile_draws, vertices, place)
+        {
+            self.globals = globals_group(
+                &self.device,
+                &self.globals_layout,
+                &self.screen,
+                [&self.glyph_view, self.paths.coverage()],
+                &self.sampler,
+            );
+        }
         bytes.clear();
         bytes.extend(
             instances
@@ -806,17 +817,13 @@ impl Renderer {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        if let Some(buffer) = vertex_buffer.as_ref() {
+            self.paths.encode(&mut encoder, tile_draws, buffer);
+        }
         if chrome.is_empty() {
-            let mut pass = Self::begin_pass(&mut encoder, target);
+            let mut pass = color_pass(&mut encoder, target, None, wgpu::LoadOp::Load);
             for s in scissors.iter() {
-                self.record_segment(
-                    &mut pass,
-                    ops,
-                    *s,
-                    true,
-                    &instance_buffer,
-                    vertex_buffer.as_ref(),
-                );
+                self.record_segment(&mut pass, ops, *s, true, &instance_buffer);
             }
         } else {
             let mut frame = super::chrome_render::Frame::new(target, size, scale);
@@ -835,7 +842,6 @@ impl Renderer {
                             *s,
                             clear,
                             &instance_buffer,
-                            vertex_buffer.as_ref(),
                         );
                     }
                     clear = false;
@@ -851,7 +857,6 @@ impl Renderer {
                         *s,
                         clear,
                         &instance_buffer,
-                        vertex_buffer.as_ref(),
                     );
                 }
                 self.chrome.finish(&mut encoder, &mut frame, *s);
@@ -899,7 +904,6 @@ impl Renderer {
         );
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn encode_segment(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -908,35 +912,12 @@ impl Renderer {
         s: [u32; 4],
         clear: bool,
         instance_buffer: &wgpu::Buffer,
-        vertex_buffer: Option<&wgpu::Buffer>,
     ) {
         if ops.is_empty() && !clear {
             return;
         }
-        let mut pass = Self::begin_pass(encoder, target);
-        self.record_segment(&mut pass, ops, s, clear, instance_buffer, vertex_buffer);
-    }
-
-    fn begin_pass<'e>(
-        encoder: &'e mut wgpu::CommandEncoder,
-        target: &wgpu::TextureView,
-    ) -> wgpu::RenderPass<'e> {
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: None,
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: target,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        })
+        let mut pass = color_pass(encoder, target, None, wgpu::LoadOp::Load);
+        self.record_segment(&mut pass, ops, s, clear, instance_buffer);
     }
 
     fn record_segment(
@@ -946,7 +927,6 @@ impl Renderer {
         s: [u32; 4],
         clear: bool,
         instance_buffer: &wgpu::Buffer,
-        vertex_buffer: Option<&wgpu::Buffer>,
     ) {
         pass.set_bind_group(0, &self.globals, &[]);
         pass.set_bind_group(1, &self.blank, &[]);
@@ -957,31 +937,13 @@ impl Renderer {
             pass.draw(0..4, 0..1);
         }
         pass.set_pipeline(&self.quads);
-        let mut on_paths = false;
         for op in ops {
             match op {
-                Op::Instances(range) => {
-                    if on_paths {
-                        pass.set_pipeline(&self.quads);
-                        pass.set_vertex_buffer(0, instance_buffer.slice(..));
-                        on_paths = false;
-                    }
-                    pass.draw(0..4, range.clone());
-                }
+                Op::Instances(range) => pass.draw(0..4, range.clone()),
                 Op::Picture(key, index) => {
-                    let group = match key {
-                        PictureKey::Image(id, frame) => {
-                            self.images.get(&(*id, *frame)).map(|(_, g, _)| g)
-                        }
-                    };
-                    let Some(group) = group else {
+                    let Some((_, group, _)) = self.images.get(key) else {
                         continue;
                     };
-                    if on_paths {
-                        pass.set_pipeline(&self.quads);
-                        pass.set_vertex_buffer(0, instance_buffer.slice(..));
-                        on_paths = false;
-                    }
                     pass.set_bind_group(1, group, &[]);
                     pass.draw(0..4, *index..*index + 1);
                     pass.set_bind_group(1, &self.blank, &[]);
@@ -990,10 +952,6 @@ impl Renderer {
                     let Some(group) = self.surfaces.get(id) else {
                         continue;
                     };
-                    if on_paths {
-                        pass.set_vertex_buffer(0, instance_buffer.slice(..));
-                        on_paths = false;
-                    }
                     let divided = gpu_surfaces::planted() == Planted::DividesAlpha;
                     pass.set_pipeline(&self.surface_pipelines[usize::from(divided)]);
                     pass.set_bind_group(1, group, &[]);
@@ -1002,29 +960,45 @@ impl Renderer {
                     pass.set_pipeline(&self.quads);
                 }
                 Op::Clear(index) => {
-                    if on_paths {
-                        pass.set_vertex_buffer(0, instance_buffer.slice(..));
-                        on_paths = false;
-                    }
                     pass.set_pipeline(&self.clears);
                     pass.draw(0..4, *index..*index + 1);
                     pass.set_pipeline(&self.quads);
-                }
-                Op::Path(range) => {
-                    let Some(buffer) = vertex_buffer else {
-                        continue;
-                    };
-                    if !on_paths {
-                        pass.set_pipeline(&self.paths);
-                        pass.set_vertex_buffer(0, buffer.slice(..));
-                        on_paths = true;
-                    }
-                    pass.draw(range.clone(), 0..1);
                 }
                 Op::Chrome(_) => {}
             }
         }
     }
+}
+
+fn globals_group(
+    device: &Wgpu,
+    layout: &wgpu::BindGroupLayout,
+    screen: &wgpu::Buffer,
+    [glyphs, paths]: [&wgpu::TextureView; 2],
+    sampler: &wgpu::Sampler,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("deep-shell ui globals"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: screen.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(glyphs),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::TextureView(paths),
+            },
+        ],
+    })
 }
 
 fn picture_group(
@@ -1149,6 +1123,7 @@ impl Offscreen {
         );
         self.renderer
             .commit(Submission::OffscreenRead, encoder.finish());
+        deep_gpu::readback::submit_to_host(device, self.renderer.queue());
         let slice = buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |_| {});
         let _ = deep_gpu::wait::poll(device, "deep-shell surface read-back");
@@ -1164,9 +1139,37 @@ impl Offscreen {
     }
 }
 
+fn corners(radii: &Corners<Pixels>, scale: f32) -> [f32; 4] {
+    [
+        radii.top_left,
+        radii.top_right,
+        radii.bottom_right,
+        radii.bottom_left,
+    ]
+    .map(|r| r.0 * scale)
+}
+
 fn offscreen_texture(device: &Wgpu, size: [u32; 2], format: wgpu::TextureFormat) -> wgpu::Texture {
+    texture(
+        device,
+        "deep-shell offscreen",
+        size,
+        format,
+        wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::COPY_SRC
+            | wgpu::TextureUsages::TEXTURE_BINDING,
+    )
+}
+
+pub(super) fn texture(
+    device: &Wgpu,
+    label: &str,
+    size: [u32; 2],
+    format: wgpu::TextureFormat,
+    usage: wgpu::TextureUsages,
+) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("deep-shell offscreen"),
+        label: Some(label),
         size: wgpu::Extent3d {
             width: size[0].max(1),
             height: size[1].max(1),
@@ -1176,9 +1179,67 @@ fn offscreen_texture(device: &Wgpu, size: [u32; 2], format: wgpu::TextureFormat)
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-            | wgpu::TextureUsages::COPY_SRC
-            | wgpu::TextureUsages::TEXTURE_BINDING,
+        usage,
         view_formats: &[],
     })
+}
+
+pub(super) fn color_pass<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
+    view: &wgpu::TextureView,
+    label: Option<&str>,
+    load: wgpu::LoadOp<wgpu::Color>,
+) -> wgpu::RenderPass<'e> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label,
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load,
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bands::Band;
+    use crate::ui::{bounds, point, px, rgb, size};
+
+    #[test]
+    fn a_repainted_row_draws_only_what_touches_it() {
+        let row = |k: u8| {
+            let at = bounds(
+                point(px(0.), px(f32::from(k) * 20.)),
+                size(px(100.), px(18.)),
+            );
+            Primitive {
+                band: Band::Canvas,
+                bounds: at,
+                clip: at,
+                paint: Paint::Quad {
+                    background: rgb(0x2050D0).into(),
+                    gradient: None,
+                    border_color: rgb(0x000000).into(),
+                    border: Default::default(),
+                    radii: Default::default(),
+                },
+                private: false,
+            }
+        };
+        let scene: Vec<Primitive> = (0..200).map(row).collect();
+        let mut gpu = Offscreen::new([100, 4000]).expect("a GPU adapter");
+        let white = rgb(0xFFFFFF).into();
+        gpu.render_damage(&scene, &[scene[100].bounds], 1., &Atlas::new(), white);
+        let drawn = gpu.renderer.scratch.instances.len();
+        assert_eq!(drawn, 2, "the ground and the row, of 200 rows");
+    }
 }

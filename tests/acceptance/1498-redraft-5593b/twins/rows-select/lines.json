@@ -1,0 +1,8 @@
+{
+  "crates/deep-app/src/rows.rs": [
+    {
+      "find": ["    if crate::plain::planted(\"row-title-selects\") {"],
+      "wrong": ["    if true {"]
+    }
+  ]
+}

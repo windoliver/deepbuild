@@ -17,7 +17,7 @@ import { SLOW_SLOT } from '@deepbuild/leases';
 import { readSince, ulid, type Connection, type RecordStore } from '@deepbuild/record';
 import type { JobInput, JobRecord, Runner } from '@deepbuild/runner';
 import type { Host, Supervisor } from '@deepbuild/supervisor';
-import { criteriaOf, ISSUE_LINK, type Reading } from './github-source.js';
+import { criteriaOf, ISSUE_LINK, type Reading } from './issue-source.js';
 import { shellQuote as quoted } from './shell.js';
 
 const MODEL = 'opus';

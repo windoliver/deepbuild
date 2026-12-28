@@ -20,6 +20,7 @@ const fixes = {
   license: `Drop the dependency that pulls it in, or give it a licenses.exceptions row in ${config} naming the package, this version, its license and why; a license on dev_allow passes alone only where nothing but a dev-dependency, or npm's dev mark, reaches the package. Remove a stale row.`,
   locks: 'Run cargo fetch --locked and npm ci once with the network, so every locked crate and installed package can be read offline.',
   flags: 'Remove the call: Node takes a V8 flag only when the process launches, so whoever launches Node passes it, as `deep hub start` passes --expose-gc.',
+  link: 'Make a symbolic link to it (symlinkSync), as the other suites do: a hard link gives the machine\'s own node a second name, and another session\'s sandboxed check can fail to start node while it exists.',
   read: 'Make the file readable, or remove it.',
   git: 'Install git and run this from a git checkout.',
   cargo: 'Install Rust with Cargo, which preflight already needs.',
@@ -413,6 +414,28 @@ function checkFlags(files) {
   if (results.length === before) report('PASS', 'v8-flags', 'no file under packages/ calls setFlagsFromString');
 }
 
+function checkNodeLinks(files) {
+  const exec = 'process\\.execPath';
+  const before = results.length;
+  for (const path of files) {
+    if (!/\.(?:[cm]?[jt]s|[jt]sx)$/.test(path) || !/(?:^|\/)tests?\/|\.test\.[^/]+$/.test(path)) continue;
+    let text;
+    try {
+      text = readText(path);
+    } catch (error) {
+      if (error.code !== 'ENOENT') report('BLOCKED', 'node-links', `${path} cannot be read (${error.code ?? error.message})`, fixes.read);
+      continue;
+    }
+    if (!text?.includes('execPath')) continue;
+    const names = [exec, ...[...text.matchAll(new RegExp(`(?<![\\w$])(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*${exec}(?![\\w$])`, 'g'))].map(([, name]) => name.replace(/\$/g, '\\$'))];
+    const call = new RegExp(`(?<![\\w$])link(?:Sync)?\\s*\\(\\s*(?:${names.join('|')})(?![\\w$])`);
+    text.split('\n').forEach((line, index) => {
+      if (call.test(line) && !/^\s*(\/\/|\/?\*)/.test(line)) report('FAIL', 'node-links', `${path}:${index + 1}: a hard link to process.execPath, the node this machine runs`, fixes.link);
+    });
+  }
+  if (results.length === before) report('PASS', 'node-links', 'no suite makes a hard link to process.execPath');
+}
+
 function checkLeftovers() {
   const leftovers = git('ls-files', '-z', '--cached').split('\0').filter((path) => /\.(?:orig|rej)$/.test(path) && !path.startsWith('vendor/'));
   for (const path of leftovers) report('FAIL', 'leftovers', `${path} is a tracked .orig or .rej file`, fixes.leftover);
@@ -557,6 +580,7 @@ if (files) {
   checkCards(files);
   checkSecurity(files);
   checkFlags(files);
+  checkNodeLinks(files);
   checkLeftovers();
   noteSize();
 }

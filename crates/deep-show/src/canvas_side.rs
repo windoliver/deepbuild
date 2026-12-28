@@ -28,8 +28,9 @@ const LIVE_QUOTA: shared::Quota = shared::Quota {
 /// its cursor is a row index on the revision it names, and a walk paged to fit its client would
 /// otherwise evaluate every earlier page again on each new one. A render-back is one (#3262): it
 /// mints no revision and writes nothing but its snapshot, by hash.
-const READS: [&str; 9] = [
+const READS: [&str; 11] = [
     "deep_kinds",
+    "scope",
     "cells",
     "cell",
     "updates",
@@ -38,7 +39,10 @@ const READS: [&str; 9] = [
     "revisions",
     "deep_query",
     "render_back",
+    "live_run",
 ];
+
+const QUIET: std::time::Duration = std::time::Duration::from_secs(2);
 
 struct CanvasSide {
     /// The world but its record's objects, which `record` holds.
@@ -53,10 +57,13 @@ struct CanvasSide {
     /// newest whole and each older one as a reverse delta, rebuilt only by a hub that plays them.
     calls: crate::hub::delta::Stack,
     /// #2694: the calls played, reads included: the clock moves one spacing with each.
-    played: i64,
+    clock: i64,
+    lag: BTreeMap<String, i64>,
+    framed: Option<String>,
     sessions_held: Map<String, Value>,
     bound: BTreeMap<String, BTreeSet<Option<String>>>,
     shown_at: BTreeMap<String, Shown>,
+    answered_layers: hub::presented::AnsweredLayers,
     again: BTreeSet<String>,
     reread: bool,
     beside_world: Option<Arc<World>>,
@@ -92,7 +99,7 @@ struct Beside {
     look: deep_canvas_marks::look::Look,
     look_def: Option<Value>,
     packs: deep_canvas::document::Packs,
-    light_cost: Arc<Mutex<[f64; 3]>>,
+    light_cost: Arc<Mutex<crate::scene3d::LightCost>>,
     now: i64,
     held: usize,
     played: Vec<Value>,
@@ -182,7 +189,9 @@ fn play_lines<'scope>(
     };
     let mut kept: Option<hub::Hub> = None;
     let mut carried = None;
-    while let Some(Line { seq, id, line }) = carried.take().or_else(|| read.recv().ok()) {
+    while let Some(Line { seq, id, line }) =
+        (carried.take()).or_else(|| next_line(&read, kept.as_mut()))
+    {
         let call = match line.map(|input| side.line(input, &mut kept)) {
             None => {
                 answers.answer(seq, id, bad_input(), None);
@@ -236,7 +245,7 @@ fn play_lines<'scope>(
                     beside: *beside,
                 }),
             }
-            let Ok(next) = read.recv() else {
+            let Some(next) = next_line(&read, Some(&mut hub)) else {
                 return;
             };
             match next.line.map(call_of) {
@@ -252,15 +261,37 @@ fn play_lines<'scope>(
     }
 }
 
+fn next_line(read: &mpsc::Receiver<Line>, hub: Option<&mut hub::Hub>) -> Option<Line> {
+    let gpu = hub.and_then(|hub| hub.gpu3.as_mut()?.as_mut());
+    let Some((used, gpu)) = gpu.and_then(|gpu| Some((gpu.used?, gpu))) else {
+        return read.recv().ok();
+    };
+    match read.recv_timeout(QUIET.saturating_sub(used.elapsed())) {
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            gpu.free_targets();
+            read.recv().ok()
+        }
+        line => line.ok(),
+    }
+}
+
 fn play_beside(startup: &'static Startup, queue: &Mutex<mpsc::Receiver<Job>>, answers: &Answers) {
     let _ends = EndsOnPanic;
     let nowhere = CanvasSide::new()
         .scenario(false, false)
         .expect("the side's first world is a scenario");
-    let take = || queue.lock().ok()?.recv().ok();
+    let take = |hub: Option<&mut hub::Hub>| {
+        let ready = queue.try_lock().ok().and_then(|jobs| jobs.try_recv().ok());
+        ready.or_else(|| {
+            if let Some(gpu) = hub.and_then(|hub| hub.gpu3.as_mut()?.as_mut()) {
+                gpu.free_targets();
+            }
+            queue.lock().ok()?.recv().ok()
+        })
+    };
     let mut kept: Option<hub::Hub> = None;
     let mut carried = None;
-    while let Some(job) = carried.take().or_else(take) {
+    while let Some(job) = carried.take().or_else(|| take(kept.as_mut())) {
         let world = job.beside.world.clone();
         let Some(scenario) = world.scenario() else {
             answers.played_beside(job.seq, job.id, job.ran, bad_input());
@@ -274,7 +305,7 @@ fn play_beside(startup: &'static Startup, queue: &Mutex<mpsc::Receiver<Job>>, an
         loop {
             let (seq, id, ran) = (job.seq, job.id, job.ran);
             answers.played_beside(seq, id, ran, job.beside.played_on(&mut hub));
-            match take() {
+            match take(Some(&mut hub)) {
                 Some(next) if Arc::ptr_eq(&next.beside.world, &world) => job = next,
                 Some(next) => {
                     carried = Some(next);
@@ -418,10 +449,13 @@ impl CanvasSide {
             record: Default::default(),
             recorded: Default::default(),
             calls: Default::default(),
-            played: 0,
+            clock: 0,
+            lag: BTreeMap::new(),
+            framed: None,
             sessions_held: Map::new(),
             bound: BTreeMap::new(),
             shown_at: BTreeMap::new(),
+            answered_layers: Default::default(),
             again: BTreeSet::new(),
             reread: false,
             beside_world: None,
@@ -512,7 +546,9 @@ impl CanvasSide {
     }
 
     fn keep(&mut self, call: Map<String, Value>) {
-        let doc = call.get("doc").and_then(Value::as_str).map(str::to_string);
+        let draws = (call.get("call")).is_none_or(|name| name != "input" && name != "scope");
+        let doc = call.get("doc").and_then(Value::as_str).filter(|_| draws);
+        let doc = doc.map(str::to_string);
         let call = Value::Object(call);
         let text = call.to_string();
         for (handle, docs) in self.bound.iter_mut() {
@@ -564,15 +600,34 @@ impl CanvasSide {
         }
     }
 
-    /// Stamps a call with the time it is played at, one spacing after the call before it.
-    fn timed(&self, call: &mut Map<String, Value>) {
-        let name = call.get("call").and_then(Value::as_str).unwrap_or_default();
+    /// Stamps a call with its time, one spacing after the call before it, and gives what its own time gained.
+    fn timed(&mut self, call: &mut Map<String, Value>) -> i64 {
+        let name = call.get("call").and_then(Value::as_str);
+        let name = name.unwrap_or_default().to_owned();
         // deep_query's `at` is the times it reads, geometry's and fn's what they read at (#1718).
-        let key = match ["deep_query", "geometry", "fn", "deep_kinds"].contains(&name) {
+        let key = match ["deep_query", "geometry", "fn", "deep_kinds"].contains(&name.as_str()) {
             true => "arrives",
             false => "at",
         };
-        call.insert(key.into(), json!((self.played + 1) * CANVAS_SPACING));
+        let framed = ["input", "scope", "pointer_lock"].contains(&name.as_str());
+        let own = call.get("at").and_then(Value::as_i64).filter(|_| framed);
+        let late = own.map(|own| {
+            let doc = call.get("doc").and_then(Value::as_str).unwrap_or_default();
+            let last = self.framed.replace(doc.to_owned());
+            let lag = self.lag.entry(doc.to_owned()).or_default();
+            let least = self.clock + 1 - own;
+            *lag = match last.is_some_and(|last| last != doc) {
+                true => least,
+                false => least.max(*lag),
+            };
+            *lag
+        });
+        self.clock = (own.zip(late)).map_or(self.clock + CANVAS_SPACING, |(own, late)| own + late);
+        call.insert(key.into(), json!(self.clock));
+        if let (Some(late), "input") = (late, name.as_str()) {
+            call.insert("late".into(), json!(late));
+        }
+        late.unwrap_or(0)
     }
 
     /// A line answered here (the world, a line that can't be read), or the call it holds. A world
@@ -716,12 +771,14 @@ impl CanvasSide {
         let scale = display_scale(&mut call);
         if call.get("call").and_then(Value::as_str) == Some("presented") {
             let doc = call.get("doc").and_then(Value::as_str);
+            doc.into_iter().for_each(|doc| hub.wake_panel(doc));
             let presented = doc.and_then(|doc| hub.presented_revision(doc, scale));
+            let presented = presented.map(|p| self.answered_layers.only_changed(p));
             let held = self.calls.count();
             let answer = json!({"ok": true, "reply": {}, "presented": presented, "held": held, "played": replayed});
             return (begin(false), Turn::Answer(answer));
         }
-        self.timed(&mut call);
+        let moved_on = self.timed(&mut call);
         let Some(parsed) = crate::call(&call) else {
             let bad = json!({"ok": false, "code": "bad_input", "played": replayed});
             return (begin(false), Turn::Answer(bad));
@@ -738,10 +795,16 @@ impl CanvasSide {
                 Call::Patch(_) | Call::RenderBack { .. } | Call::Revisions(_)
             );
         let ran = begin(!beside || out.is_some());
-        self.played += 1;
-        let at = self.played * CANVAS_SPACING;
+        let at = self.clock;
         let doc = call.get("doc").and_then(Value::as_str).map(str::to_string);
-        let read = READS.contains(&call.get("call").and_then(Value::as_str).unwrap_or_default());
+        let session = call
+            .get("session")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let name = call.get("call").and_then(Value::as_str).unwrap_or_default();
+        let turns = matches!(&parsed, Call::Scope(panel, Some(doc)) if hub.turns_to(panel, doc));
+        let read = (READS.contains(&name) && !turns)
+            || (name == "live_tick" && call["answers"].as_array().is_some_and(Vec::is_empty));
         let out = (out.as_ref().and_then(Value::as_str)).filter(|_| hub.scenario.window.is_some());
         if !read || out.is_some() {
             self.keep(call);
@@ -783,8 +846,17 @@ impl CanvasSide {
             call if drawn.is_some() => hub::Played::Answered(hub.call(call)),
             call => hub.reply_or_back(call),
         };
+        let mut reply = reply;
+        if let (Call::Input { panel, t, .. }, hub::Played::Answered(answered)) =
+            (&parsed, &mut reply)
+        {
+            let named = |doc: &String| hub.panel_doc(panel).as_ref() == Some(doc);
+            if doc.as_ref().is_none_or(named) {
+                hub.present_entries((panel, t.is_some()), answered, session.as_deref(), scale);
+            }
+        }
         query::set_room(None);
-        let reply = match reply {
+        let mut reply = match reply {
             hub::Played::Answered(reply) => reply,
             hub::Played::Drawing(back) => {
                 return (
@@ -793,6 +865,9 @@ impl CanvasSide {
                 );
             }
         };
+        if let Some(Value::Number(moves)) = reply.pointer_mut("/state/camera/moves_at") {
+            *moves = (moves.as_i64().unwrap_or_default() - moved_on).into();
+        }
         if let (Call::Show(show), Some(doc)) = (&parsed, &doc) {
             if show.claim.is_none() && reply["outcome"] == "presented" {
                 let has = |i: fn(&hub::Include) -> bool| show.include.iter().any(i);
@@ -840,7 +915,7 @@ impl CanvasSide {
     /// The answer to a call `hub` played: its reply, the revision it presented and how many calls
     /// the side holds after it.
     fn answer(
-        &self,
+        &mut self,
         hub: &hub::Hub,
         reply: Value,
         doc: Option<&str>,
@@ -860,6 +935,7 @@ impl CanvasSide {
             }
             _ => None,
         };
+        let presented = presented.map(|p| self.answered_layers.only_changed(p));
         let held = self.calls.count();
         json!({"ok": true, "reply": reply, "presented": presented, "held": held, "played": played})
     }
@@ -886,7 +962,8 @@ impl hub::Hub<'_> {
         };
         let sealed = &self.startup.sealed;
         let checked = deep_canvas::document::check_packed(&stamped, sealed, &self.packs);
-        let skipped = crate::verdict::unknown_items(&checked.notices);
+        let kept = crate::probe::notices_less_drawn(&stamped, &checked.notices);
+        let skipped = crate::verdict::unknown_items(&kept);
         let mut issues = checked.issues;
         let expansions = checked.expansions;
         let form = self.checked_form(doc, &stamped, &expansions, &skipped, t, None, &mut issues);
@@ -894,7 +971,7 @@ impl hub::Hub<'_> {
             return false;
         }
         self.expansions.insert(doc.to_string(), expansions);
-        match self.forms.get(doc) == Some(&form) {
+        match (self.forms.get(doc)).is_some_and(|stored| **stored == form) {
             true => self.load_frame(doc, t),
             false => self.make_current(doc, form, t),
         }
@@ -936,13 +1013,14 @@ impl hub::Hub<'_> {
             forms: self.forms,
             loads: BTreeMap::new(),
             compares: self.compares,
-            layer_pictures: self.layer_pictures,
+            pictures: self.pictures.on(&startup.sealed),
+            programs: self.programs,
             sessions: self.sessions,
             clips: self.clips,
             panels_shown: self.panels_shown,
             gpu3: self.gpu3,
             looks3: self.looks3,
-            hash_pass: self.hash_pass,
+            reduced_motion: self.reduced_motion,
             pending3d: self.pending3d,
             pending_light: self.pending_light,
             scopes: self.scopes,

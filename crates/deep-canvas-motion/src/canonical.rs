@@ -279,6 +279,9 @@ impl deep_canvas::schedule::Canonical for Channel {
             out,
         );
         deep_canvas::schedule::Canonical::encode(&(&self.follow, &self.range), out);
+        if !self.add {
+            self.add.encode(out);
+        }
         // #491's layout glide, only on a channel that has one.
         if let Some(glide) = &self.glide {
             glide.encode(out);
@@ -295,6 +298,9 @@ impl deep_canvas::schedule::Canonical for Channel {
 impl deep_canvas::schedule::Canonical for Clip {
     fn encode(&self, out: &mut Vec<u8>) {
         deep_canvas::schedule::Canonical::encode(&(&self.id, &self.span, &self.channels), out);
+        if let Some((asset, animation)) = &self.asset {
+            deep_canvas::schedule::Canonical::encode(&(asset, animation), out);
+        }
     }
 }
 impl deep_canvas::schedule::Canonical for Binding {
@@ -316,6 +322,9 @@ impl deep_canvas::schedule::Canonical for Placement {
             out,
         );
         deep_canvas::schedule::Canonical::encode(&self.after, out);
+        if let Some(phase) = &self.phase {
+            phase.encode(out);
+        }
         // #492's fields, only where a placement sets one, so every earlier placement keys as it
         // did.
         let (t, b) = (&self.timing, &self.blending);
@@ -338,6 +347,8 @@ impl deep_canvas::schedule::Canonical for Placement {
                 Influence::Value(v) => (0u8, *v).encode(out),
                 Influence::Keys(c) => (1u8, c).encode(out),
                 Influence::Control(c) => (2u8, c).encode(out),
+                Influence::Array(a) => (3u8, a).encode(out),
+                Influence::Driven(d) => (4u8, &d.driver, &d.expr.text, &d.vars).encode(out),
             }
             match b.add_from {
                 AddFrom::First => (0u8, 0i64).encode(out),
@@ -390,6 +401,7 @@ impl deep_canvas::schedule::Canonical for Remap {
                     ease.encode(out);
                 }
                 Piece::Map(c) => (2u8, c).encode(out),
+                Piece::Held { from, rate } => (3u8, *from, *rate).encode(out),
             }
         }
     }
@@ -566,6 +578,11 @@ impl deep_canvas::schedule::Canonical for Motion {
         if !self.staggers.is_empty() {
             self.staggers.encode(out);
         }
+        if !self.arrays.is_empty() {
+            serde_json::Value::Object(self.arrays.clone())
+                .to_string()
+                .encode(out);
+        }
     }
 }
 impl deep_canvas::schedule::Canonical for Field {
@@ -654,6 +671,9 @@ impl deep_canvas::schedule::Canonical for Program {
         // #504's assemblies and their parts, only where a document has them.
         if !self.assemblies.is_empty() {
             (&self.assemblies, &self.members).encode(out);
+        }
+        if let Some(read) = &self.other_times {
+            (serde_json::to_vec(&read.document).unwrap_or_default()).encode(out);
         }
     }
 }

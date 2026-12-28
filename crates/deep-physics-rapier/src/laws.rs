@@ -13,7 +13,7 @@ pub(crate) fn push(
     law: &Law,
     twin: Twin,
     strength: f32,
-    (p, v, m): (Vector, Vector, f32),
+    (p, v, spin, m): (Vector, Vector, Vector, f32),
     others: &[Vector],
     dt: f32,
 ) -> Vector {
@@ -46,12 +46,20 @@ pub(crate) fn push(
             if twin == Twin::LawHoldsQvb {
                 return v.cross(b) * q;
             }
-            // The half-angle rotation: with t = (q·dt ÷ 2m) B and s = 2t ÷ (1 + t²), the velocity
-            // after the step is v + (v + v × t) × s, a turn of v about B with no sine or cosine
-            // that keeps its length; the push is the force that makes it over the step.
-            let t = b * (q * dt / (2.0 * m));
-            let s = t * (2.0 / (1.0 + t.length_squared()));
-            (v + v.cross(t)).cross(s) * (m / dt)
+            turn(v, b, q, m, dt)
+        }
+        Law::SpinLift { coefficient } => {
+            let k = coefficient as f32 * strength;
+            let w = match twin {
+                Twin::SpinTakesVw => -spin,
+                _ => spin,
+            };
+            match twin {
+                Twin::SpinHeld => w.cross(v) * k,
+                Twin::SpinSquared => turn(v, w, -k * v.length() / 25.0, m, dt),
+                Twin::SpinAlongV => turn(v, w, -k, m, dt) + v * k,
+                _ => turn(v, w, -k, m, dt),
+            }
         }
         Law::LennardJones {
             epsilon,
@@ -77,4 +85,13 @@ pub(crate) fn push(
             pull * strength
         }
     }
+}
+
+// The half-angle rotation: with t = (q·dt ÷ 2m) B and s = 2t ÷ (1 + t²), the velocity after the
+// step is v + (v + v × t) × s, a turn of v about B with no sine or cosine that keeps its length;
+// the push is the force that makes it over the step.
+fn turn(v: Vector, b: Vector, q: f32, m: f32, dt: f32) -> Vector {
+    let t = b * (q * dt / (2.0 * m));
+    let s = t * (2.0 / (1.0 + t.length_squared()));
+    (v + v.cross(t)).cross(s) * (m / dt)
 }

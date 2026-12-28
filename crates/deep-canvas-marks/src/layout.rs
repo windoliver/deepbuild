@@ -79,14 +79,22 @@ fn num(value: Option<&Value>, default: f32, id: &str) -> Result<f32, Refusal> {
 }
 
 /// A `[w, h]` pair, as `min` and `max` are written.
-fn pair(value: Option<&Value>, id: &str) -> Result<Size<LengthPercentageAuto>, Refusal> {
+fn pair(
+    value: Option<&Value>,
+    floor: Option<[f32; 2]>,
+    id: &str,
+) -> Result<Size<LengthPercentageAuto>, Refusal> {
     let Some(value) = value else {
-        return Ok(Size::auto());
+        return Ok(floor.map_or(Size::auto(), |[w, h]| Size {
+            width: length(w),
+            height: length(h),
+        }));
     };
+    let [fw, fh] = floor.unwrap_or_default();
     match value.as_array().map(Vec::as_slice) {
         Some([w, h]) => Ok(Size {
-            width: length(num(Some(w), 0., id)?),
-            height: length(num(Some(h), 0., id)?),
+            width: length(num(Some(w), 0., id)?.max(fw)),
+            height: length(num(Some(h), 0., id)?.max(fh)),
         }),
         _ => refuse("bad_layout", id),
     }
@@ -328,8 +336,9 @@ impl<'d> Tree<'_, '_, 'd, '_, '_> {
             width: fixed(width, 0, "w")?,
             height: fixed(height, 1, "h")?,
         };
-        style.min_size = pair(params.get("min"), id)?;
-        style.max_size = pair(params.get("max"), id)?;
+        let floor = (kind == crate::nine_patch::KIND).then(|| crate::nine_patch::min_size(params));
+        style.min_size = pair(params.get("min"), floor, id)?;
+        style.max_size = pair(params.get("max"), None, id)?;
         // Nothing shrinks below its size: overflow is masked and counted, never overlapped.
         style.flex_shrink = 0.;
         let main_fill = match direction {

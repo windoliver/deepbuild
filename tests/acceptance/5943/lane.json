@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: notice.test.ts builds deep-app and deep-hook by cargo, starts a real hub from packages/cli/dist that runs deep-hook from target/, and drives the real app's window on the screen through Accessibility", "timed": [], "slow": ["notice.test.ts"] }

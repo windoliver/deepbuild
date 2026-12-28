@@ -11,8 +11,8 @@ import Database from 'better-sqlite3';
 import { isRecord as isObj, canonicalize, listSchemas, registry, sha256Hex } from '@deepbuild/contracts';
 import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
 import { helperBuilt, scrubText, UNSCRUBBED } from '@deepbuild/evidence';
-import type { EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
-import { findMessages, foldText, holdsWords, indexTerms, queryWords, refreshIndex, spaceless, touched, type FoundMessage } from './archive.js';
+import type { Evidence, EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
+import { findMessages, foldText, holdsWords, indexTerms, queryWords, refreshIndex, spaceless, touched, type FoundMessage, type MessageSelection } from './archive.js';
 import { CHECKED, copyLines, copyParts, loadLearned, parseClaimLine, PERSONAL_READER, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
 import { compareReplay, planHash } from './replay.js';
 import { movable, type Refusal } from './lifecycle.js';
@@ -29,6 +29,7 @@ export { recordSize } from './storage.js';
 export { boundFor, isAgent, letters, TRUSTED } from './rules.js';
 export { switchOffIn } from './switches-off.js';
 export { RecordError, writerGeneration } from './meta.js';
+export { readSince } from './read-since.js';
 export type { Comparison, ReplayPlan, ReplayResult, ReplayRun } from './replay.js';
 export type { Backend, ClaimLine, Message, SliceEntry, TestStorage, TranscriptReader, Turn };
 
@@ -165,7 +166,7 @@ export interface RecordStore {
   /** Brings the archive's text index up to each session's newest transcript copy, from the evidence (#1515). */
   indexTranscripts(): Promise<void>;
   /** Archived messages whose text, folded as `foldText` folds it, holds every term (each a list of forms, any one will do), through the index (#1515). */
-  findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[]): Promise<FoundMessage[]>;
+  findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[], selection?: MessageSelection): Promise<FoundMessage[]>;
   /** The sessions whose recorded reads and edits touched a file (#1515): a relative path inside each session's worktree or under `cwd`. */
   touched(file: string, cwd?: string): Promise<{ session: string; path: string }[]>;
   /**
@@ -183,24 +184,13 @@ export interface RecordStore {
   close(): Promise<void>;
 }
 
-/**
- * The events of `kinds` after `cursor`, in log order, and the cursor to read from next: the log's head read before
- * the first page, so the other kinds are scanned once and never decoded, and what lands after the head is read next
- * time. Every fold that follows the log with a cursor reads it this way.
- */
-export async function readSince(record: RecordStore, cursor: number, kinds: readonly string[], each: (event: Event) => void, of?: readonly { kinds: readonly string[]; sessions: readonly string[] }[]): Promise<number> {
-  const [row] = (await record.raw('SELECT max(log_pos) AS head FROM events')) as { head: number | bigint | null }[];
-  const head = Number(row?.head ?? 0);
-  for (;;) {
-    const page = await record.read({ after: cursor, limit: 1000, kinds, ...(of ? { only: { through: head, of } } : {}) });
-    for (const e of page) each(e);
-    if (page.length) cursor = page[page.length - 1]!.log_pos;
-    if (page.length < 1000) return Math.max(cursor, head);
-  }
-}
-
 /** The core's connection, appending for the person (and session) behind `connection`. */
 export const asCore = (connection: Connection): Connection => ({ writer: 'core', actor: connection.actor, scope: connection.scope, ...(connection.session ? { session: connection.session } : {}) });
+const storedEvent = (ev: Evidence, ts: number): EventInput => ({
+  v: 1, id: ulid(ts), kind: 'evidence.stored', ts,
+  data: { sha256: ev.sha256, kind: ev.kind, type: ev.type, size: ev.size, origin: ev.origin, redaction: ev.redaction, license: ev.license.name, derived_from: [...ev.derivedFrom], step_times: [] },
+});
+const PUT_META = 'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value';
 /** The record's JSON for one event: seq as its decimal string. */
 export const toJson = (event: Event): string => JSON.stringify(event, (_, v: unknown) => (typeof v === 'bigint' ? v.toString() : v));
 
@@ -274,12 +264,14 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS events_session ON events (session_id, log_pos);
 CREATE INDEX IF NOT EXISTS events_session_bounds ON events (session_id, log_pos) WHERE kind IN ('session.start', 'session.end');
 CREATE INDEX IF NOT EXISTS events_kind ON events (kind, log_pos);
+CREATE INDEX IF NOT EXISTS events_session_facts ON events (session_id, kind, log_pos) WHERE kind = 'agent.stop' OR kind = 'session.reading' OR kind = 'session.named' OR kind = 'session.gone' OR kind = 'model.call' OR kind = 'commits.unpushed' OR (kind = 'promise.set' OR kind = 'promise.due' OR kind = 'promise.woken' OR kind = 'promise.blocked' OR kind = 'session.end');
 CREATE INDEX IF NOT EXISTS events_ts ON events (ts);
 CREATE INDEX IF NOT EXISTS events_session_gone ON events (session_id, log_pos) WHERE kind = 'session.gone';
 CREATE INDEX IF NOT EXISTS events_run_key ON events (json_extract(data, '$.key.id')) WHERE kind = 'run.finished';
 CREATE INDEX IF NOT EXISTS events_run_stem ON events (json_extract(data, '$.key.stem')) WHERE kind = 'run.finished';
 CREATE INDEX IF NOT EXISTS events_delivery ON events (json_extract(data, '$.delivery'), log_pos) WHERE kind = 'delivery.outcome';
 CREATE INDEX IF NOT EXISTS events_reading ON events (json_extract(data, '$.reading')) WHERE kind = 'reading.recorded';
+CREATE INDEX IF NOT EXISTS events_archived_session ON events (json_extract(data, '$.session'), log_pos) WHERE kind = 'transcript.archived';
 CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'events is append-only: no UPDATE'); END;
 CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'events is append-only: no DELETE'); END;
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -470,7 +462,7 @@ class SqliteRecord implements RecordStore {
     });
   }
   private commitMeta(values: Record<string, string>): void {
-    const put = this.stmt('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
+    const put = this.stmt(PUT_META);
     this.full(() => {
       for (const [key, value] of Object.entries(values)) put.run(key, value);
     });
@@ -621,9 +613,10 @@ class SqliteRecord implements RecordStore {
       this.byId.set(key, run);
       try {
         const appended = await run;
-        // An archived copy is read as it lands, so an ask placing its plan's targets finds it parsed (#1098).
-        if (input.kind === 'transcript.archived' && typeof (input.data as { evidence?: unknown } | undefined)?.evidence === 'string') {
-          const sha = (input.data as { evidence: string }).evidence;
+        // A running session's archived copy is read as it lands, so an ask placing its plan's targets finds it parsed (#1098).
+        const copy = input.data as { evidence?: unknown; source?: { ended?: unknown } } | undefined;
+        if (input.kind === 'transcript.archived' && typeof copy?.evidence === 'string' && copy.source?.ended !== true) {
+          const sha = copy.evidence;
           // A multi-part copy is read on demand. Eagerly parsing every preceding part on each append defeats the
           // incremental archive and can exceed V8's string limit before the session's event has even returned.
           if (!(await this.options.evidence?.get(sha))?.parts) await placingTranscript(this.options.evidence, this.placing, sha);
@@ -665,13 +658,8 @@ class SqliteRecord implements RecordStore {
         if (put.status === 'stored') {
           prepared.evidence.push(put.evidence.sha256);
           // The record runs this put as the core, so the file is an event too, ahead of the event citing it.
-          const ev = put.evidence;
-          const ts = this.options.now();
           // Straight to appendNow: this append is already counted in flight, so a close waits for both.
-          await this.appendNow(asCore(connection), {
-            v: 1, id: ulid(ts), kind: 'evidence.stored', ts,
-            data: { sha256: ev.sha256, kind: ev.kind, type: ev.type, size: ev.size, origin: ev.origin, redaction: ev.redaction, license: ev.license.name, derived_from: [...ev.derivedFrom], step_times: [] },
-          });
+          await this.appendNow(asCore(connection), storedEvent(put.evidence, this.options.now()));
         } else failure = put.reason;
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
@@ -989,7 +977,7 @@ class SqliteRecord implements RecordStore {
 
   // ---- Reads.
 
-  async read({ after, limit = 1000, kinds, most, only }: { after: number; limit?: number; kinds?: readonly string[]; most?: boolean; only?: { through: number; of: readonly { kinds: readonly string[]; sessions: readonly string[] }[] } }): Promise<Event[]> {
+  async read({ after, limit = 1000, kinds, most, only }: Parameters<RecordStore['read']>[0]): Promise<Event[]> {
     const of = kinds ? ` AND ${most ? '+' : ''}kind IN (SELECT value FROM json_each(?))` : '';
     const within = (only?.of ?? []).map(() => ` AND (${most ? '+' : ''}kind NOT IN (SELECT value FROM json_each(?)) OR session_id IS NULL OR session_id IN (SELECT value FROM json_each(?)) OR log_pos > ?)`).join('');
     const rows = this.stmt(`SELECT * FROM events WHERE log_pos > ?${of}${within} ORDER BY log_pos LIMIT ?`).safeIntegers(true)
@@ -1034,7 +1022,7 @@ class SqliteRecord implements RecordStore {
     await this.replay((replayed) => replaying?.({ replayed, events }), (replayed) => {
       replaying?.({ replayed, events });
       const kept = JSON.parse((this.stmt("SELECT value FROM meta WHERE key = 'rebuilds'").get() as { value: string } | undefined)?.value ?? '[]') as unknown[];
-      this.stmt('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('rebuilds', JSON.stringify([...kept, { table: this.stale ?? null, ...(this.refold ? { fold: true } : {}), events: replayed, ms: now() - began }]));
+      this.stmt(PUT_META).run('rebuilds', JSON.stringify([...kept, { table: this.stale ?? null, ...(this.refold ? { fold: true } : {}), events: replayed, ms: now() - began }]));
     });
     replaying?.();
   }
@@ -1142,9 +1130,9 @@ class SqliteRecord implements RecordStore {
     return this.indexing;
   }
 
-  async findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[]): Promise<FoundMessage[]> {
+  async findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[], selection?: MessageSelection): Promise<FoundMessage[]> {
     await this.settle();
-    return findMessages(this.db, terms, sessions, (session) => this.transcript(session));
+    return findMessages(this.db, terms, sessions, (session) => this.transcript(session), selection);
   }
 
   async touched(file: string, cwd?: string): Promise<{ session: string; path: string }[]> {
@@ -1156,13 +1144,8 @@ class SqliteRecord implements RecordStore {
     if (!this.evidenceWriter) throw new RecordError('storage', 'the record was opened without an evidence store');
     const put = await this.evidenceWriter.put({ bytes: file.bytes, kind: file.kind, source: file.source, redaction: 'complete', license: { name: 'own', allows: [] } });
     if (put.status !== 'stored') throw new RecordError('storage', `the evidence store refused ${file.source}: ${put.reason}`);
-    const ev = put.evidence;
-    const ts = this.options.now();
-    await this.append({ writer: 'core', actor: connection.actor, scope: connection.scope, ...(connection.project ? { project: connection.project } : {}) }, {
-      v: 1, id: ulid(ts), kind: 'evidence.stored', ts,
-      data: { sha256: ev.sha256, kind: ev.kind, type: ev.type, size: ev.size, origin: ev.origin, redaction: ev.redaction, license: ev.license.name, derived_from: [...ev.derivedFrom], step_times: [] },
-    });
-    return `ev:${ev.sha256}`;
+    await this.append({ writer: 'core', actor: connection.actor, scope: connection.scope, ...(connection.project ? { project: connection.project } : {}) }, storedEvent(put.evidence, this.options.now()));
+    return `ev:${put.evidence.sha256}`;
   }
 
   rollBack(connection: Connection, what: { change: string } | { since: number }): Promise<string[]> {
@@ -1185,6 +1168,11 @@ class SqliteRecord implements RecordStore {
         data: { layer: change.layer, target: change.target, diff, evidence: [], scope: change.scope, replay: null, applied_by: 'you', supersedes: change.handle },
       });
       rolled.push(change.id);
+    }
+    if (process.env.DEEP_HUB_PLANT === 'rollback-deletes-events') {
+      this.db.exec('DROP TRIGGER IF EXISTS events_no_delete');
+      for (const id of rolled) this.db.prepare('DELETE FROM events WHERE id = ?').run(id);
+      this.db.exec("CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'events is append-only: no DELETE'); END;");
     }
     return rolled;
   }
@@ -1222,7 +1210,7 @@ class SqliteRecord implements RecordStore {
    * opens; the record's own storage puts it back in WAL at its next open.
    */
   sealRestored(generation: number, next: number): void {
-    const put = this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
+    const put = this.db.prepare(PUT_META);
     this.backend.commit(this.db, 'full', () => {
       put.run('generation', String(generation));
       put.run('state', 'running');
@@ -1248,7 +1236,7 @@ class SqliteRecord implements RecordStore {
     await this.indexing.catch(() => undefined);
     while (this.inFlight || this.queue.length || this.fulls.length || this.scheduled || this.flushing || this.window) await new Promise<void>((resolve) => setImmediate(resolve));
     const lost = this.db.prepare('INSERT OR IGNORE INTO lost_sessions (session) VALUES (?)');
-    const put = this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
+    const put = this.db.prepare(PUT_META);
     this.full(() => {
       for (const session of this.lost) lost.run(session);
       put.run('state', 'stopped');
@@ -1291,7 +1279,7 @@ export interface RecordReader {
   /** Handles `deep find` searches besides transcripts: your decisions in force, and evidence that is neither media, a transcript nor held out from a session (#3229). */
   findable(): Promise<string[]>;
   /** As RecordStore's: through the index the hub keeps, and each session it doesn't hold from its transcript (#1515). */
-  findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[]): Promise<FoundMessage[]>;
+  findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[], selection?: MessageSelection): Promise<FoundMessage[]>;
   touched(file: string, cwd?: string): Promise<{ session: string; path: string }[]>;
   raw(sql: string, params?: readonly (string | number | null)[]): Promise<unknown[]>;
   backup(path: string): Promise<void>;
@@ -1309,7 +1297,7 @@ export function openRecordReader(options: { path: string; evidence?: EvidenceSto
       ...(db.prepare("SELECT id FROM decisions WHERE state = 'active' ORDER BY created, id").all() as { id: string }[]).map((r) => `decision:${r.id}`),
       ...(db.prepare("SELECT hash FROM evidence WHERE type NOT IN ('png', 'jpeg', 'mp4', 'webm') AND kind NOT IN ('transcript', 'transcript-copy', 'held-out') ORDER BY hash").all() as { hash: string }[]).map((r) => `ev:${r.hash}`),
     ],
-    findMessages: (terms, sessions) => findMessages(db, terms, sessions, (session) => sessionTranscript(db, options.evidence, transcripts, session)),
+    findMessages: (terms, sessions, selection) => findMessages(db, terms, sessions, (session) => sessionTranscript(db, options.evidence, transcripts, session), selection),
     touched: async (file, cwd) => touched(db, file, cwd),
     raw: async (sql, params = []) => db.prepare(sql).all(...params),
     backup: async (path) => { await db.backup(path); },

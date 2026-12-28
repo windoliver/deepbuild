@@ -1,0 +1,33 @@
+$ deep host remove game-box
+game-box: 6 changes made as root come as one root plan, ask:01MA4G9Z0WAJR0KGQP145KN8P1: read it, answer it (deep inbox answer ask:01MA4G9Z0WAJR0KGQP145KN8P1 approve), then run deep host run ask:01MA4G9Z0WAJR0KGQP145KN8P1 in your own terminal
+
+deep: running ask:01MA4G9Z0WAJR0KGQP145KN8P1 on game-box as root. Type your sudo password only at sudo's own prompt.
+deep-undo	undone	0
+deep-undo	undone	1
+deep-undo	undone	2
+deep-undo	undone	3
+deep-undo	undone	4
+deep-undo	undone	5
+Connection to 127.0.0.1 closed.
+deep: run:01MA4G9ZS9DTM0XVRR8ZDKD2P0 ran ask:01MA4G9Z0WAJR0KGQP145KN8P1 on game-box as root and exited 0; its output is kept as evidence 84939d3430b7.
+game-box: undid 6 changes as root
+  undone: Open TCP port 443 of game-box to the network, in ufw or firewalld where one is on
+  undone: Give the relay its certificate again within a day of each renewal
+  undone: Run the relay at https://lima-dh5872-b409a1d0.local as deep-relay, started at boot, and restart it once to see it answer within 10 s
+  undone: Install the relay this release holds for game-box, its SHA-256 checked there first
+  undone: Make the system user deep-relay on game-box, with no home and no login shell
+  undone: Copy the certificate for lima-dh5872-b409a1d0.local you hold on game-box, /etc/dh5872/fullchain.pem, and its key for the relay
+
+
+claim claim:01MA4GA2BANX5W6Z1QDVEG18K0: PASS
+verdict verdict:01MA4GA4BXYCWC00DS8GHHVAZ3
+check run run:01MA4GA2GP2P1XXX052TF2YS38: sh '.deepbuild/checks/relay.json'
+reason: .deepbuild/checks/relay.json: PASS on 1 clean run
+requirement req:session60c71ae9b2b041b1a8b141d11a7822350#R1: PASS (1 of 1 clean runs)
+
+The receipt in deep report claim:01MA4GA2BANX5W6Z1QDVEG18K0:
+PASS on 652db35cfce4f85411a34bff59e51e532bcf37ef
+.deepbuild/checks/relay.json: PASS on 1 clean run
+.deepbuild/checks/relay.json: port 443 of lima-dh5872-b409a1d0.local is closed to this desktop: ETIMEDOUT
+.deepbuild/checks/relay.json: the relay's unit, binary, user and certificate copy are gone from game-box
+req:session60c71ae9b2b041b1a8b141d11a7822350#R1: PASS by .deepbuild/checks/relay.json (code)

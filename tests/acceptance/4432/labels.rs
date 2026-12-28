@@ -90,6 +90,7 @@ fn board() -> Board {
             padding: 2.0,
             fold: Fold::Dot,
             zoom: [0.0, f64::INFINITY],
+            along: None,
         });
     }
     Board {
@@ -99,6 +100,7 @@ fn board() -> Board {
             cell: 2.0,
             base: BASE_ZOOM,
             frame: [x0 - 40.0, y0 - 40.0, x1 - x0 + 80.0, y1 - y0 + 80.0],
+            plant: Default::default(),
         },
     }
 }
@@ -127,7 +129,7 @@ impl Board {
             .iter()
             .enumerate()
             .filter(|(_, l)| in_view(l.target, window))
-            .map(|(i, l)| (i, cold[&l.id]))
+            .map(|(i, l)| (i, cold[&l.id].clone()))
             .collect()
     }
 }
@@ -144,7 +146,7 @@ fn same_spot(a: &Spot, b: &Spot) -> bool {
         (Spot::At { anchor: p, x: px, y: py }, Spot::At { anchor: q, x: qx, y: qy }) => {
             p == q && px.to_bits() == qx.to_bits() && py.to_bits() == qy.to_bits()
         }
-        (Spot::Folded(f), Spot::Folded(g)) => f == g,
+        (Spot::Folded(f, _), Spot::Folded(g, _)) => f == g,
         _ => false,
     }
 }

@@ -99,7 +99,8 @@ pub(super) fn read(view: &crate::record::View, kind: Kind, opened: Option<&str>)
         | Kind::Welcome
         | Kind::Agents
         | Kind::Rules
-        | Kind::Decided => Vec::new(),
+        | Kind::Decided
+        | Kind::Page(_) => Vec::new(),
     };
     let deadlines = match (kind, sessions.first()) {
         (Kind::Session, Some((first, ..))) => {
@@ -133,6 +134,9 @@ pub(super) fn read(view: &crate::record::View, kind: Kind, opened: Option<&str>)
             details.extend(why.map(|(code, text)| crate::codes::reason(code, text)));
             if crate::plain::planted("session-page-line-pr") {
                 details.push(crate::plain::PLANTED_PR_LINE.to_owned());
+            }
+            if crate::plain::planted("session-page-line-attempt") {
+                details.push(crate::plain::PLANTED_ATTEMPT_LINE.to_owned());
             }
             details
         }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: eight-influences.test.mjs builds deep-gpu with cargo into the checkout's target folder and copies it out, so a sibling's cargo build rewriting target/ under it would void the run", "timed": [], "slow": ["eight-influences.test.mjs"] }

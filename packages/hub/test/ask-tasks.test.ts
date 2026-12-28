@@ -1,19 +1,18 @@
 // Ask-tasks hardening (#303 follow-up): a definition locks only on check files the session's folder really holds, a
 // replayed prompt opens its task once, and a definition that your answer would empty locks nothing; the undo of a
 // definition ask's default is refused once the definition locked on it.
-import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawnSync, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
 import { hookLine, send, withHub, type Hub } from './hub.js';
+import { idleAgent } from './stand-in.js';
 
 const CLI = fileURLToPath(new URL('../../cli/dist/main.js', import.meta.url));
-const procs: ChildProcess[] = [];
-afterAll(() => { for (const p of procs) p.kill('SIGTERM'); });
 const SESSION = '7a2b3c4d-3333-4333-8444-555566667777';
 const HANDLE = `session:${SESSION.replace(/[^0-9A-Za-z]/g, '')}`;
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -79,8 +78,7 @@ const GOOD = 'support refresh tokens';
 
 describe('ask-tasks hardening', () => {
   it('locks a definition only on check files the folder holds: a link out of it, a folder, a missing file and a path out of it refuse the lock, and the lock on a real file carries its bytes\' digest', async () => {
-    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(claude);
+    const claude = idleAgent();
     await withHub(async (root, home, hub: Hub) => {
       const w = world(home, [
         draft(BAD, [req('R1', 'expired tokens are rejected', { check: '.deepbuild/checks/link.sh' })]),
@@ -115,8 +113,7 @@ describe('ask-tasks hardening', () => {
   }, 90_000);
 
   it('a replayed prompt hook opens its task once and locks its definition once', async () => {
-    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(claude);
+    const claude = idleAgent();
     await withHub(async (root, home, hub: Hub) => {
       const w = world(home, [draft(GOOD, [req('R1', 'a refresh token is accepted', { check: '.deepbuild/checks/ok.sh' })])]);
       await hub.restart(w.env);
@@ -142,8 +139,7 @@ describe('ask-tasks hardening', () => {
   }, 90_000);
 
   it('a definition whose requirement handles repeat locks nothing: an ID listed twice, and R2 then a row with no such ID (#3860)', async () => {
-    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(claude);
+    const claude = idleAgent();
     await withHub(async (root, home, hub: Hub) => {
       const w = world(home, [
         draft(BAD, [req('R1', 'tokens are parsed', { on_base: 'passes' }), req('R1', 'expired tokens are rejected')]),
@@ -170,8 +166,7 @@ describe('ask-tasks hardening', () => {
   }, 90_000);
 
   it('outside text locks at once without what it added and raises no ask, and a definition it alone would fill locks nothing (#303)', async () => {
-    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(claude);
+    const claude = idleAgent();
     await withHub(async (root, home, hub: Hub) => {
       // A source line from a reading the work source doesn't hold is an unknown author, outside the repo.
       const w = world(home, [
@@ -199,8 +194,7 @@ describe('ask-tasks hardening', () => {
   }, 240_000);
 
   it('a requirement whose surface has no fixed form waits for one early question, and one with a fixed form locks with its surface (#874)', async () => {
-    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(claude);
+    const claude = idleAgent();
     await withHub(async (root, home, hub: Hub) => {
       const service = { kind: 'service', routes: ['/health'], format: 'json' };
       const queue = { kind: 'queue', name: 'orders' };
@@ -230,4 +224,35 @@ describe('ask-tasks hardening', () => {
       }
     });
   }, 120_000);
+
+  it('a requirement whose check is a document check locks on_base passes when its definition leaves it out, and fails when it says so; a command check left out locks fails (#5368)', async () => {
+    const claude = idleAgent();
+    await withHub(async (root, home, hub: Hub) => {
+      const audit = '.deepbuild/checks/scene-audit.json';
+      const unsaid = (r: Obj): Obj => Object.fromEntries(Object.entries(r).filter(([key]) => key !== 'on_base'));
+      const asks = ['draw the release scene', 'draw the release scene with a crate', GOOD];
+      const w = world(home, [
+        draft(asks[0]!, [unsaid(req('R1', 'every item rests on something', { check: audit }))]),
+        draft(asks[1]!, [req('R1', 'every item rests on something', { check: audit })]),
+        draft(asks[2]!, [unsaid(req('R1', 'a refresh token is accepted', { check: '.deepbuild/checks/ok.sh' }))]),
+      ]);
+      writeFileSync(join(w.work, audit), JSON.stringify({ kind: 'geometry.audit', doc: '01JB5368D0000000000000000A', input: { scope: 'scene' } }));
+      await hub.restart(w.env);
+      const s = session(root, w, claude);
+      const l = ledger(root);
+      try {
+        await s.hook('SessionStart', { source: 'startup' });
+        await l.settle(() => l.events('session.start').length > 0);
+        for (const text of asks) await s.typed(text);
+        await l.settle(() => [0, 1, 2].every((n) => l.locked(s.handle(n)).length > 0), 60_000);
+        const onBase = (n: number) => (l.locked(s.handle(n))[0]?.requirements as Obj[] | undefined)?.[0]?.on_base;
+        const locks = JSON.stringify({ asked: l.events('user.ask').length, tasks: l.events('task.created').map((e) => e.task_ref), locked: l.events('definition.locked').map((e) => [e.task_ref, (e.requirements as Obj[])[0]?.on_base]) });
+        expect(onBase(0), `a document check left without on_base locks passes: ${locks}`).toBe('passes');
+        expect(onBase(1), 'a document check whose definition says fails keeps it').toBe('fails');
+        expect(onBase(2), 'a command check left without on_base locks fails').toBe('fails');
+      } finally {
+        l.db.close();
+      }
+    });
+  }, 90_000);
 });

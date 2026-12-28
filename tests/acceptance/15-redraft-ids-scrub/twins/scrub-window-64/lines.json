@@ -1,0 +1,14 @@
+{
+  "crates/deep-evidence/src/scrub.rs": [
+    {
+      "find": [
+        "        for value in values.iter().filter(|v| !v.is_empty()) {",
+        "            for form in self::forms(value) {"
+      ],
+      "wrong": [
+        "        for value in values.iter().filter(|v| !v.is_empty() && v.len() <= 64) {",
+        "            for form in self::forms(value) {"
+      ]
+    }
+  ]
+}

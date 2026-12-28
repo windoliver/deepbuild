@@ -1,0 +1,26 @@
+{
+  "failures": {},
+  "skips": [
+    {
+      "id": "tests/acceptance/475/ac7-discards.test.ts › AC7 #475.732f1610 rays honor a material operator's discards › AC7 #475.732f1610 under a sun straight down with rays on, the plate discarding where fract(4 u) < 0.5 casts four stripes 0.125 m wide: no direct sun at their centres, the full sun within 1% between them, as the frame with rays off reads",
+      "note": "",
+      "reason": "retired by #475: the first draft places its plates as mesh.asset@1 items with params.node.scene, and at the base such an item draws its file's own materials, so the item's discarding operator never reaches the plate (the merge base's own deep-gpu casts one solid shadow under it with rays off too); its operator also multiplies uv0's unbounded u, which the base's operator check refuses as operator_compile. tests/acceptance/475-redraft-a/ and tests/acceptance/475-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (475-redraft-a and 475-redraft-b, each 6/6 on the work in Mac runs suite5, fix2 and the merged head, 2026-12-19)",
+      "redraft": "tests/acceptance/475-redraft-a/ac7-discards.test.ts"
+    },
+    {
+      "id": "tests/acceptance/475/ac7-discards.test.ts › AC7 #475.732f1610 rays honor a material operator's discards › AC7 #475.732f1610 a second plate whose discard reads screen_uv keeps its light's shadow map with rays on, and the receipt names that plate and the reason",
+      "note": "",
+      "reason": "retired by #475: the first draft places its plates as mesh.asset@1 items with params.node.scene, and at the base such an item draws its file's own materials, so the item's discarding operator never reaches the plate (the merge base's own deep-gpu casts one solid shadow under it with rays off too); its operator also multiplies uv0's unbounded u, which the base's operator check refuses as operator_compile. tests/acceptance/475-redraft-a/ and tests/acceptance/475-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (475-redraft-a and 475-redraft-b, each 6/6 on the work in Mac runs suite5, fix2 and the merged head, 2026-12-19)",
+      "redraft": "tests/acceptance/475-redraft-a/ac7-discards.test.ts"
+    },
+    {
+      "id": "tests/acceptance/475/ac11-taste.test.ts › AC11 #475.796c19c5 the screenshots, the recording and the one taste call on them › AC11 #475.796c19c5 the run writes the rect light's penumbra, the occlusion at the box foot, the arm's shadow, the discard plate's stripes and the arm raising from the renderer's own output, and the recorded call on exactly those says they look right",
+      "note": "",
+      "reason": "retired by #475: the first draft draws its discard-stripes picture from the same plate as its AC7 tests, a mesh.asset@1 item placed with params.node.scene, so at the base the item's discarding operator never reaches the plate and the picture shows one solid shadow, not the stripes the criterion names; no taste call on it could say the stripes look right. tests/acceptance/475-redraft-a/ac11-taste.test.ts and tests/acceptance/475-redraft-b/ac11-taste.test.ts are its tests, each drawing its own working plate. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (475-redraft-a and 475-redraft-b ac11-taste.test.ts, each PASS on the work with the recorded delegated taste call in Mac run fix3, 2026-12-19)",
+      "redraft": "tests/acceptance/475-redraft-a/ac11-taste.test.ts"
+    }
+  ]
+}

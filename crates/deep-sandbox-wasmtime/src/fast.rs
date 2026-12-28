@@ -10,6 +10,7 @@ use wasmi::{CompilationMode, Config, Engine, Instance, Module, ResumableCall, St
 use crate::{Call, Faults, Outcome, Program, Tier, Val};
 
 const SLICE: u64 = 1 << 22;
+const BLOCK: usize = 4096;
 
 pub(crate) fn engine() -> &'static Engine {
     static ENGINE: OnceLock<Engine> = OnceLock::new();
@@ -89,7 +90,7 @@ enum Done {
 pub(crate) struct State {
     store: Store<()>,
     history: Vec<Done>,
-    handed: bool,
+    handed: Option<Vec<u8>>,
 }
 
 pub(crate) struct Fast {
@@ -118,6 +119,27 @@ fn of_wasmi(v: wasmi::Val) -> Option<Val> {
     })
 }
 
+fn changed(before: &[u8], now: &[u8]) -> Vec<Done> {
+    if before.len() != now.len() {
+        return vec![Done::Memory(now.to_vec())];
+    }
+    let mut out = Vec::new();
+    let mut run = None;
+    for at in (0..now.len()).step_by(BLOCK).chain([now.len()]) {
+        let end = (at + BLOCK).min(now.len());
+        let differs = at < now.len() && before[at..end] != now[at..end];
+        match (differs, run) {
+            (true, None) => run = Some(at),
+            (false, Some(from)) => {
+                out.push(Done::Write(from, now[from..at].to_vec()));
+                run = None;
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 fn kind(t: TrapCode) -> &'static str {
     match t {
         TrapCode::IntegerDivisionByZero => "divide",
@@ -142,7 +164,7 @@ impl Fast {
             state: Rc::new(UnsafeCell::new(State {
                 store,
                 history: Vec::new(),
-                handed: false,
+                handed: None,
             })),
             instance,
             program: program.clone(),
@@ -200,10 +222,16 @@ impl Fast {
     }
 
     pub(crate) fn memory_mut(&mut self, name: &str) -> Option<&mut [u8]> {
+        if self.st().handed.is_none() {
+            let before = self
+                .memory("memory")
+                .map(<[u8]>::to_vec)
+                .unwrap_or_default();
+            self.st().handed = Some(before);
+        }
         let instance = self.instance;
         let st = self.st();
         let m = instance.get_memory(&st.store, name)?;
-        st.handed = true;
         Some(m.data_mut(&mut st.store))
     }
 
@@ -220,11 +248,12 @@ impl Fast {
     }
 
     pub(crate) fn call(&mut self, call: &Call) -> Result<Outcome, String> {
-        if self.st().handed {
-            let whole = self.memory("memory").map(<[u8]>::to_vec);
-            let st = self.st();
-            st.handed = false;
-            st.history.extend(whole.map(Done::Memory));
+        if let Some(before) = self.st().handed.take() {
+            let changes = self
+                .memory("memory")
+                .map(|now| changed(&before, now))
+                .unwrap_or_default();
+            self.st().history.extend(changes);
         }
         self.st().history.push(Done::Call(call.clone()));
         let fuel = match self.program.faults.fast_tier_drops_fuel {
@@ -333,7 +362,48 @@ impl Fast {
 #[cfg(test)]
 mod tests {
     use super::compile;
-    use crate::Faults;
+    use crate::{Call, Faults, Runner, Tier};
+
+    const TRAPS_ON_TWO_WRITES: &str = r#"(module (memory (export "memory") 1 1)
+      (global $calls (mut i32) (i32.const 0))
+      (func (export "step")
+        (global.set $calls (i32.add (global.get $calls) (i32.const 1)))
+        (if (i32.and (i32.eq (i32.load (i32.const 0)) (i32.const 7))
+              (i32.and (i32.eq (i32.load (i32.const 8192)) (i32.const 9))
+                       (i32.eq (global.get $calls) (i32.const 3))))
+          (then unreachable))))"#;
+
+    fn trap_after_two_handed_writes(tier: Tier) -> (u32, u32) {
+        let wasm = wat::parse_str(TRAPS_ON_TWO_WRITES).unwrap();
+        let rewritten = deep_canvas_sandbox::rewrite::rewrite(&wasm, Default::default()).unwrap();
+        let mut runner =
+            Runner::tiered(&rewritten.bytes, None, Faults::default(), true, tier).unwrap();
+        let step = Call {
+            export: "step".into(),
+            args: Vec::new(),
+            fuel: 1_000_000,
+            stack: 1 << 16,
+            deadline: None,
+        };
+        runner.memory_mut("memory").unwrap()[0..4].copy_from_slice(&7i32.to_le_bytes());
+        assert!(runner.call(&step).unwrap().trap.is_none());
+        runner.memory_mut("memory").unwrap()[8192..8196].copy_from_slice(&9i32.to_le_bytes());
+        assert!(runner.call(&step).unwrap().trap.is_none());
+        let trap = runner
+            .call(&step)
+            .unwrap()
+            .trap
+            .expect("the third call traps");
+        (trap.function, trap.offset)
+    }
+
+    #[test]
+    fn the_fast_tier_locates_a_trap_that_needs_every_write_into_handed_memory() {
+        assert_eq!(
+            trap_after_two_handed_writes(Tier::Fast),
+            trap_after_two_handed_writes(Tier::Optimized)
+        );
+    }
 
     const EXACT_FUNCTION_IMPORT: &[u8] = &[
         0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x04, 0x01, 0x60, 0x00, 0x00, 0x02,

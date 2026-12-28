@@ -1,0 +1,28 @@
+#5446's acceptance tests on the base 5a2aa8ea13 (main, Merge pull request #5505), with only this folder added.
+
+NOT RUN: no test of this suite ran on the base. The suite runs on macOS only (onMac), and this job ran on the Linux
+machine, where no vitest and no cargo build were started. The base run will run on the Mac:
+
+  npm ci --ignore-scripts && npm run build --workspaces
+  node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5446 --testTimeout=600000
+
+What ran here: node scripts/repo-rules.mjs, exit 1: no finding names this folder; it reads two rules BLOCKED for this
+worktree, licenses (no node_modules) and physics-build (no target/debug/deep-physics). tsc did not run: this worktree
+has no node_modules, and symlinking one in is not allowed here.
+
+Per criterion, each NOT RUN, so INCONCLUSIVE, never a pass. What reading the base's code says each should show (not read
+from a run):
+
+  AC1 #5446.2484c8ad older-hub.test.ts, both tests: expected to fail "primary:", "update first:" and "restart step:".
+       record::connect stores the older-hub screen and leaves the list Unreachable, so hub_down::place draws the
+       notice; hub_down::section's only control is "Restart the hub" (Control::Main), and the hub-older paragraph in
+       views.rs is a plain div with no accessible node, so no update reaches the tree.
+  AC2 #5446.cbcdb8f6 older-app.test.ts: expected to fail "app to update:" (hub.app_older is drawn only in the
+       inaccessible hub-older paragraph) and "names the hub:" (the "Restart the hub" button).
+  AC3 #5446.84ca15c7 stopped-and-first-launch.test.ts: both expected to pass. The stopped service draws "The hub's
+       login service isn't loaded." and "Restart the hub"; hub_down::place draws nothing before setup::never_ran
+       turns false.
+  twins.test.ts: the AC1 and AC2 twins expected INCONCLUSIVE at their clean precondition, since the base fails both
+       criteria. The stopped-service twin expected to fail: the plant stopped-hub-says-update doesn't exist on the
+       base, so the planted screen equals the clean one. The first-launch twin expected to pass: the plant
+       hub-notice-before-setup exists on the base (hub_down.rs, #5304).

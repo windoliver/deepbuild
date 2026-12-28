@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac1-replica.test.ts and ac3-unchanged.test.ts build deep-drive at the head and at the merge base through the quiet check and drive the real app on macOS, and ac1-replica.test.ts adds a git worktree of the checkout", "slow": ["ac1-replica.test.ts", "ac3-unchanged.test.ts"] }

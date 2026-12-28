@@ -1,0 +1,31 @@
+Base 5f4657f3b4 on the Spark (Linux, headless Google Chrome, WebGPU on SwiftShader), 2026-12-14, coord-test-runs runs b5392c to b5392j.
+deep-show (--no-default-features --features full) and deep-player's tests built clean under scripts/lease.
+tsc -p tests/acceptance/5392/tsconfig.json exits 0.
+
+own-test.test.ts: fails for the expected reason, deep-player has no test whose name contains heightmap. Its planted twin passes.
+
+     × #5392.6c3aa6cd cargo test -p deep-player heightmap runs at least one test and every one passes
+     ✓ #5392.6c3aa6cd planted twin: a filter no deep-player test matches runs no test and the judge fails it
+AssertionError: cargo test --locked -p deep-player heightmap:
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+: expected [ Array(1) ] to deeply equal []   (the one failure: "it runs no test whose name contains heightmap")
+
+plays.test.ts: BLOCKED on this machine. It was not run to its criterion.
+
+Both bundles export, the player becomes ready on WebGPU, and it draws a frame on each seek (probe().frames goes up by one per
+seek). But this Chrome gives a test none of its WebGPU canvas's pixels:
+- Page.captureScreenshot shows the canvas as transparent or as one flat dark grey, whatever the scene.
+- drawImage of the canvas reads all zero.
+- toDataURL in the drawing task gives no image that can be decoded.
+Five throwaway scene variants all read the same: the plate as is, full ambient light, a red sky, a perspective camera and a box.
+So the readback fails here, not the fixture. The suite answers BLOCKED in this case.
+
+Not done: a base run on a machine whose headless Chrome reads back its WebGPU canvas, such as the Mac, the way #1042's suite
+reads it. What is expected there: the heightmap test fails, because the player refuses the scene at params/terrain/height and
+draws the look's ground instead, and the flat twin passes.
+
+     × #5392.a5601906 the web player draws the heightmap plate from the bundle's store: each strip's top edge stands at its heightmap height (5, 1, 7 and 3 m) within 0.4 m
+     × #5392.a5601906 planted twin: the strip reading tells a drawn heightmap from a flat plate: a flat 3 m plate played in the web player reads 3 m on every strip and fails the heightmap's heights on strips 0, 1 and 2
+AssertionError: BLOCKED: the heightmap plate in the web player: the player drew its frame but its WebGPU canvas reads back with no pixel set (toDataURL in the drawing task, the canvas's alpha mode is opaque); this Chrome can't show the frame to a test. Unblock: run on a machine whose headless Chrome reads back its WebGPU canvas, such as the Mac; this is not a pass
+AssertionError: BLOCKED: the flat plate in the web player: (the same)

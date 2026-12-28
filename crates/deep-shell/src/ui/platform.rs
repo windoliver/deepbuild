@@ -13,7 +13,7 @@ use winit::event::{
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
-use winit::monitor::{Fullscreen, MonitorHandle};
+use winit::monitor::MonitorHandle;
 use winit::raw_window_handle::HasWindowHandle;
 use winit::window::{
     Theme, Window as NativeWindow, WindowAttributes, WindowId as NativeId, WindowLevel,
@@ -40,9 +40,9 @@ use super::render::Renderer;
 use super::requests::WindowRequest;
 use super::scene::{ImageFrame, Paint};
 use super::style::CursorStyle;
-use super::window::{DisplayId, WindowBounds, WindowId, WindowKind, WindowOptions};
+use super::window::{DisplayId, WindowId, WindowKind, WindowOptions};
 
-pub use super::headless::{current_headless_renderer, current_platform, HeadlessPlatform};
+pub use super::headless::current_headless_renderer;
 
 pub enum Wake {
     Work,
@@ -192,20 +192,13 @@ fn retained(
     device: &deep_gpu::counted::Wgpu,
     config: &wgpu::SurfaceConfiguration,
 ) -> wgpu::Texture {
-    device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("deep-shell retained frame"),
-        size: wgpu::Extent3d {
-            width: config.width,
-            height: config.height,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: config.format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    })
+    super::render::texture(
+        device,
+        "deep-shell retained frame",
+        [config.width, config.height],
+        config.format,
+        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+    )
 }
 
 fn held(config: &wgpu::SurfaceConfiguration) -> [Held; 2] {
@@ -263,6 +256,7 @@ fn read_back(
         texture.size(),
     );
     super::gpu_ledger::submit(queue, Submission::ReadBack, encoder.finish(), |_| {});
+    deep_gpu::readback::submit_to_host(device, queue);
     let slice = buffer.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
     deep_gpu::wait::poll(device, "deep-shell window read-back").ok()?;
@@ -293,13 +287,6 @@ fn attributes(title: &str, options: &WindowOptions) -> WindowAttributes {
             attributes = attributes
                 .with_surface_size(LogicalSize::new(b.size.width.0, b.size.height.0))
                 .with_position(LogicalPosition::new(b.origin.x.0, b.origin.y.0));
-        }
-        match bounds {
-            WindowBounds::Maximized(_) => attributes = attributes.with_maximized(true),
-            WindowBounds::Fullscreen(_) => {
-                attributes = attributes.with_fullscreen(Some(Fullscreen::Borderless(None)))
-            }
-            WindowBounds::Windowed(_) => {}
         }
     }
     if let Some(min) = options.window_min_size {
@@ -337,16 +324,8 @@ fn appearance(theme: Theme) -> WindowAppearance {
 fn cursor_icon(style: CursorStyle) -> CursorIcon {
     match style {
         CursorStyle::Arrow => CursorIcon::Default,
-        CursorStyle::PointingHand => CursorIcon::Pointer,
         CursorStyle::IBeam => CursorIcon::Text,
-        CursorStyle::ResizeLeftRight => CursorIcon::EwResize,
-        CursorStyle::ResizeUpDown => CursorIcon::NsResize,
         CursorStyle::ResizeColumn => CursorIcon::ColResize,
-        CursorStyle::ResizeRow => CursorIcon::RowResize,
-        CursorStyle::OperationNotAllowed => CursorIcon::NotAllowed,
-        CursorStyle::Crosshair => CursorIcon::Crosshair,
-        CursorStyle::ClosedHand => CursorIcon::Grabbing,
-        CursorStyle::OpenHand => CursorIcon::Grab,
     }
 }
 
@@ -591,6 +570,9 @@ impl Shell {
         let mut restarted = Vec::new();
         for &id in &ids {
             let needs = self.app.borrow_mut().window_needs_draw(id);
+            if needs {
+                super::frame_log::arm(id);
+            }
             if !needs && !super::frame_link::wants_present(id) {
                 continue;
             }
@@ -777,6 +759,7 @@ impl Shell {
         }
         native.filled = true;
         native.unshown = true;
+        super::frame_log::drawing(id, native.display, native.renderer.device());
         if cursor != native.cursor {
             native.cursor = cursor;
             native.window.set_cursor(cursor_icon(cursor).into());
@@ -810,6 +793,9 @@ impl Shell {
         let Some((dirty, interval)) = asked else {
             return;
         };
+        if dirty {
+            super::frame_log::arm(id);
+        }
         let presents = super::frame_link::take_present(id);
         let due = dirty && last.is_none_or(|last| Instant::now() + display / 2 >= last + interval);
         if due {
@@ -831,6 +817,7 @@ impl Shell {
     fn frame(&mut self, _: WindowId) {}
 
     fn input(&mut self, id: WindowId, input: PlatformInput) {
+        super::frame_log::heard();
         let mut app = self.app.borrow_mut();
         app.update_window(id, |window, cx| window.dispatch_event(input, cx));
         app.flush();

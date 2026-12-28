@@ -53,7 +53,7 @@ pub struct Planted {
 }
 
 /// Each lane's seed: the frame's size and format, so equal bytes of another shape hash apart.
-fn seeds(size: [u32; 2], format: Format) -> [u32; 4] {
+pub(crate) fn seeds(size: [u32; 2], format: Format) -> [u32; 4] {
     [1u32, 2, 3, 4].map(|l| {
         let s = hash1(hash1(l.wrapping_mul(0x9E37_79B9)) ^ format.words());
         hash1(hash1(s ^ size[0]) ^ size[1])
@@ -107,7 +107,7 @@ pub struct Hashed {
 
 /// The pass, built once per device.
 pub struct PixelHash {
-    pipeline: wgpu::ComputePipeline,
+    pub(crate) pipeline: wgpu::ComputePipeline,
 }
 
 impl PixelHash {
@@ -273,7 +273,7 @@ impl PixelHash {
         if let Some(back) = &copy_back {
             encoder.copy_buffer_to_buffer(&copy, 0, back, 0, copied);
         }
-        let sent = queue.submit([encoder.finish()]);
+        let sent = crate::readback::submit(device, queue, encoder);
         for b in std::iter::once(&sums_back).chain(copy_back.as_ref()) {
             b.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         }

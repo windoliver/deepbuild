@@ -1,0 +1,12 @@
+{
+  "crates/deep-replica/src/drive/core.rs": [
+    {
+      "find": [
+        "                ty.fallback.retain(|family| *family != \"Noto Sans Arabic\");"
+      ],
+      "wrong": [
+        "                ty.fallback.retain(|family| !family.is_empty());"
+      ]
+    }
+  ]
+}

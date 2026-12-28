@@ -1,0 +1,1 @@
+{"alone":true,"why":"timing: live-seek.test.mjs times each frame's simulate phase (eval_ns, 4 ms) and UI thread (ui_ns, 2 ms) of the ball-and-goal lab's live seek, and the planted one-frame simulate phase, in five runs judged by judgeLimit on each run's idle cores","timed":["live-seek.test.mjs"]}

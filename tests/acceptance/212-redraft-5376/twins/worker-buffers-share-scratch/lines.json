@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/world/step_blocks/stepping.rs": [
+    {
+      "find": [
+        "                plants: self.plants,"
+      ],
+      "wrong": [
+        "                plants: Plants { workers_share_scratch: true, ..self.plants },"
+      ]
+    }
+  ]
+}

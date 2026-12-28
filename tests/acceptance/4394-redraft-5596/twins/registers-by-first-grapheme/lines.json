@@ -1,0 +1,12 @@
+{
+  "crates/deep-text/src/shape.rs": [
+    {
+      "find": [
+        "                None if k + 1 < families.len() => Some(open.insert(needing_glyphs(text))),"
+      ],
+      "wrong": [
+        "                None if k + 1 < families.len() => Some(open.insert(needing_glyphs(text).into_iter().take(1).collect())),"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+Base b140150ddc: a reading from source, not a run. The builds of deep-gpu and deep-show and `npm ci` waited for a build
+grant on a loaded machine and none came inside this job's 30 minutes, so no test ran at the base and the folder
+wasn't typechecked; Node loaded every file with its types stripped. Each line below says how the test fails there by what the base's code does; none of them passes there, and none is a guard.
+
+view3d.test.ts
+  AC1 #5686.e36a3f8b a LUT that moves the lamp onto the running color is refused with status_distance ...
+    FAIL: `status::clash` checks each role as named and through the grade (crates/deep-gpu-layer/src/status.rs), and this
+    look has no grade, so the bound film draws: "view3d draws the film, where status_distance is due".
+  AC3 #5686.ed986887 each of the legend's words keeps at least 4.5:1 against the lifted ground ...
+    FAIL: `status::layer` picks the words' ink against the ground through the exposure, the tone map and the grade
+    (`finish::finish`), which is near black here, so it draws light words, and the LUT has made the ground behind them
+    light: the words keep well under 4.5:1.
+  AC4 #5686.0b50d860 the planted status_check_skips_transform draws the look criterion 1 refuses, and so fails it
+    FAIL, BLOCKED: `deep-gpu run --planted status_check_skips_transform` is an unknown planted name (exit 2).
+
+still.test.ts
+  AC2 #5686.c719700d the still of a document that binds status is refused with status_distance for a LUT, and for a grade ...
+    FAIL: `Hub::dress` resolves the look's own palette against the status distance
+    (crates/deep-show/src/scene3d/look.rs: `resolved`), which holds here, and runs neither the grade nor the LUT, so both
+    documents draw: each reply carries no status_distance and a still.

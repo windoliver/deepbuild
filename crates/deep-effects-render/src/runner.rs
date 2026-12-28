@@ -9,6 +9,7 @@ use deep_canvas_effects::graph::{Kind, Tex, Ty};
 use deep_canvas_effects::interp::Val;
 
 use crate::compile::Compiled;
+use crate::slot::{Bind, Slot};
 use deep_gpu::degradations::Pipelined as _;
 
 /// Every effects-chain and bloom target: linear, before tone mapping.
@@ -33,6 +34,51 @@ pub struct Frame {
     pub eye: [f32; 4],
     pub t: f32,
     pub seed: u32,
+    pub lens: [f32; 3],
+    pub window: Option<Window>,
+}
+
+pub(crate) fn with_lens(source: &str) -> std::borrow::Cow<'static, str> {
+    [source, deep_canvas::lens::WGSL].concat().into()
+}
+
+pub fn lens_of([mapping, focal]: [f32; 2], size: [u32; 2]) -> [f32; 3] {
+    let half = size.map(|n| 0.5 * n as f32 / focal);
+    [mapping, half[0], half[1]]
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Window {
+    pub at: [f32; 4],
+    pub keep: [f32; 4],
+    pub size: [f32; 2],
+    pub inputs: u32,
+}
+
+impl Window {
+    pub(crate) fn new(
+        rect: deep_scene3d_render::rect::Rect,
+        size: [u32; 2],
+        views: &[wgpu::TextureView],
+        framed: &[wgpu::TextureView],
+        clamped: bool,
+    ) -> Window {
+        let inputs = (views.iter().enumerate())
+            .filter(|(_, v)| framed.contains(v))
+            .fold(0, |mask, (i, _)| mask | 1 << i);
+        let ([x, y], [w, h]) = (rect.at.map(|n| n as f32), size.map(|n| n as f32));
+        let target = rect.target.map(|n| n as f32);
+        let keep = match clamped {
+            true => [0.5, 0.5, target[0] - 0.5, target[1] - 0.5],
+            false => [x + 0.5, y + 0.5, x + w - 0.5, y + h - 0.5],
+        };
+        Window {
+            at: [x, y, w, h],
+            keep,
+            size: target,
+            inputs,
+        }
+    }
 }
 
 impl Frame {
@@ -42,11 +88,21 @@ impl Frame {
             b.extend_from_slice(&v.to_le_bytes());
         }
         let (w, h) = (size[0] as f32, size[1] as f32);
-        for v in [w, h, 1.0 / w, 1.0 / h, self.t, 0.0, 0.0, 0.0] {
+        let [mapping, x, y] = self.lens;
+        for v in [w, h, 1.0 / w, 1.0 / h, self.t, mapping, x, y] {
             b.extend_from_slice(&v.to_le_bytes());
         }
         for v in [self.seed, 0, 0, 0] {
             b.extend_from_slice(&v.to_le_bytes());
+        }
+        if let Some(w) = &self.window {
+            let [sw, sh] = w.size;
+            for v in w.at.iter().chain(&w.keep).chain(&[sw, sh, 0.0, 0.0]) {
+                b.extend_from_slice(&v.to_le_bytes());
+            }
+            for v in [w.inputs, 0, 0, 0] {
+                b.extend_from_slice(&v.to_le_bytes());
+            }
         }
         b
     }
@@ -92,14 +148,11 @@ pub struct Runner {
     sampler: wgpu::Sampler,
 }
 
+pub type Groups = (wgpu::BindGroup, wgpu::BindGroup);
+
 /// What one pass bound last frame ([`Runner::rebind`]): its frame and inputs uniforms with what
 /// was last written to each, the textures it reads, and its two groups.
-pub struct Bound {
-    uniforms: [wgpu::Buffer; 2],
-    written: [deep_gpu::counted::Written; 2],
-    textures: Vec<wgpu::TextureView>,
-    pub groups: (wgpu::BindGroup, wgpu::BindGroup),
-}
+pub type Bound = Slot<Groups>;
 
 fn entry(
     binding: u32,
@@ -128,14 +181,25 @@ impl Runner {
         compiled: Compiled,
         format: wgpu::TextureFormat,
     ) -> Runner {
+        let (label, source) = (compiled.checked.op.id.clone(), compiled.wgsl.clone());
+        Runner::labeled(device, compiled, format, &label, source)
+    }
+
+    pub fn labeled(
+        device: &deep_gpu::counted::Wgpu,
+        compiled: Compiled,
+        format: wgpu::TextureFormat,
+        label: &str,
+        source: String,
+    ) -> Runner {
         let c = &compiled.checked;
         let stage = match compiled.kind() {
             Kind::Compute => wgpu::ShaderStages::COMPUTE,
             _ => wgpu::ShaderStages::FRAGMENT,
         };
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(&c.op.id),
-            source: wgpu::ShaderSource::Wgsl(compiled.wgsl.clone().into()),
+            label: Some(label),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
         });
         let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("operator frame"),
@@ -164,10 +228,12 @@ impl Runner {
             };
             wgpu::BindingType::Texture {
                 sample_type,
-                view_dimension: if matches!(ty, Ty::Tex3(_)) {
-                    wgpu::TextureViewDimension::D3
-                } else {
-                    wgpu::TextureViewDimension::D2
+                view_dimension: match (ty, &c.op.inputs[name].from) {
+                    (Ty::Tex3(_), _) => wgpu::TextureViewDimension::D3,
+                    (_, deep_canvas_effects::graph::From::Layers(_)) => {
+                        wgpu::TextureViewDimension::D2Array
+                    }
+                    _ => wgpu::TextureViewDimension::D2,
                 },
                 multisampled: false,
             }
@@ -203,7 +269,7 @@ impl Runner {
             entries: &entries,
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some(&c.op.id),
+            label: Some(label),
             bind_group_layouts: &[Some(&frame_layout), Some(&input_layout)],
             immediate_size: 0,
         });
@@ -212,7 +278,7 @@ impl Runner {
         let pipeline = match compiled.kind() {
             Kind::Compute => Pipeline::Compute(device.create_compute_pipeline(
                 &wgpu::ComputePipelineDescriptor {
-                    label: Some(&c.op.id),
+                    label: Some(label),
                     layout: Some(&layout),
                     module: &module,
                     entry_point: Some("cs"),
@@ -222,7 +288,7 @@ impl Runner {
             )),
             _ => Pipeline::Render(
                 device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some(&c.op.id),
+                    label: Some(label),
                     layout: Some(&layout),
                     vertex: wgpu::VertexState {
                         module: &module,
@@ -278,38 +344,33 @@ impl Runner {
         textures: &[&wgpu::TextureView],
         storage: &[&wgpu::Buffer],
     ) -> (wgpu::BindGroup, wgpu::BindGroup, [wgpu::Buffer; 2]) {
-        self.bind_with(device, frame, size, values, textures, storage, &[])
+        let [frame, inputs] = self.blocks(frame, size, values);
+        let [fb, ib] =
+            [("operator frame", frame), ("operator inputs", inputs)].map(|(label, b)| {
+                device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some(label),
+                    contents: &b,
+                    usage: wgpu::BufferUsages::UNIFORM,
+                })
+            });
+        let uniforms = [fb.as_entire_binding(), ib.as_entire_binding()];
+        let (g0, g1) = self.groups(device, uniforms, textures, storage, &[]);
+        (g0, g1, [fb, ib])
     }
 
-    /// [`Runner::bind`] with a view for each texture output after the storage, in order.
-    #[allow(clippy::too_many_arguments)]
-    pub fn bind_with(
+    pub fn blocks(
         &self,
-        device: &deep_gpu::counted::Wgpu,
         frame: &Frame,
         size: [u32; 2],
         values: &BTreeMap<String, Val>,
-        textures: &[&wgpu::TextureView],
-        storage: &[&wgpu::Buffer],
-        outs: &[&wgpu::TextureView],
-    ) -> (wgpu::BindGroup, wgpu::BindGroup, [wgpu::Buffer; 2]) {
-        let fb = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("operator frame"),
-            contents: &frame.bytes(size),
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
-        let ib = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("operator inputs"),
-            contents: &input_bytes(&self.compiled, values),
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
-        let (g0, g1) = self.groups(device, [&fb, &ib], textures, storage, outs);
-        (g0, g1, [fb, ib])
+    ) -> [Vec<u8>; 2] {
+        [frame.bytes(size), input_bytes(&self.compiled, values)]
     }
 
     /// [`Runner::bind`] for a pass that runs every frame, `held` what this runner bound for it
     /// last frame: its uniforms are written where their words changed, and its groups are made
     /// again only when a texture it reads is another, so a frame after the first makes nothing.
+    #[allow(clippy::too_many_arguments)]
     pub fn rebind(
         &self,
         device: &deep_gpu::device::Device,
@@ -318,66 +379,52 @@ impl Runner {
         size: [u32; 2],
         values: &BTreeMap<String, Val>,
         textures: &[&wgpu::TextureView],
+        storage: &[&wgpu::Buffer],
+        outs: &[&wgpu::TextureView],
     ) -> Bound {
-        let d = &device.device;
-        let bytes = [frame.bytes(size), input_bytes(&self.compiled, values)];
-        let fits =
-            |b: &Bound| (b.uniforms.iter().zip(&bytes)).all(|(u, b)| u.size() == b.len() as u64);
-        let bound = match held.filter(fits) {
-            Some(mut b) => {
-                if !b.textures.iter().eq(textures.iter().copied()) {
-                    b.textures = textures.iter().map(|v| (*v).clone()).collect();
-                    let [fb, ib] = &b.uniforms;
-                    b.groups = self.groups(d, [fb, ib], textures, &[], &[]);
-                }
-                b
-            }
-            None => {
-                let uniforms = [("operator frame", 0), ("operator inputs", 1)].map(|(label, i)| {
-                    d.create_buffer(&wgpu::BufferDescriptor {
-                        label: Some(label),
-                        size: bytes[i].len() as u64,
-                        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                        mapped_at_creation: false,
-                    })
-                });
-                let [fb, ib] = &uniforms;
-                Bound {
-                    groups: self.groups(d, [fb, ib], textures, &[], &[]),
-                    textures: textures.iter().map(|v| (*v).clone()).collect(),
-                    written: Default::default(),
-                    uniforms,
-                }
-            }
-        };
-        for ((buffer, written), bytes) in bound.uniforms.iter().zip(&bound.written).zip(&bytes) {
-            device.queue.write_changed(buffer, written, bytes);
-        }
-        bound
+        let [f, i] = self.blocks(frame, size, values);
+        let binds = (textures
+            .iter()
+            .chain(outs)
+            .map(|v| Bind::View((*v).clone())))
+        .chain(storage.iter().map(|b| Bind::Buffer((*b).clone())))
+        .chain([Bind::Layout(self.input_layout.clone())])
+        .collect();
+        Slot::fill(
+            device,
+            held,
+            &self.compiled.checked.op.id,
+            &[&f, &i],
+            binds,
+            |w| {
+                let uniforms = [w.binding(0), w.binding(1)];
+                self.groups(&device.device, uniforms, textures, storage, outs)
+            },
+        )
     }
 
     /// The frame's group over `fb` and the inputs' over `ib`, each texture, storage buffer and
     /// texture output, in binding order.
-    fn groups(
+    pub fn groups(
         &self,
         device: &deep_gpu::counted::Wgpu,
-        [fb, ib]: [&wgpu::Buffer; 2],
+        [fb, ib]: [wgpu::BindingResource<'_>; 2],
         textures: &[&wgpu::TextureView],
         storage: &[&wgpu::Buffer],
         outs: &[&wgpu::TextureView],
-    ) -> (wgpu::BindGroup, wgpu::BindGroup) {
+    ) -> Groups {
         let g0 = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("operator frame"),
             layout: &self.frame_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
-                resource: fb.as_entire_binding(),
+                resource: fb,
             }],
         });
         let mut entries = vec![
             wgpu::BindGroupEntry {
                 binding: 0,
-                resource: ib.as_entire_binding(),
+                resource: ib,
             },
             wgpu::BindGroupEntry {
                 binding: 1,
@@ -540,20 +587,18 @@ pub fn dispatch(device: &deep_gpu::device::Device, c: &Compiled, inputs: &[Vec<u
     let mut enc = d.create_command_encoder(&Default::default());
     runner.dispatch(&mut enc, c.checked.op.elements, &(g0, g1), None);
     enc.copy_buffer_to_buffer(&out, 0, &back, 0, u64::from(n) * 4);
-    device.queue.submit([enc.finish()]);
-    back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = deep_gpu::wait::poll(d, "runner::dispatch");
-    let words = back
-        .slice(..)
-        .get_mapped_range()
-        .map(|v| {
-            v.as_chunks::<4>()
-                .0
-                .iter()
-                .map(|b| u32::from_le_bytes(*b))
-                .collect()
-        })
-        .unwrap_or_default();
-    back.unmap();
-    words
+    deep_gpu::readback::submit(&device.device, &device.queue, enc);
+    deep_gpu::readback::mapped(d, &back, "runner::dispatch")
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| u32::from_le_bytes(*b))
+        .collect()
+}
+
+pub(crate) fn stage_key(id: &str, windowed: bool) -> String {
+    match windowed {
+        true => format!("{id}#windowed"),
+        false => id.to_string(),
+    }
 }

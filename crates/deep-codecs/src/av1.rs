@@ -125,14 +125,18 @@ fn planes(p: &Dav1dPicture) -> Result<Picture, String> {
     })
 }
 
-pub fn decode(samples: &[(usize, Vec<u8>)]) -> Result<Vec<Picture>, String> {
+pub fn decode(
+    samples: &[(usize, &[u8])],
+    each: &mut dyn FnMut(Picture) -> Result<(), String>,
+) -> Result<(), String> {
     let mut d = Decoder::open()?;
-    let mut out = Vec::with_capacity(samples.len());
+    let mut out = Vec::new();
     for (i, bytes) in samples {
         d.send(*i, bytes, &mut out)?;
+        out.drain(..).try_for_each(&mut *each)?;
     }
     while d.take(&mut out)? {}
-    Ok(out)
+    out.into_iter().try_for_each(each)
 }
 
 pub fn encode(
@@ -238,9 +242,13 @@ pub(crate) mod tests {
             [true, false, false, false, true, false, false, false]
         );
         assert_eq!(record[0], 0x81);
-        let samples: Vec<(usize, Vec<u8>)> =
-            coded.into_iter().map(|c| c.bytes).enumerate().collect();
-        let pictures = decode(&samples).unwrap();
+        let samples: Vec<(usize, &[u8])> = coded.iter().map(|c| &c.bytes[..]).enumerate().collect();
+        let mut pictures = Vec::new();
+        decode(&samples, &mut |p| {
+            pictures.push(p);
+            Ok(())
+        })
+        .unwrap();
         assert_eq!(
             pictures.iter().map(|p| p.sample).collect::<Vec<_>>(),
             (0..8).collect::<Vec<_>>()

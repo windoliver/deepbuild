@@ -7,6 +7,7 @@
 //! evaluated whole every frame, which gives the same scene and allocates.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use deep_canvas::camera::{Offsets, Rig, Spec, Vec3};
 use deep_canvas::kinds::with_defaults;
@@ -14,11 +15,13 @@ use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::{Program, State, TRANSFORM};
 use serde_json::{Map, Value};
 
+use crate::bake::Ready;
 use crate::look::Look3;
 use crate::scene::{
-    corners8, corners_into, evaluate_any, evaluate_compiled, local_of, matmul, near_far, num,
-    posed, Affine3, Assets, Labels, Refused, Scene,
+    bad, before, corners8, corners_into, evaluate_any, evaluate_compiled, local_of, matmul,
+    near_far, num, posed, Affine3, Assets, Beside, Labels, Refused, Scene,
 };
+use crate::volume::Volume;
 
 /// An asset store a document's frames read their `mesh.asset@1` files and HDRs through, by hash
 /// (#1729).
@@ -96,14 +99,8 @@ impl Frames {
     /// The motion program [`Frames::new`] compiles of `doc`, which reads neither the look nor
     /// the atlas: the live view compiles it while the document is checked.
     pub fn compile(doc: &Value) -> Result<Program, Refused> {
-        let map = doc.as_object().ok_or(Refused {
-            code: "out_of_range",
-            path: String::new(),
-        })?;
-        Program::compile(map).map_err(|r| Refused {
-            code: r.code,
-            path: r.path,
-        })
+        let map = doc.as_object().ok_or(bad("out_of_range", String::new()))?;
+        Program::compile(map).map_err(|r| bad(r.code, r.path))
     }
 
     /// [`Frames::new`] with `program` from [`Frames::compile`] of `doc`, or of `doc` before its
@@ -115,12 +112,19 @@ impl Frames {
         labels: &mut Labels,
         assets: Option<Reader>,
     ) -> Result<Frames, Refused> {
-        let map = doc.as_object().ok_or(Refused {
-            code: "out_of_range",
-            path: String::new(),
-        })?;
+        let map = doc.as_object().ok_or(bad("out_of_range", String::new()))?;
         let read = assets.as_deref().map(|a| a as Assets<'_>);
-        let scene = evaluate_compiled(doc, &program, 0, look, labels, read, Default::default())?;
+        let beside = Beside::default();
+        let scene = evaluate_compiled(
+            doc,
+            &beside,
+            &program,
+            0,
+            look,
+            labels,
+            read,
+            Default::default(),
+        )?;
         let state = program.state();
         // #462: a look's motifs move items the fast path doesn't rewrite.
         let moving = !look.motifs.is_empty() && map.get("motif_slots").is_some();
@@ -161,6 +165,10 @@ impl Frames {
         &self.scene
     }
 
+    pub fn light_by(&mut self, grids: Vec<(Arc<Ready>, f32)>) {
+        self.scene.grids = grids;
+    }
+
     /// The solids (layer, index) a frame on the fast path may rewrite: everything else in its
     /// scene but the size and the camera is as [`Frames::new`] evaluated it. `None` when every
     /// frame is evaluated whole.
@@ -182,6 +190,7 @@ impl Frames {
         offsets: &Offsets,
         labels: &mut Labels,
     ) -> Result<&Scene, Refused> {
+        self.scene.grids.clear();
         let Some(Fast {
             solids,
             overrides,
@@ -252,15 +261,18 @@ impl Frames {
             }
         }
         self.scene.size = size;
-        let camera = turned(
-            &cam.spec,
-            &cam.path,
-            offsets,
-            size,
-            cam.near,
-            cam.far,
-            &self.bounds,
-        )?;
+        let camera = crate::scene::Camera {
+            leaves_out: self.scene.camera.leaves_out.clone(),
+            ..turned(
+                &cam.spec,
+                &cam.path,
+                offsets,
+                size,
+                cam.near,
+                cam.far,
+                (&self.bounds, &self.scene.media.items),
+            )?
+        };
         self.changed = changed || self.scene.camera != camera;
         self.scene.camera = camera;
         Ok(&self.scene)
@@ -298,10 +310,7 @@ pub fn turned_camera(
     size: [u32; 2],
     offsets: &Offsets,
 ) -> Result<crate::scene::Camera, Refused> {
-    let map = doc.as_object().ok_or(Refused {
-        code: "out_of_range",
-        path: String::new(),
-    })?;
+    let map = doc.as_object().ok_or(bad("out_of_range", String::new()))?;
     let mut state = program.state();
     program.evaluate(t, Validity::Full, &mut state);
     let items = deep_canvas_motion::eval::items(map, program, &state);
@@ -313,22 +322,26 @@ pub fn turned_camera(
         .cloned()
         .unwrap_or_default();
     let path = format!("items/{id}/params");
-    let spec = crate::scene::lensed(&params, [f64::from(size[0]), f64::from(size[1])], &path)?;
+    let spec =
+        crate::mapped_lens::lensed(&params, [f64::from(size[0]), f64::from(size[1])], &path)?;
     let mut bounds = Vec::new();
     for l in &scene.layers {
         for s in &l.solids {
             corners_into(&s.model, &mut bounds);
         }
     }
-    turned(
-        &spec,
-        &path,
-        offsets,
-        size,
-        num(params.get("near")),
-        num(params.get("far")),
-        &bounds,
-    )
+    Ok(crate::scene::Camera {
+        leaves_out: scene.camera.leaves_out.clone(),
+        ..turned(
+            &spec,
+            &path,
+            offsets,
+            size,
+            num(params.get("near")),
+            num(params.get("far")),
+            (&bounds, &scene.media.items),
+        )?
+    })
 }
 
 fn camera_params(map: &Map<String, Value>) -> Option<&Map<String, Value>> {
@@ -344,12 +357,9 @@ fn turned(
     size: [u32; 2],
     near: Option<f64>,
     far: Option<f64>,
-    bounds: &[Vec3],
+    (bounds, volumes): (&[Vec3], &[Volume]),
 ) -> Result<crate::scene::Camera, Refused> {
-    let rig: Rig = spec.rig(path).map_err(|r| Refused {
-        code: r.code,
-        path: r.path,
-    })?;
+    let rig: Rig = spec.rig(path).map_err(|r| bad(r.code, r.path))?;
     let mut cam = posed(
         spec,
         &rig,
@@ -357,6 +367,7 @@ fn turned(
         [f64::from(size[0]), f64::from(size[1])],
     );
     near_far(&mut cam, near, far, bounds.iter().copied());
+    before(&mut cam, near, volumes);
     Ok(cam)
 }
 
@@ -368,10 +379,12 @@ fn fast_path(map: &Map<String, Value>, program: &Program, scene: &Scene) -> Opti
         // #468: a depth of field's focus and a lens's field of view follow the whole scene.
         || scene.dof.is_some()
         || scene.optics.focal_length.is_some()
+        || scene.camera.mapping.bends()
         || scene.exposure.is_some()
         || !scene.lights.is_empty()
         || !scene.others.is_empty()
         || scene.water.is_some()
+        || !scene.held.is_empty()
         || scene.layers.iter().any(|l| !l.puffs.is_empty())
         // A builder's solid isn't a unit mesh its size scales (#420).
         || scene.layers.iter().any(|l| l.solids.iter().any(|s| s.mesh.is_some()))

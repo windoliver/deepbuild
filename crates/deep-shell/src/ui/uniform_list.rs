@@ -107,8 +107,9 @@ impl Element for UniformList {
         };
         let content_height = item_height * self.item_count as f32;
         let max = (content_height - bounds.size.height).max(px(0.));
-        let offset = scrolled.get().clamp(-max, px(0.));
-        scrolled.set(offset);
+        let kept = scrolled.get().clamp(-max, px(0.));
+        scrolled.set(kept);
+        let offset = kept.on_device_pixels(window.scale_factor());
         let mut items = Vec::new();
         if item_height > px(0.) {
             let first = ((-offset.0 / item_height.0).floor() as usize).min(self.item_count);
@@ -168,10 +169,7 @@ impl Element for UniformList {
             if next != scrolled.get() {
                 scrolled.set(next);
                 cx.stop_propagation();
-                match view {
-                    Some(view) => cx.notify(view),
-                    None => window.refresh(),
-                }
+                window.redraw(view, cx);
             }
         });
     }

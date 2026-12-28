@@ -1,0 +1,8 @@
+{
+  "crates/deep-scene3d-render/src/scene3d.wgsl": [
+    {
+      "find": ["    let p = world + select(frame.light.xyz, n * 1.5, curved) * lights.texels[i];"],
+      "wrong": ["    let p = world + select(frame.light.xyz, n * 2.0, curved) * lights.texels[i];"]
+    }
+  ]
+}

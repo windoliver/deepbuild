@@ -4,31 +4,30 @@
 // scripted provider with no network, printing the added milliseconds per event as one JSON line. The issue's 1 ms stays
 // in tests/acceptance/40/budgets.test.ts. It stops only the hub and the pi processes it started.
 import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { envWithout, median, ready, startHub } from './cli-hub.mjs';
+import { tempFolder } from './folders.mjs';
 
 const REPO = fileURLToPath(new URL('../', import.meta.url));
-const CLI = join(REPO, 'packages/cli/dist/main.js');
 const SCRIPTED = join(REPO, 'tests/acceptance/40/fixtures/scripted-provider.ts');
 const PI = process.env.DEEP_PI_CLI;
 if (!PI) throw Error("DEEP_PI_CLI names pi's dist/cli.js: nothing was measured");
-const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-pi-bench-')));
+const dir = tempFolder('deep-pi-bench-');
 const cwd = join(dir, 'w');
 mkdirSync(cwd);
 writeFileSync(join(cwd, 'nested.txt'), 'nested\n');
 const script = join(dir, 'script.json');
 writeFileSync(script, JSON.stringify([...Array.from({ length: 20 }, () => ({ tools: [{ name: 'read', arguments: { path: 'nested.txt' } }] })), { text: 'Read them all.' }]));
 const env = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('DEEP_') && !k.startsWith('CLAUDE'))),
+  ...envWithout(),
   HOME: join(dir, 'h'), PI_OFFLINE: '1', PI_TELEMETRY: '0', PI_CODING_AGENT_DIR: join(dir, 'agent'), DEEP_PI_SCRIPT: script,
 };
 mkdirSync(env.HOME, { recursive: true });
-const hub = spawn(process.execPath, [CLI, 'hub', 'run'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+const hub = startHub(env);
 
 /** One session from prompt to settle: its time, and the events its stream carried that aren't deltas. */
 function session(withPackage) {
@@ -60,7 +59,7 @@ function session(withPackage) {
 }
 
 try {
-  await new Promise((resolve, reject) => { hub.stdout.once('data', resolve); hub.once('exit', () => reject(Error('the hub did not start'))); });
+  await ready(hub);
   // As setup leaves a home: the shipped rules, and the deep-hook that reads every call against them.
   const home = join(env.HOME, '.deepbuild');
   copyFileSync(join(REPO, 'crates/deep-hook/default-rules.json'), join(home, 'rules.json'));

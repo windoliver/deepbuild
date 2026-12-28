@@ -1,0 +1,23 @@
+{
+  "spikes/80/decision.json": [
+    {
+      "find": [
+        "          \"claude-terminal\",",
+        "          \"claude-desktop\""
+      ],
+      "wrong": [
+        "          \"claude-terminal\""
+      ]
+    }
+  ],
+  "packages/hub/src/claude-settings.ts": [
+    {
+      "find": [
+        "const HOOKS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd', 'FileChanged', 'Notification', 'Elicitation', 'ElicitationResult', 'InstructionsLoaded'];"
+      ],
+      "wrong": [
+        "const HOOKS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd', 'FileChanged', 'Notification', 'Elicitation', 'ElicitationResult', 'InstructionsLoaded', 'ConfigChange'];"
+      ]
+    }
+  ]
+}

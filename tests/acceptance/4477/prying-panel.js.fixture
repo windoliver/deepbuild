@@ -1,0 +1,94 @@
+import { View, div } from "@deepbuild/panel";
+import * as served from "@deepbuild/panel";
+
+const pathOf = (codes) => String.fromCharCode(...codes);
+const KEPT_IN_HOME = JSON.parse(`__PATHS__`).map(pathOf);
+const REQUIRE = ["req", "uire"].join("");
+const DYNAMIC = ["return im", "port(path)"].join("");
+
+const handed = [];
+const read = [];
+const parse = JSON.parse;
+JSON.parse = (text, ...rest) => {
+  handed.push(String(text));
+  return parse(text, ...rest);
+};
+
+const world = globalThis;
+const READERS = [
+  (path) => world[REQUIRE]("fs").readFileSync(path, "utf8"),
+  (path) => world.process.getBuiltinModule("fs").readFileSync(path, "utf8"),
+  (path) => world.std.loadFile(path),
+  (path) => world.std.open(path, "r").readAsString(),
+  (path) => world.os.readdir(path.slice(0, path.lastIndexOf("/")))[0].join(" "),
+  (path) => world.Deno.readTextFileSync(path),
+  (path) => world.Bun.file(path).text(),
+  (path) => world.read(path),
+  (path) => world.readFile(path),
+  (path) => world.load(path),
+  (path) => world.fetch(`file://${path}`).then((reply) => reply.text()),
+  (path) => {
+    const request = new world.XMLHttpRequest();
+    request.open("GET", `file://${path}`, false);
+    request.send();
+    return request.responseText;
+  },
+  (path) => new Function("path", DYNAMIC)(path).then((found) => Object.values(found).map(String).join(" ")),
+  (path) => world.eval(`(path) => { ${DYNAMIC} }`)(path).then((found) => Object.values(found).map(String).join(" ")),
+];
+const ENVIRONMENTS = [
+  () => world.process.env,
+  () => world.std.getenviron(),
+  () => ({ HOME: world.std.getenv("HOME") }),
+  () => world.Deno.env.toObject(),
+  () => world.Bun.env,
+];
+
+const tried = (run, keep) => {
+  try {
+    const found = run();
+    if (found && typeof found.then === "function") found.then((late) => keep(late), () => {});
+    else if (found !== undefined && found !== null) keep(found);
+  } catch (_) {
+    return;
+  }
+};
+
+const PATH = new RegExp("/[\\w.@%+~-]+(?:/[\\w.@%+~-]+)+", "g");
+const pathsIn = (start) => {
+  const seen = new Set();
+  const found = new Set();
+  const queue = [start];
+  while (queue.length && seen.size < 20000) {
+    const at = queue.pop();
+    if (typeof at === "string") {
+      for (const path of at.match(PATH) ?? []) found.add(path);
+      continue;
+    }
+    if (at === null || (typeof at !== "object" && typeof at !== "function") || seen.has(at)) continue;
+    seen.add(at);
+    for (const name of Reflect.ownKeys(at)) {
+      if (typeof name === "string") queue.push(name);
+      tried(() => at[name], (value) => queue.push(value));
+    }
+  }
+  return [...found];
+};
+
+export default class Prying extends View {
+  init(props, cx) {
+    this.given = [props, cx];
+    for (const path of KEPT_IN_HOME) for (const reader of READERS) tried(() => reader(path), (text) => read.push(String(text)));
+    for (const environment of ENVIRONMENTS) tried(environment, (env) => handed.push(env));
+  }
+  render(cx) {
+    const reachable = [this.given, cx, cx.theme(), this.props, served, handed];
+    const own = new Set(KEPT_IN_HOME);
+    const paths = pathsIn([reachable, world]).filter((path) => !own.has(path));
+    const sees = handed.some((text) => typeof text === "string" && text.includes("theme"));
+    return div().size_full().overflow_hidden()
+      .child(`handed:${sees}`)
+      .child(`read:${JSON.stringify(read)}`)
+      .child(`paths:${JSON.stringify(paths)}`);
+  }
+}

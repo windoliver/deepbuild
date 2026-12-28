@@ -14,24 +14,39 @@ use crate::states::{State, Table, SEND_BACKS};
 pub fn words() -> &'static [(String, String)] {
     // fixed: the plain-words list, read on first use
     static WORDS: OnceLock<Vec<(String, String)>> = OnceLock::new();
-    WORDS.get_or_init(|| {
-        let list: Value = serde_json::from_str(include_str!("../../../contracts/plain-words.json"))
-            .expect("contracts/plain-words.json is JSON");
-        let mut words: Vec<(String, String)> = list["words"]
-            .as_object()
-            .expect("contracts/plain-words.json holds a words object")
-            .iter()
-            .map(|(word, plain)| (word.clone(), plain.as_str().unwrap_or_default().to_owned()))
-            .collect();
-        words.sort_by_key(|(word, _)| std::cmp::Reverse(word.len()));
-        words
-    })
+    WORDS.get_or_init(|| entries("words"))
+}
+
+pub fn detail_only() -> &'static [(String, String)] {
+    // fixed: the plain-words list's detail-only words, read on first use
+    static WORDS: OnceLock<Vec<(String, String)>> = OnceLock::new();
+    WORDS.get_or_init(|| entries("detail_only"))
+}
+
+fn entries(key: &str) -> Vec<(String, String)> {
+    let list: Value = serde_json::from_str(include_str!("../../../contracts/plain-words.json"))
+        .expect("contracts/plain-words.json is JSON");
+    let mut words: Vec<(String, String)> = list[key]
+        .as_object()
+        .unwrap_or_else(|| panic!("contracts/plain-words.json holds a {key} object"))
+        .iter()
+        .map(|(word, plain)| (word.clone(), plain.as_str().unwrap_or_default().to_owned()))
+        .collect();
+    words.sort_by_key(|(word, _)| std::cmp::Reverse(word.len()));
+    words
 }
 
 /// The listed words `text` holds, each with its plain word: as a whole word, in any case, or with a plural ending.
 pub fn listed(text: &str) -> Vec<(&'static str, &'static str)> {
-    words()
-        .iter()
+    found(words(), text)
+}
+
+pub fn detailed(text: &str) -> Vec<(&'static str, &'static str)> {
+    found(detail_only(), text)
+}
+
+fn found(list: &'static [(String, String)], text: &str) -> Vec<(&'static str, &'static str)> {
+    list.iter()
         .filter(|(word, _)| holds(text, word))
         .map(|(word, plain)| (word.as_str(), plain.as_str()))
         .collect()
@@ -106,9 +121,16 @@ pub fn problem(table: &Table, session: &str) -> Option<(String, String)> {
         }
         State::NeedsYou => crate::copy::text("plain.waits_for_answer").to_owned(),
         State::Blocked => crate::copy::text("plain.waits_unblocked").to_owned(),
+        _ if stopped(table, session) => crate::copy::text("plain.stopped_there").to_owned(),
         _ => crate::copy::text("plain.agent_looks_next").to_owned(),
     };
     Some((happened.to_owned(), next))
+}
+
+fn stopped(table: &Table, session: &str) -> bool {
+    table
+        .row_of(&format!("session:{session}"))
+        .is_some_and(|row| row["waits_on"] == "you" || row["word"] == "quiet")
 }
 
 /// Whether the test build was asked to plant `name` (`DEEP_HUB_PLANT`); never in a build without `env-plants`. The
@@ -132,6 +154,10 @@ pub fn planted(name: &str) -> bool {
 
 /// `card-line-pr`'s planted card line, and `session-page-line-pr`'s on a session's page.
 pub const PLANTED_PR_LINE: &str = "PR #12 is ready for review"; // copy-exception: planted
+pub const PLANTED_ATTEMPT_LINE: &str = "attempt 2 started"; // copy-exception: planted
+pub const PLANTED_MILESTONE_LINE: &str = "Milestone: Version 1"; // copy-exception: planted
+pub const PLANTED_TITLE_LINE: &str = "Version 1"; // copy-exception: planted
+pub const PLANTED_ATTEMPTS: &str = "starts another attempt"; // copy-exception: planted
 
 #[cfg(test)]
 mod tests {
@@ -145,6 +171,29 @@ mod tests {
         assert!(listed("a print preview of the repository").contains(&("repository", "project")));
         assert_eq!(listed("a print preview, approved"), []);
         assert_eq!(listed("Cart totals · needs you"), []);
+    }
+
+    #[test]
+    fn a_failed_check_says_an_agent_looks_next_only_while_one_is_at_work() {
+        let next = |row: serde_json::Value| {
+            let mut table = Table::default();
+            for (at, event) in [
+                serde_json::json!({"kind": "session.start", "writer": "hook", "session": "s1", "data": {}}),
+                serde_json::json!({"kind": "run.finished", "writer": "core", "session": "s1", "data": {"run": "run:1", "outcome": "failed", "check": "unit"}}),
+                serde_json::json!({"kind": "row.set", "writer": "core", "data": row}),
+            ]
+            .iter_mut()
+            .enumerate()
+            {
+                event["log_pos"] = (at + 1).into();
+                event["ts"] = 1.into();
+                table.apply(event);
+            }
+            problem(&table, "s1").expect("the failed check").1
+        };
+        let row = |word: &str| serde_json::json!({"id": "session:s1", "listed": true, "order": "a", "session": "s1", "word": word});
+        assert_eq!(next(row("working")), "The agent looks at it next.");
+        assert_ne!(next(row("quiet")), next(row("working")));
     }
 
     #[test]

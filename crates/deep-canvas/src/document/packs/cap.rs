@@ -196,6 +196,10 @@ impl Template {
             Form::Expr(expr) => expr.value(scope),
             Form::Literal => Ok(self.source.clone()),
             Form::Refused(e) => Err(e.clone()),
+            Form::Each(e) => Err(format!(
+                "the elements of `{}#{}` are read by a recipe's let alone",
+                e.input, e.part
+            )),
             Form::List(list) => list
                 .iter()
                 .map(|t| t.eval_in(scope, spent))

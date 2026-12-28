@@ -1,0 +1,12 @@
+{
+  "packages/config-eval/src/recording.ts": [
+    {
+      "find": [
+        "  const norm = (v: unknown): unknown => typeof v === 'string' ? errorShape(v)"
+      ],
+      "wrong": [
+        "  const norm = (v: unknown): unknown => typeof v === 'string' ? errorShape(v) && v"
+      ]
+    }
+  ]
+}

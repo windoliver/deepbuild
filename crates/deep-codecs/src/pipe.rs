@@ -3,6 +3,7 @@
 //! envelope. `Pipe` is the helper's side; `Helper::feed`, `hear` and `take` the parent's.
 
 use std::io::{BufRead, Read, Write};
+use std::process::Child;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -11,6 +12,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::Helper;
+
+static DECODES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn decoded() {
+    DECODES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
 
 /// A helper's stdin and stdout.
 pub(crate) struct Pipe<R, W> {
@@ -26,6 +33,7 @@ impl<R: BufRead, W: Write> Pipe<R, W> {
         if self.r.read_line(&mut line).ok()? == 0 {
             return None;
         }
+        DECODES.store(0, std::sync::atomic::Ordering::Relaxed);
         let head: Value = serde_json::from_str(&line).unwrap_or_default();
         buf.resize(head["bytes"].as_u64().unwrap_or(0) as usize, 0);
         self.r.read_exact(buf).ok()?;
@@ -38,12 +46,21 @@ impl<R: BufRead, W: Write> Pipe<R, W> {
         struct Line<'a, R> {
             reply: &'a R,
             file: Option<&'a str>,
+            decodes: u64,
         }
-        serde_json::to_writer(&mut self.w, &Line { reply, file })
-            .map_err(std::io::Error::from)
-            .and_then(|()| writeln!(self.w))
-            .and_then(|()| self.w.flush())
-            .is_ok()
+        let decodes = DECODES.load(std::sync::atomic::Ordering::Relaxed);
+        serde_json::to_writer(
+            &mut self.w,
+            &Line {
+                reply,
+                file,
+                decodes,
+            },
+        )
+        .map_err(std::io::Error::from)
+        .and_then(|()| writeln!(self.w))
+        .and_then(|()| self.w.flush())
+        .is_ok()
     }
 
     pub fn reply_decoded(
@@ -93,6 +110,26 @@ pub struct TerminalDecode {
     pub decoded: Option<Converted>,
 }
 
+/// What `work` gives on its own thread, so a helper that neither reads nor answers is
+/// stopped when the wait is over; its pipes then break and the thread ends.
+pub(crate) fn within<T: Send>(
+    child: &mut Child,
+    wait: Duration,
+    work: impl FnOnce() -> T + Send,
+) -> Option<T> {
+    std::thread::scope(|s| {
+        let (tx, rx) = mpsc::channel();
+        s.spawn(move || {
+            let _ = tx.send(work());
+        });
+        let got = rx.recv_timeout(wait).ok();
+        if got.is_none() {
+            let _ = child.kill();
+        }
+        got
+    })
+}
+
 impl Helper {
     /// Sends one message (its line, then `bytes` when non-empty, with "bytes" set) and waits up to
     /// `wait` for one reply line: the reply, or None when none came in time or the helper died, in
@@ -110,31 +147,15 @@ impl Helper {
         else {
             return None;
         };
-        // The exchange runs on its own thread, so a helper that neither reads nor answers is
-        // stopped when the wait is over; its pipes then break and the thread ends.
-        let line = std::thread::scope(|s| {
-            let (tx, rx) = mpsc::channel();
-            s.spawn(move || {
-                let mut line = String::new();
-                let ok = writeln!(stdin, "{head}").is_ok()
-                    && stdin.write_all(bytes).is_ok()
-                    && stdin.flush().is_ok()
-                    && stdout.read_line(&mut line).is_ok_and(|n| n > 0);
-                let _ = tx.send(ok.then_some(line));
-            });
-            let line = rx.recv_timeout(wait).ok().flatten();
-            if line.is_none() {
-                let _ = child.kill();
-            }
-            line
+        let line = within(child, wait, || {
+            let mut line = String::new();
+            let ok = writeln!(stdin, "{head}").is_ok()
+                && stdin.write_all(bytes).is_ok()
+                && stdin.flush().is_ok()
+                && stdout.read_line(&mut line).is_ok_and(|n| n > 0);
+            ok.then_some(line)
         });
-        match line {
-            Some(line) => Some(self.heard(&line)),
-            None => {
-                self.stop();
-                None
-            }
-        }
+        self.answered(line.flatten())
     }
 
     /// #231: sends one message and its `bytes` (with "bytes" set when non-empty) without waiting
@@ -148,19 +169,10 @@ impl Helper {
         let (Some(stdin), child) = (self.stdin.as_mut(), &mut self.child) else {
             return false;
         };
-        let taken = std::thread::scope(|s| {
-            let (tx, rx) = mpsc::channel();
-            s.spawn(move || {
-                let ok = writeln!(stdin, "{head}").is_ok()
-                    && stdin.write_all(bytes).is_ok()
-                    && stdin.flush().is_ok();
-                let _ = tx.send(ok);
-            });
-            let taken = rx.recv_timeout(wait).ok();
-            if taken.is_none() {
-                let _ = child.kill();
-            }
-            taken
+        let taken = within(child, wait, || {
+            writeln!(stdin, "{head}").is_ok()
+                && stdin.write_all(bytes).is_ok()
+                && stdin.flush().is_ok()
         });
         if taken != Some(true) {
             self.stop();
@@ -183,26 +195,12 @@ impl Helper {
         let (Some(stdout), child) = (self.stdout.as_mut(), &mut self.child) else {
             return None;
         };
-        let line = std::thread::scope(|s| {
-            let (tx, rx) = mpsc::channel();
-            s.spawn(move || {
-                let mut line = String::new();
-                let ok = stdout.read_line(&mut line).is_ok_and(|n| n > 0);
-                let _ = tx.send(ok.then_some(line));
-            });
-            let line = rx.recv_timeout(wait).ok().flatten();
-            if line.is_none() {
-                let _ = child.kill();
-            }
-            line
+        let line = within(child, wait, || {
+            let mut line = String::new();
+            let ok = stdout.read_line(&mut line).is_ok_and(|n| n > 0);
+            ok.then_some(line)
         });
-        match line {
-            Some(line) => Some(self.heard(&line)),
-            None => {
-                self.stop();
-                None
-            }
-        }
+        self.answered(line.flatten())
     }
 
     /// The next reply line (the envelope's `reply`, with `file` merged in when present), or None.
@@ -222,12 +220,20 @@ impl Helper {
             .is_some_and(|o| o.read_exact(buf).is_ok())
     }
 
+    fn answered(&mut self, line: Option<String>) -> Option<Value> {
+        if line.is_none() {
+            self.stop();
+        }
+        line.map(|line| self.heard(&line))
+    }
+
     /// A reply line read: the file it names joins the last job.
     fn heard(&mut self, line: &str) -> Value {
         let reply = envelope(line);
         if let (Some(file), Some(job)) = (reply["file"].as_str(), self.jobs.last_mut()) {
             job.1 = Some(file.to_string());
         }
+        self.count(line);
         reply
     }
 

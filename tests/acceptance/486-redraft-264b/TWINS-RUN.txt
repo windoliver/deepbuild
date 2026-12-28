@@ -1,0 +1,60 @@
+#486's AC3 redraft (264b) on its twin missing_lobe_turned_on, at the base bbd60b896c, run once on December 12, 2026 on
+the machine of BASE-RUN.txt. The home folder is written as ~, temporary folders as <tmp>.
+
+== The twin's build ==
+
+twins/missing_lobe_turned_on/lines.json laid on the base: crates/deep-gpu-layer/src/live.rs line 508
+`let turned_on = true;` and crates/deep-gpu-layer/src/session3.rs line 273 `missing_lobe_turned_on: true,`.
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=600 scripts/lease cargo build --locked --bin deep-gpu
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked --bin deep-gpu` runs under the throttle's grant with no lease
+   Compiling deep-gpu-layer v0.0.0 (~/dev/claude-worktrees/github-issue-264-b4a516/agent-a633e6c407f13e40c/crates/deep-gpu-layer)
+    Finished `dev` profile [unoptimized] target(s) in 2m 00s
+
+$ cp target/debug/deep-gpu <tmp>/bin-twin/deep-gpu
+sha256 75c2dd9fd4dae8a62711a97c9561f1f51f8cbbb0d9484c43615c9de4fb6df019
+
+The two lines were then put back; `git status` showed only this folder.
+
+== The run ==
+
+$ DEEP_BIN_DIR=<tmp>/bin-twin NO_COLOR=1 node scripts/throttle.mjs test --wait 120 -- npx vitest run --root tests/acceptance/486-redraft-264b --reporter=verbose missing-lobe.test.ts
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-264-b4a516/agent-a633e6c407f13e40c/tests/acceptance/486-redraft-264b
+
+ × missing-lobe.test.ts > AC3 #486.d12f88ca an operator that writes a lobe its material lacks is refused at check > AC3 #486.d12f88ca sheen on a material of sheen weight 0 and coat_roughness on one of coat 0 are refused with operator_kind_rule naming the output, the operator and the material; on a velvet of sheen 0.6 the same operator checks and no pipeline is created after the first frame, on the noop lane; a planted check that turns the lobe on compiles a feature set where the operator first runs and fails, naming the material 2406ms
+   → the three plates on the noop lane: expected [ …(3) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  missing-lobe.test.ts > AC3 #486.d12f88ca an operator that writes a lobe its material lacks is refused at check > AC3 #486.d12f88ca sheen on a material of sheen weight 0 and coat_roughness on one of coat 0 are refused with operator_kind_rule naming the output, the operator and the material; on a velvet of sheen 0.6 the same operator checks and no pipeline is created after the first frame, on the noop lane; a planted check that turns the lobe on compiles a feature set where the operator first runs and fails, naming the material
+AssertionError: the three plates on the noop lane: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "material felt: glaze writes sheen, a lobe felt lacks, and the check admitted it",
++   "s_felt: frame 3, after its first frame 1, created a pipeline for felt_plate (material felt) in feature set opaque+operator",
++   "material matte: polish writes coat_roughness, a lobe matte lacks, and the check admitted it",
++ ]
+
+ ❯ missing-lobe.test.ts:67:77
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  16:09:02
+   Duration  2.53s (tests 100%)
+
+exit 1
+
+== The outcome ==
+
+FAILS, for the criterion's reason: the twin admitted felt's sheen and matte's coat_roughness, and compiled felt_plate's
+feature set at frame 3, the frame glaze first runs, naming the material felt. relief.test.ts holds AC4, whose clause
+names no planted program, so it has no twin and wasn't run here.

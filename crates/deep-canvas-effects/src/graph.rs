@@ -10,81 +10,6 @@ use serde_json::{json, Map, Value};
 /// What a collection target's `op` starts with (Effect and GPU operator: collection targets).
 pub const COLLECTION: &str = "collection:";
 
-/// A refusal, named by its code and by the step, field or source position it's about.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Issue {
-    pub code: &'static str,
-    pub step: Option<String>,
-    /// The operator item an issue is about, by its ID.
-    pub item: Option<String>,
-    /// A field's path in the operator, `/`-separated (`wgsl`, `inputs/n`).
-    pub path: Option<String>,
-    /// A WGSL-subset source's line and column (1-based) and the construct there.
-    pub line: Option<u32>,
-    pub column: Option<u32>,
-    pub construct: Option<String>,
-    /// Why a kind rule refuses it, as a word (`derivative_in_divergent_flow`).
-    pub reason: Option<&'static str>,
-    pub op: Option<String>,
-    pub input: Option<String>,
-    pub message: String,
-}
-
-impl Issue {
-    pub fn new(code: &'static str, message: impl Into<String>) -> Issue {
-        Issue {
-            code,
-            message: message.into(),
-            ..Issue::default()
-        }
-    }
-
-    pub fn at_step(code: &'static str, step: &str, message: impl Into<String>) -> Issue {
-        Issue {
-            step: Some(step.into()),
-            ..Issue::new(code, message)
-        }
-    }
-
-    pub fn at_path(code: &'static str, path: &str, message: impl Into<String>) -> Issue {
-        Issue {
-            path: Some(path.into()),
-            ..Issue::new(code, message)
-        }
-    }
-
-    pub fn to_json(&self) -> Value {
-        let mut o = Map::new();
-        o.insert("code".into(), json!(self.code));
-        o.insert("severity".into(), json!("error"));
-        for (k, v) in [
-            ("step", &self.step),
-            ("item", &self.item),
-            ("path", &self.path),
-            ("construct", &self.construct),
-            ("op", &self.op),
-            ("input", &self.input),
-        ] {
-            if let Some(v) = v {
-                o.insert(k.into(), json!(v));
-            }
-        }
-        if let Some(r) = self.reason {
-            o.insert("reason".into(), json!(r));
-            if self.code == "operator.value" {
-                o.insert("why".into(), json!(r));
-            }
-        }
-        for (k, v) in [("line", self.line), ("column", self.column)] {
-            if let Some(v) = v {
-                o.insert(k.into(), json!(v));
-            }
-        }
-        o.insert("message".into(), json!(self.message));
-        Value::Object(o)
-    }
-}
-
 /// The three kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -288,9 +213,20 @@ pub enum From {
         domain: String,
         lanes: u8,
     },
+    Bind(String),
+    Bone {
+        of: String,
+        what: String,
+    },
     /// A light response's input, which the core's light loop hands it (#485): `n`, `l`,
     /// `radiance` and the rest.
     Port,
+    Array {
+        source: String,
+        as_: String,
+        count: u32,
+    },
+    Layers(Vec<String>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -299,6 +235,31 @@ pub struct Input {
     pub from: From,
     pub range: Option<[f64; 2]>,
     pub default: Option<Value>,
+}
+
+impl Input {
+    pub(crate) fn in_uniform(&self) -> bool {
+        !matches!(self.ty, Ty::Tex(_) | Ty::Tex3(_) | Ty::Storage(..))
+            && !matches!(self.from, From::Time | From::Seed)
+            && !self.bind_read()
+    }
+
+    pub fn bind_read(&self) -> bool {
+        match self.from {
+            From::Bind(_) | From::Bone { .. } => true,
+            From::Attribute { .. } => !matches!(self.ty, Ty::Storage(..)),
+            _ => false,
+        }
+    }
+
+    pub fn bind_range(&self) -> Option<[f64; 2]> {
+        match (&self.from, self.range) {
+            _ if !self.bind_read() => None,
+            (_, Some(r)) => Some(r),
+            (From::Bind(of), None) if of == "normal" => Some([-1.0, 1.0]),
+            _ => Some([-BIND_EXTENT, BIND_EXTENT]),
+        }
+    }
 }
 
 /// An argument: a step's output (`step` or `step.port`), an input or accumulator by name, or a
@@ -554,6 +515,8 @@ pub struct Operator {
     /// none, leaves the core's own shading.
     pub responses: BTreeMap<String, Operator>,
     pub offset_max: Option<f64>,
+    pub depth_max: Option<f64>,
+    pub bind_space: bool,
 }
 
 /// The fields an operator may carry; anything else is refused, and a field that carries code is
@@ -585,6 +548,8 @@ const FIELDS: &[&str] = &[
     "light",
     "ambient",
     "offset_max",
+    "depth_max",
+    "vertex_space",
 ];
 /// Fields that hold a program's text in other engines' formats.
 const CODE_FIELDS: &[&str] = &[
@@ -618,23 +583,27 @@ pub const LITERAL_FIELDS: &[&str] = &[
     "profile",
     "phase",
     "scale",
+    groups::SOCKET,
 ];
-/// The look's status roles: no operator reads or writes one (Status guard).
-pub const STATUS_ROLES: &[&str] = &[
-    "pass",
-    "fail",
-    "invalid",
-    "blocked",
-    "inconclusive",
-    "running",
-    "needs_you",
-    "stale",
-    "idle",
-];
+
+pub(crate) fn pick_lane(c: char) -> Option<usize> {
+    "xyzw".find(c).or_else(|| "rgba".find(c))
+}
+
+pub(crate) fn pick_xyzw(pick: &str) -> String {
+    pick.chars()
+        .map(|c| pick_lane(c).map_or(c, |i| char::from(b"xyzw"[i])))
+        .collect()
+}
 
 /// The texture input a `backdrop@1` step reads (#431): the copy of the opaque scene that
 /// transmission samples, the core's target `backdrop`.
 pub const VERTEX_OFFSET: &str = "vertex_offset";
+pub const VERTEX_NORMAL: &str = "vertex_normal";
+pub const DEPTH_OFFSET: &str = "depth_offset";
+pub const BIND_READS: [&str; 2] = ["position", "normal"];
+pub const BONE_READS: [&str; 2] = ["rest_relative", "palette"];
+pub const BIND_EXTENT: f64 = 1.0e6;
 
 fn refs(s: &Step, out: &mut Vec<String>) {
     let mut args: Vec<&Arg> = s.args.values().collect();
@@ -692,7 +661,7 @@ pub fn role_input(name: &str) -> String {
 
 fn ident(s: &str) -> bool {
     !s.is_empty()
-        && s.len() <= 64
+        && s.split("__").all(|part| part.len() <= 64)
         && s.chars().next().is_some_and(|c| c.is_ascii_lowercase())
         && s.chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
@@ -937,6 +906,12 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
                 }
             } else if let Some(p) = f.get("channel").and_then(Value::as_str) {
                 From::Channel(p.into())
+            } else if let Some(a) = f.get("array") {
+                arrays::array_from(a)
+            } else if let Some(layers) = f.get("texture").and_then(|t| t["layers"].as_array()) {
+                arrays::layers_from(layers)
+                    .map_err(|m| bad(issues, m))
+                    .ok()?
             } else if let Some(sha) = f.get("texture").and_then(Value::as_str) {
                 if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
                     bad(
@@ -1009,6 +984,23 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
                     item: c.get("item").and_then(Value::as_str).unwrap_or("").into(),
                     name: c.get("name").and_then(Value::as_str).unwrap_or("").into(),
                 }
+            } else if let Some(b) = f.get("bind").and_then(Value::as_str) {
+                if !BIND_READS.contains(&b) {
+                    bad(issues, "a bind input reads position or normal");
+                    return None;
+                }
+                From::Bind(b.into())
+            } else if let Some(b) = f.get("bone") {
+                let field = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+                let (of, what) = (field("of"), field("what"));
+                if !of.contains('#') || !BONE_READS.contains(&what.as_str()) {
+                    bad(
+                        issues,
+                        "a bone input is {of: <item>#<bone>, what: rest_relative | palette}",
+                    );
+                    return None;
+                }
+                From::Bone { of, what }
             } else if let Some(a) = f.get("attribute") {
                 From::Attribute {
                     name: a.get("name").and_then(Value::as_str).unwrap_or("").into(),
@@ -1035,6 +1027,10 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
         }
     };
     let ty = match (&from, ty, v.get("type").and_then(Value::as_str)) {
+        (From::Array { as_, count, .. }, declared, _) => arrays::array_ty(as_, *count, declared)
+            .map_err(|m| bad(issues, m))
+            .ok()?,
+        (From::Layers(_), None | Some(Ty::Tex(Tex::Float)), _) => Ty::Tex(Tex::Float),
         (From::Storage { .. } | From::Column { .. } | From::Attribute { .. }, _, Some(t)) => {
             match Ty::parse(t) {
                 Some(Ty::V(sc, n)) if n == 1 || matches!(from, From::Attribute { .. }) => {
@@ -1048,6 +1044,12 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
                     return None;
                 }
             }
+        }
+        (From::Bind(_), None | Some(Ty::V(Sc::F32, 3)), _) => Ty::V(Sc::F32, 3),
+        (From::Bone { .. }, None | Some(Ty::Mat(4)), _) => Ty::Mat(4),
+        (From::Bind(_) | From::Bone { .. }, Some(_), _) => {
+            bad(issues, "a bind input is a vec3 and a bone input a mat4x4");
+            return None;
         }
         (_, Some(t), _) => t,
         (From::Time | From::Phase(_), None, _) => Ty::F32,
@@ -1070,15 +1072,19 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
     })
 }
 
+mod arrays;
 mod blend;
+pub mod groups;
+mod issue;
 pub use blend::{blend_in, frame_color};
+pub use issue::Issue;
 mod read;
 pub use read::*;
 mod spline;
 pub use spline::{spline_input, spline_slots};
 mod uses;
 pub use uses::called_from;
-use uses::{function_kind_misses, kind_word};
+use uses::{function_kind_misses, kind_word, past_written};
 
 /// A pack's step functions by name (`<pack>.<fn>@major`), each `{about, ports: {in: {name →
 /// type}, out: {name → type}}, steps}` (Shipped operators and composed graphs: pack graphs and
@@ -1225,11 +1231,8 @@ fn function<'a>(functions: &'a Functions, shipped: &'a Shipped, name: &str) -> O
 /// Whether `steps`, or a repeat's body among them, calls a shipped step function.
 fn calls_shipped(steps: &Value, shipped: &Shipped) -> bool {
     steps.as_object().into_iter().flatten().any(|(_, s)| {
-        (s["op"] == "use@1"
-            && s["args"]["name"]
-                .as_str()
-                .is_some_and(|n| shipped.get(n).is_some()))
-            || calls_shipped(&s["args"]["body"], shipped)
+        let called = || s["args"]["name"].as_str().and_then(|n| shipped.get(n));
+        (s["op"] == "use@1" && called().is_some()) || calls_shipped(&s["args"]["body"], shipped)
     })
 }
 
@@ -1301,6 +1304,14 @@ fn inline_with(
         issues: &mut Vec<Issue>,
     ) {
         let depth = chain.len();
+        let coded = |names: &[String], group: &'static str, plain: &'static str| {
+            let mut called = names.iter().filter_map(|n| function(functions, shipped, n));
+            if called.any(groups::is_group) {
+                group
+            } else {
+                plain
+            }
+        };
         let ids: Vec<String> = steps.keys().cloned().collect();
         for id in ids {
             let step = steps[&id].clone();
@@ -1333,7 +1344,7 @@ fn inline_with(
                 let mut cycle: Vec<String> = chain[at..].to_vec();
                 cycle.push(name.to_string());
                 issues.push(Issue::at_step(
-                    "operator_cycle",
+                    coded(&cycle, groups::CYCLE, "operator_cycle"),
                     &id,
                     format!(
                         "{} call each other: {}",
@@ -1351,14 +1362,34 @@ fn inline_with(
                 ));
                 continue;
             };
+            if let Some(message) = past_written(name, &f["steps"]) {
+                let at = Issue::at_step("operator_limit", &id, message);
+                issues.push(Issue {
+                    function: Some(name.to_string()),
+                    ..at
+                });
+                continue;
+            }
             if depth >= USE_DEPTH {
+                let nest = [chain, &[name.to_string()]].concat();
                 issues.push(Issue::at_step(
-                    "operator_limit",
+                    coded(&nest, groups::DEPTH, "operator_limit"),
                     &id,
                     format!(
                         "{} nest {} deep, past {USE_DEPTH}",
-                        [chain, &[name.to_string()]].concat().join(" calls "),
+                        nest.join(" calls "),
                         depth + 1
+                    ),
+                ));
+                continue;
+            }
+            if groups::is_group(f) && kind & 1 == 0 {
+                issues.push(Issue::at_step(
+                    "operator_kind_rule",
+                    &id,
+                    format!(
+                        "{name} is a material's group, which a {} graph can't call",
+                        kind_word(kind)
                     ),
                 ));
                 continue;
@@ -1391,36 +1422,23 @@ fn inline_with(
                 });
                 continue;
             }
-            let ins = f["ports"]["in"].as_object().cloned().unwrap_or_default();
-            let body = f["steps"].as_object().cloned().unwrap_or_default();
-            steps.remove(&id);
-            let mut inlined = Map::new();
-            for (inner, s) in &body {
-                let mut s = s.clone();
-                if let Some(args) = s["args"].as_object_mut() {
-                    for (port, v) in args.iter_mut() {
-                        if LITERAL_FIELDS.contains(&port.as_str()) {
-                            continue;
-                        }
-                        let Some(r) = v.as_str() else { continue };
-                        let head = r.split('.').next().unwrap_or(r);
-                        if ins.contains_key(r) {
-                            *v = step["args"].get(r).cloned().unwrap_or(Value::Null);
-                        } else if body.contains_key(head) {
-                            *v = json!(format!("{id}__{r}"));
-                        }
-                    }
+            let made = if groups::is_group(f) {
+                groups::group(&id, name, f, &step["args"])
+            } else {
+                Ok(groups::function(&id, f, &step["args"]))
+            };
+            let groups::Inlined {
+                steps: mut inlined,
+                renames: outs,
+            } = match made {
+                Ok(made) => made,
+                Err(refused) => {
+                    issues.extend(refused);
+                    continue;
                 }
-                inlined.insert(format!("{id}__{inner}"), s);
-            }
-            for port in f["ports"]["out"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(k, _)| k)
-            {
-                renames.push((format!("{id}.{port}"), format!("{id}__{port}")));
-            }
+            };
+            steps.remove(&id);
+            renames.extend(outs);
             let deeper: Vec<String> = [chain, &[name.to_string()]].concat();
             expand(
                 &mut inlined,
@@ -1447,6 +1465,9 @@ fn inline_with(
             Value::Object(o) => o.values_mut().for_each(|x| rewrite(x, renames)),
             _ => {}
         }
+    }
+    if let Some(message) = past_written(op["id"].as_str().unwrap_or("the operator"), &op["steps"]) {
+        return Err(vec![Issue::at_path("operator_limit", "steps", message)]);
     }
     let mut op = op.clone();
     let mut renames = Vec::new();

@@ -52,6 +52,7 @@ export interface Archive {
 }
 
 const DAY = 86_400_000;
+const COPIES_KEPT = 256;
 const LICENSE = { name: 'session', allows: [] };
 const ROTATE_SOURCE = 'secret.pasted';
 
@@ -65,6 +66,11 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 interface Source { agent: string; session: string; path: string; folderNames?: number }
 /** The last copied prefix and its ordered evidence; legacy whole copies are a one-part prefix. */
 interface Copied extends Prefix { evidence: string; parts: string[]; stamp?: string }
+const copiedFrom = (d: Obj, source: Obj): Copied => ({ size: Number(source.size), sha256: String(source.sha256), evidence: String(d.evidence),
+  parts: Array.isArray(d.parts) ? d.parts.map(String) : [String(d.evidence)],
+  ...(typeof source.stamp === 'string' ? { stamp: source.stamp } : {}),
+  ...(typeof source.ended === 'boolean' ? { ended: source.ended } : {}),
+  ...(typeof source.continuable === 'boolean' ? { continuable: source.continuable } : {}) });
 
 // What each placeholder of a facts `path` matches inside one path segment. The session's own placeholder is the
 // capture; the date and time placeholders are exact, so a session ID with dashes is never cut short.
@@ -201,7 +207,7 @@ function folderNamed(name: string, dir = '/'): string | undefined {
 export async function openArchive(options: ArchiveOptions): Promise<Archive> {
   const { record, now } = options;
   const writer: Writer = options.evidence.connect({ role: 'deepbuild', via: 'capture' });
-  // What the record says was copied: each session's last copy, each agent's last capture, the CI runs and the alerts.
+  // What the record says was copied: the last copies read lately, each agent's last capture, the CI runs and the alerts.
   const copied = new Map<string, Copied>();
   const captured = new Map<string, number>();
   const runs = new Set<string>();
@@ -216,19 +222,27 @@ export async function openArchive(options: ArchiveOptions): Promise<Archive> {
   function remember(e: Event): void {
     const d = isObj(e.data) ? e.data : {};
     if (e.kind === 'transcript.archived' && typeof d.session === 'string' && isObj(d.source)) {
-      copied.set(d.session, { size: Number(d.source.size), sha256: String(d.source.sha256), evidence: String(d.evidence),
-        parts: Array.isArray(d.parts) ? d.parts.map(String) : [String(d.evidence)],
-        ...(typeof d.source.stamp === 'string' ? { stamp: d.source.stamp } : {}),
-        ...(typeof d.source.ended === 'boolean' ? { ended: d.source.ended } : {}),
-        ...(typeof d.source.continuable === 'boolean' ? { continuable: d.source.continuable } : {}) });
+      keepCopied(d.session, copiedFrom(d, d.source));
       if (e.agent) captured.set(e.agent, Math.max(captured.get(e.agent) ?? 0, e.ts));
     } else if (e.kind === 'ci.archived') runs.add(`${String(d.repo)}#${String(d.run)}`);
     else if (e.kind === 'archive.quiet') alerted.add(`${String(d.agent)}@${String(d.last)}`);
   }
-  // Files seen unchanged since their last pass, by size and modification time: not read again.
-  const seen = new Map<string, string>();
-  // The keys each session was asked to rotate, by hash: never the same question twice.
-  const asked = new Map<string, Set<string>>();
+  function keepCopied(session: string, copy: Copied): void {
+    copied.delete(session);
+    copied.set(session, copy);
+    if (copied.size > COPIES_KEPT) copied.delete(copied.keys().next().value!);
+  }
+  async function copiedOf(session: string): Promise<Copied | undefined> {
+    const kept = copied.get(session);
+    if (kept) { keepCopied(session, kept); return kept; }
+    const [row] = (await record.raw("SELECT data FROM events WHERE kind = 'transcript.archived' AND json_extract(data, '$.session') = ? ORDER BY log_pos DESC LIMIT 1", [session])) as { data: string | Obj }[];
+    const d = row ? (typeof row.data === 'string' ? JSON.parse(row.data) as unknown : row.data) : undefined;
+    if (!isObj(d) || !isObj(d.source)) return undefined;
+    const found = copiedFrom(d, d.source);
+    keepCopied(session, found);
+    return found;
+  }
+  const asked = new Set<string>();
   // Each agent's newest hook, read from the record a page of new events at a time.
   const hooked = new Map<string, number>();
 
@@ -266,8 +280,8 @@ export async function openArchive(options: ArchiveOptions): Promise<Archive> {
     const size = Number(info.size);
     const mark = sourceStamp(info);
     const session = `session:${letters(source.session)}`;
-    const before = copied.get(session);
-    const previous = seen.get(source.path) ?? before?.stamp;
+    const before = await copiedOf(session);
+    const previous = before?.stamp;
     if (previous === mark && before?.size === size) return;
     const added: string[] = [];
     const keys: (Part['keys'][number] & { evidence: string })[] = [];
@@ -303,8 +317,7 @@ export async function openArchive(options: ArchiveOptions): Promise<Archive> {
       if (!after || sourceStamp(after) !== mark) throw Error('the transcript changed or was replaced before its archive link');
       await append(source.agent, 'transcript.archived', 4, { session, evidence, parts,
         source: { size: result.size, sha256: result.sha256, stamp: mark, ended: result.ended, continuable: result.continuable } }, parts, undefined, project);
-    }
-    seen.set(source.path, mark);
+    } else if (before) keepCopied(session, { ...before, stamp: mark });
   }
 
   async function endedInRecord(id: string): Promise<boolean> {
@@ -313,18 +326,16 @@ export async function openArchive(options: ArchiveOptions): Promise<Archive> {
   }
 
   async function rotateAsk(source: Source, { key, uuid, evidence }: Part['keys'][number] & { evidence: string }): Promise<void> {
-    const session = letters(source.session);
-    const done = asked.get(session) ?? asked.set(session, new Set()).get(session)!;
-    if (done.has(key)) return;
+    if (asked.has(key) || (await record.raw('SELECT 1 FROM asks WHERE key = ? LIMIT 1', [key])).length) return;
     const ts = now();
-    await options.asks.raise({ ...options.connection, session, agent: source.agent }, ROTATE_SOURCE, {
+    await options.asks.raise({ ...options.connection, session: letters(source.session), agent: source.agent }, ROTATE_SOURCE, {
       kind: 'exception', may_answer: 'trusted_path',
       question: `A key was pasted into this session's chat${uuid ? ` (message ${uuid})` : ''}, so the agent and its provider have seen it. Rotate it?`,
       options: [{ id: 'rotated', label: 'I rotated it', decision: 'none' }, { id: 'later', label: 'Not now', decision: 'none' }],
       recommended: 'rotated', deadline: ts + 2 * DAY, fallback: 'you', default: 'later', provisional: false, owner: options.connection.actor,
       key, pinned_to: { kind: 'evidence', ref: evidence },
     });
-    done.add(key);
+    asked.add(key);
   }
 
   /** An agent whose hooks kept landing for a day after its last capture: capture went quiet. */

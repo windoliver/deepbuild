@@ -80,7 +80,7 @@ fn case(call: &Value) -> Result<Case, Value> {
     let Value::Object(mut doc) = read_json(&dir.join(doc))? else {
         return Err(bad("doc is an object"));
     };
-    doc.insert("size".into(), json!(size));
+    deep_canvas_scene3d::views::hosted(&mut doc, json!(size));
     let ctx = TimeContext {
         frame_rate: (60, 1),
         ..TimeContext::default()
@@ -244,7 +244,7 @@ fn table(
     serde_json::to_vec(&rows).map_err(|e| refused("not_written", e.to_string()))
 }
 
-fn write_png(out: &str, image: &image::RgbaImage) -> Result<String, Value> {
+pub(crate) fn write_png(out: &str, image: &image::RgbaImage) -> Result<String, Value> {
     write_named(
         out,
         &png(image.as_raw(), [image.width(), image.height()])?,
@@ -332,9 +332,7 @@ fn fault(call: &Value) -> Result<Option<Duration>, Value> {
 /// the app's window, frames run until one reports settled, and that frame recorded; `{"settled":
 /// false, "reason"}` with nothing written when none settles within the timeout.
 pub fn live_frame(app: &mut App, out: &str, call: &Value) -> Value {
-    match live(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(live(app, out, call))
 }
 
 fn live(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
@@ -533,7 +531,9 @@ pub fn snapshot(worker: &Worker, backend: Backend, out: &str, call: &Value) -> V
             None => None,
         };
         let size = case.size;
-        let layers = layer_records(out, &ev.layers, &mut |marks| layer::vello(marks, size))?;
+        let layers = layer_records(out, &ev.layers, &mut |marks| {
+            layer::vello(marks, size, None)
+        })?;
         let backends = deep_canvas_seams::json(&[
             ("gpu", deep_gpu::seam::BACKEND),
             ("fonts", deep_text::FONTS),
@@ -542,7 +542,5 @@ pub fn snapshot(worker: &Worker, backend: Backend, out: &str, call: &Value) -> V
         ]);
         Ok(json!({"record": record(&case, &ev, out, gpu, layers, backends)?}))
     };
-    match run() {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(run())
 }

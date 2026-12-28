@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/tools.ts": [
+    {
+      "find": [
+        "    language: oneOf(['rust'], 'bindings: the pinned language they are written in.'),"
+      ],
+      "wrong": [
+        "    language: oneOf(['rust'], 'bindings: the pinned language they are written in.'),",
+        "    answer: maybe(str('bindings: the answer to an open ask.')),"
+      ]
+    }
+  ]
+}

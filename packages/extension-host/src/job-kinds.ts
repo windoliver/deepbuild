@@ -2,29 +2,37 @@
 // held to their shapes, a kind's params made canonical (every default written out, −0 stored as +0), and a tool's
 // build, the digest of its files as installed. All of it is data: a tool's code is its own files, which the host runs
 // as a process of their own, never the package's `deep`.
-import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, normalize } from 'node:path';
-import { registry, sha256Hex, type JsonValue, type Schema } from '@deepbuild/contracts';
+import { isRecord as isPlain, registry, sha256Hex, type JsonValue, type Schema } from '@deepbuild/contracts';
 import { packageDigest } from './digest.js';
 
-type Texts = Record<string, string>;
 type FixtureFile = string | { base64: string };
 type Rows = Record<string, Record<string, Record<string, JsonValue>[]>>;
-interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: Record<string, FixtureFile | FixtureFile[]>; expect: Texts; rows?: Rows }
+interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: Record<string, FixtureFile | FixtureFile[]>; expect: Record<string, FixtureFile>; rows?: Rows }
 export interface JobKind {
   /** Each input by name; one declared `many` (#154) takes zero or more files, in order, all of them in the key. */
-  schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean; keep?: Keep; reencode?: boolean }>; tables?: string };
-  outputs: Record<string, { media?: string; when?: string }>;
+  schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean; keep?: Keep; reencode?: boolean; by_file?: boolean }>; tables?: string };
+  outputs: Record<string, { media?: string; when?: string | string[] }>;
   key: string[];
   output_checks: string[];
+  checks_when?: Record<string, string>;
   input_checks?: string[];
+  refusals?: string[];
+  honoured?: string[];
   /** `core` (#518) names the canvas core's call that qualifies a tool of a kind whose input arrives while it runs, as `encode`'s does. */
   qualification: { fixtures: JobFixture[]; core?: string };
   runner?: boolean;
   outside?: boolean;
-  pick?: { pictures: string[]; when?: string; question: string };
+  pick?: { pictures: string[]; beside?: Record<string, string>; when?: string; question: string };
+  candidates?: string;
+  images?: { dir: string; entry: string };
+  expand?: boolean;
+  data?: Record<string, string | KindData | ServedData>;
 }
-export type Keep = Record<string, Record<string, string[]>>;
+interface KindData { path: string; sha256: string; value: JsonValue }
+interface ServedData { kind: string; name: string }
+type Keep = Record<string, Record<string, string[]>>;
 /** A weight file an open model's tool runs, by its name on the host and its hash (#1924). */
 export interface Weight { name: string; sha256: string }
 /**
@@ -37,28 +45,41 @@ export interface JobTool {
   tool: string; params: Schema; run: { dir: string; entry: string } | { url: string } | { core: true }; qualification: unknown; cost?: { usd: number };
   weights?: Weight[]; needs?: string[];
   outputs?: string[];
+  may_write?: string[];
   terms?: Terms;
   license?: { name: string; allows: ('export' | 'report' | 'post')[] };
   timeout_s?: number;
+  decodes?: boolean;
+  honours?: string[];
+  out_mb?: number;
 }
-export interface Terms { identifiers?: 'keep'; regions?: { excluded: string[]; clause: string }; use?: { only: string[]; clause: string } }
+interface Terms { identifiers?: 'keep'; regions?: { excluded: string[]; clause: string }; use?: { only: string[]; clause: string } }
 /**
  * What an install holds of the job API: the kinds it registered, and its tools, each with the build it qualified as,
  * none for a tool off the machine, whose files aren't here, and the host it runs on.
  */
-export interface HeldJobs { kinds: Record<string, JobKind>; tools: { kind: string; tool: string; build: string | null; host?: string; descriptor: JobTool; provider?: string; secret?: string; qualified?: Qualified }[] }
+export interface HeldJobs { kinds: Record<string, JobKind>; tools: { kind: string; tool: string; build: string | null; host?: string; descriptor: JobTool; provider?: string; secret?: string; qualified?: Qualified; model?: string }[] }
 export interface Qualified { triple: string; fixtures: Record<string, Record<string, string>> }
 /**
  * A paid call's run (#1923): the provider's host the tool may reach, its submission key, and the call journal it
  * appends to, `{key, provider}` before its request leaves and `{key, provider, task}` when the provider answers.
  */
 export interface JobCall { provider: string; key: string; journal: string; via?: string; plant?: string }
+export interface JobFile { file: string; sha256: string }
 /** A job's input files by name: one file each, or a list for an input declared `many` (#154). */
-export type JobBytes = Record<string, Uint8Array | Uint8Array[]>;
+export type JobBytes = Record<string, Uint8Array | JobFile | (Uint8Array | JobFile)[]>;
+export const fixtureBytes = (t: FixtureFile): Uint8Array => (typeof t === 'string' ? Buffer.from(t, 'utf8') : Buffer.from(t.base64, 'base64'));
 /** A qualification fixture's inputs as bytes: each text in UTF-8 or each file from base64, a list as a list, and an empty list for a `many` input it leaves out. */
-export function fixtureInputs(inputs: JobKind['schema']['inputs'], given: Record<string, FixtureFile | FixtureFile[]>): JobBytes {
-  const file = (t: FixtureFile): Uint8Array => (typeof t === 'string' ? Buffer.from(t, 'utf8') : Buffer.from(t.base64, 'base64'));
-  const bytes: JobBytes = Object.fromEntries(Object.entries(given).map(([n, t]) => [n, Array.isArray(t) ? t.map((x) => kept(inputs[n]?.keep, file(x))) : kept(inputs[n]?.keep, file(t))]));
+export function fixtureInputs(inputs: JobKind['schema']['inputs'], given: Record<string, FixtureFile | FixtureFile[]>, folder?: string): JobBytes {
+  const one = (n: string, t: FixtureFile): Uint8Array | JobFile => {
+    const file = kept(inputs[n]?.keep, fixtureBytes(t));
+    if (!inputs[n]?.by_file || folder === undefined) return file;
+    const sha256 = sha256Hex(file);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, sha256), file);
+    return { file: join(folder, sha256), sha256 };
+  };
+  const bytes: JobBytes = Object.fromEntries(Object.entries(given).map(([n, t]) => [n, Array.isArray(t) ? t.map((x) => one(n, x)) : one(n, t)]));
   for (const [n, d] of Object.entries(inputs)) if (d.many && !bytes[n]) bytes[n] = [];
   return bytes;
 }
@@ -75,9 +96,9 @@ export function kept(keep: Keep | undefined, file: Uint8Array): Uint8Array {
   }
   return new TextEncoder().encode(JSON.stringify(out));
 }
-/** The inputs as a tool reads them on stdin: each file's bytes in base64, a list as a list. */
-export function encodedInputs(inputs: JobBytes): Record<string, string | string[]> {
-  const b64 = (b: Uint8Array): string => Buffer.from(b).toString('base64');
+/** The inputs as a tool reads them on stdin: each file's bytes in base64, or its stored file as given, a list as a list. */
+export function encodedInputs(inputs: JobBytes): Record<string, string | JobFile | (string | JobFile)[]> {
+  const b64 = (b: Uint8Array | JobFile): string | JobFile => ('file' in b ? b : Buffer.from(b).toString('base64'));
   return Object.fromEntries(Object.entries(inputs).map(([n, b]) => [n, Array.isArray(b) ? b.map(b64) : b64(b)]));
 }
 /** The URL a tool off the machine is called at, or undefined for one that runs as its own files. */
@@ -103,8 +124,6 @@ export function counterOf(line: string): JobCounter | undefined {
 }
 
 const TOOL = /^[a-z0-9][a-z0-9_-]*@\d+\.\d+\.\d+$/;
-const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const texts = (v: unknown): v is Texts => isPlain(v) && Object.values(v).every((x) => typeof x === 'string');
 const fixtureFile = (x: unknown): x is FixtureFile => typeof x === 'string' || (isPlain(x) && typeof x.base64 === 'string');
 const fixtureFiles = (v: unknown): v is Record<string, FixtureFile | FixtureFile[]> => isPlain(v) && Object.values(v).every((x) => fixtureFile(x) || (Array.isArray(x) && x.every(fixtureFile)));
 const KEY_PARTS = ['tool', 'params', 'inputs'];
@@ -142,35 +161,62 @@ export function takes(schema: Schema, params: Record<string, JsonValue>): boolea
   return registry([{ name: 'params', schema: checkable({ additionalProperties: true, ...schema }) as Schema }]).validate('params', params).ok;
 }
 
+export function kindData(kind: string, k: JobKind, folder: string): JobKind {
+  if (!k.data) return k;
+  const data: Record<string, KindData | ServedData> = {};
+  for (const [name, path] of Object.entries(k.data)) {
+    if (typeof path !== 'string') { data[name] = path as ServedData; continue; }
+    try {
+      const bytes = readFileSync(join(folder, path));
+      data[name] = { path, sha256: sha256Hex(bytes), value: JSON.parse(bytes.toString('utf8')) as JsonValue };
+    } catch (e) {
+      throw Error(`the job kind ${kind}'s data ${name} is no JSON file at ${path} in its package: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return { ...k, data };
+}
+
 /** A kind as `deep.registerJob` declares it, or an Error naming what isn't so. */
 export function kindOf(kind: string, raw: unknown): JobKind {
   const k = (isPlain(raw) ? raw : {}) as Partial<JobKind>;
   const fixtures = isPlain(k.qualification) && Array.isArray(k.qualification.fixtures) ? k.qualification.fixtures : [];
   // A kind whose params hold everything it reads, such as typeset (#220), declares no inputs.
   if (!isPlain(k.schema) || !isPlain(k.schema.params) || !isPlain(k.schema.inputs)) throw Error(`the job kind ${kind} declares no params schema and inputs`);
-  if (!Object.values(k.schema.inputs).every((i) => isPlain(i) && (i.many === undefined || typeof i.many === 'boolean') && (i.reencode === undefined || typeof i.reencode === 'boolean'))) throw Error(`the job kind ${kind}'s inputs are {name: {media, many, reencode}}, many and reencode true or false`);
+  if (!Object.values(k.schema.inputs).every((i) => isPlain(i) && (i.many === undefined || typeof i.many === 'boolean') && (i.reencode === undefined || typeof i.reencode === 'boolean') && (i.by_file === undefined || (typeof i.by_file === 'boolean' && !(i.by_file && i.keep))))) throw Error(`the job kind ${kind}'s inputs are {name: {media, many, reencode, by_file}}, many, reencode and by_file true or false, and an input given by file has no keep`);
   const keeps = (v: unknown): boolean => isPlain(v) && Object.values(v).every((rule) => isPlain(rule) && Object.values(rule).every((values) => Array.isArray(values) && values.every((x) => typeof x === 'string')));
   if (!Object.values(k.schema.inputs).every((i) => i.keep === undefined || keeps(i.keep))) throw Error(`the job kind ${kind}'s input keep is {map: {field: [values]}}: the members of each map it keeps`);
   if (!isPlain(k.outputs) || !Object.keys(k.outputs).length) throw Error(`the job kind ${kind} declares no outputs`);
   const flags = isPlain(k.schema.params.properties) ? (k.schema.params.properties as Record<string, Schema>) : {};
   for (const [name, o] of Object.entries(k.outputs)) {
     const when = isPlain(o) ? o.when : undefined;
-    if (when !== undefined && (typeof when !== 'string' || !['boolean', 'object'].includes(String(flags[when]?.type)))) throw Error(`the job kind ${kind}'s output ${name} is written when a boolean of its params is true or an object of them is given, and ${JSON.stringify(when)} names none`);
+    const flagged = (w: unknown): boolean => typeof w === 'string' && ['boolean', 'object', 'string'].includes(String(flags[w]?.type));
+    if (when !== undefined && !(flagged(when) || (Array.isArray(when) && when.length > 0 && when.every(flagged)))) throw Error(`the job kind ${kind}'s output ${name} is written when a boolean of its params is true or an object or a string of them is given, or when any of a list of them holds, and ${JSON.stringify(when)} names none`);
   }
   const tables = k.schema.tables;
   if (tables !== undefined && (typeof tables !== 'string' || !['table', 'lineage', 'record'].every((o) => Object.hasOwn(k.outputs!, o)))) throw Error(`the job kind ${kind}'s schema.tables names its params' field of tables by hash, and the kind writes table, lineage and record`);
   if (!Array.isArray(k.key) || KEY_PARTS.some((p) => !k.key!.includes(p)) || k.key.some((p) => !KEY_PARTS.includes(p))) throw Error(`the job kind ${kind}'s key is hash(tool@version, params, input hashes): its key lists tool, params and inputs`);
   if (!Array.isArray(k.output_checks) || !k.output_checks.every((c) => typeof c === 'string' && c)) throw Error(`the job kind ${kind} lists its output checks by check kind`);
+  const checksWhen = k.checks_when;
+  if (checksWhen !== undefined && !(isPlain(checksWhen) && Object.entries(checksWhen).every(([c, w]) => k.output_checks!.includes(c) && typeof w === 'string' && ['boolean', 'object'].includes(String(flags[w]?.type))))) throw Error(`the job kind ${kind}'s checks_when is {check: param}: an output check of the kind that runs only when that boolean of its params is true or that object of them is given`);
   if (k.input_checks !== undefined && !(Array.isArray(k.input_checks) && k.input_checks.every((c) => typeof c === 'string' && c))) throw Error(`the job kind ${kind} lists its input checks by check kind`);
+  if (k.refusals !== undefined && !(Array.isArray(k.refusals) && k.refusals.every((c) => typeof c === 'string' && c))) throw Error(`the job kind ${kind} lists the checks that refuse a job by check kind`);
+  if (k.honoured !== undefined && !(Array.isArray(k.honoured) && k.honoured.every((f) => typeof f === 'string' && Object.hasOwn(flags, f)))) throw Error(`the job kind ${kind}'s honoured names fields of its params a tool must state it honours`);
   const core = isPlain(k.qualification) ? k.qualification.core : undefined;
   if (core !== undefined && (typeof core !== 'string' || !core)) throw Error(`the job kind ${kind}'s qualification.core names the canvas core's call that qualifies a tool`);
   if (k.runner !== undefined && typeof k.runner !== 'boolean') throw Error(`the job kind ${kind}'s runner is true for a kind whose tools run only through the private runner`);
   if (k.outside !== undefined && typeof k.outside !== 'boolean') throw Error(`the job kind ${kind}'s outside is true for a kind whose tools you install`);
+  if (k.expand !== undefined && typeof k.expand !== 'boolean') throw Error(`the job kind ${kind}'s expand is true for a kind whose tool first plans the jobs its inputs come from`);
+  const images = k.images as { dir?: unknown; entry?: unknown } | undefined;
+  if (images !== undefined && !(isPlain(images) && [images.dir, images.entry].every((p) => typeof p === 'string' && !!p && !isAbsolute(p) && !normalize(p).startsWith('..')))) throw Error(`the job kind ${kind}'s images names the files that turn a registered image model's pictures into its outputs, as {dir, entry} inside its package`);
   if (!fixtures.length && core === undefined && !k.runner) throw Error(`the job kind ${kind} declares no qualification fixtures`);
+  const served = (p: unknown): boolean => isPlain(p) && Object.keys(p).sort().join() === 'kind,name' && [p.kind, p.name].every((v) => typeof v === 'string' && !!v) && p.kind !== kind;
+  if (k.data !== undefined && !(isPlain(k.data) && Object.values(k.data).every((p) => (typeof p === 'string' && !!p && !isAbsolute(p) && !normalize(p).startsWith('..')) || served(p)))) throw Error(`the job kind ${kind}'s data is {name: path | {kind, name}}: each JSON file its tools and output checks read, inside its package, or another job kind's data by its name, which the hub serves (#6092)`);
   const pick = k.pick;
-  if (pick !== undefined && !(isPlain(pick) && Array.isArray(pick.pictures) && pick.pictures.length > 0 && pick.pictures.every((n) => typeof n === 'string' && Object.hasOwn(k.outputs!, n)) && typeof pick.question === 'string' && !!pick.question && (pick.when === undefined || ['boolean', 'object'].includes(String(flags[pick.when]?.type))))) throw Error(`the job kind ${kind}'s pick is {pictures, question, when}: the outputs a person's pick shows, by name, the question it asks, and the params' boolean or object it is asked for`);
+  if (isPlain(pick) && pick.beside !== undefined && Object.values(k.schema.inputs).some((i) => isPlain(i) && i.by_file === true)) throw Error(`the job kind ${kind}'s pick shows inputs beside its pictures, which it reads as bytes: a kind with an input by_file declares no beside`);
+  if (pick !== undefined && !(isPlain(pick) && Array.isArray(pick.pictures) && pick.pictures.length > 0 && pick.pictures.every((n) => typeof n === 'string' && Object.hasOwn(k.outputs!, n)) && (pick.beside === undefined || (isPlain(pick.beside) && Object.entries(pick.beside).every(([n, p]) => !Object.hasOwn(k.outputs!, n) && typeof p === 'string' && /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(p)))) && typeof pick.question === 'string' && !!pick.question && (pick.when === undefined || ['boolean', 'object'].includes(String(flags[pick.when]?.type))))) throw Error(`the job kind ${kind}'s pick is {pictures, beside, question, when}: the outputs a person's pick shows, by name, the inputs it shows beside them, by the params' field holding each one's SHA-256, the question it asks, and the params' boolean or object it is asked for`);
+  if (k.candidates !== undefined && !(typeof k.candidates === 'string' && flags[k.candidates]?.type === 'integer')) throw Error(`the job kind ${kind}'s candidates names the integer of its params that asks for that many candidates`);
   for (const f of fixtures as Partial<JobFixture>[]) {
-    if (!isPlain(f) || typeof f.name !== 'string' || !fixtureFiles(f.inputs) || !texts(f.expect)) throw Error(`the job kind ${kind}'s qualification fixture ${JSON.stringify((f as { name?: unknown })?.name)} names no inputs (as text or {base64}) and expected outputs as text`);
+    if (!isPlain(f) || typeof f.name !== 'string' || !fixtureFiles(f.inputs) || !(isPlain(f.expect) && Object.values(f.expect).every(fixtureFile))) throw Error(`the job kind ${kind}'s qualification fixture ${JSON.stringify((f as { name?: unknown })?.name)} names no inputs and expected outputs as text or {base64}`);
     if (f.rows !== undefined && !(isPlain(f.rows) && Object.values(f.rows).every((o) => isPlain(o) && Object.values(o).every((l) => Array.isArray(l) && l.every(isPlain))))) throw Error(`the job kind ${kind}'s qualification fixture ${f.name}'s rows are {output: {field: [entry]}}`);
     try {
       paramsOf(k.schema.params, f.params);
@@ -212,8 +258,12 @@ export function toolOf(kind: string, raw: unknown, folder: string, host?: string
   if (t.cost !== undefined && !(isPlain(t.cost) && typeof t.cost.usd === 'number' && t.cost.usd >= 0)) throw Error(`${t.tool}'s cost is {usd}, a price per run`);
   if (t.terms !== undefined && !termsHold(t.terms)) throw Error(`${t.tool}'s terms are {identifiers: "keep", regions: {excluded, clause}, use: {only, clause}}, each optional: identifiers its provider's terms forbid altering, the regions its output isn't licensed in and the uses it is limited to, each with its clause`);
   if (t.license !== undefined && !(isPlain(t.license) && typeof t.license.name === 'string' && !!t.license.name && Array.isArray(t.license.allows) && t.license.allows.every((a) => a === 'export' || a === 'report' || a === 'post'))) throw Error(`${t.tool}'s license is {name, allows}: the licence its provider gives what it makes, as an SPDX ID or LicenseRef, and what it allows of export, report and post`);
+  if (t.decodes !== undefined && !(t.decodes === true && run.dir !== undefined)) throw Error(`${t.tool}'s decodes is true for a tool of its package's own files, which may ask the hub's decode worker for the frames of a file it wrote`);
   if (t.timeout_s !== undefined && !(typeof t.timeout_s === 'number' && t.timeout_s > 0 && t.timeout_s <= 3600)) throw Error(`${t.tool}'s timeout_s is how long one run may take, in seconds, up to an hour`);
+  if (t.out_mb !== undefined && !(Number.isSafeInteger(t.out_mb) && t.out_mb > 0 && t.out_mb <= 16384)) throw Error(`${t.tool}'s out_mb is the most its files in its outputs' folder may hold together, in whole MiB up to 16384`);
+  if (t.honours !== undefined && !(Array.isArray(t.honours) && t.honours.every((f) => typeof f === 'string' && !!f))) throw Error(`${t.tool}'s honours names the fields of ${kind}'s params it honours`);
   if (t.outputs !== undefined && !(Array.isArray(t.outputs) && t.outputs.length && t.outputs.every((o) => typeof o === 'string' && !!o))) throw Error(`${t.tool}'s outputs name the outputs of ${kind} it writes, at least one`);
+  if (t.may_write !== undefined && !(Array.isArray(t.may_write) && t.may_write.length && t.may_write.every((o) => typeof o === 'string' && !!o && !(t.outputs as unknown[] | undefined)?.includes(o)))) throw Error(`${t.tool}'s may_write names the outputs of ${kind} it writes only when its input holds them, at least one, none of them in its outputs`);
   return plain(t) as unknown as JobTool;
 }
 
@@ -237,10 +287,10 @@ function files(dir: string, at = ''): string[] {
  * same files anywhere, at any modified times, are one build. The planted hosts hash its entry alone, or add where the
  * files are, or when they were modified.
  */
-export function buildOf(dir: string, entry: string, plant?: string): string {
+export function buildOf(dir: string, entry: string, plant?: string, data: ReadonlySet<string> = new Set()): string {
   const d1 = (text: string): string => `d1:${sha256Hex(new TextEncoder().encode(text))}`;
   if (plant === 'job-build-entry-only') return `d1:${sha256Hex(readFileSync(join(dir, entry)))}`;
   if (plant === 'job-build-hashes-paths') return d1(`${packageDigest(dir)}\n${realpathSync(dir)}`);
   if (plant === 'job-build-hashes-mtimes') return d1(`${packageDigest(dir)}\n${files(dir).map((f) => statSync(join(dir, f)).mtimeMs).join('\n')}`);
-  return packageDigest(dir);
+  return packageDigest(dir, data);
 }

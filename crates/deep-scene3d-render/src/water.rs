@@ -2,10 +2,10 @@
 //! two steps. Each part's rest mesh, moved by its waves in the vertex stage, draws into the
 //! geometry pass's multisampled object-ID and depth targets as any solid does (its depth the
 //! surface's at the pixel's centre), and those resolve again; then one pass over the pixels whose
-//! ID is a water part shades them: the bed behind (copies of the opaque scene's color and depth)
-//! tinted by its distance below, under the mirror's picture moved along the bent normal, with foam
-//! where the waves grow steep and along the wake. It keeps nothing from frame to frame, so seeking
-//! equals playing.
+//! ID is a water part shades them: the bed behind (the opaque scene's color and depth, a sample at
+//! a time where a pixel holds two things) tinted by its distance below, under the mirror's picture
+//! moved along the bent normal, with foam where the waves grow steep and along the wake. It keeps
+//! nothing from frame to frame, so seeking equals playing.
 
 use std::collections::BTreeMap;
 
@@ -20,6 +20,8 @@ use deep_gpu::encode::Job;
 
 use crate::{DEPTH, IDS_MS, LINEAR, WATER_PASS};
 use deep_gpu::degradations::Pipelined as _;
+
+mod bed;
 
 const SOURCE: &str = include_str!("water.wgsl");
 /// #3033: a sea's waves, compiled after water.wgsl for water that has a sea.
@@ -44,7 +46,7 @@ fn sea_source() -> String {
     ];
     let mut source = SOURCE.to_string();
     for (from, to) in swaps {
-        assert_eq!(source.matches(from).count(), 1, "water.wgsl holds {from}");
+        assert!(source.contains(from), "water.wgsl holds {from}");
         source = source.replace(from, to);
     }
     source + SEA
@@ -58,6 +60,10 @@ pub const REFLECTION: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub const FOAM: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 /// #968: the `normal` target's format: the water's shaded normal, world space, f16 RGBA.
 pub const NORMAL: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+// wide-target: the reflection walk's world hit point in metres and its hit flag, read back by the
+// `reflection_hit` target (#1385): a half float carries 11 significant bits, so past 2,048 m a
+// coordinate steps by 2 m and lands outside the 1 m height cell the walk hit.
+pub const HIT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
 /// The water's wrong program, reachable only through `deep-gpu --planted`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -74,6 +80,8 @@ pub struct Planted {
     /// #3034: under water, a color dims by its point's depth below the surface in place of the
     /// distance seen.
     pub tint_by_depth: bool,
+    pub planar_mirror: bool,
+    pub resolved_bed: bool,
 }
 
 deep_gpu::paired! { params: "water.wgsl", Params;
@@ -108,10 +116,13 @@ struct Params {
     // grid over them: its origin and its cells per m.
     touch: [f32; 4],
     touch_grid: [f32; 4],
-    // #3034: whether the frame is under water, the index of refraction and the planted tint; and
-    // what a ray shows above the water where nothing stands and no sky's pass draws, w 1 when so.
+    // #3034: whether the frame is under water, the index of refraction, the planted tint and the
+    // mirror's height; and what a ray shows above the water with nothing there, w 1 when so.
     under: [f32; 4],
     above: [f32; 4],
+    ground: [[f32; 4]; 2],
+    ground_dims: [u32; 4],
+    sky: [[f32; 4]; 2],
     // #3033: a sea's table, longest first, four waves a lane (sea.wgsl draws its first
     // SEA_DRAWN in the vertex stage). x: its shortest wave's wavenumber. Then, a lane each:
     // the waves' wavenumbers along their headings (x, then z), their phases at t, their
@@ -175,9 +186,9 @@ pub(crate) fn under(scene: &Scene, planted: Planted) -> Option<[[f32; 4]; 3]> {
 }
 
 /// #3034: under water, where a ray that meets nothing ends when the sky's pass draws no
-/// background (`sky`): the color deep water takes.
-pub(crate) fn far(scene: &Scene, sky: bool) -> Option<[f64; 3]> {
-    let under = scene.under.is_some() && !sky;
+/// background: the color deep water takes.
+pub(crate) fn far(scene: &Scene) -> Option<[f64; 3]> {
+    let under = scene.under.is_some() && !crate::left_out::shows_sky(scene);
     Some(deep(scene, scene.water.as_ref().filter(|_| under)?))
 }
 
@@ -188,8 +199,8 @@ pub struct Frame<'a> {
     pub reversed: bool,
     /// The targets' size.
     pub size: [u32; 2],
-    /// The mirror's picture and strength, when the water reflects through one.
-    pub mirror: Option<(&'a wgpu::TextureView, f64)>,
+    /// The mirror's picture, strength and plane's height, when the water reflects through one.
+    pub mirror: Option<(&'a wgpu::TextureView, f64, f64)>,
     pub picks: &'a BTreeMap<String, u32>,
     pub lighting: Lighting,
     pub planted: Planted,
@@ -206,12 +217,10 @@ pub type Resolve = Box<
 
 /// The targets a frame's water job draws into, and the resolve it runs again.
 pub struct Targets {
-    pub linear: (wgpu::Texture, wgpu::TextureView),
-    pub ids_ms: wgpu::TextureView,
-    pub depth_ms: wgpu::TextureView,
     pub reflection: Option<wgpu::TextureView>,
     pub foam: Option<wgpu::TextureView>,
     pub normal: Option<wgpu::TextureView>,
+    pub hit: Option<wgpu::TextureView>,
     pub resolve: Resolve,
 }
 
@@ -220,20 +229,20 @@ pub struct Waterer {
     pub(crate) sea: bool,
     layout: wgpu::BindGroupLayout,
     ids: wgpu::RenderPipeline,
+    faced: wgpu::RenderPipeline,
     /// The shading pass by which of the `reflection` (1) and `foam` (2) targets it writes.
     shade: [wgpu::RenderPipeline; 4],
     /// #968: the pass writing the `normal` target alone.
     normals: wgpu::RenderPipeline,
-    /// The pass copying the depth target into the bed's depth, and its layout.
-    bed_copy: wgpu::RenderPipeline,
-    bed_layout: wgpu::BindGroupLayout,
-    /// Each sample's IDs and depth, for the shading pass, and their bind group with the two
-    /// targets it binds.
+    hits: wgpu::RenderPipeline,
+    /// Each sample's IDs, depth and color, for the bed's pass and the shading pass, and their bind
+    /// group with the targets it binds.
     samples_layout: wgpu::BindGroupLayout,
-    samples: Option<([wgpu::TextureView; 2], wgpu::BindGroup)>,
+    samples: Option<([wgpu::TextureView; 4], wgpu::BindGroup)>,
     sampler: wgpu::Sampler,
-    /// The bed: copies of the opaque scene's color and depth at the targets' size.
-    bed: Option<Bed>,
+    nearest: wgpu::Sampler,
+    /// The bed: the opaque scene's color and depth at the targets' size.
+    bed: bed::Bed,
     /// A 1 × 1 stand-in for the mirror's picture when the water has none.
     stub: wgpu::TextureView,
     /// #268: the shore's field uploaded, by its key, and a 1 × 1 stand-in with none.
@@ -242,6 +251,11 @@ pub struct Waterer {
     /// #968: the flow's grid uploaded, by its key, and a 1 × 1 stand-in with none.
     flow: Option<(String, wgpu::TextureView)>,
     no_flow: wgpu::TextureView,
+    ground: Option<(String, wgpu::TextureView)>,
+    no_ground: wgpu::TextureView,
+    faces: Option<([u32; 2], wgpu::TextureView)>,
+    no_faces: wgpu::TextureView,
+    msaa: u32,
     /// The rest meshes uploaded, by their shape's hash.
     meshes: BTreeMap<u64, (wgpu::Buffer, wgpu::Buffer, u32)>,
     /// The planted foam's running values.
@@ -261,6 +275,32 @@ pub struct Waterer {
     draws: Vec<(wgpu::BindGroup, wgpu::Buffer, wgpu::Buffer, u32)>,
     /// Where on the targets the parts can draw this frame: [x, y, width, height] in px.
     rect: [u32; 4],
+    sloped: bool,
+}
+
+fn grid<T: bytemuck::NoUninit>(
+    device: &Device,
+    label: &str,
+    format: wgpu::TextureFormat,
+    dims: [u32; 2],
+    cells: &[T],
+) -> wgpu::TextureView {
+    let texture = device.device.create_texture_with_data(
+        &device.queue,
+        &wgpu::TextureDescriptor {
+            label: Some(label),
+            size: crate::extent(dims),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        },
+        wgpu::util::TextureDataOrder::LayerMajor,
+        bytemuck::cast_slice(cells),
+    );
+    texture.counted_view(&Default::default())
 }
 
 /// The px rectangle [x, y, width, height] of `size` that holds the world box `[lo, hi]` under
@@ -293,26 +333,15 @@ fn screen_rect(clip: &[f64; 16], [lo, hi]: [[f64; 3]; 2], size: [u32; 2]) -> [u3
 struct Part {
     uniform: wgpu::Buffer,
     written: Written,
-    bind: Option<([wgpu::TextureView; 7], wgpu::BindGroup)>,
-}
-
-#[derive(Clone)]
-struct Bed {
-    size: [u32; 2],
-    color: wgpu::Texture,
-    color_view: wgpu::TextureView,
-    depth_view: wgpu::TextureView,
-    /// The depth target as `bed_fs` reads it.
-    source: wgpu::BindGroup,
+    bind: Option<([wgpu::TextureView; 8], wgpu::BindGroup)>,
 }
 
 /// #268: the shore's field, a cell a texel: two 16-bit values packed (shore.rs's `Field`).
 const FIELD: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
 /// #968: the flow's grid, a cell a texel: its velocity in m/s along x and z.
 const FLOW: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Float;
-
-/// The bed's depth: f32 a pixel, as the depth target held it.
-const BED_DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
+const GROUND: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
+const FACES: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 
 /// 4 × 4 column-major f64 to f32 columns.
 fn columns(m: &[f64; 16]) -> [[f32; 4]; 4] {
@@ -343,12 +372,29 @@ pub fn inverse(m: &[f64; 16]) -> [f64; 16] {
 }
 
 impl Waterer {
-    pub fn new(device: &Device, reversed: bool, samples: u32, sea: bool) -> Self {
+    pub fn new(
+        device: &Device,
+        reversed: bool,
+        (samples, first_sample): (u32, bool),
+        sea: bool,
+        planted: Planted,
+    ) -> Self {
         let d = &device.device;
-        let source: std::borrow::Cow<'static, str> = match sea {
-            true => sea_source().into(),
-            false => SOURCE.into(),
+        let mut source = match sea {
+            true => sea_source(),
+            false => SOURCE.to_string(),
         };
+        for (on, name) in [
+            (first_sample, "FIRST_SAMPLE"),
+            (planted.resolved_bed, "RESOLVED_BED"),
+        ] {
+            if on {
+                source = source.replace(
+                    &format!("const {name}: bool = false;"),
+                    &format!("const {name}: bool = true;"),
+                );
+            }
+        }
         let both = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let frag = wgpu::ShaderStages::FRAGMENT;
         let entry = |binding, visibility, ty| wgpu::BindGroupLayoutEntry {
@@ -414,14 +460,22 @@ impl Waterer {
                     frag,
                     buffer(wgpu::BufferBindingType::Storage { read_only: true }),
                 ),
+                entry(13, frag, tex(unfiltered)),
+                entry(
+                    14,
+                    frag,
+                    wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
+                ),
             ],
         });
-        // Group 2, the shading pass's alone: the mesh pass writes these targets.
+        // Group 1, never the mesh pass's: it writes these targets.
         let samples_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some(WATER_PASS),
             entries: &[
                 entry(0, frag, sampled(wgpu::TextureSampleType::Uint)),
                 entry(1, frag, sampled(wgpu::TextureSampleType::Depth)),
+                entry(2, frag, sampled(unfiltered)),
+                entry(3, frag, sampled(unfiltered)),
             ],
         });
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -432,7 +486,7 @@ impl Waterer {
                     .replace("SAMPLES: i32 = 4", "SAMPLES: i32 = 1")
                     .into()
             } else {
-                source
+                source.into()
             }),
         });
         let pipeline_layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -440,52 +494,59 @@ impl Waterer {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let ids = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(WATER_PASS),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("mesh_vs"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: 12,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &wgpu::vertex_attr_array![0 => Float32x3],
-                })],
-            },
-            // Both faces: a wave's far slope seen from a low eye still draws.
-            primitive: Default::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(if reversed {
-                    wgpu::CompareFunction::GreaterEqual
-                } else {
-                    wgpu::CompareFunction::LessEqual
+        let mesh = |entry: &str, targets: &[Option<wgpu::ColorTargetState>]| {
+            d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(WATER_PASS),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("mesh_vs"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: 12,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &wgpu::vertex_attr_array![0 => Float32x3],
+                    })],
+                },
+                // Both faces: a wave's far slope seen from a low eye still draws.
+                primitive: Default::default(),
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(if reversed {
+                        wgpu::CompareFunction::GreaterEqual
+                    } else {
+                        wgpu::CompareFunction::LessEqual
+                    }),
+                    stencil: Default::default(),
+                    bias: Default::default(),
                 }),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: wgpu::MultisampleState {
-                count: samples,
-                ..Default::default()
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("ids_fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: IDS_MS,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+                multisample: wgpu::MultisampleState {
+                    count: samples,
+                    ..Default::default()
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    targets,
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let written = |format| {
+            Some(wgpu::ColorTargetState {
+                format,
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })
+        };
+        let ids = mesh("ids_fs", &[written(IDS_MS)]);
+        let faced = mesh("faced_fs", &[written(IDS_MS), written(FACES)]);
         let shade_layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some(WATER_PASS),
-            bind_group_layouts: &[Some(&layout), None, Some(&samples_layout)],
+            bind_group_layouts: &[Some(&layout), Some(&samples_layout)],
             immediate_size: 0,
         });
         let target = |format| wgpu::ColorTargetState {
@@ -517,6 +578,7 @@ impl Waterer {
             })
         };
         let normals = shade("normal_fs", &[Some(target(NORMAL))]);
+        let hits = shade("hit_fs", &[Some(target(HIT))]);
         let shade = std::array::from_fn(|k| {
             let targets = [
                 Some(target(LINEAR)),
@@ -528,41 +590,17 @@ impl Waterer {
                 &targets[..if k & 2 != 0 { 3 } else { 1 + (k & 1) }],
             )
         });
-        let bed_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some(WATER_PASS),
-            entries: &[entry(0, frag, tex(wgpu::TextureSampleType::Depth))],
-        });
-        let bed_copy = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(WATER_PASS),
-            layout: Some(&d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some(WATER_PASS),
-                bind_group_layouts: &[None, Some(&bed_layout)],
-                immediate_size: 0,
-            })),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("full_vs"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("bed_fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(BED_DEPTH.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let bed = bed::Bed::new(d, &module, &samples_layout);
         let sampler = d.create_sampler(&wgpu::SamplerDescriptor {
             label: Some(WATER_PASS),
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             address_mode_u: wgpu::AddressMode::ClampToEdge,
             address_mode_v: wgpu::AddressMode::ClampToEdge,
+            ..Default::default()
+        });
+        let nearest = d.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some(WATER_PASS),
             ..Default::default()
         });
         let stub = crate::texture2d(
@@ -587,6 +625,23 @@ impl Waterer {
             [1, 1],
             FLOW,
             wgpu::TextureUsages::TEXTURE_BINDING,
+        )
+        .counted_view(&Default::default());
+        let no_ground = crate::texture2d(
+            d,
+            WATER_PASS,
+            [1, 1],
+            GROUND,
+            wgpu::TextureUsages::TEXTURE_BINDING,
+        )
+        .counted_view(&Default::default());
+        let no_faces = crate::multisampled(
+            d,
+            samples,
+            WATER_PASS,
+            [1, 1],
+            FACES,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
         )
         .counted_view(&Default::default());
         let kept = d.create_buffer(&wgpu::BufferDescriptor {
@@ -616,19 +671,25 @@ impl Waterer {
             sea,
             layout,
             ids,
+            faced,
             shade,
             normals,
-            bed_copy,
-            bed_layout,
+            hits,
             samples_layout,
             samples: None,
             sampler,
-            bed: None,
+            nearest,
+            bed,
             stub,
             field: None,
             no_field,
             flow: None,
             no_flow,
+            ground: None,
+            no_ground,
+            faces: None,
+            no_faces,
+            msaa: samples,
             meshes: BTreeMap::new(),
             kept,
             path,
@@ -640,78 +701,59 @@ impl Waterer {
             parts: Vec::new(),
             draws: Vec::new(),
             rect: [0; 4],
+            sloped: false,
         }
     }
 
+    pub fn free_targets(&mut self) {
+        self.bed.free_targets();
+        (self.samples, self.faces, self.parts, self.draws) = Default::default();
+    }
+
     /// This frame's draws: each water part of `scene` with its waves at t, reading the resolved
-    /// `ids` and `depth` the job resolves again.
-    #[allow(clippy::too_many_arguments)]
+    /// `ids` and `depth` the job resolves again, and the frame before it from `linear` and from
+    /// each sample's targets.
     pub fn prepare(
         &mut self,
         device: &Device,
         scene: &Scene,
         water: &Water,
         frame: &Frame<'_>,
-        ids: &wgpu::TextureView,
-        depth: &wgpu::TextureView,
-        [ids_ms, depth_ms]: [&wgpu::TextureView; 2],
+        [ids, depth, linear]: [&wgpu::TextureView; 3],
+        [ids_ms, depth_ms, color_ms]: [&wgpu::TextureView; 3],
     ) {
         let d = &device.device;
         let size = frame.size;
-        if self.bed.as_ref().is_none_or(|b| b.size != size) {
-            let color = crate::texture2d(
+        let [bed_color, bed_depth] = &self.bed.targets(d, size);
+        let sloped = water.ground.is_some();
+        if sloped && self.faces.as_ref().is_none_or(|(held, _)| *held != size) {
+            let faces = crate::multisampled(
                 d,
-                "scene3d.water bed",
+                self.msaa,
+                "scene3d.water faces",
                 size,
-                LINEAR,
-                wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            );
-            let bed_depth = crate::texture2d(
-                d,
-                "scene3d.water bed depth",
-                size,
-                BED_DEPTH,
+                FACES,
                 wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
             );
-            let source = d.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(WATER_PASS),
-                layout: &self.bed_layout,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(depth),
-                }],
-            });
-            self.bed = Some(Bed {
-                size,
-                color_view: color.counted_view(&Default::default()),
-                depth_view: bed_depth.counted_view(&Default::default()),
-                color,
-                source,
-            });
+            self.faces = Some((size, faces.counted_view(&Default::default())));
         }
-        let Some(bed) = self.bed.clone() else {
-            return;
+        let faces = match (sloped, &self.faces) {
+            (true, Some((_, view))) => view,
+            _ => &self.no_faces,
         };
-        let sampled = [ids_ms, depth_ms];
+        let color_ms = if self.msaa > 1 { color_ms } else { &self.stub };
+        let sampled = [ids_ms, depth_ms, faces, color_ms];
         if !self
             .samples
             .as_ref()
             .is_some_and(|(held, _)| held.iter().eq(sampled))
         {
-            let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(WATER_PASS),
-                layout: &self.samples_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(ids_ms),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(depth_ms),
-                    },
-                ],
-            });
+            let bind = crate::bind_group(
+                d,
+                WATER_PASS,
+                &self.samples_layout,
+                sampled.map(wgpu::BindingResource::TextureView),
+            );
             self.samples = Some((sampled.map(Clone::clone), bind));
         }
         let mut dirs = [[0f32; 4]; MAX_WAVES];
@@ -825,22 +867,8 @@ impl Waterer {
             .and_then(|s| Some((s, s.field.as_ref()?)));
         if let Some((_, f)) = shore {
             if self.field.as_ref().is_none_or(|(k, _)| *k != f.key) {
-                let texture = d.create_texture_with_data(
-                    &device.queue,
-                    &wgpu::TextureDescriptor {
-                        label: Some("scene3d.water shore"),
-                        size: crate::extent(f.dims),
-                        mip_level_count: 1,
-                        sample_count: 1,
-                        dimension: wgpu::TextureDimension::D2,
-                        format: FIELD,
-                        usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                        view_formats: &[],
-                    },
-                    wgpu::util::TextureDataOrder::LayerMajor,
-                    bytemuck::cast_slice(&f.cells),
-                );
-                self.field = Some((f.key.clone(), texture.counted_view(&Default::default())));
+                let view = grid(device, "scene3d.water shore", FIELD, f.dims, &f.cells);
+                self.field = Some((f.key.clone(), view));
             }
         }
         let field_view = match (shore, &self.field) {
@@ -879,22 +907,8 @@ impl Waterer {
             .and_then(|f| Some((f, f.grid.as_ref()?)));
         if let Some((_, g)) = flow {
             if self.flow.as_ref().is_none_or(|(k, _)| *k != g.key) {
-                let texture = d.create_texture_with_data(
-                    &device.queue,
-                    &wgpu::TextureDescriptor {
-                        label: Some("scene3d.water flow"),
-                        size: crate::extent(g.dims),
-                        mip_level_count: 1,
-                        sample_count: 1,
-                        dimension: wgpu::TextureDimension::D2,
-                        format: FLOW,
-                        usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                        view_formats: &[],
-                    },
-                    wgpu::util::TextureDataOrder::LayerMajor,
-                    bytemuck::cast_slice(&g.cells),
-                );
-                self.flow = Some((g.key.clone(), texture.counted_view(&Default::default())));
+                let view = grid(device, "scene3d.water flow", FLOW, g.dims, &g.cells);
+                self.flow = Some((g.key.clone(), view));
             }
         }
         let flow_view = match (flow, &self.flow) {
@@ -920,6 +934,46 @@ impl Waterer {
                 u32::from(frame.planted.flow_single_phase),
             ]
         });
+        if let Some(g) = &water.ground {
+            if self.ground.as_ref().is_none_or(|(k, _)| *k != g.key) {
+                let h = &g.heights;
+                let cells: Vec<f32> = h.h.iter().map(|y| (y + h.centre[1]) as f32).collect();
+                let dims = [h.cols as u32, h.rows as u32];
+                let view = grid(device, "scene3d.water ground", GROUND, dims, &cells);
+                self.ground = Some((g.key.clone(), view));
+            }
+        }
+        let ground_view = match (&water.ground, &self.ground) {
+            (Some(_), Some((_, v))) => v.clone(),
+            _ => self.no_ground.clone(),
+        };
+        let ground = water.ground.as_ref().map_or([[0f32; 4]; 2], |g| {
+            let h = &g.heights;
+            let [lo, hi] = h.aabb();
+            [
+                [
+                    lo[0] as f32,
+                    lo[2] as f32,
+                    (h.size[0] / (h.cols - 1) as f64) as f32,
+                    (h.size[1] / (h.rows - 1) as f64) as f32,
+                ],
+                [g.top as f32, hi[1] as f32, 0.0, 0.0],
+            ]
+        });
+        let ground_dims = water.ground.as_ref().map_or([0u32; 4], |g| {
+            [
+                g.heights.cols as u32,
+                g.heights.rows as u32,
+                g.cap,
+                1 | (2 * u32::from(frame.planted.planar_mirror)),
+            ]
+        });
+        let sky = scene
+            .sky
+            .as_ref()
+            .map_or([crate::v4(l.ambient, 0.0); 2], |s| {
+                [crate::v4(s.top, 0.0), crate::v4(s.low, 0.0)]
+            });
         self.draws.clear();
         // The parts' world box at rest, grown by the waves' summed amplitude: no vertex moves
         // further. A sea moves its vertices by the waves the vertex stage draws.
@@ -927,7 +981,7 @@ impl Waterer {
         let reach: f64 = water.waves.iter().chain(drawn).map(|w| w.amplitude).sum();
         let mut bounds = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
         for solid in scene.layers.iter().flat_map(|l| &l.solids) {
-            if !water.parts.contains(&solid.id) {
+            if !water.parts.contains(&solid.id) || !scene.camera.draws(&solid.id) {
                 continue;
             }
             let (Shape::Built(hash), Some(mesh)) = (solid.shape, &solid.mesh) else {
@@ -1001,7 +1055,7 @@ impl Waterer {
                     (water.distort * f64::from(size[0]) / f64::from(scene.size[0])) as f32,
                     water.foam as f32,
                     flip as f32,
-                    frame.mirror.map_or(0.0, |(_, s)| s) as f32,
+                    frame.mirror.map_or(0.0, |(_, s, _)| s) as f32,
                 ],
                 sun: [
                     l.toward[0] as f32,
@@ -1046,10 +1100,13 @@ impl Waterer {
                         water.ior as f32
                     },
                     f32::from(u8::from(frame.planted.tint_by_depth)),
-                    0.0,
+                    frame.mirror.map_or(0.0, |(.., level)| level) as f32,
                 ],
                 above: (frame.above)
                     .map_or([0.0; 4], |c| [c[0] as f32, c[1] as f32, c[2] as f32, 1.0]),
+                ground,
+                ground_dims,
+                sky,
                 sea,
                 sea_kx,
                 sea_kz,
@@ -1080,21 +1137,22 @@ impl Waterer {
                     bytemuck::bytes_of(&params),
                 )
             });
-            let picture = frame.mirror.map_or(&self.stub, |(p, _)| p);
+            let picture = frame.mirror.map_or(&self.stub, |(p, ..)| p);
             let views = [
-                &bed.color_view,
-                &bed.depth_view,
+                bed_color,
+                bed_depth,
                 picture,
                 ids,
                 depth,
                 &field_view,
                 &flow_view,
+                &ground_view,
             ];
             // A frame whose targets hold binds as the last one did.
             let bind = match &part.bind {
                 Some((held, bind)) if held.iter().eq(views) => bind.clone(),
                 _ => {
-                    let mut entries: Vec<wgpu::BindGroupEntry<'_>> = [1, 2, 3, 7, 8, 9, 10]
+                    let mut entries: Vec<wgpu::BindGroupEntry<'_>> = [1, 2, 3, 7, 8, 9, 10, 13]
                         .into_iter()
                         .zip(views)
                         .map(|(binding, view)| wgpu::BindGroupEntry {
@@ -1110,6 +1168,10 @@ impl Waterer {
                         wgpu::BindGroupEntry {
                             binding: 4,
                             resource: wgpu::BindingResource::Sampler(&self.sampler),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 14,
+                            resource: wgpu::BindingResource::Sampler(&self.nearest),
                         },
                         wgpu::BindGroupEntry {
                             binding: 5,
@@ -1141,7 +1203,11 @@ impl Waterer {
         }
         // A part that went lets go of its uniform and of the targets its bind group holds.
         self.parts.truncate(self.draws.len());
+        if let Some(part) = self.parts.first() {
+            self.bed.read(d, &part.uniform, [depth, linear]);
+        }
         self.rect = screen_rect(frame.camera, bounds, size);
+        self.sloped = sloped;
     }
 
     /// Where on the targets the parts can draw this frame: [x, y, width, height] in px.
@@ -1152,72 +1218,68 @@ impl Waterer {
     /// The bed's copies, each part into the multisampled IDs and depth, their resolve, and the
     /// shading of the water's pixels.
     pub fn job(&self, t: Targets, profiler: &Option<crate::Profiler>) -> Option<Job> {
-        let bed = self.bed.clone()?;
         if self.draws.is_empty() || self.rect[2] == 0 || self.rect[3] == 0 {
             return None;
         }
         let [x, y, w, h] = self.rect;
         let draws = self.draws.clone();
-        let (ids_pipeline, bed_copy, profiler) =
-            (self.ids.clone(), self.bed_copy.clone(), profiler.clone());
+        let faces = match (self.sloped, &self.faces) {
+            (true, Some((_, view))) => Some(view.clone()),
+            _ => None,
+        };
+        let ids_pipeline = match faces {
+            Some(_) => self.faced.clone(),
+            None => self.ids.clone(),
+        };
+        let profiler = profiler.clone();
         let shade = self.shade
             [usize::from(t.reflection.is_some()) | (2 * usize::from(t.foam.is_some()))]
         .clone();
         let normals = self.normals.clone();
-        let samples = self.samples.as_ref()?.1.clone();
-        let extent = crate::extent([w, h]);
-        let origin = wgpu::Origin3d { x, y, z: 0 };
+        let hits = self.hits.clone();
+        let ([ids_ms, depth_ms, ..], samples) = self.samples.clone()?;
+        let linear = self.bed.linear()?;
+        let bed = self
+            .bed
+            .job(&samples, (!self.sloped).then_some(self.rect))?;
 
         Some(Box::new(move |encoder| {
             let Targets {
-                linear,
-                ids_ms,
-                depth_ms,
                 reflection,
                 foam,
                 normal,
+                hit,
                 resolve,
             } = t;
-            // The bed under the rectangle the water can cover: its color copied, its depth drawn.
-            let at = |texture| wgpu::TexelCopyTextureInfo {
-                texture,
-                mip_level: 0,
-                origin,
-                aspect: wgpu::TextureAspect::All,
-            };
-            encoder.copy_texture_to_texture(at(&linear.0), at(&bed.color), extent);
-            {
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some(WATER_PASS),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &bed.depth_view,
-                        resolve_target: None,
-                        depth_slice: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Load,
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    ..Default::default()
-                });
-                pass.set_scissor_rect(x, y, w, h);
-                pass.uses(&bed_copy);
-                pass.set_bind_group(1, &bed.source, &[]);
-                pass.draw(0..3, 0..1);
-            }
             let load = || wgpu::Operations {
                 load: wgpu::LoadOp::Load,
                 store: wgpu::StoreOp::Store,
             };
+            let attach = |view| {
+                Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: load(),
+                })
+            };
+            crate::timed(&profiler, WATER_PASS, encoder, bed);
             crate::timed(&profiler, WATER_PASS, encoder, |encoder, timestamps| {
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some(WATER_PASS),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &ids_ms,
+                let mut colors = vec![attach(&ids_ms)];
+                if let Some(view) = &faces {
+                    colors.push(Some(wgpu::RenderPassColorAttachment {
+                        view,
                         resolve_target: None,
                         depth_slice: None,
-                        ops: load(),
-                    })],
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    }));
+                }
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some(WATER_PASS),
+                    color_attachments: &colors,
                     depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                         view: &depth_ms,
                         depth_ops: Some(wgpu::Operations {
@@ -1238,15 +1300,7 @@ impl Waterer {
                 }
             });
             crate::timed(&profiler, WATER_PASS, encoder, resolve);
-            let attach = |view| {
-                Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: load(),
-                })
-            };
-            let mut colors = vec![attach(&linear.1), reflection.as_ref().and_then(attach)];
+            let mut colors = vec![attach(&linear), reflection.as_ref().and_then(attach)];
             if let Some(f) = &foam {
                 colors.push(attach(f));
             } else if reflection.is_none() {
@@ -1262,20 +1316,21 @@ impl Waterer {
                 pass.set_scissor_rect(x, y, w, h);
                 pass.uses(&shade);
                 pass.set_bind_group(0, &draws[0].0, &[]);
-                pass.set_bind_group(2, &samples, &[]);
+                pass.set_bind_group(1, &samples, &[]);
                 pass.draw(0..3, 0..1);
             });
             // #968: the `normal` target, shaded again in a pass of its own while a frame asks.
-            if let Some(n) = &normal {
+            for (view, pipeline) in [(&normal, &normals), (&hit, &hits)] {
+                let Some(n) = view else { continue };
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(WATER_PASS),
                     color_attachments: &[attach(n)],
                     ..Default::default()
                 });
                 pass.set_scissor_rect(x, y, w, h);
-                pass.uses(&normals);
+                pass.uses(pipeline);
                 pass.set_bind_group(0, &draws[0].0, &[]);
-                pass.set_bind_group(2, &samples, &[]);
+                pass.set_bind_group(1, &samples, &[]);
                 pass.draw(0..3, 0..1);
             }
         }))

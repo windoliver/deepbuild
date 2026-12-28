@@ -119,6 +119,41 @@ fn equal_expansions_draw_in_one_batch() {
 }
 
 #[test]
+fn a_group_faded_out_draws_no_batch_and_leaves_the_pixels_as_without_it() {
+    let faded = |opacity: f64| {
+        let mut items = serde_json::Map::new();
+        let mut instanced = BTreeMap::new();
+        items.insert(
+            "veil".into(),
+            json!({"id": "veil", "kind": "group@1", "layer": "main",
+            "name": "Veil", "order": "a0", "params": {"opacity": opacity}}),
+        );
+        for (instance, parent, x) in [("shown", None, 10.0), ("gone", Some("veil"), 60.0)] {
+            let id = format!("{instance}.bar");
+            let mut item = json!({"id": id, "kind": "rect@1", "layer": "main", "name": id,
+                "order": "a1", "params": {"box": [x, 10, 30, 30], "paint": {"fill": {"role": "ink"}}}});
+            if let Some(p) = parent {
+                item["parent"] = json!(p);
+            }
+            items.insert(id.clone(), item);
+            instanced.insert(id, (instance.to_string(), instance.to_string()));
+        }
+        let doc = json!({"format": 1, "id": "veil", "size": [100, 50],
+            "layers": {"main": {"writer": "agent-a", "order": "a0"}}, "items": items});
+        let (mut r, drawn) = drawn(&doc, "the veil draws");
+        let (rgba, drew) = r.raster_batched(&drawn, [100, 50], None, &instanced);
+        let alpha = |x: usize| rgba[(20 * 100 + x) * 4 + 3];
+        let keys: Vec<String> = drew.into_iter().map(|b| b.key).collect();
+        (alpha(20), alpha(70), keys)
+    };
+    let keys = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    let (shown, gone, drew) = faded(0.5);
+    assert_eq!((shown, (127..=128).contains(&gone)), (255, true));
+    assert_eq!(drew, keys(&["gone", "shown"]));
+    assert_eq!(faded(0.0), (255, 0, keys(&["shown"])));
+}
+
+#[test]
 fn an_animated_atlas_row_shows_the_frame_of_the_time_drawn() {
     let mut png = Vec::new();
     ::image::RgbaImage::from_fn(8, 4, |x, _| {
@@ -177,5 +212,158 @@ fn an_animated_atlas_row_shows_the_frame_of_the_time_drawn() {
         shown(705_600_000 * 3 / 5),
         [0, 0, 255],
         "at 0.6 s, 2 frames a second, it shows its second frame"
+    );
+}
+
+#[test]
+fn a_note_in_the_clean_look_draws_its_arabic_run_from_the_fallback_face() {
+    let look = deep_canvas_marks::modules::clean();
+    let doc = json!({"format": 1, "size": [800, 450],
+        "layers": {"main": {"writer": "agent-a", "order": "a0"}},
+        "items": {
+        "note": {"id": "note", "kind": "text@1", "layer": "main", "name": "Note", "order": "a1",
+            "params": {"text": "Paid in ريال سعودي and USD by March", "font": "body", "size": 20,
+                "box": {"w": 640, "h": 100}},
+            "at": {"pos": [40, 40, 0]}}}});
+    let mut r = Renderer::new();
+    let drawn = r
+        .prepare(
+            doc.as_object().unwrap(),
+            0,
+            &look,
+            &Record::default(),
+            Path::new("."),
+        )
+        .expect("the note draws");
+    let mut shaper = Shaper::new();
+    let missing: Vec<String> = drawn
+        .frame
+        .layers
+        .iter()
+        .flat_map(|l| &l.marks)
+        .filter_map(|m| match &m.mark {
+            Mark::Text { spec, .. } => Some(spec),
+            _ => None,
+        })
+        .flat_map(|spec| {
+            let s = spec.shaper_spec().expect("a bundled role");
+            shaper.missing(&s, &spec.text)
+        })
+        .collect();
+    assert_eq!(
+        missing,
+        Vec::<String>::new(),
+        "no grapheme draws as a missing-glyph box"
+    );
+}
+
+#[test]
+fn the_arabic_run_draws_differently_once_the_look_leaves_out_its_arabic_face() {
+    let look = deep_canvas_marks::modules::clean();
+    let mut no_arabic = look.clone();
+    no_arabic
+        .light_type
+        .fallback
+        .retain(|f| *f != "Noto Sans Arabic");
+    let doc = json!({"format": 1, "size": [200, 40],
+        "layers": {"main": {"writer": "agent-a", "order": "a0"}},
+        "items": {
+        "run": {"id": "run", "kind": "text@1", "layer": "main", "name": "Run", "order": "a1",
+            "params": {"text": "ريال سعودي", "font": "body", "size": 20}, "at": {"pos": [10, 10, 0]}}}});
+    let raster = |look: &Look| {
+        let mut r = Renderer::new();
+        let drawn = r
+            .prepare(
+                doc.as_object().unwrap(),
+                0,
+                look,
+                &Record::default(),
+                Path::new("."),
+            )
+            .expect("the run draws");
+        r.raster(&drawn, [200, 40], Some([255, 255, 255]))
+    };
+    assert_ne!(
+        raster(&look),
+        raster(&no_arabic),
+        "the run draws from the Arabic fallback face, not the body face's missing glyphs"
+    );
+}
+
+#[test]
+fn copy_a_logic_array_picks_shows_its_words_at_the_time_it_is_drawn() {
+    let tenth = 705_600_000 / 10;
+    let look = Look {
+        light: [
+            ("ground".to_string(), [255, 255, 255]),
+            ("ink".to_string(), [0, 0, 0]),
+        ]
+        .into(),
+        ..Look::default()
+    };
+    let doc = json!({"format": 1, "size": [200, 40],
+        "layers": {"main": {"writer": "agent-a", "order": "a0"}},
+        "data": {"copy": {"en": {"calls": {"0": "In play", "1": "Goal!"}}}},
+        "arrays": {"match.shown": {"type": "i32", "count": 1, "every": tenth, "linear": false, "steps": [
+            {"step": 0, "changed": [[0, 1]], "values": [[0, [0]]]},
+            {"step": 3, "changed": [[0, 1]], "values": [[0, [1]]]}]}},
+        "items": {
+        "call": {"id": "call", "kind": "text@1", "layer": "main", "name": "Call", "order": "a1",
+            "params": {"text": {"copy": "calls[match.shown]"}, "font": "body", "size": 20},
+            "at": {"pos": [10, 10, 0]}}}});
+    let words = |t: i64| {
+        let drawn = Renderer::new()
+            .prepare(
+                doc.as_object().unwrap(),
+                t,
+                &look,
+                &Record::default(),
+                Path::new("."),
+            )
+            .expect("the call draws");
+        let marks = drawn.frame.layers.iter().flat_map(|l| &l.marks);
+        marks
+            .filter_map(|m| match &m.mark {
+                Mark::Text { spec, .. } => Some(spec.text.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(words(0), ["In play"]);
+    assert_eq!(words(3 * tenth), ["Goal!"]);
+}
+
+#[test]
+fn a_notebook_page_is_ruled_under_an_opaque_picture_and_its_strokes_are_a_hands() {
+    let def = deep_canvas_marks::look::shipped("notebook_pencil").expect("the look ships");
+    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let look = deep_canvas_marks::look::resolve(&def, &bundled).expect("the look resolves");
+    let doc = |named: Value| {
+        json!({"format": 1, "size": [320, 180], "look": named,
+        "layers": {"main": {"writer": "agent-a", "order": "a0"}},
+        "items": {"line": {"id": "line", "kind": "path@1", "layer": "main", "name": "Line", "order": "a1",
+            "params": {"d": "M 80 90 L 300 110", "paint": {"stroke": {"role": "ink", "width": 6}}}}}})
+    };
+    let mut r = Renderer::new();
+    let mut prepared = |named: Value| {
+        let doc = doc(named);
+        let doc = doc.as_object().expect("an object");
+        let drawn = r.prepare(doc, 0, &look, &Record::default(), Path::new("."));
+        drawn.expect("the page draws")
+    };
+    let mut page = prepared(json!({"asset": "notebook_pencil@1"}));
+    let plain = prepared(Value::Null);
+    let ground = Some(look.light["ground"]);
+    let pixel = |rgba: &[u8], x: usize, y: usize| rgba[(y * 320 + x) * 4..][..4].to_vec();
+    let over = r.raster(&page, [320, 180], ground);
+    let clear = r.raster(&page, [320, 180], None);
+    let exact = r.raster(&plain, [320, 180], None);
+    assert_ne!(pixel(&over, 200, 48), pixel(&over, 200, 47), "a rule");
+    assert_eq!(pixel(&clear, 200, 48)[3], 0, "no rule with no ground");
+    assert_ne!(clear, exact, "the stroke is a hand's");
+    page.lay_on_page();
+    assert!(
+        over == r.raster(&page, [320, 180], None),
+        "laid on its page"
     );
 }

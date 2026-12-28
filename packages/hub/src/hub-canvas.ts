@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import type { CheckResult } from '@deepbuild/conformance';
 import { docChecksIn } from './spec-entries.js';
+import { servedData } from './jobs.js';
 import { canvasClaim, docResult, revisionLine, shownResult, worst, type DocCheck, type DocSpec, type Revision } from './doc-checks.js';
 
 import { join } from 'node:path';
@@ -18,16 +19,21 @@ import { Canvas, nameOf, renderStill, showCall, waitForApp, WorldFile, type Canv
 
 import { type Plant } from './plant.js';
 
-import { Libraries, LibraryRefused, LIMIT_MAX, type AssetKind } from './libraries.js';
+import { Libraries, LibraryRefused, LIMIT_MAX, type AssetKind, type FetchReply } from './libraries.js';
 
 import { refuse, ulid } from './wire.js';
 
 import { overQuota, PatchRate } from './writer-quota.js';
 
-import type { Session, CallContext } from './session-types.js';
+import type { CallContext, KnownSession } from './session-types.js';
 type Obj = Record<string, unknown>;
 /** A handle's ID, as the record's tables keep it. */
 const bare = (handle: string): string => handle.replace(/^[a-z_]+:/, '');
+const notFetched = (r: Exclude<FetchReply, { status: 'fetched' }>): string =>
+  r.status === 'held' ? `BLOCKED: its first download waits for the person's yes${r.ask ? ` at ${r.ask}` : ''}; go on with the rest, then call again.`
+    : r.status === 'refused' ? `BLOCKED: ${r.reason}`
+      : r.status === 'pending' ? `BLOCKED: ${r.cause}; call again after ${new Date(r.until).toISOString()}.`
+        : `BLOCKED: ${r.cause}; the person has the step to clear it at ${r.ask}.`;
 /** Whether a document pins a pack, the only way it reaches what a pack fills. */
 const pinsPacks = (document: unknown): boolean => isObj(document) && Array.isArray(document.packs) && document.packs.length > 0;
 interface HubCanvasOptions {
@@ -36,10 +42,11 @@ interface HubCanvasOptions {
   record: () => RecordStore; store: () => EvidenceStore; libraries: () => Libraries | undefined;
   /** The plug-ins' host, whose check kinds deep_kinds lists as the hub slot check.kind@1's fills (#1415). */
   extensions: () => ExtensionHost | undefined;
-  sessions: () => ReadonlyMap<string, Session>;
+  sessions: () => ReadonlyMap<string, KnownSession>;
   evidence: { stored(put: PutResult, what: string): Promise<Evidence> };
   events: { append(connection: Connection, input: EventInput): Promise<void>; connection(writer: string, extra?: Partial<Connection>): Connection; agentConnection(session: string): Connection };
   agentAbove(peer: CallContext['peer']): Promise<string | undefined>;
+  hear(session: string, text: string): void;
 }
 /** How many app connections' places are kept: one let go takes each document's newest revision again. */
 const APPS_KEPT = 16;
@@ -140,15 +147,15 @@ export class HubCanvas {
   }
 
   /**
-   * Whether a call has needed a pack (#3044): deep_kinds, or a document that pins one. Until then the canvas core holds
+   * Whether a call has needed a pack (#3044): a pack lookup or a document that pins one. Until then the canvas core holds
    * no pack, so no call waits for the release's pack check, seconds of the core's time; a document that pins no pack
    * reads nothing a pack fills (Registry: entries resolve per document through the pinned pack), so it answers the
    * same with or without them.
    */
-  private packsNeeded = false;
+  private packsNeeded: boolean | 'pinned' = false;
 
   private async canvasWorld(): Promise<() => Promise<CanvasWorld>> {
-    await (this.packsNeeded ? this.options.libraries()?.packs : undefined)?.shipped(this.canvas());
+    if (this.packsNeeded === true) await this.options.libraries()?.packs.shipped(this.canvas());
     return () => this.worldNow();
   }
 
@@ -160,7 +167,8 @@ export class HubCanvas {
     const host = this.options.extensions();
     const kits = (await host?.installed() ?? []).flatMap((p) => p.kits).filter((k) => k.slot === 'check.kind@1');
     const fills = (await host?.checks() ?? []).map((c) => ({ slot: 'check.kind@1', fill: c.kind, codes: c.codes, params: c.params, kit: { verdict: kits.find((k) => k.fill === c.kind)?.verdict ?? null } }));
-    const jobs = (host?.jobs() ?? []).map((k) => ({ slot: 'job.kind@1', fill: k.kind, codes: k.descriptor.output_checks, params: k.descriptor.schema.params, outputs: k.descriptor.outputs, kit: { verdict: null } }));
+    const held = host?.jobs() ?? [];
+    const jobs = held.map((k) => ({ slot: 'job.kind@1', fill: k.kind, codes: k.descriptor.output_checks, params: k.descriptor.schema.params, outputs: k.descriptor.outputs, ...(k.descriptor.data && { data: servedData(k, held) }), kit: { verdict: null } }));
     if (fills.length || jobs.length) file.installed = [...(Array.isArray(file.installed) ? file.installed : []), ...fills, ...jobs];
     const sessions = [...this.options.sessions().values()].filter((s) => !s.ended).map((s) => ({ id: s.id, thread: s.thread, name: nameOf(file, s.id, s.agent) }));
     return {
@@ -291,7 +299,8 @@ export class HubCanvas {
   async show(as: { session: string | null } | { you: true }, call: Obj): Promise<Obj> {
     const arrived = this.canvas().arrival();
     if (typeof call.doc === 'string') this.shownDocs.add(call.doc);
-    if (pinsPacks(call.document) || (call.patch !== undefined && JSON.stringify(call.patch).includes('packs'))) this.packsNeeded = true;
+    if (pinsPacks(call.document) && !this.packsNeeded) this.packsNeeded = 'pinned';
+    if (call.patch !== undefined && JSON.stringify(call.patch).includes('packs')) this.packsNeeded = true;
     // The planted hub stamps the writer the payload claims (#806's wrong program): a session whose thread it names.
     if (this.options.plant === 'deep-show-writer-from-payload' && 'session' in as && isObj(call.document) && typeof call.document.writer === 'string') {
       const claimed = [...this.options.sessions().values()].find((s) => `agent:${s.thread}` === (call.document as Obj).writer);
@@ -319,7 +328,7 @@ export class HubCanvas {
       return { outcome: 'refused', code: 'no_session', mode: call.mode, issues: [], snapshots: [], drawn: [] };
     }
     if (isObj(call.document)) {
-      const held = await this.preparePackAssets(call.document);
+      const held = await this.preparePackAssets(call.document, Array.isArray(call.document.packs) ? call.document.packs : undefined);
       if (held) return held;
     }
     // An asset.game@1 item naming an asset by hash (#1066's from: {asset}, #1731) takes the license kept with it.
@@ -371,12 +380,12 @@ export class HubCanvas {
       let kept = this.options.libraries()?.asset(sha, pinned?.pack);
       if (pinned && (!kept || !await this.options.store().verify(sha))) {
         const fetched = await this.options.libraries()!.fetchPack(pinned.pack, pinned.asset.path);
-        if (fetched.status !== 'fetched') return { call, assets, refused: { ...fetched, outcome: 'refused', code: 'asset_blocked', issues: [{ severity: 'error', code: 'asset.blocked', ids: [id], message: `BLOCKED: ${JSON.stringify(fetched)}` }], snapshots: [] } };
+        if (fetched.status !== 'fetched') return { call, assets, refused: { ...fetched, outcome: 'refused', code: 'asset_blocked', issues: [{ severity: 'error', code: 'asset.blocked', ids: [id], message: notFetched(fetched) }], snapshots: [] } };
         kept = fetched.asset;
       }
       if (kept?.pack && (!pinned || pinned.pack !== kept.pack)) kept = undefined;
       if (!kept) {
-        issues.push({ severity: 'error', code: 'asset.unlicensed', ids: [id], path: `/items/${key}/from/asset`, message: `BLOCKED: ${id} names asset ${sha}, which no fetch kept with a license; fetch it from a library first` });
+        issues.push({ severity: 'error', code: 'asset.unlicensed', ids: [id], path: `/items/${key}/from/asset`, message: `BLOCKED: ${id} names asset ${sha}, which no fetch kept with a license; fetch it from a library first, with deep_job` });
         continue;
       }
       assets.push({ item: id, asset: sha, license: kept.license, upstream: kept.upstream, ...(kept.pack ? { pack: kept.pack } : { library: kept.library }) });
@@ -397,6 +406,7 @@ export class HubCanvas {
    * the call binds to, as deep_show binds; bound to none, the canvas core answers no_session.
    */
   async query(session: string | null, args: Obj): Promise<Obj> {
+    if (args.what !== 'pixels' && typeof args.doc !== 'string') throw refuse('required', '/params/arguments/doc', 'Give doc: every read but pixels reads a document.', args.doc ?? null);
     const call: Obj = { call: 'deep_query', session };
     for (const [k, v] of Object.entries(args)) if (v !== null && v !== undefined) call[k] = v;
     return this.canvasCall(call);
@@ -409,7 +419,7 @@ export class HubCanvas {
   async kinds(args: Obj): Promise<Obj> {
     // Asset search (#1731) spans the enabled libraries, which the hub reads; the canvas core holds none.
     if (args.op === 'assets') return this.assets(args);
-    this.packsNeeded = true;
+    if (args.op !== 'gallery' && !(args.op === 'read' && typeof args.guide === 'string')) this.packsNeeded = true;
     const call: Obj = { call: 'deep_kinds' };
     for (const [k, v] of Object.entries(args)) if (v !== null) call[k] = v;
     const reply = await this.canvasCall(call);
@@ -472,7 +482,7 @@ export class HubCanvas {
         hash, layer: String(p.layer), thread: writer.kind === 'agent' ? writer.id : null,
       } as JsonValue,
     });
-    this.present({ doc: p.doc, rev: p.rev, rect: p.rect, scale: p.scale, layers: p.layers, session });
+    this.present({ doc: p.doc, rev: p.rev, panel: p.panel, rect: p.rect, scale: p.scale, layers: p.layers, session });
     if (writer.kind === 'agent') await this.plantedFigure(String(p.doc), Number(p.rev), hash);
     await this.staleOnRevision(String(p.doc), { rev: Number(p.rev), hash });
   }
@@ -527,14 +537,14 @@ export class HubCanvas {
   }
 
   /** The same first-use gate for a shown document and its exports, for every asset-reading kind. */
-  private async preparePackAssets(document: Obj): Promise<Obj | undefined> {
+  private async preparePackAssets(document: Obj, pins?: readonly unknown[]): Promise<Obj | undefined> {
     const libraries = this.options.libraries();
     if (!libraries) return { status: 'BLOCKED', outcome: 'refused', cause: 'The asset host is not ready.', snapshots: [] };
     // #1958: a pack version the store lacks doesn't refuse the document; the canvas core opens it, its instances kept and skipped.
-    if (pinsPacks(document)) await libraries.packs.shipped(this.canvas());
+    if (pinsPacks(document)) await libraries.packs.shipped(this.canvas(), pins);
     for (const { pack, asset } of libraries.packs.used(document)) {
       const fetched = await libraries.fetchPack(pack, asset.path);
-      if (fetched.status !== 'fetched') return { ...fetched, outcome: 'refused', code: 'asset_blocked', issues: [{ severity: 'error', code: 'asset.blocked', ids: [asset.path], message: `BLOCKED: ${JSON.stringify(fetched)}` }], snapshots: [] };
+      if (fetched.status !== 'fetched') return { ...fetched, outcome: 'refused', code: 'asset_blocked', issues: [{ severity: 'error', code: 'asset.blocked', ids: [asset.path], message: notFetched(fetched) }], snapshots: [] };
     }
     return undefined;
   }
@@ -574,7 +584,29 @@ export class HubCanvas {
   async canvasUser(params: Obj, context: CallContext): Promise<Obj> {
     if (context.role !== 'app') throw refuse('role', '/method', 'Only the app plays your input on the canvas.', 'canvas.user');
     const call = isObj(params.call) ? params.call : {};
-    return this.canvasCall(call);
+    if (call.call === 'live_tick' || call.call === 'live_run') throw refuse('role', '/params/call', 'Only the hub delivers live pictures.', call.call);
+    const reply = await this.canvasCall({ scale: this.appScale, ...call });
+    this.redrawn(reply.presented);
+    return reply;
+  }
+
+  private redrawn(by: unknown): void {
+    const doc = isObj(by) ? String(by.doc) : '';
+    const held = this.presented.get(doc);
+    if (!isObj(by) || !held || held.revision.rev !== by.rev) return;
+    const revision = { ...held.revision, rect: by.rect, scale: by.scale, layers: by.layers };
+    this.presented.delete(doc);
+    this.presented.set(doc, { ...held, revision, atScale: new Map([[Number(by.scale), revision]]) });
+    this.untaken = this.untaken.map((untaken) => (untaken === held.revision ? revision : untaken));
+  }
+
+  async presentAgain(doc: string): Promise<void> {
+    const held = this.presented.get(doc);
+    const again = (await this.canvas().call(await this.canvasWorld(), { call: 'presented', doc, scale: this.appScale })).presented;
+    if (again && held && this.presented.get(doc) === held && held.revision.rev === again.rev) {
+      held.atScale.clear();
+      this.present({ ...held.revision, rect: again.rect, scale: again.scale, layers: again.layers });
+    }
   }
 
   /** A revision for the app to draw: its document's newest, and one more an open app takes. */
@@ -601,7 +633,7 @@ export class HubCanvas {
     for (const [doc, { revision, atScale }] of [...this.presented]) {
       const held = rasterizesEachDrawn ? undefined : atScale.get(scale);
       const again = held ?? (await this.canvas().call(await this.canvasWorld(), { call: 'presented', doc, scale })).presented;
-      if (again) this.present({ doc: again.doc, rev: again.rev, rect: again.rect, scale: again.scale, layers: again.layers, session: revision.session });
+      if (again) this.present({ doc: again.doc, rev: again.rev, panel: revision.panel, rect: again.rect, scale: again.scale, layers: again.layers, session: revision.session });
     }
   }
 
@@ -638,8 +670,13 @@ export class HubCanvas {
         v: 1, id: ulid(ts), kind: 'layer.refused', ts, subject: `doc:${r.doc}`,
         data: { doc: `doc:${r.doc}`, rev: Number(r.rev), layer: r.layer, reason: r.reason } as JsonValue,
       });
+      if (![...this.refusedLayers].some((k) => k.startsWith(`${String(r.doc)}@`) && k.endsWith(`: ${String(r.reason)}`))) this.tellUndrawn(r.doc, Number(r.rev), r.reason);
       this.refusedLayers.add(key);
     }
+  }
+  private tellUndrawn(doc: string, rev: number, reason: string): void {
+    const shower = this.presented.get(doc)?.revision.session;
+    if (shower) this.options.hear(String(shower), `DeepBuild: the app can't draw doc:${doc} rev ${rev} (${reason}), so the person sees "Can't draw" in its place. Don't tell them it is on screen: give them a still from deep_show, or draw it without what the reason names.`);
   }
   close(): void { this.canvasCore?.close(); }
 }

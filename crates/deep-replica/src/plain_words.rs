@@ -4,9 +4,9 @@
 //! notice among them. Every string a person sees there is read from the drawn window's text snapshot or the
 //! notification as posted, and judged against `contracts/plain-words.json`: a listed word or a stack trace on the
 //! card, the page, a notification, the end notice or a line bare `deep` prints (#3496) fails it, one line per string,
-//! naming the string and the plain word or the trace. A session's page and `deep status` keep the real names. A
-//! second run draws rows the hub writes, in each state of the app's table and with each flag; one no row reaches fails
-//! by name (#3497). `DEEP_PLAIN_WORDS_DUMP=<file>` gets each string by surface, rows' problems, states' and flags' rows.
+//! naming the string and the plain word, the trace, or what to say instead of a detail view's word (#3499). A
+//! session's page and `deep status` keep the real names. A second run draws the hub's rows in every state and flag;
+//! one no row reaches fails by name (#3497). `DEEP_PLAIN_WORDS_DUMP=<file>` gets each string by surface, and more.
 //!
 //! `deep-plain-words`: exit 0 when nothing fails, 1 when a string does, 2 when the run can't be drawn.
 
@@ -28,7 +28,7 @@ mod lane {
     use std::path::{Path, PathBuf};
 
     use deep_app::{
-        events::{inbox, Fixture},
+        events::{Fixture, Inbox},
         notify::Notifier,
         plain,
         record::View,
@@ -56,6 +56,13 @@ mod lane {
         surface: &'static str,
         text: String,
         row: Option<String>,
+    }
+
+    impl Shown {
+        fn on(surface: &'static str, text: String) -> Shown {
+            let row = None;
+            Shown { surface, text, row }
+        }
     }
 
     struct Drawn {
@@ -92,6 +99,7 @@ mod lane {
         ))
         .map_err(|why| format!("the fixture run doesn't load: {why}"))?;
         let every = every_state(&read("plain-words-every-state.events.jsonl")?)?;
+        let taste = read("plain-words-taste.events.jsonl")?;
         let events = fixture.events();
         let now = events
             .iter()
@@ -138,6 +146,7 @@ mod lane {
             drawn.extend(rows.into_iter().map(|row| row.0));
         }
         shown.extend(notifications(&recorded.events()));
+        shown.extend(batched_taste_card(&mut cx, &taste, now)?);
 
         let mut failed = judge(&shown);
         let mut reached: BTreeMap<&str, Vec<&str>> = states::TABLE
@@ -270,14 +279,26 @@ mod lane {
                 String::from_utf8_lossy(&ran.stdout)
                     .lines()
                     .filter(|line| !line.trim().is_empty())
-                    .map(|line| Shown {
-                        surface,
-                        text: line.to_owned(),
-                        row: None,
-                    }),
+                    .map(|line| Shown::on(surface, line.to_owned())),
             );
         }
         Ok(shown)
+    }
+
+    fn installed(fixture: &Fixture, now: u64) -> View {
+        let events = fixture.events();
+        deep_app::record::install_local(events.clone());
+        views::set_state(AppState {
+            inbox: Inbox::default(),
+            now,
+            sessions: Vec::new(),
+            held: None,
+        });
+        let mut view = View::default();
+        for event in events {
+            view.apply(event);
+        }
+        view
     }
 
     fn drawn_run(
@@ -286,46 +307,14 @@ mod lane {
         now: u64,
         card: bool,
     ) -> Result<Run, String> {
-        let events = fixture.events();
-        deep_app::record::install_local(events.clone());
-        views::set_state(AppState {
-            inbox: inbox(fixture, fixture.last_log_pos()),
-            now,
-            sessions: fixture.sessions(),
-            held: None,
-        });
-        let mut view = View::default();
-        for event in &events {
-            view.apply(event.clone());
-        }
+        let view = installed(fixture, now);
         let table = view.table().into_owned();
         let (_, sessions) = deep_app::list::read(&view, now);
-        let layout = Layout {
-            sidebar: views::SIDEBAR.into(),
-            center: vec![views::NEEDS_YOU.into(), views::SESSION.into()],
-            active: 0,
-            line: views::LINE.into(),
-            needs_you: views::NEEDS_YOU.into(),
-        };
+        let layout = shell_layout();
         let mut shown = Vec::new();
 
         if card {
-            let (handle, _) = cx.update(|cx| open_shell(&layout, cx, |_, _| {}));
-            let page = draw(cx, handle);
-            let ask = table.open_asks(None).first().map(|ask| {
-                ask["data"]["question"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_owned()
-            });
-            let card = ask
-                .and_then(|question| clicked(cx, handle, &page, &question))
-                .ok_or("the fixture run's page shows no ask whose card a click opens")?;
-            shown.extend(card.into_iter().map(|text| Shown {
-                surface: "card",
-                text,
-                row: None,
-            }));
+            shown.extend(opened_card(cx, &table, &layout)?);
         }
 
         let (handle, _) = cx.update(|cx| open_shell(&layout, cx, |_, _| {}));
@@ -380,11 +369,7 @@ mod lane {
             let detail = clicked(cx, fresh, &before, &title)
                 .ok_or_else(|| format!("no row on the page starts {title:?}"))?;
             for text in detail {
-                shown.push(Shown {
-                    surface: "session_page",
-                    text: text.clone(),
-                    row: None,
-                });
+                shown.push(Shown::on("session_page", text.clone()));
                 shown.push(Shown {
                     surface: "detail",
                     text,
@@ -404,6 +389,46 @@ mod lane {
         Ok((rows, shown))
     }
 
+    fn opened_card(
+        cx: &mut HeadlessAppContext,
+        table: &states::Table,
+        layout: &Layout,
+    ) -> Result<Vec<Shown>, String> {
+        let (handle, _) = cx.update(|cx| open_shell(layout, cx, |_, _| {}));
+        let page = draw(cx, handle);
+        let ask = table.open_asks(None).first().map(|ask| {
+            ask["data"]["question"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        });
+        let card = ask
+            .and_then(|question| clicked(cx, handle, &page, &question))
+            .ok_or("the fixture run's page shows no ask whose card a click opens")?;
+        Ok((card.into_iter().map(|text| Shown::on("card", text))).collect())
+    }
+
+    fn batched_taste_card(
+        cx: &mut HeadlessAppContext,
+        text: &str,
+        now: u64,
+    ) -> Result<Vec<Shown>, String> {
+        let fixture =
+            Fixture::parse(text).map_err(|why| format!("the taste run doesn't load: {why}"))?;
+        let view = installed(&fixture, now);
+        opened_card(cx, &view.table(), &shell_layout())
+    }
+
+    fn shell_layout() -> Layout {
+        Layout {
+            sidebar: views::SIDEBAR.into(),
+            center: vec![views::NEEDS_YOU.into(), views::SESSION.into()],
+            active: 0,
+            line: views::LINE.into(),
+            needs_you: views::NEEDS_YOU.into(),
+        }
+    }
+
     /// The sidebar's right edge in device pixels: a node that starts left of it is the sidebar's.
     fn sidebar_px() -> i64 {
         (f32::from(deep_app::chrome::sizes().sidebar) * deep_replica::SCALE) as i64
@@ -420,6 +445,10 @@ mod lane {
         for item in shown.iter().filter(|item| PLAIN.contains(&item.surface)) {
             for (word, plain) in plain::listed(&item.text) {
                 println!("FAIL plain words: the {} shows \"{}\": \"{word}\" is \"{plain}\" in plain words", item.surface, item.text);
+                failed += 1;
+            }
+            for (word, instead) in plain::detailed(&item.text) {
+                println!("FAIL plain words: the {} shows \"{}\": \"{word}\" stays on detail views; a plain surface says {instead}", item.surface, item.text);
                 failed += 1;
             }
             for line in plain::trace(&item.text) {
@@ -469,11 +498,7 @@ mod lane {
                 .map_or("", |(_, body)| body)
                 .to_owned();
             for text in [notification.title, body] {
-                shown.push(Shown {
-                    surface,
-                    text,
-                    row: None,
-                });
+                shown.push(Shown::on(surface, text));
             }
         }
         shown
@@ -533,41 +558,7 @@ mod lane {
             .flatten()
             .into_iter()
             .find(|node| node.name.as_deref().is_some_and(|text| text.contains(name)))?;
-        let [x, y, width, height] = target.bounds;
-        let scale = before.scale as f32;
-        let position = point(
-            px((x + width / 2) as f32 / scale),
-            px((y + height / 2) as f32 / scale),
-        );
-        let modifiers = Modifiers::default();
-        for event in [
-            MouseMoveEvent {
-                position,
-                pressed_button: None,
-                modifiers,
-            }
-            .into(),
-            MouseDownEvent {
-                button: MouseButton::Left,
-                position,
-                modifiers,
-                click_count: 1,
-                first_mouse: false,
-            }
-            .into(),
-            MouseUpEvent {
-                button: MouseButton::Left,
-                position,
-                modifiers,
-                click_count: 1,
-            }
-            .into(),
-        ] {
-            cx.update_window(handle, |_, window, cx| {
-                window.dispatch_event(event, cx);
-            })
-            .expect("the window takes the click");
-        }
+        deep_replica::probe::click(cx, handle, target.bounds, before.scale as f32);
         cx.run_until_parked();
         let after = draw(cx, handle);
         let mut was: Vec<String> = before

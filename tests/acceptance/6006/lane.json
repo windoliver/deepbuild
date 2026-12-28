@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and containers: every file builds deep-show with cargo (ac6 deep-gpu, and draws on Metal); ac5 also builds deep-show for linux/amd64 in the lane's image under emulation and plays the web player in headless Chrome", "timed": [], "slow": ["ac4-step-pose.test.ts", "ac5-hosts.test.ts", "ac6-shade-agree.test.ts"] }

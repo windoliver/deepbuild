@@ -1,0 +1,14 @@
+{
+  "crates/deep-show/src/maps.rs": [
+    {
+      "find": [
+        "        let read = move |sha: &str| crate::evidence::read(&evidence, sha);"
+      ],
+      "wrong": [
+        "        let read = move |sha: &str| crate::evidence::read(&evidence, sha);",
+        "        let copied = std::hint::black_box(doc.clone());",
+        "        let doc = &copied;"
+      ]
+    }
+  ]
+}

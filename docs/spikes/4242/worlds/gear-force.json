@@ -1,0 +1,153 @@
+{
+  "kind": "physics.world@1",
+  "dimensions": 3,
+  "step_rate": 120.0,
+  "substeps": 4,
+  "gravity": [
+    0.0,
+    -9.81,
+    0.0
+  ],
+  "seed": 4242,
+  "mode": "dynamic",
+  "capacity": {
+    "bodies": 8,
+    "shapes": 8,
+    "joints": 8,
+    "contacts": 1024,
+    "particles": 1024
+  },
+  "checkpoint": {
+    "every": 16
+  },
+  "contact_materials": {
+    "m": {
+      "friction": 0.0,
+      "restitution": 0.0,
+      "density": 1000
+    }
+  },
+  "shapes": {
+    "driver": {
+      "kind": "cylinder",
+      "half_height": 0.02,
+      "radius": 0.2
+    },
+    "driven": {
+      "kind": "cylinder",
+      "half_height": 0.02,
+      "radius": 0.4
+    }
+  },
+  "bodies": {
+    "driver": {
+      "kind": "dynamic",
+      "pose": {
+        "pos": [
+          -0.6,
+          2.0,
+          0.0
+        ]
+      },
+      "mass": 2.0,
+      "sleep": false,
+      "shapes": [
+        {
+          "shape": "driver",
+          "contact_material": "m"
+        }
+      ]
+    },
+    "driven": {
+      "kind": "dynamic",
+      "pose": {
+        "pos": [
+          0.6,
+          2.0,
+          0.0
+        ]
+      },
+      "mass": 4.0,
+      "sleep": false,
+      "shapes": [
+        {
+          "shape": "driven",
+          "contact_material": "m"
+        }
+      ]
+    }
+  },
+  "joints": {
+    "first": {
+      "kind": "hinge",
+      "a": "world",
+      "b": "driver",
+      "frame_a": {
+        "anchor": [
+          -0.6,
+          2.0,
+          0.0
+        ],
+        "axis": [
+          0,
+          1,
+          0
+        ]
+      },
+      "frame_b": {
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "axis": [
+          0,
+          1,
+          0
+        ]
+      },
+      "motor": {
+        "mode": "velocity",
+        "target": 100000.0,
+        "max_torque": 1.0
+      }
+    },
+    "second": {
+      "kind": "hinge",
+      "a": "world",
+      "b": "driven",
+      "frame_a": {
+        "anchor": [
+          0.6,
+          2.0,
+          0.0
+        ],
+        "axis": [
+          0,
+          1,
+          0
+        ]
+      },
+      "frame_b": {
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "axis": [
+          0,
+          1,
+          0
+        ]
+      }
+    },
+    "gear": {
+      "kind": "gear",
+      "of": [
+        "first",
+        "second"
+      ],
+      "ratio": -0.5
+    }
+  }
+}

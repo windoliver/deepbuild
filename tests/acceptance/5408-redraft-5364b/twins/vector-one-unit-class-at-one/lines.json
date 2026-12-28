@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-sandbox/src/rewrite.rs": [
+    {
+      "find": [
+        "        _ => 2,"
+      ],
+      "wrong": [
+        "        _ => 1,"
+      ]
+    }
+  ]
+}

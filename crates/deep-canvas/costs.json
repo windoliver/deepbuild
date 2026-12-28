@@ -333,7 +333,7 @@
     "scene3d.water": {
       "source": "declared",
       "ns_per_px": 0.3,
-      "bytes_per_px": 12
+      "bytes_per_px": 16
     },
     "scene3d.shafts": {
       "source": "declared",
@@ -355,10 +355,19 @@
       "ns_per_px": 0.6,
       "bytes_per_px": 4
     },
+    "scene3d.lens_resample": {
+      "source": "declared",
+      "ns_per_px": 0.1,
+      "bytes_per_px": 16
+    },
     "scene3d.dof": {
       "source": "declared",
       "ns_per_px": 0.4,
       "bytes_per_px": 28
+    },
+    "scene3d.held": {
+      "source": "declared",
+      "ns_per_px": 0.35
     },
     "scene3d.inset_view": {
       "source": "declared",
@@ -382,6 +391,11 @@
       "source": "declared",
       "ns_per_px": 0.05
     },
+    "effects.edges": {
+      "source": "declared",
+      "ns_per_px": 0.14,
+      "bytes_per_px": 8
+    },
     "effects.wave_field": {
       "source": "declared",
       "ns_per_px": 0.53,
@@ -401,6 +415,14 @@
       "source": "declared",
       "ns_per_px": 0.15,
       "bytes_per_px": 8
+    },
+    "test.gpu.draw": {
+      "source": "declared",
+      "ns_per_pass": 1
+    },
+    "test.burn": {
+      "source": "declared",
+      "ns_per_pass": 1
     }
   }
 }

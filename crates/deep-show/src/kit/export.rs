@@ -5,8 +5,8 @@
 
 use std::path::Path;
 
+use deep_canvas::document::elements_in;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use crate::export::Job;
 use crate::hub::Hub;
@@ -49,6 +49,12 @@ fn fixture(ghost: bool) -> Value {
     })
 }
 
+fn on_a_page(mut film: Value) -> Value {
+    film["items"]["sheet"] = json!({"id": "sheet", "kind": "frame@1", "layer": "kit", "name": "sheet", "order": "a5",
+        "params": {"box": [0, 0, 64, 36], "page": {"size": [16, 9], "dpi": 72}}});
+    film
+}
+
 /// The session state the kit sets: `sel` selected, and the cutaway's view input cutting
 /// through the scene.
 fn session() -> Value {
@@ -70,11 +76,7 @@ fn files_under(dir: &Path) -> Vec<(String, String)> {
                     .unwrap_or(&p)
                     .to_string_lossy()
                     .into_owned();
-                let sha: String = Sha256::digest(&bytes)
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect();
-                out.push((rel, sha));
+                out.push((rel, crate::evidence::sha256_hex(&bytes)));
             }
         }
     }
@@ -128,9 +130,15 @@ impl Hub<'_> {
             "png" => "png_seq",
             other => other,
         };
+        let printed = target == "page";
+        let fixture = |ghost: bool| match printed {
+            true => on_a_page(fixture(ghost)),
+            false => fixture(ghost),
+        };
         let job = |out: &Path| Job {
             doc: KIT_DOC.into(),
             codec: codec.into(),
+            print: printed.then(|| json!({"format": "pdf"})),
             out: out.to_string_lossy().into_owned(),
             ..Default::default()
         };
@@ -149,10 +157,7 @@ impl Hub<'_> {
                 let _ = std::fs::create_dir_all(&at);
                 let reply = hub.export_doc(&job(&at.join("out")), doc);
                 if reply["outcome"] != "exported" {
-                    let found = reply["issues"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
+                    let found = elements_in(reply.get("issues"))
                         .filter(|i| i["check"] == "export.fidelity");
                     fidelity.extend(found.map(|i| {
                         format!(

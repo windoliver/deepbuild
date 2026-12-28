@@ -3,10 +3,8 @@
 //! `cycle: n` that index mod n, so n drawings repeat. The boil is a function of time and IDs only,
 //! never of playback, as the flicker check's `reseed` rule holds it.
 
-use serde_json::Value;
-
-use crate::path::Verb;
-use crate::scene::Mark;
+use deep_canvas::grammar::FLICKS_PER_SECOND;
+use serde_json::{Map, Value};
 
 /// A look's boil.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -21,8 +19,9 @@ pub struct Boil {
 
 /// The boil a look defines under `time.boil`, or `None`; a field out of its range is refused,
 /// naming it.
-pub fn read(look: &Value, document_seed: u64) -> Result<Option<Boil>, String> {
-    let Some(b) = look.pointer("/time/boil").filter(|b| !b.is_null()) else {
+pub fn read(look: &Map<String, Value>, document_seed: u64) -> Result<Option<Boil>, String> {
+    let boil = look.get("time").and_then(|time| time.get("boil"));
+    let Some(b) = boil.filter(|b| !b.is_null()) else {
         return Ok(None);
     };
     let Some(b) = b.as_object() else {
@@ -77,111 +76,12 @@ impl Boil {
         }
     }
 
-    /// Each stroked line among `marks` moved for drawing `k`: every point by up to `amount_px`
-    /// on each axis, from a hash of the seed, its item, the point's index and `k`.
-    pub fn apply(&self, marks: &mut [Mark], k: u32) {
-        for (m, mark) in marks.iter_mut().enumerate() {
-            self.apply_one(mark, m as u32, k);
-        }
+    pub fn next(&self, t: i64) -> Option<i64> {
+        let moves = self.hz > 0.0 && self.amount_px > 0.0 && self.cycle != 1;
+        let turned = f64::from(crate::print::step(t, self.hz, false)) + 1.0;
+        let at = (turned * FLICKS_PER_SECOND as f64 / self.hz).ceil() as i64;
+        moves.then(|| at.max(t + 1))
     }
-
-    /// Every layer of `frame` with its stroked lines moved for drawing `k`.
-    pub fn frame(&self, frame: &mut crate::scene::Frame, k: u32) {
-        let mut m = 0u32;
-        for layer in &mut frame.layers {
-            let list: Vec<std::sync::Arc<crate::scene::Drawn>> =
-                layer.marks.iter().cloned().collect();
-            for (at, drawn) in list.into_iter().enumerate() {
-                let mut d = (*drawn).clone();
-                if self.apply_one(&mut d.mark, m, k) {
-                    layer.marks.set(at, std::sync::Arc::new(d));
-                }
-                m += 1;
-            }
-        }
-    }
-
-    /// Mark `m` moved for drawing `k` when it's a path or a stroked line; whether it was.
-    fn apply_one(&self, mark: &mut Mark, m: u32, k: u32) -> bool {
-        if self.amount_px <= 0.0 {
-            return false;
-        }
-        match mark {
-            Mark::Shape {
-                item,
-                verbs,
-                fill: None,
-                stroke: Some(_),
-            } => self.nudge(item, verbs, m, k),
-            // A path's outline, stroked or filled: its line is what boils; its `d` follows,
-            // since a tessellation is keyed by it.
-            Mark::Path {
-                item, geometry, d, ..
-            } => {
-                self.nudge(item, &mut geometry.verbs, m, k);
-                *d = svg(&geometry.verbs);
-            }
-            _ => return false,
-        }
-        true
-    }
-
-    /// Each point of `verbs` moved for drawing `k` of mark `m` of `item`.
-    fn nudge(&self, item: &str, verbs: &mut [Verb], m: u32, k: u32) {
-        let mut i = 0u32;
-        let mut nudge = |p: &mut [f64; 2]| {
-            for (axis, v) in p.iter_mut().enumerate() {
-                let at = m.wrapping_mul(7919) ^ (i << 1) ^ axis as u32;
-                *v += self.amount_px * (2.0 * jitter(self.seed, item, at, k) - 1.0);
-            }
-            i += 1;
-        };
-        for v in verbs.iter_mut() {
-            match v {
-                Verb::Move(p) | Verb::Line(p) => nudge(p),
-                Verb::Quad(a, b) => {
-                    nudge(a);
-                    nudge(b);
-                }
-                Verb::Cubic(a, b, c) => {
-                    nudge(a);
-                    nudge(b);
-                    nudge(c);
-                }
-                Verb::Close => {}
-            }
-        }
-    }
-}
-
-/// `verbs` as an SVG path's text.
-fn svg(verbs: &[Verb]) -> String {
-    let mut out = String::new();
-    for v in verbs {
-        let part = match v {
-            Verb::Move([x, y]) => format!("M {x} {y} "),
-            Verb::Line([x, y]) => format!("L {x} {y} "),
-            Verb::Quad([a, b], [x, y]) => format!("Q {a} {b} {x} {y} "),
-            Verb::Cubic([a, b], [c, d], [x, y]) => format!("C {a} {b} {c} {d} {x} {y} "),
-            Verb::Close => "Z ".to_string(),
-        };
-        out.push_str(&part);
-    }
-    out.trim_end().to_string()
-}
-
-/// A seeded fraction in [0, 1) of the boil's seed, an item, a point and a drawing.
-fn jitter(seed: u64, item: &str, at: u32, drawing: u32) -> f64 {
-    let mut h = 0xcbf2_9ce4_8422_2325u64 ^ seed;
-    for b in item
-        .bytes()
-        .chain(at.to_le_bytes())
-        .chain(drawing.to_le_bytes())
-    {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    (h >> 11) as f64 / (1u64 << 53) as f64
 }
 
 #[cfg(test)]
@@ -206,5 +106,25 @@ mod tests {
         let seen: std::collections::BTreeSet<u32> =
             (0..12).map(|k| b.drawing(k * SECOND / 12, false)).collect();
         assert_eq!(seen.len(), 3);
+    }
+
+    #[test]
+    fn the_next_drawing_comes_when_the_one_shown_ends_and_never_where_nothing_moves() {
+        let boil = |hz, amount_px, cycle| Boil {
+            hz,
+            amount_px,
+            cycle,
+            seed: 0,
+        };
+        for hz in [8.0, 7.5, 12.0] {
+            let b = boil(hz, 1.0, 0);
+            for t in [0, 1, SECOND / 9, SECOND, 10 * SECOND + 7] {
+                let (shown, next) = (b.drawing(t, false), b.next(t).expect("it moves"));
+                let around = [next - 1, next].map(|t| b.drawing(t, false));
+                assert_eq!(around, [shown, shown + 1], "{hz} Hz at {t}");
+            }
+        }
+        let still = [boil(0.0, 1.0, 0), boil(8.0, 0.0, 3), boil(8.0, 1.0, 1)];
+        assert_eq!(still.map(|b| b.next(0)), [None; 3]);
     }
 }

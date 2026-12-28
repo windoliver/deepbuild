@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/intake.ts": [
+    {
+      "find": [
+        "    const key = sha256(JSON.stringify({ words: text.replace(/\\s+/g, ' ').toLowerCase(), files: read.map((f) => f.sha256).sort() }));"
+      ],
+      "wrong": [
+        "    const key = sha256(JSON.stringify({ words: text.replace(/\\s+/g, ' ').toLowerCase(), files: read.map((f) => f.sha256).sort(), at: ulid(Date.now()) }));"
+      ]
+    }
+  ]
+}

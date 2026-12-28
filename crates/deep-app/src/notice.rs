@@ -31,6 +31,22 @@ pub fn show(words: String, cx: &mut App) {
     cx.refresh_windows();
 }
 
+pub fn refused(event: &serde_json::Value) -> Option<String> {
+    (event["kind"] == "pack.refused" && event["writer"] == "core").then(|| {
+        let text = |key: &str| event["data"][key].as_str().unwrap_or_default().to_owned();
+        crate::copy::fill(
+            "installed.packs_didnt_load",
+            &[&text("folder"), &text("why")],
+        )
+    })
+}
+
+pub fn show_all(all: Vec<String>, cx: &mut App) {
+    for words in all {
+        show(words, cx);
+    }
+}
+
 /// The notices the window shows now, oldest first.
 pub fn shown() -> Vec<String> {
     SHOWN.with(|shown| shown.borrow().1.iter().map(|(_, w)| w.clone()).collect())
@@ -80,4 +96,34 @@ pub fn notices(window: &Window) -> impl IntoElement {
                 .child(words)
                 .on_click(move |_, _, cx| dismiss(id, cx))
         }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Page;
+
+    impl Render for Page {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(notices(window))
+        }
+    }
+
+    #[std::prelude::v1::test]
+    fn a_click_takes_a_notice_off_the_window_it_is_drawn_in() {
+        let cx = &mut TestAppContext::single();
+        let window = cx.add_window(|_, _| Page);
+        cx.update(|cx| show("Pause didn't run".into(), cx));
+        let drawn = |cx: &mut TestAppContext| {
+            cx.update_window(window.into(), |_, window, _| {
+                window.debug_bounds("notice:1").map(|b| b.center())
+            })
+            .unwrap()
+        };
+        let at = drawn(cx).expect("the notice is drawn");
+        VisualTestContext::from_window(window.into(), cx).simulate_click(at, Modifiers::none());
+        assert!(shown().is_empty(), "the click dismissed the notice");
+        assert_eq!(drawn(cx), None, "the window still draws it");
+    }
 }

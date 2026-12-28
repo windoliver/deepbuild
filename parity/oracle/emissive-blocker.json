@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "oracle-emissive-blocker",
+  "profile": "scene",
+  "title": "oracle-emissive-blocker",
+  "description": "oracle-emissive-blocker: an oracle-lane fixture document.",
+  "size": [512,512],
+  "camera": "cam",
+  "transport": {"span":"1s"},
+  "requires": {"modules":{"scene3d":"^1"}},
+  "layers": {"main":{"writer":"agent:parity","title":"main","order":"a0"}},
+  "items": {
+    "cam": {"id":"cam","name":"cam","order":"a000","layer":"main","kind":"camera@1","params":{"projection":"perspective","position":[0,1.5,4.5],"target":[0,0.6,0],"fov":50,"near":0.05,"far":200}},
+    "sky": {"id":"sky","name":"sky","order":"a001","layer":"main","kind":"sky@1","params":{"top":[0,0,0,1],"low":[0,0,0,1],"ambient_top":[0,0,0],"ambient_low":[0,0,0],"exposure":0}},
+    "white": {"id":"white","name":"white","order":"a002","layer":"main","kind":"material@1","params":{"base_color":[1,1,1,1],"metallic":0,"roughness":1}},
+    "ember": {"id":"ember","name":"ember","order":"a003","layer":"main","kind":"material@1","params":{"base_color":[0,0,0,1],"metallic":0,"roughness":1,"emission":[1,0.6,0.2],"emission_strength":40}},
+    "floor": {"id":"floor","name":"floor","order":"a004","layer":"main","kind":"mark.box@1","params":{"size":[8,0.1,8]},"at":{"pos":[0,-0.05,0]},"material":"white"},
+    "backdrop": {"id":"backdrop","name":"backdrop","order":"a005","layer":"main","kind":"mark.box@1","params":{"size":[8,3,0.1]},"at":{"pos":[0,1.5,-2.5]},"material":"white"},
+    "glow": {"id":"glow","name":"glow","order":"a006","layer":"main","kind":"mark.box@1","params":{"size":[0.6,0.6,0.6]},"at":{"pos":[0,0.3,-1.2]},"material":"ember"},
+    "blocker": {"id":"blocker","name":"blocker","order":"a007","layer":"main","kind":"mark.box@1","params":{"size":[1.4,1.2,0.1]},"at":{"pos":[0,0.6,0]},"material":"white"}
+  }
+}

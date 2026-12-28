@@ -13,7 +13,11 @@ use std::sync::Arc;
 use crate::ease::{self, Named};
 use crate::interval::{self as iv, Iv};
 use crate::ops;
+use crate::sphere;
 use crate::table::{EaseTable, Table};
+
+pub use functions::functions;
+use functions::FUNS;
 
 /// The most terms a bounded sum or product takes.
 pub const MAX_TERMS: f64 = 256.0;
@@ -339,89 +343,8 @@ enum Fun {
     /// #1646: one of `cells(p, seed)`'s outputs, read by name: 0 f1, 1 f2, 2 id, 3 center.
     CellsOut(u8),
     Rand,
-}
-
-const FUNS: &[(&str, Fun, usize, usize)] = &[
-    ("min", Fun::Min, 2, 2),
-    ("max", Fun::Max, 2, 2),
-    ("clamp", Fun::Clamp, 3, 3),
-    ("abs", Fun::Abs, 1, 1),
-    ("sign", Fun::Sign, 1, 1),
-    ("floor", Fun::Floor, 1, 1),
-    ("ceil", Fun::Ceil, 1, 1),
-    ("fract", Fun::Fract, 1, 1),
-    ("round", Fun::Round, 1, 1),
-    ("mod", Fun::Mod, 2, 2),
-    ("sqrt", Fun::Sqrt, 1, 1),
-    ("pow", Fun::Pow, 2, 2),
-    ("exp", Fun::Exp, 1, 1),
-    ("log", Fun::Log, 1, 1),
-    ("sin", Fun::Sin, 1, 1),
-    ("cos", Fun::Cos, 1, 1),
-    ("tan", Fun::Tan, 1, 1),
-    ("asin", Fun::Asin, 1, 1),
-    ("acos", Fun::Acos, 1, 1),
-    ("atan", Fun::Atan, 1, 1),
-    ("atan2", Fun::Atan2, 2, 2),
-    ("deg", Fun::Deg, 1, 1),
-    ("rad", Fun::Rad, 1, 1),
-    ("sinh", Fun::Sinh, 1, 1),
-    ("cosh", Fun::Cosh, 1, 1),
-    ("tanh", Fun::Tanh, 1, 1),
-    ("asinh", Fun::Asinh, 1, 1),
-    ("acosh", Fun::Acosh, 1, 1),
-    ("atanh", Fun::Atanh, 1, 1),
-    ("log2", Fun::Log2, 1, 1),
-    ("log10", Fun::Log10, 1, 1),
-    ("log1p", Fun::Log1p, 1, 1),
-    ("expm1", Fun::Expm1, 1, 1),
-    ("hypot", Fun::Hypot, 2, 2),
-    ("cbrt", Fun::Cbrt, 1, 1),
-    ("sinc", Fun::Sinc, 1, 1),
-    ("erf", Fun::Erf, 1, 1),
-    ("erfc", Fun::Erfc, 1, 1),
-    ("gamma", Fun::Gamma, 1, 1),
-    ("lgamma", Fun::Lgamma, 1, 1),
-    ("factorial", Fun::Factorial, 1, 1),
-    ("binom", Fun::Binom, 2, 2),
-    ("mix", Fun::Mix, 3, 3),
-    ("smoothstep", Fun::Smoothstep, 3, 3),
-    ("remap", Fun::Remap, 5, 5),
-    ("vec2", Fun::Vec(2), 1, 2),
-    ("vec3", Fun::Vec(3), 1, 3),
-    ("vec4", Fun::Vec(4), 1, 4),
-    ("length", Fun::Length, 1, 1),
-    ("distance", Fun::Distance, 2, 2),
-    ("dot", Fun::Dot, 2, 2),
-    ("cross", Fun::Cross, 2, 2),
-    ("normalize", Fun::Normalize, 1, 1),
-    ("angle", Fun::Angle, 2, 2),
-    ("cmul", Fun::Cmul, 2, 2),
-    ("cdiv", Fun::Cdiv, 2, 2),
-    ("cexp", Fun::Cexp, 1, 1),
-    ("clog", Fun::Clog, 1, 1),
-    ("cpow", Fun::Cpow, 2, 2),
-    ("csqrt", Fun::Csqrt, 1, 1),
-    ("csin", Fun::Csin, 1, 1),
-    ("ccos", Fun::Ccos, 1, 1),
-    ("conj", Fun::Conj, 1, 1),
-    ("cabs", Fun::Cabs, 1, 1),
-    ("carg", Fun::Carg, 1, 1),
-    ("hash", Fun::Hash, 1, 4),
-    ("noise", Fun::Noise, 1, 2),
-    ("noise3", Fun::Noise3, 1, 2),
-    ("fbm", Fun::Fbm, 1, 5),
-    ("cells", Fun::Cells, 1, 2),
-    ("rand", Fun::Rand, 1, 3),
-];
-
-/// Every name of the closed function list an expression may call, the forms `table`, `ease`,
-/// `sum` and `prod` with them.
-pub fn functions() -> Vec<&'static str> {
-    let mut out: Vec<&str> = FUNS.iter().map(|(n, ..)| *n).collect();
-    out.extend(["table", "ease", "sum", "prod"]);
-    out.sort_unstable();
-    out
+    GeoKm,
+    GeoBearing,
 }
 
 /// A parsed, checked expression.
@@ -1564,6 +1487,8 @@ fn call(f: Fun, a: &[V]) -> V {
                 V::S(u)
             }
         }
+        Fun::GeoKm => V::S(sphere::km([s(0), s(1)], [s(2), s(3)])),
+        Fun::GeoBearing => V::S(sphere::bearing([s(0), s(1)], [s(2), s(3)])),
         Fun::Noise => V::S(noise::noise(&comps(a[0]), seed_of(a.get(1)))),
         Fun::Noise3 => {
             let p = comps(a[0]);
@@ -2058,6 +1983,8 @@ fn bcall(f: Fun, a: &[B]) -> B {
                 B::S(Iv::new(0.0, 1.0))
             }
         }
+        Fun::GeoKm => B::S(sphere::km_iv([s(0), s(1)], [s(2), s(3)])),
+        Fun::GeoBearing => B::S(sphere::bearing_iv([s(0), s(1)], [s(2), s(3)])),
         Fun::Noise => B::S(noise::noise_bound(&bcomps(a[0]), bseed(a.get(1)))),
         Fun::Noise3 => {
             let p = bcomps(a[0]);
@@ -2134,6 +2061,7 @@ fn bseed(v: Option<&B>) -> Option<u32> {
 /// range covers, by the cell's formula in interval arithmetic, or, past 64 cells, the bound every
 /// cell holds.
 mod code;
+mod functions;
 pub mod noise;
 
 mod scope_packs;

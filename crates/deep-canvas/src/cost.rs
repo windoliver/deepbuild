@@ -286,9 +286,9 @@ fn path_vertices(d: &str) -> f64 {
     (numbers / 2) as f64
 }
 
-/// What an item of its kind builds: a path its points, a solid its mesh, a text its glyphs, a
-/// mark set its rows; anything else a quad.
-pub fn counts(item: &Value) -> Counts {
+/// What an item of its kind builds: a path its points, a mark its module's count, a text its
+/// glyphs, a mark set its rows; anything else a quad.
+pub fn counts(sealed: &Sealed, item: &Value) -> Counts {
     let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
     let p = &item["params"];
     let family = kind.split('@').next().unwrap_or("");
@@ -297,16 +297,25 @@ pub fn counts(item: &Value) -> Counts {
             .get("d")
             .and_then(Value::as_str)
             .map_or(4.0, path_vertices),
-        "mark.box" => 24.0,
-        "mark.cylinder" | "mark.sphere" => 256.0,
         "marks" => p.get("n").and_then(Value::as_f64).unwrap_or(1.0) * 4.0,
-        _ => 4.0,
+        _ => sealed
+            .modules
+            .iter()
+            .flat_map(|m| &m.shapes.mark_vertices)
+            .find(|(k, _)| k == family)
+            .map_or(4.0, |(_, v)| *v),
     };
-    let glyphs = ["text", "label", "body"]
+    Counts {
+        vertices,
+        glyphs: glyphs(item),
+    }
+}
+
+pub fn glyphs(item: &Value) -> f64 {
+    ["text", "label", "body"]
         .iter()
-        .find_map(|k| p.get(*k).and_then(Value::as_str))
-        .map_or(0.0, |t| t.chars().count() as f64);
-    Counts { vertices, glyphs }
+        .find_map(|k| item["params"].get(*k).and_then(Value::as_str))
+        .map_or(0.0, |t| t.chars().count() as f64)
 }
 
 /// A document's cost per frame, and each item's share of it.
@@ -328,6 +337,7 @@ pub struct Estimate {
     pub assets: Vec<AssetCost>,
     /// Each frame operator's ms of CPU over the items it evaluates, by key, in plan order (#1417).
     pub by_op: Vec<(String, f64)>,
+    pub by_pass: Vec<(String, Vec<(String, f64)>)>,
 }
 
 /// An asset's size on the device (#1801; Image `image@1`, Material: texture maps, Cost): the
@@ -347,6 +357,7 @@ pub struct AssetSize {
 pub struct Sizes {
     pub assets: BTreeMap<String, AssetSize>,
     pub look: Value,
+    pub unrecorded: Vec<&'static str>,
 }
 
 impl Sizes {
@@ -528,12 +539,20 @@ fn facts<'e>(
             .and_then(|k| k.split('@').next())
             .unwrap_or("");
         f.fulls.push(full);
-        let c = counts(item);
+        let c = counts(sealed, item);
         // #1801: a kind whose module counts what it builds, such as a builder's mesh, is drawn
         // with those vertices; its build is kept by content key, so its operators keep their terms.
-        let drawn = sealed.vertices_for(full).and_then(|v| v(doc, id, item));
+        let drawn = sealed
+            .modules
+            .iter()
+            .flat_map(|m| &m.shapes.vertices)
+            .find(|(k, _)| k == full)
+            .and_then(|(_, v)| v(doc, id, item));
         f.drawn.push(drawn.unwrap_or(c.vertices));
-        f.counts.push(c);
+        f.counts.push(match drawn {
+            Some(vertices) if full == "marks" => Counts { vertices, ..c },
+            _ => c,
+        });
         f.applies.extend(applies.iter().map(|a| a(id, item)));
         let mut named = Vec::new();
         if let Some(p) = item.get("parent").and_then(Value::as_str) {
@@ -724,6 +743,7 @@ pub(crate) fn estimate_by(
         }
         out.by_op.push((op.key.clone(), op_ns / 1e6));
     }
+    let mut spreads: Vec<(&str, f64, f64)> = Vec::new();
     for m in &sealed.modules {
         let kinds: Vec<String> = m
             .shapes
@@ -742,9 +762,12 @@ pub(crate) fn estimate_by(
                     && kinds.iter().any(|x| x == f.fulls[i])
             })
             .collect();
+        let further = m.shapes.further_views.map_or_else(Vec::new, |of| of(doc));
         for pass in &m.shapes.passes {
             let charged = match pass.on {
-                Some(on) if !coefficients.charges_every_pass => on(doc, &sizes.look),
+                Some(on) if !coefficients.charges_every_pass => {
+                    on(doc, &sizes.look) && !sizes.unrecorded.contains(&pass.name.as_str())
+                }
                 _ => !drawn.is_empty(),
             };
             if !charged {
@@ -763,14 +786,53 @@ pub(crate) fn estimate_by(
                 gpu_ns: own_ns,
                 bytes: t.bytes_per_px * px,
             });
+            if let Some(spread) = &pass.spread {
+                let more = (spread.times)(doc) - 1.0;
+                spreads.push((
+                    spread.by,
+                    t.pixels_ns(px) * more,
+                    t.bytes_per_px * px * more,
+                ));
+            }
+            let mut charged = Vec::with_capacity(drawn.len());
             for &i in &drawn {
                 let ns = t.ns_per_vertex * f.drawn[i] + t.ns_per_item;
+                charged.push((ids[i].to_string(), ns));
                 gpu_ns += ns;
                 bytes += t.bytes_per_item;
                 by_item[i] += ns;
                 parts[i].gpu_ns += ns;
                 parts[i].bytes += t.bytes_per_item;
             }
+            for view in &further {
+                let Some(at) = ids.iter().position(|id| *id == view.id) else {
+                    continue;
+                };
+                let kept = |i: &&usize| view.keep.as_ref().is_none_or(|k| k.contains(ids[**i]));
+                let items: f64 = (drawn.iter().filter(kept))
+                    .map(|&i| t.ns_per_vertex * f.drawn[i] + t.ns_per_item)
+                    .sum();
+                let px = if pass.spread.is_some() {
+                    view.flat_px
+                } else {
+                    view.px
+                };
+                let ns = t.ns_per_pass + t.pixels_ns(px) + items;
+                gpu_ns += ns;
+                bytes += t.bytes_per_px * px;
+                by_item[at] += ns;
+                parts[at].gpu_ns += ns;
+                parts[at].bytes += t.bytes_per_px * px;
+            }
+            out.by_pass.push((pass.name.clone(), charged));
+        }
+    }
+    for (by, ns, held) in spreads {
+        if let Some(pass) = out.passes.iter_mut().find(|p| p.id == by) {
+            pass.gpu_ns += ns;
+            pass.bytes += held;
+            gpu_ns += ns;
+            bytes += held;
         }
     }
     let mut costs: BTreeMap<&str, Vec<_>> = BTreeMap::new();
@@ -805,7 +867,7 @@ pub(crate) fn estimate_by(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::registry::{BuildSet, Manifest, Module, Range, Registrar, Registry, Semver};
+    use crate::registry::{BuildSet, Manifest, Module, Registrar, Registry};
     use crate::schedule::Val;
 
     fn register_tick(r: &mut Registrar) {
@@ -818,27 +880,7 @@ mod tests {
     /// A module whose operator reads the time over the items marked `moves`, as a channel does.
     fn tick() -> Module {
         Module {
-            manifest: Manifest {
-                name: "tick".into(),
-                version: Semver {
-                    major: 1,
-                    minor: 0,
-                    patch: 0,
-                },
-                core: Range::parse("*").expect("a range"),
-                depends_on: BTreeMap::new(),
-                feature: "tick".into(),
-                license: "Apache-2.0".into(),
-                implements: "tick@1".into(),
-                implementation: crate::registry::Implementation::reference(
-                    "tick",
-                    Semver {
-                        major: 1,
-                        minor: 0,
-                        patch: 0,
-                    },
-                ),
-            },
+            manifest: Manifest::first("tick", &[], &[]),
             register: register_tick,
         }
     }
@@ -904,17 +946,21 @@ mod tests {
             .run(|v| v.write("sized.out", Val::typed(0.0f64)));
     }
 
-    #[test]
-    fn an_operator_that_declares_a_cost_is_charged_it_on_each_item_it_applies_to() {
+    fn sized() -> Sealed {
         let mut sized = tick();
         sized.manifest.name = "sized".into();
         sized.manifest.feature = "sized".into();
         sized.manifest.implements = "sized@1".into();
         sized.register = register_sized;
-        let sealed = Registry::new(BuildSet::Core)
+        Registry::new(BuildSet::Core)
             .with(sized)
             .seal()
-            .expect("seals");
+            .expect("seals")
+    }
+
+    #[test]
+    fn an_operator_that_declares_a_cost_is_charged_it_on_each_item_it_applies_to() {
+        let sealed = sized();
         let coefficients = Coefficients {
             terms: BTreeMap::from([(
                 "sized.work".to_string(),
@@ -937,15 +983,7 @@ mod tests {
 
     #[test]
     fn a_patch_that_adds_a_costly_item_is_checked_against_the_whole_documents_budget() {
-        let mut sized = tick();
-        sized.manifest.name = "sized".into();
-        sized.manifest.feature = "sized".into();
-        sized.manifest.implements = "sized@1".into();
-        sized.register = register_sized;
-        let sealed = Registry::new(BuildSet::Core)
-            .with(sized)
-            .seal()
-            .expect("seals");
+        let sealed = sized();
         let over =
             |issues: &[crate::document::Issue]| issues.iter().any(|i| i.code == "over_budget");
         // One item of 1.5 ms fits a data view's 2 ms; a second makes 3 ms, which doesn't.
@@ -965,15 +1003,7 @@ mod tests {
 
     #[test]
     fn a_refusal_names_the_costliest_operator_only_when_the_cpu_is_past_its_cap() {
-        let mut sized = tick();
-        sized.manifest.name = "sized".into();
-        sized.manifest.feature = "sized".into();
-        sized.manifest.implements = "sized@1".into();
-        sized.register = register_sized;
-        let sealed = Registry::new(BuildSet::Core)
-            .with(sized)
-            .seal()
-            .expect("seals");
+        let sealed = sized();
         let refusal = |rows: f64, bytes: f64| {
             let coefficients = Coefficients {
                 terms: BTreeMap::from([(
@@ -1122,6 +1152,98 @@ mod tests {
             recheck_with(&mut doc, &rechecked, &changed, &sealed, &referrers, &packs),
             None,
             "an item costs now: the whole document is summed"
+        );
+    }
+
+    thread_local! {
+        static SIZED_FOUND: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    fn sized_ids(doc: &Value) -> BTreeSet<String> {
+        SIZED_FOUND.with(|n| n.set(n.get() + 1));
+        doc["items"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, item)| item.pointer("/params/rows").is_some())
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    fn is_sized(doc: &Value, id: &str, _: &Value) -> bool {
+        sized_ids(doc).contains(id)
+    }
+
+    fn register_found_sized(r: &mut Registrar) {
+        r.array("found.out", "f64", "item", "geometry", "items");
+        r.operator("work", "items", &["core.fields"], &["found.out"])
+            .applies(is_sized)
+            .applies_ids(sized_ids)
+            .cost(|item| {
+                item.pointer("/params/rows")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0)
+            })
+            .run(|v| v.write("found.out", Val::typed(0.0f64)));
+    }
+
+    #[test]
+    fn a_check_finds_the_items_a_costed_operator_applies_to_in_one_pass_not_one_per_item() {
+        use crate::document::{check_in, recheck, recheck_with, Packs, Referrers};
+        let mut found = tick();
+        found.manifest.name = "found".into();
+        found.manifest.feature = "found".into();
+        found.manifest.implements = "found@1".into();
+        found.register = register_found_sized;
+        let sealed = Registry::new(BuildSet::Core)
+            .with(found)
+            .seal()
+            .expect("seals");
+        let mut doc = board(300, false);
+        doc["items"]["namer"]["params"]["rows"] = json!(20);
+        let passes = |run: &mut dyn FnMut()| {
+            SIZED_FOUND.with(|n| n.set(0));
+            run();
+            SIZED_FOUND.with(std::cell::Cell::get)
+        };
+        let mut whole = None;
+        let full = passes(&mut || whole = Some(check_in(&doc, &sealed)));
+        let whole = whole.expect("checked");
+        let warned = whole.issues.iter().find(|i| i.code == "over_budget");
+        assert_eq!(
+            warned.map(|i| i.ids.clone()),
+            Some(vec!["namer".to_string()])
+        );
+        assert!(full <= 2, "{full} passes over 303 items in a check");
+        let changed = BTreeSet::from(["s0".to_string()]);
+        doc["items"]["s0"]["params"]["box"] = json!([0, 0, 2, 2]);
+        let scanned = passes(&mut || {
+            recheck(&mut doc, &whole.issues, &changed, &sealed);
+        });
+        assert!(scanned <= 2, "{scanned} passes over 303 items in a recheck");
+        let referrers = Referrers::of(&doc);
+        let packs = Packs::default();
+        let mut rechecked = None;
+        let indexed = passes(&mut || {
+            rechecked = recheck_with(
+                &mut doc,
+                &whole.issues,
+                &changed,
+                &sealed,
+                &referrers,
+                &packs,
+            );
+        });
+        assert!(
+            indexed <= 2,
+            "{indexed} passes over 303 items in an indexed recheck"
+        );
+        let listed = |issues: &[crate::document::Issue]| -> Vec<Value> {
+            issues.iter().map(crate::document::Issue::to_json).collect()
+        };
+        assert_eq!(
+            rechecked.as_deref().map(listed),
+            Some(listed(&check_in(&doc, &sealed).issues))
         );
     }
 

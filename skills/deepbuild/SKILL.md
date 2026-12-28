@@ -24,8 +24,8 @@ Never: Given a verdict by its own agent.
 
 ## Check
 
-- deep_status. Read where your session stands: the hub's gates; the checks the repo's spec names; your open asks, each with its state, its default and its deadline; your open items; and each of your claims with its runs, its verdict and any run that contradicts what you predicted.
-- deep_propose. Propose a change you may not make yourself, such as to a wiki page, a rule, a check or a spec, with what it rests on; it waits in the person's inbox, and nothing changes until they apply it.
+- deep_status. Read where your session stands: the hub's gates; what each of your open tasks has left to prove; the checks the repo's spec names; your open asks, each with its state, its default and its deadline; your open items; and each of your claims with its runs, its verdict and any run that contradicts what you predicted.
+- deep_propose. Propose a change you may not make yourself, such as to a wiki page, a rule, a check or a spec, with what it rests on; it waits in the person's inbox for them to make, so go on with the rest meanwhile.
 - deep_run. Run a check the repo's spec names, for your claim at its commit; it answers with the run's outcome and its evidence once the run finishes.
 
 Never: Edited once protected, or the only cover for a claim when that claim's agent wrote it.
@@ -107,7 +107,7 @@ Never: Run in the canvas core or a frame, change a document, count as a verdict,
 ## Canvas
 
 - deep_kinds. Look up what this core can draw before you write a document, with the kinds, recipes, packs and registries it has, each with its schema, an example by hash, its stability and whether it is available here; the word another tool uses for one, from a familiar-names pack; and the installed guides and gallery, read in pages.
-- deep_query. Read a revision of a document as evaluated data by stable ID instead of as a picture: its rows and the values at items/<id>/<field> at the times you name, each answer with a coverage block that names what it cut; its summary, with counts by kind, writer layer and canvas module; the why behind one value, naming the canvas module, operator and document paths that made it; every row that names an item, a table row, a pack entry or an asset, before you remove or rename it; or what costs most, its items and assets ranked by the meter's own terms. It reads only what your session may read.
+- deep_query. Read a revision of a document as evaluated data by stable ID instead of as a picture: its rows and the values at items/<id>/<field> at the times you name, each answer with a coverage block that names what it cut; its summary, with counts by kind, writer layer and canvas module; the why behind one value, naming the canvas module, operator and document paths that made it; every row that names an item, a table row, a pack entry or an asset, before you remove or rename it; what costs most, its items and assets ranked by the meter's own terms; or one frame of a pixel asset as rows of palette keys, the same rows sprite.rows writes, with its color counts and, against another frame, the pixels that changed. It reads only what your session may read.
 
 Never: Drawn outside its panel or over the question card.
 

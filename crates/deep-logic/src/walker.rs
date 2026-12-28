@@ -1,10 +1,13 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+use deep_canvas::camera::leading_three;
 use deep_canvas_physics::nav::{self, Graph, V3};
 use serde_json::{json, Value};
 
-use crate::grid_bot::{missing, Iface};
+use crate::bad;
+use crate::driver::{self, Act, Controls, Course, Wheel};
+use crate::grid_bot::{me, plays, Iface, Seat};
 use crate::piece::{h64, Piece};
 use crate::track::Given;
 use crate::world::World;
@@ -17,6 +20,8 @@ const DROP: usize = 2;
 const WALL: usize = 3;
 const GAP: usize = 4;
 const RIDE: usize = 5;
+const NEAR: f64 = 3.0;
+const ROUND: f64 = 40.0;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Plants {
@@ -26,6 +31,37 @@ pub struct Plants {
     pub presses_once: bool,
     pub jitter_by_step: bool,
     pub boards_closed: bool,
+    pub boards_from_afar: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Rides {
+    pub courses: Vec<Course>,
+    pub stands: f64,
+    pub reach: f64,
+    pub leave_below: f64,
+}
+
+struct Ride {
+    vehicles: Vec<String>,
+    board: usize,
+    leave: usize,
+}
+
+struct Drive {
+    body: String,
+    vehicle: usize,
+    halt: f64,
+    wheel: Wheel,
+    until: Region,
+    seated: bool,
+    outside: bool,
+    stopping: bool,
+}
+
+enum Leg {
+    Region(Region),
+    Drive(Box<Drive>),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -36,18 +72,15 @@ pub struct Region {
 
 impl Region {
     pub fn of(v: &Value) -> Option<Region> {
-        let corner = |k: &str| -> Option<V3> {
-            let a = v.get(k)?.as_array()?;
-            Some([
-                a.first()?.as_f64()?,
-                a.get(1)?.as_f64()?,
-                a.get(2)?.as_f64()?,
-            ])
-        };
         Some(Region {
-            lo: corner("min")?,
-            hi: corner("max")?,
+            lo: leading_three(v.get("min")?)?,
+            hi: leading_three(v.get("max")?)?,
         })
+    }
+
+    pub(crate) fn all(form: &Value) -> Vec<Region> {
+        let regions = form.get("regions").and_then(Value::as_object);
+        regions.map_or(Vec::new(), |m| m.values().filter_map(Region::of).collect())
     }
 
     pub fn holds(&self, p: V3) -> bool {
@@ -81,7 +114,13 @@ struct Press {
 pub struct Walker {
     graph: Graph,
     centres: Vec<V3>,
-    to: Vec<Region>,
+    to: Vec<Leg>,
+    ride: Option<Ride>,
+    stands: f64,
+    reach: f64,
+    leave_below: f64,
+    last: Option<(i64, V3, bool)>,
+    pub(crate) held: Vec<Act>,
     every: i64,
     max_turn: f64,
     jitter: u64,
@@ -107,7 +146,7 @@ pub struct Walker {
     pub work: u64,
 }
 
-fn wrap(deg: f64) -> f64 {
+pub(crate) fn wrap(deg: f64) -> f64 {
     let d = deg.rem_euclid(360.0);
     if d > 180.0 {
         d - 360.0
@@ -121,22 +160,21 @@ pub(crate) fn space_graph(
     space: &Value,
     piece: &Piece,
 ) -> Result<(usize, Graph), Value> {
-    let refuse = |what: String| json!({"ok": false, "code": "bad_input", "what": what});
     let item = iface
         .publisher("units.pos")
-        .ok_or_else(|| refuse("the space form names no units.pos".into()))?;
+        .ok_or_else(|| bad("the space form names no units.pos"))?;
     let sha = space.get("nav").and_then(Value::as_str);
     let bytes = sha
         .and_then(|sha| piece.items[item].assets.iter().find(|(s, _)| s == sha))
         .map(|(_, b)| b)
         .ok_or_else(|| {
-            refuse(format!(
+            bad(format!(
                 "the space form's nav is {}, and the logic item {} that publishes units.pos names no such asset",
                 sha.unwrap_or("no asset"),
                 piece.items[item].id
             ))
         })?;
-    let graph = nav::graph(bytes).map_err(|w| refuse(format!("the space form's nav: {w}")))?;
+    let graph = nav::graph(bytes).map_err(|w| bad(format!("the space form's nav: {w}")))?;
     Ok((item, graph))
 }
 
@@ -150,51 +188,25 @@ pub(crate) fn tilt(a: f64, b: f64) -> [i32; 2] {
 
 impl Walker {
     pub fn of(
-        bot: &Value,
-        iface: Option<&Iface>,
-        play: Option<&Value>,
-        piece: &Piece,
-        seed: u64,
-        plants: Plants,
+        (bot, iface, play, piece, seed): Seat<'_>,
+        (rides, plants): (&Rides, Plants),
     ) -> Result<Option<Walker>, Value> {
         let Some(params) = bot.get("walker") else {
             return Ok(None);
         };
-        let refuse = |what: String| json!({"ok": false, "code": "bad_input", "what": what});
-        let (Some(iface), Some(space)) = (iface, play.and_then(|p| p.get("space"))) else {
-            return Err(refuse(
-                "the walker bot plays the space form of a play interface, and the play gives none"
-                    .into(),
-            ));
-        };
-        if !iface.lists() {
-            return Err(missing(
-                "legal",
-                "the walker bot acts only through listed rows, and the interface declares no legal list".into(),
-            ));
-        }
-        let named = |k: &str| {
-            space
-                .get(k)
-                .and_then(Value::as_str)
-                .and_then(|name| iface.actions.iter().position(|a| a.name == name))
-        };
-        let linked = |k: &str| {
-            space
-                .pointer(&format!("/links/{k}"))
-                .and_then(Value::as_str)
-                .and_then(|name| iface.actions.iter().position(|a| a.name == name))
-        };
-        let (Some(moves), Some(turns)) = (named("move"), named("turn")) else {
-            return Err(refuse(
-                "the walker bot writes the space form's move and turn actions, and the interface declares them not both".into(),
+        let (iface, space) = plays("walker", "space", iface, play)?;
+        iface.must_list("walker")?;
+        let named = |at: &str| iface.action(space.pointer(at)?.as_str()?);
+        let (Some(moves), Some(turns)) = (named("/move"), named("/turn")) else {
+            return Err(bad(
+                "the walker bot writes the space form's move and turn actions, and the interface declares them not both",
             ));
         };
         let rate = space
             .get("rate")
             .and_then(Value::as_f64)
             .filter(|r| *r > 0.0)
-            .ok_or_else(|| refuse("the space form's rate is a turn above 0".into()))?;
+            .ok_or_else(|| bad("the space form's rate is a turn above 0"))?;
         let turn_action = &iface.actions[turns];
         let turn = match turn_action.args.as_str() {
             "look" => Turn::Look { rate },
@@ -203,20 +215,67 @@ impl Walker {
                 right: turn_action.action.as_deref() == Some("right"),
             },
         };
-        let to = params
-            .get("to")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .map(|r| {
-                let name = r.as_str().unwrap_or_default();
-                space
-                    .pointer(&format!("/regions/{name}"))
-                    .and_then(Region::of)
-                    .ok_or_else(|| refuse(format!("the walker bot goes to the region {name}, which the space form doesn't declare")))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let region = |name: &str| {
+            space
+                .pointer(&format!("/regions/{name}"))
+                .and_then(Region::of)
+                .ok_or_else(|| bad(format!("the walker bot goes to the region {name}, which the space form doesn't declare")))
+        };
+        let ride = space.get("ride").map(|r| ride_of(r, iface)).transpose()?;
         let every = params.get("every").and_then(Value::as_i64).unwrap_or(1);
+        let (item, graph) = space_graph(iface, space, piece)?;
+        let step_rate = 705_600_000.0 / piece.items[item].step as f64;
+        let mut courses = rides.courses.iter();
+        let mut to = Vec::new();
+        for leg in deep_canvas::document::elements_in(params.get("to")) {
+            let Some(d) = leg.get("drive") else {
+                to.push(Leg::Region(region(leg.as_str().unwrap_or_default())?));
+                continue;
+            };
+            let body = d.get("body").and_then(Value::as_str).unwrap_or_default();
+            let (ride, form) = ride.as_ref().zip(space.get("ride")).ok_or_else(|| {
+                bad(format!(
+                    "the walker bot drives {body}, and the space form declares no ride"
+                ))
+            })?;
+            let vehicle = ride
+                .vehicles
+                .iter()
+                .position(|v| v == body)
+                .ok_or_else(|| {
+                    bad(format!(
+                        "the walker bot drives {body}, which isn't one of the ride's vehicles"
+                    ))
+                })?;
+            let until = region(d.get("until").and_then(Value::as_str).unwrap_or_default())?;
+            let course = courses.next().ok_or_else(|| {
+                bad(format!("the walker bot's drive of {body} has no course: its line and the body give none"))
+            })?;
+            let wheel = Wheel::of(
+                course,
+                driver::params(&Value::Null).unwrap_or((6.0, 0.8, 0.0)),
+                controls_of(form, iface)?,
+                seed,
+                every as f64 / step_rate,
+                driver::Plants::default(),
+            )
+            .ok_or_else(|| {
+                bad(format!(
+                    "the walker bot's drive of {body} has a line of no length"
+                ))
+            })?;
+            let middle = |i: usize| (until.lo[i] + until.hi[i]) / 2.0;
+            to.push(Leg::Drive(Box::new(Drive {
+                body: body.to_string(),
+                vehicle,
+                halt: wheel.along([middle(0), middle(2)]),
+                wheel,
+                until,
+                seated: false,
+                outside: false,
+                stopping: false,
+            })));
+        }
         let max_turn = params
             .get("max_turn")
             .and_then(Value::as_f64)
@@ -226,31 +285,33 @@ impl Walker {
             .and_then(Value::as_i64)
             .unwrap_or(0);
         if every < 1 || jitter < 0 || max_turn <= 0.0 {
-            return Err(refuse(
-                "a walker bot's every is 1 or more steps, its max_turn above 0 and its jitter 0 or more".into(),
+            return Err(bad(
+                "a walker bot's every is 1 or more steps, its max_turn above 0 and its jitter 0 or more",
             ));
         }
-        let (item, graph) = space_graph(iface, space, piece)?;
         let centres = graph.nodes.iter().map(nav::floor_point).collect();
         Ok(Some(Walker {
             graph,
             centres,
             to,
+            ride,
+            stands: rides.stands,
+            reach: rides.reach,
+            leave_below: rides.leave_below,
+            last: None,
+            held: Vec::new(),
             every,
             max_turn,
             jitter: jitter as u64,
             seed,
-            me: space
-                .pointer("/units/self")
-                .and_then(Value::as_u64)
-                .unwrap_or(0) as usize,
-            step_rate: 705_600_000.0 / piece.items[item].step as f64,
+            me: me(space),
+            step_rate,
             moves,
             move_right: iface.actions[moves].action.as_deref() == Some("right"),
             turns,
             turn,
-            jumps: linked("jump"),
-            walls: linked("wall"),
+            jumps: named("/links/jump"),
+            walls: named("/links/wall"),
             next: 0,
             route: Vec::new(),
             planned: false,
@@ -369,14 +430,7 @@ impl Walker {
     }
 
     pub fn act(&mut self, k: i64, world: &World, iface: &Iface) -> Vec<(usize, Option<Given>)> {
-        let Some(p) = iface.unit(world, "units.pos", self.me).and_then(|v| {
-            let a = v.as_array()?;
-            Some([
-                a.first()?.as_f64()?,
-                a.get(1)?.as_f64()?,
-                a.get(2)?.as_f64()?,
-            ])
-        }) else {
+        let Some(p) = iface.pos(world, self.me) else {
             return Vec::new();
         };
         let yaw = iface
@@ -384,29 +438,63 @@ impl Walker {
             .and_then(|v| v.as_f64())
             .unwrap_or(0.0);
         self.work += 1;
-        let alive = iface
-            .unit(world, "units.alive", self.me)
-            .is_none_or(|v| v.as_f64().or(v.as_bool().map(f64::from)) != Some(0.0));
-        if k % self.every != 0 || !alive {
+        if k % self.every != 0 || !iface.alive(world, self.me) {
             return Vec::new();
         }
         let rows = iface.listed(world);
         let ignores = self.plants.ignores_listing;
         let listed = |a: usize| ignores || rows.iter().any(|r| r[0] as usize == a);
+        let seated = iface
+            .unit(world, "ride.seated", self.me)
+            .and_then(|v| v.as_f64().or(v.as_bool().map(f64::from)))
+            .is_some_and(|v| v != 0.0);
+        let speed = match self.last {
+            Some((k0, p0, sat)) if sat == seated => {
+                (p[0] - p0[0]).hypot(p[2] - p0[2]) * self.step_rate / (k - k0).max(1) as f64
+            }
+            _ => 0.0,
+        };
+        self.last = Some((k, p, seated));
         let mut out = Vec::new();
-        while self.next < self.to.len() && self.to[self.next].holds(p) {
+        while self.next < self.to.len() && self.done(self.next, p, seated) {
             self.next += 1;
             self.route.clear();
             self.planned = false;
         }
-        let Some(region) = self.to.get(self.next).copied() else {
-            if listed(self.moves) {
-                self.send(&mut out, [0, 0]);
+        let car = match self.to.get(self.next) {
+            None => {
+                if listed(self.moves) {
+                    self.send(&mut out, [0, 0]);
+                }
+                return out;
             }
-            return out;
+            Some(Leg::Drive(_)) if seated => return self.drive(p, yaw, speed, &listed),
+            Some(Leg::Drive(d)) => {
+                let at = iface.unit(world, "ride.at", d.vehicle).and_then(|v| {
+                    let a = v.as_array()?;
+                    Some([
+                        a.first()?.as_f64()?,
+                        a.get(1)?.as_f64()?,
+                        a.get(2)?.as_f64()?,
+                    ])
+                });
+                let Some(at) = at else {
+                    return out;
+                };
+                Some(at)
+            }
+            Some(Leg::Region(_)) => None,
+        };
+        let region = match (car, self.to.get(self.next)) {
+            (Some(c), _) => Region {
+                lo: [c[0] - NEAR, c[1] - NEAR, c[2] - NEAR],
+                hi: [c[0] + NEAR, c[1] + NEAR, c[2] + NEAR],
+            },
+            (None, Some(Leg::Region(r))) => *r,
+            _ => return out,
         };
         let open = self.open(world, iface);
-        let under = nav::node_under(&self.graph, p);
+        let under = nav::node_under(&self.graph, [p[0], p[1] - self.stands, p[2]]);
         if let Some(s) = under {
             while self.route.first().is_some_and(|&l| {
                 let link = &self.graph.links[l];
@@ -446,9 +534,14 @@ impl Walker {
                 return out;
             }
         }
-        let target = match self.route.first() {
-            Some(&l) => self.centres[self.graph.links[l].b],
-            None => match under {
+        let target = match (self.route.first(), car) {
+            (Some(&l), _) => self.centres[self.graph.links[l].b],
+            (None, Some(c)) => {
+                let (dx, dz) = (c[0] - p[0], c[2] - p[2]);
+                let (sin, cos) = ROUND.to_radians().sin_cos();
+                [p[0] + dx * cos - dz * sin, p[1], p[2] + dx * sin + dz * cos]
+            }
+            (None, None) => match under {
                 Some(s) if region.holds_node(&self.graph, s) => {
                     let mid = |i: usize| (region.lo[i] + region.hi[i]) / 2.0;
                     [mid(0), p[1], mid(2)]
@@ -534,6 +627,20 @@ impl Walker {
                 }
             }
         }
+        if let (Some(c), Some(ride)) = (car, self.ride.as_ref()) {
+            let d = ((p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2) + (p[2] - c[2]).powi(2)).sqrt();
+            let beyond = self.plants.boards_from_afar;
+            let near = if beyond {
+                d <= 3.0 * self.reach
+            } else {
+                d <= self.reach
+            };
+            if near && listed(ride.board) {
+                out.retain(|(a, _)| *a != self.moves);
+                self.send(&mut out, [0, 0]);
+                out.push((ride.board, None));
+            }
+        }
         let later = self.plants.jitter_by_step.then(|| self.delay(k));
         if let Some(q) = self.press.as_mut() {
             if q.due.is_none() && q.left > 0 && peaked {
@@ -548,6 +655,52 @@ impl Walker {
             }
         }
         out
+    }
+
+    fn done(&self, n: usize, p: V3, seated: bool) -> bool {
+        match &self.to[n] {
+            Leg::Region(r) => r.holds(p),
+            Leg::Drive(d) => d.seated && !seated,
+        }
+    }
+
+    fn drive(
+        &mut self,
+        p: V3,
+        yaw: f64,
+        speed: f64,
+        listed: &dyn Fn(usize) -> bool,
+    ) -> Vec<(usize, Option<Given>)> {
+        let mut out = Vec::new();
+        let Some(Leg::Drive(d)) = self.to.get_mut(self.next) else {
+            return out;
+        };
+        d.seated = true;
+        let inside = d.until.holds(p);
+        d.outside |= !inside;
+        d.stopping |= d.outside && inside;
+        if !d.stopping {
+            let halt = d.outside.then_some(d.halt);
+            self.held.extend(d.wheel.drive(p, yaw, speed, halt, listed));
+            return out;
+        }
+        self.held.extend(d.wheel.hold([false, true], listed));
+        if listed(d.wheel.steer()) {
+            self.held.push(d.wheel.stick(0));
+        }
+        if let Some(ride) = self.ride.as_ref().filter(|r| listed(r.leave)) {
+            if speed <= self.leave_below {
+                out.push((ride.leave, None));
+            }
+        }
+        out
+    }
+
+    pub fn leg(&self) -> Value {
+        match self.to.get(self.next) {
+            Some(Leg::Drive(d)) => json!({"leg": self.next, "drive": d.body}),
+            _ => json!({"leg": self.next}),
+        }
     }
 
     pub(crate) fn moves(&self) -> usize {
@@ -575,4 +728,40 @@ impl Walker {
             }),
         ));
     }
+}
+
+fn ride_action(r: &Value, k: &str, iface: &Iface) -> Result<usize, Value> {
+    let name = r.get(k).and_then(Value::as_str).unwrap_or_default();
+    iface.action(name).ok_or_else(|| {
+        bad(format!("the space form's ride.{k} names the action {name}, which the interface doesn't declare"))
+    })
+}
+
+fn ride_of(r: &Value, iface: &Iface) -> Result<Ride, Value> {
+    let vehicles: Vec<String> = deep_canvas::document::elements_in(r.get("vehicles"))
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect();
+    Ok(Ride {
+        vehicles,
+        board: ride_action(r, "board", iface)?,
+        leave: ride_action(r, "leave", iface)?,
+    })
+}
+
+fn controls_of(r: &Value, iface: &Iface) -> Result<Controls, Value> {
+    let action = |k: &str| ride_action(r, k, iface);
+    let steer = action("steer")?;
+    let steer_full = r
+        .get("steer_full")
+        .and_then(Value::as_f64)
+        .filter(|s| *s > 0.0)
+        .ok_or_else(|| bad("the space form's ride.steer_full is an angle above 0"))?;
+    Ok(Controls {
+        throttle: action("throttle")?,
+        brake: action("brake")?,
+        steer,
+        steer_right: iface.actions[steer].action.as_deref() == Some("right"),
+        steer_full,
+    })
 }

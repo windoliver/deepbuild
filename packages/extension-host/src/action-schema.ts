@@ -1,22 +1,13 @@
 // Pure action and store schema rules, kept apart from load and call lifetimes.
-import { isPlain, texts } from './host-shared.js';
+import { counted, isPlain, texts } from './host-shared.js';
+import type { Action } from './action-types.js';
 
-/** An action's schemas, checked input, and the store kinds it changes or reads (#363). */
-export interface Action {
-  check: (input: unknown) => { ok: true } | { ok: false; path: string; code: string };
-  declares: 'read' | 'change' | 'send';
-  input: Record<string, unknown>;
-  output: Record<string, unknown> | undefined;
-  changes: string[];
-  reads: string[];
-  /** Why agents aren't offered it, or null. */
-  leftOut: string | null;
-}
-const count = (v: unknown): boolean => Number.isSafeInteger(v) && (v as number) >= 0;
+export type { Action } from './action-types.js';
+
 /** The keywords the validator checks or that annotate only, each with the value it reads. */
 const CHECKED: Record<string, (v: unknown) => boolean> = {
   type: (v) => typeof v === 'string' || texts(v), properties: isPlain, required: texts, additionalProperties: (v) => typeof v === 'boolean' || isPlain(v),
-  propertyNames: isPlain, items: isPlain, minItems: count, maxItems: count, minLength: count, maxLength: count,
+  propertyNames: isPlain, items: isPlain, minItems: counted, maxItems: counted, minLength: counted, maxLength: counted,
   minimum: (v) => typeof v === 'number' && Number.isFinite(v), maximum: (v) => typeof v === 'number' && Number.isFinite(v),
   enum: texts, pattern: (v) => typeof v === 'string', format: (v) => typeof v === 'string', const: () => true, oneOf: Array.isArray,
   $ref: (v) => typeof v === 'string', $defs: isPlain, title: (v) => typeof v === 'string', description: (v) => typeof v === 'string',

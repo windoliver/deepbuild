@@ -414,6 +414,8 @@ export class HeavyQueue {
   private readonly lastPeak = new Map<string, number>();
   constructor(private readonly o: HeavyOptions) {}
 
+  waits(session: string): boolean { return this.waiting.some((w) => w.session === session); }
+
   /** `lease.wait`: one place in the queue, granted or still waiting with the line to show; `session` is the caller's. */
   async wait(params: Obj, peer: { pid: number; start: string } | undefined, session: () => Promise<string | undefined>): Promise<Obj> {
     const now = this.o.now();
@@ -573,7 +575,7 @@ export class HeavyQueue {
     }
     const run = `${RUN_PREFIX}${letters(w.ticket.slice('lease-wait:'.length)).toUpperCase()}${Date.now().toString(36).toUpperCase()}`;
     const agent = w.session ? this.o.agentOf(w.session) : undefined;
-    const caller: Caller = { holder: w.holder, run, asked: w.queued, ...(agent ? { agent } : {}) };
+    const caller: Caller = { holder: w.holder, run, asked: w.queued, ...(agent ? { agent } : {}), ...(!passes && this.o.plant !== 'shared-passes-waiting-exclusive' && w.needs.some((n) => n.kind === 'gpu' && n.mode === 'exclusive') ? { waits: w.queued } : {}) };
     // Every kind in one ask, granted whole or refused whole, so a refusal appends nothing (#3218).
     const asks = w.needs.map((n) => ({
       resource: resourceOf(n.kind, this.o.slow),

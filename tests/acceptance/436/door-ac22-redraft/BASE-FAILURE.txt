@@ -1,0 +1,119 @@
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-436-a54f74/agent-a6c2b6ef19f5005dd/tests/acceptance/436/door-ac22-redraft
+
+ ❯ ac22-receipt-axes.test.ts (3 tests | 3 failed) 7618ms
+   ❯ AC22 #436.9c443257 each output's receipt names its up axis and unit, or "not stated" with the assumed values (3)
+     × AC22 #436.9c443257 the door's glTF, USDA, USDC, USDZ, 3MF, STL, OBJ and PLY outputs each name the up axis and unit their file declares, or "not stated" beside assumed values that read the door 2.0 m tall 3900ms
+     × AC22 #436.9c443257 a planted export whose door.usdc receipt names no up axis fails, naming door.usdc 703ms
+     × AC22 #436.9c443257 a planted export whose door.stl receipt names no unit fails, naming door.stl 590ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac22-receipt-axes.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit, or "not stated" with the assumed values > AC22 #436.9c443257 the door's glTF, USDA, USDC, USDZ, 3MF, STL, OBJ and PLY outputs each name the up axis and unit their file declares, or "not stated" beside assumed values that read the door 2.0 m tall
+AssertionError: AC22 #436.9c443257: the door's receipt:
+  receipt.outputs.gltf.up is undefined, not an axis
+  receipt.outputs.gltf.unit is undefined, not a unit
+  receipt.outputs.usda.up is undefined, not an axis
+  receipt.outputs.usda.unit is undefined, not a unit
+  door.usda: the pinned usdcat can't read it: Failed to open "<tmp>/deep-1938-nnBh0p/out/door.usda" - <<private>> is not a valid <private> layer
+
+  receipt.outputs.usdc.up is undefined, not an axis
+  receipt.outputs.usdc.unit is undefined, not a unit
+  door.usdc: the pinned usdcat can't read it: Failed to open "<tmp>/deep-1938-nnBh0p/out/door.usdc" - Sdf crate bootstrap section corrupt
+
+  receipt.outputs.usdz.up is undefined, not an axis
+  receipt.outputs.usdz.unit is undefined, not a unit
+  door.usdz: the pinned usdcat can't read it: Failed to open "<tmp>/deep-1938-nnBh0p/out/door.usdz" - Could not open layer
+
+  receipt.outputs.3mf.up is undefined, not an axis
+  receipt.outputs.3mf.unit is undefined, not a unit
+  door.3mf: no 3D model part is found through its _rels/.rels (null)
+  receipt.outputs.stl.up is undefined, not an axis
+  receipt.outputs.stl.unit is undefined, not a unit
+  door.stl can't state its up, and receipt.outputs.stl.declared.up is undefined, not "not stated"
+  door.stl can't state its unit, and receipt.outputs.stl.declared.unit is undefined, not "not stated"
+  receipt.outputs.obj.up is undefined, not an axis
+  receipt.outputs.obj.unit is undefined, not a unit
+  door.obj can't state its up, and receipt.outputs.obj.declared.up is undefined, not "not stated"
+  door.obj can't state its unit, and receipt.outputs.obj.declared.unit is undefined, not "not stated"
+  receipt.outputs.ply.up is undefined, not an axis
+  receipt.outputs.ply.unit is undefined, not a unit
+  door.ply can't state its up, and receipt.outputs.ply.declared.up is undefined, not "not stated"
+  door.ply can't state its unit, and receipt.outputs.ply.declared.unit is undefined, not "not stated": expected [ …(26) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "receipt.outputs.gltf.up is undefined, not an axis",
++   "receipt.outputs.gltf.unit is undefined, not a unit",
++   "receipt.outputs.usda.up is undefined, not an axis",
++   "receipt.outputs.usda.unit is undefined, not a unit",
++   "door.usda: the pinned usdcat can't read it: Failed to open \"<tmp>/deep-1938-nnBh0p/out/door.usda\" - <<private>> is not a valid <private> layer
++ ",
++   "receipt.outputs.usdc.up is undefined, not an axis",
++   "receipt.outputs.usdc.unit is undefined, not a unit",
++   "door.usdc: the pinned usdcat can't read it: Failed to open \"<tmp>/deep-1938-nnBh0p/out/door.usdc\" - Sdf crate bootstrap section corrupt
++ ",
++   "receipt.outputs.usdz.up is undefined, not an axis",
++   "receipt.outputs.usdz.unit is undefined, not a unit",
++   "door.usdz: the pinned usdcat can't read it: Failed to open \"<tmp>/deep-1938-nnBh0p/out/door.usdz\" - Could not open layer
++ ",
++   "receipt.outputs.3mf.up is undefined, not an axis",
++   "receipt.outputs.3mf.unit is undefined, not a unit",
++   "door.3mf: no 3D model part is found through its _rels/.rels (null)",
++   "receipt.outputs.stl.up is undefined, not an axis",
++   "receipt.outputs.stl.unit is undefined, not a unit",
++   "door.stl can't state its up, and receipt.outputs.stl.declared.up is undefined, not \"not stated\"",
++   "door.stl can't state its unit, and receipt.outputs.stl.declared.unit is undefined, not \"not stated\"",
++   "receipt.outputs.obj.up is undefined, not an axis",
++   "receipt.outputs.obj.unit is undefined, not a unit",
++   "door.obj can't state its up, and receipt.outputs.obj.declared.up is undefined, not \"not stated\"",
++   "door.obj can't state its unit, and receipt.outputs.obj.declared.unit is undefined, not \"not stated\"",
++   "receipt.outputs.ply.up is undefined, not an axis",
++   "receipt.outputs.ply.unit is undefined, not a unit",
++   "door.ply can't state its up, and receipt.outputs.ply.declared.up is undefined, not \"not stated\"",
++   "door.ply can't state its unit, and receipt.outputs.ply.declared.unit is undefined, not \"not stated\"",
++ ]
+
+ ❯ none ../../1938/helpers.ts:49:73
+     47| /** No failures; the message lists them. */
+     48| export function none(failures: readonly string[], what: string): void {
+     49|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     50| }
+     51| /** A test that can't be judged here fails with this, never passes (AG…
+ ❯ ac22-receipt-axes.test.ts:20:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ac22-receipt-axes.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit, or "not stated" with the assumed values > AC22 #436.9c443257 a planted export whose door.usdc receipt names no up axis fails, naming door.usdc
+ FAIL  ac22-receipt-axes.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit, or "not stated" with the assumed values > AC22 #436.9c443257 a planted export whose door.stl receipt names no unit fails, naming door.stl
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ run ../../1938/helpers.ts:138:78
+    136|   expect(lines.length, `${SHOW} run: one output line per input line`).…
+    137|   const out = obj(JSON.parse(lines[0]!) as JsonValue, `${SHOW} run: th…
+    138|   expect(out['ok'], `${SHOW} run refused the scenario: ${brief(out, 30…
+       |                                                                              ^
+    139|   const replies = arr(out['replies'], `${SHOW} run: replies`).map((v, …
+    140|   expect(replies.length, `${SHOW} run: one reply per call`).toBe(arr(s…
+ ❯ exportDoor helpers.ts:51:19
+ ❯ ac22-receipt-axes.test.ts:25:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  17:52:56
+   Duration  8.05s (tests 97%, transform 2%)
+
+exit 1

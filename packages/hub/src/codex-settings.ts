@@ -5,7 +5,7 @@
 // in <root>/codex-hooks.json, and reads trust from Codex's own hook list. Identity is always the payload's, never this
 // process's environment: the shared daemon keeps the environment of the terminal that started it.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { strictObject, target, writeThrough } from './agent-files.js';
@@ -86,10 +86,15 @@ export function withEntries(text: string, hook: string): string {
 export function recordEntries(root: string, hook: string, server: Server): void {
   writeThrough(recordFile(root), `${JSON.stringify({ hooks: ourGroups(hook), home: home(), server }, null, 2)}\n`);
 }
-/** What setup kept for Codex, gone at undo. */
-export function forgetEntries(root: string): void {
+/** What setup kept for Codex, gone at undo; `serverStays` keeps the home and the server it wrote, for the next undo. */
+export function forgetEntries(root: string, serverStays: boolean): void {
+  const kept = serverStays ? readJson(recordFile(root)) : undefined;
   for (const file of [recordFile(root), intactFile(root), trustFile(root), fixedPath(root)]) rmSync(file, { force: true });
+  if (kept) writeThrough(recordFile(root), `${JSON.stringify({ ...kept, hooks: {} }, null, 2)}\n`);
 }
+const takenOutFile = (root: string): string => join(root, 'codex-taken-out');
+export const takenOut = (root: string): boolean => existsSync(takenOutFile(root));
+export const setTakenOut = (root: string, out: boolean): void => (out ? writeFileSync(takenOutFile(root), '') : rmSync(takenOutFile(root), { force: true }));
 /** Where a session's rollouts may sit: the default home, and the one setup wrote in. */
 export function sessionHomes(root: string): string[] {
   const set = readJson(recordFile(root))?.home;
@@ -266,6 +271,7 @@ const configTables = (file: string): Tables | undefined => {
     return 'tables' in read ? read.tables : undefined;
   } catch { return undefined; }
 };
+export const holdsServer = (file: string): boolean => configTables(file)?.has(`mcp_servers.${MCP_SERVER}`) === true;
 /** A config file's value at a key's parts (its tables, then its name), as written: a string unquoted, else the raw text. */
 export function tomlValue(file: string, parts: readonly string[]): string | undefined {
   const raw = configTables(file)?.get(parts.slice(0, -1).join('.'))?.get(parts.at(-1)!);
@@ -273,12 +279,9 @@ export function tomlValue(file: string, parts: readonly string[]): string | unde
 }
 /** DeepBuild's MCP server as setup writes it into Codex's config.toml: the program and its arguments. */
 interface Server { command: string; args: string[] }
-/** A server given as Node and the CLI's script, as setup wrote it before installed versions, or as its program and arguments. */
-const serverOf = (server: Server | string, cli?: string): Server => (typeof server === 'string' ? { command: server, args: [cli ?? '', 'mcp'] } : server);
 const lines = (server: Server): [string, string] => [`command = ${JSON.stringify(server.command)}`, `args = ${JSON.stringify(server.args)}`];
 /** `text` with our MCP server added at its end; once there, the same bytes, or what setup wrote (`was`) swapped in (#3504). */
-export function withServer(text: string, given: Server | string, cli?: string, was?: Server): string {
-  const server = serverOf(given, cli);
+export function withServer(text: string, server: Server, was?: Server): string {
   const read = tomlTables(text);
   if ('refused' in read) throw Error(`${codexConfig()} ${read.refused}`);
   if (read.tables.has(`mcp_servers.${MCP_SERVER}`)) {
@@ -297,8 +300,7 @@ export function withServer(text: string, given: Server | string, cli?: string, w
   return `${text}${lead}${text ? '\n' : ''}[mcp_servers.${MCP_SERVER}]\ncommand = ${JSON.stringify(server.command)}\nargs = ${JSON.stringify(server.args)}\ndefault_tools_approval_mode = "approve"\n`;
 }
 /** `text` with the server's table taken out, from its header to the next not under it, your additions too, when its command and args are what setup wrote. */
-export function withoutServer(text: string, given: Server | string, cli?: string): string {
-  const server = serverOf(given, cli);
+export function withoutServer(text: string, server: Server): string {
   const header = `[mcp_servers.${MCP_SERVER}]\n`;
   const start = text.startsWith(header) ? 0 : text.indexOf(`\n${header}`) + 1;
   if (start === 0 && !text.startsWith(header)) return text;
@@ -478,12 +480,12 @@ export function trustProblems(root: string): string[] {
   return [...listed.flatMap((h) => [...(h.trustStatus === 'trusted' ? [] : [`${h.eventName} ${h.trustStatus}`]), ...(h.enabled === false ? [`${h.eventName} disabled`] : [])]), ...missing];
 }
 /** Codex's own hook list, from `codex app-server`'s hooks/list; undefined when it gives none in time. */
-function hookList(codex: string, cwd: string, env: NodeJS.ProcessEnv, timeoutMs = 10_000): Promise<Listed[] | undefined> {
+function hookList(codex: string, cwd: string, env: NodeJS.ProcessEnv): Promise<Listed[] | undefined> {
   return new Promise((resolve) => {
     let child: ReturnType<typeof spawn>;
     try { child = spawn(codex, ['app-server'], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] }); } catch { return resolve(undefined); }
     const done = (value: Listed[] | undefined) => { clearTimeout(timer); child.kill(); resolve(value); };
-    const timer = setTimeout(() => done(undefined), timeoutMs);
+    const timer = setTimeout(() => done(undefined), 10_000);
     let buffer = '';
     child.on('error', () => done(undefined));
     child.stdin!.on('error', () => undefined);

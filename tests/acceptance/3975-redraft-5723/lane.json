@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file runs a release deep-logic from this checkout's target/ on up to 8 worker threads and starts headless Chrome for the web player", "timed": [], "slow": ["worker-buffers-same-bits.test.ts"] }

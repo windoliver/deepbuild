@@ -6,9 +6,12 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use crate::camera::{cross, dot, length as len, sub};
 use crate::ops::sqrt;
 
+mod relative;
 mod support;
+pub use relative::{sweep_relative, Travel};
 
 pub type V3 = [f64; 3];
 
@@ -36,6 +39,10 @@ pub enum Shape {
     Plate {
         corners: Arc<[V3]>,
         half: f64,
+    },
+    Prism {
+        top: Arc<[V3]>,
+        drop: V3,
     },
 }
 
@@ -172,23 +179,7 @@ const NEAR: f64 = 0.01;
 /// degrees, is on it: what f64 arithmetic on a placed transform leaves.
 const ON_GRID: f64 = 1e-6;
 
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn len(a: V3) -> f64 {
-    sqrt(dot(a, a))
-}
-fn lerp(a: V3, b: V3, t: f64) -> V3 {
+pub(crate) fn lerp(a: V3, b: V3, t: f64) -> V3 {
     [
         a[0] + (b[0] - a[0]) * t,
         a[1] + (b[1] - a[1]) * t,
@@ -215,6 +206,16 @@ impl Shape {
             }
             Shape::Heights(h) => h.aabb(),
             Shape::Plate { corners, half } => crate::plate::bounds(corners, *half),
+            Shape::Prism { top, drop } => crate::plate::prism_bounds(top, *drop),
+        }
+    }
+
+    pub(crate) fn hull(&self) -> Option<crate::plate::Hull> {
+        match self {
+            Shape::Obb { c, axes, half } => Some(crate::plate::of_box(*c, axes, *half)),
+            Shape::Plate { corners, half } => Some(crate::plate::of_plate(corners, *half)),
+            Shape::Prism { top, drop } => Some(crate::plate::of_prism(top, *drop)),
+            Shape::Ball { .. } | Shape::Capsule { .. } | Shape::Heights(_) => None,
         }
     }
 }
@@ -292,7 +293,7 @@ fn seg_box(a: V3, b: V3, c: V3, axes: &[V3; 3], half: V3) -> f64 {
     least_along(|t| box_sdf(lerp(a, b, t), c, axes, half))
 }
 
-fn least_along(f: impl Fn(f64) -> f64) -> f64 {
+pub(crate) fn least_along(f: impl Fn(f64) -> f64) -> f64 {
     let (mut lo, mut hi) = (0.0f64, 1.0f64);
     for _ in 0..80 {
         let m1 = lo + (hi - lo) * 0.381_966_011_250_105;
@@ -380,6 +381,18 @@ pub fn depth(x: &Shape, y: &Shape) -> f64 {
         (Plate { corners, half }, Capsule { a, b, r })
         | (Capsule { a, b, r }, Plate { corners, half }) => {
             r - least_along(|t| crate::plate::signed_distance(lerp(*a, *b, t), corners, *half))
+        }
+        (Prism { top, drop }, Ball { c, r }) | (Ball { c, r }, Prism { top, drop }) => {
+            r - crate::plate::prism_distance(*c, top, *drop)
+        }
+        (Prism { top, drop }, Capsule { a, b, r }) | (Capsule { a, b, r }, Prism { top, drop }) => {
+            r - least_along(|t| crate::plate::prism_distance(lerp(*a, *b, t), top, *drop))
+        }
+        (Prism { .. }, _) | (_, Prism { .. }) => {
+            let hulls = x.hull().zip(y.hull());
+            hulls.map_or(f64::NEG_INFINITY, |(a, b)| {
+                crate::plate::least_overlap(&a, &b)
+            })
         }
     }
 }
@@ -1017,83 +1030,16 @@ pub fn sweep_moving(
     reach: &mut Reach<'_>,
     moves: &mut Moves<'_>,
 ) -> Swept {
-    let mut out = Swept::default();
-    let mut found: BTreeSet<(String, String)> = BTreeSet::new();
-    let mut audit_at = |v: f64, out: &mut Swept, found: &mut BTreeSet<(String, String)>| {
-        let solids = state_at(v);
-        let faults = audit(&solids, cfg);
-        for f in faults.iter().filter(|f| f.code == OVERLAP) {
-            found.insert((f.ids[0].clone(), f.ids[1].clone()));
-        }
-        out.audited.push(v);
-        if !faults.is_empty() {
-            out.failed.push((v, faults));
-        }
-        solids
-    };
-    let mut vs: Vec<f64> = samples.to_vec();
-    vs.sort_by(f64::total_cmp);
-    vs.dedup();
-    let states: Vec<Vec<Solid>> = vs
-        .iter()
-        .map(|&v| audit_at(v, &mut out, &mut found))
-        .collect();
-    // Each piece: its stretch, its start's parts, and the samples' stretch it lies in.
-    let mut pieces: Vec<(f64, f64, Vec<Solid>, usize)> = vs
-        .windows(2)
-        .zip(states)
-        .enumerate()
-        .map(|(k, (w, s))| (w[0], w[1], s, k))
-        .collect();
-    pieces.reverse();
-    let mut unbounded: Vec<BTreeSet<String>> = vec![BTreeSet::new(); pieces.len()];
-    let mut unsettled: Vec<bool> = vec![false; pieces.len()];
-    let mut count = pieces.len();
-    while let Some((a, b, start, root)) = pieces.pop() {
-        let r = reach(a, b, &start);
-        for (s, _) in start.iter().zip(&r).filter(|(_, r)| r.is_none()) {
-            unbounded[root].insert(s.id.clone());
-        }
-        let grow = r.iter().flatten().copied().fold(0.0, f64::max) * 2.0;
-        let uniform = moves(a, b, &start);
-        let open = near_pairs(&start, grow).into_iter().any(|(i, j)| {
-            let (x, y) = (&start[i], &start[j]);
-            let (Some(ri), Some(rj)) = (r[i], r[j]) else {
-                return false;
-            };
-            let unsettled = ri + rj > 0.0
-                && !cfg.related(&x.id, &y.id)
-                && !found.contains(&(x.id.clone(), y.id.clone()));
-            match (unsettled, uniform.get(i), uniform.get(j)) {
-                (false, _, _) => false,
-                (true, Some(Some(mx)), Some(Some(my))) => {
-                    passes_in(x, y, [mx, my], b - a, ri + rj, cfg.sunk)
-                }
-                (true, _, _) => pair_depth(x, y) + ri + rj > cfg.sunk,
-            }
-        });
-        if !open {
-            continue;
-        }
-        if b - a < MIN_WIDTH || count >= MAX_PIECES {
-            unsettled[root] = true;
-            continue;
-        }
-        let m = a + (b - a) / 2.0;
-        let mid = audit_at(m, &mut out, &mut found);
-        count += 1;
-        pieces.push((m, b, mid, root));
-        pieces.push((a, m, start, root));
-    }
-    for (k, w) in vs.windows(2).enumerate() {
-        if !unbounded[k].is_empty() || unsettled[k] {
-            out.estimates
-                .push(([w[0], w[1]], unbounded[k].iter().cloned().collect()));
-        }
-    }
-    out.failed.sort_by(|x, y| x.0.total_cmp(&y.0));
-    out.audited.sort_by(f64::total_cmp);
-    out
+    sweep_relative(
+        samples,
+        cfg,
+        state_at,
+        &mut |a, b, parts| Travel {
+            world: reach(a, b, parts),
+            frames: Vec::new(),
+        },
+        moves,
+    )
 }
 
 #[cfg(test)]

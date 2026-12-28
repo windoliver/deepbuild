@@ -1,0 +1,37 @@
+{
+  "packages/hub/src/session-state.ts": [
+    {
+      "find": ["const factsOf = (agent: string): Obj => (adapterOf(agent)?.facts ?? {}) as Obj;"],
+      "wrong": [
+        "class EndedNote {",
+        "  readonly id: string;",
+        "  readonly at: number;",
+        "  constructor(id: string, at: number) {",
+        "    this.id = id;",
+        "    this.at = at;",
+        "  }",
+        "}",
+        "const endedNotes = new Map<string, EndedNote>();",
+        "const factsOf = (agent: string): Obj => (adapterOf(agent)?.facts ?? {}) as Obj;"
+      ]
+    },
+    {
+      "find": ["      session.interrupted = true;"],
+      "wrong": [
+        "      session.interrupted = true;",
+        "      endedNotes.set(session.id, new EndedNote(session.id, Date.now()));"
+      ]
+    },
+    {
+      "find": [
+        "  sessionOver(session: Session): void {",
+        "    session.ended = true;"
+      ],
+      "wrong": [
+        "  sessionOver(session: Session): void {",
+        "    session.ended = true;",
+        "    endedNotes.set(session.id, new EndedNote(session.id, Date.now()));"
+      ]
+    }
+  ]
+}

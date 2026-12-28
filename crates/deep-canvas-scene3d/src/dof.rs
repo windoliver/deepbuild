@@ -5,11 +5,11 @@
 //! by an earlier frame, so seeking equals playing.
 
 use deep_canvas::camera::Vec3;
-use deep_canvas::ops::{atan, cos, deg, rad, sin};
+use deep_canvas::ops::{cos, deg, rad, sin};
 use serde_json::Value;
 
 use crate::lens::{self, Optics};
-use crate::scene::{Camera, Refused};
+use crate::scene::{bad, ranged, Camera, Refused};
 
 /// What `focus` names: a distance in m, or an item (`ID` or `ID#anchor`).
 #[derive(Clone, Debug, PartialEq)]
@@ -79,10 +79,6 @@ pub struct Dof {
     pub band: Option<Band>,
 }
 
-fn bad(code: &'static str, path: String) -> Refused {
-    Refused { code, path }
-}
-
 /// Reads an `effect@1`'s params of `kind: dof`.
 pub fn parse(id: &str, params: &Value) -> Result<Spec, Refused> {
     let at = |k: &str| format!("items/{id}/params/dof/{k}");
@@ -90,15 +86,8 @@ pub fn parse(id: &str, params: &Value) -> Result<Spec, Refused> {
         .get("dof")
         .filter(|d| d.is_object())
         .ok_or_else(|| bad("bad_input", format!("items/{id}/params/dof")))?;
-    let num = |k: &str, default: f64, lo: f64, hi: f64| -> Result<f64, Refused> {
-        match d.get(k) {
-            None | Some(Value::Null) => Ok(default),
-            Some(v) => v
-                .as_f64()
-                .filter(|x| x.is_finite() && *x >= lo && *x <= hi)
-                .ok_or_else(|| bad("out_of_range", at(k))),
-        }
-    };
+    let num =
+        |k: &str, default: f64, lo: f64, hi: f64| ranged(d.get(k), default, [lo, hi], || at(k));
     let fixed = |k: &str, only: &str| -> Result<(), Refused> {
         match d.get(k) {
             None | Some(Value::Null) => Ok(()),
@@ -187,7 +176,7 @@ pub fn resolve(
     let path = |k: &str| format!("items/{}/params/dof/{k}", spec.id);
     let depth = |handle: &str, k: &str| -> Result<f64, Refused> {
         let p = point(handle).ok_or_else(|| bad("ref_unresolved", path(k)))?;
-        Ok(camera.to_view(p)[2])
+        Ok(camera.focus_distance(p))
     };
     let s = match (focus, &spec.focus) {
         (Some(f), _) => f,
@@ -199,10 +188,11 @@ pub fn resolve(
     }
     let orthographic = spec.orthographic.unwrap_or(!camera.perspective);
     // The focal length, from the lens or from the field of view on the default sensor.
-    let fov = deg(2.0 * atan(camera.size[0].max(camera.size[1]) / 2.0 / camera.scale));
+    let half = camera.size[0].max(camera.size[1]) / 2.0 / camera.scale;
+    let fov = deg(2.0 * camera.mapping.angle(half));
     let f_mm = optics
         .focal_length
-        .unwrap_or_else(|| lens::implied_focal_length(fov, optics.sensor));
+        .unwrap_or_else(|| lens::implied_focal_length(fov, optics.sensor, camera.mapping));
     let f = f_mm / 1000.0;
     // Sensor m per px, then the CoC on the sensor, f² |d − s| ÷ (N d (s − f)), over it.
     let pitch = optics.mm_per_px(camera.size) / 1000.0;
@@ -271,7 +261,7 @@ pub(crate) fn pulled(
         match k {
             FocusKey::At(m) => Ok(*m),
             FocusKey::Item(h) => point(h)
-                .map(|p| camera.to_view(p)[2])
+                .map(|p| camera.focus_distance(p))
                 .ok_or_else(|| bad("ref_unresolved", path.clone())),
         }
     };

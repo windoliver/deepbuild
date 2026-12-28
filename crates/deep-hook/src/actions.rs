@@ -150,6 +150,44 @@ fn list(value: Option<&Value>) -> &[Value] {
         _ => &[],
     }
 }
+fn pictures(value: &Value, blocks: &mut Vec<Value>) {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use std::io::Read;
+
+    let socket = address();
+    let Some(root) = socket.parent() else { return };
+    let mut seen = HashSet::new();
+    let mut left = 5 * 1024 * 1024;
+    for shot in list(member(value, "snapshots")) {
+        let hash = string(member(shot, "sha256"));
+        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) || !seen.insert(hash) {
+            continue;
+        }
+        let path = root.join("evidence").join(&hash[..2]).join(&hash[2..]);
+        if !fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= left) {
+            continue;
+        }
+        let Ok(file) = fs::File::open(path) else {
+            continue;
+        };
+        let mut bytes = Vec::new();
+        if file.take(left + 1).read_to_end(&mut bytes).is_err()
+            || bytes.len() as u64 > left
+            || !bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+            || crate::remote::hex(ring::digest::digest(&ring::digest::SHA256, &bytes).as_ref())
+                != hash
+        {
+            continue;
+        }
+        left -= bytes.len() as u64;
+        blocks.push(object(vec![
+            ("type", text("image")),
+            ("mimeType", text("image/png")),
+            ("data", Value::String(STANDARD.encode(bytes))),
+        ]));
+    }
+}
+
 fn taken(value: &Value, key: &str) -> Option<usize> {
     match value {
         Value::Object(members) => members.iter().position(|(k, _)| k == key),
@@ -214,27 +252,32 @@ fn ordered_into(out: &mut String, value: &Value) {
     }
 }
 
-/// error@2 for a hub that can't be reached: retryable, nothing recorded.
-fn unreachable(why: &str) -> Value {
+fn refusal(code: &str, retryable: bool, remediation: &str) -> Value {
     object(vec![
-        ("code", text("unavailable")),
-        ("retryable", Value::Bool(true)),
-        ("remediation", text(&format!("The DeepBuild hub is unreachable ({why}); nothing was recorded. Call again once it is back."))),
+        ("code", text(code)),
+        ("retryable", Value::Bool(retryable)),
+        ("remediation", text(remediation)),
         ("path", text("")),
         ("actual", text("")),
         ("evidence", Value::Array(Vec::new())),
     ])
 }
 
+/// error@2 for a hub that can't be reached: retryable, nothing recorded.
+fn unreachable(why: &str) -> Value {
+    refusal("unavailable", true, &format!("The DeepBuild hub is unreachable ({why}); nothing was recorded. Call again once it is back."))
+}
+
 fn too_large(who: &str) -> Value {
-    object(vec![
-        ("code", text("too_large")),
-        ("retryable", Value::Bool(false)),
-        ("remediation", text(&format!("The DeepBuild hub's reply ran past {CAP_TEXT} with no end of line, so {who} gave up on it and read none of it. The hub may already have acted on the call, so check its effect before making it again."))),
-        ("path", text("")),
-        ("actual", text("")),
-        ("evidence", Value::Array(Vec::new())),
-    ])
+    refusal("too_large", false, &format!("The DeepBuild hub's reply ran past {CAP_TEXT} with no end of line, so {who} gave up on it and read none of it. The hub may already have acted on the call, so check its effect before making it again."))
+}
+
+fn worded(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::String(s)) => s.clone(),
+        Some(other) => jcs(other),
+        None => "undefined".into(),
+    }
 }
 
 #[cfg(windows)]
@@ -745,11 +788,7 @@ pub fn serve(rest: &[String]) -> ExitCode {
             };
             let empty = Value::Object(Vec::new());
             let params = member(&request, "params").unwrap_or(&empty);
-            let method = match member(&request, "method") {
-                Some(Value::String(method)) => method.clone(),
-                Some(other) => jcs(other),
-                None => "undefined".into(),
-            };
+            let method = worded(member(&request, "method"));
             // A notification; a cancelled request gets no reply, and the hub drops it (#1923).
             let Some(id) = member(&request, "id").cloned() else {
                 if method == "notifications/cancelled" {
@@ -891,11 +930,7 @@ pub fn serve(rest: &[String]) -> ExitCode {
                     );
                 }
                 "resources/read" => {
-                    let uri = match member(params, "uri") {
-                        Some(Value::String(uri)) => uri.clone(),
-                        Some(other) => jcs(other),
-                        None => "undefined".into(),
-                    };
+                    let uri = worded(member(params, "uri"));
                     let code = uri.strip_prefix("deep://codes/").filter(|c| {
                         !c.is_empty() && c.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
                     });
@@ -959,11 +994,7 @@ pub fn serve(rest: &[String]) -> ExitCode {
                     }
                 }
                 "tools/call" => {
-                    let name = match member(params, "name") {
-                        Some(Value::String(name)) => name.clone(),
-                        Some(other) => jcs(other),
-                        None => "undefined".into(),
-                    };
+                    let name = worded(member(params, "name"));
                     let names: Vec<&str> =
                         tools.iter().map(|t| string(member(t, "name"))).collect();
                     if !names.contains(&name.as_str()) && name != "deep_start" {
@@ -1009,6 +1040,9 @@ pub fn serve(rest: &[String]) -> ExitCode {
                             ("text", Value::String(ordered(&value))),
                         ]);
                         let mut blocks = vec![content];
+                        if deep && ok && name == "deep_show" {
+                            pictures(&value, &mut blocks);
+                        }
                         if let Some(next) = next {
                             blocks.push(object(vec![
                                 ("type", text("resource")),

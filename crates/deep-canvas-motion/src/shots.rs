@@ -12,29 +12,28 @@ use deep_canvas::camera::{
     add, deg, dot, length, orbit_direction, rad, scale, screen_basis, sub, Offsets,
     Pose as CorePose, Projector, Spec, Vec3,
 };
-use deep_canvas::grammar::FLICKS_PER_SECOND;
+use deep_canvas::document::elements_in;
+use deep_canvas::grammar::{spread, FLICKS_PER_SECOND};
 use deep_canvas::interval::{down, up, Iv};
+use deep_canvas::lens::{sets_focal_length, Mapping};
 use deep_canvas::ops::{asin, atan, atan2, cos, exp, log, sin, sqrt, tan, PI};
 use deep_canvas::schedule::core_ops::Datum;
+use deep_canvas_marks::fields::Parallax;
 use serde_json::{json, Map, Value};
 
 use crate::curve::Ease;
-use crate::doc::{Ctx, Refused};
+use crate::doc::{refuse, time_of, Ctx, Refused};
 use crate::eval::Validity;
 use crate::program::{Planted, Program, State, TRANSFORM};
 
 const F: f64 = FLICKS_PER_SECOND as f64;
 
 fn refused<T>(code: &'static str, path: impl Into<String>, detail: Value) -> Result<T, Refused> {
-    Err(Refused {
-        code,
-        path: path.into(),
-        detail: (!detail.is_null()).then(|| Box::new(detail)),
-    })
+    Err(Refused::with(code, path, detail))
 }
 
 fn bad<T>(path: impl Into<String>) -> Result<T, Refused> {
-    refused("bad_doc", path, Value::Null)
+    refuse("bad_doc", path)
 }
 
 /// A camera's pose: where its eye is and what it looks at, its field of view (0 in an
@@ -47,6 +46,7 @@ pub struct Pose {
     pub view_width: f64,
     pub roll: f64,
     pub flat: bool,
+    pub mapping: Mapping,
 }
 
 impl Pose {
@@ -98,8 +98,17 @@ impl Pose {
             zoom: 1.0,
             roll: self.roll,
             flat: self.flat,
+            mapping: self.mapping,
             shift: [0.0, 0.0],
+            up: None,
         }
+    }
+
+    fn read(params: &Map<String, Value>, path: &str) -> Option<Pose> {
+        let params = deep_canvas::kinds::with_defaults("camera@1", params);
+        let spec = Spec::read(&params, path).ok()?;
+        let rig = spec.rig(path).ok()?;
+        Some(Pose::of_core(&spec.pose(&rig, &Offsets::default())))
     }
 
     fn of_core(p: &CorePose) -> Pose {
@@ -110,6 +119,7 @@ impl Pose {
             view_width: p.view_width,
             roll: p.roll,
             flat: p.flat,
+            mapping: p.mapping,
         }
     }
 
@@ -214,6 +224,7 @@ fn mixed(a: &Pose, b: &Pose, w: f64) -> Pose {
         view_width: logs(a.view_width, b.view_width),
         roll: a.roll + turn * w,
         flat: b.flat,
+        mapping: b.mapping,
     }
 }
 
@@ -235,21 +246,20 @@ pub fn joined(
         return (*pose, None, false);
     }
     if reduced {
-        let mid = start + g / 2;
-        let dissolve = ((t - mid).abs() < DISSOLVE / 2).then(|| {
-            (
-                (t - (mid - DISSOLVE / 2)) as f64 / DISSOLVE as f64,
-                *before,
-                *pose,
-            )
-        });
-        return (if t < mid { *before } else { *pose }, dissolve, false);
+        let (shown, dissolve) = cut_at(start + g / 2, before, pose, t);
+        return (shown, dissolve, false);
     }
     (
         mixed(before, pose, ease.at((t - start) as f64 / g as f64)),
         None,
         true,
     )
+}
+
+fn cut_at(mid: i64, a: &Pose, b: &Pose, t: i64) -> (Pose, Option<(f64, Pose, Pose)>) {
+    let share = || (t - (mid - DISSOLVE / 2)) as f64 / DISSOLVE as f64;
+    let dissolve = ((t - mid).abs() < DISSOLVE / 2).then(|| (share(), *a, *b));
+    (if t < mid { *a } else { *b }, dissolve)
 }
 
 /// An angle in (−180, 180].
@@ -264,10 +274,7 @@ fn wrap(d: f64) -> f64 {
 
 /// A seeded hash of a lattice point, in [−1, 1].
 fn lattice(seed: u64, i: i64) -> f64 {
-    let mut z = seed ^ (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^= z >> 31;
+    let z = spread(seed ^ (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
     (z >> 11) as f64 / (1u64 << 52) as f64 - 1.0
 }
 
@@ -278,12 +285,6 @@ fn noise(seed: u64, x: f64) -> f64 {
     let w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     let (a, b) = (lattice(seed, i as i64), lattice(seed, i as i64 + 1));
     a + (b - a) * w
-}
-
-fn fnv(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
-    })
 }
 
 /// The shot moves (Shot).
@@ -300,6 +301,7 @@ pub enum Move {
     LensZoom,
     /// Tracks item `.0` (an index in the program's items) and never moves back.
     FollowForward(usize),
+    Follow(Path),
 }
 
 impl Move {
@@ -367,7 +369,6 @@ pub enum Edge {
 }
 
 impl Edge {
-    /// The edge a name gives: `straight`, `torn`, `pixel` or `brush`.
     pub fn named(name: &str) -> Option<Edge> {
         Some(match name {
             "straight" => Edge::Straight,
@@ -392,13 +393,7 @@ pub struct Region {
 
 fn regions_of(s: &Map<String, Value>, path: &str) -> Result<Vec<Region>, Refused> {
     let mut out = Vec::new();
-    for (k, r) in s
-        .get("regions")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (k, r) in elements_in(s.get("regions")).enumerate() {
         let at = format!("{path}/regions/{k}");
         let Some(r) = r.as_object() else {
             return bad(at);
@@ -430,10 +425,12 @@ fn regions_of(s: &Map<String, Value>, path: &str) -> Result<Vec<Region>, Refused
 }
 
 mod kinds;
+mod path;
 pub use kinds::{
     placed, reveal_offset, Align, Center, Dip, Iris, IrisAt, Operator, Radius, Under,
     READS as OPERATOR_READS,
 };
+use path::Path;
 
 /// The transition kinds (Transition); whip is #493's, operator, iris and the dip's fields #466's.
 #[derive(Clone, Debug, PartialEq)]
@@ -501,6 +498,12 @@ pub struct Camera {
     pub fit: Option<Framing>,
 }
 
+impl Camera {
+    pub(crate) fn orthographic(&self) -> bool {
+        self.own.is_some_and(|pose| !pose.perspective())
+    }
+}
+
 /// A document's shots, compiled at check.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
@@ -515,7 +518,7 @@ pub struct Plan {
     pub slow: bool,
     /// The envelope's camera, an index in `cameras`.
     pub doc_camera: Option<usize>,
-    pub groups: Vec<Parallax>,
+    pub groups: Vec<(String, Parallax)>,
     /// #504: the shots stages name, in `Motion::shots` order, each with its framed pose (an
     /// explicit pose, or a fit of its kept items); `None` for one with a start of its own, a
     /// timeline's, or on a camera whose params aren't a pose.
@@ -547,6 +550,18 @@ pub struct Shown {
     pub moving: bool,
 }
 
+impl Shown {
+    fn still(pose: Pose, shot: Option<usize>) -> Shown {
+        Shown {
+            pose,
+            shot,
+            stage: None,
+            dissolve: None,
+            moving: false,
+        }
+    }
+}
+
 const DISSOLVE: i64 = FLICKS_PER_SECOND / 5;
 
 fn num(v: Option<&Value>, path: &str) -> Result<Option<f64>, Refused> {
@@ -572,11 +587,9 @@ fn vec3(v: &Value, path: &str) -> Result<Vec3, Refused> {
 pub(crate) fn ease_named(v: Option<&Value>, path: &str) -> Result<Ease, Refused> {
     match v {
         None => Ok(Ease::InOutCubic),
-        Some(Value::String(name)) => Ease::named(name).ok_or_else(|| Refused {
-            code: "bad_interp",
-            path: path.into(),
-            detail: None,
-        }),
+        Some(Value::String(name)) => {
+            Ease::named(name).ok_or_else(|| Refused::new("bad_interp", path))
+        }
         Some(other) => crate::doc::ease_of(other, path),
     }
 }
@@ -744,7 +757,8 @@ fn fit(
         let d = coords
             .iter()
             .map(|(r, u, depth)| depth + sqrt(r * r + u * u) * focal / half)
-            .fold(f64::MIN_POSITIVE, f64::max);
+            .fold(0.0, f64::max);
+        let d = if d > 1e-9 { d } else { base.distance() };
         let (a, b) = (-x * d / focal, y * d / focal);
         let target = add(centre, add(scale(right, a), scale(upward, b)));
         Pose {
@@ -756,8 +770,12 @@ fn fit(
         let widest = coords
             .iter()
             .map(|(r, u, _)| sqrt(r * r + u * u))
-            .fold(f64::MIN_POSITIVE, f64::max);
-        let k = half / widest;
+            .fold(0.0, f64::max);
+        let k = if widest > 1e-9 {
+            half / widest
+        } else {
+            size[0] / base.view_width
+        };
         let target = add(centre, add(scale(right, -x / k), scale(upward, y / k)));
         Pose {
             position: add(target, scale(dir, base.distance())),
@@ -838,23 +856,6 @@ fn settle(
         let iv = Iv::new(down(x as f64 / F, 1), up(y as f64 / F, 1));
         program.slot_bound_over(slot, iv)
     };
-    let Some(first) = bound(a, b) else {
-        // No interval form writes it: a channel's keys, where its segments turn, and the span's
-        // ends and frames.
-        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-        let keys = program
-            .slot_key_times(slot)
-            .into_iter()
-            .filter(|t| (a..=b).contains(t));
-        for t in frames.iter().copied().chain([a, b]).chain(keys) {
-            let v = sample(t);
-            if v.is_finite() {
-                lo = lo.min(v);
-                hi = hi.max(v);
-            }
-        }
-        return Ok(Iv::new(lo, hi));
-    };
     let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
     let seen = |v: f64, lo: &mut f64, hi: &mut f64| {
         if v.is_finite() {
@@ -862,9 +863,20 @@ fn settle(
             *hi = hi.max(v);
         }
     };
+    let Some(first) = bound(a, b) else {
+        // No interval form writes it: a channel's keys, where its segments turn, and the span's
+        // ends and frames.
+        let keys = program
+            .slot_key_times(slot)
+            .into_iter()
+            .filter(|t| (a..=b).contains(t));
+        for t in frames.iter().copied().chain([a, b]).chain(keys) {
+            seen(sample(t), &mut lo, &mut hi);
+        }
+        return Ok(Iv::new(lo, hi));
+    };
     for &t in frames.iter().chain([a, b].iter()) {
-        let v = sample(t);
-        seen(v, &mut lo, &mut hi);
+        seen(sample(t), &mut lo, &mut hi);
     }
     let mut pieces = vec![(a, b, first)];
     loop {
@@ -959,11 +971,7 @@ fn union_over(
         let own = items.and_then(|m| m.get(item)).unwrap_or(&Value::Null);
         let found = program.items.iter().position(|x| x == item);
         let Some((i, e)) = found.zip(crate::anchored::extent(item, own, part)) else {
-            return refused(
-                "ref_unresolved",
-                format!("shots/{shot}/frame/keep"),
-                json!({"item": id, "shot": shot}),
-            );
+            return not_kept(id, shot);
         };
         // #504: an assembly's part is bounded in the assembly's space, then widened by its reach.
         let member = program.member(item);
@@ -1013,12 +1021,24 @@ fn union_over(
                 Ok,
             )?;
         }
-        for k in 0..3 {
-            out[0][k] = out[0][k].min(own[0][k]);
-            out[1][k] = out[1][k].max(own[1][k]);
-        }
+        grow(&mut out, own);
     }
     Ok(out)
+}
+
+fn not_kept<T>(id: &str, shot: &str) -> Result<T, Refused> {
+    refused(
+        "ref_unresolved",
+        format!("shots/{shot}/frame/keep"),
+        json!({"item": id, "shot": shot}),
+    )
+}
+
+fn grow(out: &mut [Vec3; 2], b: [Vec3; 2]) {
+    for k in 0..3 {
+        out[0][k] = out[0][k].min(b[0][k]);
+        out[1][k] = out[1][k].max(b[1][k]);
+    }
 }
 
 /// #504: a box in assembly `a`'s space carried up its chain into the world, widened at each
@@ -1096,16 +1116,9 @@ fn at_start(
     let mut out = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
     for id in keep {
         let Some(b) = bounds_at(program, doc, &state, id) else {
-            return refused(
-                "ref_unresolved",
-                format!("shots/{shot}/frame/keep"),
-                json!({"item": id, "shot": shot}),
-            );
+            return not_kept(id, shot);
         };
-        for k in 0..3 {
-            out[0][k] = out[0][k].min(b[0][k]);
-            out[1][k] = out[1][k].max(b[1][k]);
-        }
+        grow(&mut out, b);
     }
     Ok(out)
 }
@@ -1124,15 +1137,8 @@ pub fn bounds_at(
     // #504: an assembly's part's extent turns with the assembly.
     if let Some(a) = program.member(id) {
         let m = program.assembly_world(&state.slots, a);
-        let mut out = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
-        for c in corners(&e) {
-            let p = add(pos, crate::assembly::turn(&m, c));
-            for k in 0..3 {
-                out[0][k] = out[0][k].min(p[k]);
-                out[1][k] = out[1][k].max(p[k]);
-            }
-        }
-        return Some(out);
+        let turned = corners(&e).map(|c| add(pos, crate::assembly::turn(&m, c)));
+        return Some(deep_canvas::geometry_shape::bounds(&turned));
     }
     Some([add(pos, e[0]), add(pos, e[1])])
 }
@@ -1144,10 +1150,6 @@ struct Raw<'a> {
     camera: usize,
     start: i64,
     end: i64,
-}
-
-fn time(v: Option<&Value>, ctx: &Ctx, path: &str) -> Result<i64, Refused> {
-    crate::doc::time_of(v, ctx, path)
 }
 
 mod pose_fields;
@@ -1255,6 +1257,14 @@ impl Shot {
                     },
                 }
             }
+            Move::Follow(path) => {
+                let position = path.at(u);
+                Pose {
+                    position,
+                    target: if f.flat { position } else { f.target },
+                    ..*f
+                }
+            }
             Move::FollowForward(_) => {
                 let xs = self.follow.as_deref().unwrap_or(&[]);
                 let k = (t - self.start) as f64 / FOLLOW_STEP as f64;
@@ -1275,71 +1285,21 @@ impl Shot {
     }
 }
 
-/// A parallax group (Frame and group: parallax), read at check.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Parallax {
-    pub id: String,
-    pub rate: [f64; 2],
-    pub drift: [f64; 2],
-    pub origin: [f64; 2],
-    pub repeat: [Option<f64>; 2],
-}
-
-fn parallax_of(id: &str, item: &Value) -> Option<Parallax> {
-    if item.get("kind").and_then(Value::as_str) != Some("group@1") {
-        return None;
-    }
-    let p = item.get("params")?.get("parallax")?.as_object()?;
-    let pair = |name: &str, default: f64| -> [f64; 2] {
-        match p.get(name).and_then(Value::as_array).map(Vec::as_slice) {
-            Some([a, b]) => [a.as_f64().unwrap_or(default), b.as_f64().unwrap_or(default)],
-            _ => [default; 2],
-        }
-    };
-    let repeat = match p.get("repeat").and_then(Value::as_array).map(Vec::as_slice) {
-        Some([a, b]) => [
-            a.as_f64().filter(|w| *w > 0.0),
-            b.as_f64().filter(|w| *w > 0.0),
-        ],
-        _ => [None, None],
-    };
-    Some(Parallax {
-        id: id.to_string(),
-        rate: pair("rate", 1.0),
-        drift: pair("drift", 0.0),
-        origin: pair("origin", 0.0),
-        repeat,
-    })
-}
-
 impl Plan {
-    /// A parallax group's offset at t: its origin plus the document camera's position times
-    /// (1 − rate) plus drift times t, wrapped by `repeat` with a floored modulo; reduced motion
-    /// holds the drift at the transport's start. `None` for any other item.
-    pub fn parallax(&self, program: &Program, id: &str, t: i64, reduced: bool) -> Option<[f64; 2]> {
-        let g = self.groups.iter().find(|g| g.id == id)?;
+    pub(crate) fn eye(&self, program: &Program, state: &State, reduced: bool) -> Option<[f64; 2]> {
         let cam = self.doc_camera?;
-        let keyed = |_: usize| None;
+        let keyed = |c: usize| self.keyed_pose(c, program, state);
         let at = At {
             reduced,
             planted: Planted::None,
             indexed: None,
             keyed: &keyed,
         };
-        let eye = self.shown(cam, t, &at).pose.position;
-        let secs = if reduced {
-            program.motion.transport.start
-        } else {
-            t
-        } as f64
-            / F;
-        let mut out = [0, 1].map(|k| g.origin[k] + eye[k] * (1.0 - g.rate[k]) + g.drift[k] * secs);
-        for (o, w) in out.iter_mut().zip(g.repeat) {
-            if let Some(w) = w {
-                *o -= w * (*o / w).floor();
-            }
-        }
-        Some(out)
+        let eye = self
+            .shown(cam, program.shot_position(state.t), &at)
+            .pose
+            .position;
+        Some([eye[0], eye[1]])
     }
 }
 
@@ -1361,64 +1321,11 @@ pub fn spans(doc: &Value) -> Option<Vec<(i64, i64)>> {
     )
 }
 
-pub fn posed(doc: &Value, t: i64) -> Option<Value> {
-    let shots = doc.get("shots")?.as_object()?;
-    // #504: a stage's shot poses the camera too: the default stage's from the start, and the one
-    // an entry on the played form's track chooses from its entry.
-    let staged = doc
-        .get("controls")
-        .and_then(Value::as_object)
-        .is_some_and(|c| {
-            c.values().any(|c| {
-                c.get("stages")
-                    .and_then(Value::as_object)
-                    .is_some_and(|s| s.values().any(|s| s.get("shot").is_some()))
-            })
-        });
-    if !shots.values().any(|s| s.get("start").is_some()) && !staged {
-        return None;
-    }
-    let program = Program::compile(doc.as_object()?).ok()?;
-    let plan = program.shots.as_deref()?;
-    // #508: the shown shot's camera, the envelope's by default.
-    let cam = plan.showing(doc, plan.camera(doc.get("camera")?.as_str()?)?, t);
-    let id = plan.cameras[cam].id.as_str();
-    let mut state = program.state();
-    program.evaluate(t, Validity::Full, &mut state);
-    let keyed = |c: usize| plan.keyed_pose(c, &program, &state);
-    let pose = plan
-        .shown(
-            cam,
-            t,
-            &At {
-                reduced: false,
-                planted: Planted::None,
-                indexed: None,
-                keyed: &keyed,
-            },
-        )
-        .pose;
-    let mut out = doc.clone();
-    out["camera"] = json!(id);
-    let params = out
-        .pointer_mut(&format!("/items/{id}/params"))?
-        .as_object_mut()?;
-    for k in ["orbit", "view_width", "kick"] {
-        params.remove(k);
-    }
-    params.insert("position".into(), json!(pose.position));
-    params.insert("target".into(), json!(pose.target));
-    params.insert("roll".into(), json!(pose.roll));
-    // #457: a lens gives its own field of view; the two together are refused.
-    if pose.perspective() {
-        if !params.contains_key("lens") {
-            params.insert("fov".into(), json!(pose.fov));
-        }
-    } else {
-        params.insert("view_width".into(), json!(pose.view_width));
-    }
-    Some(out)
-}
+pub(crate) use pose_fields::keep_poses;
+pub use pose_fields::{
+    camera_at, camera_in, moves_camera, pose_camera, posed, posed_at, posed_in, posed_with,
+    release_camera, shown_at, unposed,
+};
 
 #[cfg(test)]
 mod tests {
@@ -1473,5 +1380,74 @@ mod tests {
             eye(&posed(&one, 3 * S).unwrap(), b(0.0)),
             ("cam".to_string(), true)
         );
+    }
+
+    #[test]
+    fn a_document_posed_for_one_camera_and_then_another_is_given_back_as_it_was() {
+        let doc = two_stages("side");
+        let pose = Pose {
+            position: [1.0, 2.0, 3.0],
+            target: [0.0; 3],
+            fov: 30.0,
+            view_width: 0.0,
+            roll: 0.0,
+            flat: false,
+            mapping: Mapping::Rectilinear,
+        };
+        let mut both = posed(&doc, S).unwrap();
+        pose_camera(&mut both, "side", &pose).unwrap();
+        assert_eq!(eye(&both, Some(pose.position)), ("side".to_string(), true));
+        assert_eq!(unposed(&both), Some(doc));
+    }
+
+    #[test]
+    fn a_shot_frames_a_still_builder_item_by_its_built_extent() {
+        let cases = [
+            ("slab@1", json!({"size": [0.4, 0.2, 0.6]}), [1.0, 0.1, 0.0]),
+            ("ball@1", json!({"radius": 0.3}), [1.0, 0.0, 0.0]),
+            (
+                "lathe@1",
+                json!({"outline": [[0, 0], [0.2, 0], [0.2, 0.5], [0, 0.5]]}),
+                [1.0, 0.25, 0.0],
+            ),
+            (
+                "tube@1",
+                json!({"path": [[0, 0, -0.5], [0, 0, 0.5]], "radius": 0.05}),
+                [1.0, 0.0, 0.0],
+            ),
+            (
+                "coil@1",
+                json!({"radius": 0.2, "pitch": 0.05, "turns": 4, "wire": 0.01}),
+                [1.0, 0.1, 0.0],
+            ),
+            ("light.point@1", json!({}), [1.0, 0.0, 0.0]),
+        ];
+        for (kind, params, centre) in cases {
+            let doc = json!({
+                "transport": {"span": "6s"},
+                "size": [960, 632],
+                "camera": "cam",
+                "items": {
+                    "cam": {"kind": "camera@1", "params": {"projection": "perspective",
+                        "target": [0, 0, 0], "position": [0, 2, 3], "fov": 40}},
+                    "prop": {"kind": kind, "params": params, "at": {"pos": [1, 0, 0]}},
+                },
+                "shots": {"s": {"camera": "cam", "start": "0s", "end": "6s", "move": "hold",
+                    "frame": {"keep": ["prop"]}}},
+            });
+            let p = &posed(&doc, S).unwrap()["items"]["cam"]["params"];
+            let v =
+                |k: &str| -> Vec3 { std::array::from_fn(|i| p[k][i].as_f64().unwrap_or(f64::NAN)) };
+            let (eye, target) = (v("position"), v("target"));
+            let away = length(sub(eye, target));
+            assert!(
+                away > 0.5 && away.is_finite(),
+                "{kind}: the framed eye stands off its target: {eye:?} → {target:?}"
+            );
+            assert!(
+                length(sub(target, centre)) < 1e-6,
+                "{kind}: the framed target is the built shape's centre {centre:?}: {target:?}"
+            );
+        }
     }
 }

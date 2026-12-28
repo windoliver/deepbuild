@@ -1,7 +1,7 @@
 // One lock file for every outside input (#1824). Each file the reference lane (#461) and the pack census (#1493) fetch
 // on first use is a row of scripts/fetch-lock.json, `{path, url, sha256, size, credit}`, its URL at a commit named by
 // its 40 hex characters, never a branch or a tag; the exceptions are a release's own files for an exact version, with
-// no commit in their address: Node's (https://nodejs.org/dist/v<x.y.z>/, #1349) and Git for Windows' (ADR 0044, #1355).
+// no commit in their address: Node's (https://nodejs.org/dist/v<x.y.z>/, #1349), Git for Windows' (ADR 0044, #1355) and Godot's (ADR 0097, #5519).
 // One fetcher reads the rows into one cache outside the checkout,
 // ~/.deepbuild/fetched/<path>. It skips a file whose hash already matches and never passes one whose hash doesn't. The
 // blind acceptance suites that fetch on first use keep their own pin tables.
@@ -25,7 +25,8 @@ const COMMIT = /^[0-9a-f]{40}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const NODE_RELEASE = /^\/dist\/v\d+\.\d+\.\d+\/[^/]+$/;
 const GIT_FOR_WINDOWS_RELEASE = /^\/git-for-windows\/git\/releases\/download\/v\d+\.\d+\.\d+\.windows\.\d+\/[^/]+$/;
-const aReleaseByItsVersion = (link) => (link.host === 'nodejs.org' && NODE_RELEASE.test(link.pathname)) || (link.host === 'github.com' && GIT_FOR_WINDOWS_RELEASE.test(link.pathname));
+const GODOT_RELEASE = /^\/godotengine\/godot\/releases\/download\/\d+\.\d+(\.\d+)?-stable\/[^/]+$/;
+const aReleaseByItsVersion = (link) => (link.host === 'nodejs.org' && NODE_RELEASE.test(link.pathname)) || (link.host === 'github.com' && [GIT_FOR_WINDOWS_RELEASE, GODOT_RELEASE].some((release) => release.test(link.pathname)));
 const FIX = '  Fix: Pin the row to a commit by its 40 hex characters, with the file\'s sha256, its size in bytes and the credit line its source gives, under a relative path no other row has.';
 const UNBLOCK = '  Unblock: let this machine fetch what the lock lists, checked against its pinned hashes: DEEP_FETCH_NETWORK=1 node scripts/fetch-lock.mjs fetch';
 const say = (line) => console.log(line);

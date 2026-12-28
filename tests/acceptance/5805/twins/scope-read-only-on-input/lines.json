@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/show.rs": [
+    {
+      "find": [
+        "        match self.viewer.next((session.as_deref(), panel), now) {"
+      ],
+      "wrong": [
+        "        match { let _ = (session, panel, now); crate::viewer::Next::Rest } {"
+      ]
+    }
+  ]
+}

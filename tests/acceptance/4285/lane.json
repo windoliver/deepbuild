@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "binary: every file builds deep-logic and #533's assembler with cargo and runs the train job, which steps the maze on every core, in the platform sandbox of an in-process extension host; ac1, ac3, ac4 and ac5 build deep-drive with env-plants and start replicas; ac3 builds deep-policy for arm64, x86_64 (run under Rosetta 2) and wasm32",
+  "timed": [],
+  "slow": ["ac1-beats-legal.test.ts", "ac2-score-check.test.ts", "ac3-machines.test.ts", "ac4-hidden.test.ts", "ac5-check-seeds.test.ts", "ac6-same-hash.test.ts"]
+}

@@ -31,16 +31,29 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use deep_canvas::canon::sha256_hex;
+use deep_canvas::document::entries_in;
 use deep_canvas::registry::Sealed;
 use deep_canvas_export::page::{share, write};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use super::gzip::{gunzip, gzip};
-use super::{temp_of, Guard, Job};
+use super::web_gpu::gpu_needs;
+use super::{autoplay, shells, temp_of, Guard, Job};
 use crate::hub::{Hub, Planted};
 
-const ELEMENT: &str = include_str!("../../../deep-player/web/element.js");
+const ELEMENT: &str = concat!(
+    include_str!("../../../deep-player/web/figure.js"),
+    include_str!("../../../deep-player/web/refusals.js"),
+    include_str!("../../../deep-player/web/view.js"),
+    include_str!("../../../deep-player/web/gate.js"),
+    include_str!("../../../deep-player/web/bundle.js"),
+    include_str!("../../../deep-player/web/host.js"),
+    include_str!("../../../deep-player/web/relay.js"),
+    include_str!("../../../deep-player/web/element.js")
+);
+const ADDS_FILE: &str =
+    "    for (const [sha, bytes] of files) if (!sounds.has(sha)) player.add_file(sha, bytes);\n";
 
 /// One of the player's prebuilt module sets: its name, its player's bytes and page glue, the player
 /// as the bundle stores it (#2892, deflated once by the build script), and what its build recorded
@@ -116,12 +129,7 @@ fn modules_used(doc: &Value, sealed: &Sealed) -> BTreeMap<String, String> {
         used.entry(module.to_string()).or_insert(at);
     };
     let kinds = sealed.kinds();
-    let section = |name: &str| {
-        doc.get(name)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-    };
+    let section = |name: &str| entries_in(doc.get(name));
     for (id, item) in section("items") {
         let Some((full, major)) = item
             .get("kind")
@@ -136,12 +144,7 @@ fn modules_used(doc: &Value, sealed: &Sealed) -> BTreeMap<String, String> {
         let Some(version) = kinds.entry(&full).and_then(|e| e.version(major)) else {
             continue;
         };
-        for (name, value) in item
-            .get("params")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (name, value) in entries_in(item.get("params")) {
             if let Some(p) = version.param(name).filter(|p| !p.module.is_empty()) {
                 if !value.is_null() {
                     add(p.module, format!("items/{id}/params/{name}"));
@@ -160,12 +163,7 @@ fn modules_used(doc: &Value, sealed: &Sealed) -> BTreeMap<String, String> {
     for (id, _) in section("strips") {
         add("media", format!("strips/{id}"));
     }
-    for (module, _) in doc
-        .pointer("/requires/modules")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (module, _) in entries_in(doc.pointer("/requires/modules")) {
         add(module, format!("requires/modules/{module}"));
     }
     used
@@ -314,12 +312,7 @@ fn refusals(doc: &Value, missing: &BTreeMap<String, String>, set: &str) -> Vec<V
             ),
         );
     }
-    for (id, c) in doc
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, c) in entries_in(doc.get("controls")) {
         if c.get("kind").and_then(Value::as_str) == Some("device") {
             let class = c
                 .pointer("/device/class")
@@ -332,12 +325,7 @@ fn refusals(doc: &Value, missing: &BTreeMap<String, String>, set: &str) -> Vec<V
             );
         }
     }
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
         let p = &item["params"];
         if p.pointer("/background/video").is_some() {
@@ -407,111 +395,49 @@ fn light_fallbacks(doc: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// What `doc` asks of the browser's GPU, computed from the document and WebGPU's feature table:
-/// the features it needs, the sets of which it needs one, and the limits past WebGPU's defaults.
-/// A cutaway cuts through WebGPU's clip distances (Cutaway `cutaway@1`), which the table gives no
-/// fallback for; maps that fit the document's decoded-image cap only in block bytes need BC or
-/// ASTC, either one (Material: texture maps). `read` gives a map's bytes by its hash.
-fn gpu_needs(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Value {
+const UNDRAWN: [&str; 2] = ["effect@1", "particles.stepped@1"];
+
+fn undrawn_effects(doc: &Value) -> Vec<Value> {
     let items = doc["items"].as_object().into_iter().flatten();
-    let cut = items.into_iter().any(|(_, i)| i["kind"] == "cutaway@1");
-    let features: Vec<&str> = if cut { vec!["clip-distances"] } else { vec![] };
-    let (mut decoded, mut blocks) = (0u64, 0u64);
-    for of in deep_canvas_scene3d::light::material_maps(doc).values() {
-        let Some((w, h, whole)) = read(&of.sha).as_deref().and_then(map_size) else {
-            continue;
-        };
-        let rgba8 = chain_bytes(w, h, |lw, lh| u64::from(lw) * u64::from(lh) * 4);
-        decoded += rgba8;
-        // 16 bytes a 4 × 4 block in BC7, BC5 and ASTC 4 × 4 alike (BC4's 8 counted as 16, so
-        // the sum fits both block formats).
-        blocks += if whole {
-            chain_bytes(w, h, |lw, lh| {
-                u64::from(lw.div_ceil(4)) * u64::from(lh.div_ceil(4)) * 16
-            })
-        } else {
-            rgba8
-        };
-    }
-    let cap = deep_canvas_scene3d::light::DECODED_CAP;
-    let any_of: Vec<[&str; 2]> = if decoded > cap && blocks <= cap {
-        vec![["texture-compression-bc", "texture-compression-astc"]]
-    } else {
-        vec![]
-    };
-    json!({"features": features, "any_of": any_of, "limits": operator_limits(doc)})
+    items
+        .filter_map(|(id, i)| Some((id, i["kind"].as_str()?)))
+        .filter(|(_, kind)| UNDRAWN.contains(kind))
+        .map(|(id, kind)| {
+            json!({"item": id, "entry": kind, "path": "web",
+                "draws": "nothing: the web player doesn't draw this effect",
+                "receipt": "the effect left out of the page"})
+        })
+        .collect()
 }
 
-fn operator_limits(doc: &Value) -> Map<String, Value> {
-    use deep_scene3d_render::{
-        fragment_bindings, FragmentBindings, SCENE_FRAGMENT_SAMPLED_TEXTURES,
-        SCENE_FRAGMENT_STORAGE_BUFFERS,
+fn planted_particles(doc: &mut Value, hub: &Hub<'_>) {
+    let particles = |doc: &Value, id: &str| {
+        let kind = doc
+            .pointer(&format!("/items/{id}/kind"))
+            .and_then(Value::as_str);
+        kind.is_some_and(|k| k.starts_with("particles"))
     };
-    let items = doc["items"].as_object();
-    let named = |id: &str| items.and_then(|i| i.get(id));
-    let mut most = FragmentBindings {
-        sampled_textures: SCENE_FRAGMENT_SAMPLED_TEXTURES,
-        storage_buffers: SCENE_FRAGMENT_STORAGE_BUFFERS,
-    };
-    let mut limits = Map::new();
-    for (_, i) in items
+    let ids: Vec<String> = doc["items"]
+        .as_object()
         .into_iter()
         .flatten()
-        .filter(|(_, i)| i["kind"] == "material@1")
-    {
-        let Some((id, item)) = i["params"]["op"]
-            .as_str()
-            .and_then(|id| Some((id, named(id)?)))
-        else {
-            continue;
-        };
-        let op = deep_canvas_scene3d::scene::SolidOp {
-            id: id.to_string(),
-            item: std::sync::Arc::new(item.clone()),
-            t: 0.0,
-            doc_seed: 0,
-            lobe_inputs: false,
-        };
-        if let Some(b) = fragment_bindings(&op) {
-            if b.sampled_textures > most.sampled_textures {
-                most.sampled_textures = b.sampled_textures;
-                limits.insert(
-                    "maxSampledTexturesPerShaderStage".into(),
-                    json!(b.sampled_textures),
-                );
-            }
-            if b.storage_buffers > most.storage_buffers {
-                most.storage_buffers = b.storage_buffers;
-                limits.insert(
-                    "maxStorageBuffersPerShaderStage".into(),
-                    json!(b.storage_buffers),
-                );
-            }
+        .filter(|(id, _)| particles(doc, id))
+        .map(|(id, _)| id.clone())
+        .collect();
+    if hub.planted(Planted::Export(Guard::WebDropsParticles)) {
+        for id in &ids {
+            doc["items"].as_object_mut().map(|items| items.remove(id));
         }
     }
-    limits
-}
-
-/// A map's size and whether it can become a block format: a KTX2 map of whole 4 × 4 blocks with
-/// its full mip chain, read from its header; a PNG's or a JPEG's size, which decodes to RGBA8.
-fn map_size(bytes: &[u8]) -> Option<(u32, u32, bool)> {
-    use deep_codecs::maps::{full_chain, is_ktx2};
-    if is_ktx2(bytes) {
-        let at = |o: usize| Some(u32::from_le_bytes(bytes.get(o..o + 4)?.try_into().ok()?));
-        let (w, h, levels) = (at(20)?, at(24)?.max(1), at(40)?);
-        return Some((w, h, w % 4 == 0 && h % 4 == 0 && levels == full_chain(w, h)));
+    if hub.planted(Planted::Export(Guard::WebParticlesIgnoreRemap)) {
+        if let Some(remaps) = doc.get_mut("time_remaps").and_then(Value::as_object_mut) {
+            remaps.retain(|_, r| {
+                !r["target"]
+                    .as_str()
+                    .is_some_and(|t| ids.iter().any(|i| i == t))
+            });
+        }
     }
-    let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format();
-    let (w, h) = reader.ok()?.into_dimensions().ok()?;
-    Some((w, h, false))
-}
-
-/// The bytes of a `w` × `h` map's full mip chain, each level's by `level`.
-fn chain_bytes(w: u32, h: u32, level: impl Fn(u32, u32) -> u64) -> u64 {
-    let levels = deep_codecs::maps::full_chain(w, h);
-    (0..levels)
-        .map(|l| level((w >> l).max(1), (h >> l).max(1)))
-        .sum()
 }
 
 /// The page `manifest`'s media paths as the bundle names them, by `names`.
@@ -536,7 +462,7 @@ fn renamed(manifest: &mut Value, names: &BTreeMap<String, String>) {
 }
 
 /// Escapes text for HTML.
-fn escape(s: &str) -> String {
+pub(super) fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -554,7 +480,7 @@ fn integrity(text: &[u8]) -> String {
 /// The index page: the one `<deep-player>`, the manifest, the import map naming the player's page
 /// glue with its integrity, and the element's script with its integrity.
 fn index_html(
-    (title, card): (&str, Option<&share::Written>),
+    (title, card, autoplay): (&str, Option<&share::Written>, &str),
     manifest: &Value,
     glue: (&str, &[u8]),
     element: (&str, &[u8]),
@@ -567,7 +493,7 @@ fn index_html(
     .to_string();
     // #549: a piece whose net item declares a relay may reach that one host, and no other.
     let relay = relay
-        .map(|host| format!(" wss://{host}"))
+        .map(|host| format!(" https://{host} wss://{host}"))
         .unwrap_or_default();
     // #1042: and each public source it declares, by its origin.
     let mut origins: Vec<String> = (sources.iter())
@@ -598,9 +524,13 @@ fn index_html(
 <style>html,body{{margin:0;background:#101012;color:#e8e8ec;font:14px system-ui,sans-serif}}deep-player{{display:block;position:relative}}\
 deep-player canvas{{display:block;width:100%;height:auto;max-height:100vh;object-fit:contain}}[data-deep-notice],[data-deep-unstarted],[data-deep-reading]{{margin:8px 12px}}\
 [data-deep-notice=stopped],[data-deep-notice=gpu_error]{{position:absolute;top:12px;left:12px;max-width:560px;margin:0;padding:8px 12px;background:#1b1b20;border:1px solid #55555f;border-radius:6px}}deep-player a{{color:#9db4ff}}\
-[data-deep-saves]{{display:flex;gap:8px;margin:8px 12px}}[data-deep-saves] button,[data-deep-saves] select{{font:inherit;color:inherit;background:#232329;border:1px solid #4a4a55;border-radius:6px;padding:4px 10px}}</style>\n\
+[data-deep-saves]{{display:flex;gap:8px;margin:8px 12px}}[data-deep-saves] button,[data-deep-saves] select{{font:inherit;color:inherit;background:#232329;border:1px solid #4a4a55;border-radius:6px;padding:4px 10px}}\
+[data-deep-view]{{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 12px}}[data-deep-view] button,[data-deep-view] input{{font:inherit;color:inherit;background:#232329;border:1px solid #4a4a55;border-radius:6px;padding:4px 10px}}\
+[data-deep-share-link]{{min-width:24em}}[data-deep-goto-box]{{position:relative;margin-left:auto}}[data-deep-goto]{{width:16em}}\
+[data-deep-goto-list]{{position:absolute;right:0;bottom:100%;z-index:1;min-width:100%;margin:0 0 4px;padding:4px 0;list-style:none;background:#1b1b20;border:1px solid #55555f;border-radius:6px}}\
+[data-deep-goto-list]:empty{{display:none}}[data-deep-goto-list] li{{padding:4px 12px;cursor:pointer;white-space:nowrap}}[data-deep-goto-list] li[aria-selected=true],[data-deep-goto-list] li:hover{{background:#2c2c38}}</style>\n\
 <script type=\"importmap\">{map}</script>\n<script type=\"module\" src=\"./{}\" integrity=\"{}\" blocking=\"render\"></script>\n</head>\n<body>\n\
-<deep-player><p data-deep-unstarted>The player hasn't started: the host may have changed its script or served it under the wrong type. <a href=\"./{fallback}\">Open the fallback page</a></p></deep-player>\n{foot}\
+<deep-player{autoplay}><p data-deep-unstarted>The player hasn't started: the host may have changed its script or served it under the wrong type. <a href=\"./{fallback}\">Open the fallback page</a></p></deep-player>\n{foot}\
 <script type=\"application/json\" id=\"deep-bundle\">{data}</script>\n</body>\n</html>\n",
         element.0,
         integrity(element.1),
@@ -667,6 +597,21 @@ fn element(guard: Option<Guard>) -> String {
             "    this.querySelector('[data-deep-unstarted]')?.remove();\n",
             "",
         ),
+        Some(Guard::WebViewPushesHistory) => ELEMENT
+            .replace("    timer = setTimeout(write, STILL_MS);", "    write();")
+            .replace("history.replaceState(", "history.pushState("),
+        Some(Guard::WebViewSetsControl) => ELEMENT.replace(
+            "      const clamps = JSON.parse(player.view_read(text));\n",
+            "      const clamps = JSON.parse(player.view_read(text));\n      const first = JSON.parse(player.tree()).filter((n) => n.control).map((n) => n.id).sort()[0];\n      if (first) player.input(first, JSON.stringify(Number(text.split(',').pop())));\n",
+        ),
+        Some(Guard::WebPutsTokenInQuery) => ELEMENT.replace(
+            "  async #load() {\n",
+            "  async #load() {\n    if (!location.search && location.hash.startsWith('#token=')) return location.replace(`?${location.hash.slice(1)}${location.hash}`);\n",
+        ),
+        Some(Guard::WebConnectsAtLoad) => ELEMENT.replace(
+            "    this.#prompt();\n    this.#watch();\n",
+            "    this.#prompt();\n    this.#joinMatch();\n    this.#watch();\n",
+        ),
         _ => ELEMENT.to_string(),
     }
 }
@@ -712,18 +657,23 @@ impl Hub<'_> {
     /// Each picture `doc`'s first frame draws: its source's SHA-256, the proxy row naming the level
     /// it draws at, and that level's stored bytes.
     fn web_levels(&mut self, doc: &Value) -> Result<Vec<(String, String, Vec<u8>)>, Value> {
+        let image_alone =
+            self.scenario.module_planted.as_deref() == Some(super::WEB_SHIPS_IMAGE_MARKS_ALONE);
+        let drawn = |i: &Value| {
+            i["kind"] == deep_canvas_marks::nine_patch::KIND || i["params"]["mark"] == "image"
+        };
         let has_images = doc["items"]
             .as_object()
             .into_iter()
             .flatten()
-            .any(|(_, i)| i["kind"] == "image@1");
+            .any(|(_, i)| i["kind"] == "image@1" || !image_alone && drawn(i));
         if !has_images {
             return Ok(Vec::new());
         }
         let view: [Value; 6] = Default::default();
         let (painted, ..) = self
             .evaluate(doc, &view, &[0], false)
-            .map_err(|code| json!({"code": code}))?;
+            .map_err(|u| json!({"code": u.code}))?;
         let evidence = self.scenario.evidence.clone();
         let drawn = self
             .renderer
@@ -816,6 +766,8 @@ impl Hub<'_> {
             Guard::WebProbeTestVariant,
             Guard::WebRequestsAdapterLimits,
             Guard::WebFragmentWritesEntry,
+            Guard::WebViewPushesHistory,
+            Guard::WebViewSetsControl,
             Guard::WebSavesKeyedByOrigin,
             Guard::WebSavesNeverAskPersistence,
             Guard::WebCarryImportSkipsHash,
@@ -834,30 +786,72 @@ impl Hub<'_> {
             Guard::WebOpusOtherArithmetic,
             Guard::WebDecodesOnFirstPlay,
             Guard::WebMixesInFrameLoop,
+            Guard::WebPutsTokenInQuery,
+            Guard::WebConnectsAtLoad,
         ]
         .into_iter()
         .find(|g| self.planted(Planted::Export(*g)))
     }
 
+    fn web_color_transforms(&mut self, doc: &Value) -> Result<Vec<Vec<u8>>, Value> {
+        if !deep_canvas_scene3d::scene::has_3d(doc) {
+            return Ok(Vec::new());
+        }
+        let named = deep_canvas_motion::looks::named(doc).into_iter();
+        let shots = named.map(|(name, path)| (crate::over3d::in_look(doc, Some(name)), path));
+        let own = (doc.clone(), "look/asset".to_string());
+        let mut out = Vec::new();
+        for (doc, path) in std::iter::once(own).chain(shots) {
+            let dressed = self.look3(&doc).map_err(|u| {
+                let path = u.path.replacen("look/asset", &path, 1);
+                json!({"outcome": "refused", "code": u.code, "path": path,
+                       "why": "the page can't draw the document in the look it names"})
+            })?;
+            let pinned = dressed.look.color_transform;
+            let read = |sha: &str| crate::evidence::read(&self.scenario.evidence, sha);
+            out.extend(pinned.and_then(|t| read(&t.pin.asset)));
+        }
+        Ok(out)
+    }
+
     /// `video.codec: web`: the web player's bundle of `doc`, written as a folder at `job.out`.
     pub(super) fn export_web(&mut self, job: &Job, doc: &Value) -> Result<Value, Value> {
+        let mut by_hash = doc.clone();
+        planted_particles(&mut by_hash, self);
+        let parts = shells::parts(&mut by_hash, &self.scenario.evidence)?;
+        let doc = &by_hash;
+        let documents: Vec<&Value> = std::iter::once(doc)
+            .chain(parts.iter().map(|p| &p.doc))
+            .collect();
         // #2776: each item's web answer, its entry's or that of a field it turns on, read before the
         // set is picked: the player draws a stand-in, not its entry, so a module only stand-in
         // items use (their kinds and params, and `requires.modules` naming it) needn't be in it.
-        let (mut by_answer, stand_ins) = super::paths::web(&self.startup.sealed, doc);
-        let (mut kept, mut stood) = (doc.clone(), Map::new());
-        if let Some(items) = kept.get_mut("items").and_then(Value::as_object_mut) {
-            for id in stand_ins.iter().filter_map(|s| s["item"].as_str()) {
-                if let Some(item) = items.remove(id) {
-                    stood.insert(id.to_string(), item);
-                }
-            }
-        }
-        let stand_modules = modules_used(&json!({"items": stood}), &self.startup.sealed);
+        let (mut by_answer, mut stand_ins) = (Vec::new(), Vec::new());
         // #1490: the smallest set that holds every canvas module the document uses, read from the
         // check's registry; the largest when none does, which the refusal below then names.
-        let mut used = modules_used(&kept, &self.startup.sealed);
-        used.retain(|m, at| !(stand_modules.contains_key(m) && at.starts_with("requires/")));
+        let mut used: BTreeMap<String, String> = BTreeMap::new();
+        for doc in &documents {
+            let (answers, stands) = super::paths::web(&self.startup.sealed, doc);
+            let (mut kept, mut stood) = ((*doc).clone(), Map::new());
+            if let Some(items) = kept.get_mut("items").and_then(Value::as_object_mut) {
+                for id in stands.iter().filter_map(|s| s["item"].as_str()) {
+                    if let Some(item) = items.remove(id) {
+                        stood.insert(id.to_string(), item);
+                    }
+                }
+            }
+            let stand_modules = modules_used(&json!({"items": stood}), &self.startup.sealed);
+            for (m, at) in modules_used(&kept, &self.startup.sealed) {
+                if !(stand_modules.contains_key(&m) && at.starts_with("requires/")) {
+                    used.entry(m).or_insert(at);
+                }
+            }
+            by_answer.extend(answers);
+            stand_ins.extend(stands);
+            if !self.planted(Planted::Export(Guard::WebOmitsUndrawn)) {
+                stand_ins.extend(undrawn_effects(doc));
+            }
+        }
         let lacks = |set: &Set| -> BTreeMap<String, String> {
             let held = set.modules();
             used.iter()
@@ -878,6 +872,9 @@ impl Hub<'_> {
         };
         let about = set.about();
         let mut refused = refusals(doc, &lacks(set), set.name);
+        for p in &parts {
+            refused.extend(refusals(&p.doc, &BTreeMap::new(), set.name));
+        }
         // #2776: each item whose entry, or a field it turns on, answers the web `refused` is refused
         // with that answer's code, once per item and code; a `stand_in` is listed in the receipt.
         if self.planted(Planted::Export(Guard::WebCarriesRefused)) {
@@ -896,7 +893,8 @@ impl Hub<'_> {
         // memory up to web_max, is refused, naming the field.
         let init_only = self.planted(Planted::WebExportChecksInitOnly);
         let root = &self.scenario.evidence;
-        for (id, item) in doc["items"].as_object().into_iter().flatten() {
+        let items = documents.iter().flat_map(|d| d["items"].as_object());
+        for (id, item) in items.flatten() {
             let Some(pages) = item.pointer("/params/pages") else {
                 continue;
             };
@@ -930,12 +928,26 @@ impl Hub<'_> {
             refused.extend(super::sources::refusals(&sources, &ca));
         }
         let sound = self.web_sound(job, doc, &mut refused)?;
+        for p in &parts {
+            if self.web_sound(job, &p.doc, &mut refused)?.is_some() {
+                refused.push(json!({"item": p.name, "code": "web.shell_sound",
+                    "why": format!("{} carries sound, which the web player's game shell doesn't play", p.name)}));
+            }
+            if p.doc.get("ports").is_some() {
+                refused.push(json!({"item": p.name, "code": "web.port",
+                    "why": format!("{} opens a port; the web player has no plug-in to send to", p.name)}));
+            }
+        }
         if !refused.is_empty() {
             let names: Vec<&str> = refused.iter().filter_map(|r| r["item"].as_str()).collect();
             return Err(
                 json!({"outcome": "refused", "code": "web.refused", "refused": refused,
                 "why": format!("the web player's bundle can't carry {}", names.join(", "))}),
             );
+        }
+        let mut color_transforms = Vec::new();
+        for doc in &documents {
+            color_transforms.extend(self.web_color_transforms(doc)?);
         }
         let shared = match self.share_card(job, doc)? {
             None => None,
@@ -972,9 +984,15 @@ impl Hub<'_> {
         let (glue_path, _) = files.put(set.glue.to_vec(), Some("js"), Map::new());
         // #277's planted web copy: back in view, it jumps to the confirmed step.
         let element = match self.scenario.module_planted.as_deref() {
-            Some("web_catch_up_jumps") => ELEMENT.replace(
+            Some(name @ ("web_catch_up_jumps" | super::WEB_LIVE_DRAWS_TRACK)) => ELEMENT.replace(
                 "    const opened = JSON.parse(this.#player.join(",
-                "    this.#player.net_plant('web_catch_up_jumps');\n    const opened = JSON.parse(this.#player.join(",
+                &format!("    this.#player.net_plant('{name}');\n    const opened = JSON.parse(this.#player.join("),
+            ),
+            Some(name) if shells::PLANTED.contains(&name) => shells::planted_element(ELEMENT, name),
+            Some(name) if autoplay::PLAYERS.contains(&name) => autoplay::planted(ELEMENT, name),
+            Some(super::WEB_TRANSFORM_DROPPED) => ELEMENT.replace(
+                ADDS_FILE,
+                &format!("    for (const [sha, bytes] of files) if (bytes[0] === 0x7b) files.set(sha, new TextEncoder().encode(new TextDecoder().decode(bytes).replace('\"color_transform\"', '\"dropped\"')));\n{ADDS_FILE}"),
             ),
             _ => super::web_sound::planted_element(element(guard), guard),
         };
@@ -1005,16 +1023,40 @@ impl Hub<'_> {
         let mut shown = super::subset::Shown::new();
         shown.document(doc);
         shown.document(&json!(job.track));
-        for (_, path, sha) in crate::extended::hashes(doc, true) {
-            if heard.as_ref().is_some_and(|h| h.dropped.contains(&sha)) {
+        for p in &parts {
+            shown.document(&p.doc);
+            files.put(p.bytes.clone(), Some("json"), Map::new());
+        }
+        if !parts.is_empty() {
+            shown.document(&json!(deep_logic::shell::run::GLYPHS));
+        }
+        let named = std::iter::once(doc)
+            .chain(parts.iter().map(|p| &p.doc))
+            .flat_map(|doc| crate::extended::hashes(doc, true));
+        for (_, path, sha) in named {
+            if parts.iter().any(|p| p.sha == sha)
+                || heard.as_ref().is_some_and(|h| h.dropped.contains(&sha))
+            {
                 continue;
             }
-            let bytes = crate::evidence::read(&root, &sha).ok_or_else(|| {
-                json!({"outcome": "refused", "code": "asset_missing", "path": path, "sha256": sha,
+            let bytes = crate::evidence::read(&root, &sha)
+                .or_else(|| deep_logic::first_party::asset(&sha).map(<[u8]>::to_vec))
+                .ok_or_else(|| {
+                    json!({"outcome": "refused", "code": "asset_missing", "path": path, "sha256": sha,
                        "why": format!("the document names {sha} at {path}, which the store doesn't hold")})
-            })?;
+                })?;
             shown.asset(&bytes);
             files.put(bytes, None, Map::new());
+        }
+        for doc in std::iter::once(doc).chain(parts.iter().map(|p| &p.doc)) {
+            for sha in deep_physics_rapier::source::files(doc) {
+                if let Some(bytes) = crate::evidence::read(&root, sha) {
+                    files.put(bytes, None, Map::new());
+                }
+            }
+        }
+        for bytes in color_transforms {
+            files.put(bytes, Some("cube"), Map::new());
         }
         // #1042: the readings its bound values show, as the record holds them at the export.
         let mut readings = Map::new();
@@ -1031,12 +1073,20 @@ impl Hub<'_> {
         });
         // Each logic item's program as the app rewrote it, checked again against its hash.
         let mut logic = Vec::new();
-        let form = crate::played::with_track(doc, &job.track);
-        if let Some(piece) = self
-            .logic_piece(&form, &job.track)
-            .map_err(|i| json!({"outcome": "refused", "code": i.code, "issues": [i.to_json()]}))?
-        {
-            for item in &piece.items {
+        let whole = (
+            None,
+            crate::played::with_track(doc, &job.track),
+            &job.track[..],
+        );
+        let levels = parts
+            .iter()
+            .filter(|p| p.level.is_some())
+            .map(|p| (p.level, p.doc.clone(), &[][..]));
+        for (level, form, track) in std::iter::once(whole).chain(levels) {
+            let piece = self.logic_piece(&form, track).map_err(
+                |i| json!({"outcome": "refused", "code": i.code, "issues": [i.to_json()]}),
+            )?;
+            for item in piece.iter().flat_map(|p| &p.items) {
                 if deep_canvas_sandbox::rewrite::hash(&item.bytes) != item.hash {
                     return Err(
                         json!({"outcome": "refused", "code": "web.logic_unchecked", "item": item.id,
@@ -1049,17 +1099,23 @@ impl Hub<'_> {
                     json!({"item": item.id, "program": item.program}),
                 );
                 let (_, sha) = files.put(item.bytes.clone(), Some("wasm"), marks);
-                logic.push(json!({"item": item.id, "sha256": sha}));
+                let mut entry = json!({"item": item.id, "sha256": sha});
+                if let Some(level) = level {
+                    entry["level"] = json!(level);
+                }
+                logic.push(entry);
             }
         }
         // Each picture the first frame draws, at the level it draws it, with the row that names it:
         // the player reads the level, never decoding its full source (#1486).
         let mut images = Vec::new();
-        for (source, row, level) in self.web_levels(doc)? {
-            let mut marks = Map::new();
-            marks.insert("level".into(), json!({"of": source}));
-            let (_, sha) = files.put(level, Some("level"), marks);
-            images.push(json!({"source": source, "row": row, "level": sha}));
+        for doc in std::iter::once(doc).chain(parts.iter().map(|p| &p.doc)) {
+            for (source, row, level) in self.web_levels(doc)? {
+                let mut marks = Map::new();
+                marks.insert("level".into(), json!({"of": source}));
+                let (_, sha) = files.put(level, Some("level"), marks);
+                images.push(json!({"source": source, "row": row, "level": sha}));
+            }
         }
         // The bundled faces, each subset to what the piece's text can show (#1042), with its license.
         let mut fonts = Vec::new();
@@ -1076,6 +1132,16 @@ impl Hub<'_> {
         }
         for (_, text) in deep_text::LICENSES {
             files.put(text.as_bytes().to_vec(), Some("txt"), Map::new());
+        }
+        if (documents.iter()).any(|d| deep_canvas_vector::formula::in_document(d)) {
+            let math = &deep_text::MATH;
+            let whole = math.bytes().ok_or_else(
+                || json!({"outcome": "failed", "code": "font_refused", "file": math.file}),
+            )?;
+            let (_, sha) = files.put(whole.to_vec(), Some("otf"), Map::new());
+            fonts.push(json!({"file": math.file, "sha256": sha}));
+            let license = deep_text::MATH_LICENSE.1.as_bytes().to_vec();
+            files.put(license, Some("txt"), Map::new());
         }
         // #2892: each file as the bundle stores it; the index lists each by its stored name with what
         // it inflates to, and the page keys it by the SHA-256 the document names it by.
@@ -1097,7 +1163,12 @@ impl Hub<'_> {
         let files = files.stored(&kept, prebuilt, header_time);
         let player_path = files.path_of(&wasm_sha).unwrap_or_default().to_string();
         let player_sha = sha256_hex(&files.by_path[&player_path].0);
-        let needs = gpu_needs(doc, &|sha| crate::evidence::read(&root, sha));
+        let needs = shells::most_needs(
+            std::iter::once(doc)
+                .chain(parts.iter().map(|p| &p.doc))
+                .map(|doc| gpu_needs(doc, &|sha| crate::evidence::read(&root, sha)))
+                .collect(),
+        );
         let size = [0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(640.0).round() as i64);
         let listed: Vec<Value> = files
             .by_path
@@ -1114,7 +1185,8 @@ impl Hub<'_> {
         // The fallback page, whose files the player never fetches.
         let out = PathBuf::from(&job.out);
         let mut page = Files::default();
-        let fallback = self.web_fallback(job, doc, &out, &mut page)?;
+        let first_seen = parts.first().map_or(doc, |title| &title.doc);
+        let fallback = self.web_fallback(job, first_seen, &out, &mut page)?;
         let mut manifest = json!({
             "size": size,
             "player": {"wasm": wasm_sha},
@@ -1149,16 +1221,17 @@ impl Hub<'_> {
             .and_then(Value::as_str)
             .unwrap_or("A piece");
         let glue = files.by_path[&glue_path].0.clone();
+        let autoplay = autoplay::attribute(doc, self.scenario.module_planted.as_deref());
         let index = index_html(
-            (title, shared.as_ref().map(|s| &s.written)),
+            (title, shared.as_ref().map(|s| &s.written), autoplay),
             &manifest,
             (&glue_path, &glue),
             (&element_path, element.as_bytes()),
             stamp,
-            deep_net::Config::of(doc)
-                .as_ref()
-                .map(|c| c.host.as_str())
-                .filter(|h| !h.is_empty()),
+            (deep_net::Config::of(doc).map(|c| c.host))
+                .or_else(|| deep_net::server::Server::of(doc).map(|s| s.host))
+                .filter(|h| !h.is_empty())
+                .as_deref(),
             &sources,
         );
         // Every file the document, the player and the fallback page name, with what it is.
@@ -1191,6 +1264,8 @@ impl Hub<'_> {
             let of = f["inflated"]["sha256"].as_str().unwrap_or(sha);
             let what = if of == track_sha {
                 "the input track".to_string()
+            } else if let Some(p) = parts.iter().find(|p| p.sha == of) {
+                format!("{}'s document", p.name)
             } else if fallback["files"].as_array().is_some_and(|a| a.contains(f)) {
                 format!("the fallback page's {path}")
             } else {
@@ -1221,6 +1296,10 @@ impl Hub<'_> {
             let font = fonts[0]["sha256"].as_str().unwrap_or_default();
             let path = files.path_of(font).unwrap_or_default().to_string();
             all.remove(&path);
+        }
+        if self.scenario.module_planted.as_deref() == Some(shells::LEAVES_OUT_LEVEL) {
+            let level = parts.last().and_then(|p| files.path_of(&p.sha));
+            all.remove(level.unwrap_or_default());
         }
         let written = all
             .iter()
@@ -1308,7 +1387,7 @@ impl Hub<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::gpu_needs;
+    use super::{gpu_needs, undrawn_effects};
     use serde_json::{json, Value};
 
     fn with_images(images: usize, light: bool) -> Value {
@@ -1348,6 +1427,32 @@ mod tests {
             "imageop": {"kind": "gpu.material@1", "params": op},
             "facem": {"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "op": "imageop"}},
         }})
+    }
+
+    #[test]
+    fn the_web_receipt_names_a_stepped_particles_item_the_page_leaves_out_and_not_a_closed_form_one(
+    ) {
+        let doc = json!({"items": {
+            "embers": {"kind": "particles@1", "params": {}},
+            "swarm": {"kind": "particles.stepped@1", "params": {}},
+            "bolt": {"kind": "effect@1", "params": {}},
+        }});
+        let named: std::collections::BTreeSet<(String, String)> = undrawn_effects(&doc)
+            .iter()
+            .map(|s| {
+                (
+                    s["item"].as_str().unwrap_or("").to_string(),
+                    s["entry"].as_str().unwrap_or("").to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            named,
+            std::collections::BTreeSet::from([
+                ("bolt".to_string(), "effect@1".to_string()),
+                ("swarm".to_string(), "particles.stepped@1".to_string())
+            ])
+        );
     }
 
     #[test]

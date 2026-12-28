@@ -19,6 +19,7 @@ export interface Deep {
             track?: Array<{ [key: string]: unknown }>;
             values?: Array<string>;
             frames?: Array<number>;
+            sees?: Array<number>;
         };
     }): Promise<unknown>;
     "canvas.read"(params: {
@@ -27,6 +28,9 @@ export interface Deep {
             paths?: Array<string>;
             at?: Array<string>;
         };
+    }): Promise<unknown>;
+    "canvas.replicas"(params: {
+        want: number;
     }): Promise<unknown>;
     "channel.fetch"(params: {
         call: string;
@@ -71,6 +75,7 @@ export interface Deep {
         request: {
             provider: string;
             prompt: string;
+            frame?: string;
         };
     }): Promise<unknown>;
     "store.get"(params: {

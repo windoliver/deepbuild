@@ -199,12 +199,12 @@ impl<S: Stepper> Copy<S> {
     /// restores its checkpoint there and the copy steps forward to now, in the order a straight
     /// run uses; what the replaced steps made goes.
     pub(super) fn rewind(&mut self) {
-        let Some(s) = self.roll.late.take() else {
-            return;
-        };
-        if s >= self.next || self.end.is_some() {
+        if self.end.is_some() {
             return;
         }
+        let Some(s) = self.roll.late.take().filter(|s| *s < self.next) else {
+            return;
+        };
         // #280: what the copy drew before it rolls back, for net.feel's correction distance.
         let before = self.shown_now();
         if let Err(why) = self.sim.back(s, s * self.cfg.step()) {
@@ -246,10 +246,11 @@ impl<S: Stepper> Copy<S> {
     /// Steps confirmed and run with every player's entries become final: each one's full-state
     /// hash goes out and is compared, and a trap in one ends the match as faulted.
     pub(super) fn settle(&mut self) {
-        if self.cfg.window == 0 || self.roll.late.is_some() {
+        if self.cfg.window == 0 {
             return;
         }
-        let upto = self.confirmed().min(self.next);
+        let ran_with_every_entry = self.roll.late.unwrap_or(self.next).min(self.next);
+        let upto = self.confirmed().min(ran_with_every_entry);
         if let Some((k, fault)) = self.roll.trapped.clone() {
             if k < upto {
                 self.finish(End::Faulted, fault);
@@ -369,25 +370,12 @@ impl<S: Stepper> Copy<S> {
 mod tests {
     use super::*;
     use crate::card::Card;
-    use crate::copy::tests::{cfg, Word};
+    use crate::copy::tests::{cfg, pushes, Word};
     use crate::kind::{Config, FLICKS};
-    use crate::play::{play, Ask, Faults, Play, Played};
+    use crate::play::{play, Ask, Faults, Played};
 
     fn run(window: i64, back: i64, planted: Planted) -> Played<Word> {
-        let plays = (1..=2u8)
-            .map(|p| {
-                let list = (0..390)
-                    .filter(|g| (g + p as i64) % 3 == 0)
-                    .map(|g| Play {
-                        step: g,
-                        control: "push".into(),
-                        value: json!((g * 7 + p as i64 * 3) % 17 - 8),
-                        to: None,
-                    })
-                    .collect();
-                (p, list)
-            })
-            .collect();
+        let plays = pushes(2, 390, 3);
         let ask = Ask {
             steps: 400,
             plays,
@@ -430,19 +418,7 @@ mod tests {
     /// Mean rollback depth of each copy, and how long each waited at its window, with one-way
     /// latencies of 5 ms and 80 ms.
     fn lean(planted: Planted) -> Vec<(f64, usize)> {
-        let plays = (1..=2u8)
-            .map(|p| {
-                let list = (0..1190)
-                    .map(|g| Play {
-                        step: g,
-                        control: "push".into(),
-                        value: json!((g * 7 + p as i64 * 3) % 17 - 8),
-                        to: None,
-                    })
-                    .collect();
-                (p, list)
-            })
-            .collect();
+        let plays = pushes(2, 1190, 1);
         let ask = Ask {
             steps: 1200,
             plays,

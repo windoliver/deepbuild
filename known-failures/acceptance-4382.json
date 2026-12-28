@@ -41,6 +41,14 @@
       "note": "",
       "reason": "retired with its criterion's draft: this draft starts `deep-app --panel crates/deep-app/panels/codex`, which aborts at the merge base and the head (main.js uses `quotes`, not on the panel catalog), so it reads BLOCKED at its own base run; the blind redraft 4382-redraft-c70930bc/idle-rss.test.mjs starts plain deep-app and is the clause's test",
       "approval": "#4382, the blind-redraft route (AGENTS.md Proof); the merge of the PR that adds this entry approves it"
+    },
+    {
+      "id": "tests/acceptance/4382/budgets.test.mjs › #4382 AC2 the stripped release deep-app is at most 25 MB",
+      "note": "",
+      "reason": "retired by its blind redraft: since #4457 (docs/adr/0101) what ships builds with --profile dist and --release keeps cargo's defaults, so this draft's --release build no longer reads the shipped deep-app; tests/acceptance/4382-redraft-4457/stripped-size.test.mjs, written blind from the issue, the design and the owner's ruling at 73e882a791, reads the dist deep-app, stripped, against the same 25 MB",
+      "approval": "the owner's call on PR #5796 on 2026-12-15: the shipped binaries build with a dist profile, and #4382's AC2 size check is redrafted to build it",
+      "redraft": "tests/acceptance/4382-redraft-4457/",
+      "retired": true
     }
   ]
 }

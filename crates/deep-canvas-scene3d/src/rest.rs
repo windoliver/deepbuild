@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use deep_canvas::camera::{add, cross, dot, scale as scaled, sub};
 use deep_canvas::geometry_audit::{depth, Shape, V3};
 use deep_canvas::ops::sqrt;
 use deep_canvas::registry::Registrar;
@@ -26,25 +27,6 @@ const CREEP: f64 = 5e-4;
 /// The most steps one cast takes.
 const STEPS: usize = 20_000;
 
-fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn scaled(a: V3, s: f64) -> V3 {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
 fn unit(a: V3) -> Option<V3> {
     let l = sqrt(dot(a, a));
     (l > 1e-12).then(|| scaled(a, 1.0 / l))
@@ -71,6 +53,10 @@ pub fn moved(shape: &Shape, d: V3) -> Shape {
         Shape::Plate { corners, half } => Shape::Plate {
             corners: corners.iter().map(|p| add(*p, d)).collect(),
             half: *half,
+        },
+        Shape::Prism { top, drop } => Shape::Prism {
+            top: top.iter().map(|p| add(*p, d)).collect(),
+            drop: *drop,
         },
     }
 }
@@ -104,6 +90,10 @@ pub fn turned(shape: &Shape, m: &[V3; 3], pivot: V3) -> Shape {
         Shape::Plate { corners, half } => Shape::Plate {
             corners: corners.iter().map(|p| turned_point(m, pivot, *p)).collect(),
             half: *half,
+        },
+        Shape::Prism { top, drop } => Shape::Prism {
+            top: top.iter().map(|p| turned_point(m, pivot, *p)).collect(),
+            drop: dir(*drop),
         },
     }
 }
@@ -171,6 +161,7 @@ fn reach(shape: &Shape, axis: V3) -> f64 {
             .map(|(c, r)| dot(h.at(c, r), axis))
             .fold(f64::NEG_INFINITY, f64::max),
         Shape::Plate { corners, half } => deep_canvas::plate::reach(corners, *half, axis),
+        Shape::Prism { top, drop } => deep_canvas::plate::prism_reach(top, *drop, axis),
     }
 }
 
@@ -408,10 +399,11 @@ fn live_op(v: &mut View<'_>) -> Result<(), OpError> {
     let Some(program) = v.typed::<Arc<Program>>("motion.program")? else {
         return Ok(());
     };
-    let Some(map) = v.document()?.as_object() else {
+    let doc = v.document()?;
+    if !doc.is_object() {
         return Ok(());
-    };
-    let (rested, problems) = crate::scene::rested_with(map, &program, t, Which::Moving);
+    }
+    let (rested, problems) = crate::scene::rested_with(doc, &program, t, Which::Moving);
     reported(&problems)?;
     v.write("scene3d.restslive", Val::typed(Rests(rested)))
 }

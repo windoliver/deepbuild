@@ -1,0 +1,7 @@
+{
+  "#2038.7d380e5b": ["scene2d_angle_as_written", "scene2d_top_left_at_position"],
+  "#2038.f45c7be2": ["scene2d_expand_dropped"],
+  "#2038.43ccb841": ["scene2d_full_rect_fixed"],
+  "#2038.87ca8e70": ["scene2d_timer_target_removed", "scene2d_mainloop_target_removed"],
+  "#2038.c52d04cc": ["scene2d_alias_dropped"]
+}

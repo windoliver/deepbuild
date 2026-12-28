@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and the Metal device; each test draws six Khronos samples in one deep-gpu run, and the CPU reference takes about two minutes in the test process, most of it on the lamp", "timed": [], "slow": ["ac16.test.ts"] }

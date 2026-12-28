@@ -1,0 +1,8 @@
+{
+  "scripts/benchmark.mjs": [
+    {
+      "find": ["  ['power', 'ac', 'power (mains)'],", "  ['lowPowerMode', false, 'Low Power Mode'],", "  ['thermalState', 'nominal', 'thermal state'],"],
+      "wrong": []
+    }
+  ]
+}

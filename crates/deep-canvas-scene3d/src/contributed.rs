@@ -6,16 +6,19 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
+use deep_canvas::camera::three;
 use deep_canvas::contributed::{self as filled, Fill, Request};
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::outline::Refusal;
 use serde_json::{Map, Value};
 
 use crate::builders::{coded, Fault};
-use crate::geom::{add, cross, sub, unit, Mesh, V3};
+use crate::geom::{face_sums, first_word, unit, Mesh, V3};
 use crate::label::Labels;
 use crate::look::Look3;
-use crate::scene::{Items, Layer3, Refused};
+use crate::scene::{bad, Items, Layer3, Refused};
 
 /// What an evaluation reads through the core from modules scene3d doesn't name: the outline
 /// sources an extrude reads (#443) and the module fills (#226), with the build's planted name.
@@ -28,6 +31,49 @@ pub struct Fills<'a> {
     pub memo: Option<&'a RefCell<Memo>>,
     pub clock_ms: Option<crate::shore::ClockMs<'a>>,
     pub logic: Option<&'a deep_canvas::columns::baked::Arrays>,
+    pub bake: Option<&'a deep_canvas::columns::baked::Arrays>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct SharedMesh {
+    pub(crate) mesh: Arc<Mesh>,
+    bounds: Option<[V3; 2]>,
+}
+
+impl From<Mesh> for SharedMesh {
+    fn from(mesh: Mesh) -> Self {
+        Arc::new(mesh).into()
+    }
+}
+
+impl From<Arc<Mesh>> for SharedMesh {
+    fn from(mesh: Arc<Mesh>) -> Self {
+        Self {
+            bounds: Some(mesh.bounds()),
+            mesh,
+        }
+    }
+}
+
+impl SharedMesh {
+    pub(crate) fn bounds(&self) -> [V3; 2] {
+        self.bounds.unwrap_or_else(|| self.mesh.bounds())
+    }
+}
+
+impl std::ops::Deref for SharedMesh {
+    type Target = Mesh;
+
+    fn deref(&self) -> &Mesh {
+        &self.mesh
+    }
+}
+
+impl std::ops::DerefMut for SharedMesh {
+    fn deref_mut(&mut self) -> &mut Mesh {
+        self.bounds = None;
+        Arc::make_mut(&mut self.mesh)
+    }
 }
 
 /// What a host keeps between the frames of one run (#226): each item a module's deform moved,
@@ -36,7 +82,8 @@ pub struct Fills<'a> {
 #[derive(Debug, Default)]
 pub struct Memo {
     points: BTreeMap<String, (String, Vec<V3>)>,
-    meshes: BTreeMap<String, (String, Mesh)>,
+    pub(crate) meshes: BTreeMap<String, (String, SharedMesh)>,
+    shapes: BTreeMap<String, u64>,
     mapped: Vec<String>,
     /// Each item's box and mesh deforms' binds (#1929), by modifier, as its last build left
     /// them: a frame whose mesh and box or control mesh are unchanged reads its weights here.
@@ -52,9 +99,15 @@ pub struct Memo {
     pub(crate) cycled: Option<(i64, i64, i64)>,
     pub(crate) sequences: Vec<crate::cycle::Kept>,
     pub(crate) slots: crate::slots::Kept,
+    pub(crate) kept: BTreeMap<String, (V3, bool)>,
 }
 
 impl Memo {
+    fn store_mesh(&mut self, id: &str, key: String, mesh: &SharedMesh) {
+        self.shapes.remove(id);
+        self.meshes.insert(id.to_string(), (key, mesh.clone()));
+    }
+
     /// The issue the last refused evaluation left, once.
     pub fn take_refused(&mut self) -> Option<Value> {
         self.refused.take()
@@ -73,23 +126,39 @@ impl<'a> Fills<'a> {
             outlines: &sealed.outlines,
             module: &sealed.fills,
             planted,
-            memo: None,
-            clock_ms: None,
-            logic: None,
+            ..Default::default()
         }
     }
 }
 
 /// A module's deform's row in a stack: a deform on the CPU whose kind never reads time.
-pub fn row(kind: &str) -> Option<(&'static str, bool, bool)> {
-    filled::module_of(kind)
-        .filter(|_| kind.starts_with("mod."))
-        .map(|_| ("deform", false, false))
+pub fn row(fills: &[filled::Sealed], kind: &str) -> Option<(&'static str, bool, bool)> {
+    named(fills, kind).then_some(("deform", false, false))
 }
 
-/// Whether `kind` is a deform a module fills (a line's stack passes it to [`params`]).
-pub fn named(kind: &str) -> bool {
-    row(kind).is_some()
+/// Whether a module in the build fills `kind` as a deform, which a stack or a line then runs.
+pub fn named(fills: &[filled::Sealed], kind: &str) -> bool {
+    fills
+        .iter()
+        .any(|s| s.kind == kind && matches!(s.fill, Fill::Deform(_)))
+}
+
+fn left_to_a_module(kind: &str) -> bool {
+    kind.starts_with("mod.")
+        && crate::stack::kind_row(kind).is_none()
+        && !crate::stack::STROKE.contains(&kind)
+}
+
+fn mesh_hash(write: impl FnOnce(&mut deep_canvas::schedule::Hasher)) -> u64 {
+    let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
+    write(&mut h);
+    first_word(h.finish().0)
+}
+
+pub fn asset_shape(source: &str) -> crate::scene::Shape {
+    crate::scene::Shape::Built(mesh_hash(|h| {
+        h.text(source);
+    }))
 }
 
 /// What a deform reads besides its points: the fills, any item at the frame's time, the
@@ -103,6 +172,31 @@ pub(crate) struct Ask<'a> {
 }
 
 impl Ask<'_> {
+    pub(crate) fn shape(&self, id: &str, kind: &str, mesh: &Mesh, shared: Option<&str>) -> u64 {
+        let hash = || {
+            mesh_hash(|h| match shared {
+                Some(name) => {
+                    h.text(name);
+                }
+                None => {
+                    h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(mesh));
+                }
+            })
+        };
+        let Some(memo) = self.memo.filter(|_| {
+            shared.is_none() && kind != "surface@1" && crate::builders::KINDS.contains(&kind)
+        }) else {
+            return hash();
+        };
+        let mut memo = memo.borrow_mut();
+        if let Some(value) = memo.shapes.get(id) {
+            return *value;
+        }
+        let value = hash();
+        memo.shapes.insert(id.to_string(), value);
+        value
+    }
+
     /// The key of what item `id`'s module deforms read now, beside `own` (what of its own they
     /// map); a planted build keys the items they read whole, place and all.
     fn key(&self, item: &Value, own: &Value) -> String {
@@ -163,14 +257,11 @@ fn deform(ask: &Ask<'_>, id: &str, modifier: &Value, points: &mut [V3]) -> Resul
 }
 
 /// The item's enabled module deforms, with their index in its stack.
-fn carried(item: &Value) -> Vec<(usize, &Value)> {
-    item.get("modifiers")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+fn carried<'v>(item: &'v Value, deform: &dyn Fn(&str) -> bool) -> Vec<(usize, &'v Value)> {
+    elements_in(item.get("modifiers"))
         .enumerate()
         .filter(|(_, m)| {
-            crate::stack::enabled(m) && m.get("kind").and_then(Value::as_str).is_some_and(named)
+            crate::stack::enabled(m) && m.get("kind").and_then(Value::as_str).is_some_and(deform)
         })
         .collect()
 }
@@ -222,23 +313,11 @@ pub(crate) fn mesh(
 /// Each vertex's normal: the area-weighted sum of the triangles that use it, so a vertex shared
 /// across a smooth surface stays smooth and a split one stays sharp.
 fn normals(m: &Mesh) -> Vec<V3> {
-    let mut acc = vec![[0.0; 3]; m.positions.len()];
-    for t in m.indices.as_chunks::<3>().0 {
-        let [a, b, c] = [t[0], t[1], t[2]].map(|i| m.positions[i as usize]);
-        let n = cross(sub(b, a), sub(c, a));
-        for i in t {
-            acc[*i as usize] = add(acc[*i as usize], n);
-        }
-    }
-    acc.into_iter()
+    face_sums(&m.positions, &m.indices)
+        .into_iter()
         .zip(&m.normals)
         .map(|(n, old)| if n == [0.0; 3] { *old } else { unit(n) })
         .collect()
-}
-
-fn vec3(v: &Value) -> Option<V3> {
-    let a = v.as_array().filter(|a| a.len() == 3)?;
-    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
 }
 
 /// The params a line or a curve draws with: its numeric `points` through its module deforms, in
@@ -250,7 +329,7 @@ pub(crate) fn params<'v>(
     item: &Value,
     params: &'v Value,
 ) -> Result<Cow<'v, Value>, Refused> {
-    let carried = carried(item);
+    let carried = carried(item, &left_to_a_module);
     let list = params.get("points").and_then(Value::as_array);
     let (false, Some(list), true) = (
         carried.is_empty(),
@@ -262,7 +341,7 @@ pub(crate) fn params<'v>(
     let numeric: Vec<(usize, V3)> = list
         .iter()
         .enumerate()
-        .filter_map(|(i, v)| vec3(v).map(|p| (i, p)))
+        .filter_map(|(i, v)| three(v).map(|p| (i, p)))
         .collect();
     let mut points: Vec<V3> = numeric.iter().map(|(_, p)| *p).collect();
     let key = ask.key(item, &serde_json::json!(points));
@@ -296,7 +375,7 @@ pub(crate) fn place(
     id: &str,
     item: &Value,
 ) -> Result<Option<V3>, Refused> {
-    let carried = carried(item);
+    let carried = carried(item, &left_to_a_module);
     let Some((pos, _, _)) = items.at_of(id).filter(|_| !carried.is_empty()) else {
         return Ok(None);
     };
@@ -327,18 +406,22 @@ pub(crate) struct Out<'a> {
 /// host rasters as an inset's content. The image takes the picture's key as its asset.
 pub(crate) fn pictures(
     pictured: Vec<(String, String, Value)>,
-    camera: &crate::scene::Camera,
+    (camera, look): (&crate::scene::Camera, &Look3),
     layers: &mut [Layer3],
+    held: &mut [crate::held::Held],
 ) -> Vec<crate::inset::Picture> {
     let mut out = Vec::new();
     for (id, of, mut item) in pictured {
-        let mut images = layers.iter_mut().flat_map(|l| l.images.iter_mut());
-        let Some(image) = images.find(|i| i.id == id) else {
+        let in_hand = (held.iter_mut()).map(|h| (Some(&h.lens), &mut h.layer));
+        let every = layers.iter_mut().map(|l| (None, l)).chain(in_hand);
+        let mut images = every.flat_map(|(lens, l)| l.images.iter_mut().map(move |i| (lens, i)));
+        let Some((lens, image)) = images.find(|(_, i)| i.id == id) else {
             continue;
         };
-        let px = match image.world {
-            true => camera.px_per_m(camera.to_view(image.pos)[2]),
-            false => 1.0,
+        let px = match (image.world, lens) {
+            (true, Some(lens)) => lens.through(camera).px_per_m(-image.pos[2]),
+            (true, None) => camera.px_per_m(camera.to_view(image.pos)[2]),
+            (false, _) => 1.0,
         };
         let h = f64::from(deep_text::raster_size(image.size[1] * px)).round();
         let w = (h * image.size[0] / image.size[1]).round();
@@ -351,8 +434,9 @@ pub(crate) fn pictures(
         if let Some(p) = item.get_mut("params").and_then(Value::as_object_mut) {
             p.insert("size".into(), serde_json::json!(size));
         }
-        let document = crate::inset::content_doc(&id, size, &Map::from_iter([(of, item)]));
-        let key = crate::inset::picture_key(&id, &document);
+        let document =
+            crate::inset::content_doc(&id, size, &Map::from_iter([(of, item)]), &Value::Null);
+        let key = crate::inset::picture_key(&id, &document, look);
         image.asset.clone_from(&key);
         out.push(crate::inset::Picture {
             id,
@@ -375,10 +459,7 @@ pub(crate) fn drawn(
     let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
     let fail = |r: Refusal| refused(id, 0, r, |_| format!("items/{id}"));
     let Fill::Marks(f) = fill_of(ask.fills, kind).map_err(fail)? else {
-        return Err(Refused {
-            code: "out_of_range",
-            path: format!("items/{id}/kind"),
-        });
+        return Err(bad("out_of_range", format!("items/{id}/kind")));
     };
     let request = Request {
         id,
@@ -417,10 +498,7 @@ pub(crate) fn drawn(
             "mark.image@1" => {
                 let of = mark.params.get("item").and_then(Value::as_str);
                 let Some((of, pictured)) = of.and_then(|i| Some((i, (ask.item)(i)?))) else {
-                    return Err(Refused {
-                        code: "ref_unresolved",
-                        path,
-                    });
+                    return Err(bad("ref_unresolved", path));
                 };
                 let image = crate::scene::quad(&sub, "", &mark.params, &path, &m)?;
                 out.bounds.push(image.pos);
@@ -428,12 +506,7 @@ pub(crate) fn drawn(
                 out.pictured
                     .push((sub.clone(), of.to_string(), pictured.clone()));
             }
-            _ => {
-                return Err(Refused {
-                    code: "out_of_range",
-                    path: format!("items/{id}/kind"),
-                })
-            }
+            _ => return Err(bad("out_of_range", format!("items/{id}/kind"))),
         }
         if mark.opacity < 1.0 {
             out.layer.fades.insert(sub, mark.opacity);
@@ -444,7 +517,11 @@ pub(crate) fn drawn(
 
 /// Whether scene3d draws `kind` as a module's marks.
 pub fn draws(kind: &str) -> bool {
-    filled::module_of(kind).is_some() && !kind.starts_with("mod.")
+    filled::module_of(kind).is_some()
+}
+
+pub(crate) fn drawn_as_marks(ask: &Ask<'_>, kind: &str) -> bool {
+    draws(kind) || matches!(fill_of(ask.fills, kind), Ok(Fill::Marks(_)))
 }
 
 /// The codes a module's deform refuses with, beside `module_missing`.
@@ -465,7 +542,7 @@ fn reads<'d>(
     item_of: &dyn Fn(&str) -> Option<&'d Value>,
     whole: bool,
 ) -> Option<Value> {
-    let carried = carried(item);
+    let carried = carried(item, &left_to_a_module);
     if carried.is_empty() {
         return None;
     }
@@ -495,7 +572,7 @@ fn reads<'d>(
 }
 
 /// Every string a value holds: the IDs it may name.
-fn names(v: &Value) -> Vec<&str> {
+pub fn names(v: &Value) -> Vec<&str> {
     match v {
         Value::String(s) => vec![s.as_str()],
         Value::Array(a) => a.iter().flat_map(names).collect(),
@@ -504,40 +581,89 @@ fn names(v: &Value) -> Vec<&str> {
     }
 }
 
-/// #1381: a terrain plate's mesh, its horizon table's bake among it, kept by the plate's own
-/// content (its place aside, its time where its stack reads time) between a run's frames, so a
-/// frame that changed nothing it reads, such as one where only the sun moved, builds nothing.
-/// Every other item is built afresh.
+/// #1381: a builder's mesh, a terrain plate's horizon bake among it, kept between a run's frames
+/// by what it reads (its place aside), so a frame that changed nothing it reads, such as one where
+/// only the camera or a parent moved, builds nothing. A building kind is built afresh.
 fn plate(
     ask: &Ask<'_>,
     (doc, id, item): (&Value, &str, &Value),
     seconds: f64,
     fills: Fills<'_>,
-) -> Result<Mesh, Refused> {
-    let terrain = item.get("kind").and_then(Value::as_str) == Some("plate@1")
-        && item
-            .get("params")
-            .and_then(crate::terrain::of_params)
-            .is_some();
-    let Some(memo) = ask.memo.filter(|_| terrain) else {
-        return crate::scene::mesh_of(doc, id, item, seconds, fills);
+) -> Result<SharedMesh, Refused> {
+    let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+    let Some(memo) = ask.memo.filter(|_| crate::builders::KINDS.contains(&kind)) else {
+        return crate::scene::mesh_of(doc, id, item, seconds, fills).map(SharedMesh::from);
     };
+    let key = mesh_key((doc, id, item), seconds, fills.planted);
+    if let Some((_, m)) = memo.borrow().meshes.get(id).filter(|m| m.0 == key) {
+        return Ok(m.clone());
+    }
+    let mesh = SharedMesh::from(crate::scene::mesh_of(doc, id, item, seconds, fills)?);
+    memo.borrow_mut().store_mesh(id, key, &mesh);
+    Ok(mesh)
+}
+
+fn placeless(item: &Value) -> Value {
     let mut own = item.clone();
     if let Some(o) = own.as_object_mut() {
         o.remove("at");
     }
-    if crate::stack::reads_time_by_kind(item) {
-        own["\u{0}t"] = Value::from(seconds);
+    own
+}
+
+fn mesh_key(
+    (doc, id, item): (&Value, &str, &Value),
+    seconds: f64,
+    planted: Option<&str>,
+) -> String {
+    let names = |i: &Value| {
+        let mut out = crate::build::refs(i, planted);
+        out.extend(
+            i.pointer("/params/along/path")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        );
+        out
+    };
+    let items = doc.get("items");
+    let mut read = Map::new();
+    let mut named = names(item);
+    for _ in 0..2 {
+        let mut next = Vec::new();
+        for rid in named {
+            if let Some(i) = items
+                .and_then(|m| m.get(&rid))
+                .filter(|_| !read.contains_key(&rid))
+            {
+                next.extend(names(i));
+                read.insert(rid, placeless(i));
+            }
+        }
+        named = next;
     }
-    let key = serde_json::json!({"plate": own, "planted": fills.planted}).to_string();
-    if let Some((_, m)) = memo.borrow().meshes.get(id).filter(|m| m.0 == key) {
-        return Ok(m.clone());
-    }
-    let mesh = crate::scene::mesh_of(doc, id, item, seconds, fills)?;
-    memo.borrow_mut()
-        .meshes
-        .insert(id.to_string(), (key, mesh.clone()));
-    Ok(mesh)
+    let vars = crate::vars::reads(item)
+        || read.keys().any(|id| {
+            items
+                .and_then(|m| m.get(id))
+                .is_some_and(crate::vars::reads)
+        });
+    let copy = item
+        .pointer("/params/outline/text")
+        .filter(|v| v.is_object())
+        .and_then(|_| doc.get("copy"));
+    let time = (vars || crate::stack::reads_time_by_kind(item)).then_some(seconds);
+    let met = item.get("params").filter(|p| p.get("meets").is_some());
+    let met = met.map(|p| crate::road::meets::keyed(&crate::road::items_of(doc), id, p));
+    serde_json::to_string(&(
+        placeless(item),
+        read,
+        planted,
+        copy,
+        vars.then_some(doc),
+        time,
+        met,
+    ))
+    .expect("mesh inputs are JSON")
 }
 
 /// A builder's mesh after its stack (#226), where it carries a module's deform: built from the
@@ -548,14 +674,11 @@ pub(crate) fn built(
     (doc, id, item): (&Value, &str, &Value),
     seconds: f64,
     fills: Fills<'_>,
-) -> Result<Mesh, Refused> {
-    if carried(item).is_empty() {
+) -> Result<SharedMesh, Refused> {
+    if carried(item, &|k| named(ask.fills, k)).is_empty() {
         return plate(ask, (doc, id, item), seconds, fills);
     }
-    let mut own = item.clone();
-    if let Some(o) = own.as_object_mut() {
-        o.remove("at");
-    }
+    let mut own = placeless(item);
     if crate::stack::reads_time_by_kind(item) {
         own["\u{0}t"] = Value::from(seconds);
     }
@@ -567,21 +690,16 @@ pub(crate) fn built(
     }
     let mut at_t = doc.clone();
     let read = reads(item, ask.item, false);
-    for rid in read
-        .as_ref()
-        .and_then(Value::as_object)
-        .into_iter()
-        .flat_map(|r| r.keys())
-    {
+    for (rid, _) in entries_in(read.as_ref()) {
         if let (Some(v), Some(slot)) = ((ask.item)(rid), at_t.pointer_mut(&format!("/items/{rid}")))
         {
             *slot = v.clone();
         }
     }
-    let mesh = crate::scene::mesh_of(&at_t, id, item, seconds, fills)?;
+    let mesh = SharedMesh::from(crate::scene::mesh_of(&at_t, id, item, seconds, fills)?);
     if let Some(memo) = ask.memo {
         let mut memo = memo.borrow_mut();
-        memo.meshes.insert(id.to_string(), (key, mesh.clone()));
+        memo.store_mesh(id, key, &mesh);
         memo.mapped.push(id.to_string());
     }
     Ok(mesh)

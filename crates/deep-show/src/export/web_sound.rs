@@ -214,8 +214,8 @@ pub(super) fn planted_element(element: String, guard: Option<Guard>) -> String {
                     "    this.late = () => this.#decodeSounds(files);\n",
                 ),
                 (
-                    "    this.#hear();\n    requestAnimationFrame((now) => this.#tick(now));\n",
-                    "    this.#hear();\n    this.late?.();\n    this.late = null;\n    requestAnimationFrame((now) => this.#tick(now));\n",
+                    "    this.#hear();\n    this.#run();\n",
+                    "    this.#hear();\n    this.late?.();\n    this.late = null;\n    this.#run();\n",
                 ),
             ],
         ),
@@ -317,7 +317,8 @@ impl Hub<'_> {
         doc: &Value,
         refused: &mut Vec<Value>,
     ) -> Result<Option<Carried>, Value> {
-        let Some(strips) = doc
+        let folded = deep_canvas_media::doc::with_strip_items(doc);
+        let Some(strips) = folded
             .get("strips")
             .and_then(Value::as_object)
             .filter(|s| !s.is_empty())

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: hub sockets and the machine's process slots; pick.test.ts starts two real hubs in turn, each installing deepbuild/soundgen and the stub plug-in acceptance/soundstub with deep install, and runs the stub's tool as a supervised process for its qualification and for each candidates: 4 run", "slow": ["pick.test.ts"] }

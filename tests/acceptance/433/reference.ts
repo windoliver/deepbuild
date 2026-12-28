@@ -1,6 +1,6 @@
 // The CPU references #433's criteria are held to, as reviewed test code (design: the parity suite): the reference
 // library's geometry, world matrix, camera and light rules, ported from three.js at the pinned commit below, and
-// Godot's rotation order from its pinned release. Each port keeps only what decides a vertex's position or a
+// the engine's rotation order from its pinned release. Each port keeps only what decides a vertex's position or a
 // matrix coefficient, in the source's own order of operations, and names the file it comes from. Nothing here reads
 // the program under test.
 //
@@ -16,8 +16,8 @@ export type Params = Record<string, unknown>;
 
 /** The pinned reference library: the oracle page's three.js commit (package.json 0.186.0, REVISION '187dev'). */
 export const THREE = { repo: 'mrdoob/three.js', commit: '65c4864bb3bd4309257d41c6e54f4403dc57f255', version: '0.186.0' } as const;
-/** The pinned Godot release whose rotation order the godot@1 fixture uses. */
-export const GODOT = { repo: 'godotengine/godot', tag: '4.5.1-stable' } as const;
+/** The pinned release whose rotation order the scene_m@1 fixture uses. */
+export const SCENE_REFERENCE = { repo: 'godotengine/godot', tag: '4.5.1-stable' } as const;
 
 export const rad = (deg: number): number => (deg * Math.PI) / 180;
 export const deg = (r: number): number => (r * 180) / Math.PI;
@@ -451,10 +451,10 @@ export function oursAngles(R: M3): V3 {
 export const rotationOf = (m: M34, s: V3): M3 => [0, 1, 2].map((i) => [m[i]![0] / s[0], m[i]![1] / s[1], m[i]![2] / s[2]]) as M3;
 
 /**
- * Godot's Node3D transform at the pinned release: core/math/basis.cpp set_euler with EulerOrder::YXZ (Node3D's
+ * The Node3D transform at the pinned release: core/math/basis.cpp set_euler with EulerOrder::YXZ (Node3D's
  * default rotation_order) is ymat · xmat · zmat, radians; the basis then scales its columns by `scale`.
  */
-export function godotWorld(position: V3, rotationRad: V3, scale: V3): M34 {
+export function sceneWorld(position: V3, rotationRad: V3, scale: V3): M34 {
   return affine(mul3(mul3(Ry(rotationRad[1]), Rx(rotationRad[0])), Rz(rotationRad[2])), scale, position);
 }
 

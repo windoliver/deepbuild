@@ -1,6 +1,8 @@
 use super::*;
 
 mod layer_of;
+pub use layer_of::layers_expanded;
+pub(crate) use layer_of::{expand_layer, is_layer};
 
 /// A follow channel's `follow` on held keys or a control's value (#489): its source, its model
 /// and its outputs. A `follow` naming `source.control` and its option `values` is #417's.
@@ -280,19 +282,11 @@ pub(crate) fn channel_of(
         (ValueType::Angle, Some(_)) => return refuse("bad_space", format!("{path}/space")),
         _ => false,
     };
-    let range = match c.get("range") {
-        None => None,
-        Some(Value::Array(r)) if r.len() == 2 => {
-            let (lo, hi) = (
-                number(r.first(), &format!("{path}/range/0"))?,
-                number(r.get(1), &format!("{path}/range/1"))?,
-            );
-            if lo > hi {
-                return refuse("out_of_range", format!("{path}/range"));
-            }
-            Some((lo, hi))
-        }
-        Some(_) => return refuse("bad_doc", format!("{path}/range")),
+    let range = range_of(c, path)?;
+    let add = match c.get("blend").and_then(Value::as_str) {
+        None | Some("add") => true,
+        Some("replace") => false,
+        Some(_) => return refuse("bad_doc", format!("{path}/blend")),
     };
     if c.get("mode").and_then(Value::as_str) == Some("follow") {
         if in_clip || ty != ValueType::F32 {
@@ -312,6 +306,7 @@ pub(crate) fn channel_of(
             glide: None,
             path: None,
             named: None,
+            add,
         });
     }
     let mut keys = Vec::new();
@@ -329,7 +324,19 @@ pub(crate) fn channel_of(
     let glides = !in_clip && ty == ValueType::Enum && target.field == ["params", "layout"];
     let mut glide: Vec<Key> = Vec::new();
     let Some(Value::Object(map)) = c.get("keys") else {
-        return refuse("bad_doc", format!("{path}/keys"));
+        let given = match c.get("keys") {
+            None => "nothing",
+            Some(Value::Array(_)) => "array",
+            Some(_) => "not an object",
+        };
+        return Err(Refused::with(
+            "bad_doc",
+            format!("{path}/keys"),
+            serde_json::json!({
+                "expected": {"<key id>": {"t": "<time>", "value": "<value>"}},
+                "given": given,
+            }),
+        ));
     };
     for (kid, key) in map {
         let kpath = format!("{path}/keys/{kid}");
@@ -422,14 +429,15 @@ pub(crate) fn channel_of(
         k.turns = (ty == ValueType::Quat).then_some(ctx.arc);
         // #494: a vec key's travel; a path key's takes its sub-paths once they're matched.
         if let Some(v) = key.get("travel") {
-            let travel = crate::travel::Travel::of(v).map_err(|f| Refused {
-                code: "bad_doc",
-                path: if f.is_empty() {
-                    format!("{kpath}/travel")
-                } else {
-                    format!("{kpath}/travel/{f}")
-                },
-                detail: None,
+            let travel = crate::travel::Travel::of(v).map_err(|f| {
+                Refused::new(
+                    "bad_doc",
+                    if f.is_empty() {
+                        format!("{kpath}/travel")
+                    } else {
+                        format!("{kpath}/travel/{f}")
+                    },
+                )
             })?;
             match (ty, travel) {
                 (_, None) => {}
@@ -548,6 +556,7 @@ pub(crate) fn channel_of(
         follow: None,
         range,
         named,
+        add,
         glide: glides.then(|| {
             glide.sort_by_key(|k| k.t);
             let keys = glide
@@ -582,13 +591,11 @@ pub fn match_path(
         .iter()
         .all(|s| crate::morph::structure(s) == crate::morph::structure(first));
     if !same && keyed.strict {
-        return Err(Refused {
-            code: "morph_strict",
-            path: format!("{path}/keys"),
-            detail: Some(Box::new(
-                serde_json::json!({"channel": id, "why": "its path keys differ in point or sub-path counts, and morph is strict"}),
-            )),
-        });
+        return Err(Refused::with(
+            "morph_strict",
+            format!("{path}/keys"),
+            serde_json::json!({"channel": id, "why": "its path keys differ in point or sub-path counts, and morph is strict"}),
+        ));
     }
     let matched = if same {
         shapes
@@ -671,6 +678,10 @@ pub fn read_with(
     f32_beats: bool,
     arc: quat::Arc,
 ) -> Result<Motion, Refused> {
+    let layered = layers_expanded(doc)?;
+    let doc = layered.as_ref().unwrap_or(doc);
+    let expanded = crate::blend2::expanded(doc)?;
+    let doc = expanded.as_ref().unwrap_or(doc);
     let transport_map = match doc.get("transport") {
         None | Some(Value::Null) => None,
         Some(Value::Object(t)) => Some(t),
@@ -795,12 +806,27 @@ pub fn read_with(
                 &mut labels,
             )?);
         }
+        let asset = match c.get("from_asset") {
+            None => None,
+            Some(f) => match (
+                f.get("asset").and_then(Value::as_str),
+                f.get("animation").and_then(Value::as_str),
+            ) {
+                (Some(a), Some(n)) => Some((a.to_string(), n.to_string())),
+                _ => return refuse("bad_doc", format!("{path}/from_asset")),
+            },
+        };
+        let sha = asset.as_ref().and_then(|(a, _)| {
+            let sha = doc.get("assets")?.get(a)?.get("sha256")?.as_str()?;
+            Some(sha.to_string())
+        });
         let last = list
             .iter()
             .filter_map(|c| c.curve.keys.last().map(|k| k.t))
             .max()
             .unwrap_or(0);
         let span = match c.get("span") {
+            None if asset.is_some() => UNREAD_ASSET_SPAN,
             None => last,
             Some(Value::String(s)) if s == "auto" => last,
             v => time_of(v, &ctx, &format!("{path}/span"))?,
@@ -812,24 +838,33 @@ pub fn read_with(
             id: id.clone(),
             span,
             channels: list,
+            asset,
+            sha,
         });
     }
     let mut raw = Vec::new();
     for (id, p) in section(doc, "placements")? {
+        let masked = layer_of::masked(id, p, &mut clips);
         raw.push(placement_of(
             id,
-            p,
+            masked.as_ref().unwrap_or(p),
             &clips,
             &ctx,
             doc.get("layers").and_then(Value::as_object),
         )?);
     }
-    raw.extend(layer_of::layers_of(doc, &mut clips, &ctx)?);
     let mut placements = resolve_series(raw, &clips, seed)?;
     let cuts = cuts_of(doc, &mut placements, &clips)?;
     let parents = parents_of(doc)?;
     let mut drivers = Vec::new();
     for (id, d) in section(doc, "drivers")? {
+        if reads_bones(d) {
+            continue;
+        }
+        if let Some(driven) = crate::blend2::driven_of(id, d)? {
+            crate::blend2::drive(&mut placements, id, driven)?;
+            continue;
+        }
         drivers.push(driver_of(id, d)?);
     }
     let remaps = remaps_of(doc, &transport, &ctx, &mut placements, &clips)?;
@@ -847,7 +882,12 @@ pub fn read_with(
     control_defaults.extend(crate::view::defaults(doc));
     let mut limits = Vec::new();
     let mut constraints = Vec::new();
+    let held = held_on_bones(doc);
     for (id, c) in section(doc, "constraints")? {
+        let owner = c.get("owner").and_then(Value::as_str).unwrap_or_default();
+        if owner.contains('#') || held.contains(&owner) {
+            continue;
+        }
         // #225: a kind the core gives another module is that module's to solve.
         let other = c
             .get("kind")
@@ -873,6 +913,7 @@ pub fn read_with(
         constraints,
         control_defaults,
         clips,
+        arrays: crate::blend2::arrays_read(doc, &placements),
         placements,
         markers,
         firsts,
@@ -894,4 +935,21 @@ pub fn read_with(
             .collect(),
         notices: ctx.notices.take(),
     })
+}
+
+fn reads_bones(d: &Map<String, Value>) -> bool {
+    entries_in(d.get("vars")).any(|(_, v)| v.as_str().is_some_and(|v| v.contains('#')))
+}
+
+fn held_on_bones(doc: &Map<String, Value>) -> Vec<&str> {
+    let all = doc.get("constraints").and_then(Value::as_object);
+    let on_bone = |c: &&Value| {
+        c.get("kind").and_then(Value::as_str) == Some("child_of")
+            && c.get("parent")
+                .and_then(Value::as_str)
+                .is_some_and(|p| p.contains('#'))
+    };
+    (all.into_iter().flatten().map(|(_, c)| c).filter(on_bone))
+        .filter_map(|c| c.get("owner").and_then(Value::as_str))
+        .collect()
 }

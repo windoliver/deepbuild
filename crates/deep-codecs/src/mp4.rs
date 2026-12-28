@@ -640,7 +640,7 @@ fn scale(v: u64, from: u32, to: u32) -> i64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{full_box, mp4_box};
 
@@ -648,14 +648,21 @@ mod tests {
         words.iter().flat_map(|w| w.to_be_bytes()).collect()
     }
 
-    /// The samples of a movie of one track whose sample table holds `stbl`'s boxes.
-    fn samples(stbl: &[Vec<u8>]) -> Vec<Sample> {
+    pub(crate) fn moov(stbl: &[Vec<u8>]) -> Vec<u8> {
         let mdhd = full_box(b"mdhd", 0, &[0; 16]);
         let hdlr = full_box(b"hdlr", 0, b"\0\0\0\0vide");
         let minf = mp4_box(b"minf", &mp4_box(b"stbl", &stbl.concat()));
         let trak = mp4_box(b"trak", &mp4_box(b"mdia", &[mdhd, hdlr, minf].concat()));
-        let mut movie = parse(&mp4_box(b"moov", &trak)).expect("a movie");
-        movie.tracks.remove(0).samples
+        mp4_box(b"moov", &trak)
+    }
+
+    /// The samples of a movie of one track whose sample table holds `stbl`'s boxes.
+    fn samples(stbl: &[Vec<u8>]) -> Vec<Sample> {
+        parse(&moov(stbl))
+            .expect("a movie")
+            .tracks
+            .remove(0)
+            .samples
     }
 
     /// Two 4-byte samples in one chunk.
@@ -729,11 +736,7 @@ mod tests {
     }
 
     fn unbacked(stbl: &[Vec<u8>]) -> Option<Unbacked> {
-        let mdhd = full_box(b"mdhd", 0, &[0; 16]);
-        let hdlr = full_box(b"hdlr", 0, b"\0\0\0\0vide");
-        let minf = mp4_box(b"minf", &mp4_box(b"stbl", &stbl.concat()));
-        let trak = mp4_box(b"trak", &mp4_box(b"mdia", &[mdhd, hdlr, minf].concat()));
-        parse(&mp4_box(b"moov", &trak)).expect("a movie").unbacked
+        parse(&moov(stbl)).expect("a movie").unbacked
     }
 
     #[test]

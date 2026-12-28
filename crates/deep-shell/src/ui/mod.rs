@@ -5,7 +5,6 @@ mod access_adapter;
 mod access_mac;
 mod animation;
 mod app;
-pub mod assets;
 mod banded;
 mod button;
 mod canvas;
@@ -22,6 +21,7 @@ mod element;
 mod events;
 mod executor;
 pub mod frame_link;
+pub mod frame_log;
 mod geometry;
 mod global_state;
 pub mod glyph_tiles;
@@ -44,6 +44,7 @@ mod observe;
 mod pacing;
 mod painted;
 mod path;
+pub mod path_atlas;
 pub mod platform;
 pub mod presentation;
 mod prompt;
@@ -51,7 +52,7 @@ mod render;
 mod requests;
 mod scene;
 pub mod snapshots;
-pub use path::{EmptyPath, FillOptions, FillRule, Path, PathBuilder, PathStyle};
+pub use path::{Corner, EmptyPath, FillOptions, FillRule, Path, PathBuilder, PathStyle};
 mod style;
 mod styled_text;
 mod svg;
@@ -81,7 +82,6 @@ pub use app::{
     AnyEntity, App, AppContext, AsyncApp, AsyncWindowContext, ClipboardItem, Context, Entity,
     EntityId, EventEmitter, Global, Subscription, WeakEntity,
 };
-pub use assets::AssetSource;
 pub use banded::{banded, Banded};
 pub use button::Button;
 pub use canvas::{canvas, Canvas};
@@ -90,8 +90,8 @@ pub use chrome_layers::{
     ChromeLayer, ChromeRefusal,
 };
 pub use color::{
-    black, hsla, linear_color_stop, linear_gradient, rgb, rgba, transparent_black,
-    transparent_white, white, Fill, Hsla, LinearColorStop, Rgba,
+    black, hsla, linear_color_stop, linear_gradient, rgb, rgba, transparent_black, white, Fill,
+    Hsla, LinearColorStop, Rgba,
 };
 pub use deferred::{deferred, Deferred};
 pub use display::PlatformDisplay;
@@ -105,15 +105,16 @@ pub use element::{
     SharedString,
 };
 pub use events::{
-    Capslock, ClickEvent, DispatchPhase, FileDropEvent, KeyDownEvent, KeyUpEvent, KeyboardButton,
-    KeyboardClickEvent, ModifiersChangedEvent, MouseButton, MouseClickEvent, MouseDownEvent,
-    MouseExitEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, PlatformInput, ScrollDelta,
-    ScrollEvent, ScrollWheelEvent, TouchPhase,
+    Capslock, ClickEvent, DispatchPhase, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent,
+    MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection,
+    PlatformInput, ScrollDelta, ScrollEvent, ScrollWheelEvent, TouchPhase,
 };
 pub use executor::{BackgroundExecutor, Dispatcher, ForegroundExecutor, Task};
 pub use geometry::*;
 pub use global_state::GlobalState;
-pub use headless::{HeadlessAppContext, PlatformTextSystem, Screenshot, ScreenshotPixel};
+pub use headless::{
+    headless_context, headless_context_with, HeadlessAppContext, Screenshot, ScreenshotPixel,
+};
 pub use img::{img, ImageCache, ImageCacheError, ImageSource, Img, Resource};
 pub use keys::{
     Action, KeyBinding, KeyBindingContextPredicate, KeyContext, Keymap, Keystroke, Modifiers,
@@ -121,19 +122,17 @@ pub use keys::{
 };
 pub use layout::{AvailableSpace, LayoutId};
 pub use list::{list, List, ListAlignment, ListState};
-pub use menu::{Menu, MenuItem, OsAction, OwnedMenu, OwnedMenuItem};
+pub use menu::{Menu, MenuItem};
 pub use observe::{WindowAppearance, WindowVisibility};
 pub use painted::{note_paints, take_painted, Painted};
 pub use platform::{application, keystroke, Application};
-pub use prompt::{
-    Prompt, PromptButton, PromptHandle, PromptLevel, PromptResponse, RenderablePromptHandle,
-};
+pub use prompt::PromptResponse;
 pub use render::{Offscreen, Renderer, ATLAS_PAGES};
 pub use requests::KeystrokeEvent;
 pub use scene::{paint_order, ImageFrame, Paint, Primitive, RenderImage};
 pub use style::*;
 pub use styled_text::{StyledText, TextLayout};
-pub use svg::{radians, svg, Radians, Svg, Transformation};
+pub use svg::{svg, Svg};
 pub use system_notifications::{
     SystemNotification, SystemNotificationAction, SystemNotificationResponse,
 };

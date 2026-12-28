@@ -35,7 +35,9 @@ pub(super) fn answer(command: &str, startup: &Startup, line: &str) -> Value {
             // asset by its hash as a fixture's does. Any other run leaves its store as it was.
             let opens = |c: &Call| matches!(c, Call::Fixtures | Call::Kit(_));
             let lists = scenario.calls.iter().any(opens);
-            let listed = startup.sealed.fixtures.iter().filter(|(_, f)| !f.planted);
+            let kit = scenario.calls.iter().any(|c| matches!(c, Call::Kit(_)));
+            let fixtures = startup.sealed.fixtures.iter();
+            let listed = fixtures.filter(|(_, f)| kit || !f.planted);
             for bytes in listed.flat_map(|(_, f)| &f.assets) {
                 if lists || line.contains(&evidence::sha256_hex(bytes)) {
                     let _ = evidence::put(&scenario.evidence, bytes);

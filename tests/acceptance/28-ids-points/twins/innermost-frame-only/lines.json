@@ -1,0 +1,8 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": ["      points_to: { frames: f.frames.map((x) => `${x.file}:${x.line}`), covers: [...f.covers], step },"],
+      "wrong": ["      points_to: { frames: f.frames.slice(0, 1).map((x) => `${x.file}:${x.line}`), covers: [...f.covers], step },"]
+    }
+  ]
+}

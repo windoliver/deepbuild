@@ -1,0 +1,12 @@
+{
+  "scripts/benchmark.mjs": [
+    {
+      "find": [
+        "  const margin = Math.max(0.05, (Math.max(...runs) - Math.min(...runs)) / limit);"
+      ],
+      "wrong": [
+        "  const margin = 0.05;"
+      ]
+    }
+  ]
+}

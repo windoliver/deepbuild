@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/print.rs": [
+    {
+      "find": ["    let Some(from) = ink_from.filter(|f| runs[*f..].iter().any(|r| !r.0)) else {"],
+      "wrong": ["    let Some(from) = ink_from.filter(|_| runs.iter().any(|r| !r.0)) else {"]
+    },
+    {
+      "find": ["    for (ink, at) in &runs[from..] {"],
+      "wrong": ["    for (ink, at) in runs.iter().filter(|r| r.0 && from < runs.len()).chain(runs.iter().filter(|r| !r.0)) {"]
+    }
+  ]
+}

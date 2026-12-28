@@ -115,6 +115,7 @@ pub enum RingCall {
     Run(RunCall),
     Bridge(Map<String, Value>),
     SeamSuite(Map<String, Value>),
+    Hands(Box<Option<crate::input::hands::session::HandsCall>>),
 }
 
 /// One of this issue's calls, or `None` for a line that lacks a field it needs.
@@ -545,10 +546,7 @@ fn op(v: &Value) -> Option<Op> {
 }
 
 fn ops(v: Option<&Value>) -> Option<Vec<Op>> {
-    match v {
-        None => Some(Vec::new()),
-        Some(list) => list.as_array()?.iter().map(op).collect(),
-    }
+    crate::listed(v, op)
 }
 
 /// Why an install is refused: a code, and the chord or path it names.
@@ -624,6 +622,7 @@ impl Hub<'_> {
             RingCall::Install { plugin, manifest } => self.install(plugin, manifest),
             RingCall::Bridge(c) => self.bridge_call(c),
             RingCall::SeamSuite(c) => self.seam_suite(c),
+            RingCall::Hands(h) => self.hands_call(h),
             RingCall::Attempts(panel) => match self.ring.owns(panel) {
                 true => {
                     json!({"attempts": self.ring.attempts.get(panel).cloned().unwrap_or_default()})

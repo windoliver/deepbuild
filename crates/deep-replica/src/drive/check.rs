@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use super::{
     fail,
     locate::{contains, string, Frame, Target, CONTROLS},
-    panel_bounds, sha256, Drive, Fail, Replica,
+    panel_bounds, refused, sha256, Drive, Fail, Replica,
 };
 
 /// The reference window and the narrow width, in points: 360, a phone's width and the narrowest a view is held to
@@ -228,8 +228,7 @@ fn shipped(root: &Path) -> Vec<View> {
     let inventory: Value = serde_json::from_str(include_str!("../../../deep-app/inventory.json"))
         .expect("the app's inventory is JSON");
     let panels = inventory["panels"].as_array().cloned().unwrap_or_default();
-    Kind::ALL
-        .iter()
+    Kind::every()
         .filter_map(|kind| {
             let entry = panels.iter().find(|p| p["panel"] == kind.name())?;
             let file = entry["entry"].as_str()?.split(' ').next()?;
@@ -241,9 +240,12 @@ fn shipped(root: &Path) -> Vec<View> {
                     Kind::Session => Some(SESSION),
                     Kind::Welcome => Some(WELCOME),
                     Kind::Agents => Some(AGENTS),
-                    Kind::Sidebar | Kind::NeedsYou | Kind::Line | Kind::Rules | Kind::Decided => {
-                        None
-                    }
+                    Kind::Sidebar
+                    | Kind::NeedsYou
+                    | Kind::Line
+                    | Kind::Rules
+                    | Kind::Decided
+                    | Kind::Page(_) => None,
                 },
                 panel: None,
             })
@@ -538,10 +540,7 @@ fn covered(
 /// and what covers its controls. The claim fails on any finding, and can't pass when the journey didn't.
 fn journey(drive: &mut Drive, calls: &[Value]) -> Result<Value, Fail> {
     let Some((first, rest)) = calls.split_first().filter(|(c, _)| c["call"] == "launch") else {
-        return Err(fail(
-            "refused",
-            "ui_check.journey is deep_drive calls, a launch first",
-        ));
+        return refused("ui_check.journey is deep_drive calls, a launch first");
     };
     let launch = answered(drive.call(first))?;
     let id = launch["replica"].clone();

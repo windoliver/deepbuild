@@ -113,3 +113,34 @@ Error: Invariant CrashCircuitBreakerProtectsCore is violated.
 ## PackRegistryAndHotReload.waits-on-ui.cfg
 Error: Invariant CrashCircuitBreakerProtectsCore is violated.
 8 states generated, 8 distinct states found, 6 states left on queue.
+
+# TLC on SelfExtensionPrivilegeBoundary.tla, 2026-12-17 UTC, openjdk version "27.0.1.1" 2026-11-17, tla2tools 2026.12.06.053005.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 1 -config <cfg> SelfExtensionPrivilegeBoundary.tla
+
+## SelfExtensionPrivilegeBoundary.cfg
+Model checking completed. No error has been found.
+98287 states generated, 16200 distinct states found, 0 states left on queue.
+
+## SelfExtensionPrivilegeBoundary.agent-replaces.cfg
+Error: Invariant NoUnapprovedSlotHijack is violated.
+33 states generated, 21 distinct states found, 12 states left on queue.
+
+## SelfExtensionPrivilegeBoundary.digest-alone.cfg
+Error: Invariant NoSilentTofuBind is violated.
+3144 states generated, 981 distinct states found, 489 states left on queue.
+
+## SelfExtensionPrivilegeBoundary.silent-first-key.cfg
+Error: Invariant NoSilentTofuBind is violated.
+27 states generated, 19 distinct states found, 11 states left on queue.
+
+## SelfExtensionPrivilegeBoundary.ring-replaced.cfg
+Error: Invariant TrustedRingImmutable is violated.
+824 states generated, 370 distinct states found, 237 states left on queue.
+
+## SelfExtensionPrivilegeBoundary.forwards-home.cfg
+Error: Invariant PanelSandboxIsolatedFromHome is violated.
+11 states generated, 11 distinct states found, 9 states left on queue.
+
+## SelfExtensionPrivilegeBoundary.guest-reads-files.cfg
+Error: Invariant PanelSandboxIsolatedFromHome is violated.
+43 states generated, 23 distinct states found, 11 states left on queue.

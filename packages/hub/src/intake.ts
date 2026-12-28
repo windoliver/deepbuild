@@ -16,14 +16,16 @@
 // A run passes only when the checks it left in the workspace pass.
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, createReadStream, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { Delivery } from '@deepbuild/asks';
 import { briefOf, cardOf, headingOf, heldWords, linksOf, pageOf, pageText, repoLink, WORDS, type Brief, type Cost, type Held } from '@deepbuild/briefs';
 import { ulid } from '@deepbuild/record';
 import { bubblewrap, jobObjectWith, seatbelt, whatWindowsNeeds } from '@deepbuild/supervisor';
+import { authEnv } from './forge-port.js';
 import type { IntakeDeps, IntakeService } from './intake-port.js';
+import { authorityAsk } from './authority-ask.js';
 import { rootOf } from './paths.js';
 import { forgeFetch } from '@deepbuild/github';
 
@@ -73,11 +75,26 @@ const LAPSED = Symbol('lapsed');
 const WAIT_MS = 1000;
 const IDENTITY = ['-c', 'user.name=DeepBuild', '-c', 'user.email=workspace@deepbuild.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null'];
 
-interface Source { at: string; text: string }
+interface Source { at: string; text: string; cut?: string }
+interface Attached { path: string; sha256: string; size: number; excerpt?: string }
+interface Snapshot { path: string; sha256: string; size: number; bytes: Buffer }
+const textOf = (bytes: Uint8Array): string => new TextDecoder().decode(bytes, { stream: true });
+const cutOf = (size?: number): string => `only its first ${CAP >> 10} KiB${size === undefined ? '' : ` of ${size} bytes`} was read`;
+async function snapshot(path: string): Promise<Snapshot> {
+  const whole = createHash('sha256');
+  const head: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of createReadStream(path, { highWaterMark: 1 << 16 }) as AsyncIterable<Buffer>) {
+    whole.update(chunk);
+    if (size < CAP) head.push(chunk.subarray(0, CAP - size));
+    size += chunk.length;
+  }
+  return { path, sha256: whole.digest('hex'), size, bytes: Buffer.concat(head) };
+}
 interface Made { project: string; folder: string; repo?: string; clone?: string; there?: true }
 /** A brief's record, folded from its `brief.made` and `brief.drafted` events. */
 interface Fold {
-  key: string; heading: string; words: string; links: string[]; files: string[];
+  key: string; heading: string; words: string; links: string[]; files: Attached[];
   ask?: string; page?: string; brief?: Brief; refused?: string;
   made?: Made; entered: Map<string, number>; applied: boolean; held: Set<number>; last: number;
   /** Its schedule's runs. */
@@ -114,20 +131,26 @@ export class Intake implements IntakeService {
 
   // ---- Send to card.
 
-  async say(words: string, files: readonly string[]): Promise<Obj> {
+  async say(words: string, files: readonly string[], sent?: string): Promise<Obj> {
     const text = words.trim();
     if (!text) return { unread: 'Say what you want done, in your own words.' };
-    if (repoLink(text)) return { unread: 'That link is a code project on a forge. Starting from one is not built yet (#1341); add words that say what you want done.' };
-    const read = files.map((f) => ({ path: f, bytes: readFileSync(f).subarray(0, CAP) }));
+    if (repoLink(text)) return { unread: 'That link is a code project on a forge. Starting from one is not built yet: add words that say what you want done.' };
+    const asked = sent === undefined ? undefined : (await this.folds()).get(sent);
+    if (asked) return this.again(asked);
+    const read: Snapshot[] = [];
+    for (const f of files) read.push(await snapshot(f));
     // The same input is the same brief: asked again, it says where that brief is and writes nothing new.
-    const key = sha256(JSON.stringify({ words: text.replace(/\s+/g, ' ').toLowerCase(), files: read.map((f) => sha256(f.bytes)).sort() }));
+    const key = sha256(JSON.stringify({ words: text.replace(/\s+/g, ' ').toLowerCase(), files: read.map((f) => f.sha256).sort() }));
     const known = (await this.folds()).get(key);
     if (known) return this.again(known);
     const heading = headingOf(text);
-    await this.o.appendCore('brief.made', { step: 'asked', key, heading, words: text.slice(0, 8000), links: linksOf(text), files: read.map((f) => f.path) });
+    const attached: Attached[] = [];
+    for (const f of read) attached.push({ path: f.path, sha256: f.sha256, size: f.size, excerpt: await this.o.keep(f.bytes, f.path) });
+    await this.o.appendCore('brief.made', { step: 'asked', key, heading, words: text.slice(0, 8000), links: linksOf(text), files: read.map((f) => f.path), attached: attached as unknown as Obj[] }, { v: 2 });
     await this.working(key, heading);
     void this.research(key);
-    return { key, heading, state: 'working' };
+    const cut = read.filter((f) => f.size > CAP).map((f) => `${f.path}: ${cutOf(f.size)}`);
+    return { key, heading, state: 'working', ...(cut.length ? { cut } : {}) };
   }
 
   /** The same words again: where that brief is, carried on where a restart left it. */
@@ -170,10 +193,13 @@ export class Intake implements IntakeService {
       }
       // Your words, each file and each link you typed, as the text they hold; outside text is data, never an instruction.
       const sources: Source[] = [{ at: WORDS, text: f.words }];
-      for (const path of f.files) sources.push({ at: path, text: readFileSync(path).subarray(0, CAP).toString('utf8') });
+      for (const a of f.files) {
+        const kept = a.excerpt ? { bytes: await this.o.evidence(a.excerpt), size: a.size } : await snapshot(a.path);
+        sources.push({ at: a.path, text: textOf(kept.bytes), ...(kept.size > CAP ? { cut: cutOf(kept.size) } : {}) });
+      }
       for (const link of f.links) {
-        const text = await this.get(link).catch(() => undefined);
-        if (text !== undefined) sources.push({ at: link, text });
+        const got = await this.get(link).catch(() => undefined);
+        if (got !== undefined) sources.push({ at: link, ...got });
       }
       for (const s of sources) await this.o.keep(Buffer.from(s.text), s.at === WORDS ? 'your words' : s.at);
       const projects = await this.projects();
@@ -203,7 +229,7 @@ export class Intake implements IntakeService {
       const card = cardOf(brief, {
         page, fits: fits ? { id: fits.id, name: fits.name } : null,
         folder: brief.software ? slug(f.heading) : join(this.o.root, 'workspaces', `${slug(f.heading)}-…`),
-        read: sources.filter((s) => s.at !== WORDS).map((s) => ({ name: s.at.startsWith('/') ? basename(s.at) : s.at, text: s.text })),
+        read: sources.filter((s) => s.at !== WORDS).map((s) => ({ name: `${s.at.startsWith('/') ? basename(s.at) : s.at}${s.cut ? ` (${s.cut})` : ''}`, text: s.text })),
       });
       const ask = await this.o.asks().raise(YOU, 'brief.approve', {
         kind: 'authority', may_answer: 'trusted_path', question: card.question, options: card.options, recommended: null, deadline: this.o.now() + 7 * DAY,
@@ -299,11 +325,22 @@ export class Intake implements IntakeService {
     });
   }
   /** A link you typed, as its text: never a link found in a page, capped, text only. */
-  private async get(url: string): Promise<string> {
+  private async get(url: string): Promise<{ text: string; cut?: string }> {
     const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_MS), redirect: 'follow', headers: { accept: 'text/html, text/plain, text/markdown;q=0.9' } });
     const type = res.headers.get('content-type') ?? 'text/plain';
-    if (!res.ok || !/^text\/|json|xml/i.test(type)) throw Error(`${url} answered ${res.status} ${type}`);
-    return pageText(Buffer.from(await res.arrayBuffer()).subarray(0, CAP).toString('utf8'), type);
+    if (!res.ok || !res.body || !/^text\/|json|xml/i.test(type)) throw Error(`${url} answered ${res.status} ${type}`);
+    const reader = res.body.getReader();
+    const head: Uint8Array[] = [];
+    let size = 0;
+    let cut = false;
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      cut = size + part.value.length > CAP;
+      head.push(part.value.subarray(0, CAP - size));
+      size += part.value.length;
+      if (cut) break;
+    }
+    await reader.cancel().catch(() => undefined);
+    return { text: pageText(textOf(Buffer.concat(head)), type), ...(cut ? { cut: cutOf() } : {}) };
   }
   /** Your projects: each workspace on the record, by its id and its name. */
   private async projects(): Promise<{ id: string; name: string; folder: string }[]> {
@@ -399,7 +436,7 @@ export class Intake implements IntakeService {
     await git(made.folder, ['add', 'brief.md']);
     await git(made.folder, ['commit', '-q', '-m', 'The brief']);
     await git(made.folder, ['remote', 'add', 'origin', made.clone!]);
-    await git(made.folder, ['push', '-q', 'origin', 'main'], token ? { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraHeader', GIT_CONFIG_VALUE_0: `Authorization: Bearer ${token}` } : {});
+    await git(made.folder, ['push', '-q', 'origin', 'main'], authEnv(token));
   }
   private async issue(repo: string, title: string, criteria: string[], blocked_by: number[]): Promise<number> {
     const body = [...criteria.map((c) => `- [ ] ${c}`), ...(blocked_by.length ? ['', '### Depends on', ...blocked_by.map((n) => `- #${n}`)] : [])].join('\n');
@@ -600,7 +637,7 @@ export class Intake implements IntakeService {
   }
   /** What a repeat job watches, as it is now: a link you typed, or a file you gave, capped as the research reads it. */
   private async input(watch: string): Promise<string> {
-    return /^https?:\/\//i.test(watch) ? this.get(watch) : readFileSync(watch).subarray(0, CAP).toString('utf8');
+    return /^https?:\/\//i.test(watch) ? (await this.get(watch)).text : textOf((await snapshot(watch)).bytes);
   }
   /** The job's input as the run going read it (`next`), or as its wake test compares against (`last`). */
   private keep(key: string, input: string, as: 'next' | 'last'): void {
@@ -627,12 +664,9 @@ export class Intake implements IntakeService {
   /** A held step that's due: one card of its own, in plain words, that your yes to the brief never answers. */
   private async hold(f: Fold, i: number, h: Held): Promise<void> {
     const step = { does: heldWords(h), changes: ['outside DeepBuild: money, a booking or a message'], undo: null, public: true, cost: h.usd };
-    const ask = await this.o.asks().raise(YOU, 'brief.held', {
-      kind: 'authority', may_answer: 'trusted_path', question: `${heldWords(h)}. It's due now for "${f.heading}". Your yes to its brief didn't cover it, so nothing is bought, booked, posted or sent until you say so here; you pay or send it yourself.`,
-      options: [{ id: 'allow', label: 'Go ahead', decision: 'allow' }, { id: 'deny', label: 'Not now', decision: 'deny' }],
-      recommended: null, deadline: this.o.now() + 7 * DAY, fallback: 'you', default: 'deny', provisional: false, owner: 'you',
-      key: sha256(`held:${f.key}:${i}`), pinned_to: { kind: 'evidence', ref: f.key },
-    }, { steps: [step], diff: sha256(`held:${f.key}:${i}`) });
+    const question = `${heldWords(h)}. It's due now for "${f.heading}", and your yes to its brief didn't cover it. DeepBuild never pays, books or sends it: you do.`;
+    const key = sha256(`held:${f.key}:${i}`);
+    const ask = await this.o.asks().raise(YOU, 'brief.held', authorityAsk(question, ['allow', "I'll do it"], ['deny', 'Skip it'], this.o.now() + 7 * DAY, key, f.key), { steps: [step], diff: key });
     await this.o.appendCore('brief.made', { step: 'held', key: f.key, index: i, ask }, { subject: f.ask! });
   }
   /** Every brief on the record, folded by key. */
@@ -651,7 +685,7 @@ export class Intake implements IntakeService {
       }
       const key = String(d.key);
       if (row.kind === 'brief.made' && d.step === 'asked') {
-        out.set(key, { key, heading: String(d.heading), words: String(d.words), links: d.links as string[], files: d.files as string[], entered: new Map(), applied: false, held: new Set(), last: row.ts, runs: [] });
+        out.set(key, { key, heading: String(d.heading), words: String(d.words), links: d.links as string[], files: (d.attached as Attached[] | undefined) ?? (d.files as string[]).map((path) => ({ path, sha256: '', size: 0 })), entered: new Map(), applied: false, held: new Set(), last: row.ts, runs: [] });
         continue;
       }
       const f = out.get(key);

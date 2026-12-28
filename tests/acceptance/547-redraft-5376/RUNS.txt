@@ -1,0 +1,126 @@
+# Runs for tests/acceptance/547-redraft-5376 on base 2f4303fcdd2d14c30d3b4cdb4dc99be3d96e1e46
+# Mac17,10, Apple M5 Max, 64 GB, 18 cores, shared with other sessions (one-minute load 8 to 36 over the day).
+# Paths redacted (~ for the home folder, <tmp> for the temporary folder); trimmed to results, readings and failures.
+
+## 0. Setup
+## scripts/lease npm ci                                                            exit 0
+## scripts/lease cargo build --locked --release -p deep-logic --bin deep-logic      Finished `release` in 7m 45s
+## (CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, rustup's cargo on PATH; the lease ran it under the throttle's grant)
+## The first timed attempt never ran a test: vitest could not load vitest.config.ts in a checkout whose workspace
+## packages have no dist ("Failed to resolve entry for package "@deepbuild/config-eval""). Every run below adds
+## NODE_OPTIONS=--conditions=development and --configLoader runner, as README "How to run" says.
+
+## 1. First fixture (one tick a step, separation over the 15 of a squad, budget.fuel 3,000,000), base binary
+## node scripts/throttle.mjs test --wait 120 -- npx vitest run tests/acceptance/547-redraft-5376/ac4-keyframes.test.ts --configLoader runner --testTimeout=600000
+      Tests  1 passed (1)       Duration  17.40s
+## vitest printed nothing a passing test logs, so the same file ran once more with --silent=false to read them:
+#547.636c1d36 the match's step fuel over 72,000 steps: least 1,971,810, mean 1,988,845, most 2,111,833, against budget.fuel 3,000,000
+#547.636c1d36 the cache holds 501,350,400 bytes of keyframes after the match, against its 536,870,912-byte budget
+#547.636c1d36 seek 2 to step 64,796 restored step 64,500 and re-ran 297 steps in 0.037 s
+#547.636c1d36 seek 12 to step 65,706 restored step 65,700 and re-ran 7 steps in 0.010 s
+      Tests  1 passed (1)       Duration  10.92s
+## node scripts/throttle.mjs timed --wait 120 -- npx vitest run tests/acceptance/547-redraft-5376/ac4-seek-time.test.ts --configLoader runner --testTimeout=600000 --silent=false
+#547.636c1d36 PASS, limit 2000 ms a seek
+  the slowest seek of each run: run 1: seek 18 to step 52,789 restored step 52,500 and re-ran 290 steps in 0.030 s; run 2: seek 2 to step 64,796 restored step 64,500 and re-ran 297 steps in 0.030 s; run 3: seek 6 to step 23,347 restored step 23,100 and re-ran 248 steps in 0.033 s; run 4: seek 2 to step 64,796 restored step 64,500 and re-ran 297 steps in 0.030 s; run 5: seek 2 to step 64,796 restored step 64,500 and re-ran 297 steps in 0.028 s
+  idle cores over each run, in thousandths: [12465,11841,10587,12547,13303]
+  machine: Mac17,10, Apple M5 Max, power ac, thermal nominal
+      Tests  1 passed (1)       Duration  11.72s
+
+## 2. Why the fixture changed: the planted ring on the first fixture lands within 2 s
+## The twin's deep-logic (main.rs with the twin's line laid) built, then one probe (a node script driving the binary,
+## no test grant) played the first fixture and ran the 20 seeks: 0.104 ms a re-run step, the slowest
+## "seek 15 to step 60,633 restored step 46,080 and re-ran 14,554 steps in 1.737 s". The timed file would pass on the
+## twin, so the criterion's "planted ring ... misses 2 s" was not shown. Two more probes on the twin's binary:
+## separation over the 150 of a unit's side, one tick: its first step trapped at the old 3,000,000 budget; under a
+## raised one it read 3,509,702 to 3,649,033 fuel a step and a slowest seek of 2.000 s (load 36), still on the line.
+## Two ticks a step with that separation (the final fixture, README "The match"): 7,018,327 to 7,298,722 fuel a step,
+## 0.270 ms a re-run step, a slowest seek of 3.915 s. The final fixture's budget.fuel is 9,000,000.
+
+## 3. The planted twin keyframes-held-in-ring, final fixture: both files fail, naming the seeks
+## (crates/deep-logic/src/main.rs with the twin's wrong line, scripts/lease cargo build ... Finished in 1m 49s)
+## node scripts/throttle.mjs test --wait 120 -- npx vitest run tests/acceptance/547-redraft-5376/ac4-keyframes.test.ts --configLoader runner --testTimeout=600000 --silent=false
+#547.636c1d36 the match's step fuel over 72,000 steps: least 7,018,327, mean 7,056,940, most 7,298,722, against budget.fuel 9,000,000
+#547.636c1d36 the cache holds 0 bytes of keyframes after the match, against its 536,870,912-byte budget
+ FAIL  tests/acceptance/547-redraft-5376/ac4-keyframes.test.ts > #547.636c1d36 each of 20 seeded seeks into the recorded 72,000-step 300-unit match at 30 Hz restores a keyframe at most 10 s of play back, under the 512 MiB cache budget, and lands on the straight run's state
+AssertionError: each seek restores a keyframe at most 300 steps, 10 s of play, before it: expected [ …(20) ] to deeply equal []
++   "seek 1 to step 41,886 restored step 30,720 and re-ran 11,167 steps in 3.457 s",
++   "seek 2 to step 64,796 restored step 61,440 and re-ran 3,357 steps in 0.972 s",
++   "seek 3 to step 4,149 restored step 0 and re-ran 4,150 steps in 1.258 s",
++   "seek 4 to step 11,163 restored step 0 and re-ran 11,164 steps in 3.787 s",
++   "seek 5 to step 17,796 restored step 15,360 and re-ran 2,437 steps in 0.754 s",
++   "seek 6 to step 23,347 restored step 15,360 and re-ran 7,988 steps in 2.563 s",
++   "seek 7 to step 71,352 restored step 61,440 and re-ran 9,913 steps in 2.819 s",
++   "seek 8 to step 58,481 restored step 46,080 and re-ran 12,402 steps in 3.439 s",
++   "seek 9 to step 7,446 restored step 0 and re-ran 7,447 steps in 1.890 s",
++   "seek 10 to step 8,344 restored step 0 and re-ran 8,345 steps in 2.383 s",
++   "seek 11 to step 4,549 restored step 0 and re-ran 4,550 steps in 1.401 s",
++   "seek 12 to step 65,706 restored step 61,440 and re-ran 4,267 steps in 1.221 s",
++   "seek 13 to step 34,368 restored step 30,720 and re-ran 3,649 steps in 1.139 s",
++   "seek 14 to step 9,721 restored step 0 and re-ran 9,722 steps in 2.646 s",
++   "seek 15 to step 60,633 restored step 46,080 and re-ran 14,554 steps in 4.220 s",
++   "seek 16 to step 35,942 restored step 30,720 and re-ran 5,223 steps in 1.440 s",
++   "seek 17 to step 25,863 restored step 15,360 and re-ran 10,504 steps in 2.966 s",
++   "seek 18 to step 52,789 restored step 46,080 and re-ran 6,710 steps in 1.856 s",
++   "seek 19 to step 70,408 restored step 61,440 and re-ran 8,969 steps in 2.487 s",
++   "seek 20 to step 36,105 restored step 30,720 and re-ran 5,386 steps in 1.684 s",
+      Tests  1 failed (1)       Duration  71.67s
+## node scripts/throttle.mjs timed --wait 120 -- npx vitest run tests/acceptance/547-redraft-5376/ac4-seek-time.test.ts --configLoader runner --testTimeout=600000 --silent=false
+ FAIL  tests/acceptance/547-redraft-5376/ac4-seek-time.test.ts > #547.636c1d36 each of 20 seeded seeks into the recorded 72,000-step 300-unit match at 30 Hz lands within 2 s on the reference Mac, judged on five runs of the 20 after a warm-up
+AssertionError: #547.636c1d36 FAIL, limit 2000 ms a seek
+  the slowest seek of each run: run 1: seek 8 to step 58,481 restored step 46,080 and re-ran 12,402 steps in 3.705 s; run 2: seek 15 to step 60,633 restored step 46,080 and re-ran 14,554 steps in 3.892 s; run 3: seek 15 to step 60,633 restored step 46,080 and re-ran 14,554 steps in 3.520 s; run 4: seek 15 to step 60,633 restored step 46,080 and re-ran 14,554 steps in 3.207 s; run 5: seek 15 to step 60,633 restored step 46,080 and re-ran 14,554 steps in 3.467 s
+  idle cores over each run, in thousandths: [8049,7687,10186,10325,11161]
+  one-minute load at each run's start and end: [[10.2,12.4],[12.4,12.9],[12.9,10.6],[10.6,12.3],[12.3,11.8]]
+  machine: Mac17,10, Apple M5 Max, power ac, thermal nominal
+  seeks past 2 s: run 1: seek 1 to step 41,886 restored step 30,720 and re-ran 11,167 steps in 3.277 s; run 1: seek 4 to step 11,163 restored step 0 and re-ran 11,164 steps in 3.149 s; ... (each run names 7 to 10 seeks)
+  all five runs are over 2000 by more than the 34.3% margin: expected 'FAIL' to be 'PASS' // Object.is equality
+      Tests  1 failed (1)       Duration  263.75s
+## main.rs restored with git checkout, deep-logic rebuilt under the lease (Finished in 1m 41s), git status shows only this folder.
+
+## 4. Final fixture on the base binary, each file once
+## node scripts/throttle.mjs test --wait 120 -- npx vitest run tests/acceptance/547-redraft-5376/ac4-keyframes.test.ts --configLoader runner --testTimeout=600000 --silent=false
+#547.636c1d36 the match's step fuel over 72,000 steps: least 7,018,327, mean 7,056,940, most 7,298,722, against budget.fuel 9,000,000
+#547.636c1d36 the cache holds 501,350,400 bytes of keyframes after the match, against its 536,870,912-byte budget
+#547.636c1d36 seek 1 to step 41,886 restored step 41,700 and re-ran 187 steps in 0.260 s
+#547.636c1d36 seek 2 to step 64,796 restored step 64,500 and re-ran 297 steps in 0.552 s
+#547.636c1d36 seek 3 to step 4,149 restored step 3,900 and re-ran 250 steps in 0.126 s
+#547.636c1d36 seek 4 to step 11,163 restored step 11,100 and re-ran 64 steps in 0.053 s
+#547.636c1d36 seek 5 to step 17,796 restored step 17,700 and re-ran 97 steps in 0.075 s
+#547.636c1d36 seek 6 to step 23,347 restored step 23,100 and re-ran 248 steps in 0.133 s
+#547.636c1d36 seek 7 to step 71,352 restored step 71,100 and re-ran 253 steps in 0.109 s
+#547.636c1d36 seek 8 to step 58,481 restored step 58,200 and re-ran 282 steps in 0.127 s
+#547.636c1d36 seek 9 to step 7,446 restored step 7,200 and re-ran 247 steps in 0.113 s
+#547.636c1d36 seek 10 to step 8,344 restored step 8,100 and re-ran 245 steps in 0.105 s
+#547.636c1d36 seek 11 to step 4,549 restored step 4,500 and re-ran 50 steps in 0.029 s
+#547.636c1d36 seek 12 to step 65,706 restored step 65,700 and re-ran 7 steps in 0.014 s
+#547.636c1d36 seek 13 to step 34,368 restored step 34,200 and re-ran 169 steps in 0.075 s
+#547.636c1d36 seek 14 to step 9,721 restored step 9,600 and re-ran 122 steps in 0.068 s
+#547.636c1d36 seek 15 to step 60,633 restored step 60,600 and re-ran 34 steps in 0.032 s
+#547.636c1d36 seek 16 to step 35,942 restored step 35,700 and re-ran 243 steps in 0.121 s
+#547.636c1d36 seek 17 to step 25,863 restored step 25,800 and re-ran 64 steps in 0.036 s
+#547.636c1d36 seek 18 to step 52,789 restored step 52,500 and re-ran 290 steps in 0.120 s
+#547.636c1d36 seek 19 to step 70,408 restored step 70,200 and re-ran 209 steps in 0.102 s
+#547.636c1d36 seek 20 to step 36,105 restored step 36,000 and re-ran 106 steps in 0.059 s
+      Tests  1 passed (1)       Duration  72.85s
+## node scripts/throttle.mjs timed --wait 120 -- npx vitest run tests/acceptance/547-redraft-5376/ac4-seek-time.test.ts --configLoader runner --testTimeout=600000 --silent=false
+#547.636c1d36 INCONCLUSIVE, limit 2000 ms a seek
+  the slowest seek of each run: run 1: seek 18 to step 52,789 restored step 52,500 and re-ran 290 steps in 0.080 s; run 2: seek 8 to step 58,481 restored step 58,200 and re-ran 282 steps in 0.090 s; run 3: seek 2 to step 64,796 restored step 64,500 and re-ran 297 steps in 0.079 s; run 4: seek 2 to step 64,796 restored step 64,500 and re-ran 297 steps in 0.076 s; run 5: seek 18 to step 52,789 restored step 52,500 and re-ran 290 steps in 0.074 s
+  idle cores over each run, in thousandths: [8494,7182,9881,10432,10942]
+  one-minute load at each run's start and end: [[13.8,13.5],[13.5,13.5],[13.5,13.5],[13.5,13.5],[13.5,13.5]]
+  machine: Mac17,10, Apple M5 Max, power ac, thermal fair
+  seeks past 2 s: none
+  a reading, not a budget result: off the reference Macs (...; mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"
+      Tests  1 skipped (1)      Duration  26.83s
+## Recorded as read: the machine's thermal state was "fair" during the timed grant, so the judge reads INCONCLUSIVE
+## and the test skips; it is not a pass. The keyframes file above proves the fixture's fit: every seek restored a
+## kept keyframe at most 297 steps back and landed on the straight run's full-state hash.
+
+## 5. Checks
+## node node_modules/typescript/bin/tsc -p tests/acceptance/547-redraft-5376/tsconfig.json     exit 0
+## node scripts/alone-lint.mjs        PASS alone: 2101 entries each name their reason
+## node scripts/twins-lint.mjs        no line names this folder (its 731 FAIL lines name other suites)
+## node scripts/wait-ratchet.mjs      PASS waits
+## node scripts/comment-ratchet.mjs   PASS comments
+## node scripts/public-text.mjs       9 changed files ... name no studied product
+## node scripts/repo-rules.mjs        PASS secrets: 44355 files scanned; no line names this folder; exit 1 on
+##                                    "BLOCKED physics-build: target/debug/deep-physics can't be read", a binary this
+##                                    checkout never built, outside this suite

@@ -1,0 +1,16 @@
+{
+  "issue": 2773,
+  "criterion": "#2773.69c687be",
+  "verdict": "looks_right",
+  "who": "Claude (Opus 5.6), on the owner's delegation of taste criteria (AGENTS.md: Delivery, \"A taste criterion is delegated\"); the owner overrules by reopening #2773",
+  "when": "2026-12-23T02:05:24Z",
+  "screenshots": {
+    "checker-wall-realtime.png": "d79b9f25811f62eb32f0d2a655c4dcf6b1564ec194763483900a986baa349b34",
+    "checker-wall-final.png": "d79b9f25811f62eb32f0d2a655c4dcf6b1564ec194763483900a986baa349b34",
+    "grid-lines-realtime.png": "feba247013e0d8431703491d4fc8060fa9932fe23b681fc7e017848adf861220",
+    "grid-lines-final.png": "056c21006d3bdebe5c0fc305d53ea2cc7c0636254b2a7404fa4bbe9c42213e74",
+    "patterned-shadow-realtime.png": "c62e2f5f090cc4ad2d560501478b276d51d3b3665ba8ad85886c9716d25a17a9",
+    "patterned-shadow-final.png": "109d844b47d68ad5386cc3903fd2e8288a3c978baad204aa8684cc0c409807e2"
+  },
+  "note": "Drawn on the reference Mac by this change's renderer on main 3abe466bed. checker-wall: the real-time frame and the final are the same picture byte for byte, an even light grey with no moire and no grain. grid-lines: thin, even and unbroken at 12, 24 and 48 m in both frames, 187 to 188 of 255 along their length in both; where two lines cross the final is brighter, by at most 29. patterned-shadow: the same soft tan and brown checks in both frames, the same size and in the same places; no pixel differs by more than 10 of 255, and there are no white specks and no visible grain. On main the three real-time frames are the same bytes, and the three finals are a blank white wall, a black picture with no lines, and black and white noise with no checks. This call replaces the one of 2026-12-22T12:28:29Z: the patterned final changed in 4,757 of its 262,144 pixels, by 8 of 255 at most, with this pull request's later commits, and the other five pictures are the same bytes."
+}

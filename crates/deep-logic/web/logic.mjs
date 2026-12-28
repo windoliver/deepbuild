@@ -354,9 +354,21 @@ function pointRecord(d, o, v) {
   return size;
 }
 
+const SEAT = ':seat';
+const SEATED = { joined: 1, back: 1, absent: 2, left: 0 };
+const localSeats = (entries, t) => {
+  const seats = new Uint8Array(4);
+  for (const { t: at, seat } of entries) if (at <= t && seat.player <= seats.length) seats[seat.player - 1] = SEATED[seat.state];
+  return seats;
+};
+
 function trackOf(entries) {
   const out = new Map();
-  for (const e of entries) { if (!out.has(e.control)) out.set(e.control, []); out.get(e.control).push(e); }
+  for (const e of entries) {
+    const control = e.seat ? SEAT : e.control;
+    if (!out.has(control)) out.set(control, []);
+    out.get(control).push(e);
+  }
   for (const list of out.values()) list.sort((a, b) => a.t - b.t || a.player - b.player || a.seq - b.seq);
   return out;
 }
@@ -535,6 +547,8 @@ class World {
         });
       } else if (e.read === 'array') {
         region.set(snapshot[e.from].subarray(e.from_offset, e.from_offset + e.size), e.offset);
+      } else if (e.read === 'local.seats') {
+        region.set(localSeats(this.track.get(SEAT) ?? [], t), e.offset);
       } else if (e.read === 'seed') {
         d.setBigInt64(e.offset, await stepSeed(this.req.seed, item.id, k), true);
       }

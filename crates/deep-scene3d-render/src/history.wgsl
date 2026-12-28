@@ -142,28 +142,32 @@ fn resolve_fs(@builtin(position) frag: vec4<f32>) -> Resolved {
     var own = vec3<f32>(0.0);
     var own_w = 0.0;
     let corner = clamp(vec2<i32>(floor(at + now.jitter.xy - 1.5)), vec2<i32>(0), max(render_size() - 4, vec2<i32>(0)));
-    for (var y = 0; y < 4; y++) {
-        for (var x = 0; x < 4; x++) {
-            let t = clamp(corner + vec2<i32>(x, y), vec2<i32>(0), render_size() - 1);
-            let linear = textureLoad(color, t, layer_now, 0).rgb;
-            if own_size {
+    if own_size {
+        for (var y = 0; y < 4; y++) {
+            for (var x = 0; x < 4; x++) {
+                let t = clamp(corner + vec2<i32>(x, y), vec2<i32>(0), render_size() - 1);
+                let linear = textureLoad(color, t, layer_now, 0).rgb;
                 let w = weight((vec2<f32>(t) + 0.5 - now.jitter.xy - at) * to_display, 4.0);
                 own += w * linear;
                 own_w += w;
+                let c = ycocg(linear);
+                lo = min(lo, c);
+                hi = max(hi, c);
             }
-            let c = ycocg(linear);
-            lo = min(lo, c);
-            hi = max(hi, c);
-            let z = textureLoad(depth, t, layer_now, 0);
-            near = max(near, z);
-            far = min(far, z);
         }
+    }
+    for (var k = 0; k < 4; k++) {
+        let uv = vec2<f32>(corner + 2 * vec2<i32>(k & 1, k >> 1u) + 1) / r.sizes.xy;
+        let z = textureGather(depth, taps, uv, layer_now);
+        near = max(near, max(max(z.x, z.y), max(z.z, z.w)));
+        far = min(far, min(min(z.x, z.y), min(z.z, z.w)));
     }
     var sum = vec3<f32>(0.0);
     var total = 0.0;
     var nearest = -1.0;
     // Below the display's size, the nearest surface any window sample shows inside the pixel at t.
     var front = -1.0;
+    var behind = 2.0;
     // The filter's reach in render px, and the texels across it a frame's block reads.
     let reach = 0.5 * width * to_render;
     let m = vec2<i32>(ceil(2.0 * reach));
@@ -184,8 +188,15 @@ fn resolve_fs(@builtin(position) frag: vec4<f32>) -> Resolved {
     // covers now. What moved away was carried to where it is now; a reactive part counts at t alone.
     let sweeps = select(2, 1, own_size);
     for (var sweep = 0; sweep < sweeps; sweep++) {
+    if sweep == 1 {
+        if r.flags.y <= 0.5 || front < 0.0 || behind >= front * 0.997 - 1e-7 {
+            break;
+        }
+        sum = vec3<f32>(0.0);
+        total = 0.0;
+    }
     for (var e = 0; e < n; e++) {
-        if reactive && e != n - 1 {
+        if (reactive || r.entries[e].info.w > 0.5) && e != n - 1 {
             continue;
         }
         let entry = r.entries[e];
@@ -343,13 +354,13 @@ fn resolve_fs(@builtin(position) frag: vec4<f32>) -> Resolved {
                         if all(abs(d) < vec2<f32>(0.35)) {
                             front = max(front, zb);
                         }
-                        continue;
                     }
                     let w = weight(d, width);
                     // Reversed depth, larger is nearer, with a slack of 0.3%.
-                    if w <= 0.0 || (r.flags.y > 0.5 && front >= 0.0 && zb < front * 0.997 - 1e-7) {
+                    if w <= 0.0 || (sweep == 1 && zb < front * 0.997 - 1e-7) {
                         continue;
                     }
+                    behind = min(behind, zb);
                     sum += w * textureLoad(color, t, layer, 0).rgb;
                     total += w;
                 }

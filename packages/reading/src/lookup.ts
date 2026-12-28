@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { holdsWords, indexTerms, openRecordReader, queryWords, type FoundMessage, type RecordReader } from '@deepbuild/record';
+import { holdsWords, indexTerms, letters, openRecordReader, queryWords, type FoundMessage, type Message, type RecordReader } from '@deepbuild/record';
 
 interface LookupHit {
   handle: string;
@@ -16,10 +16,7 @@ interface LookupHit {
 }
 interface Lookup { hits: LookupHit[]; none?: string }
 type Param = string | number | null;
-export interface LookupRecord {
-  raw(sql: string, params?: readonly Param[]): Promise<unknown[]>;
-  findMessages(terms: readonly (readonly string[])[], sessions?: readonly string[]): Promise<FoundMessage[]>;
-}
+export type LookupRecord = Pick<RecordReader, 'raw' | 'findMessages'>;
 
 const KINDS = 'a PR or issue URL, #n, a commit SHA of 7 or more characters, a branch, a session ID, an agent app link or an ask handle';
 const nothingNames = (query: string, wordsToo: boolean): string => `Nothing names "${query.trim().slice(0, 80)}". Paste ${KINDS}${wordsToo ? ', or type words from your sessions, the wiki or your decisions' : ''}.`;
@@ -37,7 +34,6 @@ const CONTEXT_CHARS = 160;
 const SHORTEST_ID_PREFIX = 8;
 const SHORTEST_INDEXED_WORD = 3;
 
-const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
 const marks = (values: readonly unknown[]): string => values.map(() => '?').join(', ');
 const firstByHandle = (hits: readonly LookupHit[]): LookupHit[] => hits.filter((h, i) => hits.findIndex((o) => o.handle === h.handle) === i);
 const asciiWordsIn = (column: string, wanted: readonly string[]): { sql: string; params: string[] } => {
@@ -85,7 +81,7 @@ async function references(r: LookupRecord, query: string): Promise<LookupHit[]> 
   const number = NUMBER.exec(q)?.[1];
   const pr = PR.exec(q) ?? (number ? [q, undefined, number] : null);
   const issue = ISSUE.exec(q) ?? (number ? [q, undefined, number] : null);
-  const landed = (field: 'pr' | 'issue', repo: string | undefined): string => `s.id IN (SELECT c.session_id FROM events e JOIN claims c ON 'claim:' || c.id = json_extract(e.data, '$.claim')
+  const landed = (field: 'pr' | 'issue', repo: string | undefined): string => `s.id IN (SELECT coalesce(m.session_id, c.session_id) FROM events e LEFT JOIN commits m ON m.sha = json_extract(e.data, '$.head') LEFT JOIN claims c ON 'claim:' || c.id = json_extract(e.data, '$.claim')
     WHERE e.kind = 'landing.made' AND json_extract(e.data, '$.${field}') = ?${repo ? " AND json_extract(e.data, '$.repo') = ?" : ''})`;
   const found: LookupHit[] = [];
   if (pr) {
@@ -106,7 +102,7 @@ async function references(r: LookupRecord, query: string): Promise<LookupHit[]> 
   return firstByHandle(found);
 }
 
-async function words(r: LookupRecord, query: string, messages: LookupRecord['findMessages']): Promise<LookupHit[]> {
+async function words(r: LookupRecord, query: string, messages?: LookupRecord['findMessages']): Promise<LookupHit[]> {
   const wanted = queryWords(query);
   if (!wanted.length) return [];
   const terms = indexTerms(wanted);
@@ -114,8 +110,12 @@ async function words(r: LookupRecord, query: string, messages: LookupRecord['fin
   if (terms.some((forms) => forms.every((f) => [...f].length >= SHORTEST_INDEXED_WORD))) {
     const archived = ((await r.raw(`SELECT a.id FROM sessions a LEFT JOIN (SELECT replace(id, '-', '') AS k, max(last_seen) AS seen FROM sessions GROUP BY k) b
       ON b.k = replace(a.id, '-', '') WHERE a.transcript IS NOT NULL ORDER BY b.seen DESC, a.id`)) as { id: string }[]).map((s) => s.id);
+    const accept = (m: Message) => m.tool === undefined && holdsWords(m.text, wanted);
     for (let at = 0; at < archived.length && said.length < MOST_HITS; at += SESSIONS_PER_ARCHIVE_READ) {
-      said.push(...(await messages(terms, archived.slice(at, at + SESSIONS_PER_ARCHIVE_READ))).filter((m) => m.tool === undefined && holdsWords(m.text, wanted)));
+      const sessions = archived.slice(at, at + SESSIONS_PER_ARCHIVE_READ);
+      const limit = MOST_HITS - said.length;
+      const batch = messages ? (await messages(terms, sessions)).filter(accept).slice(0, limit) : await r.findMessages(terms, sessions, { limit, accept });
+      said.push(...batch);
     }
   }
   const path = asciiWordsIn('f.path', wanted);
@@ -123,7 +123,7 @@ async function words(r: LookupRecord, query: string, messages: LookupRecord['fin
   const ids = [...new Set([...said.map((m) => m.session), ...touched.map((f) => f.session)])];
   const shown = new Map((await sessionsWhere(r, `s.id IN (${marks(ids)})`, ids)).map((s) => [letters(s.id), s]));
   const of = (session: string): ReturnType<typeof shownOf> | { session: string } => { const s = shown.get(letters(session)); return s ? shownOf(s) : { session }; };
-  const hits: LookupHit[] = said.slice(0, MOST_HITS).map((m) => ({ handle: `session:${letters(m.session)}#${m.id}`, address: `session/${shown.get(letters(m.session))?.id ?? m.session}/${m.id}`, by: 'words', context: lineAround(m.text, wanted), ...of(m.session) }));
+  const hits: LookupHit[] = said.map((m) => ({ handle: `session:${letters(m.session)}#${m.id}`, address: `session/${shown.get(letters(m.session))?.id ?? m.session}/${m.id}`, by: 'words', context: lineAround(m.text, wanted), ...of(m.session) }));
   for (const f of touched) hits.push({ handle: `session:${letters(f.session)}`, address: `session/${f.session}`, by: 'words', context: `touched ${f.path}`, ...of(f.session) });
   const claim = asciiWordsIn('text', wanted);
   for (const c of (await r.raw(`SELECT handle, text FROM wiki_claims WHERE state = 'in force' AND ${claim.sql} ORDER BY log_pos DESC LIMIT ${MOST_HITS}`, claim.params)) as { handle: string; text: string }[]) {
@@ -153,7 +153,7 @@ async function claimAddress(r: LookupRecord, handle: string): Promise<string | n
 
 export async function lookup(r: LookupRecord, query: string, o: { referencesOnly?: true; messages?: LookupRecord['findMessages'] } = {}): Promise<Lookup> {
   const named = await references(r, query);
-  const found = o.referencesOnly ? [] : await words(r, query, o.messages ?? ((terms, sessions) => r.findMessages(terms, sessions)));
+  const found = o.referencesOnly ? [] : await words(r, query, o.messages);
   const hits = firstByHandle([...named, ...found]);
   return hits.length ? { hits } : { hits, none: nothingNames(query, !o.referencesOnly) };
 }

@@ -1,3 +1,4 @@
+use deep_canvas::document::entries_in;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -24,10 +25,11 @@ use serde_json::{json, Map, Value};
 use crate::drawn::Page;
 use crate::groups::{self, Clock, Groups, Picture};
 use crate::marks2d::{close2, open2, options_of, over, render2, show, Frame2};
+use crate::parity::write_png;
 use crate::session3::On;
 use crate::view3d::FLICKS_PER_SECOND;
 use crate::view3d_args::pair;
-use crate::view3d_reply::{png, write_named};
+use crate::view3d_reply::write_named;
 use crate::{effects, frames, parity, refused, status, App, Planted};
 
 struct Layer2 {
@@ -75,12 +77,7 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
     let size = pair(&doc["size"])
         .filter(|s| s[0] > 0 && s[1] > 0)
         .ok_or_else(|| bad("doc: size is [w, h]"))?;
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         let items = doc["items"].as_object().expect("just read");
         if let Some(child) = depth_child(items, id, item) {
             return Err(refused(
@@ -149,14 +146,22 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
         (palette, Some((look, call["look"].clone())))
     } else {
         let themed = crate::status::themed(&call["look"], "light");
-        let look = Look3::read(&themed).map_err(|e| bad(&format!("look: {e}")))?;
+        let assets = crate::color_transform::assets_of(call);
+        let look = crate::color_transform::look_of(&themed, &assets, "look", app.planted)?;
         (look.roles.clone(), Some((look, themed)))
     };
     let planted = match app.planted {
         Some(Planted::SectorsSourceOver) => scene::Planted::SectorsSourceOver,
+        Some(Planted::NinePatchStretchesWhole) => scene::Planted::NinePatchStretchesWhole,
         _ => crate::lightfx::scene_plant(app.composed()).unwrap_or(scene::Planted::None),
     };
     let mut frame = scene::frame_planted(&flat_doc, &flat, (&palette, &ty), &record, 1.0, planted)
+        .map_err(|r| refused(r.code, r.path))?;
+    let (look, held) = (
+        (ty.drawn.as_deref(), &palette),
+        call["reduced_motion"] == true,
+    );
+    deep_canvas_marks::hand::live(&mut frame, look, (&doc, &flat), view.as_ref(), (t, held))
         .map_err(|r| refused(r.code, r.path))?;
     let store = call["store"].as_str().map(PathBuf::from);
     gpu::pages(&mut frame, store.as_deref())?;
@@ -252,8 +257,8 @@ pub(crate) fn drawn_type(app: &App, look: &Value, doc: &Map<String, Value>) -> R
         .map_err(|r| json!({"ok": false, "code": r.code, "path": r.path, "reason": r.path}))?;
     Ok(Type {
         drawn,
-        first_rim: app.planted == Some(Planted::RimKeepsFirst),
-        flat_ink: app.planted == Some(Planted::InkFillFlat),
+        first_rim: app.composed() == Some(deep_groups_render::Planted::RimKeepsFirst),
+        flat_ink: app.composed() == Some(deep_groups_render::Planted::InkFillFlat),
         ..Type::default()
     })
 }
@@ -392,7 +397,7 @@ fn draw2(
 ) -> Result<image::RgbaImage, Value> {
     let size = ev.size;
     match renderer {
-        "vello_cpu" => layer::vello(marks, size),
+        "vello_cpu" => layer::vello(marks, size, ev.store.as_deref()),
         "gpu_layer" => {
             gate(app, marks)?;
             let options = options_of(app.planted);
@@ -438,14 +443,6 @@ fn gpui2(
     ))
 }
 
-fn write_png(out: &str, image: &image::RgbaImage) -> Result<String, Value> {
-    write_named(
-        out,
-        &png(image.as_raw(), [image.width(), image.height()])?,
-        "png",
-    )
-}
-
 fn kept(out: &str, side: &mut Value, p: &Picture) -> Result<(), Value> {
     if let Some(floats) = &p.floats {
         side["f32"] = json!(write_named(out, floats, "f32")?);
@@ -468,7 +465,12 @@ fn other_writers(app: &App, l: &Layer2, ev: &Evaluated) -> Result<Option<image::
     }
     let mut under = image::RgbaImage::new(ev.size[0], ev.size[1]);
     for below in ev.layers.iter().take_while(|b| b.id != l.id) {
-        image::imageops::overlay(&mut under, &layer::vello(&below.marks, ev.size)?, 0, 0);
+        image::imageops::overlay(
+            &mut under,
+            &layer::vello(&below.marks, ev.size, ev.store.as_deref())?,
+            0,
+            0,
+        );
     }
     Ok(Some(under))
 }
@@ -518,9 +520,7 @@ fn side(
         }
         Ok(side)
     };
-    match run() {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(run())
 }
 
 pub fn layers(app: &mut App, out: &str, call: &Value) -> Value {
@@ -559,9 +559,7 @@ pub fn layers(app: &mut App, out: &str, call: &Value) -> Value {
         }
         Ok(reply)
     };
-    match run() {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(run())
 }
 
 fn listed_costs(reply: &Value) -> Vec<Value> {
@@ -791,7 +789,7 @@ pub fn window2d(app: &mut App, out: &str, call: &Value) -> Value {
             }
         }
         let mut status = status_picture(app, call, &ev)?;
-        if app.planted == Some(Planted::LightEveryChild) {
+        if app.composed() == Some(deep_groups_render::Planted::LightEveryChild) {
             let marks = layer::status_marks(&ev.doc, &ev.items, &ev.record, &call["look"])?;
             let palette = layer::palette(&call["look"], "light")?;
             crate::lightfx::lit_status(&mut status, &marks, &ev.items, &palette);
@@ -851,9 +849,7 @@ pub fn window2d(app: &mut App, out: &str, call: &Value) -> Value {
         let image = image?;
         Ok(json!({"window": write_png(out, &image)?, "layers": paths}))
     };
-    match run(app) {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(run(app))
 }
 
 fn status_in_backdrop(
@@ -1010,7 +1006,5 @@ pub fn spike2d(app: &mut App, out: &str, call: &Value) -> Value {
             "size": ev.size, "frames": listed,
         }))
     };
-    match run(app) {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(run(app))
 }

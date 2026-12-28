@@ -13,6 +13,8 @@ use deep_gpu::encode::Job;
 use deep_scene3d_render::{Post, PostFrame};
 use serde_json::{json, Map, Value};
 
+use crate::runner::with_lens;
+
 fn refused(code: &str, reason: impl Into<String>) -> Value {
     json!({"code": code, "reason": reason.into()})
 }
@@ -255,6 +257,9 @@ impl Page {
     }
 }
 
+mod media;
+pub use media::{reads_past, Laid};
+
 const _: () = assert!(TEETH.len() == 8);
 
 pub struct Drawn {
@@ -269,6 +274,7 @@ pub struct Drawn {
     grain: wgpu::TextureView,
     empty: wgpu::TextureView,
     teeth: BTreeMap<String, wgpu::TextureView>,
+    lens: [f32; 2],
 
     last: Option<(String, wgpu::Texture)>,
 }
@@ -345,6 +351,41 @@ fn half_float(v: f32) -> u16 {
     sign | ((((exp as u32) << 10 | mantissa) + round) as u16)
 }
 
+fn bytes(words: &[[f32; 4]]) -> Vec<u8> {
+    words
+        .iter()
+        .flatten()
+        .flat_map(|v| v.to_le_bytes())
+        .collect()
+}
+
+fn encoded(
+    encoder: &mut wgpu::CommandEncoder,
+    pipeline: &wgpu::RenderPipeline,
+    groups: &[(wgpu::BindGroup, [u32; 4])],
+    into: &wgpu::TextureView,
+) {
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("drawn"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: into,
+            resolve_target: None,
+            depth_slice: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Load,
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        ..Default::default()
+    });
+    pass.uses(pipeline);
+    for (group, [x, y, w, h]) in groups {
+        pass.set_bind_group(0, group, &[]);
+        pass.set_scissor_rect(*x, *y, *w, *h);
+        pass.draw(0..3, 0..1);
+    }
+}
+
 fn view_of(t: &wgpu::Texture) -> wgpu::TextureView {
     t.counted_view(&Default::default())
 }
@@ -354,7 +395,7 @@ impl Drawn {
         let d = &device.device;
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("drawn"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("drawn.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(with_lens(include_str!("drawn.wgsl"))),
         });
         let texture = |binding, filterable| wgpu::BindGroupLayoutEntry {
             binding,
@@ -449,6 +490,7 @@ impl Drawn {
             grain,
             empty,
             teeth: BTreeMap::new(),
+            lens: [0.0, 1.0],
             last: None,
         }
     }
@@ -526,24 +568,28 @@ impl Drawn {
         tile: &wgpu::TextureView,
         views: [&wgpu::TextureView; 3],
     ) -> wgpu::BindGroup {
-        let bytes: Vec<u8> = words
-            .iter()
-            .flatten()
-            .flat_map(|v| v.to_le_bytes())
-            .collect();
         let uniform = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("drawn"),
-            contents: &bytes,
+            contents: &bytes(words),
             usage: wgpu::BufferUsages::UNIFORM,
         });
-        let [cover, soft, resist] = views;
+        self.group(d, uniform.as_entire_binding(), tile, views)
+    }
+
+    fn group(
+        &self,
+        d: &deep_gpu::counted::Wgpu,
+        uniform: wgpu::BindingResource<'_>,
+        tile: &wgpu::TextureView,
+        [cover, soft, resist]: [&wgpu::TextureView; 3],
+    ) -> wgpu::BindGroup {
         d.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("drawn"),
             layout: &self.layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: uniform.as_entire_binding(),
+                    resource: uniform,
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -591,26 +637,7 @@ impl Drawn {
         let d = &device.device;
         let group = self.bind(d, words, tile, views);
         let mut encoder = d.create_command_encoder(&Default::default());
-        {
-            let view = view_of(into);
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("drawn"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            pass.uses(pipeline);
-            pass.set_bind_group(0, &group, &[]);
-            pass.set_scissor_rect(rect[0], rect[1], rect[2], rect[3]);
-            pass.draw(0..3, 0..1);
-        }
+        encoded(&mut encoder, pipeline, &[(group, rect)], &view_of(into));
         device.queue.submit([encoder.finish()]);
     }
 
@@ -720,34 +747,6 @@ impl Drawn {
         w
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn medium(
-        &mut self,
-        device: &Device,
-        page: &Page,
-        m: &Medium,
-        cover: &wgpu::TextureView,
-        soft: Option<&wgpu::TextureView>,
-        resist: Option<&wgpu::TextureView>,
-        linear: bool,
-        into: &wgpu::Texture,
-        rect: [u32; 4],
-    ) {
-        let flags = Self::tooth_flag(page) | if linear { 4 } else { 0 };
-        let w = self.medium_words(page, m, flags);
-        let tile = self.tile_or_grain(device, page);
-        let empty = self.empty.clone();
-        self.pass(
-            device,
-            &self.medium,
-            &w,
-            &tile,
-            [cover, soft.unwrap_or(&self.grain), resist.unwrap_or(&empty)],
-            into,
-            rect,
-        );
-    }
-
     fn medium_words(&self, page: &Page, m: &Medium, flags: u32) -> Vec<[f32; 4]> {
         let f = |v: f64| v as f32;
         let mut w = self.words(page, flags);
@@ -845,10 +844,11 @@ pub struct Rim3 {
 pub struct Frame3 {
     pub page: Option<Page>,
 
-    pub mediums: Vec<(String, Medium)>,
+    pub mediums: Vec<(String, Medium, f64)>,
     pub rims: Vec<(String, Rim3)>,
 
     pub targets: Vec<Target3>,
+    pub exposure: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -945,7 +945,7 @@ impl Drawn {
         });
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("drawn 3d"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("drawn.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(with_lens(include_str!("drawn.wgsl"))),
         });
         let pipeline = |entry: &str| {
             d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -998,7 +998,8 @@ impl Drawn {
             frame.eye[2] as f32,
             scale,
         ]);
-        words.extend([item, 0, 0, 0].map(f32::from_bits));
+        let [mapping, x, y] = crate::runner::lens_of(self.lens, frame.size);
+        words.extend([item, mapping as u32, x.to_bits(), y.to_bits()].map(f32::from_bits));
         let (t, a, c) = rim.map_or(([0.0; 3], 0.0, [0.0; 3]), |r| (r.toward, r.amount, r.color));
         words.extend([t[0] as f32, t[1] as f32, t[2] as f32, a as f32]);
         words.extend([c[0] as f32, c[1] as f32, c[2] as f32, 1.0]);
@@ -1076,16 +1077,17 @@ impl Drawn {
             });
         }
         let surface = page.sheet.as_ref().map_or([1.0; 3], |s| s.ground);
-        for (item, m) in &f3.mediums {
+        for (item, m, own) in &f3.mediums {
             let Some(id) = frame.picks.get(item) else {
                 continue;
             };
             let mut w = self.medium_words(page, m, flags);
+            w[11][1] = *own as f32;
             w[3] = [
                 deep_canvas::color::srgb_decode(surface[0]) as f32,
                 deep_canvas::color::srgb_decode(surface[1]) as f32,
                 deep_canvas::color::srgb_decode(surface[2]) as f32,
-                1.0,
+                f3.exposure as f32,
             ];
             passes.push(Recorded {
                 pipeline: medium3.clone(),
@@ -1101,6 +1103,7 @@ impl Drawn {
                 continue;
             };
             let mut w = ground.clone();
+            w[3][3] = f3.exposure as f32;
             w[12][0] = f32::from_bits(8);
             passes.push(Recorded {
                 pipeline: medium3.clone(),
@@ -1153,11 +1156,11 @@ impl Drawn {
                     ..Default::default()
                 });
             }
-            for p in &passes {
+            for together in passes.chunk_by(|a, b| a.into == b.into) {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("drawn 3d"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &p.into,
+                        view: &together[0].into,
                         resolve_target: None,
                         depth_slice: None,
                         ops: wgpu::Operations {
@@ -1167,10 +1170,12 @@ impl Drawn {
                     })],
                     ..Default::default()
                 });
-                pass.uses(&p.pipeline);
-                pass.set_bind_group(0, &p.groups[0], &[]);
-                pass.set_bind_group(1, &p.groups[1], &[]);
-                pass.draw(0..3, 0..1);
+                for p in together {
+                    pass.uses(&p.pipeline);
+                    pass.set_bind_group(0, &p.groups[0], &[]);
+                    pass.set_bind_group(1, &p.groups[1], &[]);
+                    pass.draw(0..3, 0..1);
+                }
             }
             encoder.copy_texture_to_texture(
                 source.as_image_copy(),
@@ -1199,6 +1204,7 @@ pub struct Post3 {
     pub frame: Arc<std::sync::Mutex<Frame3>>,
     pub fx: Arc<std::sync::Mutex<crate::frame::Effects>>,
     drawn: Option<Drawn>,
+    lens: [f32; 2],
     scratch: Option<wgpu::Texture>,
     targets: BTreeMap<(String, String), wgpu::Texture>,
 }
@@ -1214,6 +1220,7 @@ impl Post3 {
             frame,
             fx,
             drawn: None,
+            lens: [0.0, 1.0],
             scratch: None,
             targets: BTreeMap::new(),
         }
@@ -1265,6 +1272,22 @@ impl Post for Post3 {
         self.inner.shadows()
     }
 
+    fn through(&mut self, lens: [f32; 2]) {
+        self.lens = lens;
+        self.inner.through(lens);
+    }
+
+    fn written(&self, pass: &str) -> Option<wgpu::Texture> {
+        self.inner.written(pass)
+    }
+
+    fn rest(&mut self) {
+        self.scratch = None;
+        self.targets.clear();
+        let mut fx = self.fx.lock().unwrap_or_else(|e| e.into_inner());
+        fx.free_targets();
+    }
+
     fn jobs(
         &mut self,
         device: &Device,
@@ -1274,12 +1297,14 @@ impl Post for Post3 {
         let mut first = None;
         if f3.page.is_some() {
             let drawn = self.drawn.get_or_insert_with(|| Drawn::new(device));
+            drawn.lens = self.lens;
             let same = self
                 .scratch
                 .as_ref()
                 .is_some_and(|t| t.width() == frame.size[0] && t.height() == frame.size[1]);
             if !same {
                 self.scratch = Some(color_target(device, frame.size, "drawn scratch"));
+                self.targets.clear();
             }
             let mut targets = Vec::new();
             let mut views = BTreeMap::new();
@@ -1359,6 +1384,7 @@ pub fn frame3(
     };
     let mut frame = Frame3 {
         page: Some(page),
+        exposure: scene.exposure.unwrap_or(look3.exposure),
         ..Frame3::default()
     };
     let solids = scene.layers.iter().flat_map(|l| &l.solids);
@@ -1367,13 +1393,21 @@ pub fn frame3(
         let Some(Value::Object(paint)) = scene.painted.get(id) else {
             continue;
         };
-        let color = solid.color.map(|v| f64::from(v) / 255.0);
+        let inked = paint
+            .get("fill")
+            .and_then(|f| f.get("role"))
+            .and_then(Value::as_str)
+            .and_then(|r| roles.get(r).copied());
+        let own = solid.color.map(|v| f64::from(v) / 255.0);
+        let color = inked.unwrap_or(own);
+        let own = own.map(deep_canvas::color::srgb_decode);
+        let own = 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2];
         let medium =
             deep_canvas_marks::drawn::surface_medium(&dress, id, paint, color).map_err(refuse)?;
-        frame.mediums.extend(medium.map(|m| (id.clone(), m)));
+        frame.mediums.extend(medium.map(|m| (id.clone(), m, own)));
         let strokes =
             deep_canvas_marks::drawn::strokes_medium(&dress, id, [0.0; 4]).map_err(refuse)?;
-        frame.mediums.extend(strokes.map(|m| (id.clone(), m)));
+        frame.mediums.extend(strokes.map(|m| (id.clone(), m, own)));
         for (k, rim) in look.light.iter().flat_map(|l| &l.rims).enumerate() {
             if dress.first_rim && k > 0 {
                 continue;
@@ -1437,6 +1471,6 @@ pub fn frame3(
 mod tests {
     #[test]
     fn the_passes_shader_validates() {
-        crate::compile::validate(include_str!("drawn.wgsl")).unwrap();
+        crate::compile::validate(&super::with_lens(include_str!("drawn.wgsl"))).unwrap();
     }
 }

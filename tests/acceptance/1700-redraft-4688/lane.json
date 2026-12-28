@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: geometry.shape readings on a closed 100,000-triangle torus in a release deep-show, their timing.check_ms judged by judgeLimit on five runs with each run's idle cores, the load planted above the cores", "timed": ["budgets.test.ts"] }

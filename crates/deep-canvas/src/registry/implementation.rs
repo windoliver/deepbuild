@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 
-use super::{d1, Fault, SealedInterface, Semver};
+use super::{d1, Dependency, Fault, Manifest, Range, SealedInterface, Semver};
 use crate::canon::CanonError;
 
 /// How an implementation's results compare with its interface's reference.
@@ -66,6 +66,37 @@ impl Implementation {
             "equivalence": match self.equivalence { Equivalence::Bit => "bit", Equivalence::Measured => "measured" },
             "state": match self.state { StateClass::Canonical => "canonical", StateClass::BackendBytes => "backend_bytes" },
         })
+    }
+}
+
+impl Manifest {
+    pub fn first(name: &str, required: &[&str], optional: &[&str]) -> Manifest {
+        let version = Semver {
+            major: 1,
+            minor: 0,
+            patch: 0,
+        };
+        let on = |dep: &&str, optional| {
+            let range = Range::parse("^1").expect("a range");
+            (dep.to_string(), Dependency { range, optional })
+        };
+        Manifest {
+            name: name.into(),
+            version,
+            core: Range::parse("*").expect("a range"),
+            depends_on: (required.iter().map(|d| on(d, false)))
+                .chain(optional.iter().map(|d| on(d, true)))
+                .collect(),
+            feature: name.into(),
+            license: "Apache-2.0".into(),
+            implements: format!("{name}@1"),
+            implementation: Implementation::reference(name, version),
+        }
+    }
+
+    pub fn implemented_by(mut self, name: &str) -> Manifest {
+        self.implementation = Implementation::reference(name, self.version);
+        self
     }
 }
 

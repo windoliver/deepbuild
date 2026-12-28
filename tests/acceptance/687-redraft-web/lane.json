@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and Chrome; its beforeAll builds deep-show with cargo, and both tests drive headless Chrome, one with WebGPU on the device" }

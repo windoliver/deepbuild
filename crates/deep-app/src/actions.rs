@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 
 use crate::address::{Address, Place};
 use crate::copy;
+use crate::views::needs_you_order;
 
 /// One row of the table.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -134,12 +135,17 @@ pub fn key(name: &str) -> Option<String> {
     .unwrap_or_else(|| table().iter().find(|a| a.name == name)?.key.clone())
 }
 
+fn with_unshifted_plus(key: &str) -> Vec<String> {
+    let unshifted = key.strip_suffix('+').map(|held| format!("{held}="));
+    std::iter::once(key.to_owned()).chain(unshifted).collect()
+}
+
 /// The keys from the table and the keymap: each action whose key moved gives up the old one.
-fn bind(cx: &mut App) {
+fn bind(cx: &mut App) -> bool {
     let (text, mine) = read_keymap();
     let was = KEYS.with(|keys| keys.borrow().clone());
     if was.as_ref().is_some_and(|(read, _)| *read == text) {
-        return;
+        return false;
     }
     let mut now = HashMap::new();
     let mut bindings = Vec::new();
@@ -157,23 +163,33 @@ fn bind(cx: &mut App) {
             continue;
         }
         if let Some(old) = before {
-            bindings.extend(binding(
-                &old,
-                Box::new(NoAction {}),
-                context(&action.name),
-                cx,
-            ));
+            for old in with_unshifted_plus(&old) {
+                bindings.extend(binding(
+                    &old,
+                    Box::new(NoAction {}),
+                    context(&action.name),
+                    cx,
+                ));
+            }
         }
         if let Some(key) = &key {
             let run = Run {
                 name: action.name.clone().into(),
             };
-            bindings.extend(binding(key, Box::new(run), context(&action.name), cx));
+            for key in with_unshifted_plus(key) {
+                bindings.extend(binding(
+                    &key,
+                    Box::new(run.clone()),
+                    context(&action.name),
+                    cx,
+                ));
+            }
         }
         now.insert(action.name.clone(), key);
     }
     KEYS.with(|keys| *keys.borrow_mut() = Some((text, now)));
     cx.bind_keys(bindings);
+    true
 }
 
 /// How often the keymap file is read again.
@@ -202,13 +218,7 @@ pub fn init(cx: &mut App) {
     });
     cx.spawn(async move |cx| loop {
         cx.background_executor().timer(KEYMAP_TICK).await;
-        let moved = cx.update(|cx| {
-            let before = KEYS.with(|keys| keys.borrow().as_ref().map(|(text, _)| text.clone()));
-            bind(cx);
-            let after = KEYS.with(|keys| keys.borrow().as_ref().map(|(text, _)| text.clone()));
-            before != after
-        });
-        if moved {
+        if cx.update(bind) {
             cx.update(|cx| {
                 set_menus(cx);
                 cx.refresh_windows();
@@ -255,6 +265,9 @@ pub fn label(name: &str) -> &str {
         "Undo answer" => "actions.undo_answer",
         "Find" => "actions.find",
         "Commands" => "actions.commands",
+        "Bigger" => "actions.bigger",
+        "Smaller" => "actions.smaller",
+        "Actual Size" => "actions.actual_size",
         "Back" => "actions.back",
         "Forward" => "actions.forward",
         "Next ask" => "actions.next_ask",
@@ -315,7 +328,7 @@ fn layout() -> Vec<(&'static str, Vec<&'static str>)> {
         ("DeepBuild", deepbuild), // copy-exception: the product's name, the app menu's title
         ("File", vec!["Write in the box", "Close Window"]), // copy-exception: an action's identity; label() draws it
         ("Edit", vec!["Undo answer", "Find"]), // copy-exception: an action's identity; label() draws it
-        ("View", vec!["Commands"]), // copy-exception: an action's identity; label() draws it
+        ("View", vec!["Commands", "Bigger", "Smaller", "Actual Size"]), // copy-exception: an action's identity; label() draws it
         ("Go", vec!["Back", "Forward", "Next ask", "Next area"]), // copy-exception: an action's identity; label() draws it
         ("Session", session), // copy-exception: an action's identity; label() draws it
         ("Window", vec!["Minimize"]), // copy-exception: an action's identity; label() draws it
@@ -340,14 +353,10 @@ pub fn menus() -> Vec<Menu> {
                     use deep_shell::ui::input::{Copy, Cut, Paste, SelectAll};
                     items.extend([
                         MenuItem::separator(),
-                        MenuItem::os_action(copy::text("actions.cut"), Cut, OsAction::Cut),
-                        MenuItem::os_action(copy::text("actions.copy"), Copy, OsAction::Copy),
-                        MenuItem::os_action(copy::text("actions.paste"), Paste, OsAction::Paste),
-                        MenuItem::os_action(
-                            copy::text("actions.select_all"),
-                            SelectAll,
-                            OsAction::SelectAll,
-                        ),
+                        MenuItem::action(copy::text("actions.cut"), Cut),
+                        MenuItem::action(copy::text("actions.copy"), Copy),
+                        MenuItem::action(copy::text("actions.paste"), Paste),
+                        MenuItem::action(copy::text("actions.select_all"), SelectAll),
                     ]);
                 }
                 "View" => {
@@ -448,7 +457,7 @@ pub enum Selected {
     Nothing,
 }
 
-fn ask_session(ask: &str) -> String {
+pub(crate) fn ask_session(ask: &str) -> String {
     crate::record::with_view(|view| {
         view.inbox
             .iter()
@@ -517,11 +526,6 @@ pub fn hub_write(method: &'static str, params: Value, what: String, cx: &mut App
     .detach();
 }
 
-/// The asks in the order Needs you draws them: open ones oldest first, then those put off till later.
-pub fn needs_you_order() -> Vec<String> {
-    crate::views::needs_you_order()
-}
-
 /// Runs the table's action `name` on what is selected in `window`.
 pub fn run(name: &str, window: &mut Window, cx: &mut App) {
     let selected = selected(window, cx);
@@ -532,9 +536,18 @@ pub fn run(name: &str, window: &mut Window, cx: &mut App) {
         "Quit DeepBuild" => cx.quit(),
         "Minimize" => window.minimize_window(),
         "Close Window" => window.remove_window(),
-        "Write in the box" | "Write to it" => crate::words::focus(window, cx),
+        "Write in the box" => crate::words::focus(window, cx),
+        "Write to it" => {
+            if let Some(session) = session_of(&selected) {
+                crate::open::open(&Address::session(&session), window, cx).ok();
+            }
+            crate::words::focus(window, cx);
+        }
         "Undo answer" => crate::card::undo(window, cx),
         "Find" => crate::find::open(window, cx),
+        "Bigger" => crate::chrome::keep_scale(crate::chrome::next_step(true), cx),
+        "Smaller" => crate::chrome::keep_scale(crate::chrome::next_step(false), cx),
+        "Actual Size" => crate::chrome::keep_scale(crate::chrome::ACTUAL, cx),
         "Back" => crate::open::walk(true, window, cx),
         "Forward" => crate::open::walk(false, window, cx),
         "Next area" => crate::views::next_area(window, cx),
@@ -579,7 +592,14 @@ pub fn run(name: &str, window: &mut Window, cx: &mut App) {
             }
         }
         "Later" if !cfg!(feature = "plant-no-later") => {
-            if let Selected::Ask { ask, .. } = &selected {
+            let ask = match selected {
+                Selected::Ask { ask, .. } => Some(ask),
+                Selected::Session(session) => needs_you_order()
+                    .into_iter()
+                    .find(|ask| ask_session(ask) == session),
+                Selected::Nothing => None,
+            };
+            if let Some(ask) = ask {
                 hub_write(
                     "ask.later",
                     json!({ "ask": ask }),
@@ -638,6 +658,33 @@ mod tests {
                 action.name
             );
         }
+    }
+
+    #[std::prelude::v1::test]
+    fn bigger_runs_on_plus_typed_with_or_without_shift_and_its_menu_shows_plus() {
+        let cx = &mut deep_shell::ui::TestAppContext::single();
+        cx.update(|cx| {
+            bind(cx);
+            let bigger = Run {
+                name: "Bigger".into(),
+            };
+            let keymap = cx.key_bindings();
+            let keymap = keymap.borrow();
+            let keys: Vec<String> = keymap
+                .bindings_for_action(&bigger)
+                .map(|b| b.keystrokes()[0].unparse(host()))
+                .collect();
+            let on_host = |key: &str| {
+                Keystroke::parse_with_os(key, host())
+                    .expect("the table's key parses")
+                    .unparse(host())
+            };
+            assert_eq!(keys, [on_host("cmd-+"), on_host("cmd-=")]);
+            assert_eq!(
+                menu_key(&bigger, cx).as_deref(),
+                Some(on_host("cmd-+").as_str())
+            );
+        });
     }
 
     #[std::prelude::v1::test]

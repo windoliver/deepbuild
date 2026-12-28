@@ -3,358 +3,94 @@ use std::path::Path;
 use deep_canvas::schedule::sha256_hex;
 use serde_json::Value;
 
-const FILES: &[(&str, &[u8])] = &[
-    (
-        "logic_01_counter.json",
-        include_bytes!("../../gallery/logic_01_counter.json"),
-    ),
-    (
-        "logic_01_counter.wat",
-        include_bytes!("../../gallery/logic_01_counter.wat"),
-    ),
-    (
-        "logic_01_counter.wasm",
-        include_bytes!("../../gallery/logic_01_counter.wasm"),
-    ),
-    (
-        "logic_02_dice.json",
-        include_bytes!("../../gallery/logic_02_dice.json"),
-    ),
-    (
-        "logic_02_dice.wat",
-        include_bytes!("../../gallery/logic_02_dice.wat"),
-    ),
-    (
-        "logic_02_dice.wasm",
-        include_bytes!("../../gallery/logic_02_dice.wasm"),
-    ),
-    (
-        "logic_03_reflex.json",
-        include_bytes!("../../gallery/logic_03_reflex.json"),
-    ),
-    (
-        "logic_03_reflex.wat",
-        include_bytes!("../../gallery/logic_03_reflex.wat"),
-    ),
-    (
-        "logic_03_reflex.wasm",
-        include_bytes!("../../gallery/logic_03_reflex.wasm"),
-    ),
-    (
-        "logic_04_twentyone.json",
-        include_bytes!("../../gallery/logic_04_twentyone.json"),
-    ),
-    (
-        "logic_04_twentyone.wat",
-        include_bytes!("../../gallery/logic_04_twentyone.wat"),
-    ),
-    (
-        "logic_04_twentyone.wasm",
-        include_bytes!("../../gallery/logic_04_twentyone.wasm"),
-    ),
-    (
-        "logic_05_lights.json",
-        include_bytes!("../../gallery/logic_05_lights.json"),
-    ),
-    (
-        "logic_05_lights.wat",
-        include_bytes!("../../gallery/logic_05_lights.wat"),
-    ),
-    (
-        "logic_05_lights.wasm",
-        include_bytes!("../../gallery/logic_05_lights.wasm"),
-    ),
-    (
-        "logic_06_simon.json",
-        include_bytes!("../../gallery/logic_06_simon.json"),
-    ),
-    (
-        "logic_06_simon.wat",
-        include_bytes!("../../gallery/logic_06_simon.wat"),
-    ),
-    (
-        "logic_06_simon.wasm",
-        include_bytes!("../../gallery/logic_06_simon.wasm"),
-    ),
-    (
-        "logic_07_door.json",
-        include_bytes!("../../gallery/logic_07_door.json"),
-    ),
-    (
-        "logic_07_door.wat",
-        include_bytes!("../../gallery/logic_07_door.wat"),
-    ),
-    (
-        "logic_07_door.wasm",
-        include_bytes!("../../gallery/logic_07_door.wasm"),
-    ),
-    (
-        "logic_08_drop.json",
-        include_bytes!("../../gallery/logic_08_drop.json"),
-    ),
-    (
-        "logic_08_drop.wat",
-        include_bytes!("../../gallery/logic_08_drop.wat"),
-    ),
-    (
-        "logic_08_drop.wasm",
-        include_bytes!("../../gallery/logic_08_drop.wasm"),
-    ),
-    (
-        "logic_09_net.json",
-        include_bytes!("../../gallery/logic_09_net.json"),
-    ),
-    (
-        "logic_09_net.wat",
-        include_bytes!("../../gallery/logic_09_net.wat"),
-    ),
-    (
-        "logic_09_net.wasm",
-        include_bytes!("../../gallery/logic_09_net.wasm"),
-    ),
-    (
-        "logic_10_orders.json",
-        include_bytes!("../../gallery/logic_10_orders.json"),
-    ),
-    (
-        "logic_10_orders.wat",
-        include_bytes!("../../gallery/logic_10_orders.wat"),
-    ),
-    (
-        "logic_10_orders.wasm",
-        include_bytes!("../../gallery/logic_10_orders.wasm"),
-    ),
-    (
-        "logic_11_scout.json",
-        include_bytes!("../../gallery/logic_11_scout.json"),
-    ),
-    (
-        "logic_11_scout.wat",
-        include_bytes!("../../gallery/logic_11_scout.wat"),
-    ),
-    (
-        "logic_11_scout.wasm",
-        include_bytes!("../../gallery/logic_11_scout.wasm"),
-    ),
-    (
-        "logic_12_gap.json",
-        include_bytes!("../../gallery/logic_12_gap.json"),
-    ),
-    (
-        "logic_12_gap.wat",
-        include_bytes!("../../gallery/logic_12_gap.wat"),
-    ),
-    (
-        "logic_12_gap.wasm",
-        include_bytes!("../../gallery/logic_12_gap.wasm"),
-    ),
-    (
-        "logic_13_line.json",
-        include_bytes!("../../gallery/logic_13_line.json"),
-    ),
-    (
-        "logic_13_line.wat",
-        include_bytes!("../../gallery/logic_13_line.wat"),
-    ),
-    (
-        "logic_13_line.wasm",
-        include_bytes!("../../gallery/logic_13_line.wasm"),
-    ),
-    (
-        "logic_14_kettle.json",
-        include_bytes!("../../gallery/logic_14_kettle.json"),
-    ),
-    (
-        "logic_14_kettle.wat",
-        include_bytes!("../../gallery/logic_14_kettle.wat"),
-    ),
-    (
-        "logic_14_kettle.wasm",
-        include_bytes!("../../gallery/logic_14_kettle.wasm"),
-    ),
-    (
-        "logic_15_board.json",
-        include_bytes!("../../gallery/logic_15_board.json"),
-    ),
-    (
-        "logic_15_board.wat",
-        include_bytes!("../../gallery/logic_15_board.wat"),
-    ),
-    (
-        "logic_15_board.wasm",
-        include_bytes!("../../gallery/logic_15_board.wasm"),
-    ),
-    (
-        "logic_16_forklift.json",
-        include_bytes!("../../gallery/logic_16_forklift.json"),
-    ),
-    (
-        "logic_16_forklift.wat",
-        include_bytes!("../../gallery/logic_16_forklift.wat"),
-    ),
-    (
-        "logic_16_forklift.wasm",
-        include_bytes!("../../gallery/logic_16_forklift.wasm"),
-    ),
-    (
-        "logic_17_climb.json",
-        include_bytes!("../../gallery/logic_17_climb.json"),
-    ),
-    (
-        "logic_17_climb.wat",
-        include_bytes!("../../gallery/logic_17_climb.wat"),
-    ),
-    (
-        "logic_17_climb.wasm",
-        include_bytes!("../../gallery/logic_17_climb.wasm"),
-    ),
-    (
-        "logic_18_explore.json",
-        include_bytes!("../../gallery/logic_18_explore.json"),
-    ),
-    (
-        "logic_18_explore.wat",
-        include_bytes!("../../gallery/logic_18_explore.wat"),
-    ),
-    (
-        "logic_18_explore.wasm",
-        include_bytes!("../../gallery/logic_18_explore.wasm"),
-    ),
-    (
-        "logic_18_explore.cell_0_0.json",
-        include_bytes!("../../gallery/logic_18_explore.cell_0_0.json"),
-    ),
-    (
-        "logic_18_explore.cell_0_1.json",
-        include_bytes!("../../gallery/logic_18_explore.cell_0_1.json"),
-    ),
-    (
-        "logic_18_explore.cell_1_0.json",
-        include_bytes!("../../gallery/logic_18_explore.cell_1_0.json"),
-    ),
-    (
-        "logic_18_explore.cell_1_1.json",
-        include_bytes!("../../gallery/logic_18_explore.cell_1_1.json"),
-    ),
-    (
-        "logic_19_dash.json",
-        include_bytes!("../../gallery/logic_19_dash.json"),
-    ),
-    (
-        "logic_19_dash.wat",
-        include_bytes!("../../gallery/logic_19_dash.wat"),
-    ),
-    (
-        "logic_19_dash.wasm",
-        include_bytes!("../../gallery/logic_19_dash.wasm"),
-    ),
-    (
-        "logic_20_guard.json",
-        include_bytes!("../../gallery/logic_20_guard.json"),
-    ),
-    (
-        "logic_20_guard.wat",
-        include_bytes!("../../gallery/logic_20_guard.wat"),
-    ),
-    (
-        "logic_20_guard.wasm",
-        include_bytes!("../../gallery/logic_20_guard.wasm"),
-    ),
-    (
-        "marks2d_01_paddle.json",
-        include_bytes!("../../gallery/marks2d_01_paddle.json"),
-    ),
-    (
-        "marks2d_01_paddle.wat",
-        include_bytes!("../../gallery/marks2d_01_paddle.wat"),
-    ),
-    (
-        "marks2d_01_paddle.wasm",
-        include_bytes!("../../gallery/marks2d_01_paddle.wasm"),
-    ),
-    (
-        "marks2d_02_maze.json",
-        include_bytes!("../../gallery/marks2d_02_maze.json"),
-    ),
-    (
-        "marks2d_02_maze.wat",
-        include_bytes!("../../gallery/marks2d_02_maze.wat"),
-    ),
-    (
-        "marks2d_02_maze.wasm",
-        include_bytes!("../../gallery/marks2d_02_maze.wasm"),
-    ),
-    (
-        "marks2d_03_quiz.json",
-        include_bytes!("../../gallery/marks2d_03_quiz.json"),
-    ),
-    (
-        "marks2d_03_quiz.wat",
-        include_bytes!("../../gallery/marks2d_03_quiz.wat"),
-    ),
-    (
-        "marks2d_03_quiz.wasm",
-        include_bytes!("../../gallery/marks2d_03_quiz.wasm"),
-    ),
-    (
-        "marks2d_04_pairs.json",
-        include_bytes!("../../gallery/marks2d_04_pairs.json"),
-    ),
-    (
-        "marks2d_04_pairs.wat",
-        include_bytes!("../../gallery/marks2d_04_pairs.wat"),
-    ),
-    (
-        "marks2d_04_pairs.wasm",
-        include_bytes!("../../gallery/marks2d_04_pairs.wasm"),
-    ),
-    (
-        "marks2d_05_spotlight.json",
-        include_bytes!("../../gallery/marks2d_05_spotlight.json"),
-    ),
-    (
-        "marks2d_05_spotlight.wat",
-        include_bytes!("../../gallery/marks2d_05_spotlight.wat"),
-    ),
-    (
-        "marks2d_05_spotlight.wasm",
-        include_bytes!("../../gallery/marks2d_05_spotlight.wasm"),
-    ),
-    (
-        "marks2d_06_shutter.json",
-        include_bytes!("../../gallery/marks2d_06_shutter.json"),
-    ),
-    (
-        "marks2d_06_shutter.wat",
-        include_bytes!("../../gallery/marks2d_06_shutter.wat"),
-    ),
-    (
-        "marks2d_06_shutter.wasm",
-        include_bytes!("../../gallery/marks2d_06_shutter.wasm"),
-    ),
-    (
-        "marks2d_06_shutter.png",
-        include_bytes!("../../gallery/marks2d_06_shutter.png"),
-    ),
-];
+const FILES: &[(&str, &[u8])] = gallery! { include_bytes:
+    "energy_book" => "look.json";
+    "logic_01_counter" => "json" "wat" "wasm";
+    "logic_02_dice" => "json" "wat" "wasm";
+    "logic_03_reflex" => "json" "wat" "wasm";
+    "logic_04_twentyone" => "json" "wat" "wasm";
+    "logic_05_lights" => "json" "wat" "wasm";
+    "logic_06_simon" => "json" "wat" "wasm";
+    "logic_07_door" => "json" "wat" "wasm";
+    "logic_08_drop" => "json" "wat" "wasm";
+    "logic_09_net" => "json" "wat" "wasm";
+    "logic_10_orders" => "json" "wat" "wasm";
+    "logic_11_scout" => "json" "wat" "wasm";
+    "logic_12_gap" => "json" "wat" "wasm";
+    "logic_13_line" => "json" "wat" "wasm";
+    "logic_14_kettle" => "json" "wat" "wasm";
+    "logic_15_board" => "json" "wat" "wasm";
+    "logic_16_forklift" => "json" "wat" "wasm";
+    "logic_17_climb" => "json" "wat" "wasm";
+    "logic_18_explore" => "json" "wat" "wasm"
+        "cell_0_0.json" "cell_0_1.json" "cell_1_0.json" "cell_1_1.json";
+    "logic_19_dash" => "json" "wat" "wasm";
+    "logic_20_guard" => "json" "wat" "wasm";
+    "logic_21_volts" => "json" "wat" "wasm";
+    "logic_22_dig" => "json" "wat" "wasm";
+    "logic_23_bell" => "json" "wat" "wasm" "stg";
+    "marks2d_01_paddle" => "json" "wat" "wasm";
+    "marks2d_02_maze" => "json" "wat" "wasm";
+    "marks2d_03_quiz" => "json" "wat" "wasm";
+    "marks2d_04_pairs" => "json" "wat" "wasm";
+    "marks2d_05_spotlight" => "json" "wat" "wasm";
+    "marks2d_06_shutter" => "json" "wat" "wasm" "png";
+    "marks2d_07_panel" => "json" "wat" "wasm" "png";
+    "input_01_greenhouse" => "json" "wat" "wasm";
+    "input_02_safe" => "json" "wat" "wasm";
+    "input_03_rover" => "json" "wat" "wasm";
+    "input_04_signal" => "json" "wat" "wasm";
+    "data_01_harvest" => "json" "wat" "wasm";
+    "data_02_hexes" => "json" "wat" "wasm" "png";
+    "data_03_spread" => "json" "wat" "wasm";
+    "data_04_whirl" => "json" "wat" "wasm";
+    "data_05_saddle" => "json" "wat" "wasm";
+    "cells_01_dungeon" => "json" "wat" "wasm";
+    "cells_02_garden" => "json" "wat" "wasm";
+    "cells_03_snake" => "json" "wat" "wasm";
+    "cells_04_flood" => "json" "wat" "wasm";
+    "motion_01_hop" => "json" "wat" "wasm";
+    "motion_02_lanterns" => "json" "wat" "wasm";
+    "motion_03_crane" => "json" "wat" "wasm";
+    "motion_04_bloom" => "json" "wat" "wasm";
+    "physics_01_ferry" => "json" "wat" "wasm";
+    "physics_02_gap" => "json" "wat" "wasm";
+    "physics_03_park" => "json" "wat" "wasm";
+    "physics_04_breakout" => "json" "wat" "wasm";
+    "effects_01_forge" => "json" "wat" "wasm";
+    "effects_02_dusk" => "json" "wat" "wasm";
+    "effects_03_graffiti" => "json" "wat" "wasm";
+    "effects_04_aurora" => "json" "wat" "wasm";
+    "net_01_tug" => "json" "wat" "wasm";
+    "net_02_sprint" => "json" "wat" "wasm";
+    "net_03_buzz" => "json" "wat" "wasm";
+    "net_04_vault" => "json" "wat" "wasm";
+    "media_01_bell" => "json" "wat" "wasm" "wav";
+    "media_02_beat" => "json" "wat" "wasm" "wav";
+    "media_03_echo" => "json" "wat" "wasm" "wav";
+    "media_04_go" => "json" "wat" "wasm" "wav" "transcript.json" "words.json";
+    "scene3d_01_lighthouse" => "json" "wat" "wasm";
+    "scene3d_02_potter" => "json" "wat" "wasm";
+    "scene3d_03_orchard" => "json" "wat" "wasm";
+    "scene3d_04_swan" => "json" "wat" "wasm" "png";
+    "scene3d_05_boiler" => "json" "wat" "wasm";
+    "scene3d_06_mill" => "json" "wat" "wasm" "glb";
+    "scene3d_06_mill_sails_0" => "glb";
+    "scene3d_06_mill_sails_1" => "glb";
+    "scene3d_06_mill_sails_2" => "glb";
+    "scene3d_06_mill_sails_3" => "glb";
+    "scene3d_06_mill_sails_4" => "glb";
+    "scene3d_06_mill_sails_5" => "glb";
+};
 
 pub(super) fn bytes(file: &str) -> Option<Vec<u8>> {
     let held = FILES.iter().find(|(name, _)| *name == file);
     held.map(|(_, bytes)| bytes.to_vec())
 }
 
-fn named<'a>(value: &'a Value, into: &mut Vec<&'a str>) {
-    match value {
-        Value::String(s) if s.len() == 64 => into.push(s),
-        Value::Array(list) => list.iter().for_each(|v| named(v, into)),
-        Value::Object(map) => map.values().for_each(|v| named(v, into)),
-        _ => {}
-    }
-}
-
 pub(crate) fn keep(evidence: &Path, document: &Value) {
-    let mut hashes = Vec::new();
-    named(document, &mut hashes);
+    let mut hashes: Vec<&str> = Vec::new();
+    crate::evidence::named(document, &mut hashes);
     for sha in hashes {
         if crate::evidence::has(evidence, sha) {
             continue;

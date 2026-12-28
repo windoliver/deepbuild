@@ -7,7 +7,7 @@
 
 use serde_json::Value;
 
-use crate::document::{kind_text, member, Issue};
+use crate::document::{entries_in, kind_text, member, Issue};
 
 /// The sections whose entries may declare an exaggeration.
 pub const MAPPERS: [&str; 2] = ["drivers", "channels"];
@@ -67,14 +67,31 @@ fn exaggerations(doc: &Value) -> impl Iterator<Item = (&Value, f64, &str)> {
         .filter_map(|e| exaggerate(e).map(|(f, d)| (e, f, d)))
 }
 
+fn disclosed_in_items(doc: &Value) -> Vec<(&str, &Value, &str)> {
+    let mut out = Vec::new();
+    for (id, item) in entries_in(member(doc, "items")) {
+        let mut open: Vec<&Value> = member(item, "params").into_iter().collect();
+        while let Some(v) = open.pop() {
+            let Some(fields) = v.as_object() else {
+                continue;
+            };
+            if let Some(overlay) = member(v, "disclose").and_then(Value::as_str) {
+                out.push((id.as_str(), v, overlay));
+            }
+            open.extend(fields.values().filter(|v| v.is_object()));
+        }
+    }
+    out
+}
+
 /// Every overlay an exaggeration names as its disclosure.
 pub fn disclosures(doc: &Value) -> impl Iterator<Item = &str> {
     exaggerations(doc).map(|(_, _, d)| d)
 }
 
-/// What a disclosure's bare slot shows: `factor`, the factor of each exaggeration `overlay`
-/// discloses, or `shown_at`, the scale the parts they move are drawn at. `None` when it
-/// discloses none, the name is neither, or they disagree.
+/// A disclosure's bare slot: `factor` of each exaggeration `overlay` discloses, `shown_at`, the
+/// scale their parts are drawn at, or the named number field of each params object that names
+/// `overlay` as its `disclose`. `None` when it discloses none, no field has it, or they disagree.
 pub fn slot(doc: &Value, overlay: &str, name: &str) -> Option<f64> {
     let mut found = None;
     for (entry, factor, _) in exaggerations(doc).filter(|(_, _, d)| *d == overlay) {
@@ -88,17 +105,26 @@ pub fn slot(doc: &Value, overlay: &str, name: &str) -> Option<f64> {
         }
         found = Some(v);
     }
+    let items = disclosed_in_items(doc)
+        .into_iter()
+        .filter(|(_, _, d)| *d == overlay);
+    for (id, fields, _) in items {
+        let v = match name {
+            "shown_at" => shown_at(doc, id).1,
+            _ => member(fields, name)?.as_f64()?,
+        };
+        if found.is_some_and(|f| f != v) {
+            return None;
+        }
+        found = Some(v);
+    }
     found
 }
 
 /// The fields' shapes: an assembly's `shown_at` a number above 0; an `exaggerate` only a factor
 /// above 0 and not 1, and the overlay that discloses it, an item of an overlay kind.
 pub(crate) fn check(doc: &Value, issues: &mut Vec<Issue>) {
-    for (id, a) in member(doc, "assemblies")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, a) in entries_in(member(doc, "assemblies")) {
         if let Some(r) =
             member(a, "shown_at").filter(|r| !r.as_f64().is_some_and(|r| r.is_finite() && r > 0.0))
         {
@@ -114,11 +140,7 @@ pub(crate) fn check(doc: &Value, issues: &mut Vec<Issue>) {
     }
     let items = member(doc, "items");
     for section in MAPPERS {
-        for (id, entry) in member(doc, section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, entry) in entries_in(member(doc, section)) {
             let Some(e) = member(entry, "exaggerate") else {
                 continue;
             };
@@ -188,9 +210,9 @@ mod tests {
         json!({
             "assemblies": {"popup": {"shown_at": 0.25}, "inner": {"parent": "popup"}, "plain": {}},
             "items": {
-                "dot": {"kind": "mark.sphere@1", "parent": "holder"},
+                "dot": {"kind": "test.solid@1", "parent": "holder"},
                 "holder": {"kind": "group@1", "parent": "inner"},
-                "free": {"kind": "mark.sphere@1", "parent": "plain"},
+                "free": {"kind": "test.solid@1", "parent": "plain"},
                 "note": {"kind": "overlay.text@1", "params": {"template": "drawn {factor}× larger than real"}}
             },
             "drivers": {"swing": {"target": "items/dot/at/pos/0", "expr": "x", "exaggerate": {"factor": 200000, "disclose": "note"}}}

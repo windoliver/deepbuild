@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/qualify.ts": [
+    {
+      "find": [
+        "  passed: s.stoppedBy === null && s.checks.length > 0 && s.checks.every((c) => c.passed),"
+      ],
+      "wrong": [
+        "  passed: s.stoppedBy === null,"
+      ]
+    }
+  ]
+}

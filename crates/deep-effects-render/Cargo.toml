@@ -21,8 +21,7 @@ deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
 deep-gpu = { path = "../deep-gpu" }
 deep-scene3d-render = { path = "../deep-scene3d-render" }
-# Issue #1434 adds msl-out: a chrome effect's operator, written as Metal source for GPUI's renderer.
-naga = { version = "30", default-features = false, features = ["wgsl-in", "msl-out"] }
+naga = { version = "30", default-features = false, features = ["wgsl-in"] }
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
 wgpu-profiler = "0.28"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
@@ -98,3 +97,39 @@ path = "../../tests/acceptance/3799-redraft2-5049/pixels.rs"
 [[example]]
 name = "acceptance_3799_redraft2_base_pixels"
 path = "../../tests/acceptance/3799-redraft2-5049/base_pixels.rs"
+
+[[test]]
+name = "acceptance_2656_warm"
+path = "../../tests/acceptance/2656/warm.rs"
+
+[[test]]
+name = "acceptance_2656_pixels"
+path = "../../tests/acceptance/2656/pixels.rs"
+
+[[test]]
+name = "acceptance_2656_planted"
+path = "../../tests/acceptance/2656/planted.rs"
+
+[[test]]
+name = "acceptance_2656_memory"
+path = "../../tests/acceptance/2656/memory.rs"
+
+[[example]]
+name = "acceptance_2656_base_pixels"
+path = "../../tests/acceptance/2656/base_pixels.rs"
+
+[[test]]
+name = "acceptance_2656_redraft_pixels_a_pixels"
+path = "../../tests/acceptance/2656-redraft-pixels-a/pixels.rs"
+
+[[example]]
+name = "acceptance_2656_redraft_pixels_a_base_pixels"
+path = "../../tests/acceptance/2656-redraft-pixels-a/base_pixels.rs"
+
+[[test]]
+name = "acceptance_2656_redraft_pixels_b_pixels"
+path = "../../tests/acceptance/2656-redraft-pixels-b/pixels.rs"
+
+[[example]]
+name = "acceptance_2656_redraft_pixels_b_base_pixels"
+path = "../../tests/acceptance/2656-redraft-pixels-b/base_pixels.rs"

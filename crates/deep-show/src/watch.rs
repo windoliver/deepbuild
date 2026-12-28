@@ -24,6 +24,7 @@ use std::time::Duration;
 
 use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::Program;
+use deep_gpu::meter::{placeholder_picture, Ladder, Rung};
 use deep_shell::ui::*;
 use deep_shell::ui::{frame_link, presentation};
 use objc2::msg_send;
@@ -32,7 +33,7 @@ use serde_json::{json, Map, Value};
 
 use crate::hub::{Call, Hub, Planted, Scenario, Startup};
 use crate::idle::{self, Asked, By, Track, Usage};
-use crate::live::{ax_node, nodes, ns_view, read_tree, Node, STRIP};
+use crate::live::{ax_node, boxes_on, nodes, ns_view, read_tree, Node, STRIP};
 use crate::shared::FLICKS;
 use crate::window::bounds;
 use crate::window::refused;
@@ -99,10 +100,9 @@ pub fn parse(live: &Value, call: impl Fn(&Map<String, Value>) -> Option<Call>) -
     if o.keys().any(|k| !known.contains(&k.as_str())) {
         return None;
     }
-    let pace_hz = match o.get("pace_hz") {
-        None => None,
-        Some(h) => Some(h.as_u64().filter(|h| *h == 60 || *h == 120)? as u32),
-    };
+    let pace_hz = crate::optional(o.get("pace_hz"), |h| {
+        Some(h.as_u64().filter(|h| *h == 60 || *h == 120)? as u32)
+    })?;
     let watch = match (o.get("watch_from"), o.get("watch_ms")) {
         (None, None) => None,
         (from, Some(ms)) => {
@@ -115,28 +115,18 @@ pub fn parse(live: &Value, call: impl Fn(&Map<String, Value>) -> Option<Call>) -
         }
         (Some(_), None) => return None,
     };
-    let tree = match o.get("tree") {
-        None => false,
-        Some(t) => t.as_bool()?,
-    };
-    let after = match o.get("after") {
-        None => Vec::new(),
-        Some(list) => list
-            .as_array()?
-            .iter()
-            .map(|a| {
-                let c = a.get("call")?.as_object()?;
-                Some(After {
-                    after_ms: a.get("after_ms")?.as_u64()?,
-                    call: call(c)?,
-                    at: match c.get("at") {
-                        None => 0,
-                        Some(t) => t.as_i64().filter(|t| *t >= 0)?,
-                    },
-                })
-            })
-            .collect::<Option<_>>()?,
-    };
+    let tree = o.get("tree").map_or(Some(false), Value::as_bool)?;
+    let after = crate::listed(o.get("after"), |a| {
+        let c = a.get("call")?.as_object()?;
+        Some(After {
+            after_ms: a.get("after_ms")?.as_u64()?,
+            call: call(c)?,
+            at: match c.get("at") {
+                None => 0,
+                Some(t) => t.as_i64().filter(|t| *t >= 0)?,
+            },
+        })
+    })?;
     let hold_ms = match o.get("hold_ms") {
         None => 0,
         Some(h) => h.as_u64()?,
@@ -241,8 +231,10 @@ struct State {
     view: Option<EntityId>,
     /// #427: the live view's meter ladder, charged by each document frame it draws, and its
     /// class's frame limits.
-    ladder: deep_gpu::meter::Ladder,
+    ladder: Ladder,
     limits: deep_canvas::budget::Limits,
+    charged: Vec<(u64, Rung, f64)>,
+    drawn_rev: Option<u64>,
     /// #1551: when each request-frame callback ran, from the vendored frame link's hook.
     callbacks: Arc<Mutex<Vec<i64>>>,
     /// Whether the window has settled; the wakes asked of it since; the one an arriving pointer
@@ -273,7 +265,8 @@ impl State {
     fn show(hub: &Hub<'static>, doc: &str, panel: [f64; 4]) -> Option<Shown> {
         let rev = hub.current(doc)?.rev;
         let revision = hub.revision(doc, rev)?;
-        let drawable = crate::shared::drawable(&revision).as_object()?.clone();
+        let drawable = crate::shared::drawable(&hub.expanded(&revision));
+        let drawable = drawable.as_object()?.clone();
         let program = Program::compile(&drawable).ok();
         Some(
             Shown {
@@ -317,12 +310,12 @@ impl State {
         f.last().map(|(seq, _)| *seq)
     }
 
-    /// The document drawn at `t` as `screen` draws it, into the panel's pixels.
-    fn draw(&mut self, t: i64) -> Option<Arc<RenderImage>> {
+    /// The document drawn at `t` as `screen` draws it, into the panel's pixels at `scale`.
+    fn draw(&mut self, t: i64, scale: f64) -> Option<Arc<RenderImage>> {
         let palette = self.hub.look.light.clone();
         let ground = palette.get("ground").copied().unwrap_or([255; 3]);
         let record = self.hub.record();
-        let px_size = crate::snapshot::px([self.panel[2], self.panel[3]]);
+        let px_size = crate::snapshot::px([self.panel[2] * scale, self.panel[3] * scale]);
         let drawn = self
             .hub
             .renderer
@@ -413,20 +406,7 @@ impl Shown {
             &hub.record(),
             &hub.scenario.evidence,
         ) {
-            let scale = drawn.scale(px_size);
-            let mut boxes: Vec<(String, [f64; 4])> = drawn
-                .boxes()
-                .into_iter()
-                .map(|(id, b)| {
-                    let at = [
-                        panel[0] + b[0] * scale,
-                        panel[1] + b[1] * scale,
-                        b[2] * scale,
-                        b[3] * scale,
-                    ];
-                    (id, at)
-                })
-                .collect();
+            let mut boxes = boxes_on(panel, &drawn, px_size);
             // An item heard but drawn in no box (a path) is still a node of the tree `see`
             // reads (criterion 4: "VoiceOver names every part"), at the panel it draws in.
             let mut heard = revision.clone();
@@ -455,6 +435,25 @@ fn picture(mut rgba: Vec<u8>, size: [u16; 2]) -> Option<Arc<RenderImage>> {
     }
     let frame = image::RgbaImage::from_raw(u32::from(size[0]), u32::from(size[1]), rgba)?;
     Some(Arc::new(RenderImage::new([image::shell::frame(frame)])))
+}
+
+/// The live view's ladder: its picture is rastered on the CPU, with no effects or levels of
+/// detail to drop, so those rungs are stepped over.
+fn live_ladder() -> Ladder {
+    let mut ladder = Ladder::new(Default::default()).0;
+    ladder.skip(&[Rung::EffectsOff, Rung::LodDown]);
+    ladder
+}
+
+fn pointed(state: &RefCell<State>, input: usize) -> objc2_foundation::NSPoint {
+    let mut st = state.borrow_mut();
+    st.pending_input = Some(input);
+    let panel = st.panel;
+    let height = panel[1] + panel[3] + f64::from(STRIP);
+    objc2_foundation::NSPoint::new(
+        panel[0] + panel[2] / 2. + (input % 7) as f64,
+        height - (panel[1] + panel[3] / 2.),
+    )
 }
 
 /// Arms the frame `seq`: `left` display-link callbacks, each a wakeup, the last notifying the
@@ -506,16 +505,35 @@ impl Render for View {
                 let t0 = *st.clock.t0.get_or_insert(predicted);
                 let t = ((predicted - t0) as i128 * i128::from(FLICKS) / 1_000_000_000) as i64;
                 let began = host_ns();
-                if let Some(picture) = st.draw(t) {
+                let new_rev = st.drawn_rev != Some(st.shown.rev);
+                if new_rev && st.drawn_rev.is_some() {
+                    st.ladder.view_changed();
+                }
+                st.drawn_rev = Some(st.shown.rev);
+                let rung = st.ladder.rung();
+                let drawn = match rung {
+                    Rung::Placeholder => {
+                        let px_size = crate::snapshot::px([st.panel[2], st.panel[3]]);
+                        picture(placeholder_picture(px_size.map(u32::from)), px_size)
+                    }
+                    _ if st.picture.is_none() => st.draw(t, 1.0),
+                    _ if new_rev => st.draw(t, rung.scale(1.0)),
+                    Rung::Freeze => None,
+                    Rung::Hz30 if seq.is_multiple_of(2) => None,
+                    _ => st.draw(t, rung.scale(1.0)),
+                };
+                let charges = drawn.is_some() || rung == Rung::Freeze;
+                if let Some(picture) = drawn {
                     if let Some(old) = st.picture.replace(picture) {
                         let _ = window.drop_image(old);
                     }
                 }
-                // #427: the frame's CPU time charges the live view's meter; the window draws
-                // on the CPU, so no GPU time is charged.
                 let cpu_ms = (host_ns() - began) as f64 / 1e6;
-                let limits = st.limits;
-                let _ = st.ladder.frame(0.0, cpu_ms, &limits, false, false);
+                st.charged.push((seq, rung, cpu_ms));
+                if charges && st.hub.scenario.planted != Some(Planted::LadderPinnedTop) {
+                    let limits = st.limits;
+                    let _ = st.ladder.frame(0.0, cpu_ms, &limits, false, false);
+                }
                 let each_vsync =
                     st.settled && st.hub.scenario.planted == Some(Planted::ArmsEachVsync);
                 if (st.moves_after(t) || each_vsync) && !st.armed {
@@ -527,7 +545,7 @@ impl Render for View {
                 // A priming frame does a document frame's work, evaluating and rastering it at
                 // 0, but presents only the ground: the latency the clock measures from it is a
                 // document frame's.
-                let _ = st.draw(0);
+                let _ = st.draw(0, 1.0);
             }
         }
         let picture = st.picture.clone();
@@ -738,8 +756,10 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
         },
         feedback,
         stage: Stage::OrderingIn,
-        ladder: deep_gpu::meter::Ladder::new(Default::default()).0,
+        ladder: live_ladder(),
         limits,
+        charged: Vec::new(),
+        drawn_rev: None,
         picture: None,
         view: None,
         callbacks,
@@ -998,6 +1018,7 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                     // far, and its meter's rung, before the call runs.
                     let wakeups = st.clock.wakeups.len();
                     let rung = st.ladder.rung().name();
+                    let reason = st.ladder.reason().name();
                     let doc = st.doc.clone();
                     st.hub.now = st.hub.now.max(a.at);
                     let reply = st.hub.call(&a.call);
@@ -1039,6 +1060,7 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                         "presented": presented,
                         "wakeups": wakeups,
                         "rung": rung,
+                        "reason": reason,
                         "reply": reply,
                     })
                 });
@@ -1122,15 +1144,7 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                         let posted = Arc::new(std::sync::atomic::AtomicI64::new(0));
                         let stamp = posted.clone();
                         let _ = handle.update(cx, |_, window, cx| {
-                            let mut st = state.borrow_mut();
-                            st.pending_input = Some(i);
-                            let panel = st.panel;
-                            drop(st);
-                            let height = panel[1] + panel[3] + f64::from(STRIP);
-                            let point = objc2_foundation::NSPoint::new(
-                                panel[0] + panel[2] / 2. + (i % 7) as f64,
-                                height - (panel[1] + panel[3] / 2.),
-                            );
+                            let point = pointed(&state, i);
                             let ns_window = ns_window(window);
                             let event = (!ns_window.is_null())
                                 .then(|| unsafe {
@@ -1158,15 +1172,7 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                     }
                     By::Input => {
                         let _ = handle.update(cx, |_, window, _| {
-                            let mut st = state.borrow_mut();
-                            st.pending_input = Some(i);
-                            let panel = st.panel;
-                            drop(st);
-                            let height = panel[1] + panel[3] + f64::from(STRIP);
-                            let point = objc2_foundation::NSPoint::new(
-                                panel[0] + panel[2] / 2. + (i % 7) as f64,
-                                height - (panel[1] + panel[3] / 2.),
-                            );
+                            let point = pointed(&state, i);
                             let ns_window = ns_window(window);
                             if !ns_window.is_null() {
                                 // SAFETY: the window's live NSWindow, on the main thread.
@@ -1245,10 +1251,13 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                             .into_iter()
                             .filter(|(_, at)| (from..=to).contains(at))
                             .map(|(f, at)| {
+                                let charged = st.charged.iter().find(|c| c.0 == f.seq);
                                 json!({
                                     "frame_seq": f.seq, "rev": f.rev, "predicted_ns": f.predicted,
                                     "presented_ns": at, "refresh_ns": st.clock.pace_ns.round(),
                                     "drawable_wait_ns": waits.get(&f.seq).copied(),
+                                    "rung": charged.map(|c| c.1.name()),
+                                    "cpu_ms": charged.map(|c| c.2),
                                 })
                             })
                             .collect();
@@ -1272,6 +1281,7 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                     "wakeups": wakeups,
                     "tree": tree,
                     "after": after_out,
+                    "peak_gpu_bytes": deep_shell::ui::frame_log::peak_gpu_bytes(),
                 });
                 st.idle_readings(&mut live, watch);
                 json!({ "ok": true, "replies": replies, "live": live })

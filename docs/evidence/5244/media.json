@@ -1,0 +1,32 @@
+[
+  {
+    "name": "5244-base-lamps-still-1s.png",
+    "bytes": 130168,
+    "sha256": "84981e5757b6359186fedf7576fbab74cc8289de630bc4513c71ace90ef96eb8",
+    "commit": "53ce56146ea0ea1ca9c6ea3b6a2fa1fc10b7d4e0"
+  },
+  {
+    "name": "5244-base-shot-look-still-1s.png",
+    "bytes": 129872,
+    "sha256": "cd947503a83bb43e292fe66091744031387cc7adf844dd0cf703748d18889d64",
+    "commit": "53ce56146ea0ea1ca9c6ea3b6a2fa1fc10b7d4e0"
+  },
+  {
+    "name": "5244-head-lamps-still-1s.png",
+    "bytes": 124564,
+    "sha256": "b4f5b76b1bbdc7a165470b6447afa860ac0bcf0468400cad4932176be68d3856",
+    "commit": "53ce56146ea0ea1ca9c6ea3b6a2fa1fc10b7d4e0"
+  },
+  {
+    "name": "5244-head-shot-look-still-1s.png",
+    "bytes": 120979,
+    "sha256": "f6ada5f37421eecb4df932cc24d9c7127fd98f33031a35c3e409f5228b1a754d",
+    "commit": "53ce56146ea0ea1ca9c6ea3b6a2fa1fc10b7d4e0"
+  },
+  {
+    "name": "5244-live-lamps-frame.png",
+    "bytes": 140177,
+    "sha256": "1fa010132cbc526a97a8be9119e4d1614d34fb339fc1a858db74d84213e74dc1",
+    "commit": "53ce56146ea0ea1ca9c6ea3b6a2fa1fc10b7d4e0"
+  }
+]

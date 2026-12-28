@@ -12,6 +12,7 @@ mod drawn;
 mod efficiency_marks;
 mod fault_point;
 mod fill;
+mod flat_ahead;
 mod gpu;
 mod handoff_fixtures;
 mod kit_fill;
@@ -114,6 +115,7 @@ registry! {
     "kit_gpu_pass" => kit_gpu_pass::run,
     "spans_mark" => spans_mark::run,
     "player_blit" => player_blit::run,
+    "flat_ahead" => flat_ahead::run,
 }
 
 pub fn planted_names() -> impl Iterator<Item = &'static str> {

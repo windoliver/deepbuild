@@ -1,0 +1,64 @@
+{
+  "jobs": "four jobs run by Node from packages/jobs/asset-tools/pixel as the hub runs a tool: atlas.pack (40 tiles of 16 px into 512 px), tiles.transitions with corners_and_sides (three pairs) and with edges_6 (one pair), and sprite.procedural (a 32 px hero, 8 frames, slate32, seed 2^64 - 1); outputs is each job's count of outputs and the SHA-256 of their sorted name and SHA-256 lines",
+  "lane": "Linux x86_64 is a linux/amd64 container on the reference Mac (the local deepbuild-headless image and its Node, no network, the checkout mounted read-only), as #1983 runs CPU checks; emulated, so it proves the bytes and never a timing",
+  "runs": [
+    {
+      "arch": "arm64",
+      "platform": "darwin",
+      "node": "v26.14.0",
+      "zlib": "1.2.12",
+      "emulated": false,
+      "outputs": {
+        "atlas": {
+          "outputs": 2,
+          "sha256": "67c50e15b90b16ebd379a14d645f7f271ab5b01daf4c471eb4c5f231ee891a59",
+          "first": "atlas 16c35f5e7f0bf6fcd40ff057b2a247a35ed4a3e75fe49bb6e5bfcd9879cdd309"
+        },
+        "corners": {
+          "outputs": 142,
+          "sha256": "4d88a285ab7d2c6d1b9c273e38c3120f51e3556c8f72c7bf01d9950467869935",
+          "first": "tile.grass.wall.0 f88037a94a6a4e2c972431f4199fb3d927c8335ef52685ccd6d2f42c8cb23263"
+        },
+        "hex": {
+          "outputs": 65,
+          "sha256": "deea7f76e339d398042ede8cae79c64f69b09ed4d2a0532e99f589e2e88cce67",
+          "first": "tile.water.grass.0 b01ae6945b742a23e0d8df23ac21c8b360cbd8a3a4ed68f957699ce89853419c"
+        },
+        "sprites": {
+          "outputs": 2,
+          "sha256": "30312b68c5e4cb36d43f540cac0a2de041383c4ffe87e619f64094c0aba21a36",
+          "first": "receipt 3c218a3df710210810499e4abe6ac2983f0e81cdbef7b774135e38c1e8b46c10"
+        }
+      }
+    },
+    {
+      "arch": "x64",
+      "platform": "linux",
+      "node": "v24.22.0",
+      "zlib": "1.3.2.1-motley-285e94b",
+      "emulated": true,
+      "outputs": {
+        "atlas": {
+          "outputs": 2,
+          "sha256": "67c50e15b90b16ebd379a14d645f7f271ab5b01daf4c471eb4c5f231ee891a59",
+          "first": "atlas 16c35f5e7f0bf6fcd40ff057b2a247a35ed4a3e75fe49bb6e5bfcd9879cdd309"
+        },
+        "corners": {
+          "outputs": 142,
+          "sha256": "4d88a285ab7d2c6d1b9c273e38c3120f51e3556c8f72c7bf01d9950467869935",
+          "first": "tile.grass.wall.0 f88037a94a6a4e2c972431f4199fb3d927c8335ef52685ccd6d2f42c8cb23263"
+        },
+        "hex": {
+          "outputs": 65,
+          "sha256": "deea7f76e339d398042ede8cae79c64f69b09ed4d2a0532e99f589e2e88cce67",
+          "first": "tile.water.grass.0 b01ae6945b742a23e0d8df23ac21c8b360cbd8a3a4ed68f957699ce89853419c"
+        },
+        "sprites": {
+          "outputs": 2,
+          "sha256": "30312b68c5e4cb36d43f540cac0a2de041383c4ffe87e619f64094c0aba21a36",
+          "first": "receipt 3c218a3df710210810499e4abe6ac2983f0e81cdbef7b774135e38c1e8b46c10"
+        }
+      }
+    }
+  ]
+}

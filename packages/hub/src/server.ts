@@ -16,7 +16,7 @@ import { keepRunsAsYouOut } from '@deepbuild/supervisor';
 import { keepResumeId, keptResumeId } from './resume-id.js';
 import { claudeSettings, readJson, relations, HOLD_MARGIN_MS, STOP_HOLD_MS, type Relation } from './claude-settings.js';
 import { keepsCodexSettings, stopTimeoutS } from './codex-settings.js';
-import { Conn, type Role } from './connection.js';
+import { Conn, processNamed, type Peer, type Role } from './connection.js';
 import { contractAdapter, rpcTable, type DeprecatedNotice } from './contracts.js';
 import { coreInline, coreWorker, type CoreLink } from './core-link.js';
 import { prCommands } from './pr-commands.js';
@@ -30,9 +30,10 @@ import { listenAt, listening } from './listen-at.js';
 import { ASKING, asksOf } from './rule-asks.js';
 import { hearsScopedRules } from './rule-load.js';
 import { handleOf as ruleHandle, noticeText } from './rules.js';
+import { LateHooks, untell, type CarriedBy } from './rules-heard.js';
 import { listenOnlyToYou } from './local-socket.js';
 import { dropTestSettings, endpoint, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
-import { shedStartup } from './settle.js';
+import { shedFirstReads, shedStartup } from './settle.js';
 import { processHealth } from './process-health.js';
 import { ProcessVersions } from './process-versions.js';
 import { replay } from './replay.js';
@@ -46,7 +47,7 @@ import { plantedStart } from './plant.js';
 import { toolList } from './tools.js';
 import { gatesOff, setGatesOff } from './watch.js';
 import { HostLinks } from './host-link.js';
-import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
+import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, MAX_LINE, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, PayloadDrifts, type Plant, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
 import { testHeld } from './test-held.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { noticed, versionRefusal } from './line-replies.js';
@@ -60,7 +61,6 @@ import { budgetFile, readBudget, spend, spentWhy } from './restart-budget.js';
 import { parserInline, parserPool, type Parsers } from './parser-pool.js';
 
 /** How often the hub checks that its lock file is still the one it holds (#909): the design says at least once a minute. */
-const MAX_LINE = 64 << 20;
 /**
  * A consumer more than this many frames behind is cut off with fell_behind, never dropped silently (#34): the
  * socket holds at most this many of its frames, and one that takes none of them for STALL_MS while more wait is cut.
@@ -87,11 +87,11 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // A permission you said yes to in the terminal, offered back, saved as a decision with one click (#23).
   ['offer.save', ['app', 'cli']],
   // A run of a destructive command undone from the copy staged before it ran (#347).
-  ['staged.undo', ['app', 'cli']],
+  ['staged.undo', ['app', 'cli']], ['learned.undo', ['app', 'cli']],
   // The Agents page (#148): a server or a skill proposed for the agents you choose, the page's model, Codex's daemon
   // restarted through an ask, a sync undone; and `deep mcp-exec`, a synced server's command with its secrets by handle.
   ['agents.propose', ['app', 'cli']], ['agents.read', ['app', 'cli']], ['agents.subscribe', ['app']], ['terminal.subscribe', ['app']], ['agents.restart', ['app', 'cli']], ['agents.undo', ['app', 'cli']], ['box.say', ['app', 'cli']], ['box.read', ['app']], ['mcp.exec', ['cli']],
-  ['gates.off', ['app', 'cli']], ['gates.on', ['app', 'cli']], ['you.confirm', ['cli']], ['status.read', ['app', 'cli', 'person']], ['rows.read', ['app', 'cli', 'person']], ['row.read', ['app']], ['card.used', ['app']], ['find.read', ['app']], ['hub.stop', ['app', 'cli']], ['hub.restart', ['cli']], ['run.start', ['app', 'cli']], ['run.output', ['app', 'cli']], ['host.list', ['app', 'cli']], ['host.facts', ['app', 'cli']], ['host.plan', ['cli']], ['host.ran', ['cli']], ['host.changes', ['app', 'cli']], ['host.remove', ['cli']], ['host.add', ['cli']], ['test.load', ['app', 'cli']],
+  ['gates.off', ['app', 'cli']], ['gates.on', ['app', 'cli']], ['you.confirm', ['cli']], ['status.read', ['app', 'cli', 'person']], ['rows.read', ['app', 'cli', 'person']], ['row.read', ['app']], ['card.used', ['app']], ['find.read', ['app']], ['hub.stop', ['app', 'cli']], ['hub.restart', ['cli']], ['run.start', ['app', 'cli']], ['run.output', ['app', 'cli']], ['host.list', ['app', 'cli']], ['host.facts', ['app', 'cli']], ['host.plan', ['cli']], ['host.ran', ['cli']], ['host.changes', ['app', 'cli']], ['host.remove', ['cli']], ['host.relay', ['cli']], ['host.add', ['cli']], ['test.load', ['app', 'cli']],
   // A new secret, on the trusted path, and which are held; values never come back (#70).
   ['secret.enter', ['cli']], ['secret.list', ['app', 'cli']],
   // A hosted terminal the hub reattaches after a restart (#70).
@@ -102,7 +102,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // A person added to a project, with a credential of their own (#1337).
   ['person.add', ['cli']],
   // An online model library turned on or off, and your standing rule for it (#1731).
-  ['library.on', ['cli']], ['library.off', ['cli']], ['library.rule', ['cli']], ['pack.rule', ['cli']], ['job.rule', ['cli']], ['job.export', ['cli']], ['job.import', ['cli']],
+  ['library.on', ['cli']], ['library.off', ['cli']], ['library.rule', ['cli']], ['pack.rule', ['cli']], ['job.rule', ['cli']], ['job.export', ['cli']], ['job.import', ['cli']], ['live.play', ['app', 'cli']], ['live.replay', ['app', 'cli']], ['live.run', ['app', 'cli']], ['live.release', ['app', 'cli']],
   // A one-time invite to a project, and a person's credentials revoked (#1338).
   ['person.invite', ['cli']], ['person.revoke', ['cli']],
   ['mcp.pair', ['cli']], ['mcp.revoke', ['cli']],
@@ -180,7 +180,6 @@ type Obj = Record<string, unknown>;
 /** A file's identity, size and times, so a change is read once, one to its mode alone included; 'none' while it is missing. */
 const fileKey = (file: string): string => { try { const s = statSync(file); return `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`; } catch { return 'none'; } };
 
-
 /**
  * One subscription: how many of its frames the socket holds and hasn't taken, and their bytes, the frames waiting
  * beyond those, and since when it has taken none.
@@ -212,7 +211,6 @@ class Hub {
   private watching: FileWatch | undefined;
   /** The hook kinds some extension handles: only such a hook is held for the extensions' reply. */
   private hooks = new Set<string>();
-  /** Whether the core has started: until then a deep mcp's hello is answered at once and bound once it has (#1415). */
   private coreUp = false;
   /** The sessions with an ask still to deliver, as the core last said: only their stops are held (#18, #19). */
   private asking = new Set<string>();
@@ -238,6 +236,7 @@ class Hub {
   private off = false;
   /** The agents whose hook entries run a program that can't run, as the core's last check found (#993): their gates are watch-only. */
   private cantRun = new Set<string>();
+  private readonly drifts = new PayloadDrifts();
   private readonly versions = new ProcessVersions('codex', (session, text) => this.core.post({ op: 'line', session, agent: 'codex', text }));
   /** The published JSON-RPC methods: a deprecated one is served through its replacement, with a notice (#139). */
   private readonly adapter = contractAdapter(rpcTable());
@@ -301,12 +300,12 @@ class Hub {
       process.stderr.write(`deep hub: the core stopped: ${why}\n`);
       this.exit(1);
     };
-    const asking = (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean) => { this.asking = new Set(sessions); this.worked = new Set(judged); this.resend = new Set(resend); this.cantRun = new Set(cantRun); this.pathsLeased = pathsLeased; };
+    const asking = (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean, approved: string[]) => { this.asking = new Set(sessions); this.worked = new Set(judged); this.resend = new Set(resend); this.cantRun = new Set(cantRun); this.pathsLeased = pathsLeased; this.approved = new Set(approved); };
     const acking = (session: string) => { this.acking.add(session); };
     const scrub = (values: string[]) => { this.parsers.scrub(values); };
     // A session that sends no more hooks, or whose next one is a resume's (#1866): nothing of it stays here.
     const forgot = (session: string) => {
-      for (const of of [this.lastFailed, this.rulesHeard, this.acking, this.resend, this.worked, this.sawWork, this.asking, this.inPaseo]) of.delete(session);
+      for (const of of [this.lastFailed, this.rulesHeard, this.acking, this.resend, this.worked, this.sawWork, this.asking, this.inPaseo, this.approved]) of.delete(session);
       this.waits.forget(session);
     };
     // The record's writer generation (#572), read before the core opens the ledger so every hello carries it from the
@@ -314,7 +313,7 @@ class Hub {
     this.identity = identityAt(join(this.root.dir, 'hub.key'), 'deep-hub');
     this.resume = keptResumeId(this.root.dir, this.root.ledger) ?? this.start;
     this.helloLine = line({ hello: 'deep-hub', start: this.start, resume: this.resume, contract: contractOf(this.plant), features: FEATURES, generation: writerGeneration(this.root.ledger), hub: this.identity.id });
-    this.core = this.plant === 'commit-on-event-loop' ? await coreInline(options, frame, fatal, asking, acking, scrub, forgot) : coreWorker(options, frame, fatal, asking, acking, scrub, forgot, (at) => replay.heard(at));
+    this.core = this.plant === 'commit-on-event-loop' ? await coreInline(options, frame, fatal, asking, acking, scrub, forgot) : coreWorker(options, frame, fatal, asking, acking, scrub, forgot, (at) => replay.heard(at), (hook) => { this.lateHooks.add(hook.id); untell(this.rulesHeard.get(hook.session), hook); });
     this.parsers = this.plant === 'parse-on-event-loop' ? await parserInline(held, this.plant, this.root.dir) : parserPool(held, this.plant, this.root.dir);
     // Shipped entries back first (#3913), then read once before any hook, so a rules.json spoiled later is written again.
     try { if (existsSync(join(this.root.dir, 'setup-finished.json'))) restoreShippedEntries(this.root.dir); } catch (error) { process.stderr.write(`deep hub: the shipped guard entries couldn't be written back to rules.json: ${(error as Error).message}\n`); }
@@ -590,7 +589,9 @@ class Hub {
       conn.role = 'hook';
       conn.name = 'hook';
     }
-    return this.method(conn, value);
+    const answersAnyone = value.method === 'hub.health' || value.method === 'health' || (value.method === 'hub.stop' && !this.installed());
+    if (!answersAnyone) await conn.peered;
+    return this.stopping || conn.done ? undefined : this.method(conn, value);
   }
 
   /**
@@ -623,8 +624,8 @@ class Hub {
     if (this.plant === 'git-in-hook-handler') {
       try { execFileSync('git', ['rev-parse', '--show-toplevel'], { stdio: 'ignore' }); } catch { /* the plant only needs the call */ }
     }
-    // A deep-hook gone before its acknowledgement spooled the request marked late: that copy is the one recorded.
-    if (conn.done || !conn.sock.writable) return;
+    // A deep-hook gone before its acknowledgement spools the request marked late: that copy is the one recorded, or this one where none comes.
+    if (conn.done || !conn.sock.writable) return this.lost || conn.host || conn.remote ? undefined : (this.drifts.settle(parsed.meta), this.core.post({ op: 'unspooled', drafts: parsed.drafts, meta: parsed.meta }));
     conn.done = true;
     // With its lock lost the hub acknowledges nothing: closed with no ack, deep-hook fails open and spools the hook.
     if (this.lost) return void conn.sock.end();
@@ -640,13 +641,20 @@ class Hub {
     else delete meta.person;
     if (conn.host) meta.host = conn.host; else delete meta.host;
     if (conn.remote?.key) meta.machine = conn.remote.key; else delete meta.machine;
-    if (adapterOf(meta.agent)?.caps.versionFromProcess === true && meta.session && !meta.host) this.versionHeard(meta);
+    const heard = adapterOf(meta.agent)?.caps.versionFromProcess === true && meta.session && !meta.host ? this.versionHeard(meta) : undefined;
     if (this.cantRun.has(meta.agent)) Object.assign(meta, { watchOnly: true, cantRun: true });
+    this.drifts.settle(meta, heard);
     // The planted wrong program consults your standing rules before the guards: their blocks wait for the gate.
     let ruled = this.plant === 'decision-before-guard' && this.gated(meta, parsed.drafts)?.decided ? EMPTY_REPLY : this.reply(meta);
     // A rule you scoped to paths, at the session's first call inside its scope (#344): its words ride this reply.
-    const notice = meta.watchOnly ? undefined : this.rulesAt(meta, parsed.scoped, ruled, parsed.drafts);
-    if (notice) ruled = withWaits(ruled, meta.event, { context: notice });
+    const notices = meta.watchOnly ? [] : this.rulesAt(meta, parsed.scoped, ruled, parsed.drafts);
+    if (notices.length) {
+      ruled = withWaits(ruled, meta.event, { context: noticeText(notices) });
+      conn.sock.once('close', (failed) => {
+        if (conn.settled && !failed && !this.lateHooks.has(meta.id)) this.core.post({ op: 'told', session: meta.session, rules: notices.map(ruleHandle) });
+        else untell(this.rulesHeard.get(meta.session), meta);
+      });
+    }
     // The long waits (#120): each hook shows the waits its call's start or end, and takes the lines waiting for it.
     if (!meta.watchOnly) {
       const now = this.now();
@@ -686,7 +694,7 @@ class Hub {
     // A resumed session's calls go to the gate until the core says whether its cut-off turn left a send to match (#85, #1033).
     if (meta.event === 'SessionStart' && meta.fields?.source === 'resume') this.resend.add(meta.session);
     const hold = prompted ? Date.now() + this.permissionHold(meta) : gated ? Date.now() + (gated.stage !== undefined ? STAGE_HOLD_MS : GATE_HOLD_MS) + (before ? EXTENSION_HOLD_MS : 0) : before ? Date.now() + EXTENSION_HOLD_MS : held;
-    if (hold === null) conn.sock.end(line({ ack: meta.id, hold_until_ms: null }) + ruled);
+    if (hold === null) conn.settle(line({ ack: meta.id, hold_until_ms: null }) + ruled);
     else conn.sock.write(line({ ack: meta.id, hold_until_ms: hold }));
     // The writer is the connection's, whatever the payload says. Posted in the same step as the reply, before any
     // other line is read, so a deep_* call that follows this hook finds its stamp.
@@ -700,13 +708,13 @@ class Hub {
     else if (gated) void this.gateReply(conn, meta, gated, hold!, before?.data, ruled);
     else if (before) void this.extensionReply(conn, meta, before.data, hold!, ruled);
     else if (held !== null) void this.coreReply(conn, meta, held, ruled);
+    else if (meta.event === 'Stop' && !blocked && !meta.watchOnly && !this.off && !this.approved.has(meta.session) && adapterOf(meta.agent)?.caps.holdStop) this.core.post({ op: 'unheld', meta });
   }
 
-  private versionHeard(meta: HookMeta): void {
+  private versionHeard(meta: HookMeta): { version?: string; covered?: boolean } | undefined {
     this.versions.heard(meta.ppid, meta.session, meta.event === 'SessionStart');
     const read = this.versions.read(meta.ppid);
-    if (read?.version) Object.assign(meta, { version: read.version, watchOnly: !read.covered });
-    else if (read) Object.assign(meta, { version: undefined, watchOnly: false });
+    return read && Object.assign(meta, read.version ? { version: read.version, watchOnly: !read.covered } : { version: undefined, watchOnly: false }) && read;
   }
 
   /**
@@ -806,7 +814,7 @@ class Hub {
     if (decision === 'none') return void conn.sock.end(EMPTY_REPLY);
     if (decision === 'deny') this.waits.drop(meta.session, meta.toolUse);
     const request = { payload: { permission_suggestions: meta.call?.suggestions ?? [] } } as unknown as HookRequestLine;
-    const words = decision === 'deny' ? `DeepBuild denied this by your saved decision ${because ?? ''}`.trim() : null;
+    const words = decision === 'deny' ? `DeepBuild denied this by the person's saved decision ${because ?? ''}`.trim() : null;
     const reply = adapterOf(meta.agent)!.permissionReply!({ ask: '', session: meta.session, option: because ?? null, label: null, decision, for: 'call', words, provisional: false, undoes: null }, request) as Obj;
     // The planted wrong program picks the agent's own "always allow", writing a lasting rule into its settings.
     if (this.plant === 'permission-always-allow' && decision === 'allow' && isObj(reply.hookSpecificOutput) && isObj(reply.hookSpecificOutput.decision)) {
@@ -835,7 +843,7 @@ class Hub {
     }
     // A saved decision answers the card: the call runs with its questions and the decided options, never blocked (#84).
     if (!('late' in gate) && gate.answers) {
-      const output = { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'DeepBuild answered this from your saved decision.', updatedInput: { questions: meta.call?.input.questions, answers: gate.answers } };
+      const output = { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: "DeepBuild answered this from the person's saved decision.", updatedInput: { questions: meta.call?.input.questions, answers: gate.answers } };
       return void conn.sock.end(line({ exit: 0, stdout: JSON.stringify({ hookSpecificOutput: output }), stderr: '' }));
     }
     // Your standing rule's yes, and why: Claude Code's explicit allow, never past a permission mode that denies the call;
@@ -843,31 +851,25 @@ class Hub {
     const allow = 'late' in gate || !this.rewrites(meta.agent) ? undefined : gate.allow;
     const allowed = allow === undefined ? undefined : { allow, past: !DENYING_MODES.has(meta.call?.mode ?? '') || this.plant === 'decision-over-mode' };
     if (before !== undefined) return this.extensionReply(conn, meta, before, hold, ruled, allowed);
-    conn.sock.end(allowed ? allowReply(allowed.allow, allowed.past, ruled) : ruled);
+    conn.settle(allowed ? allowReply(allowed.allow, allowed.past, ruled) : ruled);
   }
 
-  /** The scoped rules each session heard since its start, compaction or resume, by rule ID (#344). */
-  private rulesHeard = new Map<string, Set<string>>();
+  private readonly lateHooks = new LateHooks();
+  private rulesHeard = new Map<string, CarriedBy>();
   private rulesLoaded = new Map<string, Set<string>>();
-  /**
-   * Your rules at a hook, said here so no call waits on the core (#344): a session's start, compaction or resume lets
-   * each scoped rule be heard once more; a PreToolUse inside a rule's scope carries it once, and an Edit or Write of a
-   * rule file has the file's rules read before it runs. The parser read both (`scoped`); they go to the core on the
-   * hook's meta, to record.
-   */
-  private rulesAt(meta: HookMeta, scoped: Scoped | undefined, ruled: string, drafts: readonly Draft[]): string | undefined {
-    if (!meta.session || !hearsScopedRules(meta.agent)) return undefined;
+  private rulesAt(meta: HookMeta, scoped: Scoped | undefined, ruled: string, drafts: readonly Draft[]): Scoped['rules'] {
+    if (!meta.session || !hearsScopedRules(meta.agent)) return [];
     const loaded = this.rulesLoaded.get(meta.session) ?? new Set<string>();
     for (const d of drafts) if (d.kind === 'session.loaded') this.rulesLoaded.set(meta.session, loaded.add((d.data.files as { path: string }[])[0]!.path));
-    if (meta.event === 'SessionStart' || meta.event === 'SessionEnd') { this.rulesHeard.delete(meta.session); if (meta.event === 'SessionEnd') this.rulesLoaded.delete(meta.session); return undefined; }
-    if (!scoped) return undefined;
+    if (meta.event === 'SessionStart' || meta.event === 'SessionEnd') { this.rulesHeard.delete(meta.session); if (meta.event === 'SessionEnd') this.rulesLoaded.delete(meta.session); return []; }
+    if (!scoped) return [];
     const blocked = ruled !== EMPTY_REPLY && (JSON.parse(ruled) as { exit: number }).exit !== 0;
-    const heard = this.rulesHeard.get(meta.session) ?? new Set<string>();
+    const heard: CarriedBy = this.rulesHeard.get(meta.session) ?? new Map();
     this.rulesHeard.set(meta.session, heard);
     const notices = blocked ? [] : scoped.rules.filter((r) => !heard.has(r.id) && !loaded.has(r.path));
-    for (const r of notices) heard.add(r.id);
-    if (notices.length || scoped.before.length) meta.rules = { notices: notices.map(ruleHandle), ...(scoped.before.length ? { before: scoped.before } : {}) };
-    return notices.length ? noticeText(notices) : undefined;
+    for (const r of notices) heard.set(r.id, meta.id);
+    if (scoped.before.length) meta.rulesBefore = scoped.before;
+    return notices;
   }
 
   /**
@@ -884,31 +886,32 @@ class Hub {
     // A message typed while the agent works is acknowledged at the session's next tool call, the queue beside it (#340).
     if ((meta.event === 'PreToolUse' || meta.event === 'PostToolUse') && this.acking.delete(meta.session)) return now + CONTEXT_HOLD_MS;
     if (meta.event !== 'Stop') return null;
+    const approved = this.approved.has(meta.session) || this.plant === 'gates-before-approval';
+    const worked = approved && (this.worked.has(meta.session) || this.sawWork.has(meta.session));
     // A turn end the agent doesn't wait on, as paseo's plugin sends it (#55), is held for its line and a send-back.
-    if (caps?.stopNotifies) return !meta.watchOnly && !this.off ? now + STOP_HOLD_MS : null;
+    if (caps?.stopNotifies) return !meta.watchOnly && !this.off && approved ? now + STOP_HOLD_MS : null;
     // A stop no ask can hold is held for its line and a send-back only when it did work: pi takes an answer as a turn of its own (#40).
-    if (caps && !caps.holdStop) return !meta.watchOnly && !this.off && (this.worked.has(meta.session) || this.sawWork.has(meta.session)) ? now + STOP_HOLD_MS : null;
+    if (caps && !caps.holdStop) return !meta.watchOnly && !this.off && worked ? now + STOP_HOLD_MS : null;
     // A Codex stop that did work is held for its line (#83): the core reads it from the record at once.
     // Its hold can run up to 5 s before the Stop entry's timeout, for a slow check that ends by then (#39); the core ends it early otherwise.
     if (keepsCodexSettings(meta.agent)) {
-      if (meta.watchOnly || this.off || !(this.worked.has(meta.session) || this.sawWork.has(meta.session) || this.asking.has(meta.session))) return null;
+      if (meta.watchOnly || this.off || !(worked || this.asking.has(meta.session))) return null;
       const timeoutS = stopTimeoutS(this.root.dir);
       return now + (timeoutS === undefined ? STOP_HOLD_MS : timeoutS * 1000 - HOLD_MARGIN_MS);
     }
     const relation = this.stopHold();
     if (this.plant === 'holds-stop-anyway') return now + STOP_HOLD_MS;
     if (meta.watchOnly || !relation.holds || this.off) return null;
-    // Until you approve a repo's checks no verdict holds a stop: only an answer on its way back does (design: How it
-    // installs), and a stop whose turn did work is held for the one line the chat shows of it (#83), which the core
-    // reads from the record at once. The planted wrong program holds every stop, as gates on unapproved checks would.
+    // A stop whose turn did work is held for the one line the chat shows of it (#83), read from the record at once.
     // A test's planted sorter (#321) may answer any stop "proceed".
-    if (this.plant !== 'gates-before-approval' && !this.asking.has(meta.session) && !this.worked.has(meta.session) && !this.sawWork.has(meta.session) && !process.env.DEEP_HUB_TEST_SORTER && !mayBreakForm(meta.fields?.last_assistant_message ?? '')) return null;
+    if (this.plant !== 'gates-before-approval' && !this.asking.has(meta.session) && !worked && !process.env.DEEP_HUB_TEST_SORTER && !mayBreakForm(meta.fields?.last_assistant_message ?? '')) return null;
     return now + Math.min(STOP_HOLD, relation.timeoutS * 1000 - HOLD_MARGIN_MS);
   }
   /** The sessions whose next stop the stop rule would read as a claim, as the core tells it beside `asking`: it is held for its line (#83). */
   private worked = new Set<string>();
   /** The sessions a tool call of which this hub saw run since their last stop; the core's word may still be on its way. */
   private sawWork = new Set<string>();
+  private approved = new Set<string>();
   private settingsSeen = { key: '', relation: { name: 'stop hold', holds: true, timeoutS: 600, text: '' } as Relation };
   /** The stop-hold relation our Stop entry keeps, read again only when Claude Code's settings or our record change. */
   private stopHold(): Relation {
@@ -932,22 +935,20 @@ class Hub {
   /** The core's reply to a held hook, written by its hold, with the settled reply kept even if the core can't answer. */
   private async coreReply(conn: Conn, meta: HookMeta, hold: number, ruled: string): Promise<void> {
     // A deep-hook that gave up on the hub before reading its reply has let the hook through: nothing is held for it (#27).
-    let replied = false;
-    conn.sock.once('close', () => { if (!replied) this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session }); });
+    conn.sock.once('close', (failed) => { if (!conn.settled || failed) this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session }); });
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), Math.max(0, hold - Date.now() - HOLD_MARGIN)); });
     const asked = this.core.request({ op: 'hook-reply', meta, until: hold - HOLD_MARGIN * 5 }).catch(() => null) as Promise<{ context?: string; block?: string; message?: string } | null>;
     const reply = await Promise.race([asked, late]).finally(() => clearTimeout(timer));
     await this.lateReply(hold);
     if (!conn.sock.writable) return;
-    replied = true;
     // A core reply past the hold isn't written: an answer it handed the agent reads stalled and goes by the next route (#906).
     if (!reply) this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session });
     // With DeepBuild off every gate is watch-only: a status answer shows beside the prompt, never in its place.
     const shown = reply && this.off && meta.event === 'UserPromptSubmit' && reply.block ? { ...(reply.context ? { context: reply.context } : {}), message: reply.block } : reply;
     const watch = meta.event === 'SessionStart' && !meta.watchOnly && meta.session && this.watches(meta.agent) ? [this.ticker(meta.session)] : undefined;
-    const sent = (error?: Error | null) => { if (reply && adapterOf(meta.agent)?.caps.replyUnseen === true) this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session, ...(error ? {} : { sent: true as const }) }); };
-    conn.sock.end(shown || watch ? coreReplyLine(meta.agent, meta.event, shown ?? {}, ruled, watch) : ruled, sent);
+    const sent = (error?: Error | null) => { if (!error && reply && adapterOf(meta.agent)?.caps.replyUnseen === true) this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session, sent: true }); };
+    conn.settle(shown || watch ? coreReplyLine(meta.agent, meta.event, shown ?? {}, ruled, watch) : ruled, sent);
   }
 
   /**
@@ -964,7 +965,8 @@ class Hub {
     const fitted = reply?.context.length && !reply.denies.length ? ((await this.core.request({ op: 'context-fit', meta, parts: contextParts(reply, ruled, allowed?.allow), join: '\n' }).catch(() => undefined)) as string | undefined) : undefined;
     // Your standing rule's yes stands unless an extension denies the call (#23): its allow, their context after its words.
     const out = allowed && !reply?.denies.length ? allowReply(allowed.allow, allowed.past, ruled, reply ?? undefined, fitted) : reply ? agentReply(meta.agent, reply, ruled, fitted) : ruled;
-    if (conn.sock.writable) conn.sock.end(out);
+    if (!conn.sock.writable) return;
+    if (reply?.denies.length) conn.sock.end(out); else conn.settle(out);
   }
 
   /**
@@ -1119,8 +1121,7 @@ class Hub {
       return conn.write({ role: `spool:${holder.person}` });
     }
     if (value.hello === 'mcp') {
-      const parent = value.parent;
-      const claimed = isObj(parent) && Number.isSafeInteger(parent.pid) && typeof parent.start === 'string' ? { pid: parent.pid as number, start: parent.start } : undefined;
+      const claimed = processNamed(value.parent);
       const bound = (await this.core.request({ op: 'mcp-hello', fd: undefined, parent: claimed, person: holder.person }).catch(() => undefined)) as { session: string | null } | undefined;
       conn.role = 'mcp';
       conn.session = bound?.session ?? null;
@@ -1170,14 +1171,13 @@ class Hub {
       }
       conn.role = value.hello;
       conn.name = value.hello;
-      const peer = value.peer;
-      const named = isObj(peer) && Number.isSafeInteger(peer.pid) && typeof peer.start === 'string' ? { pid: peer.pid as number, start: peer.start } : undefined;
-      conn.peer = await conn.lendSocket((fd) => this.core.request({ op: 'cli-peer', fd, named }) as Promise<Conn['peer']>).catch(() => named);
+      const named = processNamed(value.peer);
+      const peered = conn.learnPeer(named, this.core.started, (fd) => this.core.request({ op: 'cli-peer', fd, named }) as Promise<Peer | undefined>);
+      if (this.coreUp) await peered;
       return conn.write({ role: conn.name });
     }
     if (value.hello === 'mcp') {
-      const parent = value.parent;
-      const proved = isObj(parent) && Number.isSafeInteger(parent.pid) && typeof parent.start === 'string' ? { pid: parent.pid as number, start: parent.start } : undefined;
+      const proved = processNamed(value.parent);
       // One paseo's plugin added binds by its token (#55); any other by the socket's peer process, as the OS reports it (#2070).
       const paseo = typeof value.paseo === 'string' && value.paseo ? value.paseo : undefined;
       const asked = conn.lendSocket((fd) => this.core.request({ op: 'mcp-hello', fd, parent: proved, ...(paseo ? { paseo } : {}) })).catch(() => undefined) as Promise<{ session: string | null; parent?: { pid: number; start: string } } | undefined>;
@@ -1314,7 +1314,7 @@ class Hub {
       case 'mcp.revoke': {
         const gateway = this.gateway;
         if (!gateway?.on) return conn.write({ id, error: refusal('unavailable', '/method', 'The MCP gateway is off: set mcp.gateway.listen in this hub\'s config.json and restart the hub.', method) });
-        if (method === 'mcp.revoke' && !gateway.tokens.holderOf(params.token_id)) return conn.write({ id, error: refusal('not_found', '/params/token_id', 'No gateway token this hub issued has that token_id.', params.token_id) });
+        if (method === 'mcp.revoke' && !gateway.tokens.holderOf(params.token_id)) return conn.write({ id, error: refusal('not_found', '/params/token_id', 'No gateway token this hub issued has that token_id: deep inbox lists them.', params.token_id) });
         return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name, ...(conn.peer ? { peer: conn.peer } : {}) } }).then(() => {
           if (method === 'mcp.pair') return gateway.tokens.pair(params.scope as GatewayScope);
           const revoked = gateway.tokens.revoke(params.token_id)!;
@@ -1480,6 +1480,7 @@ export async function runHub(options: { root?: string; safe?: boolean }): Promis
   await hub.open(clock);
   process.stdout.write(`${JSON.stringify({ v: 1, ready: true, pid: process.pid, socket: endpoint(root.socket), start: hub.start, ...(options.safe ? { safe: true } : {}) })}\n`);
   shedStartup();
+  shedFirstReads();
   if (settled) {
     try {
       await hub.rolledBack(settled);

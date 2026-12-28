@@ -1,0 +1,26 @@
+[
+  {
+    "name": "castle-lawn-ao-on-ao-off-no-sun-shadow.png",
+    "bytes": 18252,
+    "sha256": "5d4ba737bd94c13063da0da60c7e92ff202318579e2cc2194bbbb62768e66b19",
+    "commit": "67192ce08256b31fbd7b9983644480b0289a0782"
+  },
+  {
+    "name": "castle-nov15-and-now.png",
+    "bytes": 275861,
+    "sha256": "980d7c475c192904e0ddd909b37a4bed3203be2ba2498bea8d1adaf893c31939",
+    "commit": "67192ce08256b31fbd7b9983644480b0289a0782"
+  },
+  {
+    "name": "castle-window-ao-off-no-sun-shadow.png",
+    "bytes": 15724,
+    "sha256": "b98f3ffab80debb185a99b966a9166256b500c613efb4031bc4a5d3333baf3d2",
+    "commit": "67192ce08256b31fbd7b9983644480b0289a0782"
+  },
+  {
+    "name": "room-nov15-and-now.png",
+    "bytes": 42048,
+    "sha256": "c4f88a63bcd32bc497fdeff33286deb7c296d5dbab071bb0ad38b4e48cda7298",
+    "commit": "67192ce08256b31fbd7b9983644480b0289a0782"
+  }
+]

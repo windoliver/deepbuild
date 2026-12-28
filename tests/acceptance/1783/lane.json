@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: mattes.test.ts and file.test.ts build deep-show full through scripts/throttle.mjs under target/acceptance/1635/ and render each still on a reference Mac's Metal GPU, and windows.test.ts builds the decode worker; each reads the file with the pinned OpenEXR reader in a uv Python", "slow": ["mattes.test.ts", "file.test.ts"] }

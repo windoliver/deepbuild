@@ -14,6 +14,7 @@ export const ANNOUNCE_MS = 60_000;
 export const LINE_EVERY_MS = 10 * 60_000;
 /** How many of a command's past runs the expected time is the median of, and how many commands are remembered. */
 const HISTORY_KEPT = 20;
+const REPEAT_LATE = 1.5;
 const COMMANDS_KEPT = 2000;
 /** How much of a command the line shows. */
 const EXCERPT = 60;
@@ -99,6 +100,9 @@ export class History {
     // A run shorter than a second says little about the next: the floor keeps a fast command from reading as an overrun at once.
     return Math.max(1000, median);
   }
+  late(key: string, kind: string): number {
+    return this.expected(key, kind) * (this.runs.has(key) ? REPEAT_LATE : 1);
+  }
 }
 
 /** A span of time in words: "40 s", "3 min", "1 h 20 min". */
@@ -130,7 +134,7 @@ const lines = {
 /** A call still running: its session, what it waits on, when it started, its expected time, and what was shown of it. */
 export interface OpenCall {
   call: string; kind: string; tool: string; command: string | null; what: string;
-  started: number; expected: number; deadline: 'attached' | 'recorded' | 'none';
+  started: number; expected: number; late: number; deadline: 'attached' | 'recorded' | 'none';
   /** When its overrun was recorded, once it ran past its expected time. */
   overrun?: number | undefined;
   /** When a line about it last showed while it ran (its start counts), so the next in-call line comes ten minutes after. */
@@ -197,8 +201,10 @@ export class Waits {
       if (this.sessions.has(r.session)) continue;
       const endless = (command: string | null, kind: string) => kind === 'shell' && command !== null && neverEnds(command);
       const open = new Map(r.open.map((o): [string, OpenCall] => {
-        const expected = this.history.expected(historyKey(o.kind, o.command, o.tool), o.kind);
-        return [o.call, { call: o.call, kind: o.kind, tool: o.tool, command: o.command, what: excerpt(o.command ?? o.tool), started: o.started, expected, deadline: endless(o.command, o.kind) ? 'recorded' : 'none', overrun: o.overrun, shown: o.shown }];
+        const key = historyKey(o.kind, o.command, o.tool);
+        const expected = this.history.expected(key, o.kind);
+        const late = endless(o.command, o.kind) ? expected : this.history.late(key, o.kind);
+        return [o.call, { late, call: o.call, kind: o.kind, tool: o.tool, command: o.command, what: excerpt(o.command ?? o.tool), started: o.started, expected, deadline: endless(o.command, o.kind) ? 'recorded' : 'none', overrun: o.overrun, shown: o.shown }];
       }));
       this.sessions.set(r.session, { agent: r.agent, cwd: r.cwd, ask: r.ask, turnStart: r.turnStart, lastLine: r.lastLine, message: [], context: [], open });
     }
@@ -270,7 +276,7 @@ export class Waits {
         out.updatedInput = { ...call.input, command: `: 'DeepBuild: ends after ${span(timeout)}'; ${typed}`, timeout };
       } else deadline = 'recorded';
     }
-    s.open.set(call.id, { call: call.id, kind: call.kind, tool: call.tool, command: call.command, what, started: now, expected, deadline, shown: now });
+    s.open.set(call.id, { call: call.id, kind: call.kind, tool: call.tool, command: call.command, what, started: now, expected, late: endless ? expected : this.history.late(key, call.kind), deadline, shown: now });
     // The ten-minute line names this call as the step; a wait expected to take over a minute says so as it starts.
     this.progressAt(s, now);
     if (expected > ANNOUNCE_MS) s.message.push(lines.announce(what, expected));
@@ -285,7 +291,7 @@ export class Waits {
       const ran = now - open.started;
       // A call that ended well teaches the next one its time; a failed or interrupted one says nothing about the command.
       if (!seen.call.failed) this.history.add(historyKey(open.kind, open.command, open.tool), ran);
-      if (open.overrun !== undefined || ran >= open.expected) {
+      if (open.overrun !== undefined || ran >= open.late) {
         // An overrun the timer never saw (the call ended at the same moment, or another hub held the record) is recorded now.
         if (open.overrun === undefined) overran = { call: open, ran };
         s.message.push(lines.overrun(open.what, ran, open.expected));
@@ -326,7 +332,7 @@ export class Waits {
     let due: number | null = null;
     for (const s of this.sessions.values()) {
       for (const open of s.open.values()) {
-        const at = Math.min(open.overrun === undefined ? open.started + open.expected : Infinity, open.shown + LINE_EVERY_MS);
+        const at = Math.min(open.overrun === undefined ? open.started + open.late : Infinity, open.shown + LINE_EVERY_MS);
         if (due === null || at < due) due = at;
       }
     }
@@ -340,7 +346,7 @@ export class Waits {
     for (const [session, s] of this.sessions) {
       for (const open of s.open.values()) {
         const ran = now - open.started;
-        if (open.overrun === undefined && ran >= open.expected) {
+        if (open.overrun === undefined && ran >= open.late) {
           open.overrun = now;
           open.shown = now;
           const line = lines.inCall(open.what, ran, open.expected);

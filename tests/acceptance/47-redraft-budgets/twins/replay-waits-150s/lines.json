@@ -1,0 +1,13 @@
+{
+  "scripts/corpus.mjs": [
+    {
+      "find": [
+        "  const { replaySession } = await import('../adapters/index.mjs');"
+      ],
+      "wrong": [
+        "  const { replaySession } = await import('../adapters/index.mjs');",
+        "  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150_000);"
+      ]
+    }
+  ]
+}

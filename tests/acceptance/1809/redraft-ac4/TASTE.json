@@ -2,14 +2,20 @@
   "issue": 1809,
   "criterion": "AC4",
   "verdict": "looks_right",
-  "who": "Claude, on the owner's delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening #1809",
-  "when": "2026-12-07",
+  "who": "Codex, on the owner's delegation under AGENTS.md, Delivery. The owner can overrule by reopening #5506.",
+  "when": "2026-12-12T07:09:55.588Z",
   "files": {
-    "menu-bar-item-light.png": "32379d904f768d8658725731b2df4d4f36914928a23613f97547e3f8f0572b71",
-    "window-from-item-light.png": "e7e7e3787fd607ac309a3b8cecb8ae6bd55b3604ceb4f28bfb766d48b296436b",
-    "menu-bar-item-dark.png": "32379d904f768d8658725731b2df4d4f36914928a23613f97547e3f8f0572b71",
-    "window-from-item-dark.png": "e9046e99c68c78ae90c7b5697dde5994afc02018121693f0610d7a25f18a3902",
-    "run.json": "5d4479904ed1761800b5079b54358600b1bca6abf8b7bf6a846dac1c904b7fd7"
+    "menu-bar-item-light.png": "5ce8ca870eeda5f28fb81d546f861226321321c4a4496e1e684ba3326184a691",
+    "window-from-item-light.png": "980af58c5c0057ef72aa2d984bb749e79a2b5a188ef0ea3ad3ee59395806b312",
+    "menu-bar-item-dark.png": "5ce8ca870eeda5f28fb81d546f861226321321c4a4496e1e684ba3326184a691",
+    "window-from-item-dark.png": "082f371898dc9d5bf57d4f309f20465d38176e485ae3b8b451a32b100a1b07af",
+    "run.json": "2e91f4139e9b984a190f5ae99671f8020439dcb80abdb23a682563d0c3fb66c7"
   },
-  "note": "The pictures in docs/evidence/1809, byte for byte. The item draws the mark and \"2 asks need you\" alone, and the window a press on it reopened shows the first open ask's card, in light and dark; the list's foot line \"Notifications are off: turn on Allow notifications for DeepBuild in System Settings\" wraps whole. Seen in passing and outside this criterion: at the list's default width the ask rows' titles are cut short, in dark mid-letter with no ellipsis (#5067)."
+  "note": "On main at d95008301e, the DeepBuild mark and the numeral 2 are clear and distinct. The menu bar follows macOS, so the two item captures match. In both light and dark, pressing the item reopened the first of the two asks. The selected card shows the missing Claude Code hooks and the full notifications notice fits below the list. The pictures and run.json are listed under docs/evidence/5506.",
+  "maker": {
+    "agent": {
+      "model": "gpt-6",
+      "session": "01a268bf-93fe-70e2-b57c-8b3f5b3e8bc3"
+    }
+  }
 }

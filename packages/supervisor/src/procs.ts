@@ -69,7 +69,7 @@ interface HelperClient {
 let helperClient: HelperClient | undefined;
 
 function startHelperClient(): HelperClient {
-  const child = spawn(HELPER, ['serve'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const child = spawn(HELPER, ['serve'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   const stdin = child.stdin!;
   const stdout = child.stdout!;
   child.unref();
@@ -208,6 +208,11 @@ export async function groupCpu(pgid: number): Promise<string | null> {
   }
 }
 
+export async function spentBy(pids: readonly number[]): Promise<number | undefined> {
+  if (WINDOWS) return undefined;
+  return askHelper(`spent ${pids.join(' ')}`).then(([ns]) => Number(ns) / 1e6, () => undefined);
+}
+
 export function startNow(pid: number): string {
   try {
     if (WINDOWS) return execFileSync(HELPER, ['procs', String(pid)], { encoding: 'utf8', windowsHide: true }).trim().split(/\s+/)[3] ?? '';
@@ -323,4 +328,17 @@ export async function secretServiceSet(service: string, account: string, label: 
 
 export async function secretServiceDelete(service: string, account: string): Promise<void> {
   await askHelper(`ss-del ${hexOf(service)} ${hexOf(account)}`);
+}
+
+export async function credentialManagerGet(service: string, account: string): Promise<string | undefined> {
+  const [line = 'N'] = await askHelper(`cm-get ${hexOf(service)} ${hexOf(account)}`);
+  return line.startsWith('V ') ? Buffer.from(line.slice(2), 'hex').toString('utf8') : undefined;
+}
+
+export async function credentialManagerSet(service: string, account: string, value: string): Promise<void> {
+  await askHelper(`cm-set ${hexOf(service)} ${hexOf(account)} ${hexOf(value)}`);
+}
+
+export async function credentialManagerDelete(service: string, account: string): Promise<void> {
+  await askHelper(`cm-del ${hexOf(service)} ${hexOf(account)}`);
 }

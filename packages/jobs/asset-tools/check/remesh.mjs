@@ -236,3 +236,26 @@ export function remeshQuads(params, output) {
   const ratio = quadRatio(positions, indices);
   return { found: ratio < 0.95 ? [`the output's quad_ratio is ${ratio.toFixed(4)}, under 0.95 for mode quad`] : [], readings: { quad_ratio: ratio } };
 }
+
+function slotsOf(value, path = '') {
+  if (!value || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, v]) => (/Texture$/.test(key) && Number.isInteger(v?.index) ? [[`${path}${key}`, v.index]] : slotsOf(v, `${path}${key}.`)));
+}
+
+export function texturesHeld(kind, name, output) {
+  const { json } = readGlb(output);
+  const found = [];
+  (json.materials ?? []).forEach((m, i) => {
+    for (const [slot, t] of slotsOf(m)) {
+      const say = (rest) => found.push(`${kind}'s output ${name}: the material ${i}${m.name ? ` (${m.name})` : ''}'s ${slot} names texture ${t}, ${rest}`);
+      const texture = json.textures?.[t];
+      if (!texture) { say('which the file doesn\'t hold'); continue; }
+      if (texture.sampler !== undefined && !json.samplers?.[texture.sampler]) say(`whose sampler ${texture.sampler} the file doesn't hold`);
+      if (texture.source === undefined) continue;
+      const image = json.images?.[texture.source];
+      if (!image) say(`whose image ${texture.source} the file doesn't hold`);
+      else if (image.bufferView !== undefined && !json.bufferViews?.[image.bufferView]) say(`whose image ${texture.source} reads buffer view ${image.bufferView}, which the file doesn't hold`);
+    }
+  });
+  return found;
+}

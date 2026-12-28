@@ -1,7 +1,9 @@
 use super::*;
 
+mod extend;
 mod loads;
 mod ring;
+use extend::extend;
 
 impl World {
     /// A fresh instance of `item` running `bytes`. #2662: its own program is compiled once, for
@@ -11,9 +13,16 @@ impl World {
         let imports: Vec<Import> = item.synced.iter().map(|s| s.import(asker)).collect();
         #[cfg(not(target_arch = "wasm32"))]
         let made = if std::ptr::eq(bytes, item.bytes.as_slice()) {
-            let compile = match planted.item_compiles_own_program {
-                true => Program::new,
-                false => Program::kept,
+            type Compile = fn(&[u8], Option<u64>, Faults, bool) -> Result<Program, String>;
+            let compile: Compile = match (
+                planted.item_compiles_own_program,
+                item.check_only && imports.is_empty(),
+            ) {
+                (true, _) => Program::new,
+                (false, true) => {
+                    |b, p, f, w| Program::kept_on(b, p, f, w, deep_sandbox_wasmtime::Tier::Fast)
+                }
+                (false, false) => Program::kept,
             };
             let compiled = match item.compiled.get() {
                 Some(p) => Ok(p.clone()),
@@ -71,7 +80,8 @@ impl World {
             if !item.assets.is_empty() {
                 let at = item.assets_at as usize;
                 let bytes = item.asset_bytes();
-                runner.memory_mut("memory").expect("a memory")[at..at + bytes.len()]
+                (runner.span_mut("memory", at..at + bytes.len()))
+                    .expect("a memory")
                     .copy_from_slice(&bytes);
             }
             let mut calls = Vec::new();
@@ -112,59 +122,18 @@ impl World {
             let size = item.layout.size("writes") as usize;
             let linear = item.writes.iter().any(|w| w.linear);
             lives.push(Live {
-                runner,
-                names,
                 failed,
-                next: 0,
-                ran: 0,
-                last: -1,
                 arrays: vec![0; size],
                 prev: if linear { vec![0; size] } else { Vec::new() },
-                cursor: BTreeMap::new(),
-                pending: BTreeMap::new(),
                 mirrors: vec![Some(Vec::new()); item.mirrors.len()],
-                late: false,
-                filled: None,
-                mirror_ns: 0,
-                read_ns: 0,
-                pages_ns: 0,
-                asked: None,
-                dirty: BTreeSet::new(),
-                table: Vec::new(),
-                kdirty: BTreeSet::new(),
-                rdirty: BTreeSet::new(),
-                stored: Vec::new(),
-                checked: None,
-                spacing: item.every,
-                rerun: false,
-                spare: None,
-                forked: None,
-                previewed: None,
-                preview: preview_region(item),
                 paged,
-                stepping: Default::default(),
-                standing: Vec::new(),
+                ..Live::of(runner, names, item)
             });
         }
-        let published = lives.iter().map(|l| l.arrays.clone()).collect();
-        Ok(World {
-            // #860: a rewind restores from the ring, so a piece with rewind keeps one.
-            store: store || piece.rewind.is_some(),
-            piece,
-            track,
-            lives,
-            published,
-            planted,
-            saves_dir: None,
-            held: None,
-            saves_ns: 0,
-            saved: Vec::new(),
-            seen: 0,
-            adapter: String::new(),
-            cache: None,
-            branches: Branches::default(),
-            draw: Default::default(),
-        })
+        // #860: a rewind restores from the ring, so a piece with rewind keeps one.
+        let mut world = World::of(piece, track, lives, planted, 0);
+        world.store |= store;
+        Ok(world)
     }
 
     pub fn failed(&self) -> Vec<String> {
@@ -438,13 +407,23 @@ impl World {
     /// they wrote join the next checkpoint's. A service that can't answer traps `services`.
     pub(super) fn serve(&mut self, i: usize, rec: &mut Record) {
         let item = &self.piece.items[i];
-        let l = &mut self.lives[i];
-        if item.services.is_empty() || l.failed {
+        if item.services.is_empty() || self.lives[i].failed {
             return;
         }
-        let (k, started) = (l.last, web_time::Instant::now());
-        let memory = l.runner.memory_mut("memory").expect("a memory");
-        match services::serve(item, k, memory) {
+        let (k, started) = (self.lives[i].last, web_time::Instant::now());
+        let seen = if services::sees(item) {
+            let lives = self
+                .lives
+                .iter()
+                .map(|l| (l.last, &l.prev[..], &l.arrays[..]));
+            crate::bake::read::shown(&self.piece, lives, k * item.step)
+                .into_iter()
+                .collect()
+        } else {
+            Default::default()
+        };
+        let l = &mut self.lives[i];
+        match services::serve(item, k, &mut l.runner, &seen) {
             Ok((pages, n)) => {
                 l.mark(pages.into_iter().map(|p| p as u32));
                 // The time answering what step k asked: 0 when it asked nothing.
@@ -526,7 +505,7 @@ impl World {
         (0..self.lives.len())
             .filter_map(|i| {
                 let (item, l) = (&self.piece.items[i], &self.lives[i]);
-                if !l.prev.is_empty() && l.last >= 0 && t < (l.last + 1) * item.step {
+                if !l.prev.is_empty() && l.last > 0 && t < (l.last + 1) * item.step {
                     return Some(t + 1);
                 }
                 self.asked(i).map(|k| k * item.step)
@@ -642,8 +621,7 @@ impl World {
         // load are the module's own writes, so no slot counts them as written.
         if let (Some(p), Some(st)) = (&item.pages, l.paged.as_mut()) {
             let started = cpu_ns();
-            let memory = l.runner.memory_mut("memory").expect("a memory");
-            let wrote = st.moves_before(p, k, memory, self.planted.pagers);
+            let wrote = st.moves_before(p, k, &mut l.runner, self.planted.pagers);
             if st.moved > 0 {
                 l.pages_ns = (cpu_ns() - started).max(1);
             }
@@ -750,16 +728,7 @@ impl World {
                             .iter()
                             .find(|(n, _)| crate::piece::setting_read(n) == e.name)
                         {
-                            fallback = Entry {
-                                t: 0,
-                                seq: 0,
-                                control: e.name.clone(),
-                                value: Given::Number(*d),
-                                writer: String::new(),
-                                player: 1,
-                                as_of: None,
-                                arrived: 0,
-                            };
+                            fallback = Entry::by("", 0, e.name.clone(), *d);
                             list.push((&fallback, Given::Number(*d)));
                         }
                     }
@@ -825,6 +794,7 @@ impl World {
                     crate::profile::fill_read(item, &self.track, e, k, &mut region)
                 }
                 Read::Seats => seats::fill(&self.track, (before, t), item.step, &mut region[at..]),
+                Read::LocalSeats => seats::fill_local(&self.track, t, &mut region[at..]),
                 Read::Mirror(_) | Read::None => {}
             }
         }
@@ -841,7 +811,6 @@ impl World {
             report(rec, item, k, l, None, 0, Vec::new(), &Vec::new());
             return None;
         }
-        let memory = l.runner.memory_mut("memory").expect("a memory");
         // The bitmap starts each step with the pages the logic module's own writes touched: the
         // read region, each mirror's copied ranges and each emitted kind's count, zeroed before
         // the step.
@@ -854,12 +823,13 @@ impl World {
                 &mut l.mirrors,
                 snapshot,
                 &mut region,
-                memory,
+                &mut l.runner,
                 &mut touched,
             );
             l.mirror_ns = (started.elapsed().as_nanos() as u64).max(1);
             filled.insert("reads".into(), json!(format!("{lists:016x}")));
         }
+        let memory = l.runner.memory("memory").expect("a memory");
         if !item.services.is_empty() {
             let h = services::results_hash(item, memory);
             filled.insert("services".into(), json!(format!("{h:016x}")));
@@ -876,11 +846,13 @@ impl World {
             filled.insert("slot_table".into(), json!(format!("{h:016x}")));
         }
         l.filled = (!filled.is_empty()).then_some(Value::Object(filled));
-        memory[from..from + size].copy_from_slice(&region);
+        (l.runner.span_mut("memory", from..from + size))
+            .expect("a memory")
+            .copy_from_slice(&region);
         if size > 0 {
             touched.extend(from as u64 / PAGE..=(from + size - 1) as u64 / PAGE);
         }
-        crate::piece::fires::clear(item, memory, &mut touched, PAGE);
+        crate::piece::fires::clear(item, &mut l.runner, &mut touched, PAGE);
         let mut words = vec![0u64; l.names.pages.len()];
         for p in touched {
             if let Some(w) = words.get_mut((p / 64) as usize) {
@@ -1286,6 +1258,34 @@ impl World {
         Ok(e)
     }
 
+    pub fn fresh(
+        piece: &Rc<Piece>,
+        entries: &[Entry],
+        store: bool,
+        planted: Planted,
+        rec: &mut Record,
+    ) -> Result<World, Failed> {
+        World::new(piece.clone(), track_of(entries), store, planted, rec, None)
+    }
+
+    pub fn ran(
+        piece: &Rc<Piece>,
+        entries: &[Entry],
+        steps: i64,
+        store: bool,
+        planted: Planted,
+    ) -> Result<(World, Record), Failed> {
+        let mut rec = Record::default();
+        let mut world = World::fresh(piece, entries, store, planted, &mut rec)?;
+        world.run(steps, &mut rec, &mut |_, _| {});
+        Ok((world, rec))
+    }
+
+    pub(crate) fn push(&mut self, mut e: Entry) -> Result<Entry, Failed> {
+        e.seq = self.track.get(&e.control).map_or(0, Vec::len) as u32;
+        self.append(e)
+    }
+
     /// Item `i`'s array `name` as its last step left it, element by element.
     pub fn array(&self, i: usize, name: &str) -> Option<Vec<Value>> {
         let item = &self.piece.items[i];
@@ -1304,7 +1304,7 @@ impl World {
             .track
             .values()
             .flatten()
-            .filter(|e| e.t <= (k - 1) * len)
+            .filter(|e| e.t <= (k - 1) * len || e.control == crate::clock::READING)
             .cloned()
             .collect();
         kept.extend(entries.iter().cloned());
@@ -1472,12 +1472,5 @@ impl World {
                 },
             )
             .collect()
-    }
-}
-
-/// `fields`' entries added to the object `v`.
-pub(super) fn extend(v: &mut Value, fields: Value) {
-    if let (Some(o), Value::Object(f)) = (v.as_object_mut(), fields) {
-        o.extend(f);
     }
 }

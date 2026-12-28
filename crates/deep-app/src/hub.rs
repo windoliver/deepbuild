@@ -19,17 +19,19 @@ pub fn root() -> PathBuf {
 
 /// The configured address, if the setting names one.
 pub fn configured_address() -> Option<PathBuf> {
-    let text = std::fs::read_to_string(root().join("config.json")).ok()?;
-    let config: Value = serde_json::from_str(&text).ok()?;
+    let config = config()?;
     let address = config.get("hub")?.get("address")?.as_str()?;
     address.strip_prefix("unix:").map(PathBuf::from)
 }
 
+pub(crate) fn config() -> Option<Value> {
+    let text = std::fs::read_to_string(root().join("config.json")).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
 /// Whether sounds play (#1998): `sounds` in config.json, on unless it says false. You change it in the box's words.
 pub fn sounds_on() -> bool {
-    std::fs::read_to_string(root().join("config.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+    config()
         .and_then(|config| config.get("sounds")?.as_bool())
         .unwrap_or(true)
 }
@@ -101,10 +103,23 @@ pub const NEEDS: &[&str] = &[
 const HUB_FIX: &str = "hub.hub_fix";
 const CLIENT_FIX: &str = "hub.client_fix";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Older {
+    Hub,
+    App,
+}
+
+pub fn older_says(side: Older) -> &'static str {
+    copy::text(match side {
+        Older::Hub => "hub_down.hub_older",
+        Older::App => "hub_down.app_older",
+    })
+}
+
 /// The one screen the app shows instead of calling, when the hub's hello doesn't cover what the app calls: which side
 /// is older and the one step that fixes it, as packages/hub/src/compat.ts words it. `None` when the hello covers it.
 #[cfg(not(feature = "plant-calls-unlisted"))]
-pub fn older(hello: &Value) -> Option<String> {
+pub fn older(hello: &Value) -> Option<(Older, String)> {
     let parts = |contract: &str| {
         let mut parts = contract
             .split('.')
@@ -120,36 +135,36 @@ pub fn older(hello: &Value) -> Option<String> {
             .is_some_and(|features| features.iter().any(|f| f.as_str() == Some(method)))
     };
     let missing: Vec<&str> = NEEDS.iter().filter(|m| !listed(m)).copied().collect();
+    let theirs = contract.unwrap_or_default();
+    let fix = copy::text(HUB_FIX);
+    let hub = |words: String| Some((Older::Hub, words));
     match contract.map(parts) {
-        Some(have) if have.0 > need.0 => Some(copy::fill(
-            "hub.app_older",
-            &[
-                &CONTRACT,
-                &contract.unwrap_or_default(),
-                &copy::text(CLIENT_FIX),
-            ],
+        Some(have) if have.0 > need.0 => Some((
+            Older::App,
+            copy::fill(
+                "hub.app_older",
+                &[&CONTRACT, &theirs, &copy::text(CLIENT_FIX)],
+            ),
         )),
         Some(have) if have >= need && missing.is_empty() => None,
-        Some(have) if have >= need => Some(copy::fill(
-            "hub.hub_missing",
-            &[&missing.join(", "), &copy::text(HUB_FIX)],
-        )),
-        _ => Some(copy::fill(
-            "hub.hub_older",
-            &[
-                &contract.unwrap_or(copy::text("hub.none")),
-                &CONTRACT,
-                &copy::text(HUB_FIX),
-            ],
-        )),
+        Some(have) if have >= need => {
+            hub(copy::fill("hub.hub_missing", &[&missing.join(", "), &fix]))
+        }
+        Some(_) => hub(copy::fill("hub.hub_older", &[&theirs, &CONTRACT, &fix])),
+        None if crate::plain::planted("older-hub-says-contract-none") => {
+            hub(copy::fill("hub.hub_older", &[&"none", &CONTRACT, &fix]))
+        }
+        None => hub(copy::fill("hub.hub_older_unnamed", &[&CONTRACT, &fix])),
     }
 }
 
 /// The planted app (#41, in no shipped build): every hello covers it, so it calls without checking.
 #[cfg(feature = "plant-calls-unlisted")]
-pub fn older(_: &Value) -> Option<String> {
+pub fn older(_: &Value) -> Option<(Older, String)> {
     None
 }
+
+pub const CLOSED: &str = "the hub closed the connection"; // copy-exception: a closed socket's mark, which the card reads as unreachable and never draws
 
 /// A refusal the hub wrote, as error@2 gives it, or a hub older than the app, with the screen it shows instead.
 #[derive(Debug)]
@@ -307,7 +322,7 @@ impl HubClient {
             self.writer.set_nonblocking(false)?;
         }
         match read {
-            Ok(0) => return Err(HubError::Protocol("the hub closed the connection".into())),
+            Ok(0) => return Err(HubError::Protocol(CLOSED.into())),
             Ok(_) => {}
             Err(e)
                 if matches!(
@@ -346,7 +361,7 @@ impl HubClient {
 
     /// Whether the hub's hello covers every method the app calls (#41); otherwise the screen it shows, before any call.
     pub fn covers_app(&self) -> Result<(), HubError> {
-        older(&self.hello).map_or(Ok(()), |screen| Err(HubError::Older(screen)))
+        older(&self.hello).map_or(Ok(()), |(_, screen)| Err(HubError::Older(screen)))
     }
 
     /// A connection of its own to the hub at its address, as the app.
@@ -387,7 +402,7 @@ impl HubClient {
 
     pub fn call(&mut self, method: &str, params: Value) -> Result<Value, HubError> {
         self.ids += 1;
-        let id = format!("app#{}", self.ids);
+        let id = self.last_id();
         self.send(json!({ "v": 1, "id": id, "method": method, "params": params }))?;
         loop {
             let mut line = self.read()?;

@@ -1,0 +1,17 @@
+{
+  "id": "sprite-frames-readings",
+  "command": [
+    "node",
+    "benchmarks/sprite-frames.mjs",
+    "readings"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #2426 first measurement (#2426.102842b2): the merge base's sprite.frames reads each frame's bounding box and baseline. What the ground row and body readings add to sprite.frames on one sheet, the 8-frame 64 px run of sprite-frames-sheet: framesHold with them less framesHold with the merge base's box reading (DEEP_2426_PLANT=frames_merge_base_box), timed in turn. One warm-up, then five timed runs, each the median difference over at least five pairs and 150 ms; readings_ms is held to 2 ms by the reference-Mac rule in sprite-frames.mjs judge. One reading on the PR's Mac at load 154 on mains, thermal state fair, no core idle: 0.19 to 0.22 ms, INCONCLUSIVE off the reference conditions. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "targets": {
+    "readings_ms": 2
+  },
+  "criteria": [
+    "#2426.102842b2"
+  ]
+}

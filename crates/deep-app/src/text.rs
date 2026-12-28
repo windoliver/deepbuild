@@ -29,6 +29,13 @@ fn fallback() -> Vec<&'static str> {
     FALLBACK.clone()
 }
 
+pub fn body(text: impl Into<String>) -> Label {
+    Label {
+        size: f32::from(crate::chrome::sizes().body.size),
+        ..Label::new(text)
+    }
+}
+
 /// A label as a canvas element. Its box is the wider of its text and `widest`, the string a
 /// readout must hold, such as a bound value's widest form, so a readout keeps its place as its
 /// value changes; the text is drawn whole in it.

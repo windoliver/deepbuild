@@ -1,0 +1,14 @@
+[
+  {
+    "name": "lake-sides-after.png",
+    "bytes": 904928,
+    "sha256": "d7c6dc41cfe56a924b9d8f99a1b5470006d2d6067186039973dc0680e8f3886a",
+    "commit": "14ced750b38494b5d14d62bceea5d668b440cb84"
+  },
+  {
+    "name": "lake-sides-before.png",
+    "bytes": 856054,
+    "sha256": "df63fbeded839f567f7766eb934b1d2e109f86a5dc25672d4ed0c7ea67c9fd2a",
+    "commit": "14ced750b38494b5d14d62bceea5d668b440cb84"
+  }
+]

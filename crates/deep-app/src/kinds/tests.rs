@@ -56,6 +56,23 @@ fn the_card_shows_the_plan_the_core_binds_never_a_later_one() {
 }
 
 #[test]
+fn an_approval_says_public_where_its_plan_does_and_never_says_no_for_one_nobody_read() {
+    let plan = |public: bool| {
+        json!({"kind": "plan.proposed", "id": "P1", "writer": "core", "log_pos": 2, "data": {"ask": "ask:A", "diff": "d".repeat(64), "hash": "a".repeat(64), "steps": [
+            {"does": "push main", "changes": [], "undo": "force-push back", "public": public, "cost": 0},
+        ]}})
+    };
+    let public = |events: &[Value]| {
+        let model = Model::read(events, "ask:A", 1_000_000).unwrap();
+        field(&model, "public").map(str::to_owned)
+    };
+    let asked = ask("A", "authority", push());
+    assert_eq!(public(&[asked.clone(), plan(true)]).as_deref(), Some("yes"));
+    assert_eq!(public(&[asked.clone(), plan(false)]), None);
+    assert_eq!(public(&[asked]), None);
+}
+
+#[test]
 fn the_card_shows_the_batch_the_core_wrote_never_an_agents() {
     let batched = |id: &str, writer: &str, log_pos: u64, asks: &[&str]| {
         json!({"kind": "ask.batched", "id": id, "writer": writer, "log_pos": log_pos, "data": {
@@ -107,7 +124,11 @@ fn a_lone_approval_runs_its_whole_plan_and_says_so_on_its_button() {
     assert_eq!(model.runs(), [0]);
     assert_eq!(model.default, "No");
     assert!(model.fields.contains(&("public".into(), "yes".into())));
-    assert!(model.fields.contains(&("undoable".into(), "no".into())));
+    assert_eq!(
+        field(&model, "undoable"),
+        None,
+        "the button already counts the steps that can't be undone"
+    );
     assert_eq!(
         model.options[0].id, "no",
         "the recommended option draws first"
@@ -259,6 +280,61 @@ fn a_stalled_claim_is_a_choice_of_split_fund_or_accept_with_costs() {
         .find(|option| option.id == "fund")
         .unwrap();
     assert_eq!(fund.cost.as_deref(), Some("$12.50"));
+}
+
+#[test]
+fn a_stalled_claim_raised_as_an_exception_offers_the_same_three_choices() {
+    let events = vec![ask(
+        "S",
+        "exception",
+        json!({
+            "options": [{"id": "split", "label": "Split", "decision": "none"}, {"id": "fund", "label": "Fund", "decision": "none"}, {"id": "accept", "label": "Accept", "decision": "none"}],
+            "recommended": "split", "default": "split",
+        }),
+    )];
+    let model = Model::read(&events, "ask:S", 0).unwrap();
+    assert_eq!(model.kind, Kind::StalledClaim);
+}
+
+#[test]
+fn a_task_only_you_can_do_says_each_thing_once_and_promises_to_save_nothing() {
+    let step = "Sign in to the package registry in your own terminal";
+    let task = |proves: &str| {
+        let data = json!({
+            "question": "Publishing waits on your sign-in.", "steps": [step], "where": "your own terminal", "why": step, "proves": proves,
+            "options": [{"id": "done", "label": "I did it", "decision": "none"}, {"id": "wait", "label": "Leave it blocked", "decision": "none"}],
+            "recommended": "done", "default": "wait",
+        });
+        Model::read(&[ask("U", "unblock", data)], "ask:U", 0).unwrap()
+    };
+    let model = task("check:registry-signed-in");
+    assert_eq!(
+        model.fields,
+        [
+            ("steps".to_owned(), step.to_owned()),
+            ("where".to_owned(), "your own terminal".to_owned())
+        ]
+    );
+    assert!(model.scope.is_none());
+    assert_eq!(
+        field(&task("the registry names you"), "proves"),
+        Some("the registry names you")
+    );
+}
+
+#[test]
+fn an_approval_of_one_call_is_saved_for_its_task_and_one_with_a_target_for_its_project() {
+    let saved = |subject: Value| {
+        let mut events = vec![
+            json!({"kind": "session.start", "session": "s1", "project": "shop", "data": {"worktree": "~/src/shop"}}),
+            ask("A", "authority", subject),
+        ];
+        events[1]["session"] = json!("s1");
+        let model = Model::read(&events, "ask:A", 0).unwrap();
+        model.scope.unwrap().words
+    };
+    assert_eq!(saved(json!({})), "Answering saves it for this task");
+    assert_eq!(saved(push()), "Answering saves it for this project (shop)");
 }
 
 #[test]

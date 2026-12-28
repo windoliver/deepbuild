@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/ask-tasks.ts": [
+    {
+      "find": [
+        "    return requirements.filter((r, i) => !passed.has(/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`));"
+      ],
+      "wrong": [
+        "    return requirements.filter((r, i) => r.check !== null && !passed.has(/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`));"
+      ]
+    }
+  ]
+}

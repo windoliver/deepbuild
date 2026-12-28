@@ -717,7 +717,10 @@ export class Chrome {
     await this.cdp.send('Page.navigate', { url }, sessionId).catch(() => undefined);
     return tab;
   }
+  private closed = false;
   async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
     await this.cdp.send('Browser.close', {}, '', 5_000).catch(() => undefined);
     this.cdp.close();
     stop(this.chrome, this.profile);

@@ -1,0 +1,31 @@
+Issue #5992 acceptance suite at the base a98f272d5d, 2026-12-19: NOT RUN. No grant came.
+
+This fresh worktree holds no node_modules, so the suite needs `npm ci && npm run build --workspaces` first. It was asked
+for under the lease, from the worktree root:
+
+  DEEP_LEASE_WAIT=60 scripts/lease sh -c 'npm ci && npm run build --workspaces'
+
+The lease found no built CLI and handed the command to the throttle's build class, which answered after 60 minutes:
+
+  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `sh -c npm ci && npm run build --workspaces` runs under the throttle's grant with no lease
+  INCONCLUSIVE no grant: no build grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+So npm ci never ran, and the suite's command was never started:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=target \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5992 --testTimeout=600000 --no-file-parallelism
+
+Nothing was run bare in its place. Each file's result at the base: INCONCLUSIVE, not run. The typecheck
+(`node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/5992/tsconfig.json`) wasn't run either: it needs
+node_modules.
+
+What was checked without a grant: each file's TypeScript parses (types stripped by Node's own stripper, then
+`node --check`); the four programs' WAT text, generated from programs.ts, balances its parentheses and declares every
+local it uses. The programs were not assembled: #416's assembler builds with cargo, under a grant.
+
+Expected at the base, not observed: every test that plays fails before any run, because the base knows no `craft` form,
+no `pilot` bot and none of the `pilot-*` plants. Criterion 1's refusals fail on the craft form whose `rot` names a vec3
+(no `play.missing` naming `rot`) and on the pilot whose line is a box (no refusal naming `line`). Criteria 2 to 7 fail
+where `lockPlay` or the playtest meets the craft form and the pilot, and their twins on "no planted replica pilot-...".

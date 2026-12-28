@@ -14,13 +14,15 @@ pub const GIF_MOST: u32 = 50;
 #[cfg(test)]
 const SHORTEST: u16 = 2;
 
-/// The planted clips the acceptance criteria name, each only to prove its test fails on it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Plant {
-    /// Every frame at the play's own rate, 60 a second, with delays of 1 and 2.
-    EveryFrame,
-    /// Colors re-quantized through a median cut to fewer entries than the palette holds.
-    MedianCut,
+deep_gpu::named! {
+    /// The planted clips the acceptance criteria name, each only to prove its test fails on it.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Plant {
+        /// Every frame at the play's own rate, 60 a second, with delays of 1 and 2.
+        EveryFrame = "clip_gif_every_frame",
+        /// Colors re-quantized through a median cut to fewer entries than the palette holds.
+        MedianCut = "clip_requantizes_median_cut",
+    }
 }
 
 /// The GIF's frame rate as a rational `[num, den]`: the play's, halved until at most 50 a second.

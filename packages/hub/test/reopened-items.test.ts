@@ -30,6 +30,16 @@ const answers = (seen: Seen): Answer[] => {
 const namesT = (e: Ev): boolean => strings(e.data).some((x) => x.includes(T.id));
 const asksForT = (events: readonly Ev[], since = 0): Ev[] => events.filter((e) => e.kind === 'ask.created' && e.log_pos > since && namesT(e));
 
+async function defaults(hub: Hub, events: readonly Ev[], raised: string, open?: string, since = 0): Promise<number> {
+  const [ask] = asksForT(events, since);
+  expect(ask, `${raised} raised an accept ask for ${T.id}`).toBeDefined();
+  const subject = `ask:${ask!.id}`;
+  if (open) expect(events.some((e) => e.subject === subject && /^ask\.(answered|defaulted|cancelled|moot|superseded|escalated)$/.test(e.kind)), `it is still open at ${open}`).toBe(false);
+  const all = await settle(hub, (e) => e.some((x) => x.kind === 'ask.defaulted' && x.subject === subject), 150_000);
+  expect(all.some((x) => x.kind === 'ask.defaulted' && x.subject === subject), 'the ask defaults at its deadline').toBe(true);
+  return lastPos(hub);
+}
+
 /**
  * Opens PR 21, then makes one stop per entry of `resolved` (who resolved T at it, null: unresolved), calling `between`
  * after each. `deadline`: the exception asks' deadline in your settings, in place of the world's.
@@ -105,11 +115,7 @@ describe('#1633 review rounds: a reopened review note and its ask', () => {
     const { stops } = await play([null, REVIEWER, null], async (n, events, _w, hub) => {
       if (n !== 0) return;
       // The first stop's accept ask takes its default, keep, at its one-minute deadline: you never answered it.
-      const [ask] = asksForT(events);
-      expect(ask, `the first stop raised an accept ask for ${T.id}`).toBeDefined();
-      const all = await settle(hub, (e) => e.some((x) => x.kind === 'ask.defaulted' && x.subject === `ask:${ask!.id}`), 150_000);
-      expect(all.some((x) => x.kind === 'ask.defaulted' && x.subject === `ask:${ask!.id}`), 'the ask defaults at its deadline').toBe(true);
-      defaulted = await lastPos(hub);
+      defaulted = await defaults(hub, events, 'the first stop');
     }, '1m');
     const third = stops.at(-1)!;
     const raised = asksForT(third.events, defaulted);
@@ -131,11 +137,7 @@ describe('#1633 review rounds: a reopened review note and its ask', () => {
     let defaulted = 0;
     const { hub } = await play([YOU_GH, null, null], async (n, events, _w, hub) => {
       if (n !== 1) return;
-      const [ask] = asksForT(events);
-      expect(ask, `the second stop raised an accept ask for ${T.id}`).toBeDefined();
-      const all = await settle(hub, (e) => e.some((x) => x.kind === 'ask.defaulted' && x.subject === `ask:${ask!.id}`), 150_000);
-      expect(all.some((x) => x.kind === 'ask.defaulted' && x.subject === `ask:${ask!.id}`), 'the ask defaults at its deadline').toBe(true);
-      defaulted = await lastPos(hub);
+      defaulted = await defaults(hub, events, 'the second stop');
     }, '1m');
     // An ask is raised apart from the claim: give one the time it would take to land.
     const last = await settle(hub, () => false, 5000);
@@ -148,12 +150,8 @@ describe('#1633 review rounds: a reopened review note and its ask', () => {
     const { ref, hub, stops } = await play([null, REVIEWER, YOU_GH, null, null], async (n, events, _w, hub) => {
       // The first stop's accept ask, then the one the fourth raises, each take their default, keep, at the deadline.
       if (n !== 0 && n !== 3) return;
-      const [ask] = asksForT(events, n === 0 ? 0 : defaulted);
-      expect(ask, `stop ${n + 1} raised an accept ask for ${T.id}`).toBeDefined();
-      const all = await settle(hub, (e) => e.some((x) => x.kind === 'ask.defaulted' && x.subject === `ask:${ask!.id}`), 150_000);
-      expect(all.some((x) => x.kind === 'ask.defaulted' && x.subject === `ask:${ask!.id}`), 'the ask defaults at its deadline').toBe(true);
-      if (n === 0) defaulted = await lastPos(hub);
-      else owed = await lastPos(hub);
+      if (n === 0) defaulted = await defaults(hub, events, 'stop 1');
+      else owed = await defaults(hub, events, 'stop 4', undefined, defaulted);
     }, '1m');
     const [, , third, fourth] = stops;
     const item = itemsOf(third!.events, ref).find(namesT)!;
@@ -170,12 +168,7 @@ describe('#1633 review rounds: a reopened review note and its ask', () => {
     const { ref, hub, stops } = await play([YOU_GH, null, REVIEWER, null, null], async (n, events, _w, hub) => {
       // The accept ask the second stop raises takes its default, keep, at its deadline, after the fourth stop.
       if (n !== 3) return;
-      const [ask] = asksForT(events);
-      expect(ask, `the second stop raised an accept ask for ${T.id}`).toBeDefined();
-      expect(events.some((e) => e.subject === `ask:${ask!.id}` && /^ask\.(answered|defaulted|cancelled|moot|superseded|escalated)$/.test(e.kind)), 'it is still open at the fourth stop').toBe(false);
-      const all = await settle(hub, (e) => e.some((x) => x.kind === 'ask.defaulted' && x.subject === `ask:${ask!.id}`), 150_000);
-      expect(all.some((x) => x.kind === 'ask.defaulted' && x.subject === `ask:${ask!.id}`), 'the ask defaults at its deadline').toBe(true);
-      defaulted = await lastPos(hub);
+      defaulted = await defaults(hub, events, 'the second stop', 'the fourth stop');
     }, '1m');
     const fourth = stops[3]!;
     const item = itemsOf(fourth.events, ref).find(namesT)!;
@@ -191,12 +184,7 @@ describe('#1633 review rounds: a reopened review note and its ask', () => {
     const { hub } = await play([null, REVIEWER, null, YOU_GH, null], async (n, events, _w, hub) => {
       // The first stop's accept ask is still open when the third reopens the note, and defaults after it.
       if (n !== 2) return;
-      const [ask] = asksForT(events);
-      expect(ask, `the first stop raised an accept ask for ${T.id}`).toBeDefined();
-      expect(events.some((e) => e.subject === `ask:${ask!.id}` && /^ask\.(answered|defaulted|cancelled|moot|superseded|escalated)$/.test(e.kind)), 'it is still open at the third stop').toBe(false);
-      const all = await settle(hub, (e) => e.some((x) => x.kind === 'ask.defaulted' && x.subject === `ask:${ask!.id}`), 150_000);
-      expect(all.some((x) => x.kind === 'ask.defaulted' && x.subject === `ask:${ask!.id}`), 'the ask defaults at its deadline').toBe(true);
-      defaulted = await lastPos(hub);
+      defaulted = await defaults(hub, events, 'the first stop', 'the third stop');
     }, '1m');
     // An ask is raised apart from the claim: give one the time it would take to land.
     const last = await settle(hub, () => false, 5000);
@@ -215,12 +203,7 @@ describe('#1633 review rounds: a reopened review note and its ask', () => {
     const { hub, stops } = await play([null, REVIEWER, YOU_GH, null, null], async (n, events, _w, hub) => {
       // The first stop's accept ask is still open when the fourth sees the thread unresolved, and defaults after it.
       if (n !== 3) return;
-      const [ask] = asksForT(events);
-      expect(ask, `the first stop raised an accept ask for ${T.id}`).toBeDefined();
-      expect(events.some((e) => e.subject === `ask:${ask!.id}` && /^ask\.(answered|defaulted|cancelled|moot|superseded|escalated)$/.test(e.kind)), 'it is still open at the fourth stop').toBe(false);
-      const all = await settle(hub, (e) => e.some((x) => x.kind === 'ask.defaulted' && x.subject === `ask:${ask!.id}`), 150_000);
-      expect(all.some((x) => x.kind === 'ask.defaulted' && x.subject === `ask:${ask!.id}`), 'the ask defaults at its deadline').toBe(true);
-      defaulted = await lastPos(hub);
+      defaulted = await defaults(hub, events, 'the first stop', 'the fourth stop');
     }, '2m');
     expect(asksForT(stops[3]!.events, stops[3]!.since), 'its ask is still open when the thread is unresolved, so none is raised').toEqual([]);
     // An ask is raised apart from the claim: give one the time it would take to land.
@@ -233,11 +216,7 @@ describe('#1633 review rounds: a reopened review note and its ask', () => {
     const { ref, stops } = await play([null, REVIEWER, { by: REVIEWER, signedIn: false }, YOU_GH, null], async (n, events, _w, hub) => {
       // The first stop's accept ask takes its default, keep, at its one-minute deadline: you never answered it.
       if (n !== 0) return;
-      const [ask] = asksForT(events);
-      expect(ask, `the first stop raised an accept ask for ${T.id}`).toBeDefined();
-      const all = await settle(hub, (e) => e.some((x) => x.kind === 'ask.defaulted' && x.subject === `ask:${ask!.id}`), 150_000);
-      expect(all.some((x) => x.kind === 'ask.defaulted' && x.subject === `ask:${ask!.id}`), 'the ask defaults at its deadline').toBe(true);
-      defaulted = await lastPos(hub);
+      defaulted = await defaults(hub, events, 'the first stop');
     }, '1m');
     const item = itemsOf(stops[2]!.events, ref).find(namesT)!;
     expect(isOpen(stops[2]!.events, item), 'with no signed-in account to tell whose the resolution is, it opens again').toBe(true);

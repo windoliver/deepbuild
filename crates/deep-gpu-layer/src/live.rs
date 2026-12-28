@@ -10,13 +10,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use deep_canvas::budget::{self, Class, Limits};
 use deep_canvas::camera::Offsets;
-use deep_canvas::document::check_in;
-use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas::show::{stamp, Writer};
 use deep_canvas_scene3d::frames::{self, Frames};
 use deep_canvas_scene3d::look::Look3;
@@ -31,7 +29,7 @@ type Made = crate::testgpu::Made;
 type Made = ();
 use deep_gpu::compile::{CompileThread, Compiling, THREAD as COMPILE_THREAD};
 use deep_gpu::device::{Backend, Device, Failure, Gpu};
-use deep_gpu::failed::{self, PlantedBuffer, Status};
+use deep_gpu::failed::{self, FailedBuffer, PlantedBuffer, Status};
 use deep_gpu::frame_budget::Verdict;
 use deep_gpu::memory;
 use deep_gpu::meter::{
@@ -42,8 +40,8 @@ use deep_gpu::view::REPEATED_FAILURES;
 use serde_json::{json, Map, Value};
 
 use crate::frames::hex;
-use crate::liveview::{compile_upscale, Content, Drawing, Kit, Timer, Upscale, View, SLOTS};
-use crate::{refused, App, Planted};
+use crate::liveview::{compile_upscale, Content, Drawing, Kit, Timer, Upscale, View};
+use crate::{planted_doc, refused, App, Planted};
 use deep_scene3d_render::surface::Surface;
 
 const FLICKS_PER_SECOND: i64 = 705_600_000;
@@ -118,36 +116,6 @@ impl Plants {
             history_past: u32::from(p == Some(Planted::KeepsFramePastWindow)),
         }
     }
-}
-
-/// The build's sealed set: every shipped canvas module; in a `test-meter` build, also `test.gpu`.
-pub fn sealed() -> &'static Sealed {
-    static SEALED: OnceLock<Sealed> = OnceLock::new();
-    SEALED.get_or_init(|| {
-        // Effects is in the set for its operator items (#429), which the live path draws; input
-        // for the controls a live document plays through (#432).
-        let registry = crate::plugin::shipped_modules()
-            .into_iter()
-            .chain([deep_canvas_input::module::module()])
-            .fold(Registry::new(BuildSet::Full), Registry::with);
-        #[cfg(feature = "test-meter")]
-        let registry = {
-            let mut costs = deep_canvas::cost::Coefficients::reference();
-            for pass in [
-                deep_canvas_test_modules::TEST_GPU_DRAW,
-                deep_canvas_test_modules::TEST_BURN,
-            ] {
-                costs.terms.insert(
-                    pass.into(),
-                    deep_canvas::cost::Terms::declared(0.0, 1.0, 0.0),
-                );
-            }
-            registry
-                .with(deep_canvas_test_modules::test_gpu())
-                .with_costs(costs)
-        };
-        crate::plugin::lent(registry).expect("the live build's canvas modules seal")
-    })
 }
 
 // ------------------------------------------------------------------------------------------
@@ -407,16 +375,6 @@ impl Admitted {
     }
 }
 
-/// A writer's payload checked as its session's next revision, before it shows: stamped by the
-/// core, checked in the build's sealed set, compiled for its frames and fitted to the window's
-/// GPU memory.
-pub(crate) fn read_payload(path: &PathBuf) -> Result<Value, Vec<Value>> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| vec![issue("out_of_range", "doc", json!(path), &e.to_string())])?;
-    serde_json::from_str(&text)
-        .map_err(|e| vec![issue("out_of_range", "doc", Value::Null, &e.to_string())])
-}
-
 /// The warm-up a writer's revision runs at check (#432): every state its controls reach, each
 /// evaluated at t = 0, at each channel key and at its span's end; refused past the look's 32
 /// reachable feature sets. Under the planted warms_in_use_at_t0 it holds nothing past what the
@@ -441,7 +399,7 @@ fn warm_up(
             continue;
         };
         if let Some(d) = doc.as_object_mut() {
-            d.insert("size".into(), json!(size));
+            deep_canvas_scene3d::views::hosted(d, json!(size));
         }
         if crate::flat::is_flat(&doc) {
             continue;
@@ -502,7 +460,7 @@ pub(crate) fn admit(
     planted: Option<Planted>,
     assets: Option<frames::Reader>,
 ) -> Result<Admitted, Vec<Value>> {
-    let w = writer::writer_of(writer).ok_or_else(|| {
+    let w = deep_canvas::show::Writer::parse(writer).ok_or_else(|| {
         vec![issue(
             "out_of_range",
             "writer",
@@ -510,13 +468,14 @@ pub(crate) fn admit(
             "a writer is kind:id",
         )]
     })?;
-    let mut doc = stamp(payload, doc_id, &w, writer)
+    let mut doc = stamp(planted_doc::plant(payload, planted), doc_id, &w, writer)
         .map_err(|issues| issues.iter().map(|i| i.to_json()).collect::<Vec<_>>())?;
     // The motion program reads what the check reads and never the size set below, so it
     // compiles beside the check, and is dropped with the document if the check refuses it.
-    let (checked, program) = std::thread::scope(|s| {
+    let (checked, program, simplified) = std::thread::scope(|s| {
         let program = s.spawn(|| Frames::compile(&doc));
-        (check_in(&doc, sealed()), program.join())
+        let simplified = s.spawn(|| crate::flat::simplified(&doc));
+        (sized::check(&doc, look), program.join(), simplified.join())
     });
     // The planted missing_lobe_turned_on (#486): the check admits a lobe output its material lacks.
     let turned_on = planted == Some(Planted::MissingLobeTurnedOn);
@@ -545,14 +504,17 @@ pub(crate) fn admit(
         )]
     })?;
     if let Some(d) = doc.as_object_mut() {
-        d.insert("size".into(), json!(size));
+        deep_canvas_scene3d::views::hosted(d, json!(size));
     }
     let unevaluated = |(code, path): (&str, String)| {
         let what = "the document can't be evaluated";
         vec![issue(code, &path, Value::Null, what)]
     };
-    let frames =
+    let mut frames =
         Content::of(&doc, program, look, labels, assets.clone(), planted).map_err(unevaluated)?;
+    if let Content::Flat(flat) = &mut frames {
+        flat.simplified_before(simplified.unwrap_or_default());
+    }
     let moving = camera_moves(&doc);
     // Frame history's upscale renders at the look's scale (#173).
     let base_scale = match look.history.mode {
@@ -563,23 +525,10 @@ pub(crate) fn admit(
     let effects = doc["items"]
         .as_object()
         .is_some_and(|items| items.values().any(|i| i["kind"] == "test.burn@1"));
-    // What the renderer will hold for the scene it opens with (#2189); a 2D document's targets
-    // are counted at 16 bytes a pixel, as before.
-    let held = match &frames {
-        Content::Scene(f) => deep_scene3d_render::held::of(f.scene()),
-        Content::Flat(_) => deep_scene3d_render::held::Held {
-            per_px: 16.0,
-            fixed: 0,
-        },
-    };
     let shape = Shape {
-        size,
-        slots: SLOTS,
-        hdr: false,
         effects,
         read_back: path == Path::Copy,
-        per_px: held.per_px,
-        fixed: held.fixed,
+        ..sized::shape(&frames, look, base_scale, size)
     };
     let fit = meter::fit(&shape, base_scale, history, limits.gpu_bytes).map_err(|floor| {
         vec![json!({
@@ -616,7 +565,7 @@ pub(crate) fn admit(
 }
 
 /// #1729: the call's assets, files by hash, as a document's frames read them.
-fn reader(files: &BTreeMap<String, PathBuf>) -> frames::Reader {
+pub(crate) fn reader(files: &BTreeMap<String, PathBuf>) -> frames::Reader {
     let files = files.clone();
     Arc::new(move |sha: &str| std::fs::read(files.get(sha)?).ok())
 }
@@ -697,8 +646,8 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
     let path = app.decision.path;
     let noop = app.backend == Backend::Noop;
     app.worker.run(move |state| {
-        let device = match state.gpu.recover() {
-            Ok(d) => d,
+        let (args, device) = match state.gpu.recover() {
+            Ok(d) => (args.on(&d), d),
             Err(e) => return refused("no_device", e),
         };
         Live::new(state.gpu.clone(), device, args, plants, path, noop).run()
@@ -792,7 +741,7 @@ impl Live {
         let kit = Kit::new(&device);
         // The build's canvas modules seal once, as the window opens, not in the first revision's
         // check.
-        sealed();
+        sealed_with(plants.planted);
         let compile = CompileThread::new();
         // The planted swap compiles nothing ahead.
         let warming = (!plants.compiles_at_swap).then(|| {
@@ -1178,8 +1127,6 @@ impl Live {
             .frames
             .take()
             .expect("a pending revision holds its frames");
-        // The view's own targets and pipelines are a build too: one out-of-memory scope round
-        // them, popped once they're made.
         let scope =
             deep_gpu::device::push_scope(&self.device.device, wgpu::ErrorFilter::OutOfMemory);
         match ses.view.as_mut() {
@@ -1188,7 +1135,7 @@ impl Live {
                     &self.device,
                     self.path,
                     size,
-                    SLOTS,
+                    rev.fit.slot_count,
                     frames,
                     rev.fit.scale,
                     rev.fit.history,
@@ -1241,10 +1188,10 @@ impl Live {
                 return;
             }
         }
-        // Frame history on the grid of the frames the view shows, one a call frame (#173).
         if let Some(v) = ses.view.as_mut() {
             let past = self.plants.history_past;
-            let _ = v.hold_history(&self.args.look, rev.fit.history, self.args.fps as u32, past);
+            let window = deep_canvas_scene3d::mapped_lens::history(&rev.doc, rev.fit.history);
+            let _ = v.hold_history(&self.args.look, window, self.args.fps as u32, past);
         }
         #[cfg(feature = "test-meter")]
         if let Some(v) = ses.view.as_mut() {
@@ -1948,8 +1895,8 @@ impl Live {
                 self.fence("submit", Some(s), Some(frame), None);
             }
             memory::drain(&self.device);
-            let frame_failed =
-                !failed::claim(&self.device, |at| at > sent_after && at <= sent_to).is_empty();
+            let ours = |f: &FailedBuffer| (sent_after + 1..=sent_to).contains(&f.submission);
+            let frame_failed = !failed::claim(&self.device, ours).is_empty();
             for &s in &drew {
                 if frame_failed {
                     self.fence("abandon", Some(s), Some(frame), None);
@@ -2357,14 +2304,15 @@ impl Live {
     }
 
     /// The writers' counts, the cache and the device, after the frame's queue drained.
-    fn memory(&self) -> Value {
+    fn memory(&mut self) -> Value {
         let mut writers: BTreeMap<&str, (u64, Vec<Value>)> = BTreeMap::new();
         // Each core target the writer's views hold (#431), at what the meter counts and the
         // device's own size for it.
         let mut targets: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
-        for s in self.sessions.iter().filter(|s| s.state == State::Live) {
+        for s in self.sessions.iter_mut().filter(|s| s.state == State::Live) {
             let e = writers.entry(s.writer.as_str()).or_insert((0, Vec::new()));
-            e.0 += s.view.as_ref().and_then(View::own_bytes).unwrap_or(0);
+            let own = |v: &mut View| v.own_bytes(&self.device, &self.args.look);
+            e.0 += s.view.as_mut().and_then(own).unwrap_or(0);
             let rows = targets.entry(s.writer.as_str()).or_default();
             for (target, bytes, device_bytes) in s
                 .view
@@ -2585,7 +2533,7 @@ impl Live {
         let session_rows: Vec<Value> = sessions
             .iter()
             .map(|s| {
-                json!({
+                let mut row = json!({
                     "session": s.id, "writer": s.writer,
                     "state": match s.state { State::Live => "live", State::Refused => "refused", State::Closed => "closed" },
                     "class": s.class().map(Class::name), "issues": s.issues,
@@ -2597,7 +2545,11 @@ impl Live {
                         }
                         r
                     }).collect::<Vec<_>>(),
-                })
+                });
+                if let Some(view) = &s.view {
+                    view.told_of_maps(&mut row);
+                }
+                row
             })
             .collect();
         let mut out = json!({
@@ -2667,8 +2619,13 @@ use camera::{camera_moves, Camera, Moved, MOVED_SHAPES};
 mod canonical;
 pub use canonical::*;
 mod args;
+mod payload;
+mod seal;
+pub(crate) use payload::{read_payload, shaped};
+pub use seal::sealed;
+use seal::sealed_with;
+mod sized;
 mod stub;
-mod writer;
 use args::parse;
 use stub::stub_of;
 

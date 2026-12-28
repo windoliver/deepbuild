@@ -8,6 +8,7 @@
 //! (−1, −1). The values ride beside the controls' defaults, so a frame keys by them.
 
 use deep_canvas::document::packs::{postfix, ExprStep};
+use deep_canvas::document::{elements_in, entries_in};
 use serde_json::{Map, Value};
 
 use crate::program::CoreInput;
@@ -82,11 +83,20 @@ pub(crate) fn rewrite(text: &str) -> Result<(String, Vec<Hover>), String> {
 }
 
 /// A driver's `expr` in postfix order, for motion's own ops: none where it has no postfix form,
-/// and none where it calls `hover_at`, whose item is no var, so each compiles through the core's
-/// expressions.
+/// and none where it calls `hover_at`, whose item is no var, or `ease` or `table`, whose first
+/// argument names an entry (#1977), so each compiles through the core's expressions.
 pub(crate) fn steps(text: &str) -> Vec<ExprStep> {
+    let names_entry =
+        |s: &ExprStep| matches!(s, ExprStep::Call(f, _) if f == "ease" || f == "table");
     match (call(text), call_of(text, BLOCK_CALL)) {
-        (Ok(None), Ok(None)) => postfix(text).unwrap_or_default(),
+        (Ok(None), Ok(None)) => {
+            let steps = postfix(text).unwrap_or_default();
+            if steps.iter().any(names_entry) {
+                Vec::new()
+            } else {
+                steps
+            }
+        }
         _ => Vec::new(),
     }
 }
@@ -143,11 +153,7 @@ pub(crate) fn block(defaults: &[(String, f64)], b: &Block) -> CoreInput {
 
 /// Each item a driver's `hover_at` names in `doc`: what a live view writes the pointer's place on.
 pub fn hovered(doc: &Value) -> Vec<String> {
-    let drivers = doc.get("drivers").and_then(Value::as_object);
-    let texts = drivers
-        .into_iter()
-        .flatten()
-        .filter_map(|(_, d)| d.get("expr")?.as_str());
+    let texts = entries_in(doc.get("drivers")).filter_map(|(_, d)| d.get("expr")?.as_str());
     let mut out: Vec<String> = texts
         .filter_map(|text| rewrite(text).ok())
         .flat_map(|(_, found)| found.into_iter().map(|h| h.item))
@@ -168,19 +174,13 @@ pub(crate) fn defaults(doc: &Map<String, Value>) -> Vec<(String, f64)> {
     if let Some((item, n)) = open.and_then(|id| id.split_once("#line:")) {
         out.push((format!("{BLOCK_CALL}/{item}"), n.parse().unwrap_or(0.0)));
     }
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         for field in ["edge", "edge_angle"] {
             if let Some(v) = item.get(field).and_then(Value::as_f64) {
                 out.push((format!("items/{id}/{field}"), v));
             }
         }
-        let place = item.get("hover_at").and_then(Value::as_array);
-        for (axis, v) in place.into_iter().flatten().enumerate() {
+        for (axis, v) in elements_in(item.get("hover_at")).enumerate() {
             out.push((
                 format!("items/{id}/hover_at/{axis}"),
                 v.as_f64().unwrap_or(-1.0),

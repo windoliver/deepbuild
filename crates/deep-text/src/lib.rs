@@ -14,11 +14,11 @@ pub mod unicode;
 pub mod vertical;
 
 pub use atlas::{
-    raster_size, Atlas, Page, Placed, Rect, MAX_DEVICE_SIZE, PAGE, PAGES, PHASES, RING,
+    raster_size, to_row, Atlas, Page, Placed, Rect, MAX_DEVICE_SIZE, PAGE, PAGES, PHASES, RING,
 };
 #[cfg(target_arch = "wasm32")]
 pub use fonts::provide;
-pub use fonts::{face_of, set_reader, Face, Loaded, Role, FACES, LICENSES};
+pub use fonts::{face_of, set_reader, Face, Loaded, Role, FACES, LICENSES, MATH, MATH_LICENSE};
 pub use parley::FontData;
 pub use shape::{Align, Decoration, Drawn, Fit, Glyph, Shaped, Shaper, Shift, Span, Spec};
 pub use unicode::{Bidi, Dir};

@@ -4,7 +4,6 @@ use deep_canvas::show::{Band, Writer, WriterKind};
 use serde_json::{json, Value};
 
 use super::Hub;
-use crate::shared;
 
 pub struct BandRow {
     pub doc: Option<String>,
@@ -40,11 +39,11 @@ impl Hub<'_> {
             }
             let shown = match self.shown(doc) {
                 Some(k) => Some(self.shared[doc].at(k).0),
-                None => self.current(doc).map(|r| Cow::Borrowed(&r.doc)),
+                None => self.current(doc).map(|r| Cow::Borrowed(&*r.doc)),
             };
             let layers = shown.as_ref().and_then(|d| d["layers"].as_object());
             for (layer, entry) in layers.into_iter().flatten() {
-                let Some(owner) = entry["writer"].as_str().and_then(shared::writer_of_text) else {
+                let Some(owner) = entry["writer"].as_str().and_then(Writer::parse) else {
                     continue;
                 };
                 rows.push(BandRow {

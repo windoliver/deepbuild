@@ -82,6 +82,13 @@ pub fn listed(kind: &str, mut entry: Value) -> Value {
     entry
 }
 
+pub(super) fn risers_of(p: &Value, rise: f64, planted: Option<&str>) -> usize {
+    match p.get("risers").and_then(Value::as_u64) {
+        Some(n) if n > 0 => n as usize,
+        _ => risers(rise, planted),
+    }
+}
+
 pub(super) fn risers(rise: f64, planted: Option<&str>) -> usize {
     let n = rise / RISER_MAX - 1e-9;
     let n = if planted == Some(PLANTED[1]) {
@@ -112,13 +119,6 @@ fn sub(a: V2, b: V2) -> V2 {
     [a[0] - b[0], a[1] - b[1]]
 }
 
-fn end_of(plan: &Plan) -> V2 {
-    [
-        plan.a[0] + plan.d[0] * plan.len,
-        plan.a[1] + plan.d[1] * plan.len,
-    ]
-}
-
 fn height(doc: &Value, item: &Value) -> f64 {
     let own = item.pointer("/at/pos/1").and_then(Value::as_f64);
     let level = (item.get("parent").or_else(|| item.pointer("/params/floor")))
@@ -147,7 +147,7 @@ fn junction(plan: &Plan, other: &Plan, t: f64) -> Option<[f64; 2]> {
     if sin < 1e-6 {
         return None;
     }
-    let b = end_of(other);
+    let b = other.end();
     let side = |q: V2| cross(plan.d, sub(q, plan.a));
     let (sa, sb) = (side(other.a), side(b));
     let on = if sa.abs() < MEETS {
@@ -259,7 +259,7 @@ fn stair(_: &Value, id: &str, item: &Value, planted: Option<&str>) -> Vec<Issue>
     if rise <= 0.0 {
         return Vec::new();
     }
-    let n = risers(rise, planted);
+    let n = risers_of(&p, rise, planted);
     let riser = rise / n as f64;
     if riser <= RISER_MAX + SLACK {
         return Vec::new();
@@ -293,7 +293,7 @@ fn zone(doc: &Value, id: &str, item: &Value, _: Option<&str>) -> Vec<Issue> {
             .map(|(_, w, _)| {
                 let (s, e) = (
                     dot(sub(w.a, edge.a), edge.d),
-                    dot(sub(end_of(w), edge.a), edge.d),
+                    dot(sub(w.end(), edge.a), edge.d),
                 );
                 [s.min(e).max(0.0), s.max(e).min(edge.len)]
             })
@@ -326,7 +326,22 @@ fn zone(doc: &Value, id: &str, item: &Value, _: Option<&str>) -> Vec<Issue> {
 
 #[cfg(test)]
 mod tests {
-    use super::room;
+    use super::{room, stair};
+    use serde_json::json;
+
+    #[test]
+    fn a_stair_whose_document_sets_too_few_risers_is_refused_as_too_tall() {
+        let with = |risers: u64| json!({"kind": "arch.stair@1", "params": {"type": "straight", "rise": 2.6, "width": 0.9, "risers": risers}});
+        let codes = |item| -> Vec<&'static str> {
+            stair(&json!({}), "s", &item, None)
+                .iter()
+                .map(|i| i.code)
+                .collect()
+        };
+        assert_eq!(codes(with(10)), ["stair.riser-too-tall"]);
+        assert_eq!(codes(with(15)), Vec::<&str>::new());
+        assert_eq!(codes(with(0)), Vec::<&str>::new());
+    }
 
     #[test]
     fn the_fix_range_is_rounded_inward_and_empty_when_nothing_clears() {

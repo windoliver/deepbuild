@@ -1,0 +1,66 @@
+Base 1adbe542c4 (1adbe542c4bb77ee847dff685dc028078ea683b3), Dec 12, one run on macOS arm64 (Mac18,1), the test grant
+taken in the wait, node 22.22.1, vitest 5.0.5:
+
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/2377
+
+ Test Files  6 failed (6)
+      Tests  13 failed (13)
+   Duration  248ms
+
+Every test fails, none passes, each for the expected reason: the base's sprite import (#516) honors a tag's direction
+but writes no plays output, reads no repeat count, reads no slice, and writes no slices table and no anchors; it reads
+no DEEP_2377_PLANT; and benchmarks/ has no task naming #2377.380340e5. No test failed at the harness: every import
+ran, exited 0 and answered its outputs (frame.<n>, clips, ground, atlas, fragment).
+
+FAIL ac1-directions.test.ts > AC1 #2377.a77a4f0a the walk's tags ahead (forward), back (reverse) and sway (ping-pong) over frames 1 to 4 import to clips 1 2 3 4, 4 3 2 1 and 1 2 3 4 3 2, each frame with the file's own duration, and each loops
+  AssertionError: each clip with no repeat count loops, its length one run of its frames: expected [ Array(1) ] to deeply equal []
+  + "the sprite import of walk.aseprite wrote no output plays; it wrote frame.0, frame.1, frame.2, frame.3, clips, ground, atlas, fragment"
+  (its first assertion, the three clips' frame orders and durations, passed: the base already plays a tag in its direction)
+FAIL ac1-directions.test.ts > AC1 #2377.a77a4f0a planted ignores_direction plays the reverse tag back forward, 1 2 3 4, and the check fails naming back
+  AssertionError: the planted importer plays back forward: expected { frames: [ 3, 2, 1, +0 ], …(1) } to deeply equal { frames: [ +0, 1, 2, 3 ], …(1) }
+  (the plant isn't built: the base reads no DEEP_2377_PLANT and plays back in reverse)
+
+FAIL ac2-repeat.test.ts > AC2 #2377.94525d15 the three-frame ping-pong tag bounce with repeat 3 plays 1 2 3 2 1 2 3 and ends, its length 1,050 ms, the sum of those seven durations
+  AssertionError: bounce plays 1 2 3 2 1 2 3 for the file's durations: expected [ Array(1) ] to deeply equal []
+  + "clip bounce plays frames 1 2 3 2 (4 frames, 600 ms), where the file's tag plays 1 2 3 2 1 2 3 (7 frames, 1050 ms)"
+FAIL ac2-repeat.test.ts > AC2 #2377.94525d15 planted ping_pong_pass_is_round_trip plays bounce for 13 frames, and the check fails naming bounce, 13 and 7
+  AssertionError: the planted importer plays bounce forward and back three times: expected [ +0, 1, 2, 1 ] to deeply equal [ +0, 1, 2, 1, +0, 1, 2, 1, +0, …(4) ]
+
+FAIL ac3-slice-keys.test.ts > AC3 #2377.cf09a3ef hit, set at frame 1 and changed at frame 3 of the 4-frame walk, gives four rows, frames 1 and 2 with the first box and 3 and 4 with the second; flash, given a key of zero width at frame 2, has one row, for frame 1
+  AssertionError: the slices table holds hit's four rows and flash's one: expected [ Array(1) ] to deeply equal []
+  + "the sprite import of walk.aseprite wrote no slices table (output slices); it wrote frame.0, frame.1, frame.2, frame.3, clips, ground, atlas, fragment"
+FAIL ac3-slice-keys.test.ts > AC3 #2377.cf09a3ef planted keeps_first_box gives hit four equal rows, and the check fails naming frame 3
+  AssertionError: the planted importer gives hit the first box on all four frames: expected 'the sprite import of walk.aseprite pl…' to deeply equal [ '2,3,10,12,,,,', …(3) ]
+  (no slices table)
+
+FAIL ac4-center-pivot.test.ts > AC4 #2377.4fdd9f8f the 24 × 24 px slice panel with an 8 × 8 px center at (8, 8) gives left, top, right and bottom of 8 each, the slice #2039's atlas row takes on its 24 × 24 px cell and draws with its corners at their own size
+  AssertionError: the slices table holds panel's row with its nine-part values: expected [ Array(1) ] to deeply equal []
+  + "the sprite import of panel.aseprite wrote no slices table (output slices); it wrote frame.0, clips, ground, atlas, fragment"
+FAIL ac4-center-pivot.test.ts > AC4 #2377.4fdd9f8f the slice feet, its box at (2, 1) on the 16 × 16 px walk with a pivot of (6, 14) from its corner, gives the anchor feet at (0.5, 0.9375) on each of the four frames it covers
+  AssertionError: feet has a row on each frame it covers: expected [ Array(1) ] to deeply equal []
+  + "the sprite import of walk.aseprite wrote no slices table (output slices); …"
+FAIL ac4-center-pivot.test.ts > AC4 #2377.4fdd9f8f planted pivot_from_frame_corner puts feet at (0.375, 0.875), and the check fails naming feet
+  AssertionError: the planted importer reads the pivot from the frame's corner: expected 'the sprite import of walk.aseprite pl…' to deeply equal [ 0.375, 0.875 ]
+  (no anchors output)
+FAIL ac4-center-pivot.test.ts > AC4 #2377.4fdd9f8f planted drops_centers gives panel's row no nine-part values, and the check fails naming panel
+  AssertionError: the planted importer keeps panel's box and drops its center: expected 'the sprite import of panel.aseprite p…' to deeply equal [ 'panel', '0', '4', '4', '24', …(5) ]
+  (no slices table)
+
+FAIL ac5-sheet.test.ts > AC5 #2377.a73be481 the walk and the panel exported as sheets with their JSON import to the same clip frame orders, plays and slice rows as the layered files, row for row
+  AssertionError: the layered walk's table holds the file's rows: expected [ Array(1) ] to deeply equal []
+  + "the sprite import of walk.aseprite wrote no slices table (output slices); …"
+FAIL ac5-sheet.test.ts > AC5 #2377.a73be481 planted sheet_reads_no_slices reads the sheet's tags and not its slices, and the check fails naming the first missing row, hit at frame 1
+  AssertionError: the layered walk's table holds the file's rows: expected [ Array(1) ] to deeply equal []
+
+FAIL ac6-budget.test.ts > AC6 #2377.380340e5 budget tasks sprite-import-tags-slices (the fixture imports in under 1 s) and canvas-no-import-show (a document with no import gains no work against the merge base) name the criterion; the verdict is the reference Mac's in the local preflight, never a reading here
+  AssertionError: one budget task naming #2377.380340e5 for each of sprite-import-tags-slices and canvas-no-import-show: []: expected [ +0, +0 ] to deeply equal [ 1, 1 ]
+
+A probe of the base beside the run (not part of the suite): each fixture's .aseprite file and its sheet with JSON
+import on the base to the same clips and the same frame.<n> bytes, walk's clips ahead 0 1 2 3, back 3 2 1 0, sway
+0 1 2 3 2 1 and bounce 0 1 2 1, so the fixtures read as the file format means and the two forms agree on what the base
+already reads.
+
+Not run here: no test was run against an implementation; every plant is unbuilt, so each planted test fails at the
+base on the right importer's output, not yet on its plant's. No timing was taken. node node_modules/typescript/bin/tsc
+-p tests/acceptance/2377/tsconfig.json passed (exit 0); node scripts/comment-ratchet.mjs and node
+scripts/wait-ratchet.mjs passed.

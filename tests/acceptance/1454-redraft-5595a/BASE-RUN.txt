@@ -1,0 +1,20 @@
+Base 5f4657f3b4 (main, "Merge pull request #5641"). Machine: a Mac in use by its owner, load average 16.30 at the last reading.
+
+Prebuilt under a lease, exit 0:
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked -q -p deep-app --bin deep-app --features test-confirm,test-secrets
+
+Checks run, clean:
+  node node_modules/typescript/bin/tsc -p tests/acceptance/1454-redraft-5595a/tsconfig.json   (exit 0)
+  node scripts/alone-lint.mjs 2>&1 | grep 1454-redraft-5595a                                    (no line)
+  node scripts/wait-ratchet.mjs, node scripts/comment-ratchet.mjs                               (no line naming the folder)
+  node scripts/repo-rules.mjs                                                                    (PASS secrets)
+
+Base run: NOT RUN.
+  ioreg -n Root -d1 -a | grep -A1 CGSSessionScreenIsLocked read <true/> (the screen was locked) at every check
+  while this job ran, so no window run was started, as the brief says. The command it would run:
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1454-redraft-5595a --testTimeout=900000
+
+Twin run (card-answer-stays-in-app): NOT RUN, for the same reason. Its steps: lay twins/card-answer-stays-in-app/lines.json
+  on crates/deep-app/src/answer.rs, rebuild deep-app with the command above under a lease, run the test command above,
+  then put answer.rs back. Expected: the test fails at its assertion naming #1454.67866115, with the session hearing
+  "waiting" and the record holding no ask.answered for the ask.

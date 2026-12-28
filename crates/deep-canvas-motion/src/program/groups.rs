@@ -1,4 +1,6 @@
 use super::*;
+use crate::input::entries_of;
+use deep_canvas::document::entries_in;
 
 /// Slots `first + 3·group ..+3` of each group in `groups`.
 pub(super) fn groups(first: usize, groups: &[usize]) -> Vec<usize> {
@@ -75,7 +77,7 @@ impl Program {
 
     /// Placement `p`'s weight at timeline position `at`, in its run from `start`: its influence by
     /// its switch and its fades.
-    pub(super) fn weight(&self, p: usize, start: i64, at: i64) -> f64 {
+    pub(crate) fn weight(&self, p: usize, start: i64, at: i64) -> f64 {
         let placement = &self.motion.placements[p];
         let b = &placement.blending;
         let influence = match &b.influence {
@@ -84,6 +86,9 @@ impl Program {
                 let mut v = [0.0];
                 curve.sample_into(at, &mut v);
                 v[0]
+            }
+            doc::Influence::Array(_) | doc::Influence::Driven(_) => {
+                b.influence.read_at(&self.motion.arrays, at)
             }
             doc::Influence::Control(control) => {
                 let last = self
@@ -331,14 +336,15 @@ impl Program {
                 },
             );
         }
-        let order = crate::schedule::order(&nodes, whole_items).map_err(|cycle| Refused {
-            code: "cycle",
-            path: cycle
-                .iter()
-                .map(|&i| format!("{} ({})", nodes[i].entry, nodes[i].item))
-                .collect::<Vec<_>>()
-                .join(" → "),
-            detail: None,
+        let order = crate::schedule::order(&nodes, whole_items).map_err(|cycle| {
+            Refused::new(
+                "cycle",
+                cycle
+                    .iter()
+                    .map(|&i| format!("{} ({})", nodes[i].entry, nodes[i].item))
+                    .collect::<Vec<_>>()
+                    .join(" → "),
+            )
         })?;
         self.order = order.iter().map(|&i| steps[i]).collect();
         // The order by item and stage: an item's transform composes before its first
@@ -375,10 +381,7 @@ impl Program {
         path: &str,
     ) -> Result<Core, Refused> {
         let mut scope = self.options.scope.clone();
-        let held = doc
-            .get(deep_canvas::table::HELD_BY_ITEMS)
-            .and_then(Value::as_object);
-        for (name, table) in held.into_iter().flatten() {
+        for (name, table) in entries_in(doc.get(deep_canvas::table::HELD_BY_ITEMS)) {
             if let Ok(table) = deep_canvas::table::Table::parse(table) {
                 scope.tables.entry(name.clone()).or_insert(table);
             }
@@ -402,19 +405,16 @@ impl Program {
             .filter(|(_, i)| matches!(i, doc::DriverInput::List(_)))
             .map(|(n, _)| n.as_str())
             .collect();
-        let refused = |code: &'static str, why: String| Refused {
-            code,
-            path: format!("{path}/expr"),
-            detail: Some(Box::new(json!({"driver": driver.id, "why": why}))),
+        let refused = |code: &'static str, why: String| {
+            Refused::with(
+                code,
+                format!("{path}/expr"),
+                json!({"driver": driver.id, "why": why}),
+            )
         };
-        let frame_rate = doc
-            .get("transport")
-            .and_then(|t| t.get("frame_rate"))
-            .and_then(Value::as_array)
-            .and_then(|r| Some((r.first()?.as_u64()? as u32, r.get(1)?.as_u64()? as u32)))
-            .unwrap_or_default();
+        let transport = doc.get("transport").and_then(Value::as_object);
         let time = deep_canvas::grammar::TimeContext {
-            frame_rate,
+            frame_rate: doc::frame_rate_of(transport)?,
             ..Default::default()
         };
         let (text, lagged) =
@@ -430,10 +430,12 @@ impl Program {
             let fields: Vec<&str> = f.field.first().map(String::as_str).into_iter().collect();
             let entries = self
                 .occurrences(filter, doc, &format!("drivers/{}", driver.id), &fields)?
-                .ok_or_else(|| Refused {
-                    code: "ref_unresolved",
-                    path: format!("{path}/vars/{}/list", f.list),
-                    detail: Some(Box::new(json!({"driver": driver.id, "list": filter.list}))),
+                .ok_or_else(|| {
+                    Refused::with(
+                        "ref_unresolved",
+                        format!("{path}/vars/{}/list", f.list),
+                        json!({"driver": driver.id, "list": filter.list}),
+                    )
                 })?;
             // Occurrences read on the driver's clock, from the transport's start as `time` reads.
             let start = self.motion.transport.start;
@@ -531,27 +533,27 @@ impl Program {
                 }
                 doc::DriverInput::Rate(id) => {
                     let Some(c) = self.motion.channels.iter().position(|c| c.id == *id) else {
-                        return Err(Refused {
-                            code: "ref_unresolved",
-                            path: format!("{path}/vars/{name}"),
-                            detail: None,
-                        });
+                        return Err(Refused::new(
+                            "ref_unresolved",
+                            format!("{path}/vars/{name}"),
+                        ));
                     };
                     CoreInput::Rate(c)
                 }
                 doc::DriverInput::Remap(id, progress) => {
                     let Some(r) = self.motion.remaps.iter().position(|r| r.id == *id) else {
-                        return Err(Refused {
-                            code: "ref_unresolved",
-                            path: format!("{path}/vars/{name}"),
-                            detail: None,
-                        });
+                        return Err(Refused::new(
+                            "ref_unresolved",
+                            format!("{path}/vars/{name}"),
+                        ));
                     };
                     CoreInput::Remap(r, *progress)
                 }
                 doc::DriverInput::Control(id)
                     if let Some((entries, default, range)) = controls.and_then(|c| {
-                        crate::present::choice_read(c.get(id)?, id, &self.options.input)
+                        let c = c.get(id)?;
+                        crate::present::choice_read(c, id, &self.options.input)
+                            .or_else(|| crate::present::toggle_read(c, id, &self.options.input))
                     }) =>
                 {
                     scope.maxes.insert(name.clone(), range.1);
@@ -569,30 +571,18 @@ impl Program {
                         .and_then(|c| c.get("range").or_else(|| c.pointer("/scroll/range")))
                         .and_then(Value::as_array);
                     let (Some(c), Some([lo, hi])) = (c, range.map(Vec::as_slice)) else {
-                        return Err(Refused {
-                            code: "ref_unresolved",
-                            path: format!("{path}/vars/{name}"),
-                            detail: None,
-                        });
+                        return Err(Refused::new(
+                            "ref_unresolved",
+                            format!("{path}/vars/{name}"),
+                        ));
                     };
                     let (lo, hi) = (lo.as_f64().unwrap_or(0.0), hi.as_f64().unwrap_or(0.0));
                     // A range written high to low holds no value.
                     if lo > hi {
-                        return Err(Refused {
-                            code: "out_of_range",
-                            path: format!("controls/{id}/range"),
-                            detail: None,
-                        });
+                        return Err(Refused::new("out_of_range", format!("controls/{id}/range")));
                     }
                     scope.maxes.insert(name.clone(), hi);
-                    let mut track: Vec<&Entry> = self
-                        .options
-                        .input
-                        .iter()
-                        .filter(|e| e.control == *id)
-                        .collect();
-                    track.sort_by_key(|e| e.key());
-                    let entries: Vec<(i64, i64, f64)> = track
+                    let entries: Vec<(i64, i64, f64)> = entries_of(&self.options.input, id)
                         .into_iter()
                         .filter_map(|e| Some((e.t, e.seq, e.value.as_f64()?)))
                         .collect();
@@ -636,19 +626,21 @@ impl Program {
                 inputs_of.push(("t", CoreInput::Time));
             }
         }
-        let expr = Expr::compile(&text, &scope, DRIVER_OPS).map_err(|r| Refused {
-            code: "bad_doc",
-            path: format!("{path}/expr"),
-            detail: Some(Box::new(json!({"call": r.call, "why": r.why}))),
+        let expr = Expr::compile(&text, &scope, DRIVER_OPS).map_err(|r| {
+            Refused::with(
+                "bad_doc",
+                format!("{path}/expr"),
+                json!({"call": r.call, "why": r.why}),
+            )
         })?;
         let mut inputs = Vec::new();
         for name in &expr.vars {
             let Some((_, input)) = inputs_of.iter().find(|(n, _)| n == name) else {
-                return Err(Refused {
-                    code: "ref_unresolved",
-                    path: format!("{path}/expr"),
-                    detail: Some(Box::new(json!({"name": name}))),
-                });
+                return Err(Refused::with(
+                    "ref_unresolved",
+                    format!("{path}/expr"),
+                    json!({"name": name}),
+                ));
             };
             inputs.push(input.clone());
         }
@@ -704,16 +696,14 @@ impl Program {
             };
             let b = self.core_bound(&self.cores[*c]);
             if !(b.lo >= lo && b.hi <= hi) {
-                return Err(Refused {
-                    code: "out_of_range",
-                    path: format!(
+                return Err(Refused::with(
+                    "out_of_range",
+                    format!(
                         "drivers/{}: its bound [{}, {}] leaves the range [{lo}, {hi}]",
                         driver.id, b.lo, b.hi
                     ),
-                    detail: Some(Box::new(
-                        json!({"driver": driver.id, "bound": [b.lo, b.hi]}),
-                    )),
-                });
+                    json!({"driver": driver.id, "bound": [b.lo, b.hi]}),
+                ));
             }
         }
         Ok(())
@@ -818,11 +808,7 @@ impl Program {
                 continue;
             };
             let path = format!("items/{id}/params/rows");
-            let bad = |code, at: &str| Refused {
-                code,
-                path: format!("{path}{at}"),
-                detail: None,
-            };
+            let bad = |code, at: &str| Refused::new(code, format!("{path}{at}"));
             let Some(rows) = rows.as_object() else {
                 return Err(bad("bad_doc", ""));
             };
@@ -833,11 +819,7 @@ impl Program {
             )?;
             // The payload fields its columns name.
             let names_control = |c: &&str| controls.is_some_and(|all| all.contains_key(*c));
-            let fields: Vec<&str> = rows
-                .get("columns")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
+            let fields: Vec<&str> = entries_in(rows.get("columns"))
                 .filter_map(|(_, c)| c.as_str())
                 .filter(|c| !names_control(c))
                 .map(|c| c.split('.').next().unwrap_or(c))
@@ -845,11 +827,8 @@ impl Program {
             let entries = self
                 .occurrences(&filter, doc, &format!("items/{id}"), &fields)?
                 .ok_or(bad("ref_unresolved", "/from/list"))?;
-            let list = crate::occurrence::filtered(&filter, entries).map_err(|r| Refused {
-                code: r.code,
-                path: format!("{path}/from: {}", r.why),
-                detail: None,
-            })?;
+            let list = crate::occurrence::filtered(&filter, entries)
+                .map_err(|r| Refused::new(r.code, format!("{path}/from: {}", r.why)))?;
             let control = |name: &str| {
                 let c = controls?.get(name)?;
                 let default = c.get("default").and_then(Value::as_f64).unwrap_or(0.0);
@@ -899,12 +878,10 @@ impl Program {
                     .flatten()
                     .filter_map(|r| {
                         let kind = r.get("kind")?.as_str()?;
-                        let declared = emits.get(kind)?.get("fields").and_then(Value::as_object);
-                        let payload: Map<String, Value> = declared
-                            .into_iter()
-                            .flatten()
-                            .filter_map(|(n, _)| Some((n.clone(), r.get(n)?.clone())))
-                            .collect();
+                        let payload: Map<String, Value> =
+                            entries_in(emits.get(kind)?.get("fields"))
+                                .filter_map(|(n, _)| Some((n.clone(), r.get(n)?.clone())))
+                                .collect();
                         let t = r.get("t")?.as_i64()?;
                         Some(Occurrence {
                             t,
@@ -955,18 +932,9 @@ impl Program {
             );
         }
         let control = filter.list.strip_prefix("input.")?;
-        if !controls.is_some_and(|c| c.contains_key(control)) {
-            return None;
-        }
-        let mut entries: Vec<&Entry> = self
-            .options
-            .input
-            .iter()
-            .filter(|e| e.control == control)
-            .collect();
-        entries.sort_by_key(|e| e.key());
+        let options = crate::present::options_of(controls?.get(control)?);
         Some(
-            entries
+            entries_of(&self.options.input, control)
                 .into_iter()
                 .map(|e| Occurrence {
                     t: e.t,
@@ -975,7 +943,12 @@ impl Program {
                     b: None,
                     kind: "input".into(),
                     tags: Vec::new(),
-                    payload: json!({"value": e.value, "player": e.player}),
+                    payload: match crate::present::option_of(&options, &e.value) {
+                        Some(index) => {
+                            json!({"value": e.value, "player": e.player, "index": index})
+                        }
+                        None => json!({"value": e.value, "player": e.player}),
+                    },
                 })
                 .collect(),
         )
@@ -998,7 +971,30 @@ impl Program {
         if let Some((_, ops)) = self.drivers.iter().rev().find(|(slot, _)| *slot == s) {
             return match ops.as_slice() {
                 [Op::Core(i)] => Some(self.core_bound_in(&self.cores[*i], time)),
-                _ => None,
+                _ => {
+                    let mut values = Vec::new();
+                    for op in ops {
+                        let v = match *op {
+                            Op::Num(n) => Iv::point(n),
+                            Op::Var(slot) => self.slot_bound(slot, time, &mut vec![s]),
+                            Op::Neg => Iv::neg(values.pop()?),
+                            Op::Bin(op) => {
+                                let y = values.pop()?;
+                                let x: Iv = values.pop()?;
+                                match op {
+                                    b'+' => x.add(y),
+                                    b'-' => x.sub(y),
+                                    b'*' => x.mul(y),
+                                    b'/' => x.div(y),
+                                    _ => return None,
+                                }
+                            }
+                            _ => return None,
+                        };
+                        values.push(v);
+                    }
+                    values.pop()
+                }
             };
         }
         (!self.writes(s..s + 1)).then(|| Iv::point(self.base[s]))
@@ -1078,13 +1074,13 @@ impl Program {
                     default,
                     range,
                 } => self.control_in((entries, ramps), *default, *range, time, span),
-                CoreInput::Slot(s) => self.slot_bound(*s, seen),
+                CoreInput::Slot(s) => self.slot_bound(*s, time, seen),
                 CoreInput::World(..) | CoreInput::Rate(_) => Iv::ENTIRE,
                 CoreInput::Remap(..) => Iv::new(0.0, 1.0),
-                CoreInput::Occurrence(read) => read.bound(span),
-                CoreInput::Array(read) => read.bound(),
+                CoreInput::Occurrence(read) => read.bound_in(time, span),
+                CoreInput::Array(read) => read.bound_in(time, span),
                 CoreInput::Lag(inner, dt) => match &**inner {
-                    CoreInput::Slot(s) => self.slot_bound(*s, seen),
+                    CoreInput::Slot(s) => self.slot_bound(*s, Iv::new(0.0, span), seen),
                     CoreInput::Control {
                         entries,
                         ramps,
@@ -1105,9 +1101,15 @@ impl Program {
             })
             .collect();
         let b = core.expr.bound_num(&vars);
+        let misses = core.inputs.iter().any(|input| match input {
+            CoreInput::Occurrence(read) => read.misses_in(time),
+            _ => false,
+        });
         match core.fallback {
-            Some(f) => Iv::new(b.lo.min(f), b.hi.max(f)),
-            None => b,
+            Some(f) if misses || core.expr.partial() || !vars.iter().all(Iv::is_bounded) => {
+                Iv::new(b.lo.min(f), b.hi.max(f))
+            }
+            _ => b,
         }
     }
 
@@ -1154,9 +1156,7 @@ impl Program {
         reached.fold(stepped, |b, r| b.hull(held(r.3)))
     }
 
-    /// The bound of what slot `s` holds: its base value when nothing writes it, a channel's or a
-    /// core driver's (over the span) when one alone writes it, otherwise unbounded.
-    fn slot_bound(&self, s: usize, seen: &mut Vec<usize>) -> Iv {
+    fn slot_bound(&self, s: usize, time: Iv, seen: &mut Vec<usize>) -> Iv {
         let by: Vec<usize> = (0..self.channels.len())
             .filter(|&c| {
                 let (slot, width) = self.channels[c];
@@ -1187,11 +1187,8 @@ impl Program {
             if seen.contains(&s) {
                 return Iv::ENTIRE;
             }
-            let span = self.motion.transport.span.map_or(f64::INFINITY, |t| {
-                t as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64
-            });
             seen.push(s);
-            let b = self.core_bound_seen(&self.cores[*c], Iv::new(0.0, span), seen);
+            let b = self.core_bound_seen(&self.cores[*c], time, seen);
             seen.pop();
             return b;
         }
@@ -1331,5 +1328,44 @@ impl Program {
             slots[slot] += w * (v - slots[slot]);
         }
         (ops.0, stretch)
+    }
+}
+
+impl Program {
+    pub fn outputs_read(&self) -> std::collections::BTreeSet<String> {
+        let inputs = self.cores.iter().flat_map(|c| &c.inputs);
+        let driven = inputs.filter_map(|i| match i {
+            CoreInput::Array(read) => Some(read.form().to_string()),
+            _ => None,
+        });
+        driven.chain(self.motion.arrays.keys().cloned()).collect()
+    }
+
+    pub fn write_output(&mut self, form: &str, t: i64, values: &[Value]) {
+        for input in self.cores.iter_mut().flat_map(|c| &mut c.inputs) {
+            if let CoreInput::Array(read) = input {
+                if read.form() == form {
+                    Arc::make_mut(read).write(t, values);
+                }
+            }
+        }
+        if let Some(column) = self.motion.arrays.get_mut(form) {
+            deep_canvas::columns::write_step(column, t, values);
+        }
+    }
+
+    pub fn held(&self, field: &Field, x: f64) -> Value {
+        match (field.boolean, field.enumerated) {
+            (true, _) => Value::Bool(x >= 0.5),
+            (_, true) => Value::String(self.label(x).to_string()),
+            _ => serde_json::json!(x),
+        }
+    }
+
+    pub fn label(&self, slot: f64) -> &str {
+        self.motion
+            .labels
+            .get(slot.max(0.0) as usize)
+            .map_or("", String::as_str)
     }
 }

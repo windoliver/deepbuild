@@ -1,0 +1,32 @@
+[
+  {
+    "name": "head-cards-before.png",
+    "bytes": 75999,
+    "sha256": "96e0b3ff753b54ce8f6fba8979223bc733b3bacae5569fcfc3c9f32a9e2703f5",
+    "commit": "45ec634df8bc8d90165c1afca9d4bcee673d7c24"
+  },
+  {
+    "name": "head-cards.png",
+    "bytes": 131672,
+    "sha256": "f8f478db0d44aa785541ddb4513a6269c5bd9a316fad6a7c6a173706eb3b3ae9",
+    "commit": "1c4cc91fdf273c99b0cff37720f506fe30a93c82"
+  },
+  {
+    "name": "head-fallbacks.png",
+    "bytes": 110657,
+    "sha256": "81f51416fe4ee5e11afc042f643bfa9c9a31c2f8f5c703981a1d33e6b4bc5160",
+    "commit": "1c4cc91fdf273c99b0cff37720f506fe30a93c82"
+  },
+  {
+    "name": "head-strands.png",
+    "bytes": 299655,
+    "sha256": "cdb828eb99a58b6712b1f4fdea350564ec2723e636dd1bf04f52dff95d9f731d",
+    "commit": "1c4cc91fdf273c99b0cff37720f506fe30a93c82"
+  },
+  {
+    "name": "head-turn.apng",
+    "bytes": 5514373,
+    "sha256": "7fcb9d4095933088b2d4d91e9ef43d66e2c699f5ebe77946418025eaab4dcfc1",
+    "commit": "1c4cc91fdf273c99b0cff37720f506fe30a93c82"
+  }
+]

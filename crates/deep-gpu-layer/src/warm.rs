@@ -24,19 +24,6 @@ const MAX_STATES: usize = 4096;
 /// The look's cap on reachable feature sets, and a session's on operator pipelines.
 pub const CAP: usize = 32;
 
-/// A toggle's value where it binds: its range's or options' entry for off and on, or the bool.
-fn toggle_value(control: &Value, on: bool) -> Value {
-    let pick = |k: &str| {
-        control[k]
-            .as_array()
-            .and_then(|a| a.get(usize::from(on)))
-            .cloned()
-    };
-    pick("range")
-        .or_else(|| pick("options"))
-        .unwrap_or(json!(on))
-}
-
 fn pressed(control: &Value) -> Value {
     control["keys"]
         .as_object()
@@ -80,7 +67,7 @@ pub fn applied(payload: &Value, choices: &Choices) -> Value {
         match c["kind"].as_str() {
             Some("toggle") => {
                 let on = value.and_then(Value::as_bool).unwrap_or(false);
-                write_binds(&mut doc, c, &toggle_value(c, on));
+                deep_canvas::document::variants::bind_toggle(&mut doc, c, on);
             }
             Some("press") => write_binds(&mut doc, c, value.unwrap_or(&json!(0))),
             Some("stages") => {
@@ -97,7 +84,7 @@ pub fn applied(payload: &Value, choices: &Choices) -> Value {
             _ => {}
         }
     }
-    deep_canvas::document::variants::applied(&doc, &picked)
+    deep_canvas::document::variants::applied(&doc, &picked).into_owned()
 }
 
 /// Every combination of the controls' values a viewer can reach: each toggle and press off and
@@ -182,7 +169,13 @@ pub fn times(doc: &Value) -> Vec<i64> {
 /// set, and each casting solid's caster kind while a light casts.
 pub fn feature_sets(scene: &Scene, into: &mut BTreeMap<String, BTreeSet<String>>) {
     let casts = scene.sun.as_ref().is_some_and(|s| s.shadow) || !scene.lights.is_empty();
-    for s in scene.layers.iter().flat_map(|l| &l.solids) {
+    let cast = scene
+        .layers
+        .iter()
+        .flat_map(|l| &l.solids)
+        .map(|s| (s, casts));
+    let held = scene.held.iter().flat_map(|h| &h.layer.solids);
+    for (s, casts) in cast.chain(held.map(|s| (s, false))) {
         let item = created::item_of(&s.id).to_string();
         into.entry(created::feature_set(s))
             .or_default()

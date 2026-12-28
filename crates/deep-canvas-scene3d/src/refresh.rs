@@ -60,6 +60,9 @@ fn solid(d: &mut Solid, s: &Solid) {
         batch,
         row,
         sway,
+        skin,
+        strands,
+        dent,
     } = s;
     d.id.clone_from(id);
     (d.shape, d.model, d.color, d.stroke) = (*shape, *model, *color, *stroke);
@@ -73,6 +76,9 @@ fn solid(d: &mut Solid, s: &Solid) {
     (d.cast_only, d.inset, d.cut, d.per_pixel) = (*cast_only, *inset, *cut, *per_pixel);
     same(&mut d.op, op);
     (d.adjust, d.batch, d.row, d.sway) = (*adjust, *batch, *row, *sway);
+    d.skin.clone_from(skin);
+    d.strands.clone_from(strands);
+    d.dent.clone_from(dent);
 }
 
 fn line(d: &mut Line, s: &Line) {
@@ -245,17 +251,21 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         camera: _,
         ground,
         layers: _,
+        held: _,
         overlays: _,
         sun,
         lights,
         sky,
         others,
+        anchors,
         curves,
         pages,
         motion: _,
         velocity: _,
         readouts: _,
+        readout_lines: _,
         texels,
+        op_arrays,
         jitter: _,
         light_cut: _,
         cutaway: _,
@@ -266,6 +276,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         shadowing,
         sample_turn,
         light_sample,
+        sample,
         print,
         mirror: _,
         flare: _,
@@ -277,6 +288,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         read_reflection: _,
         read_foam: _,
         read_normal: _,
+        read_reflection_hit: _,
         probes,
         grids,
         tints,
@@ -290,12 +302,14 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         sources: _,
         spare: _,
         units: _,
+        posed: _,
     } = src;
     (dst.ground, dst.crop, dst.fragments) = (*ground, *crop, *fragments);
     same(&mut dst.sun, sun);
     same(&mut dst.lights, lights);
     same(&mut dst.sky, sky);
     same(&mut dst.others, others);
+    same(&mut dst.anchors, anchors);
     same(&mut dst.curves, curves);
     same(&mut dst.pages, pages);
     // The decoded maps by reference: their texels are never compared.
@@ -304,11 +318,13 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
     if !held {
         dst.texels.clone_from(texels);
     }
+    dst.op_arrays.clone_from(op_arrays);
     same(&mut dst.painted, painted);
     dst.distributions.clone_from(distributions);
     same(&mut dst.shadowing, shadowing);
     dst.sample_turn = *sample_turn;
     dst.light_sample = *light_sample;
+    dst.sample = *sample;
     same(&mut dst.print, print);
     dst.dof.clone_from(dof);
     same(&mut dst.optics, optics);

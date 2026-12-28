@@ -2,21 +2,21 @@ use std::sync::OnceLock;
 
 use crate::{Node, Value};
 
-fn text<'a>(node: &'a Node, name: &str) -> Option<&'a str> {
+pub fn text<'a>(node: &'a Node, name: &str) -> Option<&'a str> {
     match node.op(name) {
         Some(Value::Text(text)) => Some(text),
         _ => None,
     }
 }
 
-fn number(value: &Value) -> Option<f32> {
+pub fn number(value: &Value) -> Option<f32> {
     match value {
         Value::Number(number) => Some(*number as f32).filter(|number| number.is_finite()),
         _ => None,
     }
 }
 
-fn color(value: &Value) -> Option<u32> {
+pub fn color(value: &Value) -> Option<u32> {
     let Value::Text(hex) = value else {
         return None;
     };

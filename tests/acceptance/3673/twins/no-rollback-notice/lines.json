@@ -1,11 +1,11 @@
 {
-  "packages/hub/src/promote.ts": [
+  "packages/hub/src/server.ts": [
     {
       "find": [
-        "    await control(root.socket, rootToken(root), 'build.rolled_back', { commit, restored: previous, why }, 30_000);"
+        "    await this.core.request({ op: 'call', method: 'build.rolled_back', params: notice, context: { role: 'cli' } });"
       ],
       "wrong": [
-        "    await control(root.socket, rootToken(root), 'hub.health', { commit, restored: previous, why }, 30_000);"
+        "    await this.core.request({ op: 'call', method: 'hub.health', params: notice, context: { role: 'cli' } });"
       ]
     }
   ]

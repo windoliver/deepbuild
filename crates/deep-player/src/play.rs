@@ -6,12 +6,16 @@
 //! physics and logic (#1490: figure) runs no world or logic item: the export gives it no document
 //! that has one.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 #[cfg(feature = "game2d")]
 use std::rc::Rc;
 
+use deep_canvas::canon::sha256_hex;
+use deep_canvas::document::variants::{picks_at, shown_at, toggles_at};
 use deep_canvas::registry::Sealed;
 use deep_canvas::schedule::{Options, Scheduler, Session};
+use deep_canvas_marks::look::document_theme;
 use deep_canvas_motion::program::Program;
 #[cfg(feature = "game2d")]
 use deep_canvas_physics::caps::RAPIER3D;
@@ -22,10 +26,13 @@ use deep_canvas_physics::occurrence::step_flicks;
 #[cfg(feature = "game2d")]
 use deep_logic::saves::{self, Held};
 #[cfg(feature = "game2d")]
-use deep_logic::world::{track_of, Entry, Record, World};
+use deep_logic::world::{Entry, Record, World};
 #[cfg(feature = "game2d")]
 use deep_physics_rapier::runner::Run;
 use serde_json::{json, Map, Value};
+
+#[cfg(target_arch = "wasm32")]
+mod camera;
 
 /// Flicks in a second.
 pub const FLICKS: i64 = deep_canvas::camera::FLICKS_PER_SECOND;
@@ -70,6 +77,8 @@ pub struct Played {
     doc: Value,
     /// The form's motion program, which a readout's values are evaluated by at the shown time.
     motion: Option<Program>,
+    #[cfg(feature = "full")]
+    sized: deep_play::scene::SizedProgram,
     /// Whether the form has anything a readout says (an item's template or a figure's card), so a
     /// frame of a piece with none evaluates nothing for its readouts.
     reads_out: bool,
@@ -80,8 +89,9 @@ pub struct Played {
     pub span: i64,
     worlds: BTreeMap<String, Run1>,
     logic: BTreeMap<String, Run1>,
-    /// The time the session last framed, in flicks.
+    /// The time the session last framed, in flicks: at most the transport's last flick.
     t: i64,
+    at: i64,
     /// #1042: the readings the export recorded, by handle, each `{value, as_of}` (Bound value):
     /// what a bound value shows until a public source's value on the track replaces it.
     recorded: BTreeMap<String, Value>,
@@ -116,7 +126,29 @@ pub struct Played {
     profiles: Vec<Value>,
     #[cfg(feature = "game2d")]
     profiles_taken: i64,
+    chosen: Option<(BTreeMap<String, bool>, BTreeMap<String, String>)>,
+    baked: Option<Value>,
+    copy_shown: Option<CopyFrame>,
+    replay_shown: Option<CopyFrame>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CopyFrame {
+    pub game: [u8; 16],
+    pub t: i64,
+    pub rollbacks: usize,
+}
+
+const UNREAD: [&str; 8] = [
+    "scene3d.lights",
+    "scene3d.built",
+    "scene3d.livebuilt",
+    "scene3d.marked",
+    "scene3d.shaded",
+    "scene3d.stack",
+    "building.built",
+    "building.shaded",
+];
 
 fn refusal(what: impl Into<String>) -> String {
     what.into()
@@ -131,7 +163,9 @@ impl Played {
         read: &dyn Fn(&str) -> Option<Vec<u8>>,
         look: deep_canvas_marks::look::Look,
     ) -> Result<Played, String> {
-        let tokens = deep_canvas_marks::modules::look_tokens(&look, "light");
+        let flat = doc.pointer("/requires/modules/scene3d").is_none();
+        let theme = (doc.as_object().filter(|_| flat)).map_or("light", document_theme);
+        let tokens = deep_canvas_marks::modules::look_tokens(&look, theme);
         let form = deep_play::form::played(sealed, doc, track, read)
             .map_err(|i| refusal(format!("{}: {}", i.code, i.to_json())))?;
         let span = deep_canvas_media::doc::time(&form, form.pointer("/transport/span"))
@@ -140,7 +174,10 @@ impl Played {
         #[allow(unused_mut)]
         let mut steps: Vec<i64> = Vec::new();
         #[cfg(feature = "game2d")]
-        let worlds = worlds(&form, track, span, &mut steps)?;
+        let worlds = {
+            let scene = deep_physics_rapier::source::sourced(&form, read);
+            worlds(&scene, track, span, &mut steps)?
+        };
         #[cfg(feature = "game2d")]
         let Logic {
             runs: logic,
@@ -170,6 +207,8 @@ impl Played {
             sched,
             session,
             motion,
+            #[cfg(feature = "full")]
+            sized: Default::default(),
             reads_out,
             doc: form,
             track: track.to_vec(),
@@ -178,10 +217,11 @@ impl Played {
             worlds,
             logic,
             t: -1,
+            at: -1,
             recorded: BTreeMap::new(),
             rewritten,
             source: doc.clone(),
-            ground: look.light.get("ground").copied().unwrap_or([255; 3]),
+            ground: (look.palette(theme).get("ground").copied()).unwrap_or([255; 3]),
             look,
             sealed,
             #[cfg(feature = "game2d")]
@@ -201,6 +241,10 @@ impl Played {
             profiles,
             #[cfg(feature = "game2d")]
             profiles_taken: 0,
+            chosen: None,
+            baked: None,
+            copy_shown: None,
+            replay_shown: None,
         })
     }
 
@@ -266,14 +310,14 @@ impl Played {
         (t, seq)
     }
 
-    /// The piece made again on its track with `entry`, the shown time kept.
+    /// The piece made again on its track with `entry`, the asked time kept.
     fn again(
         &mut self,
         sealed: &'static Sealed,
         entry: Value,
         read: &dyn Fn(&str) -> Option<Vec<u8>>,
     ) -> Result<(), String> {
-        let t = self.t();
+        let t = self.at();
         let mut track = self.track.clone();
         track.push(entry);
         track.sort_by_key(|e| (e["t"].as_i64().unwrap_or(0), e["seq"].as_i64().unwrap_or(0)));
@@ -323,13 +367,56 @@ impl Played {
         &self.doc
     }
 
+    pub fn shown(&self) -> Cow<'_, Value> {
+        shown_at(&self.doc, self.t())
+    }
+
+    fn choose(&mut self, t: i64) {
+        let chosen = Some((toggles_at(&self.doc, t), picks_at(&self.doc, t)));
+        if self.chosen != chosen {
+            let shown = shown_at(&self.doc, t);
+            if self.chosen.is_some() || matches!(shown, Cow::Owned(_)) {
+                self.session.load(&mut self.sched, &shown);
+            }
+            self.chosen = chosen;
+        }
+    }
+
+    fn hold(&mut self, doc: Value) {
+        self.doc = doc;
+        #[cfg(feature = "full")]
+        {
+            self.sized = Default::default();
+        }
+    }
+
+    #[cfg(feature = "full")]
+    pub(crate) fn program_at(&self, doc: &Value, px: [u16; 2]) -> Option<std::sync::Arc<Program>> {
+        std::ptr::eq(doc, &self.doc)
+            .then(|| self.sized.of(doc, px))
+            .flatten()
+    }
+
+    #[cfg(feature = "full")]
+    pub(crate) fn posed(&self, shown: &Value) -> Option<(Value, Option<&Program>)> {
+        use deep_canvas_motion::{eval::Validity, shots};
+        shown.get("shots")?.as_object()?;
+        if self.baked.is_some() || !std::ptr::eq(shown, &self.doc) {
+            return shots::posed(shown, self.t()).map(|doc| (doc, None));
+        }
+        let program = self.motion.as_ref()?;
+        let mut state = program.state();
+        program.evaluate(self.t(), Validity::Full, &mut state);
+        let at = (self.t(), false);
+        shots::posed_at(shown, at, program, &state).map(|doc| (doc, Some(program)))
+    }
+
     /// #1042: the readings the export recorded (`{handle: {value, as_of}}`), which the next
     /// frame reads.
     pub fn set_recorded(&mut self, readings: BTreeMap<String, Value>) {
         self.recorded = readings;
-        let t = std::mem::replace(&mut self.t, -1);
-        if t >= 0 {
-            self.frame(t);
+        if std::mem::replace(&mut self.t, -1) >= 0 {
+            self.frame(self.at);
         }
     }
 
@@ -355,13 +442,96 @@ impl Played {
 
     /// The session framed at `t` flicks.
     pub fn frame(&mut self, t: i64) {
-        let t = t.clamp(0, self.span);
-        if t != self.t {
-            self.session.set_readings(self.readings_at(t));
-            let view: [Value; 6] = Default::default();
-            self.session.frame(&mut self.sched, t, &view);
-            self.t = t;
+        if let Some(baked) = self.baked.take() {
+            self.session.load(&mut self.sched, &baked);
+            self.hold(baked);
+            self.chosen = None;
+            self.copy_shown = None;
+            self.replay_shown = None;
+            self.t = -1;
         }
+        let asked = t.clamp(0, self.span);
+        let t = asked.min(self.span - 1).max(0);
+        if t != self.t || asked != self.at {
+            self.choose(t);
+            self.session.set_readings(self.readings_at(asked));
+            let view: [Value; 6] = Default::default();
+            self.session
+                .frame_leaving(&mut self.sched, t, &view, &UNREAD);
+            self.t = t;
+            self.at = asked;
+        }
+    }
+
+    pub fn frame_copy(
+        &mut self,
+        shown: CopyFrame,
+        arrays: &dyn Fn() -> Option<Map<String, Value>>,
+    ) {
+        if self.copy_shown == Some(shown) {
+            return;
+        }
+        let Some(arrays) = arrays() else {
+            return;
+        };
+        self.load_copy(arrays, |_| {});
+        self.copy_shown = Some(shown);
+        self.replay_shown = None;
+        self.frame_loaded(shown.t);
+    }
+
+    pub fn frame_replay(&mut self, opened: CopyFrame, level: &Value, t: i64) {
+        if self.replay_shown != Some(opened) {
+            let arrays = level["arrays"].as_object().cloned().unwrap_or_default();
+            self.load_copy(arrays, |form| {
+                form.retain(|field, _| !["card", "shots", "transitions"].contains(&field.as_str()));
+                form.insert("camera".into(), level["camera"].clone());
+                if let Some(items) = form["items"].as_object_mut() {
+                    items.retain(|id, _| level["items"].get(id).is_some());
+                }
+            });
+            self.replay_shown = Some(opened);
+            self.copy_shown = None;
+        }
+        self.frame_loaded(t);
+    }
+
+    fn load_copy(
+        &mut self,
+        arrays: Map<String, Value>,
+        change: impl FnOnce(&mut Map<String, Value>),
+    ) {
+        let baked = match self.baked.take() {
+            Some(baked) => baked,
+            None => std::mem::take(&mut self.doc),
+        };
+        let mut form = baked.clone();
+        let held = form["arrays"].as_object().cloned().unwrap_or_default();
+        form["arrays"] = Value::Object(held.into_iter().chain(arrays).collect());
+        change(form.as_object_mut().expect("a played form"));
+        let _ = deep_play::logic::column_view(self.sealed, &mut form, 0);
+        let items = form["items"].take();
+        let drawn = (items.as_object().into_iter().flatten())
+            .filter(|(_, item)| item["kind"] != "logic@1")
+            .map(|(id, item)| (id.clone(), item.clone()));
+        form["items"] = Value::Object(drawn.collect());
+        self.session.load(&mut self.sched, &form);
+        form["items"] = items;
+        self.hold(form);
+        self.baked = Some(baked);
+    }
+
+    fn frame_loaded(&mut self, t: i64) {
+        self.t = t.max(0);
+        self.at = self.t;
+        self.session.set_readings(self.readings_at(self.t));
+        let view: [Value; 6] = Default::default();
+        self.session
+            .frame_leaving(&mut self.sched, self.t, &view, &UNREAD);
+    }
+
+    pub fn copy_shown(&self) -> Option<CopyFrame> {
+        self.copy_shown
     }
 
     /// What the session's last frame draws, as the app reads it.
@@ -369,18 +539,29 @@ impl Played {
         deep_play::drawing::drawing_of(&self.sched, &self.session, &deep_play::drawing::program_of)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn issues(&self) -> String {
+        let issues = self.session.report.issues.iter();
+        let named = issues.map(|i| format!("{} at {}", i.code, i.path));
+        named.collect::<Vec<_>>().join(", ")
+    }
+
     /// The time the session last framed, in flicks.
     pub fn t(&self) -> i64 {
         self.t.max(0)
     }
 
-    /// The steps run at the shown time.
+    /// The steps run at the time asked for.
     pub fn step_at(&self) -> i64 {
-        self.t() / self.step
+        self.at() / self.step
     }
 
-    /// What the player holds at the shown time: its step, each world's and logic item's step hash
-    /// and checkpoints so far, and its evaluated data by stable ID. Reads only.
+    fn at(&self) -> i64 {
+        self.at.max(0)
+    }
+
+    /// What the player holds at the time asked for: its step, each world's and logic item's step
+    /// hash and checkpoints so far, and its evaluated data by stable ID. Reads only.
     pub fn probe(&self) -> Map<String, Value> {
         let k = self.step_at();
         let mut hashes = Map::new();
@@ -417,7 +598,7 @@ impl Played {
         let entries: Vec<&Value> = self.track.iter().filter(entered).collect();
         out.insert("entries".into(), json!(entries));
         let track = Value::Array(self.track.clone()).to_string();
-        let hash = deep_canvas::canon::sha256_hex(track.as_bytes());
+        let hash = sha256_hex(track.as_bytes());
         out.insert("track_hash".into(), json!(hash));
         out
     }
@@ -478,29 +659,28 @@ impl Played {
     /// reads it, each path a world output or a driver writes as `eval`'s `paths` reads it, and each
     /// control's `controls/<ID>/value`.
     fn values(&self) -> Map<String, Value> {
-        let t = self.t();
+        let t = self.at();
+        if t == self.t() {
+            return self.values_in(&self.sched, &self.session, t);
+        }
+        let mut sched = Scheduler::new(self.sealed, Options::default());
+        let mut session = self.session.clone();
+        let view: [Value; 6] = Default::default();
+        session.frame_leaving(&mut sched, t, &view, &UNREAD);
+        self.values_in(&sched, &session, t)
+    }
+
+    fn values_in(&self, sched: &Scheduler<'_>, session: &Session, t: i64) -> Map<String, Value> {
         let mut out = Map::new();
         for name in self.arrays() {
-            let v = deep_play::read::array(&self.sched, &self.session, &name, t);
+            let v = deep_play::read::array(sched, session, &name, t);
             out.insert(name, v);
         }
         let paths = self.paths();
-        if let Value::Object(read) = deep_play::read::values(
-            &self.sched,
-            &self.session,
-            &paths,
-            None,
-            &mut Default::default(),
-        ) {
+        if let Value::Object(read) = deep_play::read::values(sched, session, &paths, None) {
             out.extend(read);
         }
-        for (id, c) in self
-            .doc
-            .get("controls")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, c) in deep_canvas::document::entries_in(self.doc.get("controls")) {
             out.insert(format!("controls/{id}/value"), self.control_at(id, c, t));
         }
         out
@@ -515,18 +695,13 @@ impl Played {
     /// The logic items' arrays, `<logic ID>.<name>`.
     #[cfg(feature = "game2d")]
     fn arrays(&self) -> Vec<String> {
-        let items = self.doc.get("items").and_then(Value::as_object);
         let mut out = Vec::new();
-        for (id, item) in items.into_iter().flatten() {
+        for (id, item) in deep_canvas::document::entries_in(self.doc.get("items")) {
             if item.get("kind").and_then(Value::as_str) != Some(deep_logic::module::INTERFACE) {
                 continue;
             }
-            for name in item
-                .pointer("/params/writes")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .map(|(n, _)| n)
+            for name in
+                deep_canvas::document::entries_in(item.pointer("/params/writes")).map(|(n, _)| n)
             {
                 out.push(format!("{id}.{name}"));
             }
@@ -538,45 +713,36 @@ impl Played {
     /// position's and rotation's parts.
     fn paths(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        for d in self
-            .doc
-            .get("drivers")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(_, d)| d)
-        {
+        for d in deep_canvas::document::entries_in(self.doc.get("drivers")).map(|(_, d)| d) {
             if let Some(t) = d.get("target").and_then(Value::as_str) {
                 out.push(t.to_string());
             }
         }
-        for w in self
-            .doc
-            .get("worlds")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(_, w)| w)
-        {
-            for o in w
-                .get("outputs")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .map(|(_, o)| o)
-            {
+        for w in deep_canvas::document::entries_in(self.doc.get("worlds")).map(|(_, w)| w) {
+            for o in deep_canvas::document::entries_in(w.get("outputs")).map(|(_, o)| o) {
                 if let Some(to) = o.get("to").and_then(Value::as_str) {
                     out.push(to.to_string());
                 }
             }
         }
+        out = out
+            .into_iter()
+            .flat_map(|p| match p.strip_suffix("/at") {
+                Some(item) => vec![format!("{item}/at/pos"), format!("{item}/at/rot")],
+                None => vec![p],
+            })
+            .collect();
+        out.extend(
+            deep_canvas::document::entries_in(self.doc.get("data"))
+                .map(|(k, _)| format!("data/{k}")),
+        );
         out.sort();
         out.dedup();
         out
     }
 
     /// A control's value at `t`: its last track entry at or before `t`, else its default.
-    fn control_at(&self, id: &str, c: &Value, t: i64) -> Value {
+    pub(crate) fn control_at(&self, id: &str, c: &Value, t: i64) -> Value {
         self.track
             .iter()
             .rfind(|e| e["control"] == id && e["t"].as_i64().is_some_and(|et| et <= t))
@@ -591,17 +757,14 @@ impl Played {
 impl Played {
     /// The most slots a logic item of the piece declares (Logic: saves); 0 for a piece with no saves.
     pub fn slots(&self) -> i64 {
-        let items = self.doc.get("items").and_then(Value::as_object);
-        items
-            .into_iter()
-            .flatten()
+        deep_canvas::document::entries_in(self.doc.get("items"))
             .filter_map(|(_, i)| i.pointer("/params/saves"))
             .map(|s| s.get("slots").and_then(Value::as_i64).unwrap_or(1))
             .max()
             .unwrap_or(0)
     }
 
-    /// The saves asked for by the steps the shown time has reached since the last call, in step
+    /// The saves asked for by the steps the asked time has reached since the last call, in step
     /// order: each `{at, item, slot, step, ended, deep_hash}`, `at` its place for [`Self::save`].
     pub fn due(&mut self) -> Vec<Value> {
         let k = self.step_at();
@@ -674,19 +837,23 @@ impl Played {
     }
 }
 
+/// Whether a logic item of `doc` declares `field` (`carry` or `carry_in`).
+#[cfg(feature = "game2d")]
+pub(crate) fn declares(doc: &Value, field: &str) -> bool {
+    deep_canvas::document::entries_in(doc.get("items")).any(|(_, i)| {
+        i["kind"] == deep_logic::module::INTERFACE
+            && i.pointer(&format!("/params/{field}")).is_some()
+    })
+}
+
 /// The piece's carry records (Logic: carry records), in the sets that carry logic.
 #[cfg(feature = "game2d")]
 impl Played {
-    /// Whether a logic item of the piece declares `field` (`carry` or `carry_in`).
     pub fn declares(&self, field: &str) -> bool {
-        let items = self.doc.get("items").and_then(Value::as_object);
-        items.into_iter().flatten().any(|(_, i)| {
-            i["kind"] == deep_logic::module::INTERFACE
-                && i.pointer(&format!("/params/{field}")).is_some()
-        })
+        declares(&self.doc, field)
     }
 
-    /// The records the steps the shown time has reached since the last call wrote, in step
+    /// The records the steps the asked time has reached since the last call wrote, in step
     /// order: each `{at, item, step, hash, layout}`, `at` its place for [`Self::record`]. A record
     /// of step k is written once step k ends.
     pub fn records_due(&mut self) -> Vec<Value> {
@@ -742,7 +909,7 @@ impl Played {
         Ok(json!({"record": name}))
     }
 
-    /// #276: the profile records the steps the shown time has reached since the last call wrote,
+    /// #276: the profile records the steps the asked time has reached since the last call wrote,
     /// in step order: each `{at, item, step, hash}`, `at` its place for [`Self::profile`]. A
     /// record of step k is written once step k ends.
     pub fn profiles_due(&mut self) -> Vec<Value> {
@@ -906,12 +1073,7 @@ fn worlds(
         .cloned()
         .unwrap_or(json!([60, 1]));
     let run = Run::new(None).ok_or_else(|| refusal("the physics runner doesn't start"))?;
-    for (id, world) in form
-        .get("worlds")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, world) in deep_canvas::document::entries_in(form.get("worlds")) {
         let w = deep_physics_rapier::bound::expand(Some(form), world)
             .and_then(|d| check(&d, &RAPIER3D, &deep_canvas_physics::roles::TABLE))
             .map_err(|e| {
@@ -984,7 +1146,12 @@ fn logic(
         Ok(None) => return Ok(none),
         Err(i) => return Err(refusal(format!("{}: {}", i.code, i.to_json()))),
     };
-    let entries: Vec<Entry> = track.iter().filter_map(Entry::parse).collect();
+    let read = deep_logic::track::entries_read_by_logic(form);
+    let entries = track
+        .iter()
+        .chain(&read)
+        .filter_map(deep_logic::track::entries);
+    let entries: Vec<Entry> = entries.flatten().collect();
     let len = piece.items.first().map_or(FLICKS / 60, |i| i.step).max(1);
     steps.extend(piece.items.iter().map(|i| i.step));
     let count = (span + len - 1) / len;
@@ -996,15 +1163,8 @@ fn logic(
             (world, via["step"].as_i64().unwrap_or(0))
         }
         None => {
-            let mut world = World::new(
-                piece.clone(),
-                track_of(&entries),
-                false,
-                Default::default(),
-                &mut rec,
-                None,
-            )
-            .map_err(|e| refusal(format!("the logic items don't start: {e}")))?;
+            let mut world = World::fresh(&piece, &entries, false, Default::default(), &mut rec)
+                .map_err(|e| refusal(format!("the logic items don't start: {e}")))?;
             world.held = Some(Vec::new());
             (world, 0)
         }
@@ -1050,23 +1210,17 @@ fn logic(
     })
 }
 
-/// Lower-case hex SHA-256.
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
+#[cfg(all(test, feature = "game2d"))]
+mod world_tests;
 
 // The logic module's sets (#1490: game2d and full) run the logic item this test plays.
 #[cfg(all(test, feature = "game2d"))]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// crates/deep-logic/src/fixture.wat, as deep-show's logic_canvas test holds it: writes
     /// `steps` (the steps run) at 0 and `presses` (the sum of each step's entry counts) at 8.
-    const COUNTER: &str = "0061736d0100000001050160017e0003030200000504010101010617047f004180080b7f004180100b7f0141000b7f0141000b072f05066d656d6f727902000872656164735f61740300097772697465735f6174030104696e69740000047374657000010a290202000b2400230241016a240223034180082802006a2403418010230236020041881023033602000b0028046e616d65020e020001000473656564010100016b07110202057374657073030770726573736573";
+    pub(crate) const COUNTER: &str = "0061736d0100000001050160017e0003030200000504010101010617047f004180080b7f004180100b7f0141000b7f0141000b072f05066d656d6f727902000872656164735f61740300097772697465735f6174030104696e69740000047374657000010a290202000b2400230241016a240223034180082802006a2403418010230236020041881023033602000b0028046e616d65020e020001000473656564010100016b07110202057374657073030770726573736573";
     const MS: i64 = FLICKS / 1000;
 
     fn press(ms: i64) -> Value {
@@ -1086,9 +1240,7 @@ mod tests {
             .collect();
         let sha = sha256_hex(&bytes);
         let read = |s: &str| (s == sha).then(|| bytes.clone());
-        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+        let look = deep_canvas_marks::modules::clean();
         let doc = json!({"format": 1, "profile": "board", "seed": 860, "title": "Back",
             "description": "A counter whose presses a viewer can rewind.", "size": [64, 36],
             "transport": {"span": "2s", "frame_rate": [60, 1]},
@@ -1126,6 +1278,132 @@ mod tests {
             (&a["step"], &a["step_hash"]["counter"]),
             (&b["step"], &b["step_hash"]["counter"]),
             "after back the piece plays on as a fresh play of the current branch"
+        );
+    }
+
+    #[cfg(feature = "full")]
+    #[test]
+    fn a_frame_leaves_out_the_light_policy_which_the_player_never_reads() {
+        let sealed: &'static Sealed =
+            // fixed: a test build's sealed module set for this test, made once
+            Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
+        let look = deep_canvas_marks::modules::clean();
+        let doc = json!({"format": 1, "profile": "scene", "title": "Lamp", "size": [64, 36],
+            "camera": "cam", "transport": {"span": "2s"},
+            "layers": {"main": {"writer": "author", "title": "Main", "order": "a0"}},
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "order": "a0", "params": {
+                    "projection": "perspective", "position": [0, 0, 8], "target": [0, 0, 0], "fov": 40}},
+                "lamp": {"id": "lamp", "kind": "light.point@1", "layer": "main", "order": "a1",
+                    "at": {"pos": [0, 2, 2]}, "params": {"power": 5}},
+                "dot": {"id": "dot", "kind": "rect@1", "layer": "main", "order": "b0", "at": {"pos": [0, 0, 0]},
+                    "params": {"box": [4, 4, 8, 8], "paint": {"fill": {"role": "ink"}}}}},
+            "channels": {"move": {"type": "f32", "target": "items/dot/at/pos/0", "keys": {
+                "a": {"t": "0s", "value": 0}, "b": {"t": "2s", "value": 40}}}}});
+        let mut played = Played::new(sealed, &doc, &[], &|_| None, look).expect("plays");
+        played.frame(FLICKS);
+        let ran = played.session.ran_by_operator(&played.sched);
+        assert!(ran.len() > 1, "the frame's other operators ran: {ran:?}");
+        assert!(
+            !ran.keys().any(|op| op.ends_with("lights")),
+            "the light policy ran: {ran:?}"
+        );
+    }
+
+    #[cfg(feature = "full")]
+    fn growing_box() -> Played {
+        let sealed: &'static Sealed =
+            // fixed: a test build's sealed module set for this test, made once
+            Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
+        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+        let doc = json!({"format": 1, "profile": "scene", "title": "Box", "size": [64, 36],
+            "camera": "cam", "transport": {"span": "2s"},
+            "layers": {"main": {"writer": "author", "title": "Main", "order": "a0"}},
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "order": "a0", "params": {
+                    "projection": "perspective", "position": [0, 0, 8], "target": [0, 0, 0], "fov": 40}},
+                "box": {"id": "box", "kind": "mark.box@1", "layer": "main", "order": "a1",
+                    "at": {"pos": [0, 0, 0]}, "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "ink"}}}}},
+            "channels": {"grow": {"type": "f32", "target": "items/box/params/size/0", "keys": {
+                "a": {"t": "0s", "value": 1}, "b": {"t": "2s", "value": 2}}}}});
+        Played::new(sealed, &doc, &[], &|_| None, look).expect("plays")
+    }
+
+    #[cfg(feature = "full")]
+    #[test]
+    fn a_frame_builds_no_mesh_which_the_player_never_draws() {
+        let mut played = growing_box();
+        played.frame(FLICKS);
+        let ran = played.session.ran_by_operator(&played.sched);
+        assert!(!ran.is_empty(), "the frame's own operators ran");
+        assert!(
+            !(ran.keys()).any(|op| ["build", "mark", "shade"].iter().any(|b| op.ends_with(b))),
+            "a mesh was built: {ran:?}"
+        );
+    }
+
+    #[cfg(feature = "full")]
+    #[test]
+    fn a_live_frame_draws_with_its_own_documents_program() {
+        let mut played = growing_box();
+        let program = |p: &Played| p.program_at(p.document(), [64, 36]).expect("it compiles");
+        let first = program(&played);
+        assert!(std::sync::Arc::ptr_eq(&first, &program(&played)));
+        let shown = CopyFrame {
+            game: [1; 16],
+            t: 0,
+            rollbacks: 0,
+        };
+        let column = json!({"type": "i32", "count": 1, "every": 1, "steps": []});
+        played.frame_copy(shown, &|| {
+            Some(Map::from_iter([("a.b".to_string(), column.clone())]))
+        });
+        assert!(!std::sync::Arc::ptr_eq(&first, &program(&played)));
+    }
+
+    #[test]
+    fn a_piece_that_opens_a_profile_record_moves_its_items_as_its_logic_steps() {
+        let sealed: &'static Sealed =
+            // fixed: a test build's sealed module set for this test, made once
+            Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
+        let bytes: Vec<u8> = (0..COUNTER.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&COUNTER[i..i + 2], 16).expect("hex"))
+            .collect();
+        let sha = sha256_hex(&bytes);
+        let read = |s: &str| (s == sha).then(|| bytes.clone());
+        let look = deep_canvas_marks::modules::clean();
+        let doc = json!({"format": 1, "profile": "board", "seed": 5969, "title": "Kept",
+            "description": "A counter that keeps a profile and moves a box by its steps.", "size": [64, 36],
+            "transport": {"span": "2s", "frame_rate": [60, 1]},
+            "items": {
+                "counter": {"id": "counter", "kind": "logic@1", "name": "Counter", "order": "a1", "params": {
+                    "program": sha, "step_rate": 60,
+                    "writes": {"steps": {"type": "i32"}, "presses": {"type": "i32"}},
+                    "profile": {"arrays": {"presses": {"type": "i32", "count": 1}}, "request": "steps"}}},
+                "box": {"id": "box", "kind": "rect@1", "name": "Box", "order": "a2", "at": {"pos": [0, 0, 0]},
+                    "params": {"box": [0, 0, 4, 4], "radius": 0, "paint": {"fill": {"role": "ink"}}}}},
+            "drivers": {"box_x": {"target": "items/box/at/pos/0", "expr": "x", "vars": {"x": "counter.steps[0]"}}}});
+        let record = json!({"arrays": {"presses": [7]}, "shape": {"presses": {"type": "i32", "count": 1}}, "step": 0});
+        let kept = record.to_string().into_bytes();
+        let mut played = Played::new(sealed, &doc, &[], &read, look).expect("plays");
+        played
+            .take_profile(sealed, &sha256_hex(&kept), &kept, &read)
+            .expect("the record opens");
+        played.frame(30 * (FLICKS / 60));
+        let values = played.values();
+        let read_as = |key: &str| values.get(key).and_then(Value::as_f64);
+        let steps = read_as("counter.steps");
+        assert!(
+            steps.is_some_and(|s| s > 0.0),
+            "the counter steps: {values:?}"
+        );
+        assert_eq!(
+            read_as("items/box/at/pos/0"),
+            steps,
+            "the box follows the counter's steps once the profile record is open: {values:?}"
         );
     }
 }

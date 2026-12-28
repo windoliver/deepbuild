@@ -1,0 +1,204 @@
+The geometry suite (#434 part B) at the base 1c55869618, run once on 2026-12-10 under the throttle's grant:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<worktree>/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/434/geometry --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+All 8 tests fail and none passes; deep-show and deep-gpu built, and every document was presented by `deep show`.
+
+- AC3 shipped: the base's glTF export (#468's) answers `exported` with no `validator` in its receipt (and writes no output).
+- AC7 shipped: the base writes no node for the mesh asset `character` (it writes boxes and built meshes only).
+- AC8 shipped: the base writes no `packed` output file (ENOENT on reading it), and no `outputs` or `roundtrip` in the receipt.
+- AC9 shipped: the base's receipt carries no `extensions`; it writes no material extensions.
+- Each planted twin (meshopt_one_step_off, teeth_without_targets, shares_matching_mesh, drops_volume): deep-show run
+  refuses the scenario `bad_input`, since the base knows no such planted name.
+
+The run's output, home folders written as ~ and temporary folders as <tmp>:
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-434-538e3f/agent-aef9780aa6d405e25/tests/acceptance/434/geometry
+
+ ❯ ac9-lobes.test.ts (2 tests | 2 failed) 795785ms
+   ❯ AC9 #434.cc40c07c volume, dispersion, iridescence and specular export as their KHR extensions and re-import whole (2)
+     × AC9 #434.cc40c07c the glass exports as KHR_materials_volume, dispersion, iridescence and specular with its values, passes the pinned validator, re-imports every value within f32 rounding with nothing dropped, and specular_level 0.7 is listed in the warnings 3528ms
+     × AC9 #434.cc40c07c a planted drops_volume exporter fails asset.roundtrip, naming the material and the field 273ms
+ ❯ ac8-pairs.test.ts (2 tests | 2 failed) 6507ms
+   ❯ AC8 #434.cfa6c007 meshes that match in positions and indices keep the attribute that tells them apart (2)
+     × AC8 #434.cfa6c007 five pairs differing only in uv0, normals, COLOR_0, joints and weights, or one morph target re-import as ten primitives with their sources' geometry hashes, and the meshopt file decodes to each within its quantization step 3034ms
+     × AC8 #434.cfa6c007 a planted shares_matching_mesh exporter fails asset.roundtrip, naming the item and the attribute that differs 380ms
+ ❯ ac7-teeth.test.ts (2 tests | 2 failed) 5950ms
+   ❯ AC7 #434.25910af4 a primitive with no targets beside primitives with 52 is written with 52 targets of zeros (2)
+     × AC7 #434.25910af4 the face exports a file the pinned validator passes, its teeth carrying 52 targets in one accessor with no buffer view and every other primitive's target deltas bit for bit 3161ms
+     × AC7 #434.25910af4 a planted teeth_without_targets exporter fails the pinned validator with MESH_PRIMITIVES_UNEQUAL_TARGETS_COUNT 186ms
+ ❯ ac3-meshopt.test.ts (2 tests | 2 failed) 5297ms
+   ❯ AC3 #434.140453bf a meshopt output is held to the uncompressed file within its quantization step (2)
+     × AC3 #434.140453bf the shipped exporter validates the file before compression and writes a meshopt output whose decoded positions sit within the receipt's step of it 3215ms
+     × AC3 #434.140453bf a planted meshopt_one_step_off twin fails asset.roundtrip, naming the mesh, and writes no file 237ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac3-meshopt.test.ts > AC3 #434.140453bf a meshopt output is held to the uncompressed file within its quantization step > AC3 #434.140453bf the shipped exporter validates the file before compression and writes a meshopt output whose decoded positions sit within the receipt's step of it
+AssertionError: the ridge: receipt.validator is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:29:64
+     27| export const sha256 = (bytes: Uint8Array | string): string => createHa…
+     28| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     29|   expect(isObject(v), `${what} is an object, got ${shown(v)}`).toBe(tr…
+       |                                                                ^
+     30|   return v as JsonObject;
+     31| }
+ ❯ validatedBeforeCompression helpers.ts:92:13
+ ❯ ac3-meshopt.test.ts:33:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  ac3-meshopt.test.ts > AC3 #434.140453bf a meshopt output is held to the uncompressed file within its quantization step > AC3 #434.140453bf a planted meshopt_one_step_off twin fails asset.roundtrip, naming the mesh, and writes no file
+AssertionError: deep-show run (A ridge under meshopt_one_step_off, planted meshopt_one_step_off): deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../../1729/helpers.ts:312:97
+    310|   expect(out.length, `${label}: one output line per input line`).toBe(…
+    311|   const answer = obj(JSON.parse(out[0]!) as JsonValue, `${label}: the …
+    312|   expect(answer['ok'], `${label}: deep-show run answers the scenario o…
+       |                                                                                                 ^
+    313|   const replies = arr(answer['replies'], `${label}: replies`).map((r, …
+    314|   expect(replies.length, `${label}: one reply per call`).toBe(arr(sc['…
+ ❯ exportScene helpers.ts:78:30
+ ❯ exported ac3-meshopt.test.ts:18:10
+ ❯ ac3-meshopt.test.ts:50:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  ac7-teeth.test.ts > AC7 #434.25910af4 a primitive with no targets beside primitives with 52 is written with 52 targets of zeros > AC7 #434.25910af4 the face exports a file the pinned validator passes, its teeth carrying 52 targets in one accessor with no buffer view and every other primitive's target deltas bit for bit
+AssertionError: the export holds one mesh node named by the item character: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ ac7-teeth.test.ts:30:88
+     28|     const source = await openGlb(faceGlb());
+     29|     const nodes = meshNodesOf(file, 'character');
+     30|     expect(nodes.length, 'the export holds one mesh node named by the …
+       |                                                                                        ^
+     31|     const mesh = nodes[0]!.mesh;
+     32|     const written = file.json['meshes'][mesh]['primitives'] as { targe…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  ac7-teeth.test.ts > AC7 #434.25910af4 a primitive with no targets beside primitives with 52 is written with 52 targets of zeros > AC7 #434.25910af4 a planted teeth_without_targets exporter fails the pinned validator with MESH_PRIMITIVES_UNEQUAL_TARGETS_COUNT
+AssertionError: deep-show run (A character under teeth_without_targets, planted teeth_without_targets): deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../../1729/helpers.ts:312:97
+    310|   expect(out.length, `${label}: one output line per input line`).toBe(…
+    311|   const answer = obj(JSON.parse(out[0]!) as JsonValue, `${label}: the …
+    312|   expect(answer['ok'], `${label}: deep-show run answers the scenario o…
+       |                                                                                                 ^
+    313|   const replies = arr(answer['replies'], `${label}: replies`).map((r, …
+    314|   expect(replies.length, `${label}: one reply per call`).toBe(arr(sc['…
+ ❯ exportScene helpers.ts:78:30
+ ❯ exported ac7-teeth.test.ts:16:10
+ ❯ ac7-teeth.test.ts:60:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  ac8-pairs.test.ts > AC8 #434.cfa6c007 meshes that match in positions and indices keep the attribute that tells them apart > AC8 #434.cfa6c007 five pairs differing only in uv0, normals, COLOR_0, joints and weights, or one morph target re-import as ten primitives with their sources' geometry hashes, and the meshopt file decodes to each within its quantization step
+Error: ENOENT: no such file or directory, open '<tmp>/out/packed.glb'
+ ❯ ac8-pairs.test.ts:36:34
+     34|     const receipt = receiptOf(e, 'the five pairs');
+     35|     const plain = await openGlb(readFileSync(e.out));
+     36|     const packed = await openGlb(readFileSync(e.files['packed']!));
+       |                                  ^
+     37|     const steps = obj(obj(obj(receipt['outputs'], 'receipt.outputs')['…
+     38|     const rows = arr(obj(receipt['roundtrip'], 'receipt.roundtrip')['p…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  ac8-pairs.test.ts > AC8 #434.cfa6c007 meshes that match in positions and indices keep the attribute that tells them apart > AC8 #434.cfa6c007 a planted shares_matching_mesh exporter fails asset.roundtrip, naming the item and the attribute that differs
+AssertionError: deep-show run (Five pairs under shares_matching_mesh, planted shares_matching_mesh): deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../../1729/helpers.ts:312:97
+    310|   expect(out.length, `${label}: one output line per input line`).toBe(…
+    311|   const answer = obj(JSON.parse(out[0]!) as JsonValue, `${label}: the …
+    312|   expect(answer['ok'], `${label}: deep-show run answers the scenario o…
+       |                                                                                                 ^
+    313|   const replies = arr(answer['replies'], `${label}: replies`).map((r, …
+    314|   expect(replies.length, `${label}: one reply per call`).toBe(arr(sc['…
+ ❯ exportScene helpers.ts:78:30
+ ❯ exported ac8-pairs.test.ts:20:10
+ ❯ ac8-pairs.test.ts:73:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  ac9-lobes.test.ts > AC9 #434.cc40c07c volume, dispersion, iridescence and specular export as their KHR extensions and re-import whole > AC9 #434.cc40c07c the glass exports as KHR_materials_volume, dispersion, iridescence and specular with its values, passes the pinned validator, re-imports every value within f32 rounding with nothing dropped, and specular_level 0.7 is listed in the warnings
+AssertionError: receipt.extensions is an array, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr helpers.ts:33:68
+     31| }
+     32| export function arr(v: JsonValue | undefined, what: string): JsonValue…
+     33|   expect(Array.isArray(v), `${what} is an array, got ${shown(v)}`).toB…
+       |                                                                    ^
+     34|   return v as JsonValue[];
+     35| }
+ ❯ ac9-lobes.test.ts:52:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  ac9-lobes.test.ts > AC9 #434.cc40c07c volume, dispersion, iridescence and specular export as their KHR extensions and re-import whole > AC9 #434.cc40c07c a planted drops_volume exporter fails asset.roundtrip, naming the material and the field
+AssertionError: deep-show run (Glass and polish under drops_volume, planted drops_volume): deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../../1729/helpers.ts:312:97
+    310|   expect(out.length, `${label}: one output line per input line`).toBe(…
+    311|   const answer = obj(JSON.parse(out[0]!) as JsonValue, `${label}: the …
+    312|   expect(answer['ok'], `${label}: deep-show run answers the scenario o…
+       |                                                                                                 ^
+    313|   const replies = arr(answer['replies'], `${label}: replies`).map((r, …
+    314|   expect(replies.length, `${label}: one reply per call`).toBe(arr(sc['…
+ ❯ exportScene helpers.ts:78:30
+ ❯ exported ac9-lobes.test.ts:25:10
+ ❯ ac9-lobes.test.ts:75:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  8 failed (8)
+   Start at  14:47:57
+   Duration  815.08s (tests 100%)
+
+exit 1

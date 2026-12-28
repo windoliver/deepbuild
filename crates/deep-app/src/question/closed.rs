@@ -65,7 +65,20 @@ impl Controller {
                 self.send_waiting = None;
                 return;
             }
-            (Some(_), false) => return,
+            (Some(receipt), false) => {
+                let said = words(events, &self.model.ask);
+                if receipt
+                    .closed
+                    .as_ref()
+                    .is_some_and(|closed| closed.words != said)
+                {
+                    let undo = by_default(events, &self.model.ask);
+                    if let Some(receipt) = self.receipt.as_mut() {
+                        receipt.closed = Some(Closed { words: said, undo });
+                    }
+                }
+                return;
+            }
             _ => {}
         }
         self.record_changed(events, now);
@@ -98,8 +111,8 @@ impl Controller {
             return false;
         };
         closed.undo = false;
-        self.undos
-            .push(serde_json::json!({ "ask": self.model.ask }));
+        let params = self.undo_params();
+        self.undos.push(params);
         self.record("undone", now);
         true
     }

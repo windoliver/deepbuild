@@ -13,9 +13,13 @@
 
 use std::collections::BTreeMap;
 
+mod offset_map;
+
+pub use offset_map::{locate, offsets, Entry};
+
 use crate::check::SUBSET;
 use crate::operators::classify;
-use sha2::{Digest, Sha256};
+pub use deep_canvas::canon::sha256_hex as hash;
 use wasm_encoder::reencode::{Reencode, RoundtripReencoder};
 use wasm_encoder::{
     BlockType, CodeSection, ConstExpr, ExportKind, ExportSection, Function, GlobalSection,
@@ -76,6 +80,11 @@ pub struct Faults {
     pub skip_v128_store_pages: bool,
     pub scalar_float_one_unit: bool,
     pub integer_divide_as_float: bool,
+    pub divide_multiply_convert_one_unit: bool,
+    pub integer_add_two_units: bool,
+    pub popcnt_ctz_one_unit: bool,
+    pub vector_float_two_units: bool,
+    pub loads_one_unit: bool,
 }
 
 /// The exported global names a logic item's program gains (#531): each mutable global of the
@@ -119,15 +128,6 @@ pub struct Rewritten {
     pub blocks: Vec<Block>,
 }
 
-pub fn hash(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    let mut out = String::new();
-    for b in digest {
-        out.push_str(&format!("{b:02x}"));
-    }
-    out
-}
-
 /// The canonical order of the sections a program may hold, custom sections after the one before.
 fn order(id: u8) -> u8 {
     match id {
@@ -150,6 +150,22 @@ fn order(id: u8) -> u8 {
 
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+fn counter(val_type: ValType) -> GlobalType {
+    GlobalType {
+        val_type,
+        mutable: true,
+        shared: false,
+    }
+}
+
+fn written(
+    re: &mut RoundtripReencoder,
+    types: &[wasmparser::ValType],
+) -> Result<Vec<ValType>, String> {
+    let types = types.iter().map(|t| re.val_type(*t));
+    types.collect::<Result<_, _>>().map_err(err)
 }
 
 /// Rewrites a program the subset check admitted.
@@ -293,12 +309,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
     for (i, init) in &halves {
         split.insert(*i, (globals.len(), globals.len() + 1));
         for half in [*init as u64, (*init >> 64) as u64] {
-            let t = GlobalType {
-                val_type: ValType::I64,
-                mutable: true,
-                shared: false,
-            };
-            globals.global(t, &ConstExpr::i64_const(half as i64));
+            globals.global(counter(ValType::I64), &ConstExpr::i64_const(half as i64));
         }
     }
     // The counters, after the program's own globals.
@@ -310,14 +321,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
         } else {
             ConstExpr::i32_const(0)
         };
-        globals.global(
-            GlobalType {
-                val_type: t,
-                mutable: true,
-                shared: false,
-            },
-            &init,
-        );
+        globals.global(counter(t), &init);
     }
     for (name, i) in [(FUEL, fuel), (STACK, stack), (STACK_CAP, cap), (TRAP, trap)] {
         exports.export(name, ExportKind::Global, i);
@@ -340,14 +344,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
         0
     };
     for i in 0..words + blocks_total {
-        globals.global(
-            GlobalType {
-                val_type: ValType::I64,
-                mutable: true,
-                shared: false,
-            },
-            &ConstExpr::i64_const(0),
-        );
+        globals.global(counter(ValType::I64), &ConstExpr::i64_const(0));
         let name = if i < words {
             format!("{PAGES}{i}")
         } else {
@@ -356,14 +353,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
         exports.export(&name, ExportKind::Global, bitmap + i);
     }
     let planted_last_marked_page = (faults.store_skips_page_marked_last && words == 1).then(|| {
-        globals.global(
-            GlobalType {
-                val_type: ValType::I32,
-                mutable: true,
-                shared: false,
-            },
-            &ConstExpr::i32_const(-1),
-        );
+        globals.global(counter(ValType::I32), &ConstExpr::i32_const(-1));
         globals.len() - 1
     });
     if logic {
@@ -390,14 +380,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
                 1 => ConstExpr::i64_const(-1),
                 _ => ConstExpr::i64_const(0),
             };
-            globals.global(
-                GlobalType {
-                    val_type: ValType::I64,
-                    mutable: true,
-                    shared: false,
-                },
-                &init,
-            );
+            globals.global(counter(ValType::I64), &init);
         }
         for i in 0..2 * SLICES_MOST {
             exports.export(&format!("{SLICE}{i}"), ExportKind::Global, first + i);
@@ -409,19 +392,11 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
     // A block type for each function body's wrapper: a type of its own when it returns several.
     let mut type_section = TypeSection::new();
     for t in &types {
-        let params = t
-            .params()
-            .iter()
-            .map(|v| re.val_type(*v))
-            .collect::<Result<Vec<_>, _>>();
-        let results = t
-            .results()
-            .iter()
-            .map(|v| re.val_type(*v))
-            .collect::<Result<Vec<_>, _>>();
-        type_section
-            .ty()
-            .function(params.map_err(err)?, results.map_err(err)?);
+        let (params, results) = (
+            written(&mut re, t.params())?,
+            written(&mut re, t.results())?,
+        );
+        type_section.ty().function(params, results);
     }
     let mut code = CodeSection::new();
     let mut tags = Vec::new();
@@ -439,12 +414,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
     let mut blocks = Vec::new();
     for (i, body) in bodies.iter().enumerate() {
         let t = &types[funcs[i] as usize];
-        let results: Vec<ValType> = t
-            .results()
-            .iter()
-            .map(|v| re.val_type(*v))
-            .collect::<Result<_, _>>()
-            .map_err(err)?;
+        let results = written(&mut re, t.results())?;
         let wrapper = match results.len() {
             0 => BlockType::Empty,
             1 => BlockType::Result(results[0]),
@@ -742,6 +712,9 @@ fn store(op: &Operator<'_>) -> Option<(u64, u32, ValType)> {
 
 fn units(op: &Operator<'_>, faults: Faults) -> u32 {
     use Operator::*;
+    if let Some(units) = load_units(op) {
+        return if faults.loads_one_unit { 1 } else { units };
+    }
     if faults.integer_divide_as_float
         && matches!(
             op,
@@ -759,12 +732,74 @@ fn units(op: &Operator<'_>, faults: Faults) -> u32 {
             _ => 0,
         }];
     }
+    if faults.divide_multiply_convert_one_unit
+        && matches!(
+            op,
+            I64RemU
+                | I32DivU
+                | I64DivU
+                | I32Mul
+                | I32TruncSatF32S
+                | F32ConvertI32S
+                | I64TruncSatF64U
+                | F64ConvertI64U
+        )
+    {
+        return 1;
+    }
+    if faults.integer_add_two_units && matches!(op, I32Add | I32Sub | I64Add | I64Sub) {
+        return 2;
+    }
+    if faults.popcnt_ctz_one_unit && matches!(op, I32Popcnt | I64Popcnt | I32Ctz | I64Ctz) {
+        return 1;
+    }
+    if let Some(class) = integer_class(op) {
+        return INTEGER_UNITS[class];
+    }
     if classify(op).0 != "simd" {
         return 1;
     }
-    let class = match op {
-        I64x2Mul => 3,
-        I8x16Splat
+    if faults.vector_float_two_units && (lane_result(op) != 0 || matches!(op, I32x4DotI16x8S)) {
+        return 2;
+    }
+    vector_units(op)
+}
+
+fn vector_units(op: &Operator<'_>) -> u32 {
+    use Operator::*;
+    match op {
+        F64x2Sqrt | I8x16Bitmask => 18,
+        F64x2Div | F32x4Sqrt | I16x8Bitmask | I32x4Bitmask => 14,
+        F32x4Div | I64x2Mul | I64x2Bitmask | I8x16AllTrue | I16x8AllTrue | I32x4AllTrue
+        | I64x2AllTrue | V128AnyTrue => 12,
+        F32x4Ceil | F32x4Floor | F32x4Trunc | F32x4Nearest | F64x2Ceil | F64x2Floor
+        | F64x2Trunc | F64x2Nearest | F32x4DemoteF64x2Zero | F64x2PromoteLowF32x4 => 8,
+        F32x4Add
+        | F32x4Sub
+        | F32x4Mul
+        | F64x2Add
+        | F64x2Sub
+        | F64x2Mul
+        | I32x4TruncSatF64x2SZero
+        | I32x4TruncSatF64x2UZero
+        | I8x16ReplaceLane { .. }
+        | I16x8ReplaceLane { .. }
+        | I32x4ReplaceLane { .. }
+        | I64x2ReplaceLane { .. }
+        | F32x4ReplaceLane { .. }
+        | F64x2ReplaceLane { .. } => 7,
+        F32x4Min
+        | F32x4Max
+        | F64x2Min
+        | F64x2Max
+        | I32x4DotI16x8S
+        | I8x16NarrowI16x8S
+        | I8x16NarrowI16x8U
+        | I16x8NarrowI32x4S
+        | I16x8NarrowI32x4U
+        | F64x2ConvertLowI32x4S
+        | F64x2ConvertLowI32x4U
+        | I8x16Splat
         | I16x8Splat
         | I32x4Splat
         | I64x2Splat
@@ -777,31 +812,109 @@ fn units(op: &Operator<'_>, faults: Faults) -> u32 {
         | I32x4ExtractLane { .. }
         | I64x2ExtractLane { .. }
         | F32x4ExtractLane { .. }
-        | F64x2ExtractLane { .. }
-        | I8x16ReplaceLane { .. }
-        | I16x8ReplaceLane { .. }
-        | I32x4ReplaceLane { .. }
-        | I64x2ReplaceLane { .. }
-        | F32x4ReplaceLane { .. }
-        | F64x2ReplaceLane { .. }
-        | I8x16Bitmask
-        | I16x8Bitmask
-        | I32x4Bitmask
-        | I64x2Bitmask
-        | I8x16AllTrue
-        | I16x8AllTrue
-        | I32x4AllTrue
-        | I64x2AllTrue
-        | V128AnyTrue => 2,
-        I32x4DotI16x8S => 1,
-        _ if lane_result(op) != 0 => 1,
-        _ => 0,
-    };
-    SIMD_UNITS[class]
+        | F64x2ExtractLane { .. } => 6,
+        I8x16Abs | I16x8Abs | I32x4Abs | I64x2Abs | I32x4TruncSatF32x4S | I32x4TruncSatF32x4U
+        | F32x4ConvertI32x4S | F32x4ConvertI32x4U | I8x16Ne | I16x8Ne | I32x4Ne | I64x2Ne
+        | F32x4Ne | F64x2Ne | F32x4PMin | F32x4PMax | F64x2PMin | F64x2PMax => 4,
+        V128Not
+        | I8x16Neg
+        | I16x8Neg
+        | I32x4Neg
+        | I64x2Neg
+        | F32x4Abs
+        | F32x4Neg
+        | F64x2Abs
+        | F64x2Neg
+        | I8x16Popcnt
+        | I16x8ExtendLowI8x16S
+        | I16x8ExtendHighI8x16S
+        | I16x8ExtendLowI8x16U
+        | I16x8ExtendHighI8x16U
+        | I32x4ExtendLowI16x8S
+        | I32x4ExtendHighI16x8S
+        | I32x4ExtendLowI16x8U
+        | I32x4ExtendHighI16x8U
+        | I64x2ExtendLowI32x4S
+        | I64x2ExtendHighI32x4S
+        | I64x2ExtendLowI32x4U
+        | I64x2ExtendHighI32x4U
+        | I16x8ExtAddPairwiseI8x16S
+        | I16x8ExtAddPairwiseI8x16U
+        | I32x4ExtAddPairwiseI16x8S
+        | I32x4ExtAddPairwiseI16x8U
+        | I8x16AddSatS
+        | I8x16AddSatU
+        | I8x16SubSatS
+        | I8x16SubSatU
+        | I16x8AddSatS
+        | I16x8AddSatU
+        | I16x8SubSatS
+        | I16x8SubSatU
+        | I16x8Mul
+        | I32x4Mul
+        | I16x8Q15MulrSatS
+        | I16x8ExtMulLowI8x16S
+        | I16x8ExtMulHighI8x16S
+        | I16x8ExtMulLowI8x16U
+        | I16x8ExtMulHighI8x16U
+        | I32x4ExtMulLowI16x8S
+        | I32x4ExtMulHighI16x8S
+        | I32x4ExtMulLowI16x8U
+        | I32x4ExtMulHighI16x8U
+        | I64x2ExtMulLowI32x4S
+        | I64x2ExtMulHighI32x4S
+        | I64x2ExtMulLowI32x4U
+        | I64x2ExtMulHighI32x4U => 3,
+        V128Const { .. } => 1,
+        _ if classify(op).1.starts_with("visit_v128_store") => 1,
+        _ => 2,
+    }
 }
 
-const SIMD_UNITS: [u32; 4] = [1, 2, 3, 9];
-const FLOAT_UNITS: [u32; 4] = [6, 7, 11, 15];
+const FLOAT_UNITS: [u32; 4] = [7, 8, 14, 18];
+const INTEGER_UNITS: [u32; 6] = [3, 8, 14, 7, 17, 3];
+
+fn load_units(op: &Operator<'_>) -> Option<u32> {
+    use Operator::*;
+    Some(match op {
+        V128Load8Lane { .. } => 14,
+        V128Load8Splat { .. }
+        | V128Load16Splat { .. }
+        | V128Load32Splat { .. }
+        | V128Load64Splat { .. }
+        | V128Load16Lane { .. }
+        | V128Load32Lane { .. }
+        | V128Load64Lane { .. } => 10,
+        V128Load32Zero { .. } | V128Load64Zero { .. } => 9,
+        V128Load8x8S { .. }
+        | V128Load8x8U { .. }
+        | V128Load16x4S { .. }
+        | V128Load16x4U { .. }
+        | V128Load32x2S { .. }
+        | V128Load32x2U { .. } => 8,
+        V128Load { .. } => 6,
+        _ if classify(op).1.contains("_load") => 5,
+        _ => return None,
+    })
+}
+
+fn integer_class(op: &Operator<'_>) -> Option<usize> {
+    use Operator::*;
+    Some(match op {
+        I32Mul | I64Mul => 0,
+        I32DivS | I32DivU | I64DivS | I64DivU => 1,
+        I32RemS | I32RemU | I64RemS | I64RemU => 2,
+        I32TruncF32S | I32TruncF32U | I32TruncF64S | I32TruncF64U | I64TruncF32S | I64TruncF32U
+        | I64TruncF64S | I64TruncF64U | I32TruncSatF32S | I32TruncSatF32U | I32TruncSatF64S
+        | I32TruncSatF64U | I64TruncSatF32S | I64TruncSatF32U | I64TruncSatF64S
+        | I64TruncSatF64U | F32ConvertI32S | F32ConvertI32U | F32ConvertI64S | F32ConvertI64U
+        | F64ConvertI32S | F64ConvertI32U | F64ConvertI64S | F64ConvertI64U | I32ReinterpretF32
+        | I64ReinterpretF64 | F32ReinterpretI32 | F64ReinterpretI64 => 3,
+        I32Popcnt | I64Popcnt => 4,
+        I32Ctz | I64Ctz => 5,
+        _ => return None,
+    })
+}
 
 fn weighted(ops: &[Operator<'_>], faults: Faults) -> Vec<u32> {
     if ops.iter().all(|o| units(o, faults) == 1) {
@@ -838,17 +951,6 @@ fn leb(out: &mut Vec<u8>, mut n: u32) {
         }
         out.push(b | 0x80);
     }
-}
-
-/// One entry of the offset map: a rewritten instruction's offset, the offset in the program as
-/// written of the instruction it stands for, that instruction's copy in the rewritten program, and
-/// the offset of the `unreachable` of the check it belongs to (0 outside one).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Entry {
-    pub rewritten: u32,
-    pub written: u32,
-    pub copy: u32,
-    pub raise: u32,
 }
 
 /// Rewritten bytes whose one memory holds `pages` pages, its minimum and its maximum: the memory a
@@ -890,51 +992,6 @@ fn header_len(bytes: &[u8], contents: usize) -> usize {
         at -= 1;
     }
     contents - at + 1
-}
-
-/// The offset map, in the rewritten program's order.
-pub fn offsets(bytes: &[u8]) -> Vec<Entry> {
-    let mut out = Vec::new();
-    for payload in Parser::new(0).parse_all(bytes) {
-        let Ok(Payload::CustomSection(c)) = payload else {
-            continue;
-        };
-        if c.name() != OFFSETS {
-            continue;
-        }
-        let mut r = wasmparser::BinaryReader::new(c.data(), 0);
-        let n = r.read_var_u32().unwrap_or(0);
-        for _ in 0..n {
-            let mut next = || r.read_var_u32().ok();
-            match (next(), next(), next(), next()) {
-                (Some(rewritten), Some(written), Some(copy), Some(raise)) => out.push(Entry {
-                    rewritten,
-                    written,
-                    copy,
-                    raise,
-                }),
-                _ => break,
-            }
-        }
-    }
-    out
-}
-
-/// Where a trap at the rewritten `offset` is counted: in the program as written, or in the
-/// rewritten program, at the rewrite's own `unreachable` for a trap it raised and at the
-/// instruction's copy for an engine's own trap, so every engine names one offset.
-pub fn locate(map: &[Entry], offset: u32, written: bool, raised: bool) -> u32 {
-    let e = match map.binary_search_by_key(&offset, |e| e.rewritten) {
-        Ok(i) => map[i],
-        Err(0) => return offset,
-        Err(i) => map[i - 1],
-    };
-    match (written, raised) {
-        (true, _) => e.written,
-        (false, true) if e.raise != 0 => e.raise,
-        (false, true) => offset,
-        (false, false) => e.copy,
-    }
 }
 
 fn encoded(s: &impl wasm_encoder::Section) -> Vec<u8> {

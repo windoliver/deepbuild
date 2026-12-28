@@ -1,11 +1,6 @@
-use crate::{
-    format_lstart, path_under, sha256_hex, trim_dir, MemoryPressure, OpenProcess, ProcEntry,
-    TokenRead,
-};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, CString};
-use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::mem::{size_of, zeroed};
 use std::os::raw::{c_char, c_int, c_void};
@@ -13,6 +8,11 @@ use std::ptr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::thread;
+
+use crate::{
+    format_lstart, path_under, sha256_hex, spellings, MemoryPressure, OpenProcess, ProcEntry,
+    TokenRead,
+};
 
 const KINFO_PROC_SIZE: usize = 648;
 const P_STARTTIME_SEC_OFF: usize = 0;
@@ -70,22 +70,37 @@ fn timebase() -> (u64, u64) {
 
 fn total_mem() -> u64 {
     static MEM: OnceLock<u64> = OnceLock::new();
-    *MEM.get_or_init(|| unsafe {
-        let mut mem: u64 = 0;
-        let mut len = size_of::<u64>();
-        let rc = libc::sysctlbyname(
-            c"hw.memsize".as_ptr(),
-            &mut mem as *mut u64 as *mut c_void,
+    *MEM.get_or_init(|| sysctl_named(c"hw.memsize").unwrap_or(0))
+}
+
+unsafe fn sysctl(mib: &mut [c_int], out: *mut c_void, len: &mut usize) -> c_int {
+    libc::sysctl(
+        mib.as_mut_ptr(),
+        mib.len() as libc::c_uint,
+        out,
+        len,
+        ptr::null_mut(),
+        0,
+    )
+}
+
+fn sysctl_named<T: Default>(name: &CStr) -> io::Result<T> {
+    let mut value = T::default();
+    let mut len = size_of::<T>();
+    let rc = unsafe {
+        libc::sysctlbyname(
+            name.as_ptr(),
+            &mut value as *mut T as *mut c_void,
             &mut len,
             ptr::null_mut(),
             0,
-        );
-        if rc == 0 {
-            mem
-        } else {
-            0
-        }
-    })
+        )
+    };
+    if rc == 0 {
+        Ok(value)
+    } else {
+        Err(io::Error::last_os_error())
+    }
 }
 
 fn read_i32_ne(slice: &[u8], off: usize) -> i32 {
@@ -119,6 +134,7 @@ fn with_sysctl_kinfo<T>(
     f: impl FnOnce(&[u8]) -> T,
 ) -> io::Result<T> {
     thread_local! {
+        // cache: entries 1 per thread, bytes the largest process table sysctl has answered
         static BUF: RefCell<Vec<u8>> = RefCell::new(Vec::with_capacity(1024 * 1024));
     }
     BUF.with(|cell| {
@@ -130,16 +146,7 @@ fn with_sysctl_kinfo<T>(
             }
             let avail = buf.capacity();
             let mut len = avail;
-            let rc = unsafe {
-                libc::sysctl(
-                    mib.as_mut_ptr(),
-                    4,
-                    buf.as_mut_ptr() as *mut c_void,
-                    &mut len,
-                    ptr::null_mut(),
-                    0,
-                )
-            };
+            let rc = unsafe { sysctl(&mut mib, buf.as_mut_ptr() as *mut c_void, &mut len) };
             if rc == 0 {
                 let slice = unsafe { std::slice::from_raw_parts(buf.as_ptr(), len) };
                 return Ok(f(slice));
@@ -147,16 +154,7 @@ fn with_sysctl_kinfo<T>(
             let err = io::Error::last_os_error();
             if err.raw_os_error() == Some(libc::ENOMEM) {
                 let mut need: usize = 0;
-                let rc2 = unsafe {
-                    libc::sysctl(
-                        mib.as_mut_ptr(),
-                        4,
-                        ptr::null_mut(),
-                        &mut need,
-                        ptr::null_mut(),
-                        0,
-                    )
-                };
+                let rc2 = unsafe { sysctl(&mut mib, ptr::null_mut(), &mut need) };
                 if rc2 == 0 && need > 0 {
                     cap = need.saturating_add(KINFO_PROC_SIZE * 64);
                 } else {
@@ -177,16 +175,7 @@ fn kinfo_single_pid(pid: i32) -> io::Result<Option<[u8; KINFO_PROC_SIZE]>> {
     let mut mib = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid];
     let mut buf = [0u8; KINFO_PROC_SIZE];
     let mut len = KINFO_PROC_SIZE;
-    let rc = unsafe {
-        libc::sysctl(
-            mib.as_mut_ptr(),
-            4,
-            buf.as_mut_ptr() as *mut c_void,
-            &mut len,
-            ptr::null_mut(),
-            0,
-        )
-    };
+    let rc = unsafe { sysctl(&mut mib, buf.as_mut_ptr() as *mut c_void, &mut len) };
     if rc != 0 {
         let err = io::Error::last_os_error();
         if err.raw_os_error() == Some(libc::ESRCH) {
@@ -235,37 +224,34 @@ pub fn table(pids: Option<&[i32]>) -> io::Result<Vec<ProcEntry>> {
             }
             return Ok(out);
         }
-        let set: HashSet<i32> = wanted.iter().copied().collect();
-        return with_sysctl_kinfo(
-            [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL, 0],
-            1024 * 1024,
-            |raw| {
-                let mut out = Vec::with_capacity(wanted.len());
-                for chunk in raw.as_chunks::<KINFO_PROC_SIZE>().0 {
-                    let pid = read_i32_ne(chunk, P_PID_OFF);
-                    if set.contains(&pid) {
-                        out.push(entry_from_kinfo(chunk, &mut cache));
-                    }
-                }
-                out
-            },
-        );
     }
+    let set: Option<HashSet<i32>> = pids.map(|wanted| wanted.iter().copied().collect());
     with_sysctl_kinfo(
         [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL, 0],
         1024 * 1024,
         |raw| {
-            let count = raw.len() / KINFO_PROC_SIZE;
+            let count = pids.map_or(raw.len() / KINFO_PROC_SIZE, <[i32]>::len);
             let mut out = Vec::with_capacity(count);
             for chunk in raw.as_chunks::<KINFO_PROC_SIZE>().0 {
                 let pid = read_i32_ne(chunk, P_PID_OFF);
-                if pid > 0 {
+                if set.as_ref().map_or(pid > 0, |set| set.contains(&pid)) {
                     out.push(entry_from_kinfo(chunk, &mut cache));
                 }
             }
             out
         },
     )
+}
+
+fn pids_in(mib: [c_int; 4], initial: usize) -> io::Result<Vec<i32>> {
+    with_sysctl_kinfo(mib, initial, |raw| {
+        raw.as_chunks::<KINFO_PROC_SIZE>()
+            .0
+            .iter()
+            .map(|c| read_i32_ne(c, P_PID_OFF))
+            .filter(|&pid| pid > 0)
+            .collect()
+    })
 }
 
 pub fn start_now(pid: i32) -> io::Result<Option<String>> {
@@ -301,18 +287,37 @@ pub fn group_members(pgid: i32) -> io::Result<Vec<i32>> {
     )
 }
 
+pub fn spent(pids: &[i32]) -> io::Result<u64> {
+    let (numer, denom) = timebase();
+    let mut ticks = 0u128;
+    for &pid in pids {
+        let mut usage: libc::rusage_info_v1 = unsafe { zeroed() };
+        let rc = unsafe {
+            libc::proc_pid_rusage(
+                pid,
+                libc::RUSAGE_INFO_V1,
+                &mut usage as *mut libc::rusage_info_v1 as *mut libc::rusage_info_t,
+            )
+        };
+        if rc != 0 {
+            let err = io::Error::last_os_error();
+            if err.raw_os_error() == Some(libc::ESRCH) {
+                continue;
+            }
+            return Err(err);
+        }
+        ticks += usage.ri_user_time as u128
+            + usage.ri_system_time as u128
+            + usage.ri_child_user_time as u128
+            + usage.ri_child_system_time as u128;
+    }
+    Ok((ticks * numer as u128 / denom as u128) as u64)
+}
+
 pub fn group_cpu(pgid: i32) -> io::Result<String> {
-    let pids = with_sysctl_kinfo(
+    let pids = pids_in(
         [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PGRP, pgid],
         16 * 1024,
-        |raw| {
-            raw.as_chunks::<KINFO_PROC_SIZE>()
-                .0
-                .iter()
-                .map(|c| read_i32_ne(c, P_PID_OFF))
-                .filter(|&pid| pid > 0)
-                .collect::<Vec<i32>>()
-        },
     )?;
     let (numer, denom) = timebase();
     let mut fields = Vec::with_capacity(pids.len());
@@ -343,64 +348,17 @@ pub fn group_cpu(pgid: i32) -> io::Result<String> {
 }
 
 fn read_procargs2(pid: i32) -> Option<Vec<u8>> {
+    const ARG_MAX: usize = 1 << 20;
     if pid <= 0 {
         return None;
     }
     let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
-    let mut stack = [0u8; 16384];
-    let mut len = stack.len();
-    let rc = unsafe {
-        libc::sysctl(
-            mib.as_mut_ptr(),
-            3,
-            stack.as_mut_ptr() as *mut c_void,
-            &mut len,
-            ptr::null_mut(),
-            0,
-        )
-    };
-    if rc == 0 {
-        return Some(stack[..len].to_vec());
-    }
-    if io::Error::last_os_error().raw_os_error() != Some(libc::ENOMEM) {
-        return None;
-    }
-    for _ in 0..3 {
-        let mut need: usize = 0;
-        let rc_sz = unsafe {
-            libc::sysctl(
-                mib.as_mut_ptr(),
-                3,
-                ptr::null_mut(),
-                &mut need,
-                ptr::null_mut(),
-                0,
-            )
-        };
-        if rc_sz != 0 || need == 0 {
-            return None;
-        }
-        let mut buf = vec![0u8; need.saturating_add(4096)];
-        let mut cap = buf.len();
-        let rc2 = unsafe {
-            libc::sysctl(
-                mib.as_mut_ptr(),
-                3,
-                buf.as_mut_ptr() as *mut c_void,
-                &mut cap,
-                ptr::null_mut(),
-                0,
-            )
-        };
-        if rc2 == 0 {
-            buf.truncate(cap);
-            return Some(buf);
-        }
-        if io::Error::last_os_error().raw_os_error() != Some(libc::ENOMEM) {
-            return None;
-        }
-    }
-    None
+    let mut args = vec![0u8; size_of::<c_int>() + ARG_MAX];
+    let mut len = args.len();
+    let rc = unsafe { sysctl(&mut mib, args.as_mut_ptr() as *mut c_void, &mut len) };
+    let whole = rc == 0 && len < args.len();
+    args.truncate(len);
+    whole.then_some(args)
 }
 
 pub fn token_of(pid: i32) -> TokenRead {
@@ -453,6 +411,33 @@ pub fn token_of(pid: i32) -> TokenRead {
     TokenRead::None
 }
 
+fn list_fds(pid: i32, fds: &mut [libc::proc_fdinfo]) -> c_int {
+    unsafe {
+        libc::proc_pidinfo(
+            pid,
+            libc::PROC_PIDLISTFDS,
+            0,
+            fds.as_mut_ptr() as *mut c_void,
+            size_of_val(fds) as c_int,
+        )
+    }
+}
+
+fn read_fds(pid: i32, fds: &mut Vec<libc::proc_fdinfo>) -> &[libc::proc_fdinfo] {
+    let mut nbytes = list_fds(pid, fds);
+    if nbytes > 0 && (nbytes as usize) >= fds.len() * size_of::<libc::proc_fdinfo>() {
+        let need = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, ptr::null_mut(), 0) };
+        if need > 0 {
+            let count = (need as usize / size_of::<libc::proc_fdinfo>()) + 64;
+            if count > fds.len() {
+                fds.resize(count, unsafe { zeroed() });
+            }
+            nbytes = list_fds(pid, fds);
+        }
+    }
+    &fds[..nbytes.max(0) as usize / size_of::<libc::proc_fdinfo>()]
+}
+
 fn check_pid_open_under(
     pid: i32,
     dirs: &[Vec<u8>],
@@ -489,39 +474,8 @@ fn check_pid_open_under(
         return true;
     }
 
-    let mut nbytes = unsafe {
-        libc::proc_pidinfo(
-            pid,
-            libc::PROC_PIDLISTFDS,
-            0,
-            fds.as_mut_ptr() as *mut c_void,
-            (fds.len() * size_of::<libc::proc_fdinfo>()) as c_int,
-        )
-    };
-    if nbytes > 0 && (nbytes as usize) >= fds.len() * size_of::<libc::proc_fdinfo>() {
-        let need = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, ptr::null_mut(), 0) };
-        if need > 0 {
-            let count = (need as usize / size_of::<libc::proc_fdinfo>()) + 64;
-            if count > fds.len() {
-                fds.resize(count, unsafe { zeroed() });
-            }
-            nbytes = unsafe {
-                libc::proc_pidinfo(
-                    pid,
-                    libc::PROC_PIDLISTFDS,
-                    0,
-                    fds.as_mut_ptr() as *mut c_void,
-                    (fds.len() * size_of::<libc::proc_fdinfo>()) as c_int,
-                )
-            };
-        }
-    }
-    if nbytes <= 0 {
-        return false;
-    }
-    let nfds = nbytes as usize / size_of::<libc::proc_fdinfo>();
     let mut vfd: VnodeFdInfoWithPath = unsafe { zeroed() };
-    for fd in &fds[..nfds] {
+    for fd in read_fds(pid, fds) {
         if fd.proc_fdtype != libc::PROX_FDTYPE_VNODE as u32 {
             continue;
         }
@@ -644,17 +598,7 @@ fn spawn_open_workers(pool: &'static OpenPool) {
 }
 
 pub fn open_under(dir: &str, exclude_pid: i32) -> io::Result<Vec<OpenProcess>> {
-    let trimmed = trim_dir(dir);
-    let mut dirs = vec![trimmed.as_bytes().to_vec()];
-    if let Ok(canon) = std::fs::canonicalize(trimmed) {
-        if let Some(s) = canon.to_str() {
-            let ct = trim_dir(s).as_bytes().to_vec();
-            if ct != dirs[0] {
-                dirs.push(ct);
-            }
-        }
-    }
-
+    let dirs = spellings(dir);
     let uid = unsafe { libc::geteuid() } as c_int;
     let self_pid = std::process::id() as i32;
     let mut procs = with_sysctl_kinfo(
@@ -697,20 +641,7 @@ pub fn open_under(dir: &str, exclude_pid: i32) -> io::Result<Vec<OpenProcess>> {
 }
 
 pub fn memory_pressure() -> io::Result<MemoryPressure> {
-    let mut level: c_int = 0;
-    let mut len = size_of::<c_int>();
-    let rc = unsafe {
-        libc::sysctlbyname(
-            c"kern.memorystatus_vm_pressure_level".as_ptr(),
-            &mut level as *mut c_int as *mut c_void,
-            &mut len,
-            ptr::null_mut(),
-            0,
-        )
-    };
-    if rc != 0 {
-        return Err(io::Error::last_os_error());
-    }
+    let level: c_int = sysctl_named(c"kern.memorystatus_vm_pressure_level")?;
     Ok(if level >= 4 {
         MemoryPressure::Critical
     } else if level >= 2 {
@@ -721,20 +652,10 @@ pub fn memory_pressure() -> io::Result<MemoryPressure> {
 }
 
 pub fn available_mb() -> io::Result<Option<u64>> {
-    let mut level: c_int = 0;
-    let mut len = size_of::<c_int>();
-    let rc = unsafe {
-        libc::sysctlbyname(
-            c"kern.memorystatus_level".as_ptr(),
-            &mut level as *mut c_int as *mut c_void,
-            &mut len,
-            ptr::null_mut(),
-            0,
-        )
+    let level = match sysctl_named::<c_int>(c"kern.memorystatus_level") {
+        Ok(level) if (0..=100).contains(&level) => level,
+        _ => return Ok(None),
     };
-    if rc != 0 || !(0..=100).contains(&level) {
-        return Ok(None);
-    }
     let mem = total_mem();
     if mem == 0 {
         return Ok(None);
@@ -746,55 +667,15 @@ pub fn available_mb() -> io::Result<Option<u64>> {
 
 pub fn listening(port: u16) -> io::Result<Vec<i32>> {
     let uid = unsafe { libc::geteuid() } as c_int;
-    let pids = with_sysctl_kinfo(
+    let pids = pids_in(
         [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_UID, uid],
         768 * 1024,
-        |raw| {
-            raw.as_chunks::<KINFO_PROC_SIZE>()
-                .0
-                .iter()
-                .map(|c| read_i32_ne(c, P_PID_OFF))
-                .filter(|&pid| pid > 0)
-                .collect::<Vec<i32>>()
-        },
     )?;
     let mut fds = vec![unsafe { zeroed::<libc::proc_fdinfo>() }; 256];
     let mut sfi = [0u8; SOCKET_FDINFO_SIZE];
     let mut found = Vec::new();
     for pid in pids {
-        let mut nbytes = unsafe {
-            libc::proc_pidinfo(
-                pid,
-                libc::PROC_PIDLISTFDS,
-                0,
-                fds.as_mut_ptr() as *mut c_void,
-                (fds.len() * size_of::<libc::proc_fdinfo>()) as c_int,
-            )
-        };
-        if nbytes > 0 && (nbytes as usize) >= fds.len() * size_of::<libc::proc_fdinfo>() {
-            let need =
-                unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, ptr::null_mut(), 0) };
-            if need > 0 {
-                let count = (need as usize / size_of::<libc::proc_fdinfo>()) + 64;
-                if count > fds.len() {
-                    fds.resize(count, unsafe { zeroed() });
-                }
-                nbytes = unsafe {
-                    libc::proc_pidinfo(
-                        pid,
-                        libc::PROC_PIDLISTFDS,
-                        0,
-                        fds.as_mut_ptr() as *mut c_void,
-                        (fds.len() * size_of::<libc::proc_fdinfo>()) as c_int,
-                    )
-                };
-            }
-        }
-        if nbytes <= 0 {
-            continue;
-        }
-        let nfds = nbytes as usize / size_of::<libc::proc_fdinfo>();
-        for fd in &fds[..nfds] {
+        for fd in read_fds(pid, &mut fds) {
             if fd.proc_fdtype != libc::PROX_FDTYPE_SOCKET as u32 {
                 continue;
             }
@@ -861,6 +742,14 @@ pub fn scan_cmd(markers: &[String]) -> i32 {
         .map(|m| m.strip_prefix("pgid:").and_then(|s| s.parse::<u32>().ok()))
         .collect();
     let (numer, denom) = timebase();
+    let may_look_up = |pid: libc::pid_t, name: &CStr| unsafe {
+        sandbox_check(
+            pid,
+            c"mach-lookup".as_ptr(),
+            FILTER_GLOBAL_NAME | NO_REPORT,
+            name.as_ptr(),
+        ) == 0
+    };
     let mut out = io::BufWriter::new(io::stdout().lock());
 
     for &pid in &pids[..n as usize] {
@@ -871,6 +760,9 @@ pub fn scan_cmd(markers: &[String]) -> i32 {
         for (idx, marker) in markers.iter().enumerate() {
             let mut info: libc::proc_bsdinfo = unsafe { zeroed() };
             if let Some(pgid) = pgid_markers[idx] {
+                if unsafe { libc::getpgid(pid) } != pgid as libc::pid_t {
+                    continue;
+                }
                 let got = unsafe {
                     libc::proc_pidinfo(
                         pid,
@@ -885,25 +777,12 @@ pub fn scan_cmd(markers: &[String]) -> i32 {
                 }
             } else {
                 let is_boxed = *boxed.get_or_insert_with(|| unsafe {
-                    sandbox_check(
-                        pid,
-                        c"mach-lookup".as_ptr(),
-                        FILTER_GLOBAL_NAME | NO_REPORT,
-                        WINDOW_SERVER.as_ptr(),
-                    ) != 0
+                    sandbox_check(pid, ptr::null(), FILTER_NONE | NO_REPORT) != 0
                 });
                 let Some(ref cm) = c_markers[idx] else {
                     continue;
                 };
-                let allowed = unsafe {
-                    sandbox_check(
-                        pid,
-                        c"mach-lookup".as_ptr(),
-                        FILTER_GLOBAL_NAME | NO_REPORT,
-                        cm.as_ptr(),
-                    ) == 0
-                };
-                if !is_boxed || !allowed {
+                if !is_boxed || !may_look_up(pid, cm) || may_look_up(pid, WINDOW_SERVER) {
                     continue;
                 }
                 let got = unsafe {
@@ -963,15 +842,8 @@ fn sandbox_denied(operation: &CStr, name: Option<&CStr>) -> bool {
     }
 }
 
-pub fn devices_cmd(file: &str) -> i32 {
-    let mut out = match OpenOptions::new().create(true).append(true).open(file) {
-        Ok(f) => f,
-        Err(e) => {
-            eprintln!("{}: {}", file, e);
-            return 2;
-        }
-    };
-    let items: [(&str, bool); 4] = [
+pub fn devices() -> [(&'static str, bool); 4] {
+    [
         ("camera", sandbox_denied(c"device-camera", None)),
         ("microphone", sandbox_denied(c"device-microphone", None)),
         (
@@ -982,17 +854,7 @@ pub fn devices_cmd(file: &str) -> i32 {
             "screen-capture",
             sandbox_denied(c"mach-lookup", Some(WINDOW_SERVER)),
         ),
-    ];
-    for (name, deny) in items {
-        let _ = writeln!(
-            out,
-            "{{\"device\":\"{}\",\"sandbox\":\"{}\"}}",
-            name,
-            if deny { "deny" } else { "allow" }
-        );
-    }
-    let _ = out.flush();
-    0
+    ]
 }
 
 #[derive(Clone, Copy)]
@@ -1213,6 +1075,27 @@ fn open_keychain(path: Option<&str>) -> Result<KeychainHandle, i32> {
     Ok(KeychainHandle(kc))
 }
 
+fn find_item(kc: &KeychainHandle, service: &str, account: &str) -> Result<KeychainHandle, i32> {
+    let mut item = KeychainHandle(ptr::null_mut());
+    let status = unsafe {
+        SecKeychainFindGenericPassword(
+            kc.0,
+            service.len() as u32,
+            service.as_ptr() as *const c_char,
+            account.len() as u32,
+            account.as_ptr() as *const c_char,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut item.0,
+        )
+    };
+    if status == 0 {
+        Ok(item)
+    } else {
+        Err(status)
+    }
+}
+
 pub fn keychain_get(
     service: &str,
     account: Option<&str>,
@@ -1279,26 +1162,10 @@ pub fn keychain_set(
     if status != ERR_SEC_DUPLICATE_ITEM {
         return Err(status);
     }
-    let mut item: *mut c_void = ptr::null_mut();
-    let find_status = unsafe {
-        SecKeychainFindGenericPassword(
-            kc.0,
-            service.len() as u32,
-            service.as_ptr() as *const c_char,
-            account.len() as u32,
-            account.as_ptr() as *const c_char,
-            ptr::null_mut(),
-            ptr::null_mut(),
-            &mut item,
-        )
-    };
-    if find_status != 0 {
-        return Err(find_status);
-    }
-    let _guard = KeychainHandle(item);
+    let item = find_item(&kc, service, account)?;
     let mod_status = unsafe {
         SecKeychainItemModifyAttributesAndData(
-            item,
+            item.0,
             ptr::null(),
             value.len() as u32,
             value.as_ptr() as *const c_void,
@@ -1317,27 +1184,11 @@ pub fn keychain_delete(
     keychain_path: Option<&str>,
 ) -> Result<(), i32> {
     let kc = open_keychain(keychain_path)?;
-    let mut item: *mut c_void = ptr::null_mut();
-    let find_status = unsafe {
-        SecKeychainFindGenericPassword(
-            kc.0,
-            service.len() as u32,
-            service.as_ptr() as *const c_char,
-            account.len() as u32,
-            account.as_ptr() as *const c_char,
-            ptr::null_mut(),
-            ptr::null_mut(),
-            &mut item,
-        )
+    let item = match find_item(&kc, service, account) {
+        Err(ERR_SEC_ITEM_NOT_FOUND) => return Ok(()),
+        found => found?,
     };
-    if find_status == ERR_SEC_ITEM_NOT_FOUND {
-        return Ok(());
-    }
-    if find_status != 0 {
-        return Err(find_status);
-    }
-    let _guard = KeychainHandle(item);
-    let del_status = unsafe { SecKeychainItemDelete(item) };
+    let del_status = unsafe { SecKeychainItemDelete(item.0) };
     if del_status == 0 || del_status == ERR_SEC_ITEM_NOT_FOUND {
         Ok(())
     } else {
@@ -1362,8 +1213,8 @@ pub fn leash_cmd(argv: &[String]) -> i32 {
                 libc::close(fd);
             }
             let q = libc::kqueue();
-            let on_owner = libc::kevent {
-                ident: owner as usize,
+            let exit_of = |pid: libc::pid_t| libc::kevent {
+                ident: pid as usize,
                 filter: libc::EVFILT_PROC,
                 flags: libc::EV_ADD,
                 fflags: libc::NOTE_EXIT,
@@ -1372,20 +1223,12 @@ pub fn leash_cmd(argv: &[String]) -> i32 {
             };
             if q < 0
                 || owner <= 1
-                || libc::kevent(q, &on_owner, 1, ptr::null_mut(), 0, ptr::null()) != 0
+                || libc::kevent(q, &exit_of(owner), 1, ptr::null_mut(), 0, ptr::null()) != 0
             {
                 libc::kill(program, libc::SIGTERM);
                 libc::_exit(0);
             }
-            let on_prog = libc::kevent {
-                ident: program as usize,
-                filter: libc::EVFILT_PROC,
-                flags: libc::EV_ADD,
-                fflags: libc::NOTE_EXIT,
-                data: 0,
-                udata: ptr::null_mut(),
-            };
-            if libc::kevent(q, &on_prog, 1, ptr::null_mut(), 0, ptr::null()) != 0 {
+            if libc::kevent(q, &exit_of(program), 1, ptr::null_mut(), 0, ptr::null()) != 0 {
                 libc::_exit(0);
             }
             let mut got: libc::kevent = zeroed();

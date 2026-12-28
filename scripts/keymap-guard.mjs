@@ -9,17 +9,12 @@
 // 1 on a finding. `--root <dir>` checks another checkout.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { rootOf } from './lint-root.mjs';
 
 const TABLE = 'crates/deep-app/src/actions.json';
 const RELEASED = 'scripts/actions-released.json';
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED keymap: --root takes a folder\n  Fix: node scripts/keymap-guard.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const root = rootOf('keymap', 'node scripts/keymap-guard.mjs [--root <checkout>]');
 
 /** The actions in `path` under the root; BLOCKED, exit 2, when it isn't there or isn't the table's shape. */
 function read(path) {
@@ -55,10 +50,12 @@ const fail = (key, why) => findings.push(`FAIL keymap: ${key}: ${why}`);
 const byChord = new Map();
 for (const action of table) {
   if (!action.key) continue;
-  const c = chord(action.key);
-  const other = byChord.get(c.canon);
-  if (other) fail(action.key, `"${other.name}" and "${action.name}" are both on it`);
-  else byChord.set(c.canon, action);
+  const { canon } = chord(action.key);
+  for (const claimed of new Set([canon, canon.replace(/\+$/, '=')])) {
+    const other = byChord.get(claimed);
+    if (other) fail(action.key, `"${other.name}" and "${action.name}" are both on it`);
+    else byChord.set(claimed, action);
+  }
 }
 
 for (const action of table) {

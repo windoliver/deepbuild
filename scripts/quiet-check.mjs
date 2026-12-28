@@ -18,7 +18,7 @@ const SHA256 = /\b[0-9a-fA-F]{64}\b/;
 const HANDLE = /\b(?:session|ask|task|claim|verdict|thread|project):[0-9A-Za-z]{6,}/;
 const DEBUG = /Io\(|Os \{|Err\(/;
 const ZERO = /\b0 (?:asks?|sessions?|rows?|tasks?)\b/;
-const STATIC_PAGES = ['page/agents', 'page/rules', 'page/decided'];
+const TABLE_PAGES = JSON.parse(readFileSync(join(REPO, 'crates/deep-app/pages.json'), 'utf8')).pages.filter((page) => page.address).map((page) => `page/${page.address}`).filter((address) => address !== 'page/welcome');
 const CONTROLS = new Set(['button', 'switch', 'checkbox', 'radio_button', 'toggle_button', 'tab', 'link', 'menu_item']);
 const CARD_KINDS = [['card-send', /^card-send$/], ['card-option:', /^card-option:/], ['card-step:', /^card-step:/]];
 const TARGET_PT = 24;
@@ -298,7 +298,7 @@ async function read({ bin, fixture, size, window, theme, out, motion }) {
     const first = await drive.call({ call: 'see' });
     const listed = flat(first.snapshot.tree).map((n) => rowAddress(n.id)).filter(Boolean).map((m) => `${m[1]}/${m[2]}`);
     const sessions = fixture.record ? readFileSync(fixture.record, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).session_id).filter((id) => typeof id === 'string').map((id) => `session/${id}`) : [];
-    const addresses = [...new Set([first.address, ...listed, ...sessions, ...STATIC_PAGES].filter(Boolean))];
+    const addresses = [...new Set([first.address, ...listed, ...sessions, ...TABLE_PAGES].filter(Boolean))];
     const pages = [];
     const keep = async (address, seen, early) => {
       let picture = null;
@@ -322,7 +322,7 @@ async function read({ bin, fixture, size, window, theme, out, motion }) {
       let early = null;
       if (address.startsWith('ask/')) {
         if (isFirst) {
-          await drive.call({ call: 'open', open: { address: STATIC_PAGES[0] } });
+          await drive.call({ call: 'open', open: { address: 'page/agents' } });
           await drive.call({ call: 'open', open: { address } });
         }
         const option = flat((await drive.call({ call: 'see' })).snapshot.tree).find((n) => typeof n.id === 'string' && n.id.startsWith('card-option:'));

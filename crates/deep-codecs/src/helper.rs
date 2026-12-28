@@ -1,13 +1,13 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::pipe::within;
 use crate::{Caps, ENCODE_TOOL};
 
 pub const HELPER_LIMIT: Duration = Duration::from_secs(300);
@@ -16,6 +16,7 @@ pub struct Helper {
     pub pid: u32,
     pub role: &'static str,
     pub jobs: Vec<(String, Option<String>)>,
+    pub decodes: std::collections::BTreeMap<usize, u64>,
     pub(crate) child: Child,
     pub(crate) stdin: Option<ChildStdin>,
     pub(crate) stdout: Option<BufReader<ChildStdout>>,
@@ -48,6 +49,7 @@ impl Helper {
             pid: child.id(),
             role,
             jobs: Vec::new(),
+            decodes: Default::default(),
             child,
             stdin,
             stdout,
@@ -64,6 +66,7 @@ impl Helper {
             )
         })?;
         self.jobs.push((op, v["file"].as_str().map(str::to_string)));
+        self.count(&line);
         Ok(v.get_mut("reply").map(Value::take).unwrap_or_default())
     }
 
@@ -86,7 +89,21 @@ impl Helper {
             Err(_) => (None, None),
         };
         self.jobs.push((op, file));
+        self.count(&line);
         reply.ok_or(Value::Null)
+    }
+
+    pub(crate) fn count(&mut self, line: &str) {
+        #[derive(Deserialize)]
+        struct Count {
+            decodes: Option<u64>,
+        }
+        let n = serde_json::from_str::<Count>(line)
+            .ok()
+            .and_then(|c| c.decodes);
+        if let (Some(n), Some(last)) = (n, self.jobs.len().checked_sub(1)) {
+            self.decodes.insert(last, n);
+        }
     }
 
     fn named(&self, op: &str) -> String {
@@ -103,25 +120,17 @@ impl Helper {
         else {
             return Err(format!("{named} found the process ended"));
         };
-        let line = std::thread::scope(|s| {
-            let (tx, rx) = mpsc::channel();
-            s.spawn(move || {
-                let mut line = String::new();
-                let ok = writeln!(stdin, "{job}").is_ok()
-                    && stdin.flush().is_ok()
-                    && stdout.read_line(&mut line).is_ok();
-                let _ = tx.send(ok.then_some(line));
-            });
-            let line = rx.recv_timeout(HELPER_LIMIT);
-            if line.is_err() {
-                let _ = child.kill();
-            }
-            line
+        let line = within(child, HELPER_LIMIT, || {
+            let mut line = String::new();
+            let ok = writeln!(stdin, "{job}").is_ok()
+                && stdin.flush().is_ok()
+                && stdout.read_line(&mut line).is_ok();
+            ok.then_some(line)
         });
         let mut line = match line {
-            Ok(Some(line)) => line,
-            Ok(None) => return Err(format!("{named} found the process ended")),
-            Err(_) => {
+            Some(Some(line)) => line,
+            Some(None) => return Err(format!("{named} found the process ended")),
+            None => {
                 drop(self.stdin.take());
                 drop(self.stdout.take());
                 let _ = self.child.wait();
@@ -143,7 +152,8 @@ impl Helper {
 
     pub fn json(&self) -> Value {
         json!({"pid": self.pid, "role": self.role,
-            "jobs": self.jobs.iter().map(|(op, file)| json!({"op": op, "file": file})).collect::<Vec<_>>()})
+            "jobs": self.jobs.iter().enumerate().map(|(i, (op, file))| json!({"op": op, "file": file,
+                "decodes": self.decodes.get(&i)})).collect::<Vec<_>>()})
     }
 }
 

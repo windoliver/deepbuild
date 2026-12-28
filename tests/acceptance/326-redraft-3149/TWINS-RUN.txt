@@ -1,0 +1,50 @@
+Base: origin/main 850a2d2bf1, macOS, the worktree's own target/. Each twin's lines.json was laid over its one app line,
+its test target rebuilt, run once, and the line restored before the next twin. Each run fails, naming its clause.
+
+every-device-sounds (#326.47455776): FAIL, as it should
+  crates/deep-app/src/notify.rs: `first.sound = (sounds && quiet).then_some(Sound::Question);`
+    -> `first.sound = quiet.then_some(Sound::Question);`
+
+  $ DEEP_LEASE_WAIT=600 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo test --locked -p deep-replica --test acceptance_326_redraft_3149_surfaces --no-run
+      Finished `test` profile [unoptimized] target(s) in 2m 21s
+  $ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 600 -- cargo test --locked -p deep-replica --test acceptance_326_redraft_3149_surfaces
+       Running ../../tests/acceptance/326-redraft-3149/surfaces.rs (target/debug/deps/acceptance_326_redraft_3149_surfaces-7965151433fc2b79)
+  thread 'main' panicked at crates/deep-replica/../../tests/acceptance/326-redraft-3149/surfaces.rs:56:9:
+  assertion `left == right` failed: three asks in two sessions coming due in one tick: 2 sounds played, on devices
+  [0, 1] of two; only one device plays a sound: [Posted { device: 0, ask: Some("ask:01MD3149000000000000000002"), ...
+  test ac2_only_one_of_two_devices_plays_the_sound_of_asks_coming_due_together_and_of_a_later_one ... FAILED
+  test result: FAILED. 0 passed; 1 failed
+
+no-device-sounds (#326.47455776): FAIL, as it should
+  crates/deep-app/src/notify.rs: `first.sound = (sounds && quiet).then_some(Sound::Question);`
+    -> `first.sound = None;`
+
+  $ DEEP_LEASE_WAIT=600 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo test --locked -p deep-replica --test acceptance_326_redraft_3149_surfaces --no-run
+      Finished `test` profile [unoptimized] target(s) in 2m 13s
+  $ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 600 -- cargo test --locked -p deep-replica --test acceptance_326_redraft_3149_surfaces
+       Running ../../tests/acceptance/326-redraft-3149/surfaces.rs (target/debug/deps/acceptance_326_redraft_3149_surfaces-7965151433fc2b79)
+  thread 'main' panicked at crates/deep-replica/../../tests/acceptance/326-redraft-3149/surfaces.rs:56:9:
+  assertion `left == right` failed: three asks in two sessions coming due in one tick: 0 sounds played, on devices
+  [] of two; only one device plays a sound: [Posted { device: 0, ask: Some("ask:01MD3149000000000000000002"), ...
+  test ac2_only_one_of_two_devices_plays_the_sound_of_asks_coming_due_together_and_of_a_later_one ... FAILED
+  test result: FAILED. 0 passed; 1 failed
+
+session-page-off-the-readers-log-pos (#326.2ba76db1): FAIL, as it should
+  crates/deep-app/src/views.rs: `let at = crate::record::with_view(|view| (view.start.clone(), view.log_pos));`
+    -> `let at = crate::record::with_view(|view| {`
+       `    (view.start.clone(), if self.kind == Kind::Session { 0 } else { view.log_pos })`
+       `});`
+
+  $ DEEP_LEASE_WAIT=600 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo test --locked -p deep-replica --test acceptance_326_redraft_3149_panels --no-run
+      Finished `test` profile [unoptimized] target(s) in 3m 26s
+  $ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 600 -- cargo test --locked -p deep-replica --test acceptance_326_redraft_3149_panels
+      Finished `test` profile [unoptimized] target(s) in 0.74s
+       Running ../../tests/acceptance/326-redraft-3149/panels.rs (target/debug/deps/acceptance_326_redraft_3149_panels-15f3cdc0dc629e37)
+  thread 'main' panicked at crates/deep-replica/../../tests/acceptance/326-redraft-3149/panels.rs:126:17:
+  after the frame at log_pos 1, Needs you counts Some(1) and draws 1 open asks' rows, and the session's page counts
+  None: the two views reflect different log positions; Drawn { needs_you_count: Some(1), open_rows:
+  ["ask:01K70000000000000000000001"], session_page_count: None }
+  test needs_you_and_a_sessions_page_reflect_the_same_log_pos_after_each_frame ... FAILED
+  test result: FAILED. 0 passed; 1 failed
+
+  The page kept the reading it took before the first frame, so it shows no ask count while Needs you counts the ask.

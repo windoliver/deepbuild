@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf.rs": [
+    {
+      "find": [
+        "    for (_, n) in nodes {"
+      ],
+      "wrong": [
+        "    for (_, n) in nodes.iter().take(1) {"
+      ]
+    }
+  ]
+}

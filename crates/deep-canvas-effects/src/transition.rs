@@ -106,7 +106,9 @@ pub fn check(graph: &Value, reads: &[String]) -> Result<Pass, Vec<Issue>> {
             From::Texture3d { .. }
             | From::Storage { .. }
             | From::Column { .. }
-            | From::Attribute { .. } => issues.push(Issue::at_path(
+            | From::Attribute { .. }
+            | From::Array { .. }
+            | From::Layers(_) => issues.push(Issue::at_path(
                 "operator_kind_rule",
                 &format!("inputs/{name}"),
                 format!("{name} reads data a transition's pass can't"),
@@ -148,14 +150,14 @@ impl Pass {
             );
         }
         let env = Env {
-            t: 0.0,
-            seed: 0,
             clip: identity(),
             inverse_clip: identity(),
-            eye: [0.0; 4],
-            inputs: interp::inputs(&self.drawn, &params, roles),
-            textures,
-            normals: [[0.0; 3]; 3],
+            ..Env::new(
+                0.0,
+                0,
+                interp::inputs(&self.drawn, &params, roles),
+                textures,
+            )
         };
         interp::pass_rows(&self.drawn, &env, size, rows)
     }

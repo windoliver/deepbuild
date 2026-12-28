@@ -1,0 +1,20 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/149-redraft-ac5/seek-equals-play.test.ts › AC5 #149.75d75ba2: every field family in a 2D drawing look",
+      "note": "",
+      "reason": "retired by #149's two blind redrafts: the first draft's strokes family is refused in both looks on main, for two changes made after it was written (Nov 6). In 2D its palette names lagoon, which #1593 (33c05627d7) took out of the clean look, so film2d refuses it role_unresolved strokes/palette: lagoon (#5664). In 3D it writes orient: 'surface', and since #462 (a3f0eaff3d) the 3D strokes reader takes orient as {surface: u | v} and refuses it bad_input look: strokes/orient. deep-gpu, which the suite builds, links nothing this branch changes, so the head run stands for the merge base. tests/acceptance/149-redraft-ac5b/ (2 of 2) and tests/acceptance/149-redraft-ac5c/ (2 of 2), written blind from the issue and the design at fe2f7046, pass on the work and on the base, and each fails a planted seek that draws the next frame's time: its sought frames' pixel hashes differ from the played ones",
+      "approval": "#5664, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner asked on 2026-12-13 to close the gaps PR #5648 found (\"show me video and vldiate for me and close whtarver gaps\")",
+      "redraft": "tests/acceptance/149-redraft-ac5b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/149-redraft-ac5/seek-equals-play.test.ts › AC5 #149.75d75ba2: every field family in a 3D drawing look",
+      "note": "",
+      "reason": "retired by #149's two blind redrafts: the first draft's strokes family is refused in both looks on main, for two changes made after it was written (Nov 6). In 2D its palette names lagoon, which #1593 (33c05627d7) took out of the clean look, so film2d refuses it role_unresolved strokes/palette: lagoon (#5664). In 3D it writes orient: 'surface', and since #462 (a3f0eaff3d) the 3D strokes reader takes orient as {surface: u | v} and refuses it bad_input look: strokes/orient. deep-gpu, which the suite builds, links nothing this branch changes, so the head run stands for the merge base. tests/acceptance/149-redraft-ac5b/ (2 of 2) and tests/acceptance/149-redraft-ac5c/ (2 of 2), written blind from the issue and the design at fe2f7046, pass on the work and on the base, and each fails a planted seek that draws the next frame's time: its sought frames' pixel hashes differ from the played ones",
+      "approval": "#5664, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner asked on 2026-12-13 to close the gaps PR #5648 found (\"show me video and vldiate for me and close whtarver gaps\")",
+      "redraft": "tests/acceptance/149-redraft-ac5b/",
+      "retired": true
+    }
+  ]
+}

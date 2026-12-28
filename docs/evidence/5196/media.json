@@ -1,0 +1,32 @@
+[
+  {
+    "name": "calibration-ac1.png",
+    "bytes": 353463,
+    "sha256": "4317aa2afb6c405375c57e96a96922905109ced903d20853894e062b3a693701",
+    "commit": "da80bb275a01d0dba94c4c2227f49620deb40bd1"
+  },
+  {
+    "name": "calibration-ac2.png",
+    "bytes": 218382,
+    "sha256": "2e3730aeaf7d7f492f0b2240507f0ccd76ecc584b2381b7279613f0015efd0c9",
+    "commit": "da80bb275a01d0dba94c4c2227f49620deb40bd1"
+  },
+  {
+    "name": "fx-pack-sheets.png",
+    "bytes": 336480,
+    "sha256": "ba0e61be044b3eb7abb0b741ca5ea129134ba3bdcaa39780f65ec4b61aed9e51",
+    "commit": "da80bb275a01d0dba94c4c2227f49620deb40bd1"
+  },
+  {
+    "name": "fx-singles-161-vs-pr.png",
+    "bytes": 204361,
+    "sha256": "27e38f12a690016d33c20708a6e9cf16c112ec3c3c0921a072ad77c6d5c64fbf",
+    "commit": "da80bb275a01d0dba94c4c2227f49620deb40bd1"
+  },
+  {
+    "name": "slice-shift-title-a6d32e0763.apng",
+    "bytes": 147551,
+    "sha256": "21cff48c65e7ab120f2b6b55a62d867e0964668c04ca476ce08e56e2ead5d24a",
+    "commit": "da80bb275a01d0dba94c4c2227f49620deb40bd1"
+  }
+]

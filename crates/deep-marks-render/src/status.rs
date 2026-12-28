@@ -4,7 +4,7 @@
 //! of every state on screen takes the first corner clear of items and marks.
 
 use deep_canvas_marks::look;
-use deep_canvas_marks::scene::{self, Align, Mark, Rgb, Slot, StatusMark};
+use deep_canvas_marks::scene::{self, Mark, Rgb, Slot, StatusMark};
 use deep_shell::ui::label::Label;
 use serde_json::{json, Value};
 
@@ -42,26 +42,24 @@ pub enum Prim {
 
 /// A text mark's label, or `None` for a font role the shaper lacks.
 pub fn label_of(spec: &scene::TextSpec) -> Option<Label> {
+    let shaped = spec.shaper_spec()?;
     Some(Label {
         family: spec.family?,
         fallback: spec.fallback.clone(),
         lang: spec.lang.clone(),
-        size: spec.size as f32,
-        weight: spec.weight,
-        width: spec.width.map(|w| w as f32),
-        max_lines: spec.max_lines,
-        mask: spec.mask,
-        bound: spec.bound,
+        size: shaped.size,
+        weight: shaped.weight,
+        width: shaped.width,
+        max_lines: shaped.max_lines,
+        mask: shaped.mask,
+        bound: shaped.bound,
         spans: spec.spans.clone(),
-        gap: spec.gap as f32,
-        indent: spec.indent as f32,
-        flow: spec.flow,
-        line_height: spec.columns_line_height(),
-        align: match spec.align {
-            Align::Start => deep_text::Align::Start,
-            Align::Center => deep_text::Align::Center,
-            Align::End => deep_text::Align::End,
-        },
+        gap: shaped.gap,
+        indent: shaped.indent,
+        flow: shaped.flow,
+        line_height: shaped.line_height,
+        zoom: shaped.zoom,
+        align: shaped.align,
         ..Label::new(spec.text.clone())
     })
 }

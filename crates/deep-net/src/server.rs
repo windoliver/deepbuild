@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
-use deep_canvas::kinds::{Entry, ParamType, Version};
+use deep_canvas::document::{elements_in, entries_in};
+use deep_canvas::kinds::{Entry, Param, ParamType};
 use deep_canvas::registry::{Raised, Registrar};
 use serde_json::{json, Value};
 
 use crate::copy::{Change, Defect, Seat, Stepper, SEAT};
-use crate::kind::{self, param, ranged, FLICKS};
+use crate::kind::{self, ranged, FLICKS};
 
 pub const KIND: &str = "net.server@1";
 pub const MAX_PLAYERS: u8 = 64;
@@ -27,13 +28,14 @@ pub const REPLAYS_ACKED_INPUTS: &str = "client_replays_acked_inputs";
 
 pub mod client;
 pub mod delta;
+pub mod live;
 pub mod masks;
 use delta::{Header, State};
 use masks::{Masks, Scope};
 
 pub(crate) fn register(r: &mut Registrar) {
     let params = vec![
-        param(
+        Param::new(
             "host",
             ParamType::Json("text (one https URL)"),
             "",
@@ -42,34 +44,24 @@ pub(crate) fn register(r: &mut Registrar) {
         ranged("max_players", "", 64.0, [1.0, f64::from(MAX_PLAYERS)]),
         ranged("step_rate", "Hz", 60.0, [1.0, 240.0]),
         ranged("snapshot_rate", "Hz", 20.0, [1.0, 240.0]),
-        param("auth", ParamType::Json("token | none"), "", json!("token")),
+        Param::new("auth", ParamType::Json("token | none"), "", json!("token")),
         ranged("auth_timeout", "s", 5.0, [0.05, 3600.0]),
-        param("join_in_progress", ParamType::Json("bool"), "", json!(true)),
+        Param::new("join_in_progress", ParamType::Json("bool"), "", json!(true)),
         ranged("delta_window", "snapshots", 16.0, [1.0, 255.0]),
-        param(
+        Param::new(
             "visibility",
             ParamType::Json("{<logic>.<name> → all | owner | team | spatial}"),
             "",
             json!({}),
         ),
-        param(
+        Param::new(
             "interest",
             ParamType::Json("{cell_size: m, radius: m}"),
             "",
             Value::Null,
         ),
     ];
-    let server = Entry {
-        family: "net",
-        name: "server",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params,
-        }],
-        migrations: vec![],
-    };
-    r.kind(server, &[], "").described(
+    r.kind(Entry::first("net", "server", params), &[], "").described(
         "the headless host of a net@1 match: it lets in players with its token, runs the step loop and serves each its snapshots",
     );
     r.rule("net.server", host_rule);
@@ -139,7 +131,7 @@ fn visibility_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
             w["count"].as_u64().unwrap_or(1),
         ))
     };
-    for (path, word) in params["visibility"].as_object().into_iter().flatten() {
+    for (path, word) in entries_in(params.get("visibility")) {
         let Some(scope) = word.as_str().and_then(Scope::named) else {
             continue;
         };
@@ -184,11 +176,7 @@ fn visibility_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
 }
 
 pub fn item(form: &Value) -> Option<(&str, &Value)> {
-    form.get("items")?
-        .as_object()?
-        .iter()
-        .find(|(_, i)| i.get("kind").and_then(Value::as_str) == Some(KIND))
-        .map(|(id, i)| (id.as_str(), i))
+    kind::item_of(form, KIND)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -230,10 +218,7 @@ impl Server {
             join_in_progress: p.get("join_in_progress") != Some(&json!(false)),
             delta_window: whole("delta_window", 16, [1, 255]) as usize,
             controls: form.get("controls").cloned().unwrap_or(json!({})),
-            visibility: p["visibility"]
-                .as_object()
-                .into_iter()
-                .flatten()
+            visibility: entries_in(p.get("visibility"))
                 .filter_map(|(k, v)| Some((k.clone(), Scope::named(v.as_str()?)?)))
                 .collect(),
             radius: p["interest"]["radius"].as_f64().unwrap_or(0.0),
@@ -317,9 +302,7 @@ impl Record {
     }
 }
 
-pub fn hex(h: u64) -> String {
-    format!("{h:016x}")
-}
+pub use crate::message::hex;
 
 pub struct Host<S: Stepper> {
     pub cfg: Server,
@@ -331,12 +314,16 @@ pub struct Host<S: Stepper> {
     pending: BTreeMap<u8, Vec<(String, Value)>>,
     stamped: BTreeMap<u8, BTreeMap<i64, Vec<(String, Value)>>>,
     applied_input: BTreeMap<u8, i64>,
+    arrived: BTreeMap<(u8, i64), u64>,
+    arrivals: u64,
     pub next: i64,
     track: Vec<Value>,
     joins: Vec<(u8, i64)>,
     leaves: Vec<(u8, i64)>,
     pub trusts_positions: bool,
     pub broadcasts_full_state: bool,
+    pub orders_by_arrival: bool,
+    pub strips_after_serializing: bool,
     pub trap: Option<Value>,
 }
 
@@ -352,12 +339,16 @@ impl<S: Stepper> Host<S> {
             pending: BTreeMap::new(),
             stamped: BTreeMap::new(),
             applied_input: BTreeMap::new(),
+            arrived: BTreeMap::new(),
+            arrivals: 0,
             next: 0,
             track: Vec::new(),
             joins: Vec::new(),
             leaves: Vec::new(),
             trusts_positions: false,
             broadcasts_full_state: false,
+            orders_by_arrival: false,
+            strips_after_serializing: false,
             trap: None,
         }
     }
@@ -482,12 +473,7 @@ impl<S: Stepper> Host<S> {
             return refuse(CLIENT_STATE, json!({"field": field}));
         }
         let mut stamped = Vec::new();
-        for i in m
-            .get("inputs")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for i in elements_in(m.get("inputs")) {
             let step = i.get("step").and_then(Value::as_i64);
             let field = only(i, &["step", "entries"]).or(step.is_none().then(|| "step".into()));
             if let Some(field) = field {
@@ -507,8 +493,10 @@ impl<S: Stepper> Host<S> {
         let ahead = self.next + self.cfg.step_rate;
         let held = self.stamped.entry(player).or_default();
         for (step, list) in stamped {
-            if done.is_none_or(|d| step > d) && step <= ahead {
-                held.entry(step).or_insert(list);
+            if done.is_none_or(|d| step > d) && step <= ahead && !held.contains_key(&step) {
+                held.insert(step, list);
+                self.arrivals += 1;
+                self.arrived.insert((player, step), self.arrivals);
             }
         }
         None
@@ -516,7 +504,7 @@ impl<S: Stepper> Host<S> {
 
     fn admitted(&self, entries: &Value) -> Result<Vec<(String, Value)>, (String, Value)> {
         let mut taken = Vec::new();
-        for e in entries.as_array().into_iter().flatten() {
+        for e in elements_in(Some(entries)) {
             if let Some(k) = only(e, &["control", "value"]) {
                 return Err((CLIENT_STATE.into(), json!({"field": k})));
             }
@@ -582,8 +570,23 @@ impl<S: Stepper> Host<S> {
         }
         let lists = Seats::of(&self.joins, &self.leaves);
         let entries = lists.step(k, |p| pending.get(&p).cloned().unwrap_or_default());
+        let mut arrivals: Vec<(u64, u8)> = entries
+            .iter()
+            .filter(|e| self.orders_by_arrival && e.2 != SEAT)
+            .map(|e| (self.arrived.get(&(e.0, k)).copied().unwrap_or(0), e.0))
+            .collect();
+        arrivals.sort_unstable();
+        arrivals.dedup();
+        let rank = |player: u8| {
+            arrivals
+                .iter()
+                .position(|(_, p)| *p == player)
+                .map_or(0, |r| r as i64 + 1)
+        };
+        self.arrived.retain(|(_, s), _| *s > k);
         for (player, seq, control, value) in entries {
-            let entry = stamped(k * len, player, seq, &control, &value);
+            let at = k * len + if control == SEAT { 0 } else { rank(player) };
+            let entry = stamped(at, player, seq, &control, &value);
             let entered = self.sim.enter(&entry);
             if entered.is_ok() && control != SEAT {
                 self.track.push(entry);
@@ -627,12 +630,16 @@ impl<S: Stepper> Host<S> {
                     Rc::new(State::of_body(&body).unwrap_or_default())
                 }
             };
+            let serialized = match self.strips_after_serializing {
+                true => full.clone(),
+                false => state.clone(),
+            };
             let base = seat
                 .ack
                 .and_then(|a| seat.sent.iter().find(|(s, _)| *s == a).cloned());
             let (base_step, payload) = match &base {
-                Some((b, then)) => (*b, state.delta(then)),
-                None => (delta::NONE, state.body()),
+                Some((b, then)) => (*b, serialized.delta(then)),
+                None => (delta::NONE, serialized.body()),
             };
             let header = Header {
                 step: k,
@@ -727,19 +734,10 @@ impl Seats {
     ) -> Vec<(u8, usize, String, Value)> {
         let joined = self.joins.get(&k).map_or(&[][..], Vec::as_slice);
         let left = self.leaves.get(&k).map_or(&[][..], Vec::as_slice);
-        let seated = |p: u8| {
-            let joins = self
-                .joins
-                .iter()
-                .filter(|(s, ps)| **s <= k && ps.contains(&p))
-                .count();
-            let leaves = self
-                .leaves
-                .iter()
-                .filter(|(s, ps)| **s <= k && ps.contains(&p))
-                .count();
-            joins > leaves
+        let count = |of: &BTreeMap<i64, Vec<u8>>, p: u8| {
+            of.range(..=k).filter(|(_, ps)| ps.contains(&p)).count()
         };
+        let seated = |p: u8| count(&self.joins, p) > count(&self.leaves, p);
         let mut players: Vec<u8> = joined.iter().chain(left).copied().collect();
         players.extend(
             self.joins
@@ -781,6 +779,15 @@ fn stamped(t: i64, player: u8, seq: usize, control: &str, value: &Value) -> Valu
 }
 
 pub fn replay<S: Stepper>(sim: &mut S, record: &Record, step_len: i64) -> Result<u64, Value> {
+    replay_each(sim, record, step_len, |_, _| {})
+}
+
+pub fn replay_each<S: Stepper>(
+    sim: &mut S,
+    record: &Record,
+    step_len: i64,
+    mut each: impl FnMut(i64, &mut S),
+) -> Result<u64, Value> {
     let mut inputs: BTreeMap<(i64, u8), Vec<(String, Value)>> = BTreeMap::new();
     for e in &record.track {
         let (Some(t), Some(p), Some(c)) = (
@@ -804,6 +811,7 @@ pub fn replay<S: Stepper>(sim: &mut S, record: &Record, step_len: i64) -> Result
         }
         sim.run(k, (k + 1) * step_len)
             .map_err(|trap| json!({"step": k, "trap": trap}))?;
+        each(k, sim);
     }
     Ok(sim.hash())
 }

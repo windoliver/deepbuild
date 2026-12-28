@@ -43,21 +43,24 @@ import type { Runner } from '@deepbuild/runner';
 import { badDeadline, checkHost, type Host as RunHost, type Supervisor, type Used } from '@deepbuild/supervisor';
 import { API, extensionSide } from '../runtime/deep.mjs';
 import { cycleIn, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
+import { refuseUnapproved } from './approval.js';
 import { packageDigest } from './digest.js';
-import { botOf, canonical, feelProbe, holdToInput, lackOf, playInput, runSeed, startedAt, unpaired, unprobed, type PlayInput, type Played } from './plays.js';
+import { putEvidence } from './evidence-put.js';
+import { shownFrame, withoutPictures } from './seen-frames.js';
+import { BAND_LAST_LOOK, banded, botOf, canonical, draws, feelProbe, holdToInput, inTurn, mislisted, playInput, Plays, replicaOf, replicaPool, replicasFor, runningOf, runSeed, startedAt, unplayed } from './plays.js';
 import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
-import { Jobs, JobTools, type Answer, type JobListing } from './jobs.js';
+import { Jobs, JobTools, type JobListing, type JobToolsOptions } from './jobs.js';
 import { Models, type ModelReach } from './models.js';
 export type { JobListing } from './jobs.js';
 import { AdapterRouting, type Delivered } from './adapter-routing.js';
 export type { Route, Delivered } from './adapter-routing.js';
-import type { Entry, Ext, Manifest, Store, KitRun, ProjectView, InstalledView, Installed, IndexFill } from './host-types.js';
-import { declareCheck } from './check-declarations.js';
+import type { Entry, Ext, HostGrant, Manifest, Store, KitRun, ProjectView, InstalledView, Installed, IndexFill } from './host-types.js';
+import { declareCheck, outputsRead } from './check-declarations.js';
 export type { HostGrant, KitRun, ProjectView, InstalledView, Installed, IndexFill } from './host-types.js';
 import type { ViewShown } from './source-types.js';
 export type { ViewShown } from './source-types.js';
 import { actionRules, unchecked, rejected, declaredPath, type Action } from './action-schema.js';
-import { CORE, CALL_MS, HostFiles, Overran, Turns, within, withinClock, stretchable, isPlain, texts, message, trustedPath, heldToKit, registerDevice } from './host-shared.js';
+import { CORE, CALL_MS, HostFiles, Overran, Turns, within, withinClock, stretchable, isPlain, manifestOf, sleep, texts, whole, message, trustedPath, heldToKit, registerDevice } from './host-shared.js';
 import { LOAD_MS, PackageProcesses } from './package-process.js';
 import { packsNamed } from './packs-named.js';
 import { schemaBreak } from './schema-break.js';
@@ -68,7 +71,7 @@ import type { Plant } from './plants.js';
 export type { Plant } from './plants.js';
 import { checkReply, join as joinReplies } from './replies.js';
 import { HandlerMisses, type SetAside } from './aside.js';
-import { Schedules, HostSchedules, type Ended, type RunEvent, type ScheduleDecl, type ScheduleRow, type ScheduleRun, type Settings, type Verdict } from './schedules.js';
+import { Schedules, HostSchedules, type RunEvent, type ScheduleDecl, type ScheduleRow, type ScheduleRun, type Settings, type Verdict } from './schedules.js';
 import { SeriesStore, type BoundValue, type Rollup, type Span } from './series.js';
 import { Sends, Notices, type SendRow, type SendRule, type NoticeRow } from './sends.js';
 export type { NoticeRow } from './sends.js';
@@ -80,11 +83,11 @@ import type { ProjectTrust } from './trust.js';
 import { frozen } from './frozen.js';
 import { turnOff, turnOn, type RouteHost } from './routes.js';
 import type { ActionCall, ActionListing, ActionResult, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
-export type { ActionCall, ActionListing, ActionResult, ActionTarget, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
+export type { ActionCall, ActionListing, ActionResult, ActionTarget, Approval, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
 
 /** A package inside DeepBuild's signed release, as the release's signed manifest lists it. */
 export interface ReleaseEntry { id: string; version: string; digest: string }
-export interface ExtensionHostOptions {
+export interface ExtensionHostOptions extends Pick<JobToolsOptions, 'decode'> {
   record: RecordStore;
   /** Every out-of-process package starts through it, in the platform sandbox. */
   supervisor: Supervisor;
@@ -146,8 +149,6 @@ export interface ExtensionHostOptions {
 const PANEL_KIT = 'panel@1';
 /** How long a channel's send or read may take (#65): its provider calls are the hub's, each bounded by the hub. */
 const CHANNEL_MS = 30_000;
-const BAND_LAST_LOOK = 8;
-const banded = (input: PlayInput): boolean => Array.isArray(input.bots) && input.bots.some((b) => isPlain(b) && (b['share'] !== undefined || b['laps'] !== undefined));
 /** How long one run of a work source has (#66). */
 const WORK_RUN_MS = 30 * 60_000;
 const CHANNEL = 'channel@1';
@@ -205,9 +206,6 @@ const TIMER_MS = 250;
 const IDLE_TIMER_MS = 3_600_000;
 const INDEX_NAME = /^[a-z][a-z0-9_.-]*$/;
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-/** A package's manifest, as its folder holds it. */
-const manifestOf = (folder: string): Manifest => JSON.parse(readFileSync(join(folder, 'deepbuild.json'), 'utf8')) as Manifest;
 /** A piece as composition reads it (#103): its id and its manifest's rows. */
 const pieceOf = (id: string, m: Manifest): Piece => ({ id, provides: m.provides ?? [], uses: m.uses ?? [] });
 /** A use is optional when its manifest row or its `deep.use` says so. */
@@ -228,13 +226,12 @@ const granted = (m: Manifest, needs: string): boolean => (needs === 'notices' ? 
 class Host implements ExtensionHost {
   private readonly entries: Record<string, Entry>;
   private readonly results: Record<string, Conformance>;
-  /** The publisher key trusted for each package ID: its first signed install's, or one you trusted since. */
   private keys: Record<string, string>;
   private readonly exts = new Map<string, Ext>();
   /** The content keys each running check's `deep.canvas.read` calls returned, by the package running it (#411). */
   private readonly canvasKeys = new Map<string, { ext: Ext; keys: string[] }>();
-  /** Each running check's input and the plays its `deep.canvas.play` calls made, by the package running it (#184). */
-  private readonly plays = new Map<Ext, { input: PlayInput | undefined; played: Played[]; tracks: Set<string>; shell?: boolean; feel?: 'side.feel' | 'controls.agree' }>();
+  /** Each running check's input and the plays its `deep.canvas.play` calls made, by its run, one such run at a time (#184). */
+  private readonly plays = new Plays<Ext>();
   /** The packages you approved run-as-you for, by ID. */
   private runAsYou: Record<string, boolean>;
   private readonly terminals: Terminals;
@@ -302,7 +299,7 @@ class Host implements ExtensionHost {
     for (const e of Object.values(this.entries)) e.holds ??= options.safe ? [] : manifestOf(e.folder).checks ?? [];
     this.results = this.read('checked.json');
     this.keys = this.read('keys.json');
-    this.jobTools = new JobTools({ entries: this.entries, supervisor: options.supervisor, home: options.home, now: options.now, files: this.files, plant: options.plant, triple: options.triple ?? `${process.arch}-${process.platform}`, secret: (owner, name) => this.sources.secret(owner, name), ...(options.canvas ? { canvas: options.canvas } : {}) });
+    this.jobTools = new JobTools({ entries: this.entries, supervisor: options.supervisor, home: options.home, now: options.now, files: this.files, plant: options.plant, triple: options.triple ?? `${process.arch}-${process.platform}`, secret: (owner, name) => this.sources.secret(owner, name), images: () => this.models.images([...this.exts.values()]), imageProxy: (model, call) => this.models.proxy(model, call, [...this.exts.values()]), ...(options.canvas ? { canvas: options.canvas } : {}), ...(options.decode ? { decode: options.decode } : {}) });
     this.published = new Map((options.api ?? extensionApi()).map((e) => [e.method, e]));
     this.runAsYou = this.read('run-as-you.json');
     const plant = options.plant;
@@ -330,19 +327,19 @@ class Host implements ExtensionHost {
     });
     this.sending = new Sends({
       record: options.record, now: options.now, http, asks: options.asks,
-      rules: () => this.read<SendRule>('send-rules.json'), saveRules: (rules) => this.save('send-rules.json', rules),
+      rules: () => this.read<SendRule>('send-rules.json'), saveRules: (rules) => this.save('send-rules.json', rules), installed: () => this.entries, saveInstalled: () => this.save('installed.json', this.entries), ...(plant === 'grants-host-unasked' ? { plant } : {}),
     });
     this.scheduler = new Schedules({
       now: options.now,
       newRun: () => `run:${ulid(options.now())}`,
       append: async (data: RunEvent) => { await options.record.append(CORE, { v: 1, id: ulid(options.now()), kind: 'schedule.run', ts: options.now(), data: data as unknown as JsonValue }); },
       ready: (decl) => this.exts.get(decl.plugin)?.live === true && (!this.work.isWork(decl.name) || this.work.on(decl.name)),
-      blocked: (decl) => (this.work.isWork(decl.name) ? this.blockedWork(decl) : this.blockedRun(decl)),
-      dispatch: (decl, run) => (this.work.isWork(decl.name) ? this.work.run(decl.name) : this.dispatchRun(decl, run)),
+      blocked: (decl) => (this.work.isWork(decl.name) ? this.scheduleHost.blockedWork(decl) : this.scheduleHost.blockedRun(decl)),
+      dispatch: (decl, run) => (this.work.isWork(decl.name) ? this.work.run(decl.name) : this.scheduleHost.dispatchRun(decl, run)),
       saved: (name, settings) => this.save('schedules.json', { ...this.read('schedules.json'), [name]: settings }),
     });
     this.work = new WorkSources(this.workHost());
-    this.sourceHost = new HostSources({ record: options.record, now: options.now, files: this.files, exts: this.exts, ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), ...(options.loopback ? { loopback: true } : {}), ...(options.plant === 'reads-files-at-start-only' || options.plant === 'delivers-held-answer' ? { plant: options.plant } : {}) }, this.sources, series);
+    this.sourceHost = new HostSources({ record: options.record, now: options.now, files: this.files, exts: this.exts, ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), ...(options.loopback ? { loopback: true } : {}), ...(options.plant === 'reads-files-at-start-only' || options.plant === 'delivers-held-answer' || options.plant === 'shown-while-minimized' ? { plant: options.plant } : {}) }, this.sources, series);
     this.scheduleHost = new HostSchedules({ record: options.record, exts: this.exts, sources: { holds: (id, name) => this.sources.holds(id, name), workExt: (source) => this.sourceHost.workExt(source) }, sending: this.sending }, this.scheduler);
     this.routing = new AdapterRouting({ usable: async (ext) => !(await this.revoked(ext)), ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), plant: options.plant });
     this.models = new Models({ record: options.record, now: options.now, leases: options.leases, reach: options.models, key: (piece, secret) => this.sources.secret(piece, secret) });
@@ -356,24 +353,17 @@ class Host implements ExtensionHost {
       record: this.options.record, now: () => this.options.now(), asks: this.options.asks,
       added: () => this.read<Added>('work-sources.json'), saveAdded: (all) => this.save('work-sources.json', all),
       decl: (source) => {
-        const ext = this.workExt(source);
+        const ext = this.sourceHost.workExt(source);
         const d = ext?.sources.get(source);
         return ext && d?.variant === 'stream' && d.work ? { work: d.work, plugin: ext.entry.id } : undefined;
       },
-      call: (source, op, arg) => this.workCall(source, op, arg),
+      call: (source, op, arg) => this.sourceHost.workCall(source, op, arg),
       schedule: async (handle, added, plugin) => {
         const decl: ScheduleDecl = { name: handle, plugin, cadence: { every: added.every }, deadline: WORK_RUN_MS, declares: { readings: [added.source], notices: [], stores: [], sends: [], noop: true } };
         await this.scheduler.register(decl, { runs: await this.runs(handle), settings: this.read<Settings>('schedules.json')[handle] ?? {} });
       },
-      trusted: (connection, what) => this.trustedPath(connection, what),
+      trusted: trustedPath,
     };
-  }
-  private workExt(source: string): Ext | undefined {
-    return this.sourceHost.workExt(source);
-  }
-  /** One op of a loaded work source, bounded; its context's fetch goes through the hub under this call's ID. */
-  private async workCall(source: string, op: 'list' | 'item' | 'deliver' | 'find', arg: unknown): Promise<{ value: unknown; noAnswer: boolean }> {
-    return this.sourceHost.workCall(source, op, arg);
   }
   jobs(): JobListing[] {
     return this.jobTools.jobs();
@@ -381,8 +371,8 @@ class Host implements ExtensionHost {
   jobParams(kind: string, value: unknown): Record<string, JsonValue> {
     return this.jobTools.jobParams(kind, value);
   }
-  async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
-    return this.jobTools.runJobTool(tool, kind, params, inputs, call, stop, watch, usage);
+  async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void, stored?: (files: Record<string, string>, remove: () => void) => void): Promise<Record<string, Uint8Array>> {
+    return this.jobTools.runJobTool(tool, kind, params, inputs, call, stop, watch, usage, stored);
   }
   async jobSecretMissing(tool: string, kind: string): Promise<string | undefined> {
     return this.jobTools.jobSecretMissing(tool, kind);
@@ -413,10 +403,6 @@ class Host implements ExtensionHost {
   }
   async assetTerms(pack: string, url: string): Promise<string> {
     return this.sourceHost.assetTerms(pack, url);
-  }
-  /** A work source's run is BLOCKED while its package isn't loaded or the secret it needs isn't held. */
-  private async blockedWork(decl: ScheduleDecl): Promise<string | null> {
-    return this.scheduleHost.blockedWork(decl);
   }
   async addWorkSource(connection: Connection, spec: { source: string; scope: string; every: number }): Promise<string> {
     return this.work.add(connection, spec);
@@ -458,6 +444,12 @@ class Host implements ExtensionHost {
   private save(name: string, value: unknown): void {
     return this.files.save(name, value);
   }
+  grantHosts(pkg: Installed, hosts: readonly HostGrant[]): void {
+    const { grant, digest } = this.entry(pkg);
+    if (digest !== pkg.digest) throw Error(`${pkg.id} changed since its hosts were asked for`);
+    grant.hosts = [...(grant.hosts ?? []), ...hosts.filter((h) => !grant.hosts?.some((g) => g.host === h.host))];
+    this.save('installed.json', this.entries);
+  }
   private entry(pkg: Installed): Entry {
     const entry = this.entries[pkg.id];
     if (!entry) throw Error(`${pkg.id} isn't installed`);
@@ -486,7 +478,6 @@ class Host implements ExtensionHost {
     const users = after.flatMap((p) => p.uses.filter((u) => resolve(p.id, u, after, this.namesAlone)?.id === id).map((use) => ({ user: p.id, use })));
     // A quota that counts nothing would never refuse: each is a whole number of calls per a whole number of ms.
     for (const h of from.grant?.hosts ?? []) {
-      const whole = (n: unknown): boolean => Number.isSafeInteger(n) && (n as number) > 0;
       if (typeof h?.host !== 'string' || !whole(h.quota?.calls) || !whole(h.quota?.per_ms)) throw Error(`${id}'s grant gives ${String(h?.host)} a quota that isn't a count of calls per a time`);
     }
     // A folder of its own for each install, in use once installed.json names it: an install that fails, or stops
@@ -498,7 +489,6 @@ class Host implements ExtensionHost {
     try {
       cpSync(from.from, folder, { recursive: true });
       const hosts = from.grant?.hosts?.map((h) => ({ host: h.host, quota: { calls: h.quota.calls, per_ms: h.quota.per_ms } }));
-      if (from.digest !== undefined && packageDigest(folder) !== from.digest) throw Error(`${id} changed since you confirmed it: its copy's digest isn't ${from.digest}`);
       entry = {
         id, version, folder, digest: this.options.plant === 'trusts-envelope-digest' ? manifest.digest! : packageDigest(folder), builtBy: from.builtBy, project, kits: [],
         grant: {
@@ -508,6 +498,7 @@ class Host implements ExtensionHost {
         },
         holds: [...(manifest.checks ?? [])],
       };
+      refuseUnapproved(from, manifest, manifestOf(folder), entry, this.entries, this.options.release);
       // Each slot's kit runs on what it registers first: a FAIL refuses the install, and what was installed stays (#349).
       entry.kits = await this.installKits(entry, manifest as Manifest);
       // Its job kinds and tools, read from its code, each tool qualified on its kind's fixtures and its build held (#1922).
@@ -542,8 +533,7 @@ class Host implements ExtensionHost {
         }
       }
     }
-    // A signed package's key is trusted on first use.
-    if (manifest.publisher_key !== undefined && this.keys[id] === undefined) {
+    if (manifest.publisher_key !== undefined && from.approval && this.keys[id] === undefined) {
       this.keys = { ...this.keys, [id]: manifest.publisher_key };
       this.save('keys.json', this.keys);
     }
@@ -718,9 +708,9 @@ class Host implements ExtensionHost {
       const signed = key && /^[0-9a-f]{128}$/.test(m.signature ?? '') && verifySignature(null, envelope, key, Buffer.from(m.signature!, 'hex'));
       if (!signed) throw Error(`${id}'s signature doesn't verify with the publisher key its envelope names, ${String(m.publisher_key)}, so it isn't installed`);
     }
-    const trusted = this.keys[id];
+    const trusted = this.keys[id] ?? (this.entries[id] && this.manifestAt(this.entries[id].folder).publisher_key);
     if (trusted !== undefined && m.publisher_key !== trusted) {
-      throw Error(`${id}@${m.version} is signed by ${m.publisher_key ?? 'no key'}, not ${trusted}, the key trusted for ${id}; trust the new key on the trusted path (deep install --trust-key) to install it`);
+      throw Error(`${id}@${m.version} is signed by ${m.publisher_key ?? 'no key'}, not ${trusted}, the key ${id} is held to; trust the new key on the trusted path (deep install --trust-key) to install it`);
     }
     const replaces = m.replaces ?? [];
     for (const piece of RING) if (replaces.includes(piece)) throw Error(`${id} declares it replaces ${piece}, a piece of the trusted ring, which no package replaces`);
@@ -779,12 +769,8 @@ class Host implements ExtensionHost {
     this.keys = { ...this.keys, [id]: key };
     this.save('keys.json', this.keys);
   }
-  /** Only you approve or revoke run-as-you: the app, or the CLI outside any agent's session once the OS confirms you. */
-  private trustedPath(connection: Connection, what: string): void {
-    return trustedPath(connection, what);
-  }
   async approve(connection: Connection, id: string, word: 'run_as_you'): Promise<void> {
-    this.trustedPath(connection, `${RUN_AS_YOU} is approved`);
+    trustedPath(connection, `${RUN_AS_YOU} is approved`);
     const entry = this.entries[id];
     if (!entry) throw Error(`${id} isn't installed`);
     const manifest = manifestOf(entry.folder);
@@ -793,7 +779,7 @@ class Host implements ExtensionHost {
     this.save('run-as-you.json', this.runAsYou);
   }
   async revoke(connection: Connection, id: string, word: 'run_as_you'): Promise<void> {
-    this.trustedPath(connection, `${RUN_AS_YOU} is revoked`);
+    trustedPath(connection, `${RUN_AS_YOU} is revoked`);
     if (word !== RUN_AS_YOU) throw Error(`only ${RUN_AS_YOU} is revoked here, not ${String(word)}`);
     const { [id]: _gone, ...rest } = this.runAsYou;
     this.runAsYou = rest;
@@ -1116,7 +1102,7 @@ class Host implements ExtensionHost {
   }
   async tick(): Promise<void> {
     if (this.closed) return;
-    await this.shownTick();
+    await this.sourceHost.shownTick();
     await this.scheduler.tick();
     await this.work.tick();
     await this.series?.tick();
@@ -1129,20 +1115,6 @@ class Host implements ExtensionHost {
     this.timerMs = ms;
     this.timer = setInterval(() => void this.tick().catch(() => undefined), ms);
     this.timer.unref();
-  }
-  /**
-   * Each while-shown cadence that is due (#262): one call a period for the source, however many views bind it, while
-   * one of them is shown; none once none is, or while the schedule a notice gave its checking job stands in for it.
-   */
-  private async shownTick(): Promise<void> {
-    return this.sourceHost.shownTick();
-  }
-  /**
-   * `deep.readNow(view)` (#262): every source the plug-in's view binds, read at once, each through its quota. One
-   * answered in the last 2 s keeps that answer; one the quota refuses reads `quota` until it can run.
-   */
-  private async readNow(ext: Ext, view: unknown): Promise<{ view: string; sources: { source: string; status: 'kept' | 'read' | 'quota' | 'failed'; until?: number; cause?: string }[] }> {
-    return this.sourceHost.readNow(ext, view);
   }
   async idle(): Promise<void> {
     await this.scheduler.idle();
@@ -1233,16 +1205,17 @@ class Host implements ExtensionHost {
       reasons.push(`its deepbuild.json can't be read: ${message(e)}`);
     }
     if (manifest) {
-      const released = entry.builtBy === null && this.options.release.some((r) => r.id === entry.id && r.version === entry.version && r.digest === digest);
+      const released = entry.builtBy === null && this.released(entry, digest);
       const held = checkManifest(manifest, released);
       if (!held.ok) for (const i of held.issues) reasons.push(`its manifest fails extension.manifest@1 at ${i.path || '/'}: ${i.code} ${i.actual}`);
       else if (manifest.id !== entry.id || manifest.version !== entry.version) reasons.push(`its manifest names ${manifest.id}@${manifest.version}, not ${entry.id}@${entry.version}`);
       else if (manifest.digest !== digest) reasons.push(`its manifest's digest ${manifest.digest} isn't its files' digest ${digest}`);
     }
     if (!existsSync(join(folder, 'index.ts')) && !existsSync(join(folder, 'main'))) reasons.push('it has neither an index.ts nor a main to run');
-    if (!reasons.length) reasons.push(...(await this.registers(entry, folder, manifest!, digest)));
+    const ungranted: HostGrant[] = [];
+    if (!reasons.length) reasons.push(...(await this.registers(entry, folder, manifest!, digest, ungranted)));
     rmSync(folder, { recursive: true, force: true });
-    const result: Conformance = { id: entry.id, version: entry.version, digest, passed: !reasons.length, reasons };
+    const result: Conformance = { id: entry.id, version: entry.version, digest, passed: !reasons.length, reasons, ...(ungranted.length ? { ungranted } : {}) };
     this.results[`${entry.id}@${entry.version}`] = result;
     this.save('checked.json', this.results);
     return result;
@@ -1268,8 +1241,8 @@ class Host implements ExtensionHost {
     return this.jobTools.qualify(entry, manifest, ext);
   }
   /** Conformance's run of the package's code: it registers in the platform sandbox without throwing, and only the check kinds its manifest declares. */
-  private async registers(entry: Entry, folder: string, manifest: Manifest, digest: string): Promise<string[]> {
-    const ext = this.ext(entry, folder, manifest, digest, 'sandbox', 'conformance');
+  private async registers(entry: Entry, folder: string, manifest: Manifest, digest: string, ungranted: HostGrant[]): Promise<string[]> {
+    const ext = Object.assign(this.ext(entry, folder, manifest, digest, 'sandbox', 'conformance'), { ungranted });
     try {
       await this.start(ext);
       // The calls it made and didn't wait for are answered too before its run is read.
@@ -1290,25 +1263,27 @@ class Host implements ExtensionHost {
     const environments = manifest.environments ?? [];
     return [
       ...ext.refusals,
+      ...ungranted.map((h) => `its source reaches ${h.host}, which its grant doesn't name`),
       ...kitted,
       ...actionRules(ext.actions),
       ...ext.kinds.filter((k) => !declared.includes(k)).map((k) => `it registers the check kind ${k}, which its manifest doesn't declare`),
       ...ext.environments.filter((e) => !environments.includes(e)).map((e) => `it registers the environment ${e}, which its manifest doesn't declare`),
     ];
   }
+  private released(entry: Entry, digest: string): boolean {
+    return this.options.release.some((r) => r.id === entry.id && r.version === entry.version && r.digest === digest);
+  }
   private ext(entry: Entry, folder: string, manifest: Manifest, digest: string, place: Ext['place'], mode: Ext['mode']): Ext {
-    const released = this.options.release.some((r) => r.id === entry.id && r.version === entry.version && r.digest === digest);
     return {
       entry, project: entry.project && (existsSync(entry.project) ? realpathSync(entry.project) : entry.project), folder, manifest, digest, place, mode, run: place === 'sandbox' ? `run:${ulid(this.options.now())}` : null, kinds: [], environments: [], jobKinds: new Map(), jobTools: [], subscribed: new Set(), routes: new Set(), ports: new Map(),
-      released: released && place === 'hub', live: false, actions: new Map(), provides: new Set(), uses: new Map(), detached: false, reads: new Set(), refuseReads: new Set(), scopes: new Map(), callOf: new Map(), stores: new Map(), edgeReads: new Map(),
-      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), checkCodes: new Map(), checkParams: new Map(), starts: 0, deadlines: new Map(),
+      released: this.released(entry, digest) && place === 'hub', live: false, actions: new Map(), provides: new Set(), uses: new Map(), detached: false, reads: new Set(), refuseReads: new Set(), scopes: new Map(), callOf: new Map(), stores: new Map(), edgeReads: new Map(),
+      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], ungranted: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), checkCodes: new Map(), checkParams: new Map(), checkOutputs: new Map(), starts: 0, deadlines: new Map(),
       environmentStarts: new Set(), environmentStops: new Set(), calling: 0,
     };
   }
   /** Whether a load of these bytes runs in the hub: a release package written by no agent, with an index.ts (or the planted twin's rule). */
   private hubBound(entry: Entry, folder: string, digest: string): boolean {
-    const released = this.options.release.some((r) => r.id === entry.id && r.version === entry.version && r.digest === digest);
-    return entry.builtBy === null && existsSync(join(folder, 'index.ts')) && (released || this.options.plant === 'hub-unless-agent-built');
+    return entry.builtBy === null && existsSync(join(folder, 'index.ts')) && (this.released(entry, digest) || this.options.plant === 'hub-unless-agent-built');
   }
   /**
    * A copy of its install folder under the host's home, and that copy's digest: the bytes conformance and a load
@@ -1338,7 +1313,28 @@ class Host implements ExtensionHost {
     await this.serial(id, async () => { const running = this.exts.get(id); if (running) await this.unload(running); });
     return this.load(this.installedOf(entry));
   }
-  async rollback(id: string): Promise<Load> { return this.serial(id, async () => { const [running, back] = [this.exts.get(id), this.versions.takeBack(id)]; return !back ? { status: 'refused', id, version: this.entries[id]?.version ?? '', reason: `${id} has no version installed before this one to roll back to` } : running && this.options.plant === 'rollback-keeps-registered' ? this.loadedOf(Object.assign(running, { entry: back })) : this.loadNow(this.installedOf(back)); }); }
+  async rollback(id: string): Promise<Load> {
+    return this.serial(id, async () => {
+      const [running, kept] = [this.exts.get(id), this.versions.backOf(id)];
+      if (!kept) return { status: 'refused', id, version: this.entries[id]?.version ?? '', reason: `${id} has no version installed before this one to roll back to` };
+      if (running && this.options.plant === 'rollback-keeps-registered') return this.loadedOf(Object.assign(running, { entry: this.versions.takeBack(id)! }));
+      const manifest = this.manifestAt(kept.folder);
+      const after = [...this.pieces().filter((p) => p.id !== id), pieceOf(id, manifest)];
+      const users = after.flatMap((p) => p.uses.filter((u) => resolve(p.id, u, after, this.namesAlone)?.id === id).map((use) => ({ user: p.id, use })));
+      try {
+        if (users.length) await this.contract(kept, manifest, users);
+      } catch (e) {
+        return { status: 'refused', id, version: kept.version, reason: message(e) };
+      }
+      const back = this.versions.takeBack(id)!;
+      if (this.options.plant === 'rollback-drops-rows') for (const kind of [...this.storeItems.keys()].filter((k) => k.startsWith(`ext.${id.slice(id.indexOf('/') + 1)}.`))) this.storeItems.set(kind, { items: new Map(), bytes: 0 });
+      const load = await this.loadNow(this.installedOf(back));
+      if (load.status !== 'loaded') return load;
+      const reopened = await this.models.reopens(graph(this.pieces(), this.namesAlone), id, true, this.entries);
+      for (let n = this.options.plant === 'reopens-claims-twice' ? 2 : 1; n > 0; n--) await this.reopen(id, back.version, reopened);
+      return load;
+    });
+  }
   async press(caller: Connection, chord: string, focus: string): Promise<{ reached: { extension: string; version: string; action: string }[] }> { return { reached: await this.keymap.press(chord, focus, async (at, action) => (await this.callAction({ action, target: { handle: `ext:${at.id}`, version: at.version }, input: {}, caller })).status === 'done') }; }
   /** One load or unload of a package at a time, so two callers can't each start a process of it. */
   private serial<T>(id: string, work: () => Promise<T>): Promise<T> {
@@ -1579,7 +1575,7 @@ class Host implements ExtensionHost {
     const yes = await this.yours('extension.remove', `Remove ${id}? ${said}`,
       { remove: id, users: held } as unknown as JsonValue, `Remove ${id}`, 'Keep it',
       held.map((u) => ({ does: u.to ? `Remove ${id}, rewiring ${u.user}'s use of ${u.uses} to ${u.to}` : `Remove ${id}, leaving ${u.user}'s required use of ${u.uses} with no provider`, changes: [`${u.user} uses ${u.uses}`], undo: `Load ${id} again` })));
-    if (!yes) throw Error(`${id} isn't removed: you kept it, so ${held.map((u) => `${u.user} uses ${u.uses}`).join('; ')} keep${held.length > 1 ? '' : 's'} their provider`);
+    if (!yes) throw Error(`${id} isn't removed: its question closed without a yes, so ${held.map((u) => `${u.user} uses ${u.uses}`).join('; ')} keep${held.length > 1 ? '' : 's'} their provider`);
   }
   /**
    * One authority ask of yours, raised once, waiting for your answer: true on your yes on record, false on anything
@@ -1695,7 +1691,7 @@ class Host implements ExtensionHost {
         if (!this.options.canvas) throw Error('deep.canvas.read: this hub has no canvas core');
         const reply = await this.options.canvas({
           call: 'deep_query', plugin: { id, docs: [...(ext.entry.grant.docs ?? [])] }, doc: target.slice(0, at), rev,
-          ...(q.paths !== undefined ? { paths: q.paths } : {}), ...(q.at !== undefined ? { at: q.at } : {}),
+          ...(q.paths !== undefined ? { paths: q.paths } : {}), ...(q.at !== undefined ? { at: q.at } : {}), ...(q.track !== undefined ? { track: q.track } : {}), ...(q.what === 'logic' ? { what: 'logic', items: q.items, steps: q.steps } : {}),
         });
         const keys = Object.values((reply.keys ?? {}) as Record<string, unknown>).flatMap((list) => (Array.isArray(list) ? list.filter((k): k is string => typeof k === 'string') : []));
         const own = given === undefined ? undefined : this.canvasKeys.get(given);
@@ -1703,6 +1699,7 @@ class Host implements ExtensionHost {
         for (const run of own ? [own] : open) run.keys.push(...keys);
         return reply;
       }
+      case 'deep.canvas.replicas': return replicasFor(this.options.leases, this.plays.of(given, ext), args[0]);
       case 'deep.canvas.play': {
         // A piece played headless in a replica, from the seed and entries the running check's input gives, as the
         // writer bot (#184): never a piece outside the grant, a seed, bot or track the input doesn't give.
@@ -1710,16 +1707,16 @@ class Host implements ExtensionHost {
         const at = typeof target === 'string' ? target.lastIndexOf('@') : -1;
         const rev = at > 0 ? Number((target as string).slice(at + 1)) : NaN;
         if (typeof target !== 'string' || !Number.isSafeInteger(rev) || rev < 0) throw Error('deep.canvas.play takes "<doc>@<rev>" first');
-        if (!(ext.entry.grant.docs ?? []).includes(target.slice(0, at))) throw Error(`deep.canvas.play: ${id}'s grant doesn't name the piece ${target}`);
+        const running = this.plays.of(given, ext);
+        if (!(ext.entry.grant.docs ?? []).includes(target.slice(0, at)) && running?.input?.piece !== target) throw Error(`deep.canvas.play: ${id}'s grant doesn't name the piece ${target}`);
         const r = (isPlain(run) ? run : {}) as Record<string, unknown>;
-        const running = this.plays.get(ext);
         const input = running?.input;
         if (!running || !input) throw Error(`deep.canvas.play: ${id} plays only from a running check's input, and none gives one`);
         if (input.piece !== undefined && input.piece !== target) throw Error(`deep.canvas.play: ${id}'s check input gives the piece ${String(input.piece)}, not ${target}`);
         const seed = r.seed;
         const runs = (typeof input.runs === 'number' ? input.runs : 20) * (banded(input) ? BAND_LAST_LOOK : 1);
-        const given = typeof input.seed === 'number' && (seed === input.seed || Array.from({ length: runs }, (_, i) => runSeed(input.seed as number, i)).includes(seed as number));
-        if (!given && this.options.plant !== 'plays-any-seed') throw Error(`deep.canvas.play: seed ${String(seed)} isn't one ${id}'s check input gives`);
+        const listed = running.heldOut?.includes(seed as number) || typeof input.seed === 'number' && (seed === input.seed || Array.from({ length: runs }, (_, i) => runSeed(input.seed as number, i)).includes(seed as number));
+        if (!listed && this.options.plant !== 'plays-any-seed') throw Error(`deep.canvas.play: seed ${String(seed)} isn't one ${id}'s check input gives`);
         const bots = Array.isArray(input.bots) ? input.bots.map((b) => canonical(botOf(b))) : [];
         if (r.bot !== undefined && !bots.includes(canonical(botOf(r.bot))) && !(running.feel && feelProbe(r.bot, input.play, running.feel))) throw Error(`deep.canvas.play: the bot ${canonical(r.bot).slice(0, 200)} isn't one ${id}'s check input gives`);
         // #555, #1046: the play interface and the subject a run reads are the check input's, never ones the runner passes.
@@ -1739,8 +1736,7 @@ class Host implements ExtensionHost {
         if (r.off !== undefined && !(off && input.off && off.catalog === input.off.catalog && off.table === input.off.table && Number.isInteger(off.row) && (off.row as number) >= 0 && (off.row as number) < input.off.rows)) {
           throw Error(`deep.canvas.play: the off isn't a row of the catalog and table ${id}'s check input gives`);
         }
-        if (!this.options.replica) throw Error('deep.canvas.play: this hub has no replica');
-        const reply = await this.options.replica({ ...r, call: 'play', piece: target });
+        const reply = await inTurn(this.options.leases, `ext:${id}#${String(given)}`, draws(r), this.options.plant === 'lease-grants-one-session-every-replica', () => this.plays.of(given, ext) === running, (lease) => replicaOf(this.options.replica)({ ...r, call: 'play', piece: target, lease }));
         if (reply.ok !== true) {
           const e = (isPlain(reply.error) ? reply.error : {}) as Record<string, unknown>;
           throw Error(`deep.canvas.play: ${String(e.code ?? 'refused')}: ${String(e.message ?? '')}${e.control !== undefined ? ` (control ${String(e.control)})` : ''}`);
@@ -1752,7 +1748,7 @@ class Host implements ExtensionHost {
         // #1048: a probe's track for each copy that trapped or broke a range, the run's recorded entries and what it
         // put, which the check plays again in a fresh replica.
         if (Array.isArray(reply.tests)) for (const t of reply.tests as { track?: unknown }[]) if (Array.isArray(t?.track)) running.tracks.add(canonical(t.track));
-        return reply;
+        return withoutPictures(running.drawn, reply);
       }
       case 'deep.registerCheck': {
         const [type] = args;
@@ -1847,7 +1843,7 @@ class Host implements ExtensionHost {
       // #1048: a plug-in's model source asked through the hub, as a model bot asks it between steps.
       case 'deep.source.ask':
         quiet();
-        return this.sourceHost.ask(ext, args[0], args[1]);
+        return this.sourceHost.ask(ext, args[0], args[1], (frame) => shownFrame(this.plays.of(given, ext)?.drawn, frame, this.options, connection));
       case 'deep.channel.fetch': {
         // Only a send or read of its own under way: the hub's call, with the channel's settings and token.
         const [call, request] = args;
@@ -1875,7 +1871,7 @@ class Host implements ExtensionHost {
       case 'deep.registerSource': {
         const [name, declared] = args;
         const own = { sources: ext.manifest.sources ?? [], secrets: ext.manifest.secrets ?? [], hosts: (ext.entry.grant.hosts ?? []).map((h) => h.host) };
-        const source = declareSource(name, declared, own);
+        const source = declareSource(name, declared, own, conformance ? ext.ungranted : undefined);
         const owner = conformance ? undefined : [...this.exts.values()].find((e) => e !== ext && e.sources.has(source.name));
         if (owner) throw Error(`deep.registerSource: ${source.name} is already registered by ${owner.entry.id}`);
         ext.sources.set(source.name, source);
@@ -1943,17 +1939,7 @@ class Host implements ExtensionHost {
           real = undefined;
         }
         if (real === undefined || !real.startsWith(`${root}/`) || !statSync(real).isFile()) throw Error(`${method}: ${file} is no file inside ${id}'s files grant, its own folder`);
-        const put = await store.connect({ role: 'agent', session: connection.session ?? 'unknown' })
-          .put({ bytes: readFileSync(real), kind: 'file', source: `${connection.writer}:${relative(root, real)}`, redaction: 'unknown', license: { name: 'unknown', allows: [] } });
-        if (put.status !== 'stored') throw Error(`${method}: the evidence store refused ${file}: ${put.reason}`);
-        const ev = put.evidence;
-        // On the record as the hub's own puts are, so search and the record's evidence know of it.
-        const now = this.options.now();
-        await this.options.record.append(CORE, {
-          v: 1, id: ulid(now), kind: 'evidence.stored', ts: now,
-          data: { sha256: ev.sha256, kind: ev.kind, type: ev.type, size: ev.size, origin: ev.origin, redaction: ev.redaction, license: ev.license.name, derived_from: [...ev.derivedFrom], step_times: [] },
-        });
-        return ev.sha256;
+        return putEvidence({ ...this.options, evidence: store }, connection, { bytes: readFileSync(real), kind: 'file', named: relative(root, real) });
       }
       case 'deep.registerAction': {
         const [name, declared] = args as [unknown, { declares?: unknown; input?: unknown; output?: unknown; changes?: unknown; reads?: unknown } | undefined];
@@ -2159,21 +2145,13 @@ class Host implements ExtensionHost {
       }
       case 'deep.runner.run':
         quiet();
-        return this.runJob(ext, args[0], scope);
+        return this.modelJobs.runJob(ext, args[0], scope);
       case 'deep.readNow':
         quiet();
-        return this.readNow(ext, args[0]);
+        return this.sourceHost.readNow(ext, args[0]);
       default:
         return registerDevice(ext, method, args);
     }
-  }
-  /**
-   * A model job for a plug-in, through the runner (#366). Every handle it names is checked against its grant before
-   * any job is recorded; the agent gets each one's content, filtered as the plug-in would read it; the answer cites
-   * only handles the grant reaches, is recorded as a reading and is as old as the oldest reading it cites.
-   */
-  private async runJob(ext: Ext, given: unknown, scope: string | undefined): Promise<Answer> {
-    return this.modelJobs.runJob(ext, given, scope);
   }
   /** What a package's own test asks of the host while its tests run (#366): one of its actions, called as the app would, or one of its sources read. */
   private async testCall(ext: Ext, method: string, params: unknown): Promise<unknown> {
@@ -2338,43 +2316,6 @@ class Host implements ExtensionHost {
    * asks (each bot's run i, at hash(seed, i)) played, its track's hash in the evidence and values read, and testsRun
    * counting them all; each lack names the run and its seed, and (#1047) the step of a run that started elsewhere.
    */
-  private unplayed(ext: Ext, result: CheckResult): string[] {
-    const running = this.plays.get(ext);
-    const input = running?.input;
-    if (!running || typeof input?.seed !== 'number') return [];
-    // #851: a shell.journeys input's plays are its journeys, which its own check counts; it gives no runs of bots.
-    if (running.shell || running.feel) return running.feel ? unprobed(running.played, result) : [];
-    const runs = typeof input.runs === 'number' ? input.runs : 20;
-    if (input.off) return unpaired(running.played, input as PlayInput & { seed: number; off: { rows: number } }, runs, result);
-    const bots: (string | undefined)[] = Array.isArray(input.bots) && input.bots.length ? input.bots.map((b) => canonical(botOf(b))) : [undefined];
-    const lacks: string[] = [];
-    // Each run's track, one copy a run: runs that recorded the same track need as many copies among the evidence.
-    const byTrack = new Map<string, string[]>();
-    let counted = 0;
-    bots.forEach((bot, b) => {
-      const playedRun = (i: number): boolean => running.played.some((p) => p.seed === runSeed(input.seed as number, i) && (bot === undefined || p.bot === bot));
-      let looked = runs;
-      while (banded(input) && looked < runs * BAND_LAST_LOOK && playedRun(looked)) looked *= 2;
-      counted += looked;
-      for (let i = 0; i < looked; i++) {
-        const seed = runSeed(input.seed as number, i);
-        const name = `${bots.length > 1 || bot !== undefined ? `bot ${b} ` : ''}run ${i} (seed ${seed})`;
-        const plays = running.played.filter((p) => p.seed === seed && (bot === undefined || p.bot === bot));
-        const lack = lackOf(plays, input);
-        if (lack) lacks.push(`${name}${lack}`);
-        else byTrack.set(plays[0]!.track, [...(byTrack.get(plays[0]!.track) ?? []), name]);
-      }
-    });
-    for (const [track, names] of byTrack) {
-      const copies = result.evidence.filter((e) => e === track).length;
-      if (copies >= names.length) continue;
-      // Runs that recorded one track can't be told apart by it: each is named as one that may lack its copy.
-      if (!copies) lacks.push(...names.map((n) => `${n}'s track among its evidence`));
-      else lacks.push(`a copy of its track for each of ${names.join(', ')}, which recorded the same track: ${copies} of ${names.length} among its evidence`);
-    }
-    if (result.testsRun !== counted) lacks.push(`counting its ${counted} runs: it counted ${result.testsRun}`);
-    return lacks;
-  }
   private kindOwner(kind: string): Ext | undefined {
     for (const ext of this.exts.values()) if (ext.kinds.includes(kind)) return ext;
     return undefined;
@@ -2485,7 +2426,8 @@ class Host implements ExtensionHost {
     let url: URL | undefined;
     try { url = new URL(String(r.url)); } catch { /* no URL: no host the grant names */ }
     // The clause names the grant's own words, never the call's: a host or a path the package chose could carry anything.
-    const grants = ext.entry.grant.hosts ?? [];
+    const under = this.options.plant === 'fetch-under-provider-grant' ? (ext.manifest.uses ?? []).map((u) => this.providerOf(ext, u)).find((p) => p !== undefined) ?? ext : ext;
+    const grants = under.entry.grant.hosts ?? [];
     const at = url && ['http:', 'https:'].includes(url.protocol) ? grants.findIndex((g) => g.host === url.host) : -1;
     if (at < 0) {
       await this.refused(connection, 'deep.fetch', 'grant', `hosts: the call's host is none of the ${grants.length} the grant names`, [request]);
@@ -2511,22 +2453,13 @@ class Host implements ExtensionHost {
     }
   }
 
-  /** What keeps a schedule's run from starting (#365): a source it reads that no loaded plug-in registers, or a secret one needs that isn't held. */
-  private async blockedRun(decl: ScheduleDecl): Promise<string | null> {
-    return this.scheduleHost.blockedRun(decl);
-  }
-  /** Hands a run to its plug-in's job (#365), its calls carrying the run's scope; resolves with the run's verdict. */
-  private dispatchRun(decl: ScheduleDecl, run: { run: string; due: number }): Promise<Ended> | undefined {
-    return this.scheduleHost.dispatchRun(decl, run);
-  }
-
   async hook(request: HookRequest): Promise<HookReply>;
   async hook(line: HookRequestLine): Promise<{ adapter: string; events: { kind: string }[] }>;
   async hook(arg: HookRequest | HookRequestLine): Promise<HookReply | { adapter: string; events: { kind: string }[] }> {
     // Two callers share the name: the hub's hook request to every handler of a kind (#350), and the hook deep-hook
     // held, a line with its `v` and `event`, which binds and gates a session through its adapter (#349).
     const isLine = (a: HookRequest | HookRequestLine): a is HookRequestLine => 'event' in a && typeof (a as HookRequestLine).v === 'number';
-    return isLine(arg) ? this.hookLine(arg) : this.hookRequest(arg);
+    return isLine(arg) ? this.routing.hookLine(arg) : this.hookRequest(arg);
   }
   private async hookRequest(request: HookRequest): Promise<HookReply> {
     const { kind, deadline } = request;
@@ -2867,7 +2800,7 @@ class Host implements ExtensionHost {
       await scope.close();
     }
   }
-  async runCheck(kind: string, spec: CheckSpec, ctx: { checkout: string; deadline: number; environment?: string }): Promise<CheckResult> {
+  async runCheck(kind: string, spec: CheckSpec, ctx: { checkout: string; deadline: number; environment?: string; held_out?: number }): Promise<CheckResult> {
     // Refused before any package is asked.
     const bad = badDeadline('deadline', ctx.deadline);
     if (bad) throw Error(`a check run's ${bad}`);
@@ -2882,11 +2815,9 @@ class Host implements ExtensionHost {
     const scope = `${CHECK_RUN}${randomUUID()}`;
     try {
       this.canvasKeys.set(scope, { ext, keys: [] });
-      const input = playInput(spec as CheckSpec & { play?: unknown });
-      // #851: a shell.journeys input names its devices, sizes or journeys, which a playtest's never does.
-      const shellInput = isPlain(input) && ['journeys', 'devices', 'sizes'].some((k) => k in input);
-      this.plays.set(ext, { input, played: [], tracks: new Set(), shell: shellInput, ...(kind === 'side.feel' || kind === 'controls.agree' ? { feel: kind } : {}) });
-      const result = await this.checkRun(ext, ctx, (context) => this.ask(ext, ctx.deadline, kind, 'run', { type: kind, spec, ctx: context, scope }));
+      const running = runningOf(kind, playInput(spec as CheckSpec & { play?: unknown }), ctx.held_out);
+      await this.plays.begin(scope, { ext, ...running }, (await replicaPool(this.options.leases)) >= 1);
+      const result = await this.checkRun(ext, ctx, (context) => this.ask(ext, ctx.deadline, kind, 'run', { type: kind, spec: outputsRead(spec, ext.checkOutputs.get(kind)), ctx: context, scope }));
       const read = this.canvasKeys.get(scope)?.keys ?? [];
       const { isCheckResult } = await import('@deepbuild/conformance');
       if (!isCheckResult(result)) return nothing('failed', `${ext.entry.id}'s ${kind} returned no check result as check.kind@1 defines one`);
@@ -2895,15 +2826,17 @@ class Host implements ExtensionHost {
       // A pass built on canvas reads holds only with their content keys as its evidence (Check input: extension reads).
       const missing = read.filter((k) => !result.evidence.includes(k));
       if (result.outcome === 'passed' && missing.length) return nothing('failed', `${ext.entry.id}'s ${kind} reported passed without the content keys its deep.canvas.read calls returned as evidence (${missing.length} missing, first ${missing[0]})`);
-      const unplayed = result.outcome === 'passed' ? this.unplayed(ext, result) : [];
-      if (unplayed.length) return { ...nothing('failed'), failures: unplayed.map((m) => ({ test: 'extension host', file: '', line: 0, stack: null, assertion: false, message: `${ext.entry.id}'s ${kind} reported passed without ${m}` })) };
+      const wrong = mislisted(running, result);
+      if (wrong.length) return { ...result, outcome: 'failed', failures: [...wrong.map((w) => ({ ...w, file: '', line: 0, stack: null, assertion: true })), ...result.failures] };
+      const lacking = result.outcome === 'passed' ? unplayed(running, result) : [];
+      if (lacking.length) return { ...nothing('failed'), failures: lacking.map((m) => ({ test: 'extension host', file: '', line: 0, stack: null, assertion: false, message: `${ext.entry.id}'s ${kind} reported passed without ${m}` })) };
       return result;
     } catch (e) {
       if (e instanceof Overran) return nothing('overran', `${ext.entry.id}'s ${kind} ran past its deadline of ${ctx.deadline} ms${ext.place === 'sandbox' ? ', and was stopped' : ''}`);
       throw e;
     } finally {
       this.canvasKeys.delete(scope);
-      this.plays.delete(ext);
+      this.plays.end(scope);
     }
   }
   async deliver(events: Event[]): Promise<void> {
@@ -2919,9 +2852,6 @@ class Host implements ExtensionHost {
       await this.ask(ext, CALL_MS, 'events', 'deliver', { events: mine }).catch((e) => failed.push(`${ext.entry.id}: ${message(e)}`));
     }));
     if (failed.length) throw Error(`not every subscribed package took the events: ${failed.join('; ')}`);
-  }
-  private async hookLine(line: HookRequestLine): Promise<{ adapter: string; events: { kind: string }[] }> {
-    return this.routing.hookLine(line);
   }
   index(): { name: string; extension: string; fill: IndexFill } | undefined {
     const ext = [...this.exts.values()].find((e) => e.index && e.live);

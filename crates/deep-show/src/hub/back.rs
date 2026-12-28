@@ -17,7 +17,7 @@ fn behind(row: &mut Row, newer: &Row) {
         from: newer.rev,
         delta,
     });
-    row.doc = Value::Null;
+    row.doc = Default::default();
 }
 
 pub(super) fn push(rows: &mut Vec<Row>, mut row: Row) {
@@ -46,7 +46,7 @@ pub fn whole_of<'r>(rows: &'r [Row], row: &'r Row) -> Option<Cow<'r, Value>> {
     if chain.is_empty() {
         return Some(Cow::Borrowed(&at.doc));
     }
-    let mut value = at.doc.clone();
+    let mut value = Value::clone(&at.doc);
     for delta in chain.into_iter().rev() {
         apply(&mut value, delta);
     }
@@ -70,7 +70,7 @@ mod tests {
             patch: None,
             hash: format!("h{rev}"),
             state,
-            doc,
+            doc: doc.into(),
             back: None,
         }
     }

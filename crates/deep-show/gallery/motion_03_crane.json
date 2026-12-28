@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "Crane: stack the crates on the pallet",
+  "description": "An arrange@1 set stands the shelf against the wall and the barrel beside it on the dock, solved by relation. The hook sweeps the beam on an in_out_quad ease of the logic item's phase. Drop lets the crate fall with an out_bounce ease onto the pallet when the hook is over it; a drop anywhere else shakes the hook through a clip on the miss occurrence, and each landing bumps the camera on a spring.",
+  "size": [320, 180],
+  "seed": 7,
+  "camera": "cam",
+  "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "motion": "^1", "scene3d": "^1"}},
+  "controls": {
+    "drop": {"kind": "press", "class": "document", "role": "button", "label": "Drop", "keys": {"Space": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [0, 1.8, 0], "orbit": {"azimuth": 20, "elevation": 12, "distance": 30}, "view_width": 11, "near": 0.1, "far": 200}},
+    "sky": {"id": "sky", "kind": "sky@1", "name": "Sky", "order": "a01", "params": {"top": [0.2, 0.35, 0.7, 1], "low": [0.85, 0.75, 0.6, 1], "ambient_top": [0.6, 0.65, 0.75], "ambient_low": [0.3, 0.28, 0.25]}},
+    "dock": {"id": "dock", "kind": "mark.box@1", "name": "Dock", "order": "a02", "params": {"size": [11, 0.2, 4], "paint": {"fill": {"role": "muted"}}}, "at": {"pos": [0, -0.1, 0]}},
+    "wall": {"id": "wall", "kind": "mark.box@1", "name": "Wall", "order": "a03", "params": {"size": [11, 3, 0.2], "paint": {"fill": {"role": "raised"}}}, "at": {"pos": [0, 1.5, -1.9]}},
+    "pallet": {"id": "pallet", "kind": "mark.box@1", "name": "Pallet", "order": "a04", "params": {"size": [1.6, 0.2, 1.2], "paint": {"fill": {"role": "ink"}}}, "at": {"pos": [0, 0.1, 0]}},
+    "shelf": {"id": "shelf", "kind": "mark.box@1", "name": "Shelf", "order": "a05", "params": {"size": [1.2, 2.2, 0.6], "paint": {"fill": {"role": "raised"}}}, "at": {"pos": [3.4, 1.2, -1.5]}},
+    "barrel": {"id": "barrel", "kind": "mark.box@1", "name": "Barrel", "order": "a06", "params": {"size": [0.7, 1, 0.7], "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [-3.5, 0.5, -1.45]}},
+    "set": {"id": "set", "kind": "arrange@1", "name": "Dock set", "order": "a07", "params": {"items": ["shelf", "barrel"], "relations": [{"a": "shelf", "rel": "on", "b": "dock"}, {"a": "shelf", "rel": "against", "b": "wall"}, {"a": "barrel", "rel": "on", "b": "dock"}, {"a": "barrel", "rel": "next_to", "b": "wall"}]}},
+    "beam": {"id": "beam", "kind": "mark.box@1", "name": "Beam", "order": "a08", "params": {"size": [10, 0.2, 0.2], "paint": {"fill": {"role": "ink"}}}, "at": {"pos": [0, 4.3, 0]}},
+    "hook": {"id": "hook", "kind": "mark.box@1", "name": "Hook", "order": "a1", "params": {"size": [0.3, 0.3, 0.3], "paint": {"fill": {"role": "ink"}}}, "at": {"pos": [0, 4.05, 0]}},
+    "c1": {"id": "c1", "kind": "mark.box@1", "name": "Crate", "order": "a2", "params": {"size": [0.5, 0.5, 0.5], "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 3.65, 0]}},
+    "c2": {"id": "c2", "kind": "mark.box@1", "name": "Crate", "order": "a3", "params": {"size": [0.5, 0.5, 0.5], "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 3.65, 0]}},
+    "c3": {"id": "c3", "kind": "mark.box@1", "name": "Crate", "order": "a4", "params": {"size": [0.5, 0.5, 0.5], "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 3.65, 0]}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "2f41c7fed3e1babaa739ef842a3fe6c8e47a416501b518c642f53155d3ff2448", "reads": ["drop"], "writes": {"tri": {"type": "f64"}, "n": {"type": "f64"}, "p": {"type": "f64"}, "x1": {"type": "f64"}, "x2": {"type": "f64"}, "x3": {"type": "f64"}, "won": {"type": "i32"}}, "emits": {"drop": {"fields": {}, "max_per_step": 1}, "miss": {"fields": {}, "max_per_step": 1}, "land": {"fields": {}, "max_per_step": 1}}}}
+  },
+  "drivers": {
+    "hook_x": {"target": "items/hook/at/pos/0", "expr": "-3 + 6 * ease(in_out_quad, tri)", "vars": {"tri": "game.tri"}},
+    "c1_x": {"target": "items/c1/at/pos/0", "expr": "n >= 1 ? x : -3 + 6 * ease(in_out_quad, tri)", "vars": {"n": "game.n", "x": "game.x1", "tri": "game.tri"}},
+    "c1_y": {"target": "items/c1/at/pos/1", "expr": "n > 1 ? 0.45 : (n == 1 ? 3.65 + (0.45 - 3.65) * ease(out_bounce, p) : 3.65)", "vars": {"n": "game.n", "p": "game.p"}},
+    "c2_x": {"target": "items/c2/at/pos/0", "expr": "n >= 2 ? x : -3 + 6 * ease(in_out_quad, tri)", "vars": {"n": "game.n", "x": "game.x2", "tri": "game.tri"}},
+    "c2_y": {"target": "items/c2/at/pos/1", "expr": "n > 2 ? 0.95 : (n == 2 ? 3.65 + (0.95 - 3.65) * ease(out_bounce, p) : 3.65)", "vars": {"n": "game.n", "p": "game.p"}},
+    "c3_x": {"target": "items/c3/at/pos/0", "expr": "n >= 3 ? x : -3 + 6 * ease(in_out_quad, tri)", "vars": {"n": "game.n", "x": "game.x3", "tri": "game.tri"}},
+    "c3_y": {"target": "items/c3/at/pos/1", "expr": "n > 3 ? 1.45 : (n == 3 ? 3.65 + (1.45 - 3.65) * ease(out_bounce, p) : 3.65)", "vars": {"n": "game.n", "p": "game.p"}}
+  },
+  "clips": {
+    "shake": {"slots": {"h": {"type": "mark.box@1", "required": true}}, "span": "0.5s", "channels": {"r": {"target": "slot:h/at/rot/2", "type": "f32", "keys": {"k0": {"t": "0s", "value": 0, "interp": {"ease": {"name": "out_quad"}}}, "k1": {"t": "0.1s", "value": 18, "interp": {"ease": {"name": "in_out_quad"}}}, "k2": {"t": "0.25s", "value": -10, "interp": {"ease": {"name": "in_out_quad"}}}, "k3": {"t": "0.4s", "value": 4, "interp": {"ease": {"name": "in_quad"}}}, "k4": {"t": "0.5s", "value": 0}}}}},
+    "bump": {"slots": {"c": {"type": "camera@1", "required": true}}, "span": "0.6s", "channels": {"y": {"target": "slot:c/at/pos/1", "type": "f32", "keys": {"k0": {"t": "0s", "value": -0.12, "interp": {"spring": {"freq_hz": 5, "damping_ratio": 0.25}}}, "k1": {"t": "0.6s", "value": 0}}}}}
+  },
+  "placements": {
+    "miss": {"clip": "shake", "slots": {"h": "hook"}, "start_on": {"on": {"list": "game.occurrences", "kinds": ["miss"]}, "policy": "restart"}},
+    "thud": {"clip": "bump", "slots": {"c": "cam"}, "blend": "add", "start_on": {"on": {"list": "game.occurrences", "kinds": ["land"]}, "policy": "restart"}}
+  },
+  "assets": {"game_program": {"sha256": "2f41c7fed3e1babaa739ef842a3fe6c8e47a416501b518c642f53155d3ff2448", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

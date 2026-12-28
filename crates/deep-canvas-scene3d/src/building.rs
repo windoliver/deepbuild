@@ -4,19 +4,24 @@
 //! its own outline and its mitres from the walls that meet its ends; a slab builds the stair
 //! well it names into its own outline. Plan coordinates `[x, y]` are the item's x and z.
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::ops::{rad, tan};
 use deep_canvas::refs::{kind as names, Decl, Holds};
-use deep_canvas::registry::{Dependency, Manifest, Module, Range, Registrar, Semver};
+use deep_canvas::registry::{Manifest, Module, Registrar};
 use serde_json::{json, Map, Value};
 
 use crate::builders::{self, outline, prism, Ctx, Fault};
 use crate::geom::{area2, Mesh, V2, V3};
+use crate::params::{num, pair};
 
+mod pdf;
+pub mod plan;
 pub mod rules;
+mod sheet;
 pub mod timber;
 
 /// The building module's kinds.
-pub const KINDS: [&str; 10] = [
+pub const KINDS: [&str; 11] = [
     "arch.wall@1",
     "arch.opening@1",
     "arch.slab@1",
@@ -27,6 +32,7 @@ pub const KINDS: [&str; 10] = [
     "arch.guard_rail@1",
     timber::FRAME,
     timber::BRACKET,
+    plan::SHEET_KIND,
 ];
 
 /// A stair's riser is at most this tall (Building module).
@@ -34,53 +40,28 @@ pub const RISER_MAX: f64 = 0.18;
 /// A stair's going, metres.
 const GOING: f64 = 0.25;
 
-fn manifest() -> Manifest {
-    let dep = |r: &str| Dependency {
-        range: Range::parse(r).expect("a range"),
-        optional: false,
-    };
-    Manifest {
-        name: "building".into(),
-        version: Semver {
-            major: 1,
-            minor: 0,
-            patch: 0,
-        },
-        core: Range::parse("*").expect("a range"),
-        depends_on: [
-            ("scene3d".to_string(), dep("^1")),
-            ("motion".to_string(), dep("^1")),
-        ]
-        .into_iter()
-        .collect(),
-        feature: "building".into(),
-        license: "Apache-2.0".into(),
-        implements: "building@1".into(),
-        implementation: deep_canvas::registry::Implementation::reference(
-            "building",
-            Semver::parse("1.0.0").expect("a version"),
-        ),
-    }
-}
-
 /// The building module.
 pub fn module() -> Module {
     Module {
-        manifest: manifest(),
+        manifest: Manifest::first("building", &["scene3d", "motion"], &[]),
         register,
     }
 }
 
 fn register(r: &mut Registrar) {
     for spec in crate::spec::building() {
-        let name = &spec.kind["arch.".len()..spec.kind.len() - "@1".len()];
-        r.kind(crate::spec::entry(&spec, "arch", name), &[], "")
+        let (family, name) = spec.kind[..spec.kind.len() - "@1".len()]
+            .split_once('.')
+            .expect("a family and a name");
+        r.kind(crate::spec::entry(&spec, family, name), &[], "")
             // #1801: the wall an opening cuts, and the items a slab's or a roof's holes take.
             // #1219: the frame a bracket set or a roof stands on.
             .refs(&[
                 Decl::new("params/wall", Holds::Item, names::TARGET),
                 Decl::new("params/holes", Holds::Item, names::TARGET),
                 Decl::new("params/frame", Holds::Item, names::TARGET),
+                Decl::new("params/level", Holds::Item, names::TARGET),
+                Decl::new("params/image", Holds::Asset, names::ASSET),
             ]);
         crate::descriptions::describe(r, spec.kind);
     }
@@ -88,6 +69,7 @@ fn register(r: &mut Registrar) {
     r.in_3d(include_str!("building_paths.json"));
     crate::build::operators(r, "building", is_building, shades, keyed);
     rules::register(r);
+    plan::register(r);
     // A corner of a house, so the kit evaluates the module's operators on its kinds.
     r.fixture("house", house(), None).sidecar(json!({
         "codes": [],
@@ -96,15 +78,101 @@ fn register(r: &mut Registrar) {
             "fields": ["arch.wall@1/params/a", "arch.wall@1/params/b", "arch.slab@1/params/outline", "arch.stair@1/params/rise"],
         },
     }));
+    for (name, code, title, walls, at) in [
+        (
+            "opening-crosses-junction",
+            "opening.crosses-junction",
+            "A window across where another wall meets its wall",
+            [[0.0, 0.0, 5.4, 0.0], [3.6, 0.0, 3.6, 3.0]],
+            3.6,
+        ),
+        (
+            "opening-near-end",
+            "opening.near-end",
+            "A window at the very end of its wall",
+            [[0.0, 0.0, 4.0, 0.0], [0.0, 3.0, 4.0, 3.0]],
+            0.5,
+        ),
+    ] {
+        r.fixture(
+            name,
+            two_walls_with_a_window_on_the_first(title, walls, at),
+            None,
+        )
+        .planted()
+        .sidecar(json!({
+            "codes": [code],
+            "covers": {"kinds": ["arch.opening@1"], "fields": ["arch.opening@1/params/at_along"]},
+        }));
+    }
+    r.fixture("zone-open", unclosed(), None)
+        .planted()
+        .sidecar(json!({
+            "codes": ["zone.open"],
+            "covers": {"kinds": ["arch.zone@1"], "fields": ["arch.zone@1/params/outline"]},
+        }));
+    r.fixture("stair-riser-too-tall", steep(), None)
+        .planted()
+        .sidecar(json!({
+            "codes": ["stair.riser-too-tall"],
+            "covers": {"kinds": ["arch.stair@1"], "fields": ["arch.stair@1/params/risers"]},
+        }));
+}
+
+fn steep() -> Value {
+    json!({
+        "format": 1, "profile": "figure", "title": "A stair set to ten risers over a 2.6 m rise",
+        "description": "A stair set to ten risers over a 2.6 m rise",
+        "size": [480, 360], "camera": "cam", "requires": {"modules": {"scene3d": "^1", "building": "^1"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                    "params": {"projection": "isometric", "target": [0, 1.3, 1.5], "view_width": 8}},
+            "stair": {"id": "stair", "kind": "arch.stair@1", "name": "Stair", "order": "a1",
+                      "params": {"type": "straight", "rise": 2.6, "width": 0.9, "risers": 10}}
+        }
+    })
+}
+
+fn fixture_wall(id: &str, [ax, ay, bx, by]: [f64; 4], thickness: f64, order: &str) -> Value {
+    json!({"id": id, "kind": "arch.wall@1", "name": id, "order": order,
+           "params": {"a": [ax, ay], "b": [bx, by], "thickness": thickness, "height": 2.7, "justify": "center", "outside": "left", "cut_height": 1.2}})
+}
+
+fn unclosed() -> Value {
+    json!({
+        "format": 1, "profile": "figure", "title": "A room whose walls leave one side open",
+        "description": "A room whose walls leave one side open",
+        "size": [480, 360], "camera": "cam", "requires": {"modules": {"scene3d": "^1", "building": "^1"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                    "params": {"projection": "isometric", "target": [2, 1, 1.5], "view_width": 10}},
+            "s": fixture_wall("s", [0.0, 0.0, 4.0, 0.0], 0.12, "a1"),
+            "e": fixture_wall("e", [4.0, 0.0, 4.0, 3.0], 0.12, "a2"),
+            "n": fixture_wall("n", [4.0, 3.0, 0.0, 3.0], 0.12, "a3"),
+            "room": {"id": "room", "kind": "arch.zone@1", "name": "Room", "order": "a4",
+                     "params": {"outline": [[0, 0], [4, 0], [4, 3], [0, 3]], "name": "Room"}}
+        }
+    })
+}
+
+fn two_walls_with_a_window_on_the_first(title: &str, walls: [[f64; 4]; 2], at: f64) -> Value {
+    json!({
+        "format": 1, "profile": "figure", "title": title, "description": title,
+        "size": [480, 360], "camera": "cam", "requires": {"modules": {"scene3d": "^1", "building": "^1"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                    "params": {"projection": "isometric", "target": [2.5, 1, 1.5], "view_width": 10}},
+            "w": fixture_wall("w", walls[0], 0.12, "a1"),
+            "x": fixture_wall("x", walls[1], 0.12, "a2"),
+            "win": {"id": "win", "kind": "arch.opening@1", "name": "Window", "order": "a3", "parent": "w",
+                    "params": {"wall": "w", "type": "window", "at_along": at, "width": 1, "height": 1.2, "sill": 0.9}}
+        }
+    })
 }
 
 /// Two walls meeting at a corner with a door in one, a floor with a stair's well, a gable roof
 /// and the stair.
 fn house() -> Value {
-    let wall = |id: &str, a: [f64; 2], b: [f64; 2], order: &str| {
-        json!({"id": id, "kind": "arch.wall@1", "name": id, "order": order,
-               "params": {"a": a, "b": b, "thickness": 0.2, "height": 2.7, "justify": "center", "outside": "left", "cut_height": 1.2}})
-    };
     json!({
         "format": 1, "profile": "figure", "title": "A corner of a house",
         "description": "Two walls at a corner, a door in one, a floor with a stair's well, a gable roof and the stair.",
@@ -112,8 +180,8 @@ fn house() -> Value {
         "items": {
             "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
                     "params": {"projection": "isometric", "target": [2, 1, 1.5], "view_width": 12}},
-            "wa": wall("wa", [0.0, 0.0], [4.0, 0.0], "a1"),
-            "wb": wall("wb", [4.0, 0.0], [4.0, 3.0], "a2"),
+            "wa": fixture_wall("wa", [0.0, 0.0, 4.0, 0.0], 0.2, "a1"),
+            "wb": fixture_wall("wb", [4.0, 0.0, 4.0, 3.0], 0.2, "a2"),
             "door": {"id": "door", "kind": "arch.opening@1", "name": "Door", "order": "a3", "parent": "wa",
                      "params": {"wall": "wa", "type": "door", "at_along": 1, "width": 0.9, "height": 2.1, "sill": 0}},
             "floor": {"id": "floor", "kind": "arch.slab@1", "name": "Floor", "order": "a4",
@@ -138,10 +206,7 @@ fn shades(d: &Value, i: &str, item: &Value) -> bool {
 }
 
 fn items(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    doc.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(doc.get("items"))
 }
 
 fn kind_of(item: &Value) -> &str {
@@ -149,18 +214,7 @@ fn kind_of(item: &Value) -> &str {
 }
 
 fn v2(v: Option<&Value>) -> Option<V2> {
-    let a = v?.as_array().filter(|a| a.len() == 2)?;
-    Some([a[0].as_f64()?, a[1].as_f64()?])
-}
-
-fn num(p: &Value, name: &str, default: f64) -> Result<f64, Fault> {
-    match p.get(name) {
-        None => Ok(default),
-        Some(v) => v
-            .as_f64()
-            .filter(|x| x.is_finite())
-            .ok_or_else(|| format!("params/{name}")),
-    }
+    v.and_then(pair)
 }
 
 fn pos(item: &Value) -> V3 {
@@ -232,11 +286,7 @@ fn keyed(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Value {
             }
         }
         "arch.slab@1" | "arch.zone@1" => {
-            let named = item
-                .pointer("/params/holes")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten();
+            let named = elements_in(item.pointer("/params/holes"));
             let floor = item.pointer("/params/floor").into_iter();
             for h in named.chain(floor).filter_map(Value::as_str) {
                 if let Some(v) = get(h) {
@@ -293,7 +343,7 @@ pub fn build(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Resu
     let p = item.get("params").cloned().unwrap_or(json!({}));
     let on_frame = p.get("type").and_then(Value::as_str);
     let mut m = match kind_of(item) {
-        "arch.wall@1" => wall(doc, id, &p)?,
+        "arch.wall@1" => wall(doc, id, &p, planted)?,
         "arch.opening@1" => opening(doc, &p)?,
         "arch.slab@1" => slab(doc, item, &p)?,
         "arch.roof@1" if on_frame.is_some_and(|t| timber::ROOFS.contains(&t)) => {
@@ -313,6 +363,7 @@ pub fn build(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Resu
             m
         }
         "arch.guard_rail@1" => guard_rail(doc, item, &p)?,
+        plan::SHEET_KIND => Mesh::default(),
         _ => return Err("kind".into()),
     };
     m.orient();
@@ -343,6 +394,15 @@ fn plan_of(p: &Value) -> Result<Plan, Fault> {
     })
 }
 
+impl Plan {
+    fn end(&self) -> V2 {
+        [
+            self.a[0] + self.d[0] * self.len,
+            self.a[1] + self.d[1] * self.len,
+        ]
+    }
+}
+
 /// How far the face at offset `w` runs past the joint at `end` (0 at a, 1 at b), along the
 /// wall away from the joint's inside, so it meets the face of the wall `e` leaves along.
 fn mitre(f: V2, e: V2, n: V2, w: f64) -> f64 {
@@ -359,7 +419,42 @@ fn mitre(f: V2, e: V2, n: V2, w: f64) -> f64 {
     (n[0] * w * k[1] - k[0] * n[1] * w) / det
 }
 
-fn wall(doc: &Value, id: &str, p: &Value) -> Result<Mesh, Fault> {
+fn leaves(doc: &Value, id: &str, p: &Value, end: V2) -> Option<V2> {
+    let me = json!({"params": p});
+    neighbours(doc, id, &me).into_iter().find_map(|(_, w)| {
+        let (wa, wb) = (v2(w.pointer("/params/a"))?, v2(w.pointer("/params/b"))?);
+        let (from, to) = if near(wa, end) {
+            (wa, wb)
+        } else if near(wb, end) {
+            (wb, wa)
+        } else {
+            return None;
+        };
+        let l = deep_canvas::ops::hypot(to[0] - from[0], to[1] - from[1]);
+        (l > EPS).then(|| [(to[0] - from[0]) / l, (to[1] - from[1]) / l])
+    })
+}
+
+fn trims(doc: &Value, id: &str, p: &Value, plan: &Plan, t: f64, faces: [f64; 2]) -> [[f64; 2]; 2] {
+    let limit = 10.0 * t;
+    let ends = [
+        (plan.d, leaves(doc, id, p, plan.a)),
+        ([-plan.d[0], -plan.d[1]], leaves(doc, id, p, plan.end())),
+    ];
+    faces.map(|w| ends.map(|(f, e)| e.map_or(0.0, |e| mitre(f, e, plan.n, w).clamp(-limit, limit))))
+}
+
+fn cutout(opening: &Value) -> Result<[f64; 4], Fault> {
+    let p = opening.get("params").unwrap_or(&Value::Null);
+    Ok([
+        num(p, "at_along", 0.0)?,
+        num(p, "width", 0.9)?,
+        num(p, "sill", 0.0)?,
+        num(p, "height", 2.1)?,
+    ])
+}
+
+fn wall(doc: &Value, id: &str, p: &Value, planted: Option<&str>) -> Result<Mesh, Fault> {
     let plan = plan_of(p)?;
     let t = num(p, "thickness", 0.2)?;
     let h = num(p, "height", 2.7)?;
@@ -380,45 +475,27 @@ fn wall(doc: &Value, id: &str, p: &Value) -> Result<Mesh, Fault> {
         return Err("params/outside".into());
     }
     let cut = num(p, "cut_height", 1.2)?;
-    let b = [
-        plan.a[0] + plan.d[0] * plan.len,
-        plan.a[1] + plan.d[1] * plan.len,
-    ];
-    // Each end's neighbour, by ID order: the direction it leaves the joint along.
-    let me = json!({"params": p});
-    let leaves = |end: V2| -> Option<V2> {
-        neighbours(doc, id, &me).into_iter().find_map(|(_, w)| {
-            let (wa, wb) = (v2(w.pointer("/params/a"))?, v2(w.pointer("/params/b"))?);
-            let (from, to) = if near(wa, end) {
-                (wa, wb)
-            } else if near(wb, end) {
-                (wb, wa)
-            } else {
-                return None;
-            };
-            let l = deep_canvas::ops::hypot(to[0] - from[0], to[1] - from[1]);
-            (l > EPS).then(|| [(to[0] - from[0]) / l, (to[1] - from[1]) / l])
-        })
-    };
-    let (at_a, at_b) = (leaves(plan.a), leaves(b));
-    let limit = 10.0 * t;
-    let ua = |w: f64| at_a.map_or(0.0, |e| mitre(plan.d, e, plan.n, w).clamp(-limit, limit));
-    let ub = |w: f64| {
-        at_b.map_or(0.0, |e| {
-            mitre([-plan.d[0], -plan.d[1]], e, plan.n, w).clamp(-limit, limit)
-        })
-    };
+    let trims = trims(doc, id, p, &plan, t, [w0, w1]);
     // The elevation (along, height): a door down to the floor notches the outline, any other
     // opening is a hole in it.
     let mut notches = Vec::new();
     let mut holes = Vec::new();
-    for (_, o) in openings(doc, id) {
-        let q = o.get("params").cloned().unwrap_or(json!({}));
-        let (at, width) = (num(&q, "at_along", 0.0)?, num(&q, "width", 0.9)?);
+    let cutouts = openings(doc, id)
+        .into_iter()
+        .map(|(_, o)| {
+            let mut out = cutout(o)?;
+            let door = o.pointer("/params/type").and_then(Value::as_str) != Some("window");
+            if door && planted == Some(plan::DOOR_MOVED) {
+                out[0] += plan::DOOR_SHIFT;
+            }
+            Ok(out)
+        })
+        .collect::<Result<Vec<_>, Fault>>()?;
+    for &[at, width, sill, height] in &cutouts {
         let u0 = (at - width / 2.0).max(0.0);
         let u1 = (at + width / 2.0).min(plan.len);
-        let v0 = num(&q, "sill", 0.0)?.max(0.0);
-        let v1 = (v0 + num(&q, "height", 2.1)?).min(h);
+        let v0 = sill.max(0.0);
+        let v1 = (v0 + height).min(h);
         if u1 - u0 < EPS || v1 - v0 < EPS {
             continue;
         }
@@ -438,9 +515,9 @@ fn wall(doc: &Value, id: &str, p: &Value) -> Result<Mesh, Fault> {
     let lift = |q: V2, cap: usize| -> V3 {
         let w = if cap == 0 { w0 } else { w1 };
         let u = if q[0].abs() < EPS {
-            ua(w)
+            trims[cap][0]
         } else if (q[0] - plan.len).abs() < EPS {
-            plan.len - ub(w)
+            plan.len - trims[cap][1]
         } else {
             q[0]
         };
@@ -461,13 +538,9 @@ fn wall(doc: &Value, id: &str, p: &Value) -> Result<Mesh, Fault> {
     }
     // Its plan at the cut height: the runs of wall the openings leave.
     let mut runs = vec![[0.0, plan.len]];
-    for (_, o) in openings(doc, id) {
-        let q = o.get("params").cloned().unwrap_or(json!({}));
-        let (at, width) = (num(&q, "at_along", 0.0)?, num(&q, "width", 0.9)?);
+    for [at, width, sill, height] in cutouts {
         let (u0, u1) = (at - width / 2.0, at + width / 2.0);
-        let v0 = num(&q, "sill", 0.0)?;
-        let v1 = v0 + num(&q, "height", 2.1)?;
-        if (v0..v1).contains(&cut) {
+        if (sill..sill + height).contains(&cut) {
             runs = runs
                 .into_iter()
                 .flat_map(|[s, e]| [[s, e.min(u0)], [s.max(u1), e]])
@@ -482,11 +555,12 @@ fn wall(doc: &Value, id: &str, p: &Value) -> Result<Mesh, Fault> {
         "a".into(),
         [[plan.a[0], 0.0, plan.a[1]], dx, [0.0, 1.0, 0.0], nx],
     );
+    let b = plan.end();
     m.anchors
         .insert("b".into(), [[b[0], 0.0, b[1]], dx, [0.0, 1.0, 0.0], nx]);
     m.outputs.insert(
         "mitres".into(),
-        json!({"a": [ua(w0), ua(w1)], "b": [ub(w0), ub(w1)]}),
+        json!({"a": trims.map(|f| f[0]), "b": trims.map(|f| f[1])}),
     );
     Ok(m)
 }
@@ -527,14 +601,7 @@ fn opening(doc: &Value, p: &Value) -> Result<Mesh, Fault> {
     };
     let thick = if door { 0.04 } else { 0.02 };
     let doc0 = json!({"items": {}});
-    let ctx = Ctx {
-        doc: &doc0,
-        id: "",
-        plants: Default::default(),
-        outlines: &[],
-        planted: None,
-        pool: None,
-    };
+    let ctx = Ctx::bare(&doc0, "");
     let leaf = builders::build("slab@1", &json!({"size": [width, height, thick]}), &ctx)?;
     // The leaf turns about its hinge, the side it hangs on, by `open` of a quarter turn.
     let angle = rad(90.0 * open) * swing * if left { 1.0 } else { -1.0 };
@@ -615,13 +682,7 @@ fn convex(poly: &[V2]) -> bool {
 fn plan_holes(doc: &Value, item: &Value, p: &Value, outer: &[V2]) -> Result<Vec<Vec<V2>>, Fault> {
     let me = pos(item);
     let mut out = Vec::new();
-    for (k, h) in p
-        .get("holes")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (k, h) in elements_in(p.get("holes")).enumerate() {
         let at = format!("params/holes/{k}");
         let hole: Vec<V2> = match h {
             Value::String(id) => {
@@ -802,14 +863,7 @@ fn roof(p: &Value) -> Result<Mesh, Fault> {
         }
         "conical" => {
             let doc0 = json!({"items": {}});
-            let ctx = Ctx {
-                doc: &doc0,
-                id: "",
-                plants: Default::default(),
-                outlines: &[],
-                planted: None,
-                pool: None,
-            };
+            let ctx = Ctx::bare(&doc0, "");
             builders::build(
                 "lathe@1",
                 &json!({"outline": [[hx.max(hz), 0, false], [0, rise, false]], "segments": 24}),
@@ -842,7 +896,7 @@ fn stair(item: &Value, p: &Value, planted: Option<&str>) -> Result<(Mesh, Vec<V2
     if !["none", "left", "right", "both"].contains(&rails) {
         return Err("params/rails".into());
     }
-    let risers = rules::risers(rise, planted);
+    let risers = rules::risers_of(p, rise, planted);
     let r = rise / risers as f64;
     let split = match p.get("split") {
         None => 0,
@@ -915,19 +969,7 @@ fn stair(item: &Value, p: &Value, planted: Option<&str>) -> Result<(Mesh, Vec<V2
                 let d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
                 let lf = [-d[1] * turn, d[0] * turn];
                 let base = [a[0] + lf[0] * w, a[1] + lf[1] * w];
-                let rail = prism(
-                    &[[0.0, 0.0], [len, 0.0], [len, 0.05], [0.0, 0.05]],
-                    &[],
-                    |q, cap| {
-                        let s = if cap == 0 { 0.0 } else { 0.05 };
-                        [
-                            base[0] + d[0] * q[0] + lf[0] * s,
-                            0.9 + q[1],
-                            base[1] + d[1] * q[0] + lf[1] * s,
-                        ]
-                    },
-                );
-                m.append(&rail, &format!(".rail.{side}"));
+                m.append(&rail(base, d, lf, len, 0.9, 0.05), &format!(".rail.{side}"));
             }
         }
     }
@@ -954,6 +996,21 @@ fn stair(item: &Value, p: &Value, planted: Option<&str>) -> Result<(Mesh, Vec<V2
     m.outputs.insert("going".into(), json!(GOING));
     m.outputs.insert("well".into(), json!(well));
     Ok((m, well))
+}
+
+fn rail(a: V2, d: V2, n: V2, len: f64, y: f64, high: f64) -> Mesh {
+    prism(
+        &[[0.0, 0.0], [len, 0.0], [len, high], [0.0, high]],
+        &[],
+        |q, cap| {
+            let s = if cap == 0 { 0.0 } else { 0.05 };
+            [
+                a[0] + d[0] * q[0] + n[0] * s,
+                y + q[1],
+                a[1] + d[1] * q[0] + n[1] * s,
+            ]
+        },
+    )
 }
 
 fn guard_rail(doc: &Value, item: &Value, p: &Value) -> Result<Mesh, Fault> {
@@ -1011,19 +1068,7 @@ fn guard_rail(doc: &Value, item: &Value, p: &Value) -> Result<Mesh, Fault> {
         }
         let d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
         let n = [-d[1], d[0]];
-        let rail = prism(
-            &[[0.0, 0.0], [len, 0.0], [len, 1.0], [0.0, 1.0]],
-            &[],
-            |q, cap| {
-                let s = if cap == 0 { 0.0 } else { 0.05 };
-                [
-                    a[0] + d[0] * q[0] + n[0] * s,
-                    top + q[1],
-                    a[1] + d[1] * q[0] + n[1] * s,
-                ]
-            },
-        );
-        m.append(&rail, &format!(".{k}"));
+        m.append(&rail(a, d, n, len, top, 1.0), &format!(".{k}"));
     }
     Ok(m)
 }

@@ -124,6 +124,7 @@ impl Oit {
         if !self.active {
             return None;
         }
+        deep_gpu::readback::submit_to_host(&device.device, &device.queue);
         let (tx, rx) = std::sync::mpsc::channel();
         self.staging
             .slice(..)

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "after-first-exported-after-the-second-shown.png",
+    "bytes": 2111,
+    "sha256": "4de556fca0ebcefecaa134295f483e55d1298cb0cd8f574429e4a4a89688e258",
+    "commit": "a57a82a167671135e372502c51c9a8948d9f55f8"
+  },
+  {
+    "name": "before-first-exported-after-the-second-shown.png",
+    "bytes": 2111,
+    "sha256": "2a410ebd73e71c3265e225bb249ca838a34769549df39ae96aec5714407efdf0",
+    "commit": "a57a82a167671135e372502c51c9a8948d9f55f8"
+  }
+]

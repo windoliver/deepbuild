@@ -412,6 +412,37 @@ describe('a check with many missing causes', () => {
   });
 });
 
+describe('a timing report that cannot count', () => {
+  it.each([{ reasons: ['other machine'] }, { reasons: [] }])(
+    'names each rejected run without changing the open item for the same reading ($reasons)', ({ reasons }) => {
+      const c = check('speed');
+      const clean = run(c, 'passed');
+      const reading = () => run(c, 'uncounted', { timing: { outcome: 'reading', reasons, warm: false } });
+      const first = reading(), second = reading();
+      const one = verdict(claim({ checks: [c], runs: [clean, first] }));
+      const both = verdict(claim({ checks: [c], runs: [clean, first, second] }));
+      for (const r of [first, second]) expect(both.reasons.join(' ')).toContain(r.run);
+      expect(both.open_items[0]!.id).toBe(one.open_items[0]!.id);
+    },
+  );
+  it.each([['INVALID', 'INVALID'], ['reading', 'INCONCLUSIVE']] as const)(
+    'keeps a %s report visible beside a clean run even when it gives no reasons', (outcome, expected) => {
+      const c = check('speed');
+      const rejected = run(c, 'uncounted', { timing: { outcome, reasons: [], warm: false } });
+      const v = verdict(claim({ checks: [c], runs: [run(c, 'passed'), rejected] }));
+      expect(v.outcome).toBe(expected);
+      expect(v.reasons.join(' ')).toContain(rejected.run);
+    },
+  );
+  it('never counts or carries a reported reading even if the runner marked it passed', () => {
+    const c = check('speed');
+    const reading = run(c, 'passed', { timing: { outcome: 'reading', reasons: ['other machine'], warm: false } });
+    const input = claim({ checks: [c], runs: [reading] });
+    expect(verdict(input).checks[0]).toMatchObject({ outcome: 'INCONCLUSIVE', clean: 0, counted: [] });
+    expect(selectReruns({ ...input, commit: C, changes: [{ from: D, paths: [] }] })).toEqual({ rerun: ['speed'], kept: {} });
+  });
+});
+
 describe('a claim with no checks', () => {
   it('is INVALID with an open item, and its reason names each requirement', () => {
     const v = verdict(claim({ requirements: [{ req: 'req:DEF#R9', depth: 'unit', oracle: 'person', on_base: 'passes', ask: 'ask:A', answer: 'PASS' }] }));
@@ -689,5 +720,29 @@ describe('the flaky row names the tests that failed (#30)', () => {
     expect(v.outcome).toBe('INCONCLUSIVE');
     expect(v.reasons.join('\n')).toMatch(/passed and failed on real runs of one commit; failing runs run:R\d+ \(failing tests: the trial is still open\)/);
     expect(v.open_items.find((i) => i.check === 'trial')?.text).toBe('trial INCONCLUSIVE: passed and failed on real runs of one commit');
+  });
+});
+
+describe('a score check', () => {
+  const scored = (scores: (number | null)[], better: 'lower' | 'higher', bound: number | null) => {
+    const c = check('score');
+    return verdict(claim({ requirements: [{ req: REQ, depth: 'unit', oracle: 'code', on_base: 'passes', score: { unit: 'ms', better, honest_bound: bound } }], checks: [c], runs: scores.map((score) => run(c, 'passed', { score })) }));
+  };
+  it('reads INVALID past its honest bound, naming the requirement, the reading and the bound', () => {
+    const v = scored([2], 'lower', 5);
+    expect(v.outcome).toBe('INVALID');
+    expect(v.reasons).toContain(`${REQ}'s score 2 ms is past its honest bound of 5 ms`);
+    expect(scored([9], 'higher', 5).outcome).toBe('INVALID');
+  });
+  it('passes on the bound and inside it, and with no bound at all', () => {
+    expect(scored([5], 'lower', 5).outcome).toBe('PASS');
+    expect(scored([7], 'lower', 5).outcome).toBe('PASS');
+    expect(scored([3], 'higher', 5).outcome).toBe('PASS');
+    expect(scored([1], 'lower', null).outcome).toBe('PASS');
+  });
+  it('reads INVALID when a counted run reported no score', () => {
+    const v = scored([7, null], 'lower', 5);
+    expect(v.outcome).toBe('INVALID');
+    expect(v.reasons.join(' ')).toContain(`${REQ}'s score check reported no score`);
   });
 });

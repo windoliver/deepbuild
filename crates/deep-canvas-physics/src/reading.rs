@@ -90,6 +90,13 @@ pub fn yaw([x, y, z, w]: [f64; 4]) -> f64 {
     ))
 }
 
+pub fn lean([x, y, z, w]: [f64; 4]) -> f64 {
+    ops::deg(ops::atan2(
+        -2.0 * (x * y + w * z),
+        1.0 - 2.0 * (x * x + z * z),
+    ))
+}
+
 fn length(v: &[f64]) -> f64 {
     ops::sqrt(v.iter().map(|x| x * x).sum())
 }
@@ -121,6 +128,7 @@ fn raw(
     let body = || s.bodies.iter().find(|b| b.id == from);
     let joint = || joints.iter().find(|j| j.id == from);
     let walker = || walkers.iter().find(|c| c.id == from);
+    let wing = || s.wings.iter().find(|x| x.id == from);
     let flag = |on: bool| vec![f64::from(u8::from(on))];
     Some(match read {
         Read::Position => body()?.pos.to_vec(),
@@ -135,6 +143,7 @@ fn raw(
         Read::AccelerationSize => vec![length(change.get(from)?)],
         Read::Mass => vec![body()?.mass],
         Read::Yaw => vec![yaw(body()?.rot)],
+        Read::Lean => vec![lean(body()?.rot)],
         Read::Energy => vec![body()?.energy],
         Read::ContactCount => vec![f64::from(body()?.contacts)],
         Read::ContactForce | Read::ContactFriction => {
@@ -145,10 +154,21 @@ fn raw(
         Read::JointVelocity => vec![joint()?.velocity.unwrap_or(0.0)],
         Read::JointForce => vec![joint()?.force, joint()?.torque],
         Read::MotorForce => vec![joint()?.motor],
+        Read::Dent => vec![s.panels.iter().find(|p| p.id == from)?.deepest],
         Read::Grounded => flag(walker()?.grounded),
         Read::Sliding => flag(walker()?.sliding),
         Read::Crouched => flag(walker()?.crouched),
-        Read::Pose | Read::ParticlePositions | Read::Expr => return None,
+        Read::Seated => flag(walker()?.seated.is_some()),
+        Read::Lift => vec![wing()?.lift_newtons],
+        Read::Drag => vec![wing()?.drag_newtons],
+        Read::Alpha => vec![wing()?.alpha_deg],
+        Read::Pose
+        | Read::ParticlePositions
+        | Read::Expr
+        | Read::SlipRatio
+        | Read::SlipAngle
+        | Read::EngineSpeed
+        | Read::Gear => return None,
     })
 }
 
@@ -419,6 +439,8 @@ mod tests {
             step: 0,
             bodies: vec![ball],
             soft: Vec::new(),
+            wings: Vec::new(),
+            panels: Vec::new(),
         }
     }
 
@@ -540,6 +562,8 @@ mod tests {
             step: 1,
             bodies: Vec::new(),
             soft: vec![soft],
+            wings: Vec::new(),
+            panels: Vec::new(),
         };
         let of = |id: &str| {
             value(

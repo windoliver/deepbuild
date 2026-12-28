@@ -76,3 +76,9 @@ pub(super) fn function_kind_misses(
     }
     walk(f["steps"].as_object()?, functions, shipped, kind, depth)
 }
+
+pub(super) fn past_written(name: &str, steps: &Value) -> Option<String> {
+    let n = steps.as_object().map_or(0, |m| m.len());
+    let cap = crate::check::MAX_STEPS;
+    (n > cap).then(|| format!("{name}: {n} steps as written, past {cap}"))
+}

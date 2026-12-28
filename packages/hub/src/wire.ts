@@ -1,11 +1,11 @@
 // What crosses the socket and the threads: every socket line is one JSON object with `v`, and every refusal
 // is error@3's shape. Shared by the main thread, the parser workers and the core.
 import { execFile } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
 import { ulid as eventId } from '@deepbuild/record/ids';
 export { ulidTime } from '@deepbuild/record/ids';
 
 export const VERSION = 1;
+export const MAX_LINE = 64 << 20;
 /** The features the hub lists in its hello; a client turns off any of its own the hub doesn't list. */
 export const FEATURES: readonly string[] = [
   // Every method the app calls (#41): crates/deep-app/src/hub.rs NEEDS checks this hello against them.
@@ -89,13 +89,14 @@ export const startOf = (pid: number): Promise<string | undefined> => new Promise
     done(undefined);
   }
 });
+export const thisProcess = async (): Promise<{ pid: number; start: string }> => ({ pid: process.pid, start: (await startOf(process.pid)) ?? '' });
 
 /** Preserve the hook clock's normalization, then use the database-free event-ID entry. */
-export function ulid(ms: number, hex = randomBytes(10).toString('hex')): string {
+export function ulid(ms: number, hex = process.getBuiltinModule('node:crypto').randomBytes(10).toString('hex')): string {
   return eventId(Math.max(0, Math.floor(ms)), hex);
 }
 /** A ULID at `ms` whose random part is a hash of `key`, so the same source always gets the same ID and the record holds it once. */
-export const derivedId = (ms: number, key: string): string => ulid(ms, createHash('sha256').update(key).digest('hex').slice(0, 20));
+export const derivedId = (ms: number, key: string): string => ulid(ms, process.getBuiltinModule('node:crypto').createHash('sha256').update(key).digest('hex').slice(0, 20));
 
 /** An event a hook request maps to, its data held to its kind's catalogue fields; the core fills the counters. */
 export interface Draft { kind: string; v: number; id: string; ts: number; seq?: string; subject?: string; data: Record<string, unknown>; fill?: 'msg' | 'turn' | 'loads'; queued?: boolean }
@@ -156,15 +157,16 @@ export interface HookMeta {
   interrupted?: boolean;
   /** A reading naming a payload value the facts don't list (#3430), for the core to record the hook unverified. */
   unlisted?: string;
+  drift?: { version: string; lacks: Record<string, string>; watched?: boolean };
   /** A caller name the payload's own fields contradict, for the core to append once per session as a reading (#993). */
   caller?: string;
   /** Set by the server on a hook whose agent's hook program the last check found can't run (#993): its gates watch-only. */
   cantRun?: boolean;
   /**
-   * Set by the server on a PreToolUse (#344): the scoped rules its reply carried as notices, by handle, and an edited
-   * rule file's rules before the call ran, for the core to record and to compare after the call.
+   * Set by the server on a PreToolUse (#344): an edited rule file's rules before the call ran, for the core to compare
+   * after the call.
    */
-  rules?: { notices: string[]; before?: { file: string; scope: string; rules: string[] }[] };
+  rulesBefore?: { file: string; scope: string; rules: string[] }[];
   /** A shell call's command line; only the matches-text plant reads it. */
   command?: string;
   inbox?: string;
@@ -206,6 +208,7 @@ export interface HookMeta {
   loop?: { scheduled: number | null } | { cron: string; due: number | null; recurring: boolean } | { cancelled: string } | { background: 'subagent' | 'command'; call: string; what: string }
     | { monitor: string; what: string; command: string; timeout: number | null } | { stopped: string };
 }
+export type HookRef = Pick<HookMeta, 'session' | 'id' | 'event'>;
 /** One run of an edit's changed lines (#352): where it starts once the runs above it are applied, the lines it removes and adds there, and the new lines it changed. */
 export interface Hunk { oldStart: number; oldLines: number; newLines: number; changed: number[] }
 /** The effect classes no "proceed" covers (#321). */
@@ -277,7 +280,7 @@ export function signature(what: string, text: string, cwd = ''): string {
   let plain = cwd ? text.replaceAll(cwd, '<cwd>') : text;
   plain = plain.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<id>').replace(/\b(toolu|msg|req)_[0-9A-Za-z]+/g, '<id>')
     .replace(/\b[0-9a-f]{8,}\b/gi, '<hex>').replace(/\d{4,}/g, '<n>');
-  return `sig:${createHash('sha256').update(`${what}\0${plain}`).digest('hex').slice(0, 16)}`;
+  return `sig:${process.getBuiltinModule('node:crypto').createHash('sha256').update(`${what}\0${plain}`).digest('hex').slice(0, 16)}`;
 }
 
 /** What the agent gets of the extensions' joined tool.before reply (#350): their denies and their context blocks. */
@@ -338,4 +341,73 @@ export interface CoreOptions {
   failJob?: string;
   /** A JSON file of release entries `[{ id, version, digest }]` the extension host loads in the hub, from DEEP_HUB_TEST_RELEASE; only tests set it (#2402). */
   release?: string;
+}
+
+export const DRIFT_WORDS: Record<string, (field: string, at: string) => string> = {
+  missing_field: (field, at) => `lacks ${field}, which every payload its facts record for ${at} carries`,
+  wrong_type: (field, at) => `carries ${field} as a type no payload its facts record for ${at} has`,
+  unknown_event: (field, at) => `names in ${field} an event its facts don't list for ${at}`,
+};
+
+export class PayloadDrifts {
+  private readonly lacking = new Set<string>();
+  private readonly told = new Set<string>();
+  private readonly pending = new Map<string, string[]>();
+  private readonly named = new Map<string, string>();
+  private readonly marked = new Set<string>();
+  private readonly judged = new Set<string>();
+
+  settle(meta: HookMeta, heard?: { version?: string; covered?: boolean }): void {
+    const lacks = Object.keys(meta.drift?.lacks ?? {}).length > 0, version = heard && (heard.version || !lacks) ? (heard.covered ? heard.version : undefined) : meta.version ?? meta.drift?.version;
+    if (!meta.drift || !version) return void delete meta.drift;
+    const at = `${meta.agent}\0${version}`;
+    if (Object.keys(meta.drift.lacks).length) this.lacking.add(at);
+    meta.drift = { ...meta.drift, version, watched: this.lacking.has(at) };
+    if (meta.drift.watched) meta.watchOnly = true;
+  }
+
+  drifted(meta: HookMeta): boolean {
+    const drifted = Boolean(meta.drift && (meta.drift.watched || Object.keys(meta.drift.lacks).length));
+    if (drifted) meta.watchOnly = true;
+    return drifted;
+  }
+
+  watched(meta: HookMeta): { version: string; field?: string } | undefined {
+    if (!meta.drift) return undefined;
+    const at = `${meta.agent}\0${meta.drift.version}`;
+    const field = Object.keys(meta.drift.lacks)[0];
+    if (field && !this.named.has(at)) this.named.set(at, field);
+    if (!meta.session || this.marked.has(`${meta.session}\0${at}`)) return undefined;
+    this.marked.add(`${meta.session}\0${at}`);
+    return { version: meta.drift.version, ...(this.named.has(at) ? { field: this.named.get(at)! } : {}) };
+  }
+
+  verified(meta: HookMeta, verified: boolean): boolean {
+    if (!meta.session || !meta.drift || this.judged.has(meta.session)) return false;
+    const drifts = meta.drift.watched === true || Object.keys(meta.drift.lacks).length > 0;
+    if (!drifts && (!verified || meta.drift.watched === undefined)) return false;
+    this.judged.add(meta.session);
+    return !drifts;
+  }
+
+  readings(meta: HookMeta): (readonly [text: string, hook: string | undefined, code: ReadingCode])[] {
+    const unlisted = meta.unlisted && meta.session ? [[meta.unlisted, meta.id, 'other'] as const] : [];
+    if (!meta.drift || !(meta.drift.watched || Object.keys(meta.drift.lacks).length)) return unlisted;
+    const { version, lacks } = meta.drift;
+    const at = `${meta.agent}\0${version}`, by = `${meta.agent} ${version}`;
+    const floor = 'its fail_closed guard entries deny as they do with the hub stopped';
+    const sent = Object.entries(lacks).filter(([field]) => !this.told.has(`${meta.session}\0${at}\0${field}`));
+    for (const [field] of sent) this.told.add(`${meta.session}\0${at}\0${field}`);
+    if (!meta.session) {
+      this.pending.set(at, [...(this.pending.get(at) ?? []), ...sent.map(([field, code]) => `A ${by} ${meta.event} hook with no session ${DRIFT_WORDS[code]!(field, by)}: this session's events are recorded unverified, and its holds and every block but the floor are watch-only. The floor still holds: ${floor}.`)]);
+      return unlisted;
+    }
+    const said = sent.map(([field, code]) => `This ${meta.event} hook ${DRIFT_WORDS[code]!(field, by)}: it is recorded unverified, and ${by}'s holds and every block but the floor are watch-only. The floor still holds: ${floor}.`);
+    const handed = this.pending.get(at) ?? [];
+    this.pending.delete(at);
+    const first = !this.told.has(`${meta.session}\0${at}`);
+    this.told.add(`${meta.session}\0${at}`);
+    const watched = said.length || handed.length || !first ? [] : [`${by}'s payloads differ from the ones its facts record, so this session's events are recorded unverified, and its holds and every block but the floor are watch-only until its facts read the new shape. The floor still holds: ${floor}.`];
+    return [...unlisted, ...[...said, ...handed, ...watched].map((text) => [text, undefined, 'watch_only'] as const)];
+  }
 }

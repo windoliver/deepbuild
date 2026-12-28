@@ -1,9 +1,12 @@
 use std::collections::BTreeMap;
 
-use deep_canvas_physics::doc::Shape;
+use deep_canvas_physics::built::hull::hull;
+use deep_canvas_physics::check::HULL_REFUSED;
+use deep_canvas_physics::doc::{Refusal, Shape};
 use rapier3d::prelude::*;
+use serde_json::Value;
 
-use crate::{pose, v3, Twin};
+use crate::{pose, refusal, v3, Twin};
 
 pub(crate) fn centred(shapes: MassProperties, at: Vector, twin: Twin) -> MassProperties {
     if twin != Twin::CentreParallelAxis {
@@ -66,4 +69,63 @@ pub(crate) fn shared(shapes: &BTreeMap<String, Shape>, shape: &Shape) -> Option<
                 .collect::<Option<Vec<_>>>()?,
         ),
     })
+}
+
+fn weightless(shape: &SharedShape) -> bool {
+    match shape.as_compound() {
+        Some(c) => c.shapes().iter().any(|(_, s)| weightless(s)),
+        None => {
+            let flat = matches!(
+                shape.shape_type(),
+                ShapeType::ConvexPolyhedron | ShapeType::RoundConvexPolyhedron
+            );
+            flat && shape.mass_properties(1.0).inv_mass == 0.0
+        }
+    }
+}
+
+pub(crate) fn solid(
+    shapes: &BTreeMap<String, Shape>,
+    shape: &Shape,
+    weighed: bool,
+) -> Option<SharedShape> {
+    shared(shapes, shape).filter(|s| !weighed || !weightless(s))
+}
+
+type Hulls<'a> = Vec<(&'a str, &'a Shape, &'a [[f64; 3]])>;
+
+fn hulls<'a>(shapes: &'a BTreeMap<String, Shape>, id: &'a str) -> Hulls<'a> {
+    match shapes.get(id) {
+        Some(Shape::Compound { children }) => children
+            .iter()
+            .flat_map(|(child, _)| hulls(shapes, child))
+            .collect(),
+        Some(shape @ Shape::Convex { points, .. }) => vec![(id, shape, points)],
+        _ => Vec::new(),
+    }
+}
+
+pub(crate) fn unbuilt(shapes: &BTreeMap<String, Shape>, id: &str, weighed: bool) -> Vec<Refusal> {
+    let refuse = |code, what| refusal(code, format!("shapes/{id}"), Value::Null, what);
+    let refused: Vec<Refusal> = hulls(shapes, id)
+        .into_iter()
+        .filter(|(_, s, _)| solid(shapes, s, weighed).is_none())
+        .map(|(child, _, points)| {
+            let thick = hull(points).map_or(0.0, |h| h.thickness());
+            refuse(
+                HULL_REFUSED,
+                format!(
+                    "shape {id}: the backend makes no solid of the hull {child}, which is {:.3} mm thick at its thinnest",
+                    1e3 * thick
+                ),
+            )
+        })
+        .collect();
+    match refused.is_empty() {
+        true => vec![refuse(
+            "out_of_range",
+            format!("{id} builds no shape: its points are flat or its triangles degenerate"),
+        )],
+        false => refused,
+    }
 }

@@ -1,8 +1,8 @@
 //! The GPU-layer adapter and its declared pass costs. Public entry remains the crate root.
 
 use crate::{
-    ao, clouds, colored, cull, dof, fill, hdr, history, inset, local, local_tone, lock,
-    read_texture, texture2d, After, Planted, Post, Renderer, CASCADE_PASS, CULL_PASS, FLARE_PASS,
+    ao, clouds, colored, cull, dof, fill, hdr, held_items, history, inset, local, local_tone, lock,
+    read_texture, texture2d, After, Planted, Post, Renderer, CASCADE_PASSES, CULL_PASS, FLARE_PASS,
     GEOMETRY_PASS, LABEL_PASS, MIRROR_PASS, MSAA, OUTLINE_PASS, OUTPUT_PASS, SHADOW_PASS,
     SHARPEN_PASS, UPSCALE_PASS, WATER_PASS,
 };
@@ -10,6 +10,7 @@ use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::passes;
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::counted::CountedView as _;
+use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_gpu::render::{Determinism, Keep, Pass, RenderModule, Resolution, Target};
@@ -43,7 +44,102 @@ pub fn timed(
     }
 }
 
-pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<f64> {
+pub(crate) fn dispatched(
+    encoder: &mut wgpu::CommandEncoder,
+    label: &str,
+    (pipeline, over): (&wgpu::ComputePipeline, wgpu::Extent3d),
+    groups: &[Option<&wgpu::BindGroup>],
+    timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
+) {
+    deep_gpu::counted::compute_pass();
+    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+        label: Some(label),
+        timestamp_writes: timestamps.map(|t| wgpu::ComputePassTimestampWrites {
+            query_set: t.query_set,
+            beginning_of_pass_write_index: t.beginning_of_pass_write_index,
+            end_of_pass_write_index: t.end_of_pass_write_index,
+        }),
+    });
+    pass.uses(pipeline);
+    for (i, group) in groups.iter().enumerate() {
+        pass.set_bind_group(i as u32, *group, &[]);
+    }
+    pass.dispatch_workgroups(over.width.div_ceil(8), over.height.div_ceil(8), 1);
+}
+
+pub(crate) fn compute_pipeline(
+    d: &deep_gpu::counted::Wgpu,
+    label: &str,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+    entry: &str,
+) -> wgpu::ComputePipeline {
+    d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some(label),
+        layout: Some(layout),
+        module,
+        entry_point: Some(entry),
+        compilation_options: Default::default(),
+        cache: None,
+    })
+}
+
+pub(crate) fn written(binding: u32, format: wgpu::TextureFormat) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::COMPUTE,
+        ty: wgpu::BindingType::StorageTexture {
+            access: wgpu::StorageTextureAccess::WriteOnly,
+            format,
+            view_dimension: wgpu::TextureViewDimension::D2,
+        },
+        count: None,
+    }
+}
+
+pub trait Clock {
+    fn timed(
+        &mut self,
+        label: &str,
+        encoder: &mut wgpu::CommandEncoder,
+        record: &mut dyn FnMut(
+            &mut wgpu::CommandEncoder,
+            Option<wgpu::RenderPassTimestampWrites<'_>>,
+        ),
+    );
+}
+
+pub(crate) type Clocked = Box<dyn FnOnce(&mut dyn Clock, &mut wgpu::CommandEncoder) + Send>;
+
+pub(crate) fn compute_writes(
+    writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
+) -> Option<wgpu::ComputePassTimestampWrites<'_>> {
+    writes.map(|w| wgpu::ComputePassTimestampWrites {
+        query_set: w.query_set,
+        beginning_of_pass_write_index: w.beginning_of_pass_write_index,
+        end_of_pass_write_index: w.end_of_pass_write_index,
+    })
+}
+
+impl Clock for Option<Profiler> {
+    fn timed(
+        &mut self,
+        label: &str,
+        encoder: &mut wgpu::CommandEncoder,
+        record: &mut dyn FnMut(
+            &mut wgpu::CommandEncoder,
+            Option<wgpu::RenderPassTimestampWrites<'_>>,
+        ),
+    ) {
+        timed(self, label, encoder, record);
+    }
+}
+
+pub fn read_passes(
+    device: &Device,
+    timer: &Profiler,
+    label: &str,
+) -> Option<Vec<(String, [f64; 2])>> {
     let mut t = lock(timer);
     resolve_after_passes(&device.device, &device.queue, label, |encoder| {
         t.resolve_queries(encoder)
@@ -51,13 +147,19 @@ pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<
     t.end_frame().ok()?;
     deep_gpu::wait::poll(&device.device, label).ok()?;
     let results = t.process_finished_frame(device.queue.get_timestamp_period())?;
-    let mut spans: Vec<(f64, f64)> = (results.iter())
-        .filter_map(|r| r.time.as_ref().map(|t| (t.start, t.end)))
-        .collect();
-    spans.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let seconds = |r: &wgpu_profiler::GpuTimerQueryResult| {
+        r.time.as_ref().map_or([0.0; 2], |t| [t.start, t.end])
+    };
+    let passes = results.into_iter().map(|r| (seconds(&r), r.label));
+    Some(passes.map(|(span, name)| (name, span)).collect())
+}
+
+pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<f64> {
+    let mut passes = read_passes(device, timer, label)?;
+    passes.sort_by(|a, b| a.1[1].total_cmp(&b.1[1]));
     let mut reached = f64::NEG_INFINITY;
     let mut busy = 0.0;
-    for (start, end) in spans {
+    for (_, [start, end]) in passes {
         busy += (end - start.max(reached)).max(0.0);
         reached = reached.max(end);
     }
@@ -121,6 +223,8 @@ pub struct Counts {
     /// `light_response.range`).
     pub light_response_range: Vec<(String, f64)>,
     pub offset_clamped: Vec<(String, f64)>,
+    pub normal_invalid: Vec<(String, String, u32, f64)>,
+    pub vertex_steps: Vec<crate::skins::StepsRow>,
     /// The key sun's cascades drawn this frame, by index; a cached one isn't (#422).
     pub cascades_drawn: Vec<u32>,
     pub key_shadow_draws: u32,
@@ -152,6 +256,13 @@ pub struct Counts {
     /// #290: each item whose hidden view this frame draws, in the order they draw: one depth
     /// pass and one blended draw each.
     pub hidden_views: Vec<String>,
+    pub held_clears: Vec<String>,
+    pub held: Vec<held_items::Draw>,
+    pub skinning: Vec<crate::skins::Row>,
+    pub skinning_gpu_ms: f64,
+    pub palette_bytes: u64,
+    pub fallbacks: Vec<(String, &'static str)>,
+    pub prepared: Vec<(&'static str, bool, deep_gpu::counted::Reading)>,
 }
 
 impl Counts {
@@ -166,6 +277,7 @@ impl Counts {
             environment: (self.environment).map(|(key, fast, _, hash)| (key, fast, false, hash)),
             air: self.air.map(|tables| tables.map(|(key, _)| (key, false))),
             air_sun: self.air_sun.clone(),
+            fallbacks: self.fallbacks.clone(),
             cascade_splits: self.cascade_splits.clone(),
             shadow_maps: self.shadow_maps.clone(),
             local_maps: (self.local_maps.iter())
@@ -200,6 +312,7 @@ pub struct PostFrame<'a> {
     pub core: Vec<(&'static str, &'a wgpu::TextureView)>,
     /// #463: the rectangle, px at `size`, a look region's other side draws inside (Scene::crop).
     pub crop: Option<[u32; 4]>,
+    pub rect: Option<crate::rect::Rect>,
 }
 
 /// What a frame hands the passes after the finish (issue #382: the status guard and the status
@@ -227,6 +340,7 @@ pub struct Shared {
     pub clouds: clouds::Clouds,
     /// Samples a pixel its renderer's geometry pass draws (#173: one under temporal upscaling).
     pub samples: u32,
+    pub linear: wgpu::TextureFormat,
     /// The next frame's HDR surface, when the view presents one (#177).
     pub hdr: Option<HdrFrame>,
     setup: Vec<Setup>,
@@ -275,6 +389,7 @@ impl Module3 {
             after: None,
             clouds: Default::default(),
             samples: if planted.single_sample { 1 } else { MSAA },
+            linear: crate::LINEAR,
             hdr: None,
             setup: Vec::new(),
         }));
@@ -413,7 +528,9 @@ impl RenderModule for Module3 {
         let mut s = lock(&self.shared);
         let planted = s.planted;
         if !planted.builds_on_first_frame {
-            s.renderer = Some(Renderer::sampled(device, planted, s.samples));
+            let mut renderer = Renderer::sampled(device, planted, s.samples, s.linear);
+            renderer.compile_whole(device);
+            s.renderer = Some(renderer);
         }
         Ok(())
     }
@@ -429,7 +546,7 @@ impl RenderModule for Module3 {
         };
         // The planted renderer compiles everything it draws with here, in the frame.
         if s.renderer.is_none() && s.planted.builds_on_first_frame {
-            let mut built = Renderer::sampled(device, s.planted, s.samples);
+            let mut built = Renderer::sampled(device, s.planted, s.samples, s.linear);
             for f in std::mem::take(&mut s.setup) {
                 f(&mut built, device);
             }
@@ -463,6 +580,17 @@ impl RenderModule for Module3 {
             post.as_deref_mut().map(|p| p as &mut dyn Post),
             after.as_deref_mut().map(|a| a as &mut dyn After),
         )
+    }
+
+    fn written(&self, pass: &str, target: &str) -> Option<deep_gpu::trail::Written> {
+        let s = lock(&self.shared);
+        let posted = (target == "linear")
+            .then(|| s.post.as_deref()?.written(pass))
+            .flatten();
+        match posted {
+            Some(texture) => Some(deep_gpu::trail::Written::Texture(texture, 0)),
+            None => s.renderer.as_ref()?.written(pass, target),
+        }
     }
 }
 
@@ -510,18 +638,24 @@ impl Module3 {
                 ns_per_px: passes::LIGHT_CLUSTERS.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
-            // The key sun's cascades (#422), each drawn only when its key changed.
-            Pass {
-                name: CASCADE_PASS.into(),
-                place: "shadows",
-                order: 1,
-                reads: Vec::new(),
-                writes: vec!["cascades"],
-                keeps: vec![kept("cascades")],
-                resolution: Resolution::Full,
-                ns_per_px: passes::CASCADE.ns_per_px as f32,
-                determinism: Determinism::SameMachine,
-            },
+        ]
+        .into_iter()
+        // The key sun's cascades (#422), each drawn only when its key changed.
+        .chain(CASCADE_PASSES.map(|name| Pass {
+            name: name.into(),
+            place: "shadows",
+            order: 1,
+            reads: Vec::new(),
+            writes: vec!["cascades"],
+            keeps: vec![Keep {
+                target: "cascades",
+                outside: Some("later frames' lighting reads the cascades they don't redraw"),
+            }],
+            resolution: Resolution::Full,
+            ns_per_px: passes::CASCADE.ns_per_px as f32,
+            determinism: Determinism::SameMachine,
+        }))
+        .chain([
             // Local-light shadow maps (#446).
             Pass {
                 name: local::PASS.into(),
@@ -567,6 +701,17 @@ impl Module3 {
                 keeps: vec![read_back("depth")],
                 resolution: Resolution::Full,
                 ns_per_px: 0.5,
+                determinism: Determinism::SameMachine,
+            },
+            Pass {
+                name: crate::path::PASS.into(),
+                place: "geometry",
+                order: 7,
+                reads: vec!["depth"],
+                writes: vec!["linear"],
+                keeps: Vec::new(),
+                resolution: Resolution::Full,
+                ns_per_px: 0.0,
                 determinism: Determinism::SameMachine,
             },
             // #465: the mirror's view and its picture, drawn only while a frame has a mirror.
@@ -649,16 +794,38 @@ impl Module3 {
                 ns_per_px: passes::DATA_VOLUME.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
+            Pass {
+                name: crate::lens_resample::LENS_RESAMPLE_PASS.into(),
+                place: "geometry",
+                order: 6,
+                reads: vec!["linear", "depth", "ids"],
+                writes: vec!["linear", "depth", "ids"],
+                keeps: Vec::new(),
+                resolution: Resolution::Full,
+                ns_per_px: passes::LENS_RESAMPLE.ns_per_px as f32,
+                determinism: Determinism::SameMachine,
+            },
             // #468: depth of field, after geometry and before bloom, only while a frame has one.
             Pass {
                 name: dof::DOF_PASS.into(),
-                place: "effects",
-                order: 0,
+                place: "geometry",
+                order: 7,
                 reads: vec!["linear", "depth"],
                 writes: vec!["linear"],
                 keeps: Vec::new(),
                 resolution: Resolution::Full,
                 ns_per_px: passes::DOF.ns_per_px as f32,
+                determinism: Determinism::SameMachine,
+            },
+            Pass {
+                name: held_items::HELD_PASS.into(),
+                place: "geometry",
+                order: 8,
+                reads: vec!["linear", "depth", "cascades", "local_maps", "tints"],
+                writes: vec!["linear", "ids", "depth"],
+                keeps: vec![read_back("depth")],
+                resolution: Resolution::Full,
+                ns_per_px: passes::HELD.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             // #465: the flare, after the effects' bloom, drawn only while a frame has one.
@@ -710,7 +877,8 @@ impl Module3 {
                 ns_per_px: 0.02,
                 determinism: Determinism::LiveOnly,
             },
-        ]
+        ])
+        .collect()
     }
 }
 

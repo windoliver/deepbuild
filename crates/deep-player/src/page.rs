@@ -4,15 +4,33 @@
 
 use std::collections::HashMap;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::registry::Sealed;
 use deep_canvas_marks::look::{self, Look};
+#[cfg(feature = "full")]
+use deep_canvas_scene3d::look::Look3;
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
+use crate::draw::is_scene;
+use crate::draw::look_asset;
 use crate::play::{Played, FLICKS};
+
+mod pointer;
 
 fn fail(what: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&what.to_string())
+}
+
+#[cfg(feature = "full")]
+#[wasm_bindgen]
+pub struct TargetPress {
+    t: i64,
+    scene: Box<deep_canvas_scene3d::scene::Scene>,
+    targets: Vec<deep_canvas::scope::PickTarget>,
+    size: [u32; 2],
+    picks: std::collections::BTreeMap<u32, String>,
+    read: crate::gpu::IdsRead,
 }
 
 /// A bundled face's bytes, `file` its name among the bundled faces: given before the player seals,
@@ -55,19 +73,30 @@ pub struct Player {
     /// holds the net module.
     #[cfg(feature = "full")]
     net: Option<crate::net::Match>,
+    #[cfg(feature = "full")]
+    hosted: Option<crate::net::Hosted>,
     /// #1217: the viewer's measure tool, and the 3D frame last drawn while it is on, which a
     /// click's ray is met on.
     #[cfg(feature = "full")]
     measure: deep_canvas_scene3d::measure::Tool,
     #[cfg(feature = "full")]
     measured: Option<Box<deep_canvas_scene3d::scene::Scene>>,
+    #[cfg(feature = "full")]
+    selectable: Option<Box<deep_canvas_scene3d::scene::Scene>>,
     /// #1217: the frame a click landed on, kept while its object-ID target is read back.
     #[cfg(feature = "full")]
     clicked: Option<(Box<deep_canvas_scene3d::scene::Scene>, crate::gpu::IdsRead)>,
-    #[cfg(feature = "full")]
     view: Option<deep_canvas::scope::Scope>,
+    #[cfg(feature = "full")]
+    disclosing: Option<crate::gpu::Disclosing>,
+    #[cfg(feature = "full")]
+    line: Option<String>,
     pads: crate::pads::Pads,
     looks: u32,
+    #[cfg(feature = "game2d")]
+    game: Option<crate::shell::Game>,
+    #[cfg(feature = "game2d")]
+    shell_plants: deep_logic::shell::run::Plants,
 }
 
 #[wasm_bindgen]
@@ -95,16 +124,27 @@ impl Player {
             maps: Default::default(),
             pads: Default::default(),
             looks: 0,
+            #[cfg(feature = "game2d")]
+            game: None,
+            #[cfg(feature = "game2d")]
+            shell_plants: Default::default(),
             #[cfg(feature = "full")]
             net: None,
+            #[cfg(feature = "full")]
+            hosted: None,
             #[cfg(feature = "full")]
             measure: Default::default(),
             #[cfg(feature = "full")]
             measured: None,
             #[cfg(feature = "full")]
-            clicked: None,
+            selectable: None,
             #[cfg(feature = "full")]
+            clicked: None,
             view: None,
+            #[cfg(feature = "full")]
+            disclosing: None,
+            #[cfg(feature = "full")]
+            line: None,
         })
     }
 
@@ -171,14 +211,34 @@ impl Player {
         let track: Value = serde_json::from_slice(text(track)?).map_err(fail)?;
         let track = track["entries"].as_array().cloned().unwrap_or_default();
         let logic: Value = serde_json::from_str(logic).map_err(fail)?;
+        #[cfg(feature = "full")]
         let files = &self.files;
+        #[cfg(feature = "full")]
         let read = |sha: &str| files.get(sha).cloned();
-        let played =
-            Played::new(self.sealed, &doc, &track, &read, look_of(&doc, &read)).map_err(fail)?;
+        let (played, draw) = self.staged(&doc, &track).map_err(fail)?;
+        let size = viewed_size(&doc);
+        #[cfg(feature = "game2d")]
+        {
+            self.game = crate::shell::Game::of(
+                self.sealed,
+                &doc,
+                size.map(f64::from),
+                &self.store,
+                self.shell_plants,
+                &|level| self.staged(level, &[]),
+            )
+            .map_err(fail)?;
+        }
         for l in logic.as_array().into_iter().flatten() {
             let item = l["item"].as_str().unwrap_or_default();
             let recorded = l["sha256"].as_str().unwrap_or_default();
-            let ours = played
+            #[cfg(feature = "game2d")]
+            let level = (self.game.as_ref())
+                .and_then(|g| Some(&g.stages().get(l["level"].as_u64()? as usize)?.0));
+            #[cfg(not(feature = "game2d"))]
+            let level = None;
+            let ours = level
+                .unwrap_or(&played)
                 .rewritten
                 .get(item)
                 .map(String::as_str)
@@ -192,25 +252,46 @@ impl Player {
         // #549: the match the piece declares, on the logic items this player checked.
         #[cfg(feature = "full")]
         {
-            let piece =
-                deep_play::logic::logic_piece(self.sealed, played.document(), &track, &read, false);
-            self.net = crate::net::Match::of(
-                self.sealed,
-                &doc,
-                piece.ok().flatten(),
-                &track,
-                doc_sha,
-                track_sha,
-            );
+            let form = played.document();
+            let piece = deep_play::logic::logic_piece(self.sealed, form, &track, &read, false);
+            let piece = piece.ok().flatten();
+            let from: (&_, &_, deep_physics_rapier::source::Assets<'_>) = (&doc, form, &read);
+            match deep_net::server::item(&doc) {
+                Some(_) => {
+                    self.hosted =
+                        crate::net::Hosted::of(self.sealed, from, piece, &track, doc_sha, track_sha)
+                }
+                None => {
+                    self.net =
+                        crate::net::Match::of(self.sealed, from, piece, &track, doc_sha, track_sha)
+                }
+            }
         }
         self.stages = markers(&doc, Some("stage"));
         self.markers = markers(&doc, None);
+        let rect = [0.0, 0.0, f64::from(size[0]), f64::from(size[1])];
+        let planted = deep_canvas::scope::Planted::default();
+        let view = deep_canvas::scope::Scope::new(&doc, rect, [rect[2], rect[3]], planted);
+        let on_its_page = view.and_then(|mut view| {
+            view.revised(&doc, !is_scene(played.document()))?;
+            Ok(view)
+        });
+        self.view = on_its_page.ok();
+        #[cfg(feature = "game2d")]
+        if self.game.is_some() {
+            self.view = None;
+        }
         self.played = Some(played);
+        self.draw = Some(draw);
         Ok(())
     }
 
     /// The piece's span in seconds.
     pub fn duration(&self) -> f64 {
+        #[cfg(feature = "game2d")]
+        if self.game.is_some() {
+            return f64::INFINITY;
+        }
         self.played
             .as_ref()
             .map_or(f64::NAN, |p| p.span as f64 / FLICKS as f64)
@@ -224,35 +305,32 @@ impl Player {
     }
 
     /// The frame at `seconds`, evaluated.
-    pub fn frame(&mut self, seconds: f64) {
+    pub fn frame(&mut self, seconds: f64) -> Result<(), JsValue> {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            return game.play_to(seconds).map_err(fail);
+        }
         let t = (seconds * FLICKS as f64).round() as i64;
-        if let Some(p) = self.played.as_mut() {
+        #[cfg(feature = "full")]
+        let drawn = self.frame_copy();
+        #[cfg(not(feature = "full"))]
+        let drawn = false;
+        if let Some(p) = self.played.as_mut().filter(|_| !drawn) {
             p.frame(t);
         }
         #[cfg(feature = "full")]
         self.follow_step();
+        Ok(())
     }
 
     /// The stage markers, `[{id, t}]` with `t` in seconds, in time order.
     pub fn stages(&self) -> String {
-        Value::Array(
-            self.stages
-                .iter()
-                .map(|(id, t)| json!({"id": id, "t": *t as f64 / FLICKS as f64}))
-                .collect(),
-        )
-        .to_string()
+        in_seconds(&self.stages)
     }
 
     /// Every marker, `[{id, t}]` with `t` in seconds, in time order.
     pub fn markers(&self) -> String {
-        Value::Array(
-            self.markers
-                .iter()
-                .map(|(id, t)| json!({"id": id, "t": *t as f64 / FLICKS as f64}))
-                .collect(),
-        )
-        .to_string()
+        in_seconds(&self.markers)
     }
 
     /// The canvas's GPU, which every frame draws on from now, and each texture map the document's
@@ -275,7 +353,9 @@ impl Player {
         let Some(p) = self.played.as_ref() else {
             return Ok(());
         };
-        for (map, of) in material_maps(p.document()) {
+        let levels = self.game.iter().flat_map(|g| g.stages()).map(|s| &s.0);
+        let documents = levels.chain([p]).map(Played::document);
+        for (map, of) in documents.flat_map(material_maps) {
             let role = Role::read(of.role()).unwrap_or(Role::Data);
             let sha = &of.sha;
             let bytes = (self.files.get(sha))
@@ -295,6 +375,8 @@ impl Player {
 
     /// Draws the frame the session last evaluated onto the canvas; whether it drew.
     pub fn draw(&mut self) -> bool {
+        let moved = self.view.as_ref().is_some_and(|view| view.moved());
+        let viewed = moved.then(|| Some(self.viewing()?.1.pose())).flatten();
         let (Some(gpu), Some(p)) = (self.gpu.as_ref(), self.played.as_ref()) else {
             return false;
         };
@@ -306,67 +388,94 @@ impl Player {
             return false;
         };
         #[cfg(feature = "full")]
-        let viewed = self.view.as_ref().filter(|v| v.moved()).map(|v| v.pose());
-        #[cfg(not(feature = "full"))]
-        let viewed = None;
-        match draw.frame(p, size, &self.maps, viewed.as_ref()) {
+        {
+            self.selectable = None;
+        }
+        #[cfg(feature = "game2d")]
+        let playing = self.game.as_mut().map(|g| g.frame(&self.maps));
+        #[cfg(not(feature = "game2d"))]
+        let playing = None;
+        let frame = match playing {
+            Some(None) => return false,
+            Some(Some(frame)) => frame,
+            None => draw.frame(p, size, &self.maps, viewed.as_ref()),
+        };
+        match frame {
             crate::draw::Frame::Pixels(rgba) => gpu.show(&rgba, size),
             #[cfg(feature = "full")]
             crate::draw::Frame::Scene(scene, look, light, over) => {
-                let drew = gpu.show3d(&scene, &look, &light, &over, size);
-                self.measured = self.measure.on.then_some(scene);
+                let drew = gpu.show3d(&scene, &look, &light, &over, &draw.laid, size);
+                if self.measure.on {
+                    self.measured = Some(scene);
+                } else if drew
+                    && entries_in(p.document().get("controls"))
+                        .any(|(_, c)| c["targets"].is_object() && c["class"] == "document")
+                {
+                    self.selectable = Some(scene);
+                }
+                self.disclosing = drew.then(|| gpu.disclosing(&p.shown())).flatten();
+                if drew && self.disclosing.is_none() {
+                    self.line = None;
+                }
                 drew
             }
         }
     }
 
-    /// An entry of the page's own pointer or keys on control `control` at the shown time, its
-    /// value JSON: the input track gains it, and the piece plays on from it as the app's does.
-    pub fn input(&mut self, control: &str, value: &str) -> Result<(), JsValue> {
-        let value: Value = serde_json::from_str(value).map_err(fail)?;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        if let Some(p) = self.played.as_mut() {
-            p.enter(self.sealed, control, value, &read).map_err(fail)?;
+    #[cfg(feature = "full")]
+    pub fn disclosure(&mut self) -> String {
+        if let Some(d) = self.disclosing.as_ref() {
+            let Some(line) = d.line() else {
+                return json!({"pending": true}).to_string();
+            };
+            self.line = line;
+            self.disclosing = None;
         }
-        Ok(())
-    }
-
-    pub fn look_control(&self) -> Option<String> {
-        let doc = self.played.as_ref()?.document();
-        let controls = doc.get("controls")?.as_object()?;
-        let look = |(_, c): &(&String, &Value)| {
-            c.get("kind") == Some(&json!("actions")) && c.get("look").is_some_and(Value::is_object)
-        };
-        controls.iter().find(look).map(|(id, _)| id.clone())
-    }
-
-    pub fn look(&mut self, dx: f64, dy: f64, raw: bool) -> Result<(), JsValue> {
-        let Some(control) = self.look_control() else {
-            return Ok(());
-        };
-        let units = |px: f64| (px * deep_canvas_input::look::UNITS_PER_PX).round() as i32;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        if let Some(p) = self.played.as_mut() {
-            self.looks += 1;
-            let t = p.step_at() * p.step;
-            let entry = json!({"t": t, "control": control, "value": {"dx": units(dx), "dy": units(dy), "raw": raw},
-                "writer": "you", "serial": self.looks, "player": 1});
-            p.written(self.sealed, vec![entry], &read).map_err(fail)?;
-        }
-        Ok(())
+        json!({"line": self.line}).to_string()
     }
 
     pub fn pad(&mut self, slot: u32, buttons: Vec<f64>, axes: Vec<f64>) -> Result<(), JsValue> {
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        if let Some(p) = self.played.as_mut() {
-            let t = p.step_at() * p.step;
-            let wrote = self.pads.read(p.document(), slot, &buttons, &axes, t);
-            p.written(self.sealed, wrote, &read).map_err(fail)?;
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            game.pad(slot, &buttons);
+            return Ok(());
         }
-        Ok(())
+        self.write(|pads, doc, t| pads.read(doc, slot, &buttons, &axes, t))
+            .map(drop)
+    }
+
+    pub fn takes_keys(&self) -> bool {
+        #[cfg(feature = "game2d")]
+        if self.game.is_some() {
+            return true;
+        }
+        let Some(p) = self.played.as_ref() else {
+            return false;
+        };
+        let doc = p.document();
+        entries_in(doc.get("controls")).any(|(_, c)| c["kind"] == "actions")
+            || deep_canvas::scope::reset_keys(doc).next().is_some()
+    }
+
+    pub fn action_key(&mut self, code: &str, down: bool) -> Result<bool, JsValue> {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            return Ok(down && game.key(code));
+        }
+        self.write(|pads, doc, t| pads.key(doc, code, down, t))
+    }
+
+    pub fn pads_due(&mut self) -> Result<(), JsValue> {
+        self.write(|pads, _, t| pads.due(t)).map(drop)
+    }
+
+    pub fn pad_gone(&mut self, slot: u32) -> Result<(), JsValue> {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            game.pad_gone(slot);
+            return Ok(());
+        }
+        self.write(|pads, doc, t| pads.gone(doc, slot, t)).map(drop)
     }
 
     /// #1042: the readings the export recorded, the bundle's file `sha256` (`{handle: {value,
@@ -386,8 +495,7 @@ impl Player {
     /// yet run, and the entry it became is answered as JSON.
     pub fn reading(&mut self, source: &str, value: &str, as_of: f64) -> Result<String, JsValue> {
         let value: Value = serde_json::from_str(value).map_err(fail)?;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
+        let read = |sha: &str| self.files.get(sha).cloned();
         let p = self.played.as_mut().ok_or_else(|| fail("no piece plays"))?;
         let entry = p.read(self.sealed, source, value, as_of as i64, &read);
         entry.map(|e| e.to_string()).map_err(fail)
@@ -398,6 +506,12 @@ impl Player {
     /// piece with no saves), whether its logic gives a carry record (`carry`) or takes one
     /// (`carry_in`), and whether it keeps a profile record (#276).
     pub fn saves(&self) -> String {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_ref() {
+            return game
+                .saves(self.played.as_ref().map_or("", Played::id))
+                .to_string();
+        }
         let p = self.played.as_ref();
         let declares = |f: &str| p.is_some_and(|p| p.declares(f));
         json!({"piece": p.map_or("", Played::id), "slots": p.map_or(0, Played::slots),
@@ -408,18 +522,20 @@ impl Player {
     /// #276: the profile records the steps the shown time has reached since the last call wrote,
     /// as JSON in step order: each `{at, item, step, hash}`.
     pub fn profiles_due(&mut self) -> String {
-        Value::Array(
-            self.played
-                .as_mut()
-                .map(Played::profiles_due)
-                .unwrap_or_default(),
-        )
-        .to_string()
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            return Value::Array(game.profiles_due()).to_string();
+        }
+        rows(self.played.as_mut().map(Played::profiles_due))
     }
 
     /// The profile record at `at` of [`Self::profiles_due`]: the bytes the page stores whole under
     /// their SHA-256.
     pub fn profile_bytes(&self, at: usize) -> Result<Vec<u8>, JsValue> {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_ref() {
+            return (game.profile(at)).ok_or_else(|| fail("the game wrote no such profile record"));
+        }
         self.played
             .as_ref()
             .and_then(|p| p.profile(at))
@@ -430,12 +546,13 @@ impl Player {
     /// `{profile}` as JSON once the piece is made again with its entry at step 0, or its refusal
     /// as JSON, naming the first array that differs.
     pub fn open_profile(&mut self, name: &str, bytes: Vec<u8>) -> Result<String, JsValue> {
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        let p = self
-            .played
-            .as_mut()
-            .ok_or_else(|| fail("no piece is loaded"))?;
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            let opened = game.open_profile(name, &bytes);
+            return opened.map(|v| v.to_string()).map_err(fail);
+        }
+        let read = |sha: &str| self.files.get(sha).cloned();
+        let p = loaded(&mut self.played)?;
         p.take_profile(self.sealed, name, &bytes, &read)
             .map(|v| v.to_string())
             .map_err(fail)
@@ -444,8 +561,12 @@ impl Player {
     /// The viewer's start fresh, this run only: the piece made again from its start reading
     /// zeros, the stored profile record kept.
     pub fn start_fresh(&mut self) -> Result<(), JsValue> {
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            game.start_fresh();
+            return Ok(());
+        }
+        let read = |sha: &str| self.files.get(sha).cloned();
         match self.played.as_mut() {
             Some(p) => p.fresh(self.sealed, &read).map_err(fail),
             None => Ok(()),
@@ -455,18 +576,20 @@ impl Player {
     /// #189: the carry records the steps the shown time has reached since the last call wrote, as
     /// JSON in step order: each `{at, item, step, hash, layout}`.
     pub fn records_due(&mut self) -> String {
-        Value::Array(
-            self.played
-                .as_mut()
-                .map(Played::records_due)
-                .unwrap_or_default(),
-        )
-        .to_string()
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            return Value::Array(game.records_due()).to_string();
+        }
+        rows(self.played.as_mut().map(Played::records_due))
     }
 
     /// The record at `at` of [`Self::records_due`]: the bytes the page stores whole under their
     /// SHA-256, as the app's record file holds them.
     pub fn record_bytes(&self, at: usize) -> Result<Vec<u8>, JsValue> {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_ref() {
+            return (game.record(at)).ok_or_else(|| fail("the game wrote no such record"));
+        }
         self.played
             .as_ref()
             .and_then(|p| p.record(at))
@@ -477,12 +600,13 @@ impl Player {
     /// JSON once the piece is made again with its entry at step 0, or its refusal as JSON, naming
     /// what differs.
     pub fn open_record(&mut self, name: &str, bytes: Vec<u8>) -> Result<String, JsValue> {
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        let p = self
-            .played
-            .as_mut()
-            .ok_or_else(|| fail("no piece is loaded"))?;
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            let opened = game.open_record(name, &bytes);
+            return opened.map(|v| v.to_string()).map_err(fail);
+        }
+        let read = |sha: &str| self.files.get(sha).cloned();
+        let p = loaded(&mut self.played)?;
         p.take_record(self.sealed, name, &bytes, &read)
             .map(|v| v.to_string())
             .map_err(fail)
@@ -491,7 +615,7 @@ impl Player {
     /// The saves asked for by the steps the shown time has reached since the last call, as JSON
     /// in step order: each `{at, item, slot, step, ended, deep_hash}`.
     pub fn saves_due(&mut self) -> String {
-        Value::Array(self.played.as_mut().map(Played::due).unwrap_or_default()).to_string()
+        rows(self.played.as_mut().map(Played::due))
     }
 
     /// The save at `at` of [`Self::saves_due`] as its slot's save number `seq`: the bytes the
@@ -506,12 +630,8 @@ impl Player {
     /// The viewer opens the save `name`, its bytes' SHA-256: `{hash, step, deep_hash}` as JSON
     /// once every logic item plays on from it, or its refusal as JSON, naming what differs.
     pub fn open_save(&mut self, name: &str, bytes: Vec<u8>) -> Result<String, JsValue> {
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        let p = self
-            .played
-            .as_mut()
-            .ok_or_else(|| fail("no piece is loaded"))?;
+        let read = |sha: &str| self.files.get(sha).cloned();
+        let p = loaded(&mut self.played)?;
         p.open(name, &bytes, &read)
             .map(|v| v.to_string())
             .map_err(fail)
@@ -520,8 +640,7 @@ impl Player {
     /// #860: the viewer's back. On a piece that declares rewind it is a rewind to the stop before,
     /// at the shown time, which the piece plays on from as the app's does; whether it wrote one.
     pub fn back(&mut self) -> Result<bool, JsValue> {
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
+        let read = |sha: &str| self.files.get(sha).cloned();
         match self.played.as_mut() {
             Some(p) => p.back(self.sealed, &read).map_err(fail),
             None => Ok(false),
@@ -531,18 +650,12 @@ impl Player {
     /// The document's accessibility tree (#1045), as JSON `[{id, role, name, …}]` in reading
     /// order: the one the app gives its accessibility seam, read through the core.
     pub fn tree(&self) -> String {
-        Value::Array(self.played.as_ref().map(Played::tree).unwrap_or_default()).to_string()
+        rows(self.played.as_ref().map(Played::tree))
     }
 
     /// A set's walk (#3236), as JSON `[{id, text}]` in the order its reading focus takes it.
     pub fn walk(&self, set: &str) -> String {
-        Value::Array(
-            self.played
-                .as_ref()
-                .map(|p| p.walk(set))
-                .unwrap_or_default(),
-        )
-        .to_string()
+        rows(self.played.as_ref().map(|p| p.walk(set)))
     }
 
     /// Each readout heard and what it says in the frame shown (#1045), as JSON `{id: text}`.
@@ -560,26 +673,176 @@ impl Player {
         Value::Array(out).to_string()
     }
 
-    /// What the player holds at its shown time, as JSON; it writes nothing and changes no state.
-    pub fn probe(&self) -> String {
+    /// What the player holds at the time asked for, as JSON; it writes nothing and changes no state.
+    pub fn probe(&mut self) -> String {
+        self.viewing();
         let mut out = self.played.as_ref().map(Played::probe).unwrap_or_default();
         out.insert("set_digest".into(), json!(self.sealed.set_digest));
+        #[cfg(feature = "game2d")]
+        if let Some(game) = &self.game {
+            out.insert("step".into(), json!(game.last_step()));
+        }
         // #549: the player's copy of the piece's match; the page writes null where there is none.
         #[cfg(feature = "full")]
         if let Some(net) = &self.net {
             out.insert("match".into(), net.probe());
+        }
+        #[cfg(feature = "full")]
+        if let Some(hosted) = &self.hosted {
+            out.insert("match".into(), hosted.probe());
         }
         // #1217: the measure tool's state, in a piece that offers it.
         #[cfg(feature = "full")]
         if let Some(doc) = self.offers_measure() {
             out.insert("measure".into(), self.measure.to_json(doc, None));
         }
-        #[cfg(feature = "full")]
         if let Some(view) = &self.view {
             out.insert("camera".into(), view.pose().to_json());
+            out.insert("view".into(), view.view_json());
         }
         Value::Object(out).to_string()
     }
+}
+
+#[cfg(feature = "game2d")]
+#[wasm_bindgen]
+impl Player {
+    pub fn shell_plant(&mut self, name: &str) {
+        self.shell_plants = deep_logic::shell::run::plants_of(Some(name));
+    }
+
+    pub fn shell_touch(&mut self, from: Vec<f64>, to: Vec<f64>, dragged: bool) {
+        if let (Some(game), [x0, y0], [x1, y1]) = (self.game.as_mut(), &from[..], &to[..]) {
+            game.touch([*x0, *y0], [*x1, *y1], dragged);
+        }
+    }
+
+    pub fn shell_probe(&self, from: Option<f64>, to: Option<f64>) -> String {
+        let probed = self.game.as_ref().map(|g| {
+            let last = g.last_step() as f64;
+            let [from, to] = [from.unwrap_or(last), to.unwrap_or(last + 1.0)].map(|k| k as i64);
+            g.probe(from, to)
+        });
+        json!(probed).to_string()
+    }
+}
+
+impl Player {
+    fn viewing(&mut self) -> Option<(&Played, &mut deep_canvas::scope::Scope)> {
+        let (p, view) = (self.played.as_ref()?, self.view.as_mut()?);
+        view.shot_camera(&p.shown(), p.camera().as_ref()).ok()?;
+        Some((p, view))
+    }
+}
+
+#[wasm_bindgen]
+impl Player {
+    pub fn view_input(&mut self, kind: &str, x: f64, y: f64, delta: f64, now_ms: f64) -> bool {
+        use deep_canvas::scope::{Event, Phase};
+        let Some((p, view)) = self.viewing() else {
+            return false;
+        };
+        let pos = [x, y];
+        let event = match kind {
+            "down" => Event::Down {
+                pos,
+                toggle: false,
+                alt: false,
+            },
+            "move" => Event::Move(pos),
+            "up" => Event::Up(pos),
+            "wheel" => Event::Scroll {
+                phase: Phase::Change,
+                pos,
+                delta: [0.0, delta],
+            },
+            _ => return false,
+        };
+        let before = view.pose();
+        view.input(p.document(), clock(now_ms), 0, &event);
+        view.hold(p.document());
+        view.pose() != before
+    }
+
+    pub fn view_tick(&mut self, now_ms: f64) -> bool {
+        let Some((p, view)) = self.viewing() else {
+            return false;
+        };
+        view.settle(p.document(), clock(now_ms));
+        view.gliding()
+    }
+
+    pub fn view_key(&mut self, key: &str, now_ms: f64, cut: bool) -> bool {
+        let Some((p, view)) = self.viewing() else {
+            return false;
+        };
+        let bound = deep_canvas::scope::reset_keys(p.document()).any(|bound| bound == key);
+        if bound {
+            view.reset(p.document(), clock(now_ms), cut);
+        }
+        bound
+    }
+
+    pub fn view_text(&self) -> String {
+        self.view
+            .as_ref()
+            .filter(|v| v.moved())
+            .map(|v| v.view_text())
+            .unwrap_or_default()
+    }
+
+    pub fn view_read(&mut self, text: &str) -> String {
+        let Some((p, view)) = self.viewing() else {
+            return "null".into();
+        };
+        match view.read_view(p.document(), text) {
+            Some(clamps) => Value::Array(clamps.iter().map(|c| c.to_json()).collect()).to_string(),
+            None => "null".into(),
+        }
+    }
+
+    pub fn view_snap(&mut self) {
+        if let Some((_, view)) = self.viewing() {
+            view.snap_view();
+        }
+    }
+
+    pub fn goto_offered(&self) -> bool {
+        let doc = self.played.as_ref().map(Played::document);
+        self.view.is_some() && doc.is_some_and(deep_canvas::scope::places::offered)
+    }
+
+    pub fn places_found(&self, query: &str) -> String {
+        use deep_canvas::scope::places;
+        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_ref()) else {
+            return "[]".into();
+        };
+        let doc = p.document();
+        let all = places::places(doc, view.pose().flat);
+        let found = places::matching(&all, query, places::most(doc));
+        let rows = found
+            .iter()
+            .map(|&i| json!({"index": i, "name": all[i].name}));
+        Value::Array(rows.collect()).to_string()
+    }
+
+    pub fn place_go(&mut self, index: usize, now_ms: f64, cut: bool) -> bool {
+        let Some((p, view)) = self.viewing() else {
+            return false;
+        };
+        let doc = p.document();
+        let all = deep_canvas::scope::places::places(doc, view.pose().flat);
+        let Some(place) = all.get(index) else {
+            return false;
+        };
+        view.unfollow();
+        view.go_to(doc, place, clock(now_ms), cut);
+        true
+    }
+}
+
+fn clock(now_ms: f64) -> i64 {
+    (now_ms * FLICKS as f64 / 1000.0).round() as i64
 }
 
 /// #1217: the viewer's measure tool (Selection: `viewer_tools.measure`), the app's own
@@ -588,6 +851,81 @@ impl Player {
 #[cfg(feature = "full")]
 #[wasm_bindgen]
 impl Player {
+    pub fn target_press(&self) -> Option<TargetPress> {
+        let scene = self.selectable.as_ref()?;
+        let p = self.played.as_ref()?;
+        let doc = p.shown();
+        let mut targets = deep_canvas::scope::pick_targets(&doc, &[]);
+        targets.retain(|target| {
+            let spec = &doc["controls"][&target.control];
+            spec["class"] == "document"
+                && spec["enabled"] != false
+                && matches!(
+                    spec["kind"].as_str(),
+                    Some("toggle" | "press" | "choice" | "stages")
+                )
+        });
+        if targets.is_empty() || self.measure.on {
+            return None;
+        }
+        let gpu = self.gpu.as_ref()?;
+        let (size, picks) = gpu.picks()?;
+        Some(TargetPress {
+            t: p.t(),
+            scene: scene.clone(),
+            targets,
+            size,
+            picks,
+            read: gpu.read_ids()?,
+        })
+    }
+
+    pub fn target_click(&mut self, press: &TargetPress, x: f64, y: f64) -> Result<u8, JsValue> {
+        use deep_canvas_scene3d::{measure, pointer};
+        let Some(ids) = press.read.take() else {
+            return Ok(0);
+        };
+        let target = pointer::Ids {
+            size: press.size,
+            ids: &ids,
+            picks: &press.picks,
+        };
+        let find = |id: &str| {
+            press
+                .targets
+                .iter()
+                .find(|t| id.split('#').next() == Some(t.item.as_str()))
+        };
+        let Some(pick) = pointer::topmost(
+            &press.scene,
+            &target,
+            [x, y],
+            measure::MARGIN,
+            &|id| find(id).is_some(),
+            None,
+        )
+        .as_deref()
+        .and_then(find) else {
+            return Ok(2);
+        };
+        let files = &self.files;
+        let p = self.played.as_mut().ok_or_else(|| fail("missing piece"))?;
+        let spec = &p.document()["controls"][&pick.control];
+        let value = match spec["kind"].as_str() {
+            Some("toggle") => {
+                let held = p.control_at(&pick.control, spec, press.t);
+                json!(!(held == true || held.as_f64() == Some(1.0)))
+            }
+            Some("press") => json!(1),
+            _ => json!(pick.option),
+        };
+        let entry =
+            json!({"t":press.t,"control":pick.control,"value":value,"writer":"you","player":1});
+        p.written(self.sealed, vec![entry], &|sha| files.get(sha).cloned())
+            .map_err(fail)?;
+        Ok(1)
+    }
+
     /// Whether the tool is on.
     pub fn measure_on(&self) -> bool {
         self.measure.on
@@ -700,18 +1038,9 @@ impl Player {
             return false;
         };
         let doc = p.document();
-        let controls = doc.get("controls").and_then(Value::as_object);
-        let settings = controls
-            .into_iter()
-            .flat_map(|c| c.values())
-            .find_map(Settings::of)
+        let settings = entries_in(doc.get("controls"))
+            .find_map(|(_, c)| Settings::of(c))
             .unwrap_or_default();
-        let size = viewed_size(doc);
-        let rect = [0.0, 0.0, f64::from(size[0]), f64::from(size[1])];
-        if self.view.is_none() {
-            let planted = deep_canvas::scope::Planted::default();
-            self.view = deep_canvas::scope::Scope::new(doc, rect, [rect[2], rect[3]], planted).ok();
-        }
         let t = p.t();
         let Some(scene) = self.scene_shown() else {
             return false;
@@ -720,7 +1049,7 @@ impl Player {
         let Some(seen) = deep_canvas_scene3d::follow::sighted(&bounds, entity) else {
             return false;
         };
-        let Some(view) = self.view.as_mut() else {
+        let Some((_, view)) = self.viewing() else {
             return false;
         };
         let on = view.follow(entity, settings.at(distance), t, reduced_motion, seen);
@@ -735,7 +1064,6 @@ impl Player {
     }
 }
 
-#[cfg(feature = "full")]
 fn viewed_size(doc: &Value) -> [u16; 2] {
     let dim = |i: usize| doc["size"][i].as_f64().unwrap_or(1.0).clamp(1.0, 8192.0) as u16;
     [dim(0), dim(1)]
@@ -758,12 +1086,33 @@ impl Player {
         }
         let t = self.played.as_ref().map_or(0, Played::t);
         let scene = self.scene_shown();
-        if let Some(view) = self.view.as_mut() {
+        if let Some((_, view)) = self.viewing() {
             match scene {
                 Some(scene) => deep_canvas_scene3d::follow::step(view, &scene, t),
                 None => view.follow_seen(t, None, &[]),
             }
         }
+    }
+
+    fn frame_copy(&mut self) -> bool {
+        if let Some(hosted) = self.hosted.as_mut() {
+            let (Some(shown), Some(p)) = (hosted.copy_frame(), self.played.as_mut()) else {
+                return false;
+            };
+            let fresh = p.copy_shown() != Some(shown);
+            let arrays = std::cell::Cell::new(fresh.then(|| hosted.copy_arrays()).flatten());
+            p.frame_copy(shown, &|| arrays.take());
+            return true;
+        }
+        let net = &self.net;
+        let shown = net.as_ref().and_then(crate::net::Match::copy_frame);
+        let (Some(shown), Some(p)) = (shown, self.played.as_mut()) else {
+            return false;
+        };
+        p.frame_copy(shown, &|| {
+            net.as_ref().and_then(crate::net::Match::copy_arrays)
+        });
+        true
     }
 
     /// The piece's document, when it offers the measure tool.
@@ -781,6 +1130,9 @@ impl Player {
     /// The Join prompt as the page draws it, `{state, relay, players, refused, text}`; `null`
     /// for a piece that declares no relay.
     pub fn join_prompt(&self) -> String {
+        if let Some(hosted) = &self.hosted {
+            return hosted.prompt().to_string();
+        }
         self.net
             .as_ref()
             .map_or(Value::Null, crate::net::Match::prompt)
@@ -790,6 +1142,9 @@ impl Player {
     /// A person clicked Join: `link` is the page's link and `drawn` 16 bytes from the browser's
     /// secure random source. `{url, step_ms}`, the connection to open, or `{}` when refused.
     pub fn join(&mut self, link: &str, drawn: Vec<u8>) -> String {
+        if let Some(hosted) = self.hosted.as_mut() {
+            return hosted.join(link).to_string();
+        }
         let drawn: [u8; 16] = drawn.try_into().unwrap_or_default();
         self.net
             .as_mut()
@@ -817,6 +1172,9 @@ impl Player {
 
     /// A control message from the relay: `{send}`, `{close}` or `{}`.
     pub fn net_control(&mut self, text: &str, now_ms: f64) -> String {
+        if let Some(hosted) = self.hosted.as_mut() {
+            return hosted.control(text, now_ms).to_string();
+        }
         self.net
             .as_mut()
             .map_or(json!({}), |n| n.control(text, now_ms))
@@ -828,16 +1186,32 @@ impl Player {
         if let Some(n) = self.net.as_mut() {
             n.receive(&frame, now_ms);
         }
+        if let Some(hosted) = self.hosted.as_mut() {
+            hosted.receive(&frame, now_ms);
+        }
     }
 
     /// #551: a person's key while the match plays; whether it made an entry.
     pub fn net_key(&mut self, key: &str) -> bool {
         self.net.as_mut().is_some_and(|n| n.key(key))
+            || self.hosted.as_mut().is_some_and(|h| h.key(key))
     }
 
     /// The page's tick: the frame to send, empty when there is none.
     pub fn net_tick(&mut self, now_ms: f64) -> Vec<u8> {
         self.net.as_mut().map_or(Vec::new(), |n| n.tick(now_ms))
+    }
+
+    pub fn host_hello(&mut self, now_ms: f64) -> String {
+        self.hosted
+            .as_mut()
+            .map_or(String::new(), |h| h.hello(now_ms))
+    }
+
+    pub fn host_tick(&mut self, now_ms: f64) -> String {
+        self.hosted
+            .as_mut()
+            .map_or(String::new(), |h| h.tick(now_ms))
     }
 
     /// #277: what the copy has to send beside its frames: `{controls: [text], frames: [hex]}`.
@@ -870,11 +1244,26 @@ impl Player {
         if let Some(n) = self.net.as_mut() {
             n.disconnected();
         }
+        if let Some(hosted) = self.hosted.as_mut() {
+            hosted.disconnected();
+        }
     }
 
-    pub fn net_overlay(&self, now_ms: f64) -> String {
+    pub fn net_overlay(&mut self, now_ms: f64) -> String {
+        if let Some(hosted) = self.hosted.as_mut() {
+            return hosted.overlay(now_ms).to_string();
+        }
         let rows = self.net.as_ref().map_or(json!([]), |n| n.overlay(now_ms));
         rows.to_string()
+    }
+
+    pub fn net_moved(&self) -> bool {
+        let shown = (self.net.as_ref().and_then(crate::net::Match::copy_frame)).or_else(|| {
+            self.hosted
+                .as_ref()
+                .and_then(crate::net::Hosted::copy_frame)
+        });
+        shown.is_some() && shown != self.played.as_ref().and_then(Played::copy_shown)
     }
 
     /// The player this copy waits for, once it has waited 0.25 s; 0 when none.
@@ -885,6 +1274,7 @@ impl Player {
     /// Whether the match ended or its Join was refused, so the page closes its connection.
     pub fn net_ended(&self) -> bool {
         self.net.as_ref().is_some_and(crate::net::Match::ended)
+            || self.hosted.as_ref().is_some_and(crate::net::Hosted::ended)
     }
 
     /// #280: net.budget's web part: the document and the track recorded before the match by
@@ -900,8 +1290,7 @@ impl Player {
         let track: Value = serde_json::from_slice(text(track)?).map_err(fail)?;
         let track = track["entries"].as_array().cloned().unwrap_or_default();
         let request: Value = serde_json::from_str(request).map_err(fail)?;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
+        let read = |sha: &str| self.files.get(sha).cloned();
         Ok(crate::net::budget(self.sealed, &doc, &track, &read, &request).to_string())
     }
 }
@@ -917,15 +1306,54 @@ pub fn about() -> Result<String, JsValue> {
     .to_string())
 }
 
+fn in_seconds(rows: &[(String, i64)]) -> String {
+    let row = |(id, t): &(String, i64)| json!({"id": id, "t": *t as f64 / FLICKS as f64});
+    Value::Array(rows.iter().map(row).collect()).to_string()
+}
+
+fn rows(rows: Option<Vec<Value>>) -> String {
+    Value::Array(rows.unwrap_or_default()).to_string()
+}
+
+fn loaded(played: &mut Option<Played>) -> Result<&mut Played, JsValue> {
+    played.as_mut().ok_or_else(|| fail("no piece is loaded"))
+}
+
+impl Player {
+    fn write(
+        &mut self,
+        of: impl FnOnce(&mut crate::pads::Pads, &Value, i64) -> Vec<Value>,
+    ) -> Result<bool, JsValue> {
+        let read = |sha: &str| self.files.get(sha).cloned();
+        let Some(p) = self.played.as_mut() else {
+            return Ok(false);
+        };
+        let t = p.step_at() * p.step;
+        let wrote = of(&mut self.pads, p.document(), t);
+        let took = !wrote.is_empty();
+        p.written(self.sealed, wrote, &read).map_err(fail)?;
+        Ok(took)
+    }
+
+    fn staged(&self, doc: &Value, track: &[Value]) -> Result<(Played, crate::draw::Draw), String> {
+        let read = |sha: &str| self.files.get(sha).cloned();
+        let played = Played::new(self.sealed, doc, track, &read, look_of(doc, &read))?;
+        let mut draw = crate::draw::Draw::new(self.store.clone());
+        draw.drawn = crate::draw::drawn_of(look_asset(doc).and_then(read), doc);
+        #[cfg(feature = "full")]
+        {
+            draw.look = Some(look3_of(doc, &played.look, &read)?);
+            draw.shots = crate::worn::of_shots(doc, &read)?;
+        }
+        Ok((played, draw))
+    }
+}
+
 /// The look the document names by asset, read from the bundle, else the shipped clean look:
 /// resolved as the app resolves a document's look.
 fn look_of(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Look {
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
     let own = || -> Option<Look> {
-        let name = doc.pointer("/look/asset")?.as_str()?;
-        let id = name.split('@').next()?;
-        let sha = doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()?;
-        let def: Value = serde_json::from_slice(&read(sha)?).ok()?;
+        let def: Value = serde_json::from_slice(&read(look_asset(doc)?)?).ok()?;
         let binds = doc
             .get("status_bindings")
             .and_then(Value::as_object)
@@ -935,22 +1363,35 @@ fn look_of(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Look {
         } else {
             look::Distance::WhereStatusShows
         };
-        look::resolve_in(&def, &bundled, at).ok()
+        look::resolve_in(&def, &look::bundled(), at).ok()
     };
-    own().unwrap_or_else(|| {
-        let def = look::shipped("clean").expect("the clean look ships");
-        look::resolve(&def, &bundled).expect("the clean look resolves")
-    })
+    own().unwrap_or_else(deep_canvas_marks::modules::clean)
+}
+
+#[cfg(feature = "full")]
+fn look3_of(
+    doc: &Value,
+    flat: &Look,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Look3, String> {
+    let three = deep_canvas_scene3d::scene::has_3d(doc);
+    if !three || doc.pointer("/look/asset").is_none() {
+        return Ok(Look3::from_roles(flat.palette("light").into_owned()));
+    }
+    let unfit = |code: &str| format!("{code}: look/asset");
+    let bytes = look_asset(doc)
+        .and_then(read)
+        .ok_or_else(|| unfit("asset_missing"))?;
+    let def = serde_json::from_slice(&bytes).map_err(|_| unfit("bad_look"))?;
+    deep_canvas_scene3d::dress::dress(doc, def, &look::bundled(), read)
+        .map(|d| d.look)
+        .map_err(unfit)
 }
 
 /// The document's markers (of `kind` when given) in time order, each time read as the document's
 /// times are.
 fn markers(doc: &Value, kind: Option<&str>) -> Vec<(String, i64)> {
-    let mut out: Vec<(String, i64)> = doc
-        .get("markers")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let mut out: Vec<(String, i64)> = entries_in(doc.get("markers"))
         .filter(|(_, m)| kind.is_none_or(|k| m.get("kind").and_then(Value::as_str) == Some(k)))
         .filter_map(|(id, m)| Some((id.clone(), deep_canvas_media::doc::time(doc, m.get("t"))?)))
         .collect();

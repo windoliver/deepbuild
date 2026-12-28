@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Item } from './doctor.js';
+import type { Item } from './doctor-item.js';
 import { activePlant as plant } from './plant.js';
 
 const ITEM = 'wiki.pages';

@@ -3,17 +3,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::document::entries_in;
 use serde_json::{json, Value};
 
 use crate::caps::Caps;
-use crate::doc::{BodyKind, Joint, JointKind, Read, Refusal, World};
+use crate::doc::{BodyKind, Joint, JointKind, Mode, Read, Refusal, World};
 use crate::roles::{self, Row};
 
 /// The code of a refusal by a backend's caps.
 pub const BACKEND_CAP: &str = "physics.backend_cap";
 
 /// The codes this module adds to the check catalog: each with its meaning and fix.
-pub const CODES: [(&str, &str, &str); 18] = [
+pub const CODES: [(&str, &str, &str); 19] = [
     (BACKEND_CAP, "The backend this build pins can't run the field as written; the issue names the field and the backend.", "Set the field to what the backend runs (most often 0), or use a construct the backend has."),
     ("physics.unsupported", "The field is in physics.world@1 but this backend interface doesn't run it yet; the issue names the issue that brings it.", "Remove the field until that issue lands."),
     ("physics.missing_field", "A required world field is missing.", "Add the field."),
@@ -32,7 +33,10 @@ pub const CODES: [(&str, &str, &str); 18] = [
     (MOTOR_STEP, "A motor written with stall and free_speed can change its joint's speed by more than a quarter of its free speed in one step, at its stall over the inertia it turns, so the step can't follow its line; the issue names the joint, that change and the free speed.", "Raise the step rate, lower the stall, or give the body it turns more inertia."),
     (ARTICULATION_GAP, "An articulated joint's two anchors are written more than 1 mm apart, and its second body starts where its coordinates put it; the issue names the joint and the gap in metres.", "Write the second body's pose so that its anchor lies on the first body's."),
     (crate::scale::INERTIA_SCALE, "A dynamic body's written inertia is more than 10 times, or under a tenth of, the moment its shapes give at its mass about the same centre and axis, as a moment in the wrong unit or a placeholder is; a warning, since a body's shapes needn't hold all its mass. The issue names the body, the axis, both moments and their ratio.", "Write the body's moments in kg·m², or leave inertia out so its shapes give it."),
+    (HULL_REFUSED, "The backend makes no solid of a hull, given as points or cut from a source, most often because it is far thinner than it is long; the issue names the shape, the hull and its thickness.", "Give the shape a part or points as thick as it needs to collide, about 1/500 of its length or more, or fit it with a box or a capsule."),
 ];
+
+pub const HULL_REFUSED: &str = "physics.hull_refused";
 
 /// #2310: the code of an articulated joint that makes a body the `b` of two, or closes a loop;
 /// and of one whose two anchors are written more than 1 mm apart, which the backend raises as it
@@ -128,26 +132,18 @@ pub fn check_planted(
     let mut out = refused_by(doc, caps);
     out.extend(crate::doc::flat(doc));
     match crate::doc::read_planted(doc, planted) {
-        Ok(w) if out.is_empty() => {
-            out.extend(springs(&w));
-            out.extend(capacity(&w));
-            out.extend(belts(&w));
-            out.extend(crate::wind::uncaught(&w));
-            out.extend(articulated(&w));
-            out.extend(crate::doc::held(&w));
-            out.extend(crate::doc::floats(&w));
-            if out.is_empty() {
-                return Ok(w);
-            }
-        }
         Ok(w) => {
             out.extend(springs(&w));
             out.extend(capacity(&w));
             out.extend(belts(&w));
             out.extend(crate::wind::uncaught(&w));
             out.extend(articulated(&w));
+            out.extend(uncoupled(&w, caps));
             out.extend(crate::doc::held(&w));
             out.extend(crate::doc::floats(&w));
+            if out.is_empty() {
+                return Ok(w);
+            }
         }
         Err(e) => out.extend(e),
     }
@@ -222,12 +218,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
             ));
         }
     }
-    for (id, m) in doc
-        .get("contact_materials")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, m) in entries_in(doc.get("contact_materials")) {
         if !caps.rolling_resistance {
             if let Some(v) = nonzero(m.get("rolling_resistance")) {
                 out.push(cap(format!("contact_materials/{id}/rolling_resistance"), v, caps, "has no rolling resistance; it must be 0, and a ball that should roll to rest takes angular damping"));
@@ -248,12 +239,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
     // #191: a world needing a feature the backend doesn't claim; and #2239: `ccd` on a kinematic
     // or a static body, where the backend starts no sweep from one.
     let claims = |c: &str| caps.claims.contains(&c);
-    for (id, b) in doc
-        .get("bodies")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, b) in entries_in(doc.get("bodies")) {
         let Some(v) = b.get("ccd").filter(|v| v.as_bool() == Some(true)) else {
             continue;
         };
@@ -275,12 +261,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
         }
     }
     // #1931: a force law on a backend that claims no such law, naming the force.
-    for (id, f) in doc
-        .get("forces")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, f) in entries_in(doc.get("forces")) {
         let kind = f.get("kind").unwrap_or(&Value::Null);
         let written = kind.as_object().and_then(|o| o.keys().next());
         let name = kind.as_str().or(written.map(String::as_str));
@@ -291,15 +272,20 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
     }
     // #251: a vehicle body on a backend with no vehicle controller, naming the body.
     if !claims("vehicle_controller") {
-        for (id, b) in doc
-            .get("bodies")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, b) in entries_in(doc.get("bodies")) {
             if let Some(v) = b.get("kind").filter(|k| *k == "vehicle") {
                 let what = format!("claims no vehicle controller to move vehicle body {id}");
                 out.push(cap(format!("bodies/{id}/kind"), v, caps, &what));
+            }
+        }
+    }
+    if !claims("wing") {
+        let forces = doc.get("forces").and_then(Value::as_object);
+        for (id, f) in forces.into_iter().flatten() {
+            let kind = &f["kind"];
+            if kind == "wing" || kind.get("wing").is_some() {
+                let what = format!("claims no wings, so force {id} can't run on it");
+                out.push(cap(format!("forces/{id}/kind"), kind, caps, &what));
             }
         }
     }
@@ -313,12 +299,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
     }
     // #182: a character body needs the backend's character controller.
     if !claims("character_controller") {
-        for (id, b) in doc
-            .get("bodies")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, b) in entries_in(doc.get("bodies")) {
             if let Some(v) = b.get("kind").filter(|k| k.as_str() == Some("character")) {
                 out.push(cap(
                     format!("bodies/{id}/kind"),
@@ -332,12 +313,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
         }
     }
     // #524: no backend this module runs takes a soft body's pressure (caps.declared).
-    for (id, b) in doc
-        .get("soft")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, b) in entries_in(doc.get("soft")) {
         if let Some(v) = b.get("pressure") {
             out.push(cap(
                 format!("soft/{id}/pressure"),
@@ -350,12 +326,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
         }
     }
     let kinematic = doc.get("mode").and_then(Value::as_str) == Some("kinematic");
-    for (id, j) in doc
-        .get("joints")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, j) in entries_in(doc.get("joints")) {
         // #2310: an articulated joint on a backend with no articulations, naming the joint.
         if let Some(v) = j.get("articulated").filter(|v| v.as_bool() == Some(true)) {
             if !claims("articulations") {
@@ -367,6 +338,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
         if let Some(r) = cone(id, j, caps, &claims) {
             out.push(r);
         }
+        out.extend(stall_line(id, j, caps, &claims));
         let Some(k) = j
             .get("kind")
             .and_then(Value::as_str)
@@ -374,7 +346,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
         else {
             continue;
         };
-        if !kinematic && !caps.dynamic_couplings {
+        if !kinematic && (k == "path" || !caps.dynamic_couplings) {
             out.push(cap(
                 format!("joints/{id}/kind"),
                 &j["kind"],
@@ -392,18 +364,32 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
             });
         }
     }
-    for (id, b) in doc
-        .get("breakables")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, b) in entries_in(doc.get("breakables")) {
         if !claims("breakables") {
             let what = format!("claims no breakables, so breakable {id} can't run on it");
             out.push(cap(format!("breakables/{id}"), b, caps, &what));
         }
     }
     out
+}
+
+fn stall_line(id: &str, j: &Value, caps: &Caps, claims: &dyn Fn(&str) -> bool) -> Option<Refusal> {
+    let (key, v) = ["stall_torque", "stall_force"]
+        .into_iter()
+        .find_map(|k| Some((k, j.get("motor")?.get(k)?)))?;
+    let path = format!("joints/{id}/motor/{key}");
+    if !claims("stall_motors") {
+        let what = format!("claims no stall motors, so joint {id}'s {key} can't run on it");
+        return Some(cap(path, v, caps, &what));
+    }
+    j.get("articulated")
+        .filter(|a| a.as_bool() == Some(true))
+        .map(|_| Refusal {
+            code: "physics.unsupported",
+            path,
+            actual: v.clone(),
+            what: format!("joint {id} is articulated, and an articulated joint's motor runs no stall line yet"),
+        })
 }
 
 fn cone(id: &str, j: &Value, caps: &Caps, claims: &dyn Fn(&str) -> bool) -> Option<Refusal> {
@@ -524,6 +510,67 @@ fn articulated(w: &World) -> Vec<Refusal> {
                 actual: json!("joint_force"),
                 what: format!("output {id} reads joint_force of articulated joint {}, whose bodies are placed from its coordinates, so it has no lock or limit impulse to read; read a separate joint's", o.from),
             });
+        }
+    }
+    out
+}
+
+fn root<'a>(w: &'a World, joint: &'a Joint) -> Option<&'a str> {
+    let mut at = joint.a.body.as_deref();
+    for _ in 0..w.joints.len() {
+        let holds = |j: &&Joint| j.articulated && at.is_some() && j.b.body.as_deref() == at;
+        match w.joints.values().find(holds) {
+            Some(above) => at = above.a.body.as_deref(),
+            None => break,
+        }
+    }
+    at
+}
+
+fn uncoupled(w: &World, caps: &Caps) -> Vec<Refusal> {
+    let mut out = Vec::new();
+    if w.mode == Mode::Kinematic || !caps.dynamic_couplings {
+        return out;
+    }
+    for (id, j) in w.joints.iter().filter(|(_, j)| j.kind.couples(false)) {
+        let kind = j.kind.name();
+        let [Some(first), Some(second)] = [0, 1].map(|i| w.joints.get(j.coupling.of.get(i)?))
+        else {
+            continue;
+        };
+        let separate = j.coupling.of.iter().find(|h| !w.joints[*h].articulated);
+        let why = match separate {
+            Some(h) => format!("{h} isn't articulated"),
+            None if root(w, first) != root(w, second) => {
+                let [first, second] = [&j.coupling.of[0], &j.coupling.of[1]];
+                format!("{first} and {second} are in two articulations")
+            }
+            None => String::new(),
+        };
+        if !why.is_empty() {
+            let what = format!("runs a {kind} joint in dynamic mode only as a coupling of two coordinates of one articulation, and joint {id}'s {why}");
+            out.push(cap(format!("joints/{id}/kind"), &json!(kind), caps, &what));
+        }
+        let range = j.coupling.pulley.as_ref();
+        let range = range.map_or([None; 2], |p| [p.length_min, p.length_max]);
+        let unheld = [
+            ("pulley/length_min", range[0].map(|l| json!(l))),
+            ("pulley/length_max", range[1].map(|l| json!(l))),
+            ("limits", j.limits.map(|l| json!(l))),
+            ("spring", j.spring.as_ref().map(|_| Value::Null)),
+            ("motor", j.motor.as_ref().map(|_| Value::Null)),
+            ("breaks_at", j.breaks_at.as_ref().map(|_| Value::Null)),
+            ("active", (!j.active).then(|| json!(false))),
+        ];
+        for (field, actual) in unheld {
+            if let Some(actual) = actual {
+                let what = format!("couples two coordinates in dynamic mode and never lets go, so it can't hold the {field} of {kind} joint {id}");
+                out.push(cap(format!("joints/{id}/{field}"), &actual, caps, &what));
+            }
+        }
+        for (o, _) in w.outputs.iter().filter(|(_, o)| o.from == *id) {
+            let what = format!("couples two coordinates in dynamic mode, so {kind} joint {id} has none of its own for output {o} to read; read a joint its of names");
+            out.push(cap(format!("outputs/{o}/from"), &json!(id), caps, &what));
         }
     }
     out

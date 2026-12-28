@@ -12,6 +12,11 @@ pub mod notification_center {
     /// Asks nothing and never calls `answered`, as on macOS outside the bundle.
     pub fn request(_answered: impl Fn() + 'static) {}
 
+    pub fn grant() {
+        eprintln!("BLOCKED: Notification Center's grant is read on macOS only");
+        std::process::exit(3);
+    }
+
     pub fn print() {
         eprintln!("deep-app: --notification-center runs on macOS only");
         std::process::exit(1);

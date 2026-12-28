@@ -1,0 +1,32 @@
+(module
+  (memory (export "memory") 1 1)
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 2048))
+  (global (export "fires_at") i32 (i32.const 2304))
+  (func (export "init") (param $seed i64)
+    (i32.store (i32.const 2048) (i32.const 8))
+    (memory.fill (i32.const 4100) (i32.const 1) (i32.const 8)))
+  (func (export "step") (param $k i64)
+    (local $n i32) (local $j i32) (local $row i32) (local $b i32)
+    (memory.fill (i32.const 2304) (i32.const 0) (i32.const 108))
+    (local.set $n (i32.load (i32.const 0)))
+    (block $done
+      (loop $rows
+        (br_if $done (i32.or (i32.ge_u (local.get $j) (local.get $n)) (i32.load (i32.const 4096))))
+        (local.set $row (i32.add (i32.const 8) (i32.shl (local.get $j) (i32.const 6))))
+        (local.set $b (i32.load offset=12 (local.get $row)))
+        (if (i32.eqz (i32.or (i32.load offset=4 (local.get $row)) (i32.load offset=8 (local.get $row))))
+          (then
+            (if (i32.load8_u offset=4099 (local.get $b))
+              (then
+                (i32.store8 offset=4099 (local.get $b) (i32.const 0))
+                (i32.store (i32.add (i32.const 2292) (i32.mul (local.get $b) (i32.const 12))) (i32.const 1))
+                (i32.store (i32.const 2048) (i32.sub (i32.load (i32.const 2048)) (i32.const 1)))))
+            (if (i32.eq (local.get $b) (i32.const 9))
+              (then (i32.store (i32.const 2064) (i32.add (i32.load (i32.const 2064)) (i32.const 1)))))))
+        (local.set $j (i32.add (local.get $j) (i32.const 1)))
+        (br $rows)))
+    (i32.store (i32.const 2056) (i32.eqz (i32.load (i32.const 2048))))
+    (if (i32.and (i32.eqz (i32.load (i32.const 4096)))
+                 (i32.or (i32.load (i32.const 2056)) (i32.ge_u (i32.load (i32.const 2064)) (i32.const 3))))
+      (then (i32.store (i32.const 4096) (i32.const 1)) (i32.store (i32.const 2400) (i32.const 1))))))

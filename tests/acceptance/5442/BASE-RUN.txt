@@ -1,0 +1,15 @@
+# Run 2026-12-12 in unit b5442t-a on a fresh git-archive tree of base 2a831022ca after npm ci, with no build: NODE_OPTIONS=--conditions=development and --configLoader native resolve @deepbuild/* to src/. Tests under node scripts/throttle.mjs test --wait 60, taskset 4-15.
+$ (base 2a831022ca) NODE_OPTIONS=--conditions=development npx vitest run --configLoader native tests/acceptance/5442
+
+ RUN  v5.0.5 .
+
+ ✓ tests/acceptance/5442/reference-macs.test.ts (4 tests) 225ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  12:03:19
+   Duration  358ms (tests 83%, transform 11%, setup 4%, import 1%, worker 1%)
+
+exit 0
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/5442/tsconfig.json
+exit 0

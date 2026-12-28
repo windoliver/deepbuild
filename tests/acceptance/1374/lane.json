@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-canvas-render with cargo in this checkout's target folder unless DEEP_BIN_DIR names one, and taste.test.ts writes its picture into target/acceptance/1374/" }

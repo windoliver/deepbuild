@@ -10,7 +10,7 @@ import type { AnswerDeliveryPort, StopJudgingPort, SessionMemoryPort, Transcript
 import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { Numbers } from './numbers.js';
+import type { NumbersReads } from './numbers-port.js';
 import { homedir } from 'node:os';
 
 import { signInAgentOf, type Asks } from '@deepbuild/asks';
@@ -84,8 +84,11 @@ import type { Delivery } from '@deepbuild/asks';
 import type { IntakeService } from './intake-port.js';
 import { compactWhenIdle } from './compaction.js';
 import { DoctorTasks } from './doctor-tasks.js';
+import type { Item } from './doctor.js';
+import type { ForgeReads } from './forge-port.js';
 import { ExtensionStages } from './extension-stage.js';
 import { Pushes } from './pushes.js';
+import { LivePlay } from './live-play.js';
 
 interface HubControlOptions {
   settings: CoreOptions & { forge: string };
@@ -93,7 +96,9 @@ interface HubControlOptions {
     readonly wikiWritten: KnowledgeProvider['writtenOf'];
     readonly log: LogReads;
     readonly people: People;
-    readonly numbers: Numbers;
+    readonly numbers: NumbersReads;
+    readonly telemetryDoctor: (env: NodeJS.ProcessEnv) => Promise<Item[]>;
+    readonly forge: (api: string, token: string | undefined) => ForgeReads;
     readonly staging: Staging;
     readonly agents: Agents;
     readonly box: Box;
@@ -135,7 +140,7 @@ interface HubControlOptions {
   };
   delivery: () => Pick<AnswerDeliveryPort, "note" | "openOffers" | "placed" | "saveOffered" | "sendBack" | "stopWaiting" | "switches" | "waitAnswer">;
   judging: () => Pick<StopJudgingPort, "keeps" | "lastMessage" | "prOf" | "reachOfSession" | "runEnded" | "stateOf" | "testVerdict" | "turnTaskOf">;
-  state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "sessionHosts" | "startOf" | "states" | "statesSettled" | "statusSeen">;
+  state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "live" | "sessionHosts" | "startOf" | "states" | "statesSettled" | "statusSeen">;
   memory: () => Pick<SessionMemoryPort, "lessons" | "memoryAct" | "sessionRules" | "syncRules" | "draftRules" | "syncStanding">;
   transcripts: () => Pick<TranscriptsPort, "backfill">;
   telemetry: () => Promise<ReceiverState>;
@@ -158,14 +163,16 @@ export class HubControl {
   private readonly evidence: EvidenceAccess;
   private readonly readings: HubReadings;
   private readonly work: WorkspaceActions;
+  whatsNext(session: string, cwd: string): Promise<string | undefined> { return this.readings.whatsNext(session, cwd); }
+  warmNext(cwd: string): void { this.readings.warmNext(cwd); }
 
   constructor(private readonly options: HubControlOptions) {
     const control: HumanControlPort = { trusted: (method, params, context, what, handle, revision) => this.authority.trusted(method, params, context, what, handle, revision), revisionOf: (handle, ask) => this.human.revisionOf(handle, ask) };
-    this.human = new HumanAnswers({ settings: options.settings, services: options.services, events: options.events,   delivery: options.delivery, control: () => control, judging: options.judging, state: options.state, memory: options.memory });
-    this.authority = new TrustedActions({ settings: options.settings, services: options.services, events: options.events,   state: options.state, control: () => control });
-    this.evidence = new EvidenceAccess({ settings: options.settings, services: options.services, events: options.events,   state: options.state });
-    this.readings = new HubReadings({ settings: options.settings, services: options.services, events: options.events, kernel: options.kernel,  judging: options.judging, transcripts: options.transcripts });
-    this.work = new WorkspaceActions({ settings: options.settings, services: options.services, events: options.events,   state: options.state });
+    this.human = new HumanAnswers({ ...options, control: () => control });
+    this.authority = new TrustedActions({ ...options, control: () => control });
+    this.evidence = new EvidenceAccess(options);
+    this.readings = new HubReadings(options);
+    this.work = new WorkspaceActions(options);
   }
 
   /** A promotion's drain (#1334), held only while renewed (#2974): no session starts while it holds. */
@@ -180,6 +187,18 @@ export class HubControl {
   });
 
   private readonly writes = new Writes({ record: () => this.options.services.record, plant: () => this.options.settings.plant });
+  private readonly live = new LivePlay({
+    plant: () => this.options.settings.plant,
+    evidence: () => this.options.services.root.evidence,
+    run: (args, caller) => this.options.services.jobKinds?.run(args, caller),
+    tools: () => this.options.services.extensions?.jobs() ?? [],
+    keep: (bytes, source) => this.keep(bytes, source),
+    canvas: (call) => this.options.services.canvasSide.canvasCall(call),
+    present: (doc) => this.options.services.canvasSide.presentAgain(doc),
+    dir: () => join(this.options.services.root.dir, 'live'),
+    now: () => this.options.services.now(),
+    check: async (kind, spec) => this.options.services.extensions?.runCheck(kind, spec as never, { checkout: this.options.services.root.dir, deadline: 60_000 }),
+  });
 
   private readonly pushes = new Pushes({
     agents: () => this.options.services.agents.read(), watched: () => this.options.services.agents.watched(), push: (sub, json) => this.options.push(sub, json),
@@ -244,6 +263,10 @@ export class HubControl {
       case 'changes.read': return this.readings.change(params);
       case 'evidence.read': return this.evidence.evidence(params);
       case 'handle.read': return this.evidence.handle(params);
+      case 'live.play': return this.live.play(params);
+      case 'live.replay': return this.live.replay(params);
+      case 'live.run': return this.live.run(params);
+      case 'live.release': return this.live.release(params);
       case 'eval.report': {
         // Keep the report's exact serialization, not an outcome asserted by its caller. replayCheck reads its runs.
         let report: unknown;
@@ -272,6 +295,11 @@ export class HubControl {
       case 'ask.take_over': return this.human.takeOver(params, context);
       case 'offer.save': return this.options.delivery().saveOffered(params, context);
       case 'staged.undo': return this.options.services.staging.undo(params, this.options.events.connection(context.role === 'app' ? 'app' : 'cli'));
+      case 'learned.undo': {
+        const since = typeof params.since === 'number' && Number.isFinite(params.since) ? params.since : undefined;
+        if (since === undefined) throw refuse('required', '/params/since', 'Name the time to roll back from, in ms since the epoch.', params.since);
+        return { rolled_back: await this.options.services.record.rollBack(this.options.events.connection(context.role === 'app' ? 'app' : 'cli'), { since }) };
+      }
       case 'agents.propose': await this.options.kernel.ready; return this.options.services.agents.propose(params);
       case 'agents.read': return this.options.services.agents.read();
       case 'agents.subscribe': return this.pushes.subscribeAgents(subOf(context));
@@ -287,7 +315,7 @@ export class HubControl {
         // project's brief, from you, never an agent.
         if (said.other !== true || params.repo !== undefined) return said;
         await this.options.state().notAnAgent(context, method);
-        return this.briefs().say(String(params.words ?? ''), Array.isArray(params.files) ? params.files.filter((s): s is string => typeof s === 'string') : []);
+        return this.briefs().say(String(params.words ?? ''), Array.isArray(params.files) ? params.files.filter((s): s is string => typeof s === 'string') : [], typeof params.key === 'string' ? params.key : undefined);
       }
       case 'agents.restart': await this.options.kernel.ready; return this.options.services.agents.restart(params);
       case 'agents.undo': return this.options.services.agents.undo(params);
@@ -368,6 +396,7 @@ export class HubControl {
       case 'host.ran': return this.options.services.hosts.ran(params.ask, params.run);
       case 'host.changes': return this.options.services.hosts.changes(params.host);
       case 'host.remove': return this.options.services.hosts.remove(params.host);
+      case 'host.relay': return this.options.services.hosts.relay.propose(params);
       case 'host.add': return this.options.services.hosts.sessions.add(params.host);
       case 'start.approve': return this.options.services.sessionStarts.approve(params, context);
       case 'start.session':
@@ -443,7 +472,7 @@ export class HubControl {
       case 'canvas.export': return this.options.services.canvasSide.exportStill(params);
       case 'canvas.revisions': return this.options.services.canvasSide.canvasCall({ call: 'revisions', doc: String(params.doc) });
       case 'canvas.messages': return this.options.services.canvasSide.canvasCall({ call: 'messages', session: String(params.session) });
-      case 'canvas.user': return this.options.services.canvasSide.canvasUser(params, context);
+      case 'canvas.user': return this.live.watched(params, await this.options.services.canvasSide.canvasUser(params, context));
       case 'canvas.drawn': return this.options.services.canvasSide.drawnBy(params, context);
       case 'work.fix': return await this.work.workspaceCall(() => this.work.fixItem(String(params.id ?? ''), typeof params.cwd === 'string' ? params.cwd : homedir()));
       case 'workspace.new': return await this.work.workspaceCall(() => this.options.services.spaces.make(String(params.topic ?? ''), typeof params.folder === 'string' ? params.folder : undefined));
@@ -558,7 +587,7 @@ export class HubControl {
   private doctor(): DoctorTasks {
     const s = this.options.services;
     return this.doctorTasks ??= new DoctorTasks({
-      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(), notifications: () => this.readings.notifications,
+      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(), notifications: () => this.readings.notifications, telemetry: s.telemetryDoctor,
       raise: (ask) => s.asks.raise(this.options.events.connection('core'), 'doctor.item', ask),
       cleared: (proves, item) => s.asks.stillFails(proves, [], item),
       stillFails: (proves, reasons) => s.asks.stillFails(proves, reasons),
@@ -578,7 +607,7 @@ export class HubControl {
     return this.intake ??= s.intakeOf({
       root: s.root.dir, now: s.now, plant: this.options.settings.plant, forge: this.options.settings.forge,
       token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
-      raw: s.raw, appendCore: (kind, data, extra) => this.options.events.appendCore(kind, data, extra), keep: (bytes, source) => this.keep(bytes, source),
+      raw: s.raw, appendCore: (kind, data, extra) => this.options.events.appendCore(kind, data, extra), keep: (bytes, source) => this.keep(bytes, source), evidence: (sha) => s.store.read(sha),
       runner: () => s.runner, asks: () => s.asks, spaces: () => s.spaces, signedIn: (agent) => probeOnPath(agent, s.agents.loginPath()),
       start: (ask, folder, scope) => s.work.under(ask, folder, scope),
       row: async (id, row) => {

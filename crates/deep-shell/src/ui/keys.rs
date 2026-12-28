@@ -1,4 +1,4 @@
-use std::any::{Any, TypeId};
+use std::any::Any;
 use std::fmt;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -19,17 +19,6 @@ impl Modifiers {
         Modifiers {
             platform: true,
             ..Modifiers::default()
-        }
-    }
-
-    pub fn secondary_key() -> Modifiers {
-        if cfg!(target_os = "macos") {
-            Modifiers::command()
-        } else {
-            Modifiers {
-                control: true,
-                ..Modifiers::default()
-            }
         }
     }
 
@@ -97,14 +86,7 @@ impl std::error::Error for InvalidKeystroke {}
 
 impl Keystroke {
     pub fn parse(source: &str) -> Result<Keystroke, InvalidKeystroke> {
-        let os = if cfg!(target_os = "macos") {
-            OperatingSystem::Mac
-        } else if cfg!(target_os = "windows") {
-            OperatingSystem::Windows
-        } else {
-            OperatingSystem::Linux
-        };
-        Keystroke::parse_with_os(source, os)
+        Keystroke::parse_with_os(source, OperatingSystem::host())
     }
 
     pub fn parse_with_os(source: &str, os: OperatingSystem) -> Result<Keystroke, InvalidKeystroke> {
@@ -177,7 +159,14 @@ impl Keystroke {
     }
 
     fn matches(&self, typed: &Keystroke) -> bool {
-        self.modifiers == typed.modifiers && self.key == typed.key
+        let mut chars = self.key.chars();
+        let symbol = chars.next().is_some_and(|c| !c.is_alphanumeric()) && chars.next().is_none();
+        let shift = self.modifiers.shift || symbol && typed.modifiers.shift;
+        let modifiers = Modifiers {
+            shift,
+            ..self.modifiers
+        };
+        modifiers == typed.modifiers && self.key == typed.key
     }
 }
 
@@ -192,15 +181,6 @@ pub trait Action: Any + 'static {
     fn boxed_clone(&self) -> Box<dyn Action>;
     fn partial_eq(&self, other: &dyn Action) -> bool;
     fn as_any(&self) -> &dyn Any;
-    fn debug_name() -> &'static str
-    where
-        Self: Sized;
-}
-
-impl dyn Action {
-    pub fn type_id_of(&self) -> TypeId {
-        self.as_any().type_id()
-    }
 }
 
 impl fmt::Debug for dyn Action {
@@ -224,9 +204,6 @@ macro_rules! impl_action {
             }
             fn as_any(&self) -> &dyn ::std::any::Any {
                 self
-            }
-            fn debug_name() -> &'static str {
-                concat!(stringify!($namespace), "::", stringify!($name))
             }
         }
     };
@@ -587,10 +564,6 @@ impl Keymap {
         self.bindings.extend(bindings);
     }
 
-    pub fn clear(&mut self) {
-        self.bindings.clear();
-    }
-
     pub fn bindings(&self) -> &[KeyBinding] {
         &self.bindings
     }
@@ -642,5 +615,27 @@ impl Keymap {
         self.bindings
             .iter()
             .filter(move |b| b.action.partial_eq(action))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{KeyBinding, Keymap, Keystroke, Matched};
+
+    crate::actions!(keys_test, [Bigger, Back]);
+
+    #[test]
+    fn a_binding_on_a_symbol_takes_it_typed_with_the_shift_it_needs_and_a_letter_never_widens() {
+        let mut keymap = Keymap::default();
+        keymap.add_bindings([
+            KeyBinding::new("cmd-+", Bigger, None),
+            KeyBinding::new("cmd-k", Back, None),
+        ]);
+        let typed =
+            |k: &str| keymap.match_keystrokes(&[Keystroke::parse(k).expect("a keystroke")], &[]);
+        assert!(matches!(typed("cmd-shift-+"), Matched::Action(a) if a.as_any().is::<Bigger>()));
+        assert!(matches!(typed("cmd-+"), Matched::Action(a) if a.as_any().is::<Bigger>()));
+        assert!(matches!(typed("cmd-shift-k"), Matched::Unbound));
+        assert!(matches!(typed("cmd-="), Matched::Unbound));
     }
 }

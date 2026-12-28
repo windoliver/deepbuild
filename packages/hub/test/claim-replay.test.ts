@@ -3,22 +3,19 @@
 // comes after the work it claims, and the stop keeps the claim instead of reading the edit as work since it.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
-import { hookLine, mcp, recorded, reply, send, withHub } from './hub.js';
+import { approveChecks } from './approve-checks.js';
+import { hookLine, mcp, recorded, reply, rows as rowsOf, send, session as sessionIn, withHub } from './hub.js';
 
 describe('a deep_claim right after a late-spooled PostToolUse', () => {
   it('is recorded after the replayed call, so the stop keeps the claim: one claim.made, the call before it', async () => {
     const session = '9e2b3c4d-1111-4222-8333-444455556666';
-    await withHub(async (root, home) => {
-      const work = join(home, 'work');
-      const projects = join(home, '.claude', 'projects', work.replace(/[^a-zA-Z0-9]/g, '-'));
-      mkdirSync(work, { recursive: true });
-      mkdirSync(projects, { recursive: true });
-      const transcript = join(projects, `${session}.jsonl`);
-      writeFileSync(transcript, '');
-      const payload = (event: string, extra: Record<string, unknown>) => ({ session_id: session, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra });
+    await withHub(async (root, home, hub) => {
+      const { work, transcript, payload } = sessionIn(home, session);
+      writeFileSync(join(home, 'confirm'), 'confirmed\n');
+      await hub.restart({ DEEP_HUB_TEST_CONFIRM: join(home, 'confirm') });
+      await approveChecks(root, home, work);
       const line = (event: string, extra: Record<string, unknown>, more: Record<string, unknown> = {}) => hookLine(ulid(Date.now()), event, payload(event, extra), { ppid: process.pid, ...more });
       const hook = (event: string, extra: Record<string, unknown> = {}) => send(join(root, 'hub.sock'), line(event, extra));
       await hook('SessionStart', { source: 'startup' });
@@ -26,6 +23,7 @@ describe('a deep_claim right after a late-spooled PostToolUse', () => {
       await hook('UserPromptSubmit', { prompt: 'Fix the header test.', prompt_id: 'p1' });
       const edit = { tool_name: 'Edit', tool_input: { file_path: join(work, 'header.test.ts'), old_string: 'a', new_string: 'b' }, tool_use_id: 'toolu_1' };
       await hook('PreToolUse', edit);
+      await recorded(root, session, 'tool.before', 1);
       // The edit's PostToolUse never reached the hub live: deep-hook spooled it late. The next hook starts its replay.
       mkdirSync(join(root, 'spool'), { recursive: true, mode: 0o700 });
       writeFileSync(join(root, 'spool', 'spool.jsonl'), line('PostToolUse', { ...edit, tool_response: { filePath: join(work, 'header.test.ts') } }, { late: true }), { mode: 0o600 });
@@ -43,16 +41,11 @@ describe('a deep_claim right after a late-spooled PostToolUse', () => {
         await new Promise((r) => setTimeout(r, 300));
         const stopped = await reply(join(root, 'hub.sock'), line('Stop', { stop_hook_active: false, last_assistant_message: 'Done.' }));
         expect(stopped.stdout, 'the stop is judged and carries the line').toMatch(/"systemMessage":"says done/);
-        const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-        try {
-          const rows = db.prepare("SELECT id, kind, log_pos FROM events WHERE session_id = ? AND kind IN ('claim.made', 'tool.after') ORDER BY log_pos").all(session) as { id: string; kind: string; log_pos: number }[];
-          expect(rows.filter((r) => r.kind === 'claim.made').map((r) => r.id), 'the turn\'s one claim is the deep_claim\'s: the stop made none').toEqual([handle]);
-          const call = rows.find((r) => r.kind === 'tool.after');
-          const claim = rows.find((r) => r.kind === 'claim.made');
-          expect(call && claim && call.log_pos < claim.log_pos, `the replayed call is in the record before the claim: ${JSON.stringify(rows)}`).toBe(true);
-        } finally {
-          db.close();
-        }
+        const rows = rowsOf<{ id: string; kind: string; log_pos: number }>(root, "SELECT id, kind, log_pos FROM events WHERE session_id = ? AND kind IN ('claim.made', 'tool.after') ORDER BY log_pos", session);
+        expect(rows.filter((r) => r.kind === 'claim.made').map((r) => r.id), 'the turn\'s one claim is the deep_claim\'s: the stop made none').toEqual([handle]);
+        const call = rows.find((r) => r.kind === 'tool.after');
+        const claim = rows.find((r) => r.kind === 'claim.made');
+        expect(call && claim && call.log_pos < claim.log_pos, `the replayed call is in the record before the claim: ${JSON.stringify(rows)}`).toBe(true);
       } finally {
         client.close();
       }

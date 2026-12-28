@@ -4,7 +4,7 @@
 
 A package is a folder: `deepbuild.json`, its manifest in the one package envelope (an `owner/name` ID, a version, the digest of its files and, when signed, its publisher's key and signature), and its code: `index.ts` for TypeScript, or an executable `main` that speaks JSON-RPC 2.0 on stdio in any language. Every package outside DeepBuild's signed release runs sandboxed, out of process, whoever wrote it. Each method below is marked with the release it arrives in; a preview method can still change before a shipped piece of its release calls it.
 
-The installer refuses a package whose digest isn't its files', whose signature doesn't verify, or whose key isn't the one trusted for it; one that replaces a piece of the trusted ring (`app-shell`, `canvas-core`, `supervisor`, `installer`) or the done gate; one that conflicts with an installed package (`conflicts`); one that registers a check kind an installed package holds without declaring it `replaces` it; and one that runs on a contract version (`kernel`) the core doesn't publish.
+The installer refuses a package whose digest isn't its files', whose signature doesn't verify, or whose key isn't the one trusted for it; one that replaces a piece of the trusted ring (`app-shell`, `canvas-core`, `supervisor`, `installer`) or the done gate; one that conflicts with an installed package (`conflicts`); one that registers a check kind an installed package holds without declaring it `replaces` it; one an agent built, or a project's pack, that replaces what an installed package holds or DeepBuild ships without your approval of its exact digest and list; and one that runs on a contract version (`kernel`) the core doesn't publish.
 
 ## Two worked examples
 
@@ -148,7 +148,7 @@ Sends a notice you asked for, citing fresh readings, once per key.
 
 In R1 · preview · `d1:36e4ba36532096240f95b0f05c921cf33d8dde11b955effc2e48195f3e225d76`
 
-Anything that leaves your machine for a person: an ask, or a standing rule.
+Anything that leaves your machine for a person: an ask, or a standing rule. A send through a host its grant doesn't name is refused, and its first refusal asks you once, on the trusted path, to grant that host to this copy of the package; after your yes, its next send through that host goes out. The refused send isn't sent again on its own.
 
 | Parameter | Type | Required |
 |---|---|---|
@@ -433,14 +433,14 @@ A model job on your own agent, headless on your plan, with its inputs by handle,
 
 ### `deep.registerModel`
 
-Arrives in R3 · preview · `d1:2a364534c66e7f31b4f6ce33c33e6b8c3ac9ae640677de215b40fe9ae97b6a2d`
+Arrives in R3 · preview · `d1:2f249206b772878a810be793946f82bbb74a4aaa65b29817fa75f1d6d2b12eee`
 
-A model the runner can use: its name, one per name and one its manifest lists under `models`, the `http://127.0.0.1:<port>/v1` address its OpenAI-compatible API answers at on the machine that serves it, and that machine when it is one of your hosts, a name your SSH config gives. DeepBuild reaches a host's service only through its own SSH tunnel. A service that listens wider than localhost is used only once you approve its authority ask and an API key protects it, the secret the manifest names on the model's row. At install each model is held to `model@1`'s kit through its endpoint.
+A model the runner can use: its name, one per name and one its manifest lists under `models`, the `http://127.0.0.1:<port>/v1` address its OpenAI-compatible API answers at on the machine that serves it, and that machine when it is one of your hosts, a name your SSH config gives. DeepBuild reaches a host's service only through its own SSH tunnel. A service that listens wider than localhost is used only once you approve its authority ask and an API key protects it, the secret the manifest names on the model's row. At install each model is held to `model@1`'s kit through its endpoint. A row with `provider: "images@1"` is an image model instead: its `model` ID, `license`, `sizes`, `timeout`, `max_bytes`, `concurrent` and, for a hosted one, `usd` per picture, at an https endpoint or plain http on loopback. At install two seeded prompts qualify it, and it joins each job kind that turns pictures into outputs, such as `drawing` and `texture`, as the tool `<name>@<version>`.
 
 | Parameter | Type | Required |
 |---|---|---|
 | `name` | string, `^[a-z][a-z0-9-]*$` | yes |
-| `endpoint` | string, `^http://[^\s/]+(/[^\s]*)?$` | yes |
+| `endpoint` | string, `^https?://[^\s/]+(/[^\s]*)?$` | yes |
 | `host` | string | no |
 
 ### `deep.read`
@@ -546,20 +546,30 @@ For a check runner: a canvas revision's evaluated values by stable ID at the tim
 
 ### `deep.canvas.play`
 
-Arrives in R6 · preview · `d1:3dfbdac3821e50ffa753bfa63103a9a73f8ba880acc84c15f5f7efc5c5211072`
+Arrives in R6 · preview · `d1:55cac6f684d2cc61a45d5594d57362fb810d0e2a2c0aa76153427c4afbcd018d`
 
-For a check runner: a piece played headless in a replica on its virtual clock, a step at a time, from a seed and entries the running check's input gives (its seed or hash(it, i) for one of its runs, one of its bots, or a track it gives or a play of this run recorded), as the writer bot, and only for the documents its grant names. It answers the recorded track by hash, the values at the paths asked for at each step, any trap, each step's time and fuel and the frames asked for by hash; frames are evidence, never values. A pass built on plays holds only with every run played, its track among its evidence and values read.
+For a check runner: a piece played headless in a replica on its virtual clock, a step at a time, from a seed and entries the running check's input gives (its seed or hash(it, i) for one of its runs, one of its bots, or a track it gives or a play of this run recorded), as the writer bot, and only for the documents its grant names. It answers the recorded track by hash, the values at the paths asked for at each step, any trap, each step's time and fuel and the frames asked for by hash; frames are evidence, never values. With `sees`, it draws the frames a player sees at those steps through the piece's camera, each by hash with the fingerprint of the machine that drew it. A pass built on plays holds only with every run played, its track among its evidence and values read.
 
 | Parameter | Type | Required |
 |---|---|---|
 | `doc` | string | yes |
 | `run` | object | yes |
 
+### `deep.canvas.replicas`
+
+Arrives in R6 · preview · `d1:4d64e0639c289c2a52ac110580bf55428a6cf02c9f8cb584de03f4a68d9f3dc3`
+
+For a check runner: how many of its runs it may play at once, as many as it asks up to what the machine's replica lease grants from its performance cores and free memory, and why. Checks running at once share that bound, and each play waits its turn for a replica, first asked first played, so no check holds every replica while another waits.
+
+| Parameter | Type | Required |
+|---|---|---|
+| `want` | integer | yes |
+
 ### `deep.source.ask`
 
-Arrives in R6 · preview · `d1:d0835533deaa7af647e1972af79858f1e2f367ea8118be8b50466f1db38390cb`
+Arrives in R6 · preview · `d1:491f34fe1ed268965c4eb65adae4cf0b13596119c0db55413bd241371e80a9d7`
 
-An extension asks a model source its manifest lists for a reply to a prompt. The hub makes the call, from a recording when replaying, and the extension gets the answer's status and body, or no answer and why; it never reaches the network itself.
+An extension asks a model source its manifest lists for a reply to a prompt, and a running check may add `frame`, the hash of a frame its play drew, which the hub sends as its picture. The hub makes the call, from a recording when replaying, and the extension gets the answer's status and body, or no answer and why; it never reaches the network itself.
 
 | Parameter | Type | Required |
 |---|---|---|

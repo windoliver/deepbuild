@@ -2,21 +2,23 @@
 
 ## What it is for
 
-A 2D writer layer's frame on the GPU layer (#1561), as a render crate both `deep-gpu` (crates/deep-gpu-layer) and `deep-show` draw through: the group compositor (#430: a layer's marks drawn run by run by Vello GPU, each composited group isolated, its passes, blend and backdrop), a drawn look's passes and the page they read (#149: the paper ground, a mark laid through its medium, relief), the paint and light built from a mark's coverage (#467, #2031, with #2032's cast shadows), and a 2D document's frame under a look as `film2d` draws it. It moved here from deep-gpu-layer, which no crate may depend on, so the live window, `film2d` and deep-show's `frames` draw one picture of a drawn look.
+The `deep-gpu` binary and `deep-show` use this crate to draw a 2D writer layer (#1561). The [strip renderer](../deep-marks-render/src/gpu.rs) draws runs of marks. [The compositor](src/groups.rs) isolates each group, runs its passes and blends it with its backdrop (#430). A mark's coverage supplies paint, light and cast shadows (#467, #2031, #2032).
+
+The drawn passes read the page for paper, medium and relief (#149). Keeping the frame here lets `film2d` and deep-show's `frames` share that drawing without a dependency on the proof binary.
 
 ## Where new code goes
 
-- `src/groups.rs` and `src/groups/compose.rs`: the compositor and its shader (`groups.wgsl`).
+- `src/groups.rs` and `src/groups/compose.rs`: the compositor and its shader (`groups.wgsl`). `src/groups/levels.rs`: which marks and filled items can be drawn in one pass; an item goes above the highest item it touches, one soft mask a level.
 - `src/drawn.rs`: deep-effects-render's drawn passes under this crate's name (a frame's `Page`, the passes and a drawing look's 3D post pass moved there for #3517), with `frame3` taking this crate's planted programs. `src/paintfx.rs`, `src/lightfx.rs`: a mark's paint and a lit group's light, each beside its shader.
 - `src/frame2.rs`: a 2D frame as `film2d` draws it: its items through the 2D camera, its page, the layer the compositor takes, and `Frames2`, a host's frames drawn off any window.
 - `src/read.rs`: a texture read back from the device.
 - `src/lib.rs`: the `Planted` wrong programs these modules hold, each reachable only through a binary's `--planted`.
-- Tests: the acceptance suites drive it through `deep-gpu` and `deep-show` (tests/acceptance/430, 149, 467, 2031, 2032, 1561); the drawn passes' shader is validated by deep-effects-render's unit test, and the layout lane (#3256) holds each `#[repr(C)]` struct to the shader struct it names with `deep_gpu::paired!` (`src/shader_layout.rs`: the modules, the structs with one side only, and the lane's two small pairs).
+- Tests: `tests/levels.rs` counts the submissions separate items take, and the textures they take under soft masks, and compares items drawn together with each drawn in turn; the acceptance suites drive the crate through `deep-gpu` and `deep-show` (tests/acceptance/430, 149, 467, 2031, 2032, 1561); the drawn passes' shader is validated by deep-effects-render's unit test, and the layout lane (#3256) holds each `#[repr(C)]` struct to the shader struct it names with `deep_gpu::paired!` (`src/shader_layout.rs`: the modules, the structs with one side only, and the lane's two small pairs).
 - A film's shots, print finishes, indexed looks and look regions stay in deep-gpu-layer's `film.rs`; a look's fields as read and checked belong in deep-canvas-drawn, which touches no GPU.
 
 ## What it may import
 
-A render crate on the GPU layer: deep-canvas, deep-canvas-marks, deep-canvas-drawn, deep-canvas-effects and deep-canvas-scene3d, deep-gpu, deep-effects-render, deep-scene3d-render and deep-marks-render (for Vello GPU), each through its crate root, plus image, serde_json and wgpu. No app crate, and neither proof binary's crate.
+The compositor uses deep-canvas, deep-canvas-marks, deep-canvas-drawn, deep-canvas-effects and deep-canvas-scene3d, deep-gpu, deep-effects-render, deep-scene3d-render and deep-marks-render (for the strip renderer), each through its crate root, plus deep-pixels (named `image`), bytemuck, naga, serde_json and wgpu. No app crate, and neither proof binary's crate.
 
 ## Deviations
 

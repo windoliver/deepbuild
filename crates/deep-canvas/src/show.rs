@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::document::{member, Issue, ID_MAPS};
+use crate::document::{elements_in, entries_in, member, Issue, ID_MAPS};
 use crate::grammar::{Handle, Scheme};
 
 /// The tech design's read cap: the most characters of issues a reply inlines.
@@ -45,6 +45,12 @@ impl WriterKind {
             WriterKind::Plugin => "plugin",
         }
     }
+
+    pub fn named(name: &str) -> Option<WriterKind> {
+        use WriterKind::{Agent, Plugin, Record, Shell, You};
+        let mut kinds = [You, Shell, Record, Agent, Plugin].into_iter();
+        kinds.find(|kind| kind.name() == name)
+    }
 }
 
 /// A writer as its connection proves it, never as a payload claims it. An agent's `id` is its
@@ -59,6 +65,14 @@ impl Writer {
     /// The writer as a layer's `writer` field holds it: `kind:id`.
     pub fn text(&self) -> String {
         format!("{}:{}", self.kind.name(), self.id)
+    }
+
+    pub fn parse(text: &str) -> Option<Writer> {
+        let (kind, id) = text.split_once(':')?;
+        Some(Writer {
+            kind: WriterKind::named(kind)?,
+            id: id.to_string(),
+        })
     }
 
     /// `{kind, id}`, as a revision's row names its writer.
@@ -114,6 +128,8 @@ impl Band {
     }
 }
 
+pub const JSON_EXACT_INTEGER: u64 = (1 << 53) - 1;
+
 /// `payload` as `writer`'s document `doc`: the envelope with `id`, one layer for the writer,
 /// titled `title`, and every item in it. A payload that names a layer or a writer (a `layers`
 /// map, an item's `layer`, a `writer` field) is refused, each field an `unknown_field` issue: the
@@ -140,17 +156,15 @@ pub fn stamp(payload: Value, doc: &str, writer: &Writer, title: &str) -> Result<
             ));
         }
     }
-    if let Some(Value::Object(items)) = envelope.get("items") {
-        for (id, item) in items {
-            if let Some(layer) = member(item, "layer") {
-                issues.push(Issue::error(
-                    "unknown_field",
-                    id,
-                    format!("items/{id}/layer"),
-                    layer.clone(),
-                    claimed,
-                ));
-            }
+    for (id, item) in entries_in(envelope.get("items")) {
+        if let Some(layer) = member(item, "layer") {
+            issues.push(Issue::error(
+                "unknown_field",
+                id,
+                format!("items/{id}/layer"),
+                layer.clone(),
+                claimed,
+            ));
         }
     }
     if !issues.is_empty() {
@@ -159,6 +173,12 @@ pub fn stamp(payload: Value, doc: &str, writer: &Writer, title: &str) -> Result<
     let layer = writer.layer_id();
     let mut out = Map::new();
     out.insert("id".into(), json!(doc));
+    if envelope.contains_key("id") {
+        out.insert(
+            "seed".into(),
+            json!(crate::document::seed(&envelope) & JSON_EXACT_INTEGER),
+        );
+    }
     for (key, value) in envelope {
         if key != "id" {
             out.insert(key, value);
@@ -215,11 +235,9 @@ pub(crate) fn held<'a>(
     let mut out = BTreeMap::new();
     for map in std::iter::once("items").chain(ID_MAPS.iter().copied()) {
         let mut entries = BTreeMap::new();
-        if let Some(Value::Object(m)) = member(doc, map) {
-            for (id, entry) in m {
-                if owns(map, id, entry) {
-                    entries.insert(id.as_str(), entry);
-                }
+        for (id, entry) in entries_in(member(doc, map)) {
+            if owns(map, id, entry) {
+                entries.insert(id.as_str(), entry);
             }
         }
         out.insert(map, entries);
@@ -344,15 +362,10 @@ pub fn order_issues(issues: &mut [Value]) {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        let ids: Vec<String> = member(i, "ids")
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let ids: Vec<String> = elements_in(member(i, "ids"))
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
         (rank, code, ids)
     };
     issues.sort_by_cached_key(key);
@@ -478,6 +491,30 @@ mod tests {
             let n = serde_json::Number::from_f64(x).unwrap();
             assert_eq!(number_text(&n), js, "{x}");
         }
+    }
+
+    fn presented(payload: Value) -> Value {
+        let writer = Writer {
+            kind: WriterKind::Agent,
+            id: "t1".into(),
+        };
+        stamp(payload, "01jb501e0000000000000000001", &writer, "Agent").unwrap()
+    }
+
+    #[test]
+    fn a_presented_document_keeps_the_grain_its_own_id_seeds() {
+        let payload = json!({"format": 1, "id": "scene-152-2d", "items": {}});
+        let own = crate::document::seed(&payload);
+        let stored = presented(payload);
+        let seed = stored["seed"]
+            .as_u64()
+            .expect("the stored document carries a seed");
+        assert!(
+            seed <= JSON_EXACT_INTEGER,
+            "{seed} reads back exactly from JSON"
+        );
+        assert_eq!(seed as u32, own as u32);
+        assert_eq!(crate::document::seed(&stored), seed);
     }
 
     #[test]

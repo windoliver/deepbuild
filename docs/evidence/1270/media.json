@@ -1,0 +1,32 @@
+[
+  {
+    "name": "after-drag-and-wheel.png",
+    "bytes": 7556,
+    "sha256": "cb2b0eed7b53808a52868971cb3684a1196bf50799911b0473f88d1b7b885e1b",
+    "commit": "7bf8d84bc595cb916f28ad8e1d4b834f666e52f7"
+  },
+  {
+    "name": "before-drag-and-wheel.png",
+    "bytes": 6220,
+    "sha256": "1b06df4bd4df175ac8be3347c9bf9baab895ac9d2d1f7a20fbdb6a14d05f379f",
+    "commit": "7bf8d84bc595cb916f28ad8e1d4b834f666e52f7"
+  },
+  {
+    "name": "goto-mid-typing.png",
+    "bytes": 12760,
+    "sha256": "7de78e3a9076b4231b48bd067dbab3d27cf1f41a18895055fa837cd1422703c2",
+    "commit": "7bf8d84bc595cb916f28ad8e1d4b834f666e52f7"
+  },
+  {
+    "name": "shared-link-opened.png",
+    "bytes": 9245,
+    "sha256": "306d83aa0e6b0dd491574beb970097ed9a4124358eadcbf3fa163e8297f0745e",
+    "commit": "7bf8d84bc595cb916f28ad8e1d4b834f666e52f7"
+  },
+  {
+    "name": "view-it-came-from.png",
+    "bytes": 12814,
+    "sha256": "955c7ffa8fb283f8e3dd18b9ffa9e11170ffc90211532ad88a71020f607244f9",
+    "commit": "7bf8d84bc595cb916f28ad8e1d4b834f666e52f7"
+  }
+]

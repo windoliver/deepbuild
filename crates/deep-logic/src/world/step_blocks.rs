@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use wasmparser::{ExternalKind, Parser, Payload, ValType};
 
 use super::Names;
-use crate::piece::{global_at, refusal, Item, PAGE};
+use crate::piece::{global_at, refusal, unknown, Item, PAGE};
 
 mod run;
 mod stepping;
@@ -209,10 +209,13 @@ impl Host {
     }
 
     pub fn app(class: Class) -> Host {
-        Host {
-            form: verdict(),
-            threads: verdict().logic_threads(class),
-            ..Host::checks()
+        match verdict().logic_threads(class) {
+            1 => Host::checks(),
+            threads => Host {
+                form: verdict(),
+                threads,
+                ..Host::checks()
+            },
         }
     }
 
@@ -287,13 +290,6 @@ impl Parallel {
             .collect();
         own.sort_by_key(|r| r.start);
         own
-    }
-
-    pub fn slices_bytes(&self) -> u64 {
-        self.out
-            .iter()
-            .map(|region| u64::from(self.blocks) * u64::from(region.bytes))
-            .sum()
     }
 
     pub fn sum(&self, budget: i64) -> i64 {
@@ -429,10 +425,7 @@ pub(crate) fn of(
     let o = v
         .as_object()
         .ok_or_else(|| bad("", "parallel is {blocks, out, scratch, fuel}".into()))?;
-    if let Some(k) = o
-        .keys()
-        .find(|k| !["blocks", "out", "scratch", "fuel"].contains(&k.as_str()))
-    {
+    if let Some(k) = unknown(v, &["blocks", "out", "scratch", "fuel"]) {
         return Err(bad(k, format!("parallel has no field {k}")));
     }
     let blocks = o

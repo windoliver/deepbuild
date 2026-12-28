@@ -82,7 +82,7 @@ fn entries(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Option<(Vec<Entry>, usize)> {
     let held = gltf::held(bytes, sha, read).ok()?;
-    let imported = gltf::import(bytes, sha, scene, read).ok()?;
+    let imported = gltf::import_lines(bytes, sha, scene, read, true).ok()?;
     let mut geometry = vec![String::new(); held.len()];
     let mut material = vec![String::new(); held.len()];
     let mut walked = vec![None; held.len()];
@@ -355,9 +355,13 @@ impl Hub<'_> {
 
     pub(crate) fn kept_imports(&self, doc: &Value) -> Option<Value> {
         let doc_id = doc.get("id")?.as_str()?;
+        let items = doc.get("items")?.as_object()?;
+        if !items.values().any(|it| it["kind"] == "mesh.asset@1") {
+            return None;
+        }
         let mut out = doc.clone();
         let mut changed = false;
-        for (item, it) in doc.get("items")?.as_object()? {
+        for (item, it) in items {
             let Some((name, sha)) = asset_of(doc, it).filter(|_| it["kind"] == "mesh.asset@1")
             else {
                 continue;

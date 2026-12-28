@@ -4,7 +4,8 @@ use std::sync::Arc;
 use crate::bands::Band;
 
 use super::color::Hsla;
-use super::geometry::{Bounds, Corners, DevicePixels, Edges, Pixels, Point, Size};
+use super::geometry::{Bounds, Corners, DevicePixels, Edges, Pixels, Size};
+use super::path::Corner;
 
 #[derive(Clone, Debug)]
 pub struct RenderImage {
@@ -91,7 +92,7 @@ pub enum Paint {
     },
     Path {
         color: Hsla,
-        triangles: Arc<[Point<Pixels>]>,
+        triangles: Arc<[Corner<Pixels>]>,
     },
     Surface {
         id: u64,
@@ -107,6 +108,7 @@ pub struct Primitive {
     pub bounds: Bounds<Pixels>,
     pub clip: Bounds<Pixels>,
     pub paint: Paint,
+    pub private: bool,
 }
 
 impl Primitive {
@@ -186,9 +188,10 @@ impl Primitive {
             } => {
                 f(5.);
                 color(c, &mut f);
-                for p in triangles.iter() {
-                    f(p.x.0);
-                    f(p.y.0);
+                for c in triangles.iter() {
+                    f(c.at.x.0);
+                    f(c.at.y.0);
+                    f(c.inside);
                 }
             }
             Paint::Surface { id, .. } => {

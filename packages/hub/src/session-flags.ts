@@ -36,7 +36,7 @@ interface SessionFlagsOptions {
     readonly siblings: Siblings;
     readonly transcriptReader: LiveTranscriptReader;
   };
-  state: () => Pick<SessionStatePort, 'sessions' | 'live' | 'versioned'>;
+  state: () => Pick<SessionStatePort, 'sessions' | 'live' | 'versioned' | 'drifts'>;
   mcp: () => Pick<McpOperationsPort, 'pinOf'>;
   events: Pick<HubEvents, 'append' | 'connection'>;
   schedule: Pick<HookSchedule, 'queue'>;
@@ -82,9 +82,10 @@ export class SessionFlags {
   /**
    * An event was appended (#2648) that may change a reach: a watch-only hold; a step `deep setup` took, once it has
    * written the files the reach reads, which may be new, and a new file's folder watch may never report it; or a
-   * session other than its agent's newest seen.
+   * session other than its agent's newest seen. What a landing round judged is pushed, so its session's flag goes at once.
    */
   appended(kind: string, session: string | undefined): void {
+    if (kind === 'landing.made') void this.unpushedAgain().catch(() => undefined);
     if (kind === 'holds.watch' || kind === 'setup.step' || (session !== undefined && !UNSEEN.has(kind) && !this.newest.has(session))) this.reachSoon();
   }
   /**
@@ -144,20 +145,27 @@ export class SessionFlags {
    * Holds that only watch, by their cause (#2019): a session's (its version past its facts, its hooks not reaching the
    * hub or unable to run, its repo's checks not approved), or every session's for `deep off`, with no session.
    */
-  async watchOnly(session: string | undefined, agent: string, cause: WatchCause, on: boolean, version?: string): Promise<void> {
+  async watchOnly(session: string | undefined, agent: string, cause: WatchCause, on: boolean, version?: string, field?: string): Promise<void> {
     const ts = this.options.services.now();
-    await this.options.events.append(this.options.events.connection('core', session ? { session, agent } : {}), { v: 1, id: ulid(ts), kind: 'holds.watch', ts, ...(session ? { subject: `session:${letters(session)}` } : {}), data: { cause, on, ...(version ? { version } : {}) } });
+    await this.options.events.append(this.options.events.connection('core', session ? { session, agent } : {}), { v: cause === 'payload' ? 2 : 1, id: ulid(ts), kind: 'holds.watch', ts, ...(session ? { subject: `session:${letters(session)}` } : {}), data: { cause, on, ...(version ? { version } : {}), ...(field ? { field } : {}) } });
+  }
+
+  private async held(session: string, cause: WatchCause): Promise<boolean> {
+    const [held] = (await this.options.services.record.raw("SELECT json_extract(data, '$.on') AS on_ FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = ? ORDER BY log_pos DESC LIMIT 1", [session, cause])) as { on_: number | boolean }[];
+    return held?.on_ === 1 || held?.on_ === true;
   }
 
   /**
    * A hook's version, read as a watch-only cause (#2019): at the session's first hook on a version past its facts,
    * and again at each start, which reads its version again; a start on a version its facts cover takes the cause back.
    */
-  async versionRead(meta: HookMeta, unread: boolean): Promise<void> {
+  async versionRead(meta: HookMeta, unread: boolean, drifted: boolean, verified: boolean): Promise<void> {
+    const payload = drifted ? this.options.state().drifts.watched(meta) : undefined, clean = this.options.state().drifts.verified(meta, verified);
+    if (drifted) return payload && this.watchOnly(meta.session, meta.agent, 'payload', true, payload.version, payload.field).catch(() => undefined);
+    if (clean && (await this.held(meta.session, 'payload'))) await this.watchOnly(meta.session, meta.agent, 'payload', false).catch(() => undefined);
     if (meta.watchOnly && meta.session && (unread || meta.event === 'SessionStart')) await this.watchOnly(meta.session, meta.agent, 'version', true, meta.version).catch(() => undefined);
     else if (meta.event === 'SessionStart' && meta.session && meta.version && !meta.watchOnly) {
-      const [held] = (await this.options.services.record.raw("SELECT json_extract(data, '$.on') AS on_ FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'version' ORDER BY log_pos DESC LIMIT 1", [meta.session])) as { on_: number | boolean }[];
-      if (held?.on_ === 1 || held?.on_ === true) {
+      if (await this.held(meta.session, 'version')) {
         this.options.state().versioned.delete(meta.session);
         await this.watchOnly(meta.session, meta.agent, 'version', false).catch(() => undefined);
       }
@@ -277,7 +285,7 @@ export class SessionFlags {
    * and each minute: a push from anywhere clears its flag, and a hub started on a record no stop of it reached reads them.
    */
   async unpushedAgain(): Promise<void> {
-    const open = (await this.options.services.record.raw(`SELECT DISTINCT c.session_id, s.agent FROM commits c JOIN sessions s ON s.id = c.session_id WHERE s.status NOT IN ('working', 'waiting', 'running') AND s.last_seen >= ? AND COALESCE((SELECT json_extract(e.data, '$.commits') FROM events e WHERE e.kind = 'commits.unpushed' AND e.session_id = c.session_id ORDER BY e.log_pos DESC LIMIT 1), -1) <> 0`, [this.options.services.now() - DAY])) as { session_id: string; agent: string | null }[];
+    const open = (await this.options.services.record.raw(`SELECT DISTINCT c.session_id, s.agent FROM commits c JOIN sessions s ON s.id = c.session_id WHERE s.status NOT IN ('working', 'waiting', 'running') AND s.last_seen >= ? AND COALESCE((SELECT json_extract(e.data, '$.commits') FROM events e INDEXED BY events_session WHERE e.kind = 'commits.unpushed' AND e.session_id = c.session_id ORDER BY e.log_pos DESC LIMIT 1), -1) <> 0`, [this.options.services.now() - DAY])) as { session_id: string; agent: string | null }[];
     for (const s of open) await this.unpushed(s.session_id, s.agent ?? 'claude-code');
   }
 

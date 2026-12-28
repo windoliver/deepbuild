@@ -78,10 +78,7 @@ pub(super) fn read(
     items: &Map<String, Value>,
     path: &str,
 ) -> Result<Scale, Refused> {
-    let bad = |k: &str| Refused {
-        code: "bad_scale",
-        path: format!("{path}/{k}"),
-    };
+    let bad = |k: &str| Refused::new("bad_scale", format!("{path}/{k}"));
     let missing = object_or_empty(p.get("missing"));
     let text = |k: &str| {
         missing
@@ -305,25 +302,7 @@ fn encoded_column<'a>(
 fn label(id: String, text: String, origin: [f64; 2], color: [u8; 3]) -> Mark {
     Mark::Text {
         item: id,
-        spec: TextSpec {
-            text,
-            font: "body".into(),
-            family: Some(deep_text::Role::Body.family()),
-            fallback: Vec::new(),
-            lang: None,
-            size: LABEL_SIZE,
-            weight: 400,
-            width: None,
-            max_lines: None,
-            mask: false,
-            align: Align::Start,
-            bound: false,
-            spans: Vec::new(),
-            gap: 0.0,
-            indent: 0.0,
-            flow: deep_text::Flow::Horizontal,
-            line_height: None,
-        },
+        spec: TextSpec::label(text, LABEL_SIZE),
         origin,
         role: None,
         color,

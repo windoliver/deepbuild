@@ -4,14 +4,67 @@
 //! a tangent with its handedness in w (glTF's TANGENT), which a material's maps read (#423).
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
-use deep_canvas::gauge::{Gauge, Place};
+use deep_canvas::gauge::{Gauge, Kept, Place};
+use deep_canvas_scene3d::rounding;
 use deep_canvas_scene3d::scene::Shape;
 use deep_gpu::device::Device;
 
 /// #1431: the renderer's uploaded meshes (`Renderer::meshes`), which a revision or a frame that
 /// builds a mesh adds one to: past either bound, the meshes no turn drew for longest go first.
 pub static MESHES: Gauge = Gauge::new("Renderer::meshes", Place::Device, 64, 256_000_000);
+
+static PACKED: Gauge = Gauge::new("PACKED", Place::Heap, 64, 64_000_000);
+
+const MESHOPT: &str = "meshopt 0.7.0 optimize_vertex_cache";
+
+static VERTICES_PACKED: AtomicU64 = AtomicU64::new(0);
+
+pub fn vertices_packed() -> u64 {
+    VERTICES_PACKED.load(Ordering::Relaxed)
+}
+
+pub struct Packed {
+    pub vertices: Vec<f32>,
+    pub indices: Vec<u32>,
+}
+
+type Made = Mutex<Kept<(Shape, &'static str), Arc<Packed>>>;
+
+fn made() -> &'static Made {
+    // cache: entries 64, bytes 64_000_000
+    static MADE: OnceLock<Made> = OnceLock::new();
+    MADE.get_or_init(|| Mutex::new(Kept::new(&PACKED)))
+}
+
+pub fn packed(source: &str) -> Option<Arc<Packed>> {
+    let key = (
+        deep_canvas_scene3d::contributed::asset_shape(source),
+        MESHOPT,
+    );
+    made().lock().ok()?.get(&key).cloned()
+}
+
+fn pack(shape: Shape, m: &deep_canvas_scene3d::geom::Mesh) -> Arc<Packed> {
+    let key = (shape, MESHOPT);
+    if let Ok(mut made) = made().lock() {
+        made.turn();
+        if let Some(p) = made.get(&key) {
+            return p.clone();
+        }
+    }
+    let p = Arc::new(Packed {
+        vertices: vertices(m),
+        indices: meshopt::optimize_vertex_cache(&m.indices, m.positions.len()),
+    });
+    if let Ok(mut made) = made().lock() {
+        let bytes = 4 * (p.vertices.len() + p.indices.len()) as u64;
+        made.insert(key, p.clone(), bytes);
+        made.evict();
+    }
+    p
+}
 
 #[derive(Clone)]
 pub struct Mesh {
@@ -32,17 +85,25 @@ impl Mesh {
 
 const SEGMENTS: u32 = 48;
 const RINGS: u32 = 24;
-/// Floats per vertex: position, normal with the vertex's own packed sRGB color (#224) or −1,
-/// uv0, uv1 and the tangent.
+/// Floats per vertex: position, normal with [`color_word`], uv0, uv1 and the tangent.
 pub const FLOATS: usize = 15;
 
 fn push(v: &mut Vec<f32>, p: [f32; 3], n: [f32; 3], uv: [f32; 2], t: [f32; 4]) {
     v.extend_from_slice(&p);
     v.extend_from_slice(&n);
-    v.push(-1.0);
+    v.push(color_word(None, false));
     v.extend_from_slice(&uv);
     v.extend_from_slice(&uv);
     v.extend_from_slice(&t);
+}
+
+fn color_word(color: Option<u32>, sharp: bool) -> f32 {
+    let word = color.map_or(0.5, |c| (c + 1) as f32);
+    if sharp {
+        -word
+    } else {
+        word
+    }
 }
 
 fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
@@ -165,6 +226,14 @@ pub fn tangents_derived() -> u64 {
 /// its own tangents or ones made from uv0 by each triangle's texture-space derivatives, weighted
 /// by its area, with the handedness of its bitangent.
 pub fn vertices(m: &deep_canvas_scene3d::geom::Mesh) -> Vec<f32> {
+    marked(m, &rounding::sharp_corners(m))
+}
+
+pub fn vertices_of_all_levels(m: &Arc<deep_canvas_scene3d::geom::Mesh>) -> Vec<f32> {
+    marked(m, &rounding::sharp_at_any_level(m))
+}
+
+fn marked(m: &deep_canvas_scene3d::geom::Mesh, sharp: &[bool]) -> Vec<f32> {
     let f = |p: [f64; 3]| p.map(|x| x as f32);
     let uv0 = |i: usize| {
         m.uv0
@@ -173,6 +242,7 @@ pub fn vertices(m: &deep_canvas_scene3d::geom::Mesh) -> Vec<f32> {
     };
     let uv1 = |i: usize| m.uv1.get(i).map_or(uv0(i), |u| [u[0] as f32, u[1] as f32]);
     let count = m.positions.len();
+    VERTICES_PACKED.fetch_add(count as u64, Ordering::Relaxed);
     let mut tangents = m
         .tangents
         .iter()
@@ -243,9 +313,8 @@ pub fn vertices(m: &deep_canvas_scene3d::geom::Mesh) -> Vec<f32> {
         let n = m.normals.get(i).map_or([0.0, 1.0, 0.0], |n| f(*n));
         v.extend_from_slice(&f(*p));
         v.extend_from_slice(&n);
-        v.push(tint.map_or(-1.0, |(r, g, b)| {
-            (byte(r[i]) << 16 | byte(g[i]) << 8 | byte(b[i])) as f32
-        }));
+        let color = tint.map(|(r, g, b)| byte(r[i]) << 16 | byte(g[i]) << 8 | byte(b[i]));
+        v.push(color_word(color, sharp[i]));
         v.extend_from_slice(&uv0(i));
         v.extend_from_slice(&uv1(i));
         v.extend_from_slice(t);
@@ -261,15 +330,11 @@ impl Mesh {
 
     /// A builder's mesh, in its item's space (#420), with its texture coordinates and tangents
     /// (#423).
-    pub fn of(device: &Device, m: &deep_canvas_scene3d::geom::Mesh) -> Mesh {
+    pub fn of(device: &Device, shape: Shape, m: &deep_canvas_scene3d::geom::Mesh) -> Mesh {
+        let p = pack(shape, m);
         Mesh {
             cycle: (m.cycle.as_ref()).map(|frames| crate::cycle::frames(device, frames)),
-            ..Mesh::upload(
-                device,
-                &vertices(m),
-                &m.indices,
-                wgpu::BufferUsages::empty(),
-            )
+            ..Mesh::upload(device, &p.vertices, &p.indices, wgpu::BufferUsages::empty())
         }
     }
 
@@ -279,18 +344,24 @@ impl Mesh {
     }
 
     fn upload(device: &Device, v: &[f32], i: &[u32], usage: wgpu::BufferUsages) -> Mesh {
-        let d = &device.device;
+        let rays = crate::rays::input_usage(device);
+        let vertices = (device.device).create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("scene3d mesh"),
+            contents: bytemuck::cast_slice(v),
+            // A check reads back what a frame drew from (#2016).
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | usage | rays,
+        });
+        Mesh::over(device, vertices, i)
+    }
+
+    pub fn over(device: &Device, vertices: wgpu::Buffer, i: &[u32]) -> Mesh {
+        let rays = crate::rays::input_usage(device);
         Mesh {
-            vertices: d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("scene3d mesh"),
-                contents: bytemuck::cast_slice(v),
-                // A check reads back what a frame drew from (#2016).
-                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | usage,
-            }),
-            indices: d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            vertices,
+            indices: (device.device).create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("scene3d mesh indices"),
                 contents: bytemuck::cast_slice(i),
-                usage: wgpu::BufferUsages::INDEX,
+                usage: wgpu::BufferUsages::INDEX | rays,
             }),
             count: i.len() as u32,
             chunk: None,
@@ -300,6 +371,28 @@ impl Mesh {
 }
 
 impl crate::Renderer {
+    pub(crate) fn built_mesh(
+        &mut self,
+        device: &Device,
+        shape: Shape,
+        m: &deep_canvas_scene3d::geom::Mesh,
+    ) {
+        if !self.chunk(device, shape, m) && !self.meshes.touch(&shape) {
+            let mesh = match &m.sway {
+                Some(_) => {
+                    let v = vertices(m);
+                    let mesh = Mesh::swaying(device, &v, &m.indices);
+                    self.sways.add(device, shape, m, &v, &mesh.vertices);
+                    mesh
+                }
+                None => Mesh::of(device, shape, m),
+            };
+            let bytes = mesh.bytes();
+            self.meshes.insert(shape, mesh, bytes);
+            self.counts.meshes_built += 1;
+        }
+    }
+
     pub(crate) fn chunk(
         &mut self,
         device: &Device,
@@ -330,13 +423,14 @@ impl crate::Renderer {
                     mapped_at_creation: false,
                 })
             };
-            let vertex = wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC;
+            let rays = crate::rays::input_usage(device);
+            let vertex = wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | rays;
             Mesh {
                 vertices: buffer("scene3d mesh chunk", sizes[0], vertex),
                 indices: buffer(
                     "scene3d mesh chunk indices",
                     sizes[1],
-                    wgpu::BufferUsages::INDEX,
+                    wgpu::BufferUsages::INDEX | rays,
                 ),
                 count: 0,
                 chunk: None,

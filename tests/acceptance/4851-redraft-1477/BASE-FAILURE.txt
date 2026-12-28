@@ -1,0 +1,74 @@
+# #4851 AC1 blind redraft (4851-redraft-1477), run at the base 9df3de1ee4 on 2026-12-16
+
+One throttle grant: the suite at the base ("== base"), then record.test.mjs on each planted record placed as
+docs/spikes/1477/record.json in a scratch tree that holds only the suite, the first draft's kit-table.mjs and
+scripts/benchmark.mjs.
+
+$ node scripts/throttle.mjs test --wait 30 -- sh -c 'echo "== base"; node --test --test-reporter=spec tests/acceptance/4851-redraft-1477/; for d in twin-dropped twin-as-an-arm right-beside; do echo "== $d"; node --test --test-reporter=spec <tmp>/blind-4851-redraft/trees/$d/tests/acceptance/4851-redraft-1477/record.test.mjs; done'
+
+== base
+✖ #4851.e70900da AC1 redraft: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as kit_gpui_component, each table naming the one it timed, in a record #1477's own test still reads (1.454167ms)
+✔ a planted record with the gpui-base reading as arms.kit and #1477's gpui-component reading as kit_gpui_component before decision meets the redrafted AC1 and the first draft's AC2 (0.785583ms)
+✔ AC1 redraft twin: a record that lost #1477's gpui-component reading, or keeps it as an arm #1477's own test refuses, fails the redrafted AC1 (0.171125ms)
+ℹ FAIL: the record holds no kit_gpui_component, #1477's gpui-component reading, beside arms.kit
+ℹ FAIL: arms holds kit-gpui-component, which #1477's own record test refuses: its arms are blank, kit, panel, list-10k, list-100k, ours
+FAIL: the record holds no kit_gpui_component, #1477's gpui-component reading, beside arms.kit
+ℹ tests 3
+ℹ suites 0
+ℹ pass 2
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 102.23075
+✖ failing tests:
+test at tests/acceptance/4851-redraft-1477/record.test.mjs:6:1
+✖ #4851.e70900da AC1 redraft: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as kit_gpui_component, each table naming the one it timed, in a record #1477's own test still reads (1.454167ms)
+  AssertionError [ERR_ASSERTION]: INCONCLUSIVE: arms.kit: this machine (model is "Mac15,7", chip is "Apple M3 Pro", memoryBytes is 38654705664) is off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"
+  INCONCLUSIVE: arms.kit was read at a load of 29.94091796875 to 30.2470703125, not below the 12 cores of Mac15,7 (M3 Pro, 36 GB): loaded, so no budget result
+  FAIL: arms.kit.table is null: it doesn't say the reading timed gpui-base's Table
+  FAIL: the record holds no kit_gpui_component, #1477's gpui-component reading, beside arms.kit
+== twin-dropped
+✖ #4851.e70900da AC1 redraft: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as kit_gpui_component, each table naming the one it timed, in a record #1477's own test still reads (1.394542ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 103.550292
+✖ failing tests:
+test at <tmp>/blind-4851-redraft/trees/twin-dropped/tests/acceptance/4851-redraft-1477/record.test.mjs:6:1
+✖ #4851.e70900da AC1 redraft: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as kit_gpui_component, each table naming the one it timed, in a record #1477's own test still reads (1.394542ms)
+  AssertionError [ERR_ASSERTION]: FAIL: the record holds no kit_gpui_component, #1477's gpui-component reading, beside arms.kit
+== twin-as-an-arm
+✖ #4851.e70900da AC1 redraft: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as kit_gpui_component, each table naming the one it timed, in a record #1477's own test still reads (1.704958ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 96.532416
+✖ failing tests:
+test at <tmp>/blind-4851-redraft/trees/twin-as-an-arm/tests/acceptance/4851-redraft-1477/record.test.mjs:6:1
+✖ #4851.e70900da AC1 redraft: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as kit_gpui_component, each table naming the one it timed, in a record #1477's own test still reads (1.704958ms)
+  AssertionError [ERR_ASSERTION]: FAIL: arms holds kit-gpui-component, which #1477's own record test refuses: its arms are blank, kit, panel, list-10k, list-100k, ours
+  FAIL: the record holds no kit_gpui_component, #1477's gpui-component reading, beside arms.kit
+== right-beside
+✔ #4851.e70900da AC1 redraft: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as kit_gpui_component, each table naming the one it timed, in a record #1477's own test still reads (1.149208ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 100.132042
+
+At the base, the redrafted AC1 test fails for the expected reasons. arms.kit is still #1477's gpui-component reading:
+on battery and at a load of about 30 on a 12-core Mac15,7 (INCONCLUSIVE), with no table (FAIL). The record holds no
+kit_gpui_component (FAIL). The twin's two records fail the redrafted test for their own reasons, and the right planted
+record passes it. In twin.test.mjs, that right record also meets the first draft's AC2.

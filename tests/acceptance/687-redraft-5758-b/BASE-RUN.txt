@@ -1,0 +1,45 @@
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 30 -- node --test --test-reporter=spec tests/acceptance/687-redraft-5758-b/ac16-taste-call.test.mjs   # at base 9be34d6237
+✖ AC16 #687.b78765b2 a person's looks_right taste call on the contact sheet refs/evidence/687 holds, as media.json lists it, makes the run PASS (128.778083ms)
+▶ AC16 #687.b78765b2 planted programs: only a person's looks_right on the held sheet passes, a looks_wrong fails, and every other call reads INCONCLUSIVE
+  ✔ a right program: a person's looks_right on the sheet the evidence ref holds as media.json lists it (631.990167ms)
+  ✔ a right program whose older looks_wrong on an earlier sheet stays beside the looks_right on the sheet re-pushed under its name (634.600792ms)
+  ✔ the sheet pushed and listed with no call recorded (244.771291ms)
+  ✔ a person's looks_right naming another picture's hash (223.782375ms)
+  ✔ a media.json row listing bytes the evidence ref does not hold, with the call on that row's hash (209.789041ms)
+  ✔ the sheet kept in the source tree, its row naming the source commit, beside an earlier sheet on the evidence ref (265.111625ms)
+  ✔ an agent's looks_right reading on the held sheet that no approver signed (359.342375ms)
+  ✔ an older person's looks_right on an earlier sheet, with none on the sheet re-pushed under its name (340.225125ms)
+  ✔ a person's explicit looks_wrong on the held sheet (375.266583ms)
+✔ AC16 #687.b78765b2 planted programs: only a person's looks_right on the held sheet passes, a looks_wrong fails, and every other call reads INCONCLUSIVE (3286.348708ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 10
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3564.485208
+
+✖ failing tests:
+
+test at tests/acceptance/687-redraft-5758-b/ac16-taste-call.test.mjs:196:1
+✖ AC16 #687.b78765b2 a person's looks_right taste call on the contact sheet refs/evidence/687 holds, as media.json lists it, makes the run PASS (128.778083ms)
+  AssertionError [ERR_ASSERTION]: INCONCLUSIVE: git tracks no taste record on #687.b78765b2; docs/evidence/687/media.json lists no contact sheet
+  + actual - expected
+  
+  + 'INCONCLUSIVE'
+  - 'PASS'
+  
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-5758-592390/agent-a9b52922f4acd072c/tests/acceptance/687-redraft-5758-b/ac16-taste-call.test.mjs:198:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'INCONCLUSIVE',
+    expected: 'PASS',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit 1

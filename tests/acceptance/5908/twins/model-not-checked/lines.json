@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/qualify.ts": [
+    {
+      "find": [
+        "      for (const f of KEYS)"
+      ],
+      "wrong": [
+        "      for (const f of KEYS.filter((x) => x !== 'model'))"
+      ]
+    }
+  ]
+}

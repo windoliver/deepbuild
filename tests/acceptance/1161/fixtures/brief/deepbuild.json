@@ -1,0 +1,10 @@
+{
+  "id": "test/brief",
+  "version": "1.0.0",
+  "digest": "d1:0000000000000000000000000000000000000000000000000000000000000000",
+  "access": { "words": ["record", "hosts"] },
+  "actions": ["ext.brief.read", "ext.brief.query_alerts", "ext.brief.fetch_market"],
+  "requires": {
+    "preview": ["deep.use", "deep.read", "deep.record.query", "deep.fetch", "deep.registerAction"]
+  }
+}

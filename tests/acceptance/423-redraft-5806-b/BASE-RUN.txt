@@ -1,0 +1,63 @@
+Base commit 1675e699fe, branch blind-423-redraft-5806-b, deep-gpu built from this checkout (debug), Metal device.
+Each file ran once, as
+  node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/423-redraft-5806-b <file>
+
+texture-encoding.test.ts: Test Files 1 passed (1), Tests 2 passed (2), 3.79s
+  PASS AC4 #423.4c6dcf97 TextureEncodingTest, fetched by hash on first use and never committed: the four models of each row render within one 8-bit code value of each other with tone map none
+  PASS AC4 #423.4c6dcf97 a planted importer that decodes the metallic-roughness map from sRGB, or one that applies the image's gamma, fails, naming the row and the column
+negative-scale.test.ts: Test Files 1 passed (1), Tests 2 passed (2), 4.43s
+  PASS AC2 #423.5a4d9d3b NegativeScaleTest, fetched by hash on first use and never committed: each mirrored sphere shows at its world place and shades as its unmirrored twin within 1%, and the single-sided planes show their front faces and cull their back faces
+  PASS AC2 #423.5a4d9d3b a planted renderer that winds faces without the world determinant fails, naming each mirrored sphere and the mirrored plane
+texture-transform-multi.test.ts: Test Files 1 passed (1), Tests 1 passed (1), 4.07s
+  PASS AC3 #423.57db7d87 the licensed TextureTransformMultiTest keeps each texture map with its texCoord set, UV transform and wrap and draws it so, lists each texture it doesn't draw in dropped, and stores each image by hash with its license
+
+Margins at the base, read once from the same checks with their counts logged:
+  AC2 mirrored spheres: 6863 px judged each, 0 off; worst relative difference to the twin 0.08% (NotShinyMinus1), 0.10% (Shiny1), 0.10% (Dark1); each centroid off its world place by (0.10, 0.36) px.
+  AC2 planes: 6453 to 6537 px judged per cell over the six cells, 0 off, 0 red.
+  AC3 drawn cells: 24336 px judged per cell, worst 0.0025 against the CPU reference (tolerance 0.01).
+  AC4 rows: 10278 px judged per row, every pair within 1 code value; the factors-only sphere reads up to code 87 (base color), 136 (emission), 255 (metallic-roughness).
+
+Planted twins (in-suite tests above, which pass only when the planted program fails naming the expected names). Their failure lists, logged from the same functions:
+--planted mr_from_srgb: fails
+  row metallic-roughness: column factors only and column a 1 × 1 texture differ by up to 151 code values at 9970 of 10278 pixels
+  row metallic-roughness: column factors only and column the same texture with a gamma value differ by up to 151 code values at 9970 of 10278 pixels
+  row metallic-roughness: column factors only and column the same texture with an ICC profile differ by up to 151 code values at 9970 of 10278 pixels
+--planted applies_image_gamma: fails
+  row base color: column factors only and column the same texture with a gamma value differ by up to 57 code values at 10278 of 10278 pixels
+  row base color: column a 1 × 1 texture and column the same texture with a gamma value differ by up to 57 code values at 10278 of 10278 pixels
+  row base color: column the same texture with a gamma value and column the same texture with an ICC profile differ by up to 57 code values at 10278 of 10278 pixels
+  row emission: column factors only and column the same texture with a gamma value differ by up to 75 code values at 10278 of 10278 pixels
+  row emission: column a 1 × 1 texture and column the same texture with a gamma value differ by up to 75 code values at 10278 of 10278 pixels
+  row emission: column the same texture with a gamma value and column the same texture with an ICC profile differ by up to 75 code values at 10278 of 10278 pixels
+  row metallic-roughness: column factors only and column the same texture with a gamma value differ by up to 156 code values at 9988 of 10278 pixels
+  row metallic-roughness: column a 1 × 1 texture and column the same texture with a gamma value differ by up to 156 code values at 9988 of 10278 pixels
+  row metallic-roughness: column the same texture with a gamma value and column the same texture with an ICC profile differ by up to 156 code values at 9988 of 10278 pixels
+--planted winding_ignores_determinant: fails
+  asset#Not Shiny Parent/NotShinyMinus1: 6848 of 6863 pixels shade off its unmirrored twin asset#Not Shiny Parent/NotShiny1 by more than 1%, worst 94.1% at (811, 536) reads 0.4253, 0.5229, 0.7783, its twin 7.2461, 7.2969, 7.4297
+  asset#Shiny Parent/Shiny1: 6863 of 6863 pixels shade off its unmirrored twin asset#Shiny Parent/ShinyMinus1 by more than 1%, worst 99.7% at (611, 786) reads 0.4036, 0.5068, 0.7778, its twin 121.8125, 121.8750, 122.0625
+  asset#Dark Parent/Dark1: 6863 of 6863 pixels shade off its unmirrored twin asset#Dark Parent/DarkMinus1 by more than 1%, worst 1921.8% at (576, 692) reads 0.7231, 0.7231, 0.7065, its twin 0.0358, 0.0396, 0.0508
+  NegativeScaleFront's front face at x ≈ 0.0 m, y ≈ 1.5 m: 1845 of 6453 pixels don't show the front face's texel, 1220 of them red as the X its back face carries
+  NegativeScaleBack's front face at x ≈ 1.9 m, y ≈ 1.5 m: 1772 of 6534 pixels don't show the front face's texel, 1312 of them red as the X its back face carries
+
+Overlay twins (twins/<name>/lines.json on crates/deep-canvas-scene3d/src/gltf/walk.rs, laid by hand, deep-gpu rebuilt, texture-transform-multi.test.ts run once, the file restored with git checkout and deep-gpu rebuilt):
+map-rotation-unread: Test Files 1 failed (1), Tests 1 failed (1)
+  material 0 (BaseColorTest0Mat): maps.base_color.transform is {"offset":[0.7049999535083774,0.28500004152502995],"scale":[0.3499999940395355,0.3499999940395355],"rotation":0}, the file's KHR_texture_transform gives offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.00000250447816°
+  material 1 (BaseColorTest1Mat): maps.base_color.transform is {"offset":[0.7049999535083774,0.28500004152502995],"scale":[0.3499999940395355,0.3499999940395355],"rotation":0}, the file's KHR_texture_transform gives offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.00000250447816°
+  material 5 (EmissionTest0Mat): maps.emission.transform is {"offset":[0.7049999535083774,0.28500004152502995],"scale":[0.3499999940395355,0.3499999940395355],"rotation":0}, the file's KHR_texture_transform gives offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.00000250447816°
+  material 6 (EmissionTest1Mat): maps.emission.transform is {"offset":[0.7049999535083774,0.28500004152502995],"scale":[0.3499999940395355,0.3499999940395355],"rotation":0}, the file's KHR_texture_transform gives offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.00000250447816°
+  material 8 (NormalTest0Mat): normal_map.transform is {"offset":[0.7049999535083774,0.28500004152502995],"scale":[0.3499999940395355,0.3499999940395355],"rotation":0}, the file's KHR_texture_transform gives offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.00000250447816°
+  material 9 (NormalTest1Mat): normal_map.transform is {"offset":[0.7049999535083774,0.28500004152502995],"scale":[0.3499999940395355,0.3499999940395355],"rotation":0}, the file's KHR_texture_transform gives offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.00000250447816°
+  material 11 (MetalRoughTest0Mat): maps.metallic_roughness.transform is {"offset":[0.7049999535083774,0.28500004152502995],"scale":[0.3499999940395355,0.3499999940395355],"rotation":0}, the file's KHR_texture_transform gives offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.00000250447816°
+  material 12 (MetalRoughTest1Mat): maps.metallic_roughness.transform is {"offset":[0.7049999535083774,0.28500004152502995],"scale":[0.3499999940395355,0.3499999940395355],"rotation":0}, the file's KHR_texture_transform gives offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.00000250447816°
+  material 14 (OcclusionTest0Mat): maps.occlusion.transform is {"offset":[0.7049999535083774,0.28500004152502995],"scale":[0.3499999940395355,0.3499999940395355],"rotation":0}, the file's KHR_texture_transform gives offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.00000250447816°
+  material 15 (OcclusionTest1Mat): maps.occlusion.transform is {"offset":[0.7049999535083774,0.28500004152502995],"scale":[0.3499999940395355,0.3499999940395355],"rotation":0}, the file's KHR_texture_transform gives offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.00000250447816°
+  material 17 (UnlitTest0Mat): maps.base_color.transform is {"offset":[0.7049999535083774,0.28500004152502995],"scale":[0.3499999940395355,0.3499999940395355],"rotation":0}, the file's KHR_texture_transform gives offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.00000250447816°
+  material 18 (UnlitTest1Mat): maps.base_color.transform is {"offset":[0.7049999535083774,0.28500004152502995],"scale":[0.3499999940395355,0.3499999940395355],"rotation":0}, the file's KHR_texture_transform gives offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.00000250447816°
+  EmissionUV0 (material 5, uv0): 12568 of 24336 pixels are off its texture at the file's KHR_texture_transform by more than 0.01, worst at (207, 250): drawn 1.0000, 1.0000, 1.0000, the texel at the transformed uv (0.7853, 0.0453) 0.0000, 0.0000, 0.0000
+  EmissionUV1 (material 6, uv1): 12568 of 24336 pixels are off its texture at the file's KHR_texture_transform by more than 0.01, worst at (407, 250): drawn 1.0000, 1.0000, 1.0000, the texel at the transformed uv (0.7853, 0.0453) 0.0000, 0.0000, 0.0000
+  UnlitUV0 (material 17, uv0): 12568 of 24336 pixels are off its texture at the file's KHR_texture_transform by more than 0.01, worst at (207, 1050): drawn 1.0000, 1.0000, 1.0000, the texel at the transformed uv (0.7853, 0.0453) 0.0000, 0.0000, 0.0000
+  UnlitUV1 (material 18, uv1): 12568 of 24336 pixels are off its texture at the file's KHR_texture_transform by more than 0.01, worst at (407, 1050): drawn 1.0000, 1.0000, 1.0000, the texel at the transformed uv (0.7853, 0.0453) 0.0000, 0.0000, 0.0000
+uv1-lobe-texture-unlisted: Test Files 1 failed (1), Tests 1 failed (1)
+  material 21 (ClearcoatTest1Mat): KHR_materials_clearcoat/clearcoatTexture is neither kept nor listed in dropped
+  material 24 (ClearcoatRoughTest1Mat): KHR_materials_clearcoat/clearcoatRoughnessTexture is neither kept nor listed in dropped
+  material 27 (ClearcoatNormalTest1Mat): KHR_materials_clearcoat/clearcoatNormalTexture is neither kept nor listed in dropped

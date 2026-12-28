@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: memory.test.ts judges the claim's resident memory rise with judgeLimit on the cores the machine left idle over each run, and each file writes a 100 MB transcript and runs claims on it, so another suite beside it would take the idle cores it reads and the memory it measures", "timed": ["memory.test.ts"] }

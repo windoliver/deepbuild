@@ -20,8 +20,8 @@ use skrifa::raw::TableProvider;
 
 use crate::cache::{self, Key, Planted, ShapeKey};
 use crate::fonts::{self, Role, FACES};
-use crate::unicode::is_default_ignorable;
-use crate::unicode::{grapheme_starts, read_grapheme_starts, LineBreaks};
+use crate::unicode::{grapheme_clusters, grapheme_starts, is_default_ignorable};
+use crate::unicode::{read_grapheme_starts, LineBreaks};
 use crate::vertical::{Flow, Stand};
 
 /// The bytes a shaped paragraph counts as in the shape cache, a character: parley's layout of it
@@ -93,6 +93,12 @@ struct At {
     down: f32,
     graphemes: usize,
     newlines: usize,
+}
+
+static FONT_COLLECTIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn font_collections() -> u64 {
+    FONT_COLLECTIONS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// #1430: whether a text's base direction is right to left as parley finds it for a whole text
@@ -198,6 +204,7 @@ pub struct Spec<'a> {
     pub indent: f32,
     /// #1215: lines across, or columns top to bottom (`flow`, `upright`, `combine_upright`).
     pub flow: Flow,
+    pub zoom: f32,
     pub scope: u64,
 }
 
@@ -258,9 +265,7 @@ impl std::hash::Hash for Span {
 /// grid spaces its rows to so each glyph sits in its own cell.
 pub fn advance_em(family: &str) -> Option<f32> {
     use skrifa::MetadataProvider;
-    let face = FACES.iter().find(|f| f.family == family)?;
-    let font = skrifa::FontRef::new(face.bytes()?).ok()?;
-    let em = f32::from(font.head().ok()?.units_per_em().max(1));
+    let (font, em) = font_and_em(family)?;
     let glyph = font.charmap().map('0')?;
     let metrics = font.glyph_metrics(
         skrifa::instance::Size::unscaled(),
@@ -269,12 +274,17 @@ pub fn advance_em(family: &str) -> Option<f32> {
     Some(metrics.advance_width(glyph)? / em)
 }
 
-/// The `[size, rise]` ratios of an em a face sets its subscripts or superscripts at, from its
-/// OS/2 table; `None` for a face without one.
-fn script_metrics(family: &str, shift: Shift) -> Option<[f32; 2]> {
+fn font_and_em(family: &str) -> Option<(skrifa::FontRef<'static>, f32)> {
     let face = FACES.iter().find(|f| f.family == family)?;
     let font = skrifa::FontRef::new(face.bytes()?).ok()?;
     let em = f32::from(font.head().ok()?.units_per_em().max(1));
+    Some((font, em))
+}
+
+/// The `[size, rise]` ratios of an em a face sets its subscripts or superscripts at, from its
+/// OS/2 table; `None` for a face without one.
+fn script_metrics(family: &str, shift: Shift) -> Option<[f32; 2]> {
+    let (font, em) = font_and_em(family)?;
     let os2 = font.os2().ok()?;
     let [size, offset] = match shift {
         Shift::Sub => [os2.y_subscript_y_size(), -os2.y_subscript_y_offset()],
@@ -321,6 +331,7 @@ impl<'a> Spec<'a> {
             gap: 0.,
             indent: 0.,
             flow: Flow::Horizontal,
+            zoom: 1.,
             scope: 0,
         }
     }
@@ -328,6 +339,22 @@ impl<'a> Spec<'a> {
     /// The line height in logical pixels: the spec's, or 1.3 × size rounded to whole pixels.
     pub fn line_height(&self) -> f32 {
         self.line_height.unwrap_or((1.3 * self.size).round())
+    }
+
+    /// A bound value is never wrapped: it stays on one line, past its box if it must.
+    fn wraps_at(&self) -> Option<f32> {
+        self.width
+            .filter(|_| !self.bound)
+            .map(|w| (w - self.indent).max(0.))
+    }
+
+    fn unset(&self, text: &str) -> Shaped {
+        Shaped {
+            shown: text.to_owned(),
+            line_height: self.line_height(),
+            gap: self.gap,
+            ..Shaped::default()
+        }
     }
 }
 
@@ -404,6 +431,31 @@ pub struct Shaped {
 }
 
 impl Shaped {
+    fn zoomed(&self, zoom: f32) -> Shaped {
+        let mut run = self.clone();
+        for g in &mut run.glyphs {
+            let lengths = [
+                &mut g.size,
+                &mut g.x,
+                &mut g.y,
+                &mut g.advance,
+                &mut g.along,
+            ];
+            lengths.into_iter().for_each(|v| *v *= zoom);
+            g.origin = g.origin.map(|v| v * zoom);
+        }
+        for d in &mut run.decorations {
+            d.rect = d.rect.map(|v| v * zoom);
+        }
+        Shaped {
+            width: self.width * zoom,
+            height: self.height * zoom,
+            line_height: self.line_height * zoom,
+            gap: self.gap * zoom,
+            ..run
+        }
+    }
+
     /// #1215: where a vertical run draws in its own coordinates, `[x, y, w, h]`: its columns
     /// across, a line height each about its axis, and down from its first cell to its longest
     /// column's end; `None` for a horizontal run.
@@ -461,7 +513,7 @@ struct Line {
 }
 
 fn needing_glyphs(text: &str) -> Vec<&str> {
-    let mut graphemes = crate::unicode::grapheme_clusters(text);
+    let mut graphemes = grapheme_clusters(text);
     graphemes.retain(|g| g.chars().any(contributes_to_shaping));
     graphemes.sort_unstable();
     graphemes.dedup();
@@ -496,6 +548,7 @@ impl Default for Shaper {
 impl Shaper {
     /// A shaper over the bundled fonts and nothing else: no system fonts are loaded.
     pub fn new() -> Self {
+        FONT_COLLECTIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Shaper {
             fonts: FontContext {
                 collection: Collection::new(CollectionOptions {
@@ -509,17 +562,6 @@ impl Shaper {
             breaks: Arc::new(LineBreaks::new("")),
             line: Line::default(),
         }
-    }
-
-    /// The family names the shaper knows: the bundled ones.
-    pub fn families(&mut self) -> Vec<String> {
-        let mut names: Vec<String> = Vec::new();
-        for face in FACES {
-            if !names.iter().any(|n| n == face.family) {
-                names.push(face.family.to_owned());
-            }
-        }
-        names
     }
 
     fn pending<'f>(&self, families: impl Iterator<Item = &'f str> + Clone) -> bool {
@@ -574,16 +616,13 @@ impl Shaper {
     }
 
     /// The layout of `text` in the spec's style, `vert` applied to the byte ranges `vert` names
-    /// (#1215: the graphemes of a vertical run that stand upright), its lines broken at the
-    /// spec's width when `wrap`, else only at hard breaks: one layout of the whole text, which a
-    /// vertical run reads.
+    /// (#1215: the graphemes of a vertical run that stand upright), its lines broken only at hard
+    /// breaks: one layout of the whole text, which a vertical run reads.
     pub(crate) fn layout_with(
         &mut self,
         spec: &Spec<'_>,
         text: &str,
-        optical: bool,
         vert: &[std::ops::Range<usize>],
-        wrap: bool,
     ) -> Layout<()> {
         let starts = grapheme_starts(text);
         let mut layout = Layout::new();
@@ -592,15 +631,10 @@ impl Shaper {
             text,
             (spec.spans, &starts),
             (rtl(text), true),
-            (optical, vert),
+            (true, vert),
             &mut layout,
         );
-        // A bound value is never wrapped: it stays on one line, past its box if it must.
-        let width = spec
-            .width
-            .filter(|_| wrap && !spec.bound)
-            .map(|w| (w - spec.indent).max(0.));
-        layout.break_all_lines(width);
+        layout.break_all_lines(None);
         layout.align(alignment(spec.align), AlignmentOptions::default());
         layout
     }
@@ -826,11 +860,7 @@ impl Shaper {
             first += paragraph.0.starts.len();
             paragraphs.push(paragraph);
         }
-        // A bound value is never wrapped: it stays on one line, past its box if it must.
-        let width = spec
-            .width
-            .filter(|_| !spec.bound)
-            .map(|w| (w - spec.indent).max(0.));
+        let width = spec.wraps_at();
         // With no width a line aligns within the widest line, here the whole text's, which only
         // breaking every paragraph finds; start-aligned lines left to right don't move.
         let within = (width.is_none()
@@ -844,12 +874,7 @@ impl Shaper {
                 })
             });
         let alignment = alignment(spec.align);
-        let mut out = Shaped {
-            shown: text.to_owned(),
-            line_height: spec.line_height(),
-            gap: spec.gap,
-            ..Shaped::default()
-        };
+        let mut out = spec.unset(text);
         out.glyphs
             .reserve(paragraphs.iter().map(|(p, _)| p.chars).sum());
         let mut at = At::default();
@@ -1069,12 +1094,7 @@ impl Shaper {
         );
         line.layout = layout;
         line.starts = starts;
-        let mut out = Shaped {
-            shown: text.to_owned(),
-            line_height: spec.line_height(),
-            gap: spec.gap,
-            ..Shaped::default()
-        };
+        let mut out = spec.unset(text);
         out.glyphs.reserve(line.piece.glyphs.len());
         Self::place(&line.piece, spec, &mut At::default(), &mut out);
         out
@@ -1137,6 +1157,10 @@ impl Shaper {
         if let Some(run) = cache::get(&key) {
             return run;
         }
+        if spec.zoom != 1. {
+            let unzoomed = self.shape(&Spec { zoom: 1., ..*spec });
+            return cache::put(key, unzoomed.zoomed(spec.zoom));
+        }
         // The whole run's key is the fitted one's, so a text that fits builds one (#2660).
         let whole = self.run_keyed(spec, spec.text, key.whole());
         if fits(spec, &whole) || spec.bound || spec.mask {
@@ -1184,7 +1208,7 @@ impl Shaper {
     /// default-ignorable code points alone (joiners, variation selectors) need no glyph.
     pub fn missing(&mut self, spec: &Spec<'_>, text: &str) -> Vec<String> {
         let run = self.run(spec, text);
-        let starts = grapheme_starts(text);
+        let graphemes = grapheme_clusters(text);
         // #1965: one pass over the run's glyphs, so a code item's 256 KiB isn't read once a
         // grapheme.
         let mut notdef: Vec<usize> = run
@@ -1196,19 +1220,12 @@ impl Shaper {
         notdef.sort_unstable();
         notdef.dedup();
         let mut seen = std::collections::BTreeSet::new();
-        let mut out: Vec<String> = Vec::new();
-        for i in notdef {
-            let Some(start) = starts.get(i) else { continue };
-            let end = starts.get(i + 1).copied().unwrap_or(text.len());
-            let grapheme = &text[*start..end];
-            let needs_glyph = grapheme
-                .chars()
-                .any(|c| !c.is_whitespace() && !is_default_ignorable(c));
-            if needs_glyph && seen.insert(grapheme) {
-                out.push(grapheme.to_string());
-            }
-        }
-        out
+        notdef
+            .into_iter()
+            .filter_map(|i| graphemes.get(i).copied())
+            .filter(|grapheme| needs_glyph(grapheme) && seen.insert(*grapheme))
+            .map(str::to_string)
+            .collect()
     }
 
     /// #297: each grapheme of `text` as the spec's family and fallbacks draw it, in order:
@@ -1217,17 +1234,12 @@ impl Shaper {
     /// which only the atlas draws).
     pub fn drawn(&mut self, spec: &Spec<'_>, text: &str) -> Vec<Drawn> {
         let run = self.run(spec, text);
-        let starts = grapheme_starts(text);
-        let mut out: Vec<Drawn> = starts
-            .iter()
-            .enumerate()
-            .map(|(k, &a)| {
-                let b = starts.get(k + 1).copied().unwrap_or(text.len());
-                Drawn {
-                    grapheme: text[a..b].to_string(),
-                    missing: false,
-                    ink: false,
-                }
+        let mut out: Vec<Drawn> = grapheme_clusters(text)
+            .into_iter()
+            .map(|grapheme| Drawn {
+                grapheme: grapheme.to_string(),
+                missing: false,
+                ink: false,
             })
             .collect();
         for g in &run.glyphs {
@@ -1235,10 +1247,7 @@ impl Shaper {
                 continue;
             };
             if g.id == 0 {
-                d.missing |= d
-                    .grapheme
-                    .chars()
-                    .any(|c| !c.is_whitespace() && !is_default_ignorable(c));
+                d.missing |= needs_glyph(&d.grapheme);
                 continue;
             }
             if !d.ink {
@@ -1272,12 +1281,18 @@ impl Shaper {
     }
 }
 
+fn needs_glyph(grapheme: &str) -> bool {
+    grapheme
+        .chars()
+        .any(|c| !c.is_whitespace() && !is_default_ignorable(c))
+}
+
 fn one_line(spec: &Spec<'_>, text: &str) -> bool {
     #[cfg(test)]
     if tests::FULL_PATH.with(std::cell::Cell::get) {
         return false;
     }
-    spec.spans.is_empty() && spec.width.filter(|_| !spec.bound).is_none() && !text.contains('\n')
+    spec.spans.is_empty() && spec.wraps_at().is_none() && !text.contains('\n')
 }
 
 /// Whether a run fits its spec's line length and line limit: its lines in the box's width, or

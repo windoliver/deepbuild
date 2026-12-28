@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-motion with cargo once in beforeAll, through tests/acceptance/492/helpers.ts, as tests/acceptance/492/ does, and drives its eval line" }

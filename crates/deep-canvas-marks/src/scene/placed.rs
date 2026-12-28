@@ -1,5 +1,10 @@
 use super::*;
 
+mod enlarged;
+mod grouped;
+use enlarged::{closer, enlarged, zoomed};
+pub use grouped::Grouped;
+
 pub(super) fn placed(
     ctx: &ItemCtx<'_>,
     id: &String,
@@ -14,7 +19,16 @@ pub(super) fn placed(
     };
     let params = object_or_empty(item.get("params"));
     let place = Place::of(item);
-    let pos = place.offset;
+    let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+    let seen = match kind {
+        "marks@1" => data::geo::map_of(item, ctx.items).is_none(),
+        "axis@1" | "grid_image@1" | "scale@1" | "series@1" | "sources@1" | "text@1"
+        | "vector_field@1" => true,
+        _ => false,
+    };
+    let camera = seen.then(|| Place::camera_over(item)).flatten();
+    let on_page = |p: [f64; 2]| camera.and_then(|c| c.back(p)).unwrap_or(p);
+    let pos = on_page(place.offset);
     let paint = object_or_empty(params.get("paint"));
     let fill = paint.get("fill").and_then(Value::as_object);
     let stroke = paint.get("stroke").and_then(Value::as_object);
@@ -26,10 +40,7 @@ pub(super) fn placed(
         } else {
             pair(c)
         };
-        at.ok_or(Refused {
-            code: "bad_doc",
-            path: format!("{path}/params/center"),
-        })
+        at.ok_or(Refused::new("bad_doc", format!("{path}/params/center")))
     };
     let path_data = || -> Result<(String, Vec<Verb>), Refused> {
         // #490: a path function in place of `d`, drawn from its samples; its text keys it.
@@ -39,10 +50,8 @@ pub(super) fn placed(
         let Some(Value::String(d)) = params.get("d") else {
             return refuse("bad_doc", format!("{path}/params/d"));
         };
-        let verbs = path::parse(d).ok_or(Refused {
-            code: "bad_path_data",
-            path: format!("{path}/params/d"),
-        })?;
+        let verbs =
+            path::parse(d).ok_or(Refused::new("bad_path_data", format!("{path}/params/d")))?;
         Ok((d.clone(), verbs))
     };
     // R1's rect, circle and path draw an item that only moves, in the paint R1 knows.
@@ -79,11 +88,11 @@ pub(super) fn placed(
     });
     let kinetic = kinetic || dressing.is_some();
     let r1 = place.moves() && r1_paint(paint) && !kinetic;
-    let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
     let adjust = Adjust::read(item, ctx.palette, id)?;
     let mut after: Vec<Mark> = Vec::new();
     // The rows a transform left below full opacity, each through its own pass.
     let mut fades: BTreeMap<String, f64> = BTreeMap::new();
+    let mut grouped: Option<Grouped> = None;
     // #1966: how far a code item's gutter reaches left of its text, inside its mask.
     let mut reach = 0.0;
     let mut marks: Vec<Mark> = match kind {
@@ -91,7 +100,7 @@ pub(super) fn placed(
         // camera is the view a document is seen through, not a mark (#378: a 3D figure's
         // camera). A graph, a salience level and a sheet are the graph, record and sheet
         // modules' (#388), which lay them out and draw nothing yet.
-        "scale@1" => match data::legend(id, item, ctx.items, ctx.palette, pos)? {
+        "scale@1" => match data::legend(id, item, ctx.items, ctx.palette, (pos, &ctx.view))? {
             legend if legend.is_empty() => return Ok(None),
             legend => legend,
         },
@@ -128,8 +137,10 @@ pub(super) fn placed(
         // A readout (#419, #1183) draws over the frame, in scene3d's view; so do an anchored
         // overlay frame and a view overlay, and an inset draws in scene3d's frame (#506).
         "mask@1" | "matte@1" | "group@1" | "camera@1" | "graph@1" | "salience@1" | "sheet@1"
-        | "axes3d@1" | "logic@1" | "score.music@1" | "overlay.text@1" | "overlay.frame@1"
-        | "overlay.view@1" | "inset@1" => return Ok(None),
+        | "axes3d@1" | "logic@1" | "score.music@1" | "overlay.text@1" | "overlay.controls@1"
+        | "overlay.frame@1" | "overlay.view@1" | "inset@1" | "projection@1" | "particles@1" => {
+            return Ok(None)
+        }
         "star@1" => {
             let p = |k: &str| num(params.get(k));
             let star = Star {
@@ -234,6 +245,9 @@ pub(super) fn placed(
         }
         "path@1"
             if !r1
+                || fill
+                    .zip(stroke)
+                    .is_some_and(|(f, s)| f.get("role") != s.get("role"))
                 || [fill, stroke]
                     .iter()
                     .flatten()
@@ -243,10 +257,8 @@ pub(super) fn placed(
             let verbs = attached(ctx, verbs, params, &path)?;
             // #466: a build draws its strokes on in turn, and its fill when its fill says, as
             // `path_report` and `<item>.build` read it.
-            let build = crate::build::read(params).map_err(|f| Refused {
-                code: "out_of_range",
-                path: format!("{path}/params/{f}"),
-            })?;
+            let build = crate::build::read(params)
+                .map_err(|f| Refused::new("out_of_range", format!("{path}/params/{f}")))?;
             let verbs = match &build {
                 Some(b) => b.drawn(&verbs, id),
                 None => verbs,
@@ -291,6 +303,28 @@ pub(super) fn placed(
         // #269: a grid image draws its logic grid as one image.
         "grid_image@1" => crate::grid_image::marks(id, params, ctx.palette, pos)?,
         "sources@1" => crate::sources::marks(id, item, ctx.paints.doc, ctx.palette, pos)?,
+        "marks@1"
+            if data::geo::map_of(item, ctx.items).is_some()
+                && data::geo::in_space(ctx.paints.doc) =>
+        {
+            return Ok(None)
+        }
+        "marks@1" if data::geo::grid::is_grid(item) => {
+            let wrong = match ctx.planted {
+                Planted::Geo(wrong) => Some(wrong),
+                _ => None,
+            };
+            data::geo::grid::marks((id.as_str(), item, ctx.items), ctx.palette, pos, wrong)?
+        }
+        "marks@1" if data::geo::furniture::is_furniture(item) => {
+            let frame = data::geo::furniture::frame(item, ctx.size);
+            let wrong = match ctx.planted {
+                Planted::Geo(data::geo::Wrong::Furniture(wrong)) => Some(wrong),
+                _ => None,
+            };
+            let of = (id.as_str(), item, ctx.items);
+            data::geo::furniture::drawing(of, ctx.palette, frame, (ctx.bucket, wrong))?.marks
+        }
         "marks@1" if crate::atlas::is_atlas(params) => {
             let rows = data::rows(
                 id,
@@ -303,16 +337,43 @@ pub(super) fn placed(
             crate::atlas::marks(id, params, &rows, pos, ctx.planted)?
         }
         "marks@1" => {
-            let drawing = data::mark_set(
-                id,
-                item,
-                ctx.items,
-                ctx.palette,
-                pos,
-                ctx.row_readings
-                    .get(id.as_str())
-                    .unwrap_or(&data::BoundRows::new()),
-            )?;
+            let grown = data::geo::map_of(item, ctx.items)
+                .filter(|_| place.scale != [1.0, 1.0])
+                .map(|_| place.upright());
+            let of = (id.as_str(), item, ctx.items);
+            let at = grown.map_or(pos, |_| [0.0, 0.0]);
+            let none = data::BoundRows::new();
+            let bound = ctx.row_readings.get(id.as_str()).unwrap_or(&none);
+            let how = data::geo::How {
+                bucket: grown.map_or(ctx.bucket, |place| closer(ctx.bucket, &place)),
+                wrong: match ctx.planted {
+                    Planted::Geo(wrong) => Some(wrong),
+                    _ => None,
+                },
+                sheet: None,
+                view: ctx.view,
+            };
+            let held = data::grouped::read(of, Some(ctx.palette), at, bound, how)?;
+            let mut drawing = match held {
+                Some(held) => {
+                    let set = Grouped {
+                        id: id.clone(),
+                        held: Arc::new(held),
+                        grown,
+                        camera,
+                        clip: None,
+                        scopes: Vec::new(),
+                    };
+                    let drawing = set.held.drawn(&set.seen(&ctx.view))?;
+                    grouped = Some(set);
+                    drawing
+                }
+                None => data::mapped_set(of, ctx.palette, at, bound, how)?,
+            };
+            if let Some(place) = grown {
+                let marks = drawing.marks.into_iter();
+                drawing.marks = marks.map(|mark| enlarged(mark, &place)).collect();
+            }
             fades = drawing.fades;
             drawing.marks
         }
@@ -338,16 +399,17 @@ pub(super) fn placed(
             };
             data::series(id, item, ctx.palette, pos, how)?
         }
-        "image@1" => {
-            let Some(Value::String(asset)) = params.get("asset") else {
-                return refuse("bad_doc", format!("{path}/params/asset"));
+        "nine_patch@1" => {
+            let Some(bounds) = four(params.get("box")) else {
+                return refuse("bad_doc", format!("{path}/params/box"));
             };
-            if asset.len() != 64 {
-                return refuse("bad_asset", format!("{path}/params/asset"));
-            }
-            if !deep_canvas::stored::is_name(asset) {
-                return refuse("asset_missing", format!("{path}/params/asset"));
-            }
+            let asset = asset_named(params, &path)?;
+            let turn = num(item.pointer("/at/rot/2")).unwrap_or(0.0);
+            let bounds = crate::turn::about(place.rect(bounds), place.offset, turn);
+            crate::nine_patch::marks((id, &path), params, asset, (bounds, turn), ctx.planted)?
+        }
+        "image@1" => {
+            let asset = asset_named(params, &path)?;
             if params
                 .get("alt")
                 .and_then(Value::as_str)
@@ -377,7 +439,7 @@ pub(super) fn placed(
             let origin = place.offset;
             vec![Mark::Image {
                 item: id.clone(),
-                asset: asset.to_ascii_lowercase(),
+                asset,
                 bounds: crate::turn::about(place.rect(bounds), origin, turn),
                 fit,
                 sampling,
@@ -392,7 +454,9 @@ pub(super) fn placed(
         "text@1" => {
             // #223: under a warp a text moves by its anchor and keeps its glyphs.
             let origin = match &warp {
-                Some((_, w)) => w.1.back(pos).map(|g| w.1.at(w.0.point(g))).unwrap_or(pos),
+                Some((_, w)) => {
+                    (w.1.back(place.offset)).map_or(pos, |g| on_page(w.1.at(w.0.point(g))))
+                }
                 None => pos,
             };
             let drawn = text_marks(ctx, id, params, &path, origin, fill)?;
@@ -402,12 +466,7 @@ pub(super) fn placed(
         }
         _ => vec![match kind {
             "rect@1" => {
-                let Some(Value::Array(b)) = params.get("box") else {
-                    return refuse("bad_doc", format!("{path}/params/box"));
-                };
-                let b: Option<Vec<f64>> = b.iter().map(|v| num(Some(v))).collect();
-                let Some([x, y, w, h]) = b.as_deref().and_then(|b| <[f64; 4]>::try_from(b).ok())
-                else {
+                let Some([x, y, w, h]) = four(params.get("box")) else {
                     return refuse("bad_doc", format!("{path}/params/box"));
                 };
                 let Some(fill) = fill else { return Ok(None) };
@@ -465,6 +524,13 @@ pub(super) fn placed(
             _ => return refuse("module_missing", format!("{path}/kind: {kind}")),
         }],
     };
+    let camera = match (seen, kind, &warp) {
+        (false, ..) | (_, "text@1", Some(_)) => camera,
+        _ => place.grown_over(pos, camera),
+    };
+    if camera.is_some_and(|c| c.size() == 0.0) {
+        return Ok(None);
+    }
     let order = item.get("order").and_then(Value::as_str).unwrap_or("");
     let mut scopes = ctx.scopes.get(id).cloned().unwrap_or_default();
     if childless_backdrop(id, item, ctx.items) {
@@ -485,12 +551,18 @@ pub(super) fn placed(
             .zip(spec.shaper_spec())
             .map(|(n, s)| f64::from(n) * f64::from(s.line_height()));
         if let (true, Some(w), Some(h)) = (spec.mask, side("w"), side("h").or(lines)) {
+            let rect = [origin[0] - reach, origin[1], w + reach, h];
             scopes.push(Scope::Clip {
                 item: format!("{id}#box"),
-                rect: [origin[0] - reach, origin[1], w + reach, h],
+                rect: camera.map_or(rect, |c| c.rect(rect)),
                 radius: 0.0,
             });
         }
+    }
+    if let Some(camera) = &camera {
+        marks = (marks.into_iter())
+            .map(|mark| zoomed(mark, camera))
+            .collect();
     }
     if adjust.opacity < 1.0 {
         scopes.push(Scope::Opacity {
@@ -564,6 +636,7 @@ pub(super) fn placed(
             elevation: l.elevation,
         },
     );
+    let grown = (camera.or_else(|| Place::camera_over(item))).map_or(1.0, |c| c.size());
     let mut fx = crate::fx::Fx::read(ctx.palette, paint, &paint_path, light)?;
     // #1653: halos on a text, or on each row of a set of texts.
     let set_of_texts =
@@ -581,8 +654,9 @@ pub(super) fn placed(
         let only = crate::fx::Fx {
             halos,
             ..crate::fx::Fx::default()
-        };
-        let rows = with_fx(id, &fx, drawn_marks);
+        }
+        .enlarged(grown);
+        let rows = with_fx(id, &fx.enlarged(grown), drawn_marks);
         rows.into_iter()
             .flat_map(|d| {
                 let row = d.mark.item().to_string();
@@ -591,9 +665,13 @@ pub(super) fn placed(
             .collect()
     } else {
         fx.halos = halos;
-        with_fx(id, &fx, drawn_marks)
+        with_fx(id, &fx.enlarged(grown), drawn_marks)
     };
+    if let Some(set) = &mut grouped {
+        (set.clip, set.scopes) = (clip, scopes.clone());
+    }
     Ok(Some(Placed {
+        grouped,
         keys: Vec::new(),
         layer: layer.to_string(),
         order: order.to_string(),
@@ -656,15 +734,22 @@ pub(super) fn moved(mark: &Mark, d: [f64; 2], name: &str) -> Mark {
         Mark::Shape { item, verbs, .. } => {
             *item = name.to_string();
             for v in verbs.iter_mut() {
-                *v = match *v {
-                    Verb::Move(p) => Verb::Move(shift(p)),
-                    Verb::Line(p) => Verb::Line(shift(p)),
-                    Verb::Quad(a, b) => Verb::Quad(shift(a), shift(b)),
-                    Verb::Cubic(a, b, c) => Verb::Cubic(shift(a), shift(b), shift(c)),
-                    Verb::Close => Verb::Close,
-                };
+                *v = v.map(shift);
             }
         }
     }
     m
+}
+
+fn asset_named(params: &Map<String, Value>, path: &str) -> Result<String, Refused> {
+    let Some(Value::String(asset)) = params.get("asset") else {
+        return refuse("bad_doc", format!("{path}/params/asset"));
+    };
+    if asset.len() != 64 {
+        return refuse("bad_asset", format!("{path}/params/asset"));
+    }
+    if !deep_canvas::stored::is_name(asset) {
+        return refuse("asset_missing", format!("{path}/params/asset"));
+    }
+    Ok(asset.to_ascii_lowercase())
 }

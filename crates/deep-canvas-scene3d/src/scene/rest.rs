@@ -1,5 +1,6 @@
 use super::*;
 use deep_canvas::columns::baked::Arrays;
+use deep_canvas::document::entries_in;
 
 /// #2013: every `rest_on` of `which` that names `on`, solved from where the items stand and
 /// written into `items`, a rest whose `on` another rest's owner is among after that one. What
@@ -7,7 +8,7 @@ use deep_canvas::columns::baked::Arrays;
 /// with no true shape (`out_of_range`), rests in a loop (`cycle`) and no support within
 /// `max_drop` (`no_support`); its owner stays where it was.
 pub(super) fn rest(
-    map: &Map<String, Value>,
+    doc: &Value,
     program: &Program,
     items: &mut Items<'_>,
     seconds: f64,
@@ -34,12 +35,11 @@ pub(super) fn rest(
         return out;
     }
     left.sort_by(|a, b| a.0.cmp(b.0));
-    let doc = Value::Object(map.clone());
     let members = |items: &Items<'_>, on: &str| -> Option<Vec<String>> {
         if items.contains_key(on) {
             return Some(vec![on.to_string()]);
         }
-        let list = map
+        let list = doc
             .get("collections")?
             .get(on)?
             .get("members")?
@@ -102,7 +102,7 @@ pub(super) fn rest(
             let Some(item) = items.get(x) else {
                 return Vec::new();
             };
-            crate::shapes::of(&doc, x, item, &world(items, x), seconds)
+            crate::shapes::of(doc, x, item, &world(items, x), seconds)
                 .ok()
                 .flatten()
                 .map_or_else(Vec::new, |(s, _)| s)
@@ -202,19 +202,15 @@ pub fn rested_at(doc: &Value, t: i64, which: Rests) -> Result<(Rested, Vec<Refus
         code: r.code,
         path: r.path,
     })?;
-    Ok(rested_with(map, &program, t, which))
+    Ok(rested_with(doc, &program, t, which))
 }
 
 /// [`rested_at`] of a document whose motion program is compiled already.
-pub fn rested_with(
-    map: &Map<String, Value>,
-    program: &Program,
-    t: i64,
-    which: Rests,
-) -> (Rested, Vec<Refused>) {
+pub fn rested_with(doc: &Value, program: &Program, t: i64, which: Rests) -> (Rested, Vec<Refused>) {
+    let empty = Map::new();
+    let map = doc.as_object().unwrap_or(&empty);
     let mut state = program.state();
     program.evaluate_local(t, eval::Validity::Full, &mut state);
-    let empty = Map::new();
     let doc_items = map
         .get("items")
         .and_then(Value::as_object)
@@ -223,7 +219,7 @@ pub fn rested_with(
     let mut items = Items::new(doc_items, &written, &state, program);
     let mut problems = Vec::new();
     let seconds = t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
-    let out = rest(map, program, &mut items, seconds, which, &mut problems);
+    let out = rest(doc, program, &mut items, seconds, which, &mut problems);
     (out, problems)
 }
 
@@ -567,6 +563,7 @@ pub(super) fn strokes(
     line: &mut Line,
     look: &Look3,
     seconds: f64,
+    fills: &[deep_canvas::contributed::Sealed],
 ) -> Result<Vec<Line>, Refused> {
     let list = item.get("modifiers").and_then(Value::as_array);
     let Some(list) = list.filter(|l| !l.is_empty()) else {
@@ -587,22 +584,18 @@ pub(super) fn strokes(
     });
     let at = format!("items/{id}/at");
     let moving = ["channels", "drivers"].iter().any(|section| {
-        map.get(*section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .any(|(_, c)| {
-                c.get("target")
-                    .and_then(Value::as_str)
-                    .is_some_and(|t| t.starts_with(&at))
-            })
+        entries_in(map.get(*section)).any(|(_, c)| {
+            c.get("target")
+                .and_then(Value::as_str)
+                .is_some_and(|t| t.starts_with(&at))
+        })
     });
     let mut under = Vec::new();
     for (k, m) in list.iter().enumerate() {
         let path = |f: &str| format!("items/{id}/modifiers/{k}/{f}");
         let kind = m.get("kind").and_then(Value::as_str).unwrap_or("");
         // #226: a module's deform moved the line's points before it was drawn.
-        if crate::contributed::named(kind) {
+        if crate::contributed::named(fills, kind) {
             continue;
         }
         if !crate::stack::STROKE.contains(&kind) {
@@ -803,7 +796,7 @@ pub(super) fn edge_line(
     look: &Look3,
     seconds: f64,
     outlines: Outlines<'_>,
-    assets: Option<Assets<'_>>,
+    assets: Option<Stored<'_>>,
     memo: &crate::memo::Memo,
 ) -> Result<Line, Refused> {
     let path = format!("items/{id}/params");
@@ -844,7 +837,7 @@ pub(super) fn edge_line(
         // A glTF asset's mesh, read as its solid is (#1640).
         (Some("mesh.asset@1"), Some(read)) => {
             let params = item.get("params").unwrap_or(&Value::Null);
-            asset_mesh(read, target, params, item)?.0
+            Arc::unwrap_or_clone(asset_mesh(read, target, params, item)?.0)
         }
         _ => mesh_of(doc, target, item, seconds, outlines)?,
     };

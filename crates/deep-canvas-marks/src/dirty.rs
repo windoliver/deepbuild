@@ -36,7 +36,9 @@ impl Class {
 }
 
 /// The text kind's params the shaper reads.
-const TEXT_PARAMS: [&str; 7] = ["text", "font", "size", "weight", "box", "numerals", "align"];
+const TEXT_PARAMS: [&str; 8] = [
+    "text", "font", "size", "weight", "style", "box", "numerals", "align",
+];
 
 /// The class a changed field of an item of `kind` falls in (each kind's `dirty: {path → class}`).
 pub fn class_of(kind: &str, field: &[&str]) -> Class {
@@ -184,13 +186,6 @@ impl Dirty {
             .get(item)
             .is_some_and(|&s| self.changed_at[s as usize][class as usize] > last_run)
     }
-
-    /// Whether any class of `item` changed after `last_run`.
-    pub fn any_since(&self, item: &str, last_run: u32) -> bool {
-        self.slots
-            .get(item)
-            .is_some_and(|&s| self.changed_at[s as usize].iter().any(|&e| e > last_run))
-    }
 }
 
 #[cfg(test)]
@@ -279,6 +274,11 @@ mod tests {
             frames.next(&next, &[], false),
             vec![("card".into(), Class::Text), ("title".into(), Class::Text)]
         );
+        next["title"]["params"]["style"] = json!("italic");
+        assert_eq!(
+            frames.next(&next, &[], false),
+            vec![("card".into(), Class::Text), ("title".into(), Class::Text)]
+        );
         assert!(frames
             .next(&next, &[("title", "1,234")], false)
             .contains(&("title".into(), Class::Reading)));
@@ -305,7 +305,10 @@ mod tests {
         let mut b = a.clone();
         b["b"]["params"] = json!({"box": [1, 1, 1, 1]});
         frames.next(&b, &[], false);
-        assert!(!frames.dirty.any_since("a", ran));
+        use Class::{Geometry, Presence, Reading, Shading, Text, Time, Transform};
+        for class in [Transform, Geometry, Shading, Presence, Text, Reading, Time] {
+            assert!(!frames.dirty.changed_since("a", class, ran));
+        }
         assert!(frames.dirty.changed_since("b", Class::Geometry, ran));
         assert!(!frames.dirty.changed_since("b", Class::Transform, ran));
     }

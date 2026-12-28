@@ -71,11 +71,13 @@ export interface ActionListing {
   exposed: boolean;
   reason: string | null;
 }
+export interface Approval { id: string; version: string; digest: string; access: string[]; replaces: string[]; publisher_key: string | null }
 export interface InstallFrom {
   from: string;
   /** The agent session that built or changed it, or null when no agent wrote it. */
   builtBy: string | null;
   digest?: string;
+  approval?: Approval;
   /** A project's extension: the repo folder it comes with. */
   project?: string;
   /**
@@ -87,7 +89,7 @@ export interface InstallFrom {
   grant?: { record?: string[]; text?: boolean; projects?: string[]; hosts?: HostGrant[]; docs?: string[] };
 }
 export interface PackageTests { passed: boolean; testsRun: number; failures: { test: string; message: string }[] }
-export interface Conformance { id: string; version: string; digest: string; passed: boolean; reasons: string[] }
+export interface Conformance { id: string; version: string; digest: string; passed: boolean; reasons: string[]; ungranted?: HostGrant[] }
 export interface Loaded { status: 'loaded'; id: string; version: string; place: 'hub' | 'sandbox'; run: string | null }
 export interface Refused { status: 'refused'; id: string; version: string; reason: string }
 export type Load = Loaded | Refused;
@@ -152,6 +154,7 @@ export interface ExtensionHost {
   check(pkg: Installed): Promise<Conformance>;
   /** Whether a conformance result is kept for this id and version, passed or failed; a load with none is refused. */
   checked(pkg: Installed): boolean;
+  grantHosts(pkg: Installed, hosts: readonly HostGrant[]): void;
   load(pkg: Installed): Promise<Load>;
   /** Stops a loaded package and loads it again, as a new load (#2402). */
   restart(id: string): Promise<Load>;
@@ -164,7 +167,7 @@ export interface ExtensionHost {
   /** Select a live environment by its registered name; absence and revoked trust refuse, never fall back. */
   environment(name: string): Promise<RuntimeEnvironment>;
   /** `ctx.environment`: the first-party interface the run used, such as environment@1, whose provider it makes the check's piece a user of (#103). */
-  runCheck(kind: string, spec: CheckSpec, ctx: { checkout: string; deadline: number; environment?: string }): Promise<CheckResult>;
+  runCheck(kind: string, spec: CheckSpec, ctx: { checkout: string; deadline: number; environment?: string; held_out?: number }): Promise<CheckResult>;
   /** Hands each event to the loaded packages subscribed to its kind, once they have all taken it; rejects naming each that didn't. */
   deliver(events: Event[]): Promise<void>;
   /** The hub is ready: its socket listens and its replay is done. Packages loaded before it start now; it rejects naming each that failed to, unloaded. */
@@ -229,7 +232,7 @@ export interface ExtensionHost {
    * that calls a provider is given `call`, its submission key and journal, and may reach that provider; `stop` ends its run (#1923).
    * `watch` hears each counter the tool reports as it runs (#1925).
    */
-  runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>>;
+  runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void, stored?: (files: Record<string, string>, remove: () => void) => void): Promise<Record<string, Uint8Array>>;
   /** What a tool off the machine's host reports before a call (#1924): the weight files it holds, by hash, and its capabilities. */
   jobHostReport(tool: string, kind: string): Promise<{ weights: Weight[]; capabilities: string[] }>;
   jobSecretMissing(tool: string, kind: string): Promise<string | undefined>;

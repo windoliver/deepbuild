@@ -10,8 +10,11 @@
 use serde_json::{json, Map, Value};
 
 mod focus;
+mod input;
 pub mod journey;
+mod level_controls;
 pub mod profile;
+mod replay;
 mod rules;
 pub mod run;
 
@@ -34,6 +37,11 @@ pub const GAME_OVER: i32 = 4;
 pub const CREDITS: i32 = 5;
 /// `opened_by`'s depth, and the marker a level leaves on it while paused.
 pub const DEPTH: usize = 8;
+pub const LAYERS: usize = 8;
+const CONTROLS: usize = 32;
+const LISTED: usize = 10_000;
+pub const LIST: &str = "ui.scroll@1";
+const TREE: &str = "ui.tree@1";
 pub const IN_LEVEL: i32 = -2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +76,7 @@ pub struct Control {
     pub range: [f64; 2],
     pub increment: f64,
     pub options: Vec<Value>,
+    pub row: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -88,10 +97,21 @@ pub struct Screen {
     pub name: String,
     pub doc: Value,
     pub controls: Vec<Control>,
+    pub by_id: Vec<usize>,
     pub focus: Option<Vec<String>>,
     pub prompts: Vec<Prompt>,
     pub back: Back,
     pub ends: Option<i64>,
+    pub modal: bool,
+}
+
+impl Screen {
+    fn lists(&self) -> Vec<&str> {
+        let rows = self.controls.iter().filter(|c| c.row.is_some());
+        let mut lists: Vec<&str> = rows.map(|c| c.item.as_str()).collect();
+        lists.dedup();
+        lists
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -143,6 +163,7 @@ pub struct Shell {
     pub settings: Settings,
     pub pause: Pause,
     pub seed: u64,
+    pub replays: Vec<replay::Replay>,
 }
 
 /// A refusal at check, with its code and what it names.
@@ -191,10 +212,7 @@ impl Shell {
     /// through `docs`, each control's item on its screen, every `go` to a screen the shell has, and no level that
     /// reads or mirrors an array its own document doesn't hold.
     pub fn of(doc: &Value, docs: &dyn Fn(&str) -> Option<Value>) -> Result<Shell, Value> {
-        let items = doc.get("items").and_then(Value::as_object);
-        let (id, item) = items
-            .into_iter()
-            .flatten()
+        let (id, item) = deep_canvas::document::entries_in(doc.get("items"))
             .find(|(_, i)| i.get("kind").and_then(Value::as_str) == Some("shell@1"))
             .ok_or_else(|| {
                 refused(
@@ -236,7 +254,13 @@ impl Shell {
             }
         }
         let mut names: Vec<String> = SIX.iter().map(|s| s.to_string()).collect();
-        names.extend(given.keys().filter(|k| !SIX.contains(&k.as_str())).cloned());
+        names.extend(
+            by_key(&given)
+                .into_iter()
+                .map(|(k, _)| k)
+                .filter(|k| !SIX.contains(&k.as_str()))
+                .cloned(),
+        );
         if names.len() > 16 {
             return Err(refused(
                 "shell.screen",
@@ -329,6 +353,7 @@ impl Shell {
                     .unwrap_or(48.0),
             },
             seed: deep_canvas::document::seed(doc),
+            replays: Vec::new(),
         };
         for name in &names {
             let s = &given[name];
@@ -357,12 +382,7 @@ impl Shell {
                 }
             };
             let mut controls = Vec::new();
-            for (cid, c) in s
-                .get("controls")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
+            for (cid, c) in deep_canvas::document::entries_in(s.get("controls")) {
                 let mut control = control_of(name, cid, c, &sdoc, &names, shell.levels.len())?;
                 if let Some(Does::Set(f)) = &control.does {
                     let own = f.strip_prefix("custom.").and_then(|n| shell.custom(n));
@@ -380,13 +400,29 @@ impl Shell {
                 }
                 controls.push(control);
             }
-            if controls.len() > 32 {
+            let mut by_id: Vec<usize> = (0..controls.len()).collect();
+            by_id.sort_by(|a, b| controls[*a].id.cmp(&controls[*b].id));
+            let cap = if mounts(&sdoc, &[LIST, TREE]) {
+                LISTED
+            } else {
+                CONTROLS
+            };
+            if controls.len() > cap {
                 return Err(refused(
                     "shell.control",
                     format!(
-                        "the {name} screen lists {} controls, past 32",
+                        "the {name} screen lists {} controls, past {cap}",
                         controls.len()
                     ),
+                    json!({"screen": name}),
+                ));
+            }
+            let modal = s.get("modal").and_then(Value::as_bool).unwrap_or(false);
+            let focusable = controls.iter().any(|c| c.enabled.as_deref() != Some("0"));
+            if modal && back == Back::Nothing && !focusable {
+                return Err(refused(
+                    "ui.focus_trap",
+                    format!("the {name} screen is modal, has no control that can take focus and its back is none, so nothing leaves it"),
                     json!({"screen": name}),
                 ));
             }
@@ -420,12 +456,7 @@ impl Shell {
                 ));
             }
             let mut prompts = Vec::new();
-            for (item, pr) in s
-                .get("prompts")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
+            for (item, pr) in deep_canvas::document::entries_in(s.get("prompts")) {
                 if sdoc.pointer(&format!("/items/{item}")).is_none() {
                     return Err(refused(
                         "shell.control",
@@ -446,10 +477,12 @@ impl Shell {
                 name: name.clone(),
                 doc: sdoc,
                 controls,
+                by_id,
                 focus,
                 prompts,
                 back,
                 ends: s.get("ends").and_then(Value::as_i64),
+                modal,
             });
         }
         for (i, l) in shell.levels.iter().enumerate() {
@@ -477,6 +510,7 @@ impl Shell {
                 ));
             }
         }
+        shell.replays = replay::Replay::all(&shell, p.get("replays"))?;
         Ok(shell)
     }
 }
@@ -487,28 +521,14 @@ fn foreign_read(levels: &[Level], i: usize) -> Option<(String, Option<usize>)> {
     let own = |doc: &Value, id: &str| doc.pointer(&format!("/items/{id}")).is_some();
     let doc = &levels[i].doc;
     let controls = doc.get("controls").and_then(Value::as_object);
-    for item in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(_, v)| v)
-    {
+    for item in deep_canvas::document::entries_in(doc.get("items")).map(|(_, v)| v) {
         if item.get("kind").and_then(Value::as_str) != Some("logic@1") {
             continue;
         }
         let params = item.get("params");
-        let reads = params
-            .and_then(|p| p.get("reads"))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let reads = deep_canvas::document::elements_in(params.and_then(|p| p.get("reads")))
             .filter_map(Value::as_str);
-        let mirrors = params
-            .and_then(|p| p.get("mirrors"))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let mirrors = deep_canvas::document::elements_in(params.and_then(|p| p.get("mirrors")))
             .filter_map(|m| m.get("array").and_then(Value::as_str));
         for path in reads.chain(mirrors) {
             let Some((id, _)) = path.split_once('.') else {
@@ -620,7 +640,22 @@ fn control_of(
         .filter(|a| a.len() == 2)
         .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
         .unwrap_or([0.0, 1.0]);
+    let row = match c.get("row") {
+        None | Some(Value::Null) => None,
+        Some(r) => {
+            let list = doc.pointer(&format!("/items/{item}"));
+            let rows = list
+                .filter(|l| l.get("kind").and_then(Value::as_str) == Some(LIST))
+                .and_then(|l| l.pointer("/params/rows/count"))
+                .and_then(Value::as_u64);
+            match (r.as_u64(), rows) {
+                (Some(r), Some(n)) if r < n => Some(r as u32),
+                _ => return Err(bad(format!("the {screen} screen's control {id} is row {r} of {item}, which isn't a ui.scroll@1 item of its document with that row"))),
+            }
+        }
+    };
     Ok(Control {
+        row,
         id: id.to_string(),
         kind,
         item: item.to_string(),
@@ -660,7 +695,7 @@ fn custom_of(v: Option<&Value>) -> Result<Vec<Custom>, Value> {
         ));
     }
     let mut out = Vec::new();
-    for (name, c) in o {
+    for (name, c) in by_key(o) {
         let kind = match c.get("kind").and_then(Value::as_str) {
             Some("choice") => Kind::Choice,
             Some("slider") => Kind::Slider,
@@ -752,7 +787,8 @@ fn settings_of(v: Option<&Value>) -> Result<Settings, Value> {
             .get("volume")
             .and_then(Value::as_object)
             .map(|o| {
-                o.iter()
+                by_key(o)
+                    .into_iter()
                     .map(|(k, v)| (k.clone(), v.as_f64().unwrap_or(0.0)))
                     .collect::<Vec<_>>()
             })
@@ -762,7 +798,8 @@ fn settings_of(v: Option<&Value>) -> Result<Settings, Value> {
             .get("bindings")
             .and_then(Value::as_object)
             .map(|o| {
-                o.iter()
+                by_key(o)
+                    .into_iter()
                     .map(|(k, v)| {
                         (
                             k.clone(),
@@ -788,6 +825,24 @@ fn settings_of(v: Option<&Value>) -> Result<Settings, Value> {
             })
             .unwrap_or_default(),
     })
+}
+
+fn by_key(o: &Map<String, Value>) -> Vec<(&String, &Value)> {
+    let mut pairs: Vec<(&String, &Value)> = o.iter().collect();
+    pairs.sort_by_key(|(k, _)| *k);
+    pairs
+}
+
+fn mounts(doc: &Value, kinds: &[&str]) -> bool {
+    doc.get("items")
+        .and_then(Value::as_object)
+        .is_some_and(|items| {
+            items.values().any(|i| {
+                i.get("kind")
+                    .and_then(Value::as_str)
+                    .is_some_and(|k| kinds.contains(&k))
+            })
+        })
 }
 
 /// The documents a call gives by hash: `documents: {sha256 → document}`.

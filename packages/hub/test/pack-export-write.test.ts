@@ -2,9 +2,10 @@ import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect, it } from 'vitest';
-import { CLI, NODE, yes } from '../../../tests/acceptance/1731/helpers.ts';
+import { CLI, NODE } from '../../../tests/acceptance/1731/helpers.ts';
 import { RED } from '../../../tests/acceptance/1820/export-redraft/png.ts';
-import { addAsset, asks, CC0, fetchAfterYes, installOrBlock, LICENSE_TEXT, pictureDoc, scopedWorld, writePack, type Scoped } from '../../../tests/acceptance/1820-redraft-3525/export-redraft/world.ts';
+import { addAsset, asks, CC0, installOrBlock, LICENSE_TEXT, pictureDoc, scopedWorld, writePack, type Scoped } from '../../../tests/acceptance/1820-redraft-3525/export-redraft/world.ts';
+import { fetchAfterOneYes } from '../../../tests/acceptance/1820-redraft-5390/helpers.ts';
 import { sha } from '../../../tests/acceptance/1820/scope/world.ts';
 let w: Scoped;
 const body = RED(8);
@@ -13,7 +14,7 @@ beforeAll(async () => {
   const a = { path: 'image.png', body, license: CC0, licenseText: LICENSE_TEXT.cc0 };
   addAsset(w.srv, 'fixture/still', '1.0.0', a, 'license');
   await installOrBlock(w, writePack(join(w.tmp, 'pack'), w.srv, 'fixture/still', '1.0.0', [{ a, tag: 'license' }]));
-  expect((await fetchAfterYes(w, 'fixture/still@1.0.0', a.path, (ask) => yes(w, ask))).value.status).toBe('fetched');
+  expect((await fetchAfterOneYes(w, { op: 'fetch', pack: 'fixture/still@1.0.0', asset: a.path })).value.status).toBe('fetched');
 }, 600_000);
 it('#1820 a pack export reports an unwritable output as one CLI error, not an uncaught stack', async () => {
   const file = join(w.tmp, 'document.json');

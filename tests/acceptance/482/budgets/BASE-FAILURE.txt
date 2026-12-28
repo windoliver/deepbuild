@@ -1,0 +1,35 @@
+NOT RUN. This suite was never run at the base 2500bfa8d8: three requests for a test grant got none, 2.5 hours in all.
+No GPU run of any kind checked it, probes included.
+
+$ node scripts/throttle.mjs test --wait 30 -- node <scratch>/probe.mts view
+INCONCLUSIVE no grant: no test grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+$ node scripts/throttle.mjs test --wait 60 -- node <scratch>/probe.mts view,timing,envelope
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node <scratch>/both.mjs
+  (both.mjs: the probe, then node node_modules/vitest/vitest.mjs run --root tests/acceptance/482/budgets --no-file-parallelism)
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+What ran: deep-gpu built at the base (scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu, exit 0);
+the fixtures generated (the head with strands 17,225,880 bytes: nodes neck, head, face, scalp, hair; face 4,424 and
+scalp 16,042 vertices; hair one LINES primitive of 800,000 points and 1,500,000 indices; the bare head 1,625,364
+bytes); a CPU projection of the face view (the face 49.8% of a 1920 x 1080 frame); tsc on the folder, clean.
+
+What the base's code says each test meets first (a reading, not a run):
+
+AC4 #482.4829b738, ac4-envelope.test.ts: the 1 s envelope's scene. The base's `envelope` reads no assets
+(crates/deep-gpu-layer/src/envelope.rs admits each fixture with no asset map, and a `mesh.asset@1` with none draws
+nothing), so the scene row lists none of `preskin`, `scene3d.subsurface_share`, `scene3d.subsurface_spread` or a
+`scene3d.strands` pass; or the check refuses `strands`, a field the base doesn't have, and "a 1 s envelope was drawn,
+not refused" fails first. Expected reason either way: the envelope doesn't draw the head with its strands.
+
+AC6 #482.38c5d324, ac6-budgets.test.ts, first test: the head with strands. Its asset's `hair` mesh holds only a LINES
+primitive, which the base's import refuses `mode_unread` (crates/deep-canvas-scene3d/src/gltf/walk.rs), so "head with
+50,000 strands was drawn, not refused" fails after the face pictures' MSAA and size checks.
+
+AC6 #482.38c5d324, ac6-budgets.test.ts, second test: the same refusal in the probe's `framesOf`, before the
+reference-Mac gate, the merge base's build and any timing.

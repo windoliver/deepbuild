@@ -1,0 +1,6 @@
+{
+  "#5416 AC1": ["bone_channel_add_replaces", "bone_channel_replace_adds"],
+  "#5416 AC2": ["skin_pose_ignored", "skin_pose_always_bind"],
+  "#5416 AC3": ["from_asset_by_position", "skeleton_mismatch_unchecked", "skeleton_mismatch_names_by_position"],
+  "#5416 AC4": ["bone_map_ignored"]
+}

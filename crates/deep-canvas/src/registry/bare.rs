@@ -17,6 +17,7 @@ pub(super) const BARE_MODULE_KINDS: &[(&str, &str)] = &[
     ("display", "scene3d"),
     ("hull", "scene3d"),
     ("surface", "scene3d"),
+    ("road", "scene3d"),
     // #1636: trees from a seed.
     ("tree", "scene3d"),
     ("curve", "scene3d"),
@@ -29,6 +30,7 @@ pub(super) const BARE_MODULE_KINDS: &[(&str, &str)] = &[
     ("graph", "graph"),
     // #533: the logic item keeps the logic module's name, as the cell grid does.
     ("logic", "logic"),
+    ("shell", "logic"),
     // R1's mark sets, scales and axes are the data module's, which marks2d draws.
     ("marks", "data"),
     ("axis", "data"),
@@ -52,4 +54,5 @@ pub(super) const BARE_MODULE_KINDS: &[(&str, &str)] = &[
     ("cues", "motion"),
     ("spread", "popup"),
     ("card", "popup"),
+    ("projection", "geo"),
 ];

@@ -1,0 +1,8 @@
+{
+  "crates/deep-show/src/scene3d.rs": [
+    {
+      "find": ["        if self.planted.as_deref() == Some(RAISES_VALIDATION) {"],
+      "wrong": ["        if self.planted.as_deref() != Some(RAISES_VALIDATION) {"]
+    }
+  ]
+}

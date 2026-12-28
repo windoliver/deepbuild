@@ -4,15 +4,20 @@
 //! each closed part with the genus its params give it; `shade: flat` gives every triangle its own
 //! three vertices and normal (Builder: shading).
 
+use deep_canvas::camera::three;
+use deep_canvas::grammar::Seeded;
 use deep_canvas::ops::{atan2, cos, rad, sin, sqrt, tan};
 use deep_canvas::schedule::{HashVersion, Hasher};
 use serde_json::{json, Value};
 
 use crate::curve::{self, Sampled};
-use crate::geom::{add, area2, cross, dot, length, scale, sub, triangulate, unit, Mesh, V2, V3};
+use crate::geom::{
+    add, area2, cross, dot, face_sums, length, scale, sub, triangulate, unit, Mesh, V2, V3,
+};
+use crate::params::{bad, count, flag, num, pair, positive, text};
 
 /// The builder kinds, as documents name them.
-pub const KINDS: [&str; 12] = [
+pub const KINDS: [&str; 13] = [
     "hull@1",
     "slab@1",
     "lathe@1",
@@ -24,6 +29,7 @@ pub const KINDS: [&str; 12] = [
     "display@1",
     "surface@1",
     "tree@1",
+    crate::road::KIND,
     // #1781: the fixture builder, whose kind only a test build registers.
     crate::attrs::FIXTURE,
 ];
@@ -97,59 +103,8 @@ impl Plants {
 /// Why a builder can't build: the path of the param at fault, under the item.
 pub type Fault = String;
 
-fn bad(name: &str) -> Fault {
-    format!("params/{name}")
-}
-
-fn num(p: &Value, name: &str, default: f64) -> Result<f64, Fault> {
-    match p.get(name) {
-        None => Ok(default),
-        Some(v) => v
-            .as_f64()
-            .filter(|x| x.is_finite())
-            .ok_or_else(|| bad(name)),
-    }
-}
-
-fn positive(p: &Value, name: &str, default: f64) -> Result<f64, Fault> {
-    let x = num(p, name, default)?;
-    (x > 0.0).then_some(x).ok_or_else(|| bad(name))
-}
-
-fn count(p: &Value, name: &str, default: u64, min: u64, max: u64) -> Result<u64, Fault> {
-    let n = match p.get(name) {
-        None => default,
-        Some(v) => v.as_u64().ok_or_else(|| bad(name))?,
-    };
-    (min..=max)
-        .contains(&n)
-        .then_some(n)
-        .ok_or_else(|| bad(name))
-}
-
-fn text<'a>(p: &'a Value, name: &str, default: &'a str, of: &[&str]) -> Result<&'a str, Fault> {
-    let t = match p.get(name) {
-        None => default,
-        Some(v) => v.as_str().ok_or_else(|| bad(name))?,
-    };
-    of.contains(&t).then_some(t).ok_or_else(|| bad(name))
-}
-
-fn flag(p: &Value, name: &str, default: bool) -> Result<bool, Fault> {
-    match p.get(name) {
-        None => Ok(default),
-        Some(v) => v.as_bool().ok_or_else(|| bad(name)),
-    }
-}
-
 fn v2s(v: &Value) -> Option<Vec<V2>> {
-    v.as_array()?
-        .iter()
-        .map(|q| {
-            let a = q.as_array().filter(|a| a.len() == 2)?;
-            Some([a[0].as_f64()?, a[1].as_f64()?])
-        })
-        .collect()
+    v.as_array()?.iter().map(pair).collect()
 }
 
 /// A polygon param: at least three points with a non-zero area.
@@ -208,7 +163,7 @@ fn shade_flat(p: &Value) -> Result<bool, Fault> {
 }
 
 /// A point on a vertex's ring: the normal `n` it should face, from `a`, `b`, `c`.
-fn tri_facing(m: &mut Mesh, a: u32, b: u32, c: u32, n: V3, face: u32) {
+pub(crate) fn tri_facing(m: &mut Mesh, a: u32, b: u32, c: u32, n: V3, face: u32) {
     let [pa, pb, pc] = [a, b, c].map(|i| m.positions[i as usize]);
     if dot(cross(sub(pb, pa), sub(pc, pa)), n) < 0.0 {
         m.tri(a, c, b, face);
@@ -249,6 +204,19 @@ pub struct Ctx<'a> {
     pub pool: Option<(&'a dyn deep_canvas::schedule::Pool, usize)>,
 }
 
+impl<'a> Ctx<'a> {
+    pub fn bare(doc: &'a Value, id: &'a str) -> Ctx<'a> {
+        Ctx {
+            doc,
+            id,
+            plants: Plants::default(),
+            outlines: &[],
+            planted: None,
+            pool: None,
+        }
+    }
+}
+
 /// Builds `kind` from `params`, smooth or flat as `shade` says.
 pub fn build(kind: &str, params: &Value, ctx: &Ctx<'_>) -> Result<Mesh, Fault> {
     let mut m = match kind {
@@ -261,7 +229,7 @@ pub fn build(kind: &str, params: &Value, ctx: &Ctx<'_>) -> Result<Mesh, Fault> {
         "ball@1" => ball(params, ctx.plants)?,
         "coil@1" => coil(params)?,
         "plate@1" if crate::terrain::of_params(params).is_some() => {
-            crate::terrain::built(params, ctx.planted)?
+            crate::terrain::built(&crate::road::items_of(ctx.doc), ctx.id, params, ctx.planted)?
         }
         "plate@1" => plate(params)?,
         "display@1" => display(params)?,
@@ -275,6 +243,10 @@ pub fn build(kind: &str, params: &Value, ctx: &Ctx<'_>) -> Result<Mesh, Fault> {
             ctx.pool,
         )?,
         "tree@1" => crate::tree::build(params, ctx.plants.tree)?,
+        crate::road::KIND => {
+            let get = crate::road::items_of(ctx.doc);
+            crate::road::built(&get, params, ctx.planted)?.mesh.clone()
+        }
         crate::attrs::FIXTURE => slab(&crate::attrs::fixture_box(), ctx)?,
         _ => return Err("kind".into()),
     };
@@ -300,15 +272,7 @@ fn hull_points(p: &Value, ctx: &Ctx<'_>) -> Result<Vec<V3>, Fault> {
     let pts: Vec<V3> = match (p.get("points"), p.get("of").and_then(Value::as_str)) {
         (Some(list), None) => list
             .as_array()
-            .and_then(|a| {
-                a.iter()
-                    .map(|q| {
-                        let q = q.as_array().filter(|q| q.len() == 3)?;
-                        let v = [q[0].as_f64()?, q[1].as_f64()?, q[2].as_f64()?];
-                        v.iter().all(|x| x.is_finite()).then_some(v)
-                    })
-                    .collect::<Option<Vec<V3>>>()
-            })
+            .and_then(|a| a.iter().map(three).collect::<Option<Vec<V3>>>())
             .ok_or_else(|| bad("points"))?,
         (None, Some(of)) => {
             let (id, part) = match of.split_once('#') {
@@ -390,27 +354,10 @@ fn over_cap(p: &Value, n: u64, ctx: &Ctx<'_>) -> Result<(), Fault> {
     Err(coded("out_of_range", &format!("{at}{CODED}{found}")))
 }
 
-/// A slab's parts: `top` its faces facing up, `bottom` those facing down, `side` the rest, so
-/// every face is in exactly one.
-fn slab_parts(m: &mut Mesh) {
-    let mut normal: std::collections::BTreeMap<u32, V3> = std::collections::BTreeMap::new();
-    for t in 0..m.triangles() {
-        let [a, b, c] = [0, 1, 2].map(|j| m.positions[m.indices[3 * t + j] as usize]);
-        let e = normal.entry(m.faces[t]).or_insert([0.0; 3]);
-        *e = add(*e, cross(sub(b, a), sub(c, a)));
-    }
-    for t in 0..m.triangles() {
-        let n = normal[&m.faces[t]];
-        let name = if n[1] > 0.9 * length(n) {
-            "top"
-        } else if n[1] < -0.9 * length(n) {
-            "bottom"
-        } else {
-            "side"
-        };
-        m.parts.entry(name.into()).or_default().push(t as u32);
-    }
-}
+mod bevelled;
+use bevelled::bevelled;
+mod slab;
+use slab::slab_parts;
 
 /// `shade: by_angle`: each triangle its own three vertices, as flat, each corner's normal smooth
 /// across the edges at it no sharper than `angle` (Modifier: normals, by_angle).
@@ -478,7 +425,12 @@ pub fn counts(kind: &str, params: &Value, ctx: &Ctx<'_>) -> Result<(u64, u64), F
             tube_count(&coil_tube(params)?, &p)?
         }
         "plate@1" if crate::terrain::of_params(params).is_some() => {
-            return crate::terrain::counted(params, ctx.planted)
+            return crate::terrain::counted(
+                &crate::road::items_of(ctx.doc),
+                ctx.id,
+                params,
+                ctx.planted,
+            )
         }
         "plate@1" => plate_count(params)?,
         "display@1" => {
@@ -493,6 +445,11 @@ pub fn counts(kind: &str, params: &Value, ctx: &Ctx<'_>) -> Result<(u64, u64), F
         }
         "surface@1" => crate::surface::counts(params)?,
         "tree@1" => crate::tree::counts(params)?,
+        crate::road::KIND => {
+            let road = crate::road::built(&crate::road::items_of(ctx.doc), params, ctx.planted)?;
+            let m = &road.mesh;
+            (m.positions.len() as u64, m.triangles() as u64)
+        }
         crate::attrs::FIXTURE => match slab_shape(&crate::attrs::fixture_box(), ctx)? {
             SlabShape::Levels(levels, _) => layered_count(&levels),
             SlabShape::Along(section, path) => sweep_count(&section, &path),
@@ -604,57 +561,12 @@ fn layered_count(levels: &[Level]) -> (u64, u64) {
         .iter()
         .map(|l| triangulate(&l.0, &l.1).len() as u64)
         .sum();
-    (2 * n + 4 * n * bands, tris + 2 * n * bands)
-}
-
-/// Each corner of a ring moved `d` toward the solid along its mitre (the ring counter-clockwise
-/// for an outline, clockwise for a hole, so the solid lies on its left).
-fn inset(ring: &[V2], d: f64) -> Vec<V2> {
-    let n = ring.len();
-    let left = |u: V2, v: V2| -> V2 {
-        let (dx, dy) = (v[0] - u[0], v[1] - u[1]);
-        let l = sqrt(dx * dx + dy * dy).max(1e-15);
-        [-dy / l, dx / l]
+    let sides = |l: &Level| -> u64 {
+        let rings = std::iter::once(&l.0).chain(&l.1);
+        rings.map(|r| crate::geom::corners(r, 0).len() as u64).sum()
     };
-    (0..n)
-        .map(|k| {
-            let (a, p, b) = (ring[(k + n - 1) % n], ring[k], ring[(k + 1) % n]);
-            let (n1, n2) = (left(a, p), left(p, b));
-            let m = [n1[0] + n2[0], n1[1] + n2[1]];
-            let ml = sqrt(m[0] * m[0] + m[1] * m[1]).max(1e-15);
-            let m = [m[0] / ml, m[1] / ml];
-            let reach = d / (m[0] * n1[0] + m[1] * n1[1]).max(1e-6);
-            [p[0] + m[0] * reach, p[1] + m[1] * reach]
-        })
-        .collect()
-}
-
-/// Levels for a plan from `y0` to `y1`, its far edge bevelled by `bevel` (none when 0).
-fn bevelled(
-    o: Vec<V2>,
-    h: Vec<Vec<V2>>,
-    y0: f64,
-    y1: f64,
-    bevel: f64,
-) -> Result<(Vec<Level>, Vec<f64>), Fault> {
-    if bevel < 0.0 || bevel >= y1 - y0 {
-        return Err(bad("bevel"));
-    }
-    let (o, h) = oriented(&o, &h);
-    if bevel == 0.0 {
-        return Ok((vec![(o.clone(), h.clone()), (o, h)], vec![y0, y1]));
-    }
-    let top: Level = (
-        inset(&o, bevel),
-        h.iter().map(|r| inset(r, bevel)).collect(),
-    );
-    if area2(&top.0) <= 0.0 {
-        return Err(bad("bevel"));
-    }
-    Ok((
-        vec![(o.clone(), h.clone()), (o, h), top],
-        vec![y0, y1 - bevel, y1],
-    ))
+    let walls: u64 = levels.windows(2).map(|w| sides(&w[0]) + sides(&w[1])).sum();
+    (2 * n + 4 * n * bands, tris + walls)
 }
 
 /// A polygon with each corner turned through a quarter-circle-ish arc of `radius`, `steps`
@@ -1002,7 +914,7 @@ pub fn outlines_of(p: &Value, ctx: &Ctx<'_>) -> Result<deep_canvas::outline::Out
 
 fn shells_of(p: &Value, ctx: &Ctx<'_>) -> Result<Vec<deep_canvas::outline::Shell>, Fault> {
     let o = outlines_of(p, ctx)?;
-    let shells = deep_canvas::outline::shells(&o, ctx.plants.outline_ignores_rule);
+    let shells = crate::shade::outline::shells_by_name(&o, ctx.plants.outline_ignores_rule);
     if shells.is_empty() {
         return Err(bad("outline"));
     }
@@ -1017,16 +929,7 @@ fn extrude_sourced(p: &Value, ctx: &Ctx<'_>) -> Result<Mesh, Fault> {
     let mut m = Mesh::default();
     for shell in shells_of(p, ctx)? {
         let name = shell.of.split(' ').next().unwrap_or("solid").to_string();
-        let (levels, z, up, twist) = shaped(depth, shell.outer, shell.holes, p)?;
-        let (z0, z1) = (z[0], z[z.len() - 1]);
-        let mut one = layered(&levels, |q, l| {
-            let a = twist * (z[l] - z0) / (z1 - z0);
-            let (c, s) = (cos(a), sin(a));
-            add(
-                [q[0] * c - q[1] * s, q[0] * s + q[1] * c, 0.0],
-                scale(up, z[l]),
-            )
-        });
+        let mut one = raised(shaped(depth, shell.outer, shell.holes, p)?);
         let (tris, genus) = one.closed.remove("solid").unwrap_or_default();
         let base = m.triangles() as u32;
         m.append(&one, "");
@@ -1079,17 +982,20 @@ fn extrude_levels(p: &Value) -> Result<Extrusion, Fault> {
     Ok((levels, heights, [0.0, 0.0, 1.0], rad(num(p, "twist", 0.0)?)))
 }
 
-fn extrude(p: &Value) -> Result<Mesh, Fault> {
-    let (levels, z, up, twist) = extrude_shape(p)?;
+fn raised((levels, z, up, twist): Extrusion) -> Mesh {
     let (z0, z1) = (z[0], z[z.len() - 1]);
-    Ok(layered(&levels, |q, l| {
+    layered(&levels, |q, l| {
         let a = twist * (z[l] - z0) / (z1 - z0);
         let (c, s) = (cos(a), sin(a));
         add(
             [q[0] * c - q[1] * s, q[0] * s + q[1] * c, 0.0],
             scale(up, z[l]),
         )
-    }))
+    })
+}
+
+fn extrude(p: &Value) -> Result<Mesh, Fault> {
+    extrude_shape(p).map(raised)
 }
 
 /// A lathe's outline `[[r, y, smooth]]`.
@@ -1803,15 +1709,10 @@ fn plate_grid(p: &Value) -> Result<(u64, u64, [f64; 2]), Fault> {
     }
     let size = p
         .get("size")
-        .and_then(v2s_one)
+        .and_then(pair)
         .filter(|s| s[0] > 0.0 && s[1] > 0.0)
         .ok_or_else(|| bad("size"))?;
     Ok((nx, ny, size))
-}
-
-fn v2s_one(v: &Value) -> Option<V2> {
-    let a = v.as_array().filter(|a| a.len() == 2)?;
-    Some([a[0].as_f64()?, a[1].as_f64()?])
 }
 
 fn plate(p: &Value) -> Result<Mesh, Fault> {
@@ -1862,50 +1763,6 @@ fn plate(p: &Value) -> Result<Mesh, Fault> {
     Ok(m)
 }
 
-fn display_size(p: &Value) -> Result<(V2, f64), Fault> {
-    let size = p
-        .get("size")
-        .and_then(v2s_one)
-        .filter(|s| s[0] > 0.0 && s[1] > 0.0)
-        .ok_or_else(|| bad("size"))?;
-    let bezel = num(p, "bezel", 0.01)?;
-    if bezel < 0.0 || 2.0 * bezel >= size[0].min(size[1]) {
-        return Err(bad("bezel"));
-    }
-    Ok((size, bezel))
-}
-
-/// The display's depth, metres.
-const DISPLAY_DEPTH: f64 = 0.04;
-
-fn display(p: &Value) -> Result<Mesh, Fault> {
-    let (size, bezel) = display_size(p)?;
-    let (x, y) = (size[0] / 2.0, size[1] / 2.0);
-    let rect = [[-x, -y], [x, -y], [x, y], [-x, y]];
-    let mut m = prism(&rect, &[], |q, cap| {
-        [
-            q[0],
-            q[1],
-            if cap == 0 {
-                -DISPLAY_DEPTH / 2.0
-            } else {
-                DISPLAY_DEPTH / 2.0
-            },
-        ]
-    });
-    m.parts
-        .insert("body".into(), (0..m.triangles() as u32).collect());
-    let from = m.triangles();
-    let z = DISPLAY_DEPTH / 2.0 + 1e-4;
-    let (sx, sy) = (x - bezel, y - bezel);
-    m.polygon(
-        &[[-sx, -sy, z], [sx, -sy, z], [sx, sy, z], [-sx, sy, z]],
-        &[],
-    );
-    m.part("screen", from);
-    Ok(m)
-}
-
 /// A plate's `height` field at (x, z), metres: a number, `{wave: {amplitude, wavelength,
 /// direction}}` or `{noise: {amplitude, scale, seed}}` (value noise on a lattice `scale` apart).
 pub(crate) fn height_at(field: &Value, x: f64, z: f64) -> Option<f64> {
@@ -1938,27 +1795,13 @@ pub(crate) fn height_at(field: &Value, x: f64, z: f64) -> Option<f64> {
 }
 
 /// SplitMix64's finaliser.
-pub(crate) fn mix64(mut z: u64) -> u64 {
-    z = z.wrapping_add(0x9e37_79b9_7f4a_7c15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    z ^ (z >> 31)
+pub(crate) fn mix64(z: u64) -> u64 {
+    Seeded::new(z).next_u64()
 }
 
 /// Each vertex's normal from the faces about it, facing `up`'s side.
 fn smooth_normals(m: &mut Mesh, up: V3) {
-    let mut acc = vec![[0.0; 3]; m.positions.len()];
-    for t in 0..m.triangles() {
-        let [a, b, c] = [0, 1, 2].map(|j| m.indices[3 * t + j] as usize);
-        let n = cross(
-            sub(m.positions[b], m.positions[a]),
-            sub(m.positions[c], m.positions[a]),
-        );
-        for v in [a, b, c] {
-            acc[v] = add(acc[v], n);
-        }
-    }
-    m.normals = acc
+    m.normals = face_sums(&m.positions, &m.indices)
         .into_iter()
         .map(|n| {
             if dot(n, up) < 0.0 {
@@ -1996,7 +1839,7 @@ fn annotate(m: &mut Mesh, kind: &str, p: &Value, ctx: &Ctx<'_>) -> Result<(), Fa
         m.values.insert("volume".into(), v);
     }
     // A tree keeps its capsule chain per branch (#1636).
-    if kind != "tree@1" && kind != "hull@1" {
+    if !["tree@1", "hull@1", crate::road::KIND].contains(&kind) {
         m.true_shape = true_shape(kind, p, lo, hi)?;
     }
     // uv0 in metres (Builder: uv); uv1 from the builder's own charts where it has known ones.
@@ -2066,10 +1909,7 @@ pub fn scatter(m: &Mesh, tris: &[u32], n: usize, id: &str) -> Vec<V3> {
     }
     let mut h = Hasher::of(HashVersion::V1, "scene3d.scatter");
     h.text(id);
-    let key = h.finish().0;
-    let mut state = u64::from_le_bytes([
-        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
-    ]);
+    let mut state = crate::geom::first_word(h.finish().0);
     let mut next = || {
         state = mix64(state);
         (state >> 11) as f64 / (1u64 << 53) as f64
@@ -2115,6 +1955,8 @@ fn true_shape(kind: &str, p: &Value, lo: V3, hi: V3) -> Result<Vec<Value>, Fault
 
 mod ball;
 use ball::{ball, ball_count};
+mod display;
+use display::{display, display_size};
 
 #[cfg(test)]
 mod tests;

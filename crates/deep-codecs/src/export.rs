@@ -17,14 +17,18 @@ use std::path::{Path, PathBuf};
 #[cfg(target_os = "macos")]
 use std::rc::Rc;
 
+use deep_canvas::canon::hex;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+#[cfg(target_os = "linux")]
+use crate::linux::Part;
 use crate::pipe::Pipe;
 use crate::{mov, mp4, refused, Job, Planted};
+mod aac;
 mod wide;
 
-fn error(e: impl ToString) -> Value {
+pub(crate) fn error(e: impl ToString) -> Value {
     json!({"error": e.to_string()})
 }
 
@@ -50,12 +54,12 @@ fn whole(out: &str, make: impl FnOnce(&Path) -> Result<(), Value>) -> Result<(),
     done
 }
 
-fn text<'a>(job: &'a Job, key: &str) -> Result<&'a str, Value> {
+pub(crate) fn text<'a>(job: &'a Job, key: &str) -> Result<&'a str, Value> {
     job.s(key)
         .ok_or_else(|| error(format!("an export names its {key}")))
 }
 
-fn pair(job: &Job, key: &str) -> Result<[u32; 2], Value> {
+pub(crate) fn pair(job: &Job, key: &str) -> Result<[u32; 2], Value> {
     let n = |i: usize| {
         (job.v.get(key).and_then(|v| v[i].as_u64())).filter(|n| (1..=u32::MAX as u64).contains(n))
     };
@@ -181,6 +185,7 @@ impl Part {
         let yuv = codec != Codec::ProRes4444;
         let grain = job.v.get("grain").and_then(Value::as_bool) == Some(true);
         let quality = match (yuv, job.s("quality")) {
+            (true, Some("master")) if codec == Codec::H264 => Some(if grain { 1.0 } else { 0.97 }),
             (true, Some(tier)) => Some(quality(tier, grain)?),
             _ => None,
         };
@@ -459,18 +464,14 @@ impl Drop for Part {
 }
 
 /// A file's SHA-256, read a megabyte at a time.
-#[cfg(target_os = "macos")]
-fn hash_file(path: &Path) -> std::io::Result<String> {
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) fn hash_file(path: &Path) -> std::io::Result<String> {
     let mut sha = Hashed(std::io::sink(), Sha256::new());
     std::io::copy(
         &mut File::open(path)?,
         &mut BufWriter::with_capacity(1 << 20, &mut sha),
     )?;
-    Ok(hex(sha.1))
-}
-
-fn hex(sha: Sha256) -> String {
-    sha.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    Ok(hex(&sha.1.finalize()))
 }
 
 /// A writer that hashes what passes through it.
@@ -577,7 +578,7 @@ impl Drop for Pngs {
 
 /// What a piped job writes into.
 enum Sink {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     Part(Box<Part>),
     Pngs(Pngs),
 }
@@ -619,13 +620,13 @@ fn streamed<R: BufRead, W: Write>(
         std::thread::sleep(std::time::Duration::from_millis(ms));
     }
     let mut sink = match op {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         "export.part" => Sink::Part(Box::new(Part::open(job, planted, first).map_err(Some)?)),
         "export.png" => Sink::Pngs(Pngs::open(job, planted).map_err(Some)?),
         _ => return Err(Some(error(format!("no piped job {op} here")))),
     };
     let (format, bytes) = match &sink {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         Sink::Part(p) => p.format(),
         Sink::Pngs(p) => ("bgra", p.size[0] as usize * p.size[1] as usize * 4),
     };
@@ -680,6 +681,8 @@ fn streamed<R: BufRead, W: Write>(
                 Some(surface) => p.push_surface(k, surface, head["key"].as_bool() == Some(true)),
                 None => p.push(k, &buf, head["key"].as_bool() == Some(true)),
             },
+            #[cfg(target_os = "linux")]
+            Sink::Part(p) => p.push(k, &buf, head["key"].as_bool() == Some(true)),
             Sink::Pngs(p) => p.push(k, &buf),
         }
         .map_err(Some)?;
@@ -691,7 +694,7 @@ fn streamed<R: BufRead, W: Write>(
         return Err(Some(error(format!("{n} frames, then the end"))));
     }
     match sink {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         Sink::Part(p) => p.finish(),
         Sink::Pngs(p) => p.finish(),
     }
@@ -810,15 +813,9 @@ fn join(job: &Job, planted: &Planted) -> Result<Value, Value> {
             Some((rate as u32, channels as u16, aac, f32le))
         }
     };
-    let aac: Option<(Vec<Vec<u8>>, Vec<u8>, u32)> = match &pcm {
-        #[cfg(target_os = "macos")]
-        Some((rate, channels, true, f32le)) => {
-            Some(crate::apple::encode_aac(f32le, *rate, *channels as u32).map_err(error)?)
-        }
-        #[cfg(not(target_os = "macos"))]
-        Some((_, _, true, _)) => return Err(error("no AAC encoder on this platform")),
-        _ => None,
-    };
+    let aac = (pcm.as_ref().filter(|p| p.2))
+        .map(|(rate, channels, _, f32le)| aac::encode(f32le, *rate, *channels).map_err(error))
+        .transpose()?;
     // #157: the PCM's N samples, presented exactly after the encoder's priming; the planted
     // muxers' edits.
     let mut summary = None;
@@ -906,7 +903,7 @@ fn join(job: &Job, planted: &Planted) -> Result<Value, Value> {
                 .map_err(error)?;
         }
         let hashed = w.into_inner().map_err(|e| error(e.error()))?;
-        sha = hex(hashed.1);
+        sha = hex(&hashed.1.finalize());
         Ok(())
     })?;
     let mut reply = json!({"frames": video.sizes.len(), "sha256": sha});
@@ -1028,16 +1025,8 @@ fn without_sei(sample: &[u8], length: usize) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::{folder, path};
     use crate::Caps;
-    use std::path::PathBuf;
-
-    /// A fresh folder for one test's files.
-    fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("deep-codecs-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
 
     fn ask(job: Value, planted: &str) -> Value {
         crate::run(
@@ -1046,10 +1035,6 @@ mod tests {
             &Planted::one(planted),
         )
         .0
-    }
-
-    fn path(dir: &Path, name: &str) -> String {
-        dir.join(name).to_str().unwrap().to_string()
     }
 
     #[test]
@@ -1153,17 +1138,39 @@ mod tests {
             .collect()
     }
 
+    #[cfg(target_os = "macos")]
+    fn drawn_files(dir: &Path, n: u8) -> Vec<String> {
+        (0..n)
+            .map(|k| {
+                std::fs::write(dir.join(format!("{k}.bgra")), drawn(k)).unwrap();
+                path(dir, &format!("{k}.bgra"))
+            })
+            .collect()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn at_once<T: Send>(sessions: usize, run: impl Fn(usize) -> T + Sync) -> Vec<T> {
+        let gate = std::sync::Barrier::new(sessions);
+        std::thread::scope(|s| {
+            let runs: Vec<_> = (0..sessions)
+                .map(|k| {
+                    let (gate, run) = (&gate, &run);
+                    s.spawn(move || {
+                        gate.wait();
+                        run(k)
+                    })
+                })
+                .collect();
+            runs.into_iter().map(|run| run.join().unwrap()).collect()
+        })
+    }
+
     /// #501: the same frames give the same H.264 part, byte for byte, in two encoder sessions.
     #[cfg(target_os = "macos")]
     #[test]
     fn the_same_frames_give_the_same_h264_part() {
         let dir = folder("same");
-        let frames: Vec<String> = (0..4u8)
-            .map(|k| {
-                std::fs::write(dir.join(format!("{k}.bgra")), drawn(k)).unwrap();
-                path(&dir, &format!("{k}.bgra"))
-            })
-            .collect();
+        let frames = drawn_files(&dir, 4);
         let part = |name: &str| {
             let out = path(&dir, name);
             let job = json!({"op": "export.part", "codec": "h264", "frames": frames, "size": [64, 64],
@@ -1201,21 +1208,10 @@ mod tests {
             std::fs::read(&out).unwrap()
         };
         let alone = part("alone.mp4", &same);
-        let sessions = 48;
         for round in 0..2 {
-            let gate = std::sync::Barrier::new(sessions);
-            let parts: Vec<Vec<u8>> = std::thread::scope(|s| {
-                let runs: Vec<_> = (0..sessions)
-                    .map(|k| {
-                        let (gate, part) = (&gate, &part);
-                        let frames = if k % 2 == 0 { &same } else { &other };
-                        s.spawn(move || {
-                            gate.wait();
-                            part(&format!("{round}-{k}.mp4"), frames)
-                        })
-                    })
-                    .collect();
-                runs.into_iter().map(|run| run.join().unwrap()).collect()
+            let parts = at_once(48, |k| {
+                let frames = if k % 2 == 0 { &same } else { &other };
+                part(&format!("{round}-{k}.mp4"), frames)
             });
             for (k, bytes) in parts.iter().enumerate().step_by(2) {
                 assert!(
@@ -1231,30 +1227,12 @@ mod tests {
     #[test]
     fn hevc_parts_at_a_quality_encode_beside_more_sessions_than_the_hardware_holds() {
         let dir = folder("hevc-beside");
-        let frames: Vec<String> = (0..4u8)
-            .map(|k| {
-                std::fs::write(dir.join(format!("{k}.bgra")), drawn(k)).unwrap();
-                path(&dir, &format!("{k}.bgra"))
-            })
-            .collect();
-        let sessions = 48;
-        let gate = std::sync::Barrier::new(sessions);
-        let replies: Vec<Value> = std::thread::scope(|s| {
-            let runs: Vec<_> = (0..sessions)
-                .map(|k| {
-                    let (gate, frames, out) = (&gate, &frames, path(&dir, &format!("{k}.mp4")));
-                    s.spawn(move || {
-                        gate.wait();
-                        ask(
-                            json!({"op": "export.part", "codec": "hevc", "frames": frames,
-                                "size": [64, 64], "rate": [24, 1], "out": out,
-                                "quality": "standard"}),
-                            "none",
-                        )
-                    })
-                })
-                .collect();
-            runs.into_iter().map(|run| run.join().unwrap()).collect()
+        let frames = drawn_files(&dir, 4);
+        let replies = at_once(48, |k| {
+            let job = json!({"op": "export.part", "codec": "hevc", "frames": frames,
+                "size": [64, 64], "rate": [24, 1], "out": path(&dir, &format!("{k}.mp4")),
+                "quality": "standard"});
+            ask(job, "none")
         });
         for (k, reply) in replies.iter().enumerate() {
             assert_eq!(reply["frames"], 4, "session {k}: {reply}");
@@ -1267,12 +1245,7 @@ mod tests {
     #[test]
     fn two_shards_join_into_a_movie_with_sound_and_timecode() {
         let dir = folder("shards");
-        let frames: Vec<String> = (0..8u8)
-            .map(|k| {
-                std::fs::write(dir.join(format!("{k}.bgra")), drawn(k)).unwrap();
-                path(&dir, &format!("{k}.bgra"))
-            })
-            .collect();
+        let frames = drawn_files(&dir, 8);
         let pcm: Vec<u8> = (0..48_000 * 2)
             .flat_map(|i| (i as f32 / 96_000.0).to_le_bytes())
             .collect();
@@ -1316,12 +1289,7 @@ mod tests {
     #[test]
     fn a_join_encodes_its_pcm_to_aac() {
         let dir = folder("aac");
-        let frames: Vec<String> = (0..4u8)
-            .map(|k| {
-                std::fs::write(dir.join(format!("{k}.bgra")), drawn(k)).unwrap();
-                path(&dir, &format!("{k}.bgra"))
-            })
-            .collect();
+        let frames = drawn_files(&dir, 4);
         let part = path(&dir, "part");
         let job = json!({"op": "export.part", "codec": "h264", "frames": frames,
             "size": [64, 64], "rate": [24, 1], "out": part});
@@ -1442,12 +1410,7 @@ mod tests {
     fn piped_frames_give_the_part_file_frames_give() {
         use crate::pipe::tests::piped;
         let dir = folder("piped");
-        let files: Vec<String> = (0..4u8)
-            .map(|k| {
-                std::fs::write(dir.join(format!("{k}.bgra")), drawn(k)).unwrap();
-                path(&dir, &format!("{k}.bgra"))
-            })
-            .collect();
+        let files = drawn_files(&dir, 4);
         let out = path(&dir, "files.mp4");
         let job = json!({"op": "export.part", "codec": "h264", "frames": files, "size": [64, 64],
             "rate": [24, 1], "out": out, "quality": "standard"});

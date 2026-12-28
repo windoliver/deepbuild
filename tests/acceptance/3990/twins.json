@@ -1,0 +1,12 @@
+{
+  "#3990.043633b6": [
+    "ui_skips_follow_focus"
+  ],
+  "#3990.1f2c57b6": [
+    "ui_tabs_hit_inactive_panes"
+  ],
+  "#3990.5c821e5c": [
+    "ui_skips_follow_focus",
+    "ui_tabs_hit_inactive_panes"
+  ]
+}

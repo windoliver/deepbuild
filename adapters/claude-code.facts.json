@@ -1,6 +1,6 @@
 {
   "schema": "adapter.facts@16",
-  "versions": ["2.1.299", "2.1.304", "2.1.308"],
+  "versions": ["2.1.299", "2.1.304", "2.1.308", "2.1.332"],
   "agent": "claude",
   "hookTimeouts": {
     "readBy": "a hold waits no longer than the agent lets a hook run",
@@ -67,7 +67,7 @@
       "asks": "default",
       "modes": { "default": "default", "acceptEdits": "acceptEdits", "plan": "plan", "dontAsk": "dontAsk", "bypassPermissions": "bypassPermissions" },
       "skipping": ["bypassPermissions"],
-      "skippingBy": { "readBy": "the skill audit (#3235): per version, every other flag or setting that starts the agent in a mode that skips its prompts, besides the launch argument above, each as its words in order; seen in 2.1.332's --help and its settings' defaultMode, not run on 2.1.308", "versions": { "2.1.308": ["--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "defaultMode bypassPermissions"] } },
+      "skippingBy": { "readBy": "the skill audit (#3235): per version, every other flag or setting that starts the agent in a mode that skips its prompts, besides the launch argument above, each as its words in order; seen in 2.1.332's --help and its settings' defaultMode, not run on 2.1.308", "versions": { "2.1.308": ["--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "defaultMode bypassPermissions"], "2.1.332": ["--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "defaultMode bypassPermissions"] } },
       "nested": ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT", "CLAUDE_PROJECT_DIR"],
       "home": "CLAUDE_CONFIG_DIR",
       "defaultHome": "~/.claude",
@@ -79,6 +79,15 @@
     "conformance": "claude/sandbox/walls",
     "versions": {
       "2.1.308": {
+        "settings": "{\"sandbox\":{\"enabled\":true,\"failIfUnavailable\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"denyRead\":\"{credentials}\",\"allowWrite\":\"{gitWrites}\",\"denyWrite\":\"{gitClosed}\"},\"network\":{\"allowedDomains\":\"{hosts}\",\"allowUnixSockets\":\"{sockets}\"}}}",
+        "walls": {
+          "writes": "a command writes only its worktree, the temp folders and what a commit on its branch writes, its worktree's git folder and the repo's shared objects, refs and ref logs: sandbox.filesystem.allowWrite. The checkout's files, its own index, HEAD, config and hooks, and every other worktree's git folder stay closed: 2.1.308 opens the repo's whole .git but config and hooks, so sandbox.filesystem.denyWrite, which holds over allowWrite, names the rest as it stands at the start; a name made later stays open",
+          "credentials": "a command can't read the credential folders: sandbox.filesystem.denyRead",
+          "network": "a command reaches only the hosts the approval names: sandbox.network.allowedDomains; the agent's own API calls run outside its sandbox"
+        },
+        "wayOut": { "call": "dangerouslyDisableSandbox", "setting": "sandbox.allowUnsandboxedCommands", "off": false }
+      },
+      "2.1.332": {
         "settings": "{\"sandbox\":{\"enabled\":true,\"failIfUnavailable\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"denyRead\":\"{credentials}\",\"allowWrite\":\"{gitWrites}\",\"denyWrite\":\"{gitClosed}\"},\"network\":{\"allowedDomains\":\"{hosts}\",\"allowUnixSockets\":\"{sockets}\"}}}",
         "walls": {
           "writes": "a command writes only its worktree, the temp folders and what a commit on its branch writes, its worktree's git folder and the repo's shared objects, refs and ref logs: sandbox.filesystem.allowWrite. The checkout's files, its own index, HEAD, config and hooks, and every other worktree's git folder stay closed: 2.1.308 opens the repo's whole .git but config and hooks, so sandbox.filesystem.denyWrite, which holds over allowWrite, names the rest as it stands at the start; a name made later stays open",
@@ -131,7 +140,7 @@
     "conformance": "context/reaches-model",
     "capChars": 10000,
     "previewChars": 2000,
-    "versions": ["2.1.299", "2.1.304", "2.1.308"],
+    "versions": ["2.1.299", "2.1.304", "2.1.308", "2.1.332"],
     "source": "code.claude.com/docs/en/hooks (Add context for Claude; exit code output), read Nov 9 2026 against 2.1.308: past the cap the text goes to a file in the session folder with a preview, and Claude isn't asked to read it",
     "events": {
       "SessionStart": { "additionalContext": "model", "systemMessage": "user", "stdout": "model", "stderr": "debug", "stderrOnBlock": "user" },
@@ -937,6 +946,319 @@
             "content": "object"
           }
         }
+      },
+      "2.1.332": {
+        "SessionStart": {
+          "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "source": "string" },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "agent_id": "string",
+            "agent_type": "string",
+            "model": "string",
+            "session_title": "string",
+            "seconds_since_last_response": "number",
+            "context_tokens": "number",
+            "prompt_cache_likely_expired": "boolean",
+            "estimated_cache_write_usd": "number"
+          }
+        },
+        "UserPromptSubmit": {
+          "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "prompt": "string" },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "agent_id": "string",
+            "agent_type": "string",
+            "session_title": "string"
+          }
+        },
+        "PreToolUse": {
+          "required": {
+            "session_id": "string",
+            "transcript_path": "string",
+            "cwd": "string",
+            "hook_event_name": "string",
+            "tool_name": "string",
+            "tool_input": "object",
+            "tool_use_id": "string"
+          },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "agent_id": "string",
+            "agent_type": "string",
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
+          },
+          "tools": {
+            "Bash": { "tool_input.command": "string" },
+            "Read": { "tool_input.file_path": "string" },
+            "Edit": { "tool_input.file_path": "string" },
+            "MultiEdit": { "tool_input.file_path": "string" },
+            "Write": { "tool_input.file_path": "string" },
+            "NotebookEdit": { "tool_input.notebook_path": "string" }
+          }
+        },
+        "PermissionRequest": {
+          "required": {
+            "session_id": "string",
+            "transcript_path": "string",
+            "cwd": "string",
+            "hook_event_name": "string",
+            "tool_name": "string",
+            "tool_input": "object"
+          },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "agent_id": "string",
+            "agent_type": "string",
+            "permission_suggestions": "array",
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
+          },
+          "tools": {
+            "Bash": { "tool_input.command": "string" },
+            "Read": { "tool_input.file_path": "string" },
+            "Edit": { "tool_input.file_path": "string" },
+            "MultiEdit": { "tool_input.file_path": "string" },
+            "Write": { "tool_input.file_path": "string" },
+            "NotebookEdit": { "tool_input.notebook_path": "string" }
+          }
+        },
+        "PostToolUse": {
+          "required": {
+            "session_id": "string",
+            "transcript_path": "string",
+            "cwd": "string",
+            "hook_event_name": "string",
+            "tool_name": "string",
+            "tool_input": "object",
+            "tool_response": "any",
+            "tool_use_id": "string"
+          },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "agent_id": "string",
+            "agent_type": "string",
+            "duration_ms": "number",
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
+          }
+        },
+        "PostToolUseFailure": {
+          "required": {
+            "session_id": "string",
+            "transcript_path": "string",
+            "cwd": "string",
+            "hook_event_name": "string",
+            "tool_name": "string",
+            "tool_input": "object",
+            "tool_use_id": "string",
+            "error": "string"
+          },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "agent_id": "string",
+            "agent_type": "string",
+            "is_interrupt": "boolean",
+            "duration_ms": "number",
+            "mcp_server": "object",
+            "mcp_server.name": "string",
+            "mcp_server.source": "string"
+          }
+        },
+        "Stop": {
+          "required": {
+            "session_id": "string",
+            "transcript_path": "string",
+            "cwd": "string",
+            "hook_event_name": "string",
+            "stop_hook_active": "boolean",
+            "last_assistant_message": "string"
+          },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "agent_id": "string",
+            "agent_type": "string",
+            "background_tasks": "array",
+            "session_crons": "array"
+          }
+        },
+        "StopFailure": {
+          "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "error": "string" },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "agent_id": "string",
+            "agent_type": "string",
+            "error_details": "any",
+            "last_assistant_message": "string"
+          },
+          "values": { "error": ["rate_limit", "authentication_failed", "oauth_org_not_allowed", "account_on_hold", "billing_error", "invalid_request", "model_not_found", "server_error", "max_output_tokens", "cloud_credential_error", "unknown"] }
+        },
+        "FileChanged": {
+          "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "file_path": "string", "event": "string" },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "agent_id": "string",
+            "agent_type": "string"
+          }
+        },
+        "InstructionsLoaded": {
+          "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "file_path": "string", "memory_type": "string", "load_reason": "string" },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "agent_id": "string",
+            "agent_type": "string",
+            "globs": "array",
+            "trigger_file_path": "string",
+            "parent_file_path": "string"
+          }
+        },
+        "SessionEnd": {
+          "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "reason": "string" },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "agent_id": "string",
+            "agent_type": "string"
+          }
+        },
+        "SubagentStop": {
+          "required": {
+            "session_id": "string",
+            "transcript_path": "string",
+            "cwd": "string",
+            "hook_event_name": "string",
+            "stop_hook_active": "boolean",
+            "agent_id": "string",
+            "agent_type": "string",
+            "agent_transcript_path": "string"
+          },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "background_tasks": "array",
+            "session_crons": "array",
+            "last_assistant_message": "string"
+          }
+        },
+        "TaskCompleted": {
+          "required": {
+            "session_id": "string",
+            "transcript_path": "string",
+            "cwd": "string",
+            "hook_event_name": "string",
+            "task_id": "string",
+            "task_subject": "string"
+          },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "task_description": "string",
+            "teammate_name": "string",
+            "team_name": "string",
+            "agent_id": "string",
+            "agent_type": "string"
+          }
+        },
+        "Notification": {
+          "required": {
+            "session_id": "string",
+            "transcript_path": "string",
+            "cwd": "string",
+            "hook_event_name": "string",
+            "message": "string",
+            "notification_type": "string"
+          },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "agent_id": "string",
+            "agent_type": "string",
+            "title": "string"
+          }
+        },
+        "Elicitation": {
+          "required": {
+            "session_id": "string",
+            "transcript_path": "string",
+            "cwd": "string",
+            "hook_event_name": "string",
+            "mcp_server_name": "string",
+            "message": "string"
+          },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "agent_id": "string",
+            "agent_type": "string",
+            "mode": "string",
+            "url": "string",
+            "elicitation_id": "string",
+            "requested_schema": "object"
+          }
+        },
+        "ElicitationResult": {
+          "required": {
+            "session_id": "string",
+            "transcript_path": "string",
+            "cwd": "string",
+            "hook_event_name": "string",
+            "mcp_server_name": "string",
+            "action": "string"
+          },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "effort": "object",
+            "agent_id": "string",
+            "agent_type": "string",
+            "mode": "string",
+            "elicitation_id": "string",
+            "content": "object"
+          }
+        }
       }
     }
   },
@@ -1056,7 +1378,7 @@
     "tokenizer": { "name": "o200k_base", "package": "gpt-tokenizer", "version": "4.0.0", "readBy": "what a reply's tokens are counted in: Claude Code counts its own tokens with a tokenizer it doesn't publish, so DeepBuild counts in Codex's pinned one and keeps the fifth spare; the counter is the one packages/hub/src/reply-fit.ts imports, pinned in packages/hub/package.json, so a change here changes that import and pin with it" },
     "entries": [
       {
-        "versions": ["2.1.299", "2.1.304", "2.1.308"],
+        "versions": ["2.1.299", "2.1.304", "2.1.308", "2.1.332"],
         "result": { "chars": 50000, "tokens": 25000, "past": "saved to a file in the session's tool-results folder; the agent gets a line naming the file's path in its place" },
         "error": { "chars": 11000, "past": "cut: its first 5,000 and last 5,000 characters kept, with a marker between giving the count removed" },
         "source": "Claude Code's MCP page, code.claude.com/docs/en/mcp (MCP output limits: a text result over 50,000 characters is saved to a file whatever its token count; MAX_MCP_OUTPUT_TOKENS defaults to 25,000; an error past about 11,000 characters keeps its first and last 5,000), read Nov 19 2026; it names no version where the figures changed"
@@ -1068,7 +1390,7 @@
     "conformance": "rules/load-entry",
     "entries": [
       {
-        "versions": ["2.1.299", "2.1.304", "2.1.308"],
+        "versions": ["2.1.299", "2.1.304", "2.1.308", "2.1.332"],
         "source": "code.claude.com/docs/en/memory (How CLAUDE.md files load; AGENTS.md: When Claude Code reads AGENTS.md, Choose which instruction files load; Auto memory: How it works) and code.claude.com/docs/en/hooks (InstructionsLoaded), read Nov 18 2026 against 2.1.309. They hold from 2.1.285 on, before these versions: AGENTS.md is read directly from 2.1.277, the setting's plugin ID cc-plugin-agents-md@builtin is read from 2.1.285, and the memory index is measured past its front matter from 2.1.211; the size limit on files loaded on demand starts at 2.1.309, after them. Rule files with paths: globs are matched against the file a call touches through the ignore package at its default ignorecase, so ignoring case (globCase): read in the 2.1.318, 2.1.322 and 2.1.326 binaries on Dec 2 2026. The covered versions weren't read, so it is recorded from 2.1.318 and they match keeping case. InstructionsLoaded's payload (file_path, memory_type, load_reason) is as the 2.1.326 binary's hook schema names it and the 2.1.308 and 2.1.332 logs in docs/spikes/3406/logs show it",
         "home": { "dir": "~/.claude", "env": "CLAUDE_CONFIG_DIR" },
         "walk": { "from": "root" },
@@ -1103,7 +1425,7 @@
     "conformance": "claude/toolLoading/by-search",
     "entries": [
       {
-        "versions": ["2.1.299", "2.1.304", "2.1.308"],
+        "versions": ["2.1.299", "2.1.304", "2.1.308", "2.1.332"],
         "way": "search",
         "instructionsCutChars": 4096,
         "mark": {
@@ -1236,9 +1558,24 @@
           "tool_deferred_unavailable": "unknown",
           "turn_setup_failed": "unknown"
         }
+      },
+      "2.1.332": {
+        "stops": {
+          "blocking_limit": "context_overflow",
+          "prompt_too_long": "context_overflow",
+          "rapid_refill_breaker": "context_overflow",
+          "image_error": "unknown",
+          "model_error": "unknown",
+          "api_error": "unknown",
+          "malformed_tool_use_exhausted": "unknown",
+          "budget_exhausted": "unknown",
+          "structured_output_retry_exhausted": "unknown",
+          "tool_deferred_unavailable": "unknown",
+          "turn_setup_failed": "unknown"
+        }
       }
     },
-    "source": "read from Claude Code 2.1.316's and 2.1.317's own programs on Nov 30 2026, not from a run: the result line's terminal_reason takes one of nineteen values, the program sets is_error for the eleven under stops and not for the other eight (aborted_streaming, aborted_tools, stop_hook_prevented, hook_stopped, tool_deferred, max_turns, background_requested and completed), and its own reading of a turn's end takes blocking_limit, prompt_too_long and rapid_refill_breaker as a context limit; 2.1.308's program was not on this machine, so its list is the later programs' until #3160's recorded job confirms it"
+    "source": "read from Claude Code 2.1.316's and 2.1.317's own programs on Nov 30 2026, not from a run: the result line's terminal_reason takes one of nineteen values, the program sets is_error for the eleven under stops and not for the other eight (aborted_streaming, aborted_tools, stop_hook_prevented, hook_stopped, tool_deferred, max_turns, background_requested and completed), and its own reading of a turn's end takes blocking_limit, prompt_too_long and rapid_refill_breaker as a context limit; 2.1.308's program was not on this machine, so its list is the later programs' until #3160's recorded job confirms it; 2.1.332's own program, read Dec 14 2026, holds all nineteen values, and its list of error ends that are no context limit is the same four (budget_exhausted, structured_output_retry_exhausted, tool_deferred_unavailable, turn_setup_failed)"
   },
   "toolKinds": {
     "readBy": "a tool call's kind (shell, read, edit, write, search, fetch, mcp or unknown, which guards treat as change), by tool name, then by name prefix; deep_query changes nothing, so it is a read (#1801)",
@@ -1357,6 +1694,13 @@
         ],
         "revision": "2025-11-25",
         "request": "adapters/corpus/claude-code/2.1.308/mcp-initialize.json"
+      },
+      {
+        "versions": [
+          "2.1.332"
+        ],
+        "revision": "2025-11-25",
+        "request": "adapters/corpus/claude-code/2.1.332/mcp-initialize.json"
       }
     ]
   }

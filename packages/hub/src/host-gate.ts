@@ -4,7 +4,8 @@
 import { randomUUID } from 'node:crypto';
 import { ownChanges } from '@deepbuild/gate';
 import type { Changes } from './claim-changes.js';
-import type { Claim, DefinitionState, Entry, GateOptions, GateRunner } from './gate-runner.js';
+import type { Claim, DefinitionState, Entry, StopRequest } from './claim-types.js';
+import type { GateOptions } from './gate-options.js';
 
 /** What the gate runner lends: its claims, a definition's entry on a claim, a run that couldn't start, and its options. */
 interface Runner {
@@ -21,7 +22,7 @@ interface Runner {
  * checkout and no run on the merge base, and each check gets one run, whose exit status is its result. The hold waits
  * for them, and no longer than the hold.
  */
-export async function stopOnHost(g: Runner, r: Parameters<GateRunner['stop']>[0] & { host: string }): Promise<{ fast: string[]; slow: string[]; snapshot: string; readyAt: number; budgetCost: string[]; changed: boolean }> {
+export async function stopOnHost(g: Runner, r: StopRequest & { host: string }): Promise<{ fast: string[]; slow: string[]; snapshot: string; readyAt: number; budgetCost: string[]; changed: boolean }> {
   const older = (g.claims.get(r.session) ?? []).filter((c) => c.claim !== r.claim);
   const claim: Claim = { claim: r.claim, session: r.session, task: r.task, cwd: r.cwd, base: r.base, snapshot: r.base, tree: undefined, checkout: null, requirements: r.requirements, entries: new Map(), repo: Promise.resolve(`${r.host}:${r.cwd}`), installs: Promise.resolve(''), names: Promise.resolve(''), programs: new Map(), host: r.host };
   g.claims.set(r.session, [...older, claim]);

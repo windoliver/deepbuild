@@ -1,13 +1,19 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { bones, coverage, hulls } from './check/mesh.mjs';
+import { inventory } from './check/inventory.mjs';
 import { recount } from './check/recount.mjs';
-import { remeshError, remeshQuads } from './check/remesh.mjs';
+import { remeshError, remeshQuads, texturesHeld } from './check/remesh.mjs';
 import { held } from './check/shading.mjs';
 import { booleanHolds, fractureHolds } from './check/solid.mjs';
 import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
 import { drainageHolds, volumeHolds } from './check/erode.mjs';
+import { descends, grounded } from './check/hydro.mjs';
 import { contentsHold, convertHolds, importHolds, occlusionHolds, sideHolds, unitsHold, videoHolds } from './check/outside.mjs';
+import { plausibleHolds } from './check/material.mjs';
+import { atlasTiles, castHolds, coverageHolds, edgesHold, framesHold, gridHolds, paddingHolds, seamsHold, type Seams, type Tile } from './check/pixel.mjs';
 
 const PARAMS = {
   type: 'object',
@@ -48,8 +54,10 @@ interface Spec { outputs?: Record<string, string>; job?: { params?: Record<strin
 const bytes = (v: unknown): Buffer => Buffer.from(String(Array.isArray(v) ? v[0] ?? '' : v ?? ''), 'base64');
 
 const MESH = { mesh: { media: 'model/gltf-binary' } };
-const HUMANOID = ['hips', 'spine', 'chest', 'upper_chest', 'neck', 'head', ...['shoulder', 'upper_arm', 'lower_arm', 'hand', 'upper_leg', 'lower_leg', 'foot', 'toes'].flatMap((b) => [`${b}_l`, `${b}_r`])];
-const REQUIRED = ['hips', 'spine', 'head', ...['upper_arm', 'lower_arm', 'hand', 'upper_leg', 'lower_leg', 'foot'].flatMap((b) => [`${b}_l`, `${b}_r`])];
+const PROFILE = 'mesh/humanoid.json';
+const PROFILE_BONES = (JSON.parse(readFileSync(new URL(`./${PROFILE}`, import.meta.url), 'utf8')) as { bones: Record<string, { required: boolean }> }).bones;
+const HUMANOID = Object.keys(PROFILE_BONES);
+const REQUIRED = HUMANOID.filter((b) => PROFILE_BONES[b]!.required);
 const SHA = { type: 'string', pattern: '^[0-9a-f]{64}$' };
 const object = (properties: Record<string, unknown>, required: string[]) => ({ type: 'object', properties, required, additionalProperties: false });
 const IMPOSTOR = object({
@@ -65,8 +73,8 @@ const CONVEX = object({
 }, ['max_hulls', 'max_points', 'threshold']);
 const BONE_MAP = object({
   profiles: { type: 'array', items: { enum: ['humanoid'] }, minItems: 1, uniqueItems: true },
-  require: { type: 'array', items: { enum: HUMANOID }, uniqueItems: true },
-}, ['profiles', 'require']);
+  require: { type: 'array', items: { enum: HUMANOID }, uniqueItems: true, default: [] },
+}, ['profiles']);
 const RETARGET = object({
   from: object({ asset: SHA, animation: { type: 'string', minLength: 1 } }, ['asset', 'animation']),
   to: SHA,
@@ -124,16 +132,16 @@ function meshCheck(name: string, judge: (params: Record<string, unknown>, spec: 
 async function meshJobs(deep: any): Promise<void> {
   await deep.registerCheck('impostor.coverage', meshCheck('impostor.coverage', (p, s) => coverage(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.atlas))));
   await deep.registerCheck('convex.hulls', meshCheck('convex.hulls', (p, s) => hulls(p, bytes(s.outputs?.shapes))));
-  await deep.registerCheck('bone_map.required', meshCheck('bone_map.required', (p, s) => bones(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.bone_map))));
+  await deep.registerCheck('bone_map.required', meshCheck('bone_map.required', (p, s) => bones(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.bone_map), s.job?.plant)));
   const kinds = [
-    { kind: 'impostor', tool: 'impostor-ring@1.0.0', entry: 'run-impostor.mjs', params: IMPOSTOR, inputs: MESH, outputs: { atlas: { media: 'image/png' }, receipt: { media: 'application/json' } }, checks: ['impostor.coverage'],
+    { kind: 'impostor', tool: 'impostor-ring@1.1.0', entry: 'run-impostor.mjs', params: IMPOSTOR, inputs: MESH, outputs: { atlas: { media: 'image/png' }, receipt: { media: 'application/json' } }, checks: ['impostor.coverage'],
       fixtures: [{ name: 'l-shape-4', params: { views: 4, size: 256, maps: ['base_color'] }, inputs: { mesh: fixture('l-shape.glb') }, expect: { receipt: expected('l-shape-4.impostor.json') } }] },
-    { kind: 'convex', tool: 'coacd-wasm@1.0.11', entry: 'run-convex.mjs', params: CONVEX, inputs: MESH, outputs: { hulls: { media: 'model/gltf-binary' }, shapes: { media: 'application/json' } }, checks: ['convex.hulls'],
+    { kind: 'convex', tool: 'coacd-wasm@1.1.0', entry: 'run-convex.mjs', params: CONVEX, inputs: MESH, outputs: { hulls: { media: 'model/gltf-binary' }, shapes: { media: 'application/json' } }, checks: ['convex.hulls'],
       fixtures: [{ name: 'l-shape', params: { max_hulls: 4, max_points: 32, threshold: 0.05 }, inputs: { mesh: fixture('l-shape.glb') }, expect: { shapes: expected('l-shape.convex.json') } }] },
-    { kind: 'bone_map', tool: 'humanoid-map@1.0.0', entry: 'run-bone-map.mjs', params: BONE_MAP, inputs: MESH, outputs: { bone_map: { media: 'application/json' } }, checks: ['bone_map.required'],
+    { kind: 'bone_map', tool: 'humanoid-map@1.1.0', entry: 'run-bone-map.mjs', params: BONE_MAP, inputs: MESH, outputs: { bone_map: { media: 'application/json' } }, checks: ['bone_map.required'], data: { 'profile.humanoid': PROFILE },
       fixtures: [{ name: 'small', params: { profiles: ['humanoid'], require: REQUIRED }, inputs: { mesh: fixture('small.glb') }, expect: { bone_map: expected('small.bone_map.json') } }] },
-    { kind: 'retarget', tool: 'deep-retarget@1.0.0', entry: 'run-retarget.mjs', params: RETARGET, inputs: { from: MESH.mesh, to: MESH.mesh, from_map: { media: 'application/json' }, to_map: { media: 'application/json' } },
-      outputs: { clip: { media: 'model/gltf-binary' }, receipt: { media: 'application/json' } }, checks: ['animation.loop', 'animation.contacts', 'animation.limits'],
+    { kind: 'retarget', tool: 'deep-retarget@1.1.0', entry: 'run-retarget.mjs', params: RETARGET, inputs: { from: MESH.mesh, to: MESH.mesh, from_map: { media: 'application/json' }, to_map: { media: 'application/json' } },
+      outputs: { clip: { media: 'model/gltf-binary' }, receipt: { media: 'application/json' } }, checks: ['animation.loop', 'animation.contacts', 'animation.limits'], data: { 'profile.humanoid': PROFILE },
       fixtures: [{
         name: 'walker-to-small',
         params: { from: { asset: sha('walker.glb'), animation: 'walk' }, to: sha('small.glb'), profile: 'humanoid' },
@@ -144,7 +152,7 @@ async function meshJobs(deep: any): Promise<void> {
       fixtures: ['grid', 'mesh'].map((form) => ({ name: `room-${form}`, params: { form, capsule: { radius: 0.3, height: 1.8 }, climb: 0.35, cell: 0.1 }, inputs: { from: expected('room.world.json') }, expect: { receipt: expected(`room-${form}.navigate.json`) } })) },
   ];
   for (const k of kinds) {
-    await deep.registerJob(k.kind, { schema: { params: k.params, inputs: k.inputs }, outputs: k.outputs, key: ['tool', 'params', 'inputs'], output_checks: k.checks, qualification: { fixtures: k.fixtures } });
+    await deep.registerJob(k.kind, { schema: { params: k.params, inputs: k.inputs }, outputs: k.outputs, key: ['tool', 'params', 'inputs'], output_checks: k.checks, qualification: { fixtures: k.fixtures }, ...('data' in k && { data: k.data }) });
     await deep.registerJobTool(k.kind, { tool: k.tool, params: k.params, run: { dir: 'dir' in k ? k.dir : 'mesh', entry: k.entry }, qualification: { same_bytes: true, ...('triples' in k ? { triples: k.triples } : {}) } });
   }
 }
@@ -215,22 +223,23 @@ async function modelingJobs(deep: any): Promise<void> {
     const solid = booleanHolds(p, [bytes(s.job?.inputs?.base), ...all(s.job?.inputs?.with)], bytes(s.outputs?.mesh));
     return { found: solid.found, readings: { 'boolean.tested': solid.tested, 'boolean.disagreed': solid.disagreed } };
   }));
+  await deep.registerCheck('remesh.textures', meshCheck('remesh.textures', (_p, s) => texturesHeld('remesh', 'mesh', bytes(s.outputs?.mesh))));
   await deep.registerCheck('remesh.quad_ratio', meshCheck('remesh.quad_ratio', (p, s) => remeshQuads(p, bytes(s.outputs?.mesh))));
   await deep.registerCheck('remesh.error', meshCheck('remesh.error', (p, s) => remeshError(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.mesh))));
   await deep.registerCheck('fracture.hulls', meshCheck('fracture.hulls', (p, s) => fractureHolds(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.fracture), bytes(s.outputs?.source))));
   const simple = (name: string, params: Record<string, unknown>, input: Record<string, string | { base64: string }>) => [{ name, params, inputs: input, expect: {} }];
   const kinds = [
-    { kind: 'boolean', tool: 'manifold-boolean@3.5.5', entry: 'run-boolean.mjs', params: BOOLEAN, inputs: { base: GLB, with: { ...GLB, many: true } }, outputs: { mesh: GLB, receipt: JSON_FILE }, checks: ['boolean.shading', 'boolean.result'],
+    { kind: 'boolean', tool: 'manifold-boolean@3.6.0', entry: 'run-boolean.mjs', params: BOOLEAN, inputs: { base: GLB, with: { ...GLB, many: true } }, outputs: { mesh: GLB, receipt: JSON_FILE }, checks: ['boolean.shading', 'boolean.result'],
       toolParams: { ...BOOLEAN, properties: { ...BOOLEAN.properties, solver: { enum: ['manifold'], default: 'manifold' } } },
       fixtures: [
         { name: 'block-slot', params: { base: sha('block.glb'), ops: [{ op: 'difference', with: sha('slot.glb') }] }, inputs: { base: fixture('block.glb'), with: [fixture('slot.glb')] }, expect: { receipt: expected('block-slot.boolean.json') } },
         { name: 'block-slot-exact', params: { base: sha('block.glb'), ops: [{ op: 'difference', with: sha('slot.glb') }], solver: 'exact' }, inputs: { base: fixture('block.glb'), with: [fixture('slot.glb')] }, expect: {} },
       ] },
-    { kind: 'remesh', tool: 'deep-remesh@1.0.0', entry: 'run-remesh.mjs', params: REMESH, inputs: { mesh: GLB }, outputs: { mesh: GLB, report: JSON_FILE }, checks: ['remesh.shading', 'remesh.quad_ratio', 'remesh.error'],
+    { kind: 'remesh', tool: 'deep-remesh@1.1.0', entry: 'run-remesh.mjs', params: REMESH, inputs: { mesh: GLB }, outputs: { mesh: GLB, report: JSON_FILE }, checks: ['remesh.shading', 'remesh.quad_ratio', 'remesh.error', 'remesh.textures'],
       fixtures: simple('block-quad', { mode: 'quad', faces: 96 }, { mesh: fixture('block.glb') }) },
-    { kind: 'fracture', tool: 'deep-fracture@1.0.0', entry: 'run-fracture.mjs', params: FRACTURE, inputs: { mesh: GLB }, outputs: { pieces: GLB, fracture: JSON_FILE, source: GLB }, checks: ['fracture.shading', 'fracture.hulls'],
+    { kind: 'fracture', tool: 'deep-fracture@1.1.0', entry: 'run-fracture.mjs', params: FRACTURE, inputs: { mesh: GLB }, outputs: { pieces: GLB, fracture: JSON_FILE, source: GLB }, checks: ['fracture.shading', 'fracture.hulls'],
       fixtures: simple('block-4', { method: 'voronoi', sites: 4, seed: 1, hulls: { max_points: 16 } }, { mesh: fixture('block.glb') }) },
-    { kind: 'light', tool: 'deep-light@1.1.0', entry: 'run-light.mjs', params: LIGHT, inputs: { scene: GLB, probe: JSON_FILE }, outputs: { grid: { media: 'application/octet-stream' } }, checks: [],
+    { kind: 'light', tool: 'deep-light@1.2.0', entry: 'run-light.mjs', params: LIGHT, inputs: { scene: GLB, probe: JSON_FILE }, outputs: { grid: { media: 'application/octet-stream' } }, checks: [],
       fixtures: simple('block-2', { probe: 'probe', rays: 8, bounces: 1, seed: 1 }, { scene: fixture('block.glb'), probe: expected('block.probe.json') }) },
   ];
   for (const k of kinds) {
@@ -326,7 +335,7 @@ const CONVERT_FIXTURES = [
   { name: 'lwo-cube', params: { from: 'lwo', to: 'glb' }, inputs: { file: at('cube.lwo') }, expect: {}, rows: contents(['object', 'cube'], ['material', 'Red'], ['material', 'Blue']) },
   { name: 'mdd-block', params: { from: 'mdd', to: 'glb', onto: sha('block.glb') }, inputs: { file: at('block.mdd'), onto: [fixture('block.glb')] }, expect: {}, rows: contents(['clip', 'mdd']) },
   { name: 'vtk-sheet', params: { from: 'vtk', to: 'glb' }, inputs: { file: at('sheet.vtk') }, expect: {}, rows: contents(['object', 'sheet']) },
-  { name: 'abc-cloth', params: { from: 'abc', to: 'glb' }, inputs: { file: at('cloth.abc') }, expect: {}, rows: contents(['object', '/cloth/clothShape'], ['object', '/strand'], ['object', '/dust']) },
+  { name: 'abc-cloth', params: { from: 'abc', to: 'glb' }, inputs: { file: at('cloth.abc') }, expect: {}, rows: contents(['object', '/cloth/clothShape'], ['attribute', '/cloth/clothShape/uv'], ['object', '/strand'], ['object', '/dust']) },
   { name: 'dae-robot-arm', params: { from: 'dae', to: 'glb' }, inputs: { file: at('robot-arm.dae') }, expect: {}, rows: unheld('kinematics_model arm_kinematics', 'articulated_system arm_system', 'joint shoulder') },
   { name: 'kmz-crate', params: { from: 'kmz', to: 'glb' }, inputs: { file: at('crate.kmz') }, expect: {} },
   { name: '3mf-cube', params: { from: '3mf', to: 'glb' }, inputs: { file: at('cube.3mf') }, expect: {}, rows: unheld('print setting Metadata/print_profile.config') },
@@ -356,6 +365,7 @@ async function outsideJobs(deep: any): Promise<void> {
   await deep.registerCheck('convert.units', meshCheck('convert.units', (p, s) => unitsHold(p, outputs(s))));
   await deep.registerCheck('preview.video', meshCheck('preview.video', (p, s) => videoHolds(p, bytes(s.outputs?.video))));
   await deep.registerCheck('bake.occlusion.map', meshCheck('bake.occlusion.map', (p, s) => occlusionHolds(p, bytes(s.outputs?.occlusion))));
+  await deep.registerCheck('asset.inventory', meshCheck('asset.inventory', (_p, s) => inventory(bytes(s.job?.inputs?.file), bytes(s.outputs?.report))));
   await deep.registerCheck('asset.import', async (spec: Spec & { imports?: Imported[] }) => {
     let found: string[];
     try { found = imports(spec); } catch (e) { found = [`asset.import: the check can't read the import: ${e instanceof Error ? e.message : String(e)}`]; }
@@ -386,8 +396,8 @@ const GREY16 = { media: 'image/png' };
 
 async function erodeJob(deep: any): Promise<void> {
   const from = (s: Spec) => bytes(s.job?.inputs?.from);
-  await deep.registerCheck('erode.volume', meshCheck('erode.volume', (p, s) => volumeHolds(p, from(s), bytes(s.outputs?.['height.f64']))));
-  await deep.registerCheck('erode.drainage', meshCheck('erode.drainage', (p, s) => drainageHolds(p, from(s), bytes(s.outputs?.drainage))));
+  await deep.registerCheck('erode.volume', meshCheck('erode.volume', (p, s) => volumeHolds(p, from(s), bytes(s.outputs?.['height.f64']))), { outputs: ['height.f64'] });
+  await deep.registerCheck('erode.drainage', meshCheck('erode.drainage', (p, s) => drainageHolds(p, from(s), bytes(s.outputs?.drainage))), { outputs: ['drainage'] });
   await deep.registerJob('erode', {
     schema: { params: ERODE, inputs: { from: {} } },
     outputs: { height: GREY16, flow: GREY16, deposit: GREY16, receipt: JSON_FILE, 'height.f64': { media: 'application/octet-stream' }, drainage: JSON_FILE },
@@ -403,7 +413,174 @@ async function erodeJob(deep: any): Promise<void> {
   await deep.registerJobTool('erode', { tool: 'deep-erode@1.0.0', params: ERODE, run: { dir: 'erode', entry: 'run-erode.mjs' }, qualification: { same_bytes: true, triples: ['arm64-darwin', 'x64-linux'] } });
 }
 
+const HYDRO = object({
+  threshold: { type: 'number', exclusiveMinimum: 0 },
+  width: object({ a: { type: 'number', exclusiveMinimum: 0, default: 2 }, b: { type: 'number', minimum: 0, default: 0.5 } }, []),
+  freeboard: { type: 'number', exclusiveMinimum: 0 },
+  range: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+  spacing: { type: 'number', exclusiveMinimum: 0 },
+}, ['threshold', 'freeboard']);
+const BASIN = { kind: 'plate@1', params: { terrain: { height: '0.02 * position.x + 10 - max(0, 3 - 0.1 * sqrt((position.x - 20) * (position.x - 20) + position.z * position.z))', size: [120, 80], spacing: 2 } } };
+
+async function hydroJob(deep: any): Promise<void> {
+  await deep.registerCheck('hydro.descent', meshCheck('hydro.descent', (_p, s) => descends(bytes(s.outputs?.rivers))), { outputs: ['rivers'] });
+  await deep.registerCheck('hydro.ground', meshCheck('hydro.ground', (p, s) => grounded(p, bytes(s.job?.inputs?.heights), bytes(s.outputs?.['bed.f64']), bytes(s.outputs?.rivers), bytes(s.outputs?.surface))), { outputs: ['bed.f64', 'rivers', 'surface'] });
+  await deep.registerJob('hydro', {
+    schema: { params: HYDRO, inputs: { heights: {} } },
+    outputs: { surface: { media: 'model/gltf-binary' }, bed: GREY16, 'bed.f64': { media: 'application/octet-stream' }, rivers: JSON_FILE, lakes: JSON_FILE, receipt: JSON_FILE },
+    key: ['tool', 'params', 'inputs'],
+    output_checks: ['hydro.descent', 'hydro.ground'],
+    qualification: { fixtures: [{ name: 'basin-120', params: { threshold: 0.001, freeboard: 1 }, inputs: { heights: JSON.stringify(BASIN) }, expect: { lakes: expected('basin-120.hydro.json') } }] },
+  });
+  await deep.registerJobTool('hydro', { tool: 'deep-hydro@1.0.0', params: HYDRO, run: { dir: 'erode', entry: 'run-hydro.mjs' }, qualification: { same_bytes: true, triples: ['arm64-darwin', 'x64-linux'] } });
+}
+
+const pixelPack: { cells: number[]; rules: Record<string, number[]> } = JSON.parse(readFileSync(new URL('./pixel/pixel.json', import.meta.url), 'utf8'));
+const PALETTE = { oneOf: [{ type: 'string', minLength: 1 }, { type: 'array', items: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }, minItems: 1, maxItems: 32 }] };
+const U64 = { oneOf: [{ type: 'integer', minimum: 0 }, { type: 'string', pattern: '^[0-9]{1,20}$' }] };
+const CLASS = { type: 'string', pattern: '^[a-z][a-z0-9_]*$' };
+const ATLAS = object({
+  inputs: { type: 'object', propertyNames: { pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' }, additionalProperties: SHA },
+  cell: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 4096 }, minItems: 2, maxItems: 2 },
+  padding: { type: 'integer', minimum: 0, maximum: 64, default: 1 },
+  size: { type: 'integer', minimum: 1, maximum: 4096 },
+  keep: SHA,
+}, ['inputs', 'cell', 'size']);
+const TRANSITIONS = object({
+  bases: { type: 'object', propertyNames: { pattern: CLASS.pattern }, additionalProperties: SHA },
+  pairs: { type: 'array', minItems: 1, items: { type: 'array', items: CLASS, minItems: 2, maxItems: 2 } },
+  rules: { enum: Object.keys(pixelPack.rules) },
+  mask: { enum: ['straight', 'ragged'], default: 'ragged' },
+  seed: U64,
+  palette: PALETTE,
+}, ['bases', 'pairs', 'rules', 'seed', 'palette']);
+const SPRITE = object({
+  kind: { enum: ['creature', 'item', 'tile', 'hero'] },
+  cell: { type: 'integer', enum: pixelPack.cells },
+  palette: PALETTE,
+  frames: { type: 'integer', minimum: 1, maximum: 255, default: 1 },
+  seed: U64,
+}, ['kind', 'cell', 'palette', 'seed']);
+const ROWS = object({
+  palette: PALETTE,
+  cell: { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 2, maxItems: 2 },
+  legend: { type: 'object', propertyNames: { pattern: '^[ -~]$' }, additionalProperties: { oneOf: [{ type: 'integer', minimum: 0, maximum: 255 }, { type: 'string', enum: ['none'] }] } },
+  frames: { type: 'array', minItems: 1, items: { type: 'array', items: { type: 'string' } } },
+  ground: { oneOf: [{ type: 'string', enum: ['all', 'none'] }, { type: 'array', items: { type: 'integer', minimum: 1, maximum: 65535 } }] },
+}, ['palette', 'cell', 'legend', 'frames']);
+const KEY_ROWS = { palette: 'dawn16', cell: [8, 8], legend: { '.': 'none', o: 9, '#': 1 }, frames: [['..ooo...', '.o...o..', '.o...o..', '..ooo...', '...o....', '...oo...', '...o....', '...oo#..']] };
+const PNG = { media: 'image/png' };
+const PALETTES = { palette: { ...JSON_FILE, many: true } };
+const isPng = (b: Buffer): boolean => b.subarray(1, 4).toString('latin1') === 'PNG';
+const jsonOf = (v: unknown): any => JSON.parse(bytes(v).toString('utf8'));
+
+function pixelAssets(s: Spec): { name: string; bytes: Buffer; frame?: number }[] {
+  const frame = (n: string): number | undefined => (/^frame\.\d+$/.test(n) ? Number(n.slice(6)) + 1 : undefined);
+  const pngs = Object.entries(s.outputs ?? {}).map(([name, v]) => ({ name, bytes: bytes(v), frame: frame(name) })).filter((a) => isPng(a.bytes));
+  return (pngs.some((a) => a.frame !== undefined) ? pngs.filter((a) => a.frame !== undefined) : pngs)
+    .sort((a, b) => (a.frame ?? Infinity) - (b.frame ?? Infinity) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map(({ frame: f, ...a }) => (f === undefined ? a : { ...a, frame: f }));
+}
+
+function basesOf(p: Record<string, unknown>, s: Spec): Record<string, Buffer> {
+  const bySha = new Map(all(s.job?.inputs?.bases).map((b) => [createHash('sha256').update(b).digest('hex'), b]));
+  return Object.fromEntries(Object.entries(p.bases as Record<string, string>).map(([c, h]) => [c, bySha.get(h) ?? Buffer.alloc(0)]));
+}
+
+function seamsOf(p: Record<string, unknown>, s: Spec): Seams {
+  if (typeof p.atlas === 'string') {
+    const tiles = atlasTiles(bytes(s.job?.inputs?.atlas), jsonOf(s.job?.inputs?.index), { cell: p.cell as [number, number], padding: Number(p.padding ?? 1) });
+    return seamsHold(tiles, { bases: p.bases as string[], wrap: p.wrap ?? 'both', pairs: (p.pairs ?? []) as string[][], rules: p.rules });
+  }
+  const bases = basesOf(p, s);
+  const rows = s.outputs?.tiles ? jsonOf(s.outputs.tiles) as { name: string }[] : [];
+  const tiles: Record<string, Tile> = { ...bases, ...Object.fromEntries(rows.map((r) => [r.name, bytes(s.outputs?.[`tile.${r.name}`])])) };
+  return seamsHold(tiles, { bases: Object.keys(bases), wrap: 'both', pairs: p.pairs as string[][], rules: p.rules });
+}
+
+async function stored(deep: any, images: Record<string, Buffer>): Promise<void> {
+  if (!Object.keys(images).length) return;
+  const dir = mkdtempSync(join(fileURLToPath(new URL('.', import.meta.url)), '.seams-'));
+  try {
+    for (const [hash, png] of Object.entries(images)) {
+      writeFileSync(join(dir, `${hash}.png`), png);
+      await deep.evidence.put(join(dir, `${hash}.png`));
+    }
+  } catch {
+    return;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function seamsCheck(deep: any) {
+  return async (spec: Spec) => {
+    let held: Seams;
+    try {
+      if (!spec?.job?.params) throw Error('the job\'s params are missing');
+      held = seamsOf(spec.job.params, spec);
+    } catch (e) {
+      held = { failures: [`tiles.seams: the check can't read the job: ${e instanceof Error ? e.message : String(e)}`], notices: [], readings: {}, evidence: {} };
+    }
+    await stored(deep, held.evidence);
+    return { ...verdict('tiles.seams', held.failures, held.readings), evidence: Object.keys(held.evidence), readout: held.notices };
+  };
+}
+
+interface Cast { sprites?: Record<string, string>; reference?: string; heights?: Record<string, number | [number, number]>; tolerance?: number; images?: Record<string, string> }
+function castCheck(deep: any) {
+  return async (spec: Cast) => {
+    let held: ReturnType<typeof castHolds>;
+    try {
+      const sprites = Object.fromEntries(Object.entries(spec?.sprites ?? {}).map(([n, sha]) => [n, Buffer.from(String(spec.images?.[sha] ?? ''), 'base64')]));
+      held = castHolds(sprites, { reference: String(spec.reference), heights: spec.heights ?? {}, tolerance: spec.tolerance ?? 0.02 });
+    } catch (e) {
+      held = { failures: [`sprite.cast_height: the check can't read its input: ${e instanceof Error ? e.message : String(e)}`], cast: {} };
+    }
+    const readings = Object.fromEntries(Object.entries(held.cast).flatMap(([n, c]) => [[`${n}.height`, c.height], [`${n}.feet.x0`, c.feet[0]], [`${n}.feet.x1`, c.feet[1]], [`${n}.anchor.x`, c.anchor[0]], [`${n}.anchor.y`, c.anchor[1]]]));
+    const pictures = held.picture ? { [createHash('sha256').update(held.picture).digest('hex')]: Buffer.from(held.picture) } : {};
+    await stored(deep, pictures);
+    return { ...verdict('sprite.cast', held.failures, readings), evidence: Object.keys(pictures) };
+  };
+}
+
+async function pixelJobs(deep: any): Promise<void> {
+  await deep.registerCheck('pixel.grid', meshCheck('pixel.grid', (p, s) => {
+    const grid = (p.pixel ?? p) as { palette: unknown; cell: number };
+    return gridHolds(pixelAssets(s), grid.palette, grid.cell, all(s.job?.inputs?.palette ?? []));
+  }));
+  await deep.registerCheck('sprite.frames', meshCheck('sprite.frames', (p, s) => framesHold(bytes(s.outputs?.sprite), p.palette, { loop: Number(p.frames ?? 1) > 1, palettes: all(s.job?.inputs?.palette ?? []), ground: s.outputs?.clip ? jsonOf(s.outputs.clip).ground : undefined, blink_max: 1 })));
+  await deep.registerCheck('sprite.cast', castCheck(deep));
+  await deep.registerCheck('tiles.coverage', meshCheck('tiles.coverage', (p, s) => coverageHolds(jsonOf(s.outputs?.tiles), p.rules, p.pairs as string[][])));
+  await deep.registerCheck('tiles.seams', seamsCheck(deep));
+  await deep.registerCheck('tiles.transitions.edges', meshCheck('tiles.transitions.edges', (p, s) => {
+    const rows = jsonOf(s.outputs?.tiles) as { name: string }[];
+    return edgesHold(basesOf(p, s), Object.fromEntries(rows.map((r) => [r.name, bytes(s.outputs?.[`tile.${r.name}`])])), rows);
+  }));
+  await deep.registerCheck('atlas.pack.padding', meshCheck('atlas.pack.padding', (p, s) => paddingHolds(bytes(s.outputs?.atlas), jsonOf(s.outputs?.index), { cell: p.cell, padding: p.padding ?? 1, size: p.size })));
+  const kinds = [
+    { kind: 'atlas.pack', tool: 'deep-atlas@1.1.0', entry: 'run-atlas.mjs', triples: ['arm64-darwin', 'arm64-linux', 'x64-linux'], params: ATLAS, inputs: { tiles: { ...PNG, many: true }, keep: { ...JSON_FILE, many: true } }, outputs: { atlas: PNG, index: JSON_FILE }, checks: ['atlas.pack.padding'],
+      fixtures: [{ name: 'two-tiles', params: { inputs: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, cell: [8, 8], size: 32 }, inputs: { tiles: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { index: expected('pixel/two-tiles.index.json') } }] },
+    { kind: 'tiles.transitions', tool: 'deep-transitions@1.0.0', entry: 'run-transitions.mjs', params: TRANSITIONS, inputs: { bases: { ...PNG, many: true }, ...PALETTES }, outputs: { 'tile.*': PNG, tiles: JSON_FILE }, checks: ['tiles.coverage', 'tiles.transitions.edges', ...(process.env.DEEP_2374_PLANT === 'transitions_skip_seams' ? [] : ['tiles.seams'])],
+      fixtures: [{ name: 'sea-land-hex', params: { bases: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, pairs: [['sea', 'land']], rules: 'edges_6', seed: 195, palette: 'dawn16' }, inputs: { bases: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { tiles: expected('pixel/sea-land-hex.tiles.json') } }] },
+    { kind: 'sprite.procedural', tool: 'deep-sprite@1.0.0', entry: 'run-procedural.mjs', params: SPRITE, inputs: PALETTES, outputs: { sprite: PNG, clip: JSON_FILE }, checks: ['pixel.grid', 'sprite.frames'],
+      fixtures: [{ name: 'seed-195', params: { kind: 'hero', cell: 16, palette: 'dawn16', frames: 4, seed: 195 }, inputs: {}, expect: { sprite: fixture('pixel/seed-195.png') } }] },
+    { kind: 'sprite.rows', tool: 'deep-rows@1.0.0', entry: 'run-rows.mjs', params: ROWS, inputs: PALETTES, outputs: { 'frame.*': PNG, clip: JSON_FILE }, checks: ['pixel.grid'],
+      fixtures: [{ name: 'key', params: KEY_ROWS, inputs: {}, expect: { 'frame.0': fixture('pixel/rows-key.png') } }] },
+  ];
+  for (const k of kinds) {
+    await deep.registerJob(k.kind, { schema: { params: k.params, inputs: k.inputs }, outputs: k.outputs, key: ['tool', 'params', 'inputs'], output_checks: k.checks, qualification: { fixtures: k.fixtures } });
+    await deep.registerJobTool(k.kind, { tool: k.tool, params: k.params, run: { dir: 'pixel', entry: k.entry }, qualification: { same_bytes: true, triples: 'triples' in k ? k.triples : ['arm64-darwin', 'x64-linux'] } });
+  }
+}
+
 export default async function (deep: any): Promise<void> {
+  await deep.registerCheck('material.plausible', async (spec: unknown) => {
+    let judged: ReturnType<typeof plausibleHolds>;
+    try { judged = plausibleHolds(spec); } catch (e) { judged = { found: [`material.plausible: the check can't read the material: ${e instanceof Error ? e.message : String(e)}`], readings: {}, stylized: [] }; }
+    const evidence = judged.stylized.length ? [`pbr: stylized, so these are readings for the look's items and fail none: ${judged.stylized.join('; ')}`.slice(0, 8000)] : [];
+    return { ...verdict('material.plausible', judged.found, judged.readings), evidence };
+  });
   await deep.registerCheck('data.derived', async (spec: Spec) => {
     let found: string[];
     try {
@@ -451,4 +628,6 @@ export default async function (deep: any): Promise<void> {
   await cadJob(deep);
   await outsideJobs(deep);
   await erodeJob(deep);
+  await hydroJob(deep);
+  await pixelJobs(deep);
 }

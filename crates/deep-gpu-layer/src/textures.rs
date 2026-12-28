@@ -146,6 +146,7 @@ pub fn prepare(
         texels.insert(map, t.clone());
     }
     app.made.ready.evict();
+    layers_match(scene, &texels)?;
     if decoded > DECODED_CAP {
         let mut r = refused(
             "over_budget",
@@ -162,33 +163,59 @@ pub fn prepare(
     Ok((texels, json!({"decoded_bytes": decoded, "maps": receipt})))
 }
 
+fn layers_match(scene: &Scene, texels: &BTreeMap<String, Arc<Texels>>) -> Result<(), Value> {
+    let ops = scene.every_solid().filter_map(|s| s.op.as_ref());
+    for op in ops {
+        for (name, i) in op.item["params"]["inputs"]
+            .as_object()
+            .into_iter()
+            .flatten()
+        {
+            let layers = i["from"]["texture"]["layers"]
+                .as_array()
+                .into_iter()
+                .flatten();
+            let shown: Vec<Option<&Arc<Texels>>> = layers
+                .map(|sha| texels.get(&sha.as_str().unwrap_or_default().to_ascii_lowercase()))
+                .collect();
+            let Some(Some(first)) = shown.first() else {
+                continue;
+            };
+            let differs = |t: &Option<&Arc<Texels>>| {
+                t.is_some_and(|t| t.size != first.size || t.format != first.format)
+            };
+            if let Some(k) = shown.iter().position(differs) {
+                return Err(refused(
+                    "operator_type",
+                    format!(
+                        "items/{}/params/inputs/{name}/from/texture/layers/{k}",
+                        op.id
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// #2215: the frame's receipt, with a `warnings` entry for each part that is see-through and
 /// anisotropic at once. Raster refracts through the round lobe, which a final stretches as its
 /// reflection does, so the frame says so instead of differing silently.
-pub fn listed(
-    mut receipt: Value,
-    scene: &Scene,
-    imports: &[Value],
-    planted: Option<Planted>,
-) -> Value {
+pub fn listed(mut receipt: Value, scene: &Scene, imports: &[Value], refracts_round: bool) -> Value {
     let parts: BTreeSet<&str> = scene
-        .layers
-        .iter()
-        .flat_map(|l| &l.solids)
+        .every_solid()
         .filter(|s| {
-            s.material
-                .as_ref()
-                .is_some_and(|m| m.lobes.transmission > 0.0 && m.lobes.anisotropy != 0.0)
+            refracts_round
+                && s.material
+                    .as_ref()
+                    .is_some_and(|m| m.lobes.transmission > 0.0 && m.lobes.anisotropy != 0.0)
         })
         .map(|s| s.id.as_str())
         .collect();
-    let mut warnings: Vec<Value> = match planted {
-        Some(Planted::RasterListsNothing) => Vec::new(),
-        _ => parts
-            .iter()
-            .map(|p| json!({"item": p, "what": "anisotropic_transmission"}))
-            .collect(),
-    };
+    let mut warnings: Vec<Value> = parts
+        .iter()
+        .map(|p| json!({"item": p, "what": "anisotropic_transmission"}))
+        .collect();
     for import in imports {
         for left_out in import["dropped"].as_array().into_iter().flatten() {
             if let Some(primitive) = left_out.get("primitive") {
@@ -236,8 +263,9 @@ pub fn imports(
     licenses: &BTreeMap<String, Value>,
     store: Option<&PathBuf>,
     paths: &mut BTreeMap<String, PathBuf>,
-    drops_dispersion: bool,
+    (drops_dispersion, planted): (bool, Option<Planted>),
 ) -> Result<Vec<Value>, Value> {
+    let by_corners = planted == Some(Planted::Named(deep_canvas_scene3d::gltf::groom::PLANTED[0]));
     let mut out = Vec::new();
     for (id, item) in doc["items"].as_object().into_iter().flatten() {
         if item["kind"] != "mesh.asset@1" {
@@ -262,7 +290,11 @@ pub fn imports(
             .pointer("/params/node/scene")
             .and_then(Value::as_u64)
             .unwrap_or(0) as usize;
-        let mut im = match deep_canvas_scene3d::gltf::import(&bytes, sha, scene, read) {
+        let lines = item
+            .pointer("/params/strands")
+            .is_some_and(|s| !s.is_null());
+        let mut im = match deep_canvas_scene3d::gltf::import_lines(&bytes, sha, scene, read, lines)
+        {
             Ok(im) => im,
             Err(p) if whole => {
                 let code = deep_canvas_scene3d::gltf::code(&p);
@@ -307,6 +339,10 @@ pub fn imports(
                     .iter()
                     .map(|(primitive, input)| json!({"primitive": primitive, "input": input})),
             )
+            .chain(
+                (im.dropped_targets.iter())
+                    .map(|(primitive, input)| json!({"primitive": primitive, "input": input})),
+            )
             .collect();
         let variant = item
             .pointer("/params/variant")
@@ -326,8 +362,21 @@ pub fn imports(
             .iter()
             .map(|a| json!({"name": a.name, "dropped": a.dropped}))
             .collect();
-        out.push(json!({"item": id, "sha256": sha, "materials": materials, "textures": textures, "dropped": dropped,
-                        "animations": animations, "primitives": primitives}));
+        let params = item.get("params").unwrap_or(&Value::Null);
+        let groom =
+            deep_canvas_scene3d::gltf::groom::audit(&im, (&bytes, sha), params, read, by_corners)
+                .map_err(|p| {
+                refused(
+                    deep_canvas_scene3d::gltf::code(&p),
+                    format!("items/{id}/{p}"),
+                )
+            })?;
+        let mut entry = json!({"item": id, "sha256": sha, "materials": materials, "textures": textures, "dropped": dropped,
+                        "animations": animations, "primitives": primitives});
+        if let Some(g) = groom {
+            entry["groom"] = g;
+        }
+        out.push(entry);
     }
     Ok(out)
 }

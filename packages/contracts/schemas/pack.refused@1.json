@@ -1,0 +1,104 @@
+{
+  "title": "pack.refused@1",
+  "description": "A trusted project's packs didn't load when a session started in it (#5943): one failed conformance, stopped while loading, or replaces an installed package you haven't approved. Appended once for the same project, bytes and reason, so the app shows its notice once. Only the core appends it.",
+  "x-since": "R6",
+  "x-stability": "preview",
+  "x-tracking": "#5943",
+  "x-preview_since": "R6",
+  "x-decide_by": "R9",
+  "x-feeds": [],
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The kind's schema version."
+    },
+    "id": {
+      "type": "string",
+      "format": "ulid",
+      "description": "The event's ULID, its identity."
+    },
+    "kind": {
+      "const": "pack.refused"
+    },
+    "writer": {
+      "const": "core",
+      "description": "Only the core appends this kind."
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The person behind it, from the credential."
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Who may see it."
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Milliseconds since the Unix epoch."
+    },
+    "seq": {
+      "type": "string",
+      "format": "seq",
+      "description": "Order within the session: ns since the epoch when the hook started."
+    },
+    "log_pos": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Its position in the event log, assigned by the hub at append."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "The project's folder, its real path."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "maxLength": 8192,
+          "description": "A SHA-256, in lower-case hex, of the folder, the packs' bytes and the reason: what makes a refusal the same one."
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "Why they didn't load, in the hub's words, with the command that approves a replacement."
+        }
+      },
+      "required": [
+        "folder",
+        "digest",
+        "why"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "A SHA-256, in lower-case hex."
+      }
+    }
+  },
+  "required": [
+    "v",
+    "id",
+    "kind",
+    "writer",
+    "actor",
+    "scope",
+    "ts",
+    "data"
+  ],
+  "additionalProperties": false
+}

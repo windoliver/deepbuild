@@ -1,0 +1,12 @@
+{
+  "packages/checks-numbers/src/speed.ts": [
+    {
+      "find": [
+        "  const values = duration ? repeats.change : repeats.baseline.map((b, i) => b / repeats.change[i]!);"
+      ],
+      "wrong": [
+        "  const values = duration ? repeats.change : repeats.change;"
+      ]
+    }
+  ]
+}

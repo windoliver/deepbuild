@@ -1,0 +1,34 @@
+One run of the suite at the base fe2f7046074b4aa8edf7c5f282db5f744ea97037, on 2026-12-13, macOS arm64, after
+`scripts/lease npm ci` and a `scripts/lease` build of deep-show (so the file's own cargo build found it fresh). The test
+file then held a seven-line header comment, taken out afterwards for the comment ratchet (a blind suite's ceiling is
+0); no line of code changed.
+
+Command:
+
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/504-redraft-ac7b
+
+Output:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5472-c5b82f/agent-a7d50644f5489c1c1/tests/acceptance/504-redraft-ac7b
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  19:30:26
+   Duration  4.19s (tests 99%, transform 1%)
+
+exit 0
+
+What it shows: the base ships the criterion. Both tests pass: each view-class pick showed the case in that option's
+color with the document's revision hashes unchanged, and the document-class picks at 2, 4 and 6 s appended entries at
+those times and the exported film showed the case unpicked before 2 s and red, green and blue from 2, 4 and 6 s.
+
+The base's two wrong programs for this criterion, one run under one grant: a copy of this folder, not kept, whose
+scenario carried `planted` from an environment variable, run as
+
+  node scripts/throttle.mjs test --wait 60 -- sh -c 'PLANT=variant_pick_writes_revision npx vitest run --root <copy>; PLANT=variant_export_final_choice npx vitest run --root <copy>'
+
+- variant_pick_writes_revision: Tests 1 failed | 1 passed (2). Test 1 failed: after each pick the revisions grew by one
+  (1, then 2, 3 and 4 hashes) and the view kept the case at (139, 143, 151), the muted color, not the option's.
+- variant_export_final_choice: Tests 1 failed | 1 passed (2). Test 2 failed on 40 frames: frames 20 to 59 showed the
+  case at (21, 133, 244), blue, where red (20 to 39) and green (40 to 59) are due.

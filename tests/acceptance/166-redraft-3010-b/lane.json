@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its one file builds deep-gpu with cargo, copies it out of target/debug and draws a 601-frame play and its seeks on this machine's GPU" }

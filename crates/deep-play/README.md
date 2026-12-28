@@ -8,6 +8,7 @@ The played form (issue #172), as the app and the web player both make it, so the
 
 - `src/worlds.rs`, `src/derive.rs`, `src/cast.rs`: the world bake, its input entries and `physics.cast@1`.
 - `src/logic.rs`: the logic bake, programs and the column view.
+- `src/beside.rs`: the worlds a play steps beside its logic items (#5923), for the replica's play and the train job's copies: what the items fire joins each world's inputs as `derive.rs` derives them, and each world step's occurrence rows reach the items that read them.
 - `src/fires.rs`: what logic items fire into the worlds (#194): checked against each world's inputs, baked before the worlds, kept as `logic_fires`, which `derive.rs` turns into each world's entries.
 - `src/form.rs`: a bundle's document as the player plays it.
 - `src/net.rs`: what a copy of a match steps (#549): a document's logic items, one match step at a time, with the full-state hash over their whole carried state.

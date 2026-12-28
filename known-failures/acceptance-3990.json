@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/3990/ac3-tabs-panes.test.ts › AC3 #3990.1f2c57b6 a ui.tabs@1 over stacked panes › AC3 #3990.1f2c57b6 through add, remove, reorder, header, key and active switches and active -1 and n, exactly one pane shows, deep-show answers and a press in the pane area meets only the shown pane",
+      "note": "",
+      "reason": "retired by #3990: the first draft's walk sends a revision that drops pane p2 without naming it in the deep_show call's removes, and the hub refuses any revision that leaves an item out unnamed (unintended_removal, #393), so no program passes it: it fails there on the work at 2f79bd0f29 and nowhere in the containers. tests/acceptance/3990-redraft-ac3a/ and tests/acceptance/3990-redraft-ac3b/ are AC3's tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (3990-redraft-ac3a and 3990-redraft-ac3b, each 2 of 2 on the work at 2f79bd0f29, and each failing at the base 850a2d2bf, 2026-12-11)",
+      "redraft": "tests/acceptance/3990-redraft-ac3a/ac3-tabs-walk.test.ts"
+    },
+    {
+      "id": "tests/acceptance/3990/ac4-planted.test.ts › AC4 #3990.5c821e5c the planted wrong programs fail their criteria › AC4 #3990.5c821e5c a tab container that still hit-tests inactive panes fails criterion 3",
+      "note": "",
+      "reason": "retired by #3990: it runs the first draft's AC3 walk with the plant, and the first draft's walk sends a revision that drops pane p2 without naming it in the deep_show call's removes, and the hub refuses any revision that leaves an item out unnamed (unintended_removal, #393), so no program passes it: it fails there on the work at 2f79bd0f29 and nowhere in the containers, so the walk stops before any press it would judge. tests/acceptance/3990-redraft-ac3a/ac4-planted-tabs-hit.test.ts and the twin in tests/acceptance/3990-redraft-ac3b/ac3-tabs-panes.test.ts are AC4's tabs twin. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (3990-redraft-ac3a and 3990-redraft-ac3b, each 2 of 2 on the work at 2f79bd0f29, and each failing at the base 850a2d2bf, 2026-12-11)",
+      "redraft": "tests/acceptance/3990-redraft-ac3a/ac4-planted-tabs-hit.test.ts"
+    }
+  ]
+}

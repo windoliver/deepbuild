@@ -657,7 +657,7 @@ fn build(def: &Def, plan: &Plan, end: &End) -> Option<(Value, Data)> {
         g.step("r", def.name, json!({"count": 8, "index": "k", "accumulate": {"s": {"type": t.wgsl(), "init": x}}, "body": body}));
         "r.s".to_string()
     } else {
-        for port in def.ports {
+        for port in def.ports.iter().filter(|p| **p != "layer") {
             let a = match *port {
                 "tex" => g.texture(plan.tex),
                 "buf" if plan.buf_out => "out".into(),
@@ -854,6 +854,8 @@ fn frame() -> Frame {
         eye: [0.5, -1.25, 2.0, 0.1],
         t: 1.375,
         seed: 0x1a2b_3c4d,
+        lens: [0.0; 3],
+        window: None,
     }
 }
 
@@ -912,7 +914,7 @@ fn gpu(
 ) -> Result<(Vec<u8>, Vec<[f64; 4]>), String> {
     let d = &device.device;
     let scope = deep_gpu::device::push_scope(d, wgpu::ErrorFilter::Validation);
-    let runner = Runner::new(d, c.clone(), TARGET);
+    let runner = Runner::new(&d.programs(), c.clone(), TARGET);
     let mut textures = Vec::new();
     for name in &c.checked.textures {
         let (kind, img) = data.textures.get(name).ok_or("no image")?;
@@ -982,7 +984,7 @@ fn gpu(
             None,
         );
     }
-    device.queue.submit([enc.finish()]);
+    deep_gpu::readback::submit(d, &device.queue, enc);
     let _ = deep_gpu::wait::poll(d, "steps_ref::gpu");
     if let Some(e) = pollster_block(scope.pop()) {
         return Err(e.to_string());

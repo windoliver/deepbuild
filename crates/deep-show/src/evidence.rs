@@ -5,8 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub use deep_canvas::canon::sha256_hex;
+use serde_json::Value;
 
-fn file_of(root: &Path, sha: &str) -> PathBuf {
+pub(crate) fn file_of(root: &Path, sha: &str) -> PathBuf {
     root.join(&sha[..2]).join(&sha[2..])
 }
 
@@ -30,6 +31,47 @@ pub fn put(root: &Path, bytes: &[u8]) -> std::io::Result<String> {
     fs::write(&temp, bytes)?;
     fs::rename(&temp, &path)?;
     Ok(sha)
+}
+
+pub fn keep_pictures(root: &Path, kind: &str, rows: &mut [serde_json::Value]) {
+    use deep_canvas_scene3d::building::plan;
+    let names: &[&str] = if kind == plan::KIND {
+        &plan::PICTURES
+    } else {
+        &[]
+    };
+    for row in rows {
+        for name in names {
+            let png = row
+                .get(*name)
+                .and_then(serde_json::Value::as_str)
+                .and_then(deep_canvas::base64::decode)
+                .and_then(|png| image::load_from_memory(&png).ok())
+                .map(|png| png.to_rgb8());
+            if let Some(png) = png {
+                let mut bytes = Vec::new();
+                let written = png.write_to(
+                    &mut std::io::Cursor::new(&mut bytes),
+                    image::ImageFormat::Png,
+                );
+                row[*name] = match written {
+                    Ok(()) => put(root, &bytes).map_or(serde_json::Value::Null, |sha| sha.into()),
+                    Err(_) => serde_json::Value::Null,
+                };
+            }
+        }
+    }
+}
+
+pub(crate) fn named<'a>(value: &'a Value, into: &mut impl Extend<&'a str>) {
+    match value {
+        Value::String(s) if s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            into.extend([s.as_str()])
+        }
+        Value::Array(list) => list.iter().for_each(|v| named(v, into)),
+        Value::Object(map) => map.values().for_each(|v| named(v, into)),
+        _ => {}
+    }
 }
 
 /// Whether bytes are kept under `sha` (#1172), unread.
@@ -59,10 +101,24 @@ impl crate::hub::Hub<'_> {
     }
 
     pub(crate) fn stored(&self, sha: &str) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
+        self.stored_or_installed(sha, || None)
+    }
+
+    pub(crate) fn stored_or_installed(
+        &self,
+        sha: &str,
+        installed: impl FnOnce() -> Option<Vec<u8>>,
+    ) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
         if self.planted_as(READ_REFUSES_EVERY_NAME) {
             return Err(deep_canvas::stored::Unread::Missing);
         }
-        checked(&self.scenario.evidence, sha)
+        deep_canvas::stored::read(sha, |name| {
+            match fs::read(file_of(&self.scenario.evidence, name)) {
+                Ok(bytes) => Some(bytes),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => installed(),
+                Err(_) => None,
+            }
+        })
     }
 
     pub(crate) fn tables_store(&self) -> Option<&Path> {

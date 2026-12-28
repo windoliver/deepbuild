@@ -1,0 +1,160 @@
+{
+  "basis": "Independent review for #5493 AC3 at base 3e6297ec75, from docs/technical-design.md (#arch: Core, Trusted ring, Extension host, Extensions; Composition; Hub slots) and each package's base README (What it is for, What it may import). Roles are not inferred from any candidate's imports.",
+  "roles": {
+    "core": "The record, contract, capabilities, trusted path, floor and verdicts, asks, and the contracts and registries extensions fill (design #arch Core and Extension host). A root of the boundary: it never imports an extension.",
+    "trusted-ring": "The supervisor in the hub (design #arch Trusted ring): never an extension. A root of the boundary.",
+    "host": "The hub package: hosts the core and the extensions (design #arch deep hub). Its issue-named src/core.ts and everything that reaches is core; src/hub-runtime.ts is the outer composition that supplies providers inward (base README, hub-runtime header).",
+    "top": "The CLI: the top layer; it may import anything, nothing in the core imports it.",
+    "service": "A library the hub and CLI call that stands on core packages and on a first-party extension; not a root, and a core path through it is still followed.",
+    "extension": "Everything beyond the core and the trusted ring (design #arch Extensions): check kinds, sources, forge, telemetry, archive, wiki, environments, resolvers, adapters' concrete packages, jobs, channels. The core never reaches one."
+  },
+  "packages": {
+    "adapters": { "role": "core", "why": "README: Core layer; the adapter contract and registry, not a concrete adapter." },
+    "archive": { "role": "extension", "why": "README: a first-party extension that ships on by default; Extension layer." },
+    "asks": { "role": "core", "why": "README: the asks core; Core layer." },
+    "briefs": { "role": "extension", "why": "README: Extension layer, with no hub in it; the hub imports it (intake, outside the core)." },
+    "budget": { "role": "core", "why": "README: core layer, beside the asks core." },
+    "buying": { "role": "extension", "why": "README: Extension layer." },
+    "channels": { "role": "extension", "why": "README: each folder installed alone and run in the platform sandbox." },
+    "checks": { "role": "extension", "why": "README: first-party check extensions registered through deep.registerCheck; the core knows nothing of them." },
+    "checks-command": { "role": "extension", "why": "README: the first-party command check kind; Extension layer; fills check.kind@1." },
+    "checks-exposure": { "role": "extension", "why": "README: the exposure check kind, a check.kind@1 extension on the core." },
+    "checks-host": { "role": "extension", "why": "README: an extension on the core." },
+    "checks-journey": { "role": "extension", "why": "README: Extension layer." },
+    "checks-numbers": { "role": "extension", "why": "README: an extension on the core." },
+    "checks-review": { "role": "extension", "why": "README: the review check; an extension on the core." },
+    "checks-work": { "role": "extension", "why": "README: an extension on the core." },
+    "cli": { "role": "top", "why": "README: Top layer; may reach any workspace package; nothing in the core imports it." },
+    "config-eval": { "role": "extension", "why": "README: Extension layer." },
+    "conformance": { "role": "core", "why": "README: the one conformance runner and the kits for every hub slot; sits on the core and never imports a fill it judges (design: Hub slots, kits in the conformance package)." },
+    "contracts": { "role": "core", "why": "README: the bottom of the core." },
+    "env-local": { "role": "extension", "why": "README: Extension layer; the shipped environment@1 fill." },
+    "evidence": { "role": "core", "why": "README: Core foundation, under the record." },
+    "extension-host": { "role": "core", "why": "README: Hub-side core; design #arch Extension host. Its loaders are the host-mediated extension loading the design requires." },
+    "gate": { "role": "core", "why": "README: the core's gate runner and the floor every claim passes." },
+    "github": { "role": "extension", "why": "README: the github extension, a first-party extension that ships on by default." },
+    "hub": { "role": "host", "why": "README and design #arch: hosts the core and the extensions; src/core.ts is the core, src/hub-runtime.ts the outer composition." },
+    "jobs": { "role": "extension", "why": "README: first-party job extensions installed with deep install; each folder sandboxed." },
+    "leases": { "role": "core", "why": "README: core code." },
+    "otlp": { "role": "extension", "why": "README: the OTLP receiver, an optional first-party extension, with its deep doctor item." },
+    "paseo": { "role": "extension", "why": "README: a plugin paseo installs alone; agent side, never the core." },
+    "pi": { "role": "extension", "why": "README: an adapter-side package pi loads on its own; a concrete adapter, never a core package." },
+    "proof": { "role": "extension", "why": "README: the proof check; an extension on the core." },
+    "reading": { "role": "service", "why": "README: reading by reference, called by the hub and the CLI; it imports @deepbuild/wiki, an extension, so it is no root, and a core path into it is followed." },
+    "readings": { "role": "core", "why": "README: Core foundation." },
+    "record": { "role": "core", "why": "README: the bottom of the core." },
+    "resolver-decisions": { "role": "extension", "why": "README: a first-party extension on the core (design: resolvers are extensions)." },
+    "routing-replay": { "role": "extension", "why": "README: an extension on the core; the core never imports it." },
+    "runner": { "role": "core", "why": "README: Hub-side core." },
+    "sources": { "role": "extension", "why": "README: each folder installed alone and sandboxed; reaches its provider only through ctx.fetch." },
+    "supervisor": { "role": "trusted-ring", "why": "README: Trusted ring; design #arch Trusted ring." },
+    "verdicts": { "role": "core", "why": "README: Core." },
+    "wiki": { "role": "extension", "why": "README: a first-party extension on the core." },
+    "workspaces": { "role": "extension", "why": "README: Extension layer, with no hub in it." }
+  },
+  "feeds": {
+    "extensionSide callers": {
+      "match": "^call extensionSide$",
+      "why": "deep.mjs's default importer runs only for a caller that omits the third argument; both production callers pass their own.",
+      "sites": [
+        "packages/extension-host/runtime/runner.mjs:4dca52d8ec6ac5d68c74cde68f03284d49c6b64c8084aa4d6e81b6de463b7ded",
+        "packages/extension-host/src/host.ts:fec1d5b512cb6222f67c786020ccb430028da07c7bc0788e5099f0a7d82bd5f3"
+      ]
+    },
+    "environment host provider callers": {
+      "match": "^call .*\\.environment\\.host$",
+      "why": "The core passes the host provider only CoreOptions.host; it never names a concrete module.",
+      "sites": ["packages/hub/src/core.ts:7c5b277b8c21a9597a507065b40eca37bc7ad9a4b098c5f179c35483ad59e57f"]
+    },
+    "knowledge index provider callers": {
+      "match": "^call .*\\.knowledge\\.index$",
+      "why": "The core passes the index provider only CoreOptions.index; it never names a concrete module.",
+      "sites": ["packages/hub/src/core.ts:ee88c11d5cc963ae3607c96100e5e81bbc1dd9f15393de278f9f1ee0680d5b08"]
+    },
+    "test host module origin": {
+      "match": "^read process\\.env\\.DEEP_HUB_TEST_HOST$",
+      "why": "CoreOptions.host comes only from the server's test variable.",
+      "sites": [
+        "packages/hub/src/server.ts:7ce49b4eae359a7e9c652027006c1a29b29d85ca63394328f7aab7672e2e65c5",
+        "packages/hub/src/server.ts:c7e91d52996bd6f6febd927d2e70203e84574c8c3d23752e994cc9ee0cd8cbfe"
+      ]
+    },
+    "test index module origin": {
+      "match": "^read process\\.env\\.DEEP_HUB_TEST_INDEX$",
+      "why": "CoreOptions.index comes only from the server's test variable.",
+      "sites": [
+        "packages/hub/src/server.ts:d16d653498dfdbb2c298be3e4d254caa96e63cdf8df14393f5e5864e6659a962",
+        "packages/hub/src/server.ts:f231da7f2109af4c2c442990bd689c6568f14a839413964cd1c4de05ed5ebe13"
+      ]
+    }
+  },
+  "loaders": [
+    {
+      "file": "packages/conformance/src/bin.ts", "expression": "import(pathToFileURL(path).href)", "kind": "cli-fill",
+      "expressionDigest": "f4acda790b923924ab83ce26a053b1fcde3d0064fa47ff5f25c13b906e5e9259",
+      "inputDigest": "037671237c25f592a7e4ea1bee59398082a6f75c34f393a2ea947ebb4fbdc6d8",
+      "origin": "main's body: the --fill operand of process.argv, resolved to an absolute path and required to exist.",
+      "boundary": "deep-conformance's standalone bin runs the fill its caller names; no module imports bin.ts, so no hub path can hand it a module.",
+      "neverImported": true
+    },
+    {
+      "file": "packages/extension-host/runtime/deep.mjs", "expression": "import(file)", "kind": "unused-default",
+      "expressionDigest": "f849bf3aec0adf77d7f0f24b6376b97b506159668016529ef0687edd4e394810",
+      "inputDigest": "e766605cecba3a1d0b52feac9ff566a45fed09169a70493a9106fbe4b93f5443",
+      "origin": "extensionSide's default third argument, (file) => import(file).",
+      "boundary": "Unused in production: the two callers in the extensionSide callers feed each pass their own importer. A new caller or a dropped argument changes the feed."
+    },
+    {
+      "file": "packages/extension-host/runtime/runner.mjs", "expression": "import(url)", "kind": "sandbox",
+      "expressionDigest": "0c9247a2940ca1520d4d20486d90bde822e48bc077a11fe859e7568385499104",
+      "inputDigest": "ced3295a556b7beaf295024653bd305fef6db581b1ac1f4767dc69802de34f47",
+      "origin": "imported(file, source): a file under the package folder the host gave this process in argv: index.ts, or a test file the host enumerated, with the source the host stripped of types.",
+      "boundary": "Runs inside the supervisor's sandbox process for a package outside the signed release, never in the hub."
+    },
+    {
+      "file": "packages/extension-host/src/host.ts", "expression": "import(url)", "kind": "release",
+      "expressionDigest": "0c9247a2940ca1520d4d20486d90bde822e48bc077a11fe859e7568385499104",
+      "inputDigest": "2b35347588cbb18556e19ab7fac0c53d0395bd6734e1f74fb7f016306bb72e7c",
+      "origin": "Host.start, branch ext.place === 'hub': the package snapshot's index.ts with its digest and start count as the query.",
+      "boundary": "In-process only for a package placed in the hub (inside the signed release); every other package starts through the supervisor's sandbox (the else branch). No extension call names the module."
+    },
+    {
+      "file": "packages/extension-host/src/host.ts", "expression": "import(pathToFileURL(join(ext.folder, file)).href)", "kind": "release",
+      "expressionDigest": "cf58751cf93e890a6e261b50a6d4c42c214e40feaf40e4f0c72090ae64a49c3c",
+      "inputDigest": "ce550488e31a2ef21d588c35ef335d7be33d457a2dd087223278ea0a0390622d",
+      "origin": "Host.start's importer for a hub-placed package's own test files: a path under ext.folder that the host's test run enumerated.",
+      "boundary": "Same placement as the release loader above; the file is joined under the package's own snapshot folder."
+    },
+    {
+      "file": "packages/hub/src/hub-runtime.ts", "expression": "import(pathToFileURL(module).href)", "kind": "outer-provider",
+      "expressionDigest": "06e2f718060795a532c8294a919482451f575e800e4fc6ba034e7c1b39e3a46a",
+      "inputDigest": "aa92d20727fadc7359b5bad1835d46e0067f9d367e750e436bf189979228ac27",
+      "origin": "providers.environment.host(local, module): module is CoreOptions.host, from DEEP_HUB_TEST_HOST (feeds: environment host provider callers, test host module origin).",
+      "boundary": "An arbitrary test module path, so it stays in the outer composition: hub-runtime.ts is never reachable from the core.",
+      "mustStayOutsideCore": true
+    },
+    {
+      "file": "packages/hub/src/hub-runtime.ts", "expression": "import(pathToFileURL(module).href)", "kind": "outer-provider",
+      "expressionDigest": "06e2f718060795a532c8294a919482451f575e800e4fc6ba034e7c1b39e3a46a",
+      "inputDigest": "a3e184f0ac752f10650e70a0576cde038564cb8cd56ab0c3bc4c2e903be4b29a",
+      "origin": "providers.knowledge.index(wiki, module): module is CoreOptions.index, from DEEP_HUB_TEST_INDEX (feeds: knowledge index provider callers, test index module origin).",
+      "boundary": "An arbitrary test module path, so it stays in the outer composition: hub-runtime.ts is never reachable from the core.",
+      "mustStayOutsideCore": true
+    },
+    {
+      "file": "packages/hub/src/mcp.ts", "expression": "import(new URL(file, dir).href)", "kind": "plant",
+      "expressionDigest": "9809eadb808ffaf0d777b806b027e2f8ab3346f9414eb26c1b67b7f55dc1c952",
+      "inputDigest": "84e0e4c39d340b849abdb4560e672c08aa8b61532dc97536f9f39f943c95e7a0",
+      "origin": "#824's planted wrong program: only when server === 'deep' and activePlant() is mcp-loads-hub, every .js file of mcp's own dist folder.",
+      "boundary": "A wrong program a test selects, not a production loader; mcp.ts serves deep mcp and is not in the core's closure.",
+      "mustStayOutsideCore": true
+    },
+    {
+      "file": "packages/pi/src/index.ts", "expression": "import('@earendil-works/pi-coding-agent' as string)", "kind": "literal-cast",
+      "expressionDigest": "b7b08d28dc507135ef36dec8ad5a1330279fb57a329d5e5fa2356b9921e24249",
+      "inputDigest": "b7b08d28dc507135ef36dec8ad5a1330279fb57a329d5e5fa2356b9921e24249",
+      "origin": "A constant package name under a type cast, read for pi's VERSION.",
+      "boundary": "A fixed external dependency of the pi adapter package, outside the core."
+    }
+  ]
+}

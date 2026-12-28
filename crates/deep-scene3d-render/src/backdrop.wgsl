@@ -18,7 +18,7 @@ struct Backdrop {
 };
 
 @group(3) @binding(0) var<uniform> b: Backdrop;
-@group(3) @binding(1) var frame: texture_2d<f32>;
+@group(3) @binding(1) var video_frame: texture_2d<f32>;
 
 const PI: f32 = 3.14159265358979;
 
@@ -44,24 +44,11 @@ fn ray(px: vec2<f32>) -> vec3<f32> {
     return normalize(p.xyz / p.w - b.eye.xyz);
 }
 
-// Texel (x, y) in linear light: x wraps around the sphere and y clamps at the poles.
-fn texel(x: i32, y: i32, size: vec2<i32>) -> vec3<f32> {
-    let u = ((x % size.x) + size.x) % size.x;
-    return textureLoad(frame, vec2<i32>(u, clamp(y, 0, size.y - 1)), 0).rgb;
-}
-
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> Targets {
     let d = ray(pos.xy);
     let c = cos(b.k.w);
     let s = sin(b.k.w);
     let e = vec3<f32>(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
-    let uv = vec2<f32>(atan2(e.x, -e.z) / (2.0 * PI) + 0.5, acos(clamp(e.y, -1.0, 1.0)) / PI);
-    let size = vec2<i32>(textureDimensions(frame));
-    let at = uv * vec2<f32>(size) - 0.5;
-    let i = vec2<i32>(floor(at));
-    let f = at - floor(at);
-    let top = mix(texel(i.x, i.y, size), texel(i.x + 1, i.y, size), f.x);
-    let low = mix(texel(i.x, i.y + 1, size), texel(i.x + 1, i.y + 1, size), f.x);
-    return Targets(vec4<f32>(mix(top, low, f.y) * b.k.z, 1.0), vec2<u32>(0u, 0u));
+    return Targets(vec4<f32>(around(e) * b.k.z, 1.0), vec2<u32>(0u, 0u));
 }

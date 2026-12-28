@@ -10,6 +10,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use deep_canvas_media::{doc as media_doc, frames};
+use deep_canvas_scene3d::light::Texels;
+use deep_canvas_scene3d::scene::Scene;
+use deep_canvas_scene3d::sky::Background;
 use deep_codecs::DECODE_WORKER;
 use serde_json::{json, Map, Value};
 use vello_cpu::Pixmap;
@@ -75,6 +78,7 @@ pub struct Frame {
 pub struct Cache {
     streams: BTreeMap<String, Option<Stream>>,
     frames: BTreeMap<(String, usize), Option<Frame>>,
+    sky: Option<((String, usize), Arc<Texels>)>,
 }
 
 /// The proxy a document's assets list for `sha`, if any.
@@ -171,6 +175,72 @@ impl Hub<'_> {
         let _ = std::fs::remove_dir_all(&out);
         self.media.video.frames.insert(key, f.clone());
         f
+    }
+
+    pub(crate) fn hdr_sky_at(
+        &mut self,
+        doc: &Value,
+        scene: &Scene,
+        t: i64,
+    ) -> Result<Option<(String, Arc<Texels>)>, crate::snapshot::Unfit> {
+        let Some(sky) = scene.sky.as_ref() else {
+            return Ok(None);
+        };
+        let Background::Video {
+            asset,
+            frames: chosen,
+        } = &sky.background
+        else {
+            return Ok(None);
+        };
+        let sha = asset.to_ascii_lowercase();
+        let Some(stream) = self.stream(&sha) else {
+            return Ok(None);
+        };
+        if !matches!(stream.transfer.as_str(), "pq" | "hlg") {
+            return Ok(None);
+        }
+        let unread = || crate::snapshot::Unfit {
+            code: "unreadable",
+            path: format!("items/{}/params/background/video/asset", sky.id),
+        };
+        let src = media_doc::source_time(doc, chosen, t);
+        let k = frames::frame_at(&stream.pts, stream.timescale, src);
+        let key = (sha, k);
+        let texels = match &self.media.video.sky {
+            Some((held, texels)) if *held == key => texels.clone(),
+            _ => {
+                let texels = Arc::new(self.linear_frame(&key.0, k).ok_or_else(unread)?);
+                self.media.video.sky = Some((key, texels.clone()));
+                texels
+            }
+        };
+        Ok(Some((format!("video:{}", sky.id), texels)))
+    }
+
+    fn linear_frame(&mut self, sha: &str, k: usize) -> Option<Texels> {
+        let out = std::env::temp_dir().join(crate::evidence::own("deep-sky-video"));
+        let read = (|| {
+            let path = self.evidence_path(sha)?;
+            let job = json!({"op": "decode", "path": path.to_string_lossy(),
+                "out": out.to_string_lossy(), "frames": [k], "format": "rgba32f"});
+            let (reply, _) = self.media_job(DECODE_WORKER, job);
+            let streams = reply["decoded"]["streams"].as_array()?;
+            let v = streams.iter().find(|s| s["type"] == "video")?;
+            let size = [
+                u32::try_from(v["size"][0].as_u64()?).ok()?,
+                u32::try_from(v["size"][1].as_u64()?).ok()?,
+            ];
+            let data = std::fs::read(out.join(v["frames"].get(0)?["file"].as_str()?)).ok()?;
+            (data.len() == size[0] as usize * size[1] as usize * 16).then(|| Texels {
+                format: "rgba32f".into(),
+                size,
+                mips: 1,
+                data: Arc::new(data),
+            })
+        })();
+        let _ = std::fs::remove_dir_all(&out);
+        read
     }
 
     /// Every video image item of `doc` at `t`: the `video` block (each item's source frame and
@@ -292,6 +362,10 @@ fn item_video(id: &str, item: &Value) -> Option<(String, String)> {
     let (asset, field) = match item["kind"].as_str() {
         Some("media.strip@1") => media_doc::strip_asset(p).map(|a| (a, "src")),
         Some("image@1") if p.get("frames").is_some() => p["asset"].as_str().map(|a| (a, "asset")),
+        Some("mark.point@1") => p
+            .pointer("/from/video/asset")
+            .and_then(Value::as_str)
+            .map(|a| (a, "from/video/asset")),
         _ => None,
     }?;
     Some((format!("items/{id}/params/{field}"), asset.to_string()))

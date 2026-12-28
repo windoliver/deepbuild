@@ -2,7 +2,7 @@ use deep_canvas_marks::path::{self, Mesh, Polyline};
 
 use super::color::Hsla;
 use super::geometry::{point, px, Pixels};
-use super::path::{fan, Path};
+use super::path::{fan, Corner, Path};
 use super::window::Window;
 
 pub fn stroke(points: Vec<[f64; 2]>, width: f64) -> Mesh {
@@ -136,40 +136,12 @@ pub fn strip(lines: &[Polyline], width: f64, u_per_px: f64) -> Strip {
     out
 }
 
-fn inside_edge(triangle: &[([f32; 2], [f32; 2]); 3]) -> ([[f32; 2]; 4], usize) {
-    let mut out = ([[0.; 2]; 4], 0);
-    for i in 0..3 {
-        let ((p, [_, t]), (q, [_, u])) = (triangle[i], triangle[(i + 1) % 3]);
-        if t >= 0. {
-            out.0[out.1] = p;
-            out.1 += 1;
-        }
-        if (t >= 0.) != (u >= 0.) {
-            let ((a, ta), (b, tb)) = if t >= 0. {
-                ((p, t), (q, u))
-            } else {
-                ((q, u), (p, t))
-            };
-            let k = ta / (ta - tb);
-            out.0[out.1] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
-            out.1 += 1;
-        }
-    }
-    out
-}
-
 pub fn paint_strip(strip: &Strip, offset: [f32; 2], color: Hsla, window: &mut Window) {
-    let at = |p: [f32; 2]| point(px(p[0] + offset[0]), px(p[1] + offset[1]));
-    let mut triangles = Vec::new();
-    for triangle in strip.corners.as_chunks::<3>().0 {
-        let (corners, n) = inside_edge(triangle);
-        let mut placed = [at([0., 0.]); 4];
-        for (to, from) in placed.iter_mut().zip(&corners[..n]) {
-            *to = at(*from);
-        }
-        fan(&mut triangles, &placed[..n]);
-    }
-    if let Ok(path) = Path::from_triangles(triangles) {
+    let corner = |(p, [_, inside]): &([f32; 2], [f32; 2])| Corner {
+        at: point(px(p[0] + offset[0]), px(p[1] + offset[1])),
+        inside: *inside,
+    };
+    if let Ok(path) = Path::from_corners(strip.corners.iter().map(corner).collect()) {
         window.paint_path(path, color);
     }
 }

@@ -2,13 +2,13 @@
   "issue": 969,
   "criterion": "#969.4a3cb579",
   "verdict": "looks_right",
-  "who": "The implementing agent (model Opus 5.5), on the owner's delegation in the session (AGENTS.md: a taste criterion is delegated); not the owner's own call",
-  "when": "2026-12-11T05:33:04Z",
+  "who": "Claude (Opus 5.5), on the owner's delegation of taste criteria (AGENTS.md: Delivery, \"A taste criterion is delegated\"); the owner overrules by reopening #5358",
+  "when": "2026-12-14T00:21:49Z",
   "screenshots": {
-    "before.png": "6de9a696bb7a67f7f89dc62fe359a008ad98c5b0185d4e30ff3228e97543f870",
-    "after.png": "2803f701d37256c5ddbda313dac6cd6e1439ced4d2053dc97d0cd111f440c319"
+    "before.png": "4cd911a0beb36930f204acf6114541e54d7b2e37d147721211338e28e6d5620c",
+    "after.png": "f2faef20564746cbb9e77ca316a9044f962abd69e6f74b5c12dc12dd6ae538ae"
   },
-  "note": "Checked against the issue's Shown to you. before.png: the ridged plate as drawn, two flanks of parallel corrugations meeting at a central divide, smooth and unweathered. after.png: the same plate through the same camera after fluvial, thermal and droplet erosion. A valley is carved down the middle, with its floor filled by deposit and fine dendritic texture. The flanks are cut by gullies into fins, and the corrugations are worn into streaked channel texture. Weak points: the rim ridges stay steep and spiky, because thermal relaxation at 30 steps does not reach the 35-degree talus everywhere. About 400 isolated coloured pixels are scattered on steep faces. Those speckles are the renderer's on any steep, high-frequency terrain: an expression plate with no erode job shows them too. They are a follow-up outside #969.",
+  "note": "Drawn on main 5cae4b4f60 by run i5358a, after #5352 and the scene3d and kit-ledger changes of 2026-12-13. Checked against the issue's Shown to you. before.png: the ridged plate as drawn, two flanks of parallel corrugations meeting at a central divide, smooth and unweathered; it differs from the 2026-12-11 frame only by shading rounding (no pixel moves more than 4 levels summed over RGB). after.png: the same plate through the same camera after fluvial, thermal and droplet erosion. A valley is carved down the middle, its floor filled by deposit with fine dendritic texture; the flanks are cut by gullies into fins, and the corrugations are worn into streaked channel texture. The coloured speckles the earlier call named on steep faces are gone: 244 pixels above 0.35 HSV saturation in the 2026-12-11 frame, none in this one, and the terrain is otherwise the same. Weak point, unchanged: the rim ridges stay steep and spiky, because thermal relaxation at 30 steps does not reach the 35-degree talus everywhere.",
   "maker": {
     "agent": {
       "model": "Opus 5.5",

@@ -1,0 +1,53 @@
+;; The planted paint stamp (#275, example_stamp_row_order): the gallery stamp's cells, its share a
+;; step and its arrays, but claimed in row order, row then column, not nearest the centre first.
+(module
+  (memory (export "memory") 1 1)
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 1024))
+  (global $share i32 (i32.const 900))
+  (global $radius2 i32 (i32.const 1100))
+  (global $active (mut i32) (i32.const 0))
+  (global $cx (mut i32) (i32.const 0))
+  (global $cy (mut i32) (i32.const 0))
+  (global $dy (mut i32) (i32.const 0))
+  (global $dx (mut i32) (i32.const 0))
+  (func (export "init") (param i64))
+  (func $claim (param $x i32) (param $y i32) (local $n i32)
+    (if (i32.and (i32.lt_u (local.get $x) (i32.const 96)) (i32.lt_u (local.get $y) (i32.const 96)))
+      (then
+        (local.set $n (i32.add (i32.load (i32.const 37888)) (i32.const 1)))
+        (i32.store (i32.const 37888) (local.get $n))
+        (i32.store (i32.add (i32.const 1024) (i32.shl (i32.add (i32.mul (local.get $y) (i32.const 96)) (local.get $x)) (i32.const 2))) (local.get $n)))))
+  (func (export "step") (param $k i64) (local $i i32) (local $n i32) (local $v i32) (local $left i32)
+    (local.set $n (i32.load (i32.const 0)))
+    (block $read (loop $each
+      (br_if $read (i32.ge_u (local.get $i) (local.get $n)))
+      (if (i32.eqz (global.get $active))
+        (then
+          (local.set $v (i32.trunc_f64_s (f64.load (i32.add (i32.const 16) (i32.mul (local.get $i) (i32.const 16))))))
+          (global.set $cx (i32.rem_u (local.get $v) (i32.const 96)))
+          (global.set $cy (i32.div_u (local.get $v) (i32.const 96)))
+          (global.set $dy (i32.const -63))
+          (global.set $dx (i32.const -63))
+          (global.set $active (i32.const 1))
+          (i32.store (i32.const 37896) (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $each)))
+    (if (i32.eqz (global.get $active)) (then (return)))
+    (local.set $left (global.get $share))
+    (block $out (loop $next
+      (br_if $out (i32.eqz (local.get $left)))
+      (if (i32.gt_s (global.get $dy) (i32.const 63))
+        (then
+          (global.set $active (i32.const 0))
+          (i32.store (i32.const 37896) (i32.const 1))
+          (br $out)))
+      (if (i32.le_s (i32.add (i32.mul (global.get $dx) (global.get $dx)) (i32.mul (global.get $dy) (global.get $dy))) (global.get $radius2))
+        (then
+          (call $claim (i32.add (global.get $cx) (global.get $dx)) (i32.add (global.get $cy) (global.get $dy)))
+          (local.set $left (i32.sub (local.get $left) (i32.const 1)))))
+      (global.set $dx (i32.add (global.get $dx) (i32.const 1)))
+      (if (i32.gt_s (global.get $dx) (i32.const 63))
+        (then (global.set $dx (i32.const -63)) (global.set $dy (i32.add (global.get $dy) (i32.const 1)))))
+      (br $next))))
+)

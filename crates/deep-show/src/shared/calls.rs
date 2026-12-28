@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use super::*;
+use crate::scene3d::look::PATCH_IN_HELD;
 use crate::states::{keys_unchanged, taken_for_creates};
 use entries::entry_deletes;
 pub use paths::paths_of;
@@ -24,10 +27,12 @@ impl Hub<'_> {
             if let Some(found) = self.admission_issues(id, &doc) {
                 issues.extend(found);
             }
+            let mut expansions = checked.expansions;
             let mut shared = Shared::open(id, doc, issues, checked.notices);
             if let Some(state) = &self.scenario.state {
                 restore(
                     &mut shared,
+                    &mut expansions,
                     state,
                     &self.startup.sealed,
                     &self.packs,
@@ -35,6 +40,7 @@ impl Hub<'_> {
                 );
             }
             shared.find_older();
+            self.expansions.insert(id.clone(), expansions);
             self.shared.insert(id.clone(), shared);
         }
         self.open_recorded();
@@ -71,7 +77,17 @@ impl Hub<'_> {
     /// A patch or an undo, checked at `checked` (the clock's time, else 0) after arriving at
     /// `arrived`: its reply, the Patch result.
     pub fn patch(&mut self, call: &PatchCall, arrived: Option<i64>, checked: i64) -> Value {
-        self.as_shared(&call.doc, |hub| hub.patch_shared(call, arrived, checked))
+        self.as_shared(&call.doc, |hub| {
+            let shared = hub.shared.get(&call.doc);
+            let Some(own) = shared.and_then(|s| hub.own_look(&s.doc, PATCH_IN_HELD)) else {
+                return hub.patch_shared(call, arrived, checked);
+            };
+            let held = (hub.look.clone(), hub.look_def.clone());
+            (hub.look, hub.look_def) = own;
+            let reply = hub.patch_shared(call, arrived, checked);
+            (hub.look, hub.look_def) = held;
+            reply
+        })
     }
 
     fn patch_shared(&mut self, call: &PatchCall, arrived: Option<i64>, checked: i64) -> Value {
@@ -80,7 +96,18 @@ impl Hub<'_> {
         let outcome = self.check_patch(call, checked, &mut reply);
         let apply_ms = started.elapsed().as_secs_f64() * 1000.0;
         let current_rev = self.shared.get(&call.doc).map_or(0, |s| s.current().rev);
-        let zero = json!({"created": {}, "updated": 0, "deleted": {}, "unchanged": true});
+        let nothing = |name, issues| {
+            let zero = json!({"created": {}, "updated": 0, "deleted": {}, "unchanged": true});
+            (
+                name,
+                current_rev,
+                zero,
+                Vec::new(),
+                issues,
+                Map::new(),
+                None,
+            )
+        };
         let (name, rev, achieved, undo, issues, ids, current) = match outcome {
             Outcome::Applied(a) => {
                 let Applied {
@@ -99,31 +126,14 @@ impl Hub<'_> {
                 }
                 ("applied", rev, achieved, undo, carried, ids, current_at)
             }
-            Outcome::Refused(issues) => (
-                "refused",
-                current_rev,
-                zero,
-                Vec::new(),
-                issues,
-                Map::new(),
-                None,
-            ),
+            Outcome::Refused(issues) => nothing("refused", issues),
             // #1415: nothing changed, so no revision: the code and the current revision's hash.
             Outcome::NoChange => {
                 let shared = &self.shared[&call.doc];
                 let hash = shared.hash(shared.revs.len() - 1, &self.startup.sealed);
                 reply.insert("code".into(), json!("no_change"));
                 reply.insert("hash".into(), json!(hash));
-                let none = Map::new();
-                (
-                    "no_change",
-                    current_rev,
-                    zero,
-                    Vec::new(),
-                    Vec::new(),
-                    none,
-                    None,
-                )
+                nothing("no_change", Vec::new())
             }
             Outcome::Conflict { ids, writers } => {
                 let writers: Vec<Value> = writers.iter().map(Writer::to_json).collect();
@@ -137,16 +147,7 @@ impl Hub<'_> {
                         "another writer changed what this patch touches since its base",
                     )
                 };
-                let none = Map::new();
-                (
-                    "conflict",
-                    current_rev,
-                    zero,
-                    Vec::new(),
-                    vec![issue],
-                    none,
-                    None,
-                )
+                nothing("conflict", vec![issue])
             }
         };
         reply.insert("outcome".into(), json!(name));
@@ -491,7 +492,8 @@ impl Hub<'_> {
         let envelope =
             added.is_some() || removed_entries.is_some() || patched.packs_before.is_some();
         let commits = self.scenario.planted == Some(Planted::NoOpCommits);
-        if undoing.is_none() && !envelope && !commits && keys_unchanged(&patched, &shared.doc) {
+        let same = keys_unchanged(&patched, &shared.doc, &self.startup.sealed);
+        if undoing.is_none() && !envelope && !commits && same {
             take_back(shared, &patched);
             return Outcome::NoChange;
         }
@@ -534,8 +536,8 @@ impl Hub<'_> {
             let result = check_sized(&shared.doc, sealed, &self.packs, &sizes);
             expansions = Some(result.expansions);
             costless = Some(!result.costs);
-            skipped = crate::verdict::unknown_items(&result.notices);
-            notices = result.notices;
+            notices = crate::probe::notices_less_drawn(&shared.doc, &result.notices);
+            skipped = crate::verdict::unknown_items(&notices);
             result.issues
         });
         let items_only =
@@ -572,6 +574,9 @@ impl Hub<'_> {
             None => issues,
         };
         issues.extend(transfers);
+        let (had, now) = (self.expansions.get(&call.doc), expansions.as_deref());
+        let now = now.unwrap_or_default();
+        issues.extend(foreign_expansions(&shared.doc, had, now, &layer));
         // An undo may put back an issue the revision it undoes was made on already held.
         let mut allowed = (*last).clone();
         if let Some(t) = undoing.filter(|t| *t > 0) {
@@ -852,8 +857,10 @@ impl Hub<'_> {
                 }
             }
             if let Some((fields, owners)) = &next.envelope_before {
-                for (id, l) in shared.doc["layers"].as_object().into_iter().flatten() {
-                    if fields.get("layers").and_then(|ls| ls.get(id)) != Some(l) {
+                let now = shared.doc["layers"].as_object();
+                let was = fields.get("layers").and_then(Value::as_object);
+                for id in now.into_iter().chain(was).flat_map(|l| l.keys()) {
+                    if now.and_then(|l| l.get(id)) != was.and_then(|l| l.get(id)) {
                         layers.insert(id.clone());
                     }
                 }
@@ -1076,7 +1083,7 @@ impl Hub<'_> {
                 None
             }
         };
-        let changed = changed_between(was_doc, &doc);
+        let changed = changed_between(was_doc, &doc, &self.startup.sealed);
         let started = Instant::now();
         let result = check_packed(&doc, &self.startup.sealed, &self.packs);
         let check_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -1106,6 +1113,8 @@ impl Hub<'_> {
             .collect();
         name_referrers(&mut issues, &doc, &removed, &self.startup.sealed, planted);
         issues.extend(foreign_writes(&doc, &owners, &layer));
+        let had = self.expansions.get(&show.doc);
+        issues.extend(foreign_expansions(&doc, had, &result.expansions, &layer));
         let mine = |id: &String| {
             ["bound_values", "status_bindings"]
                 .iter()
@@ -1113,35 +1122,35 @@ impl Hub<'_> {
         };
         let unreadable = unreadable_handles(&doc, |h| self.can_read(&writer, h));
         issues.extend(unreadable.into_iter().filter(|i| i.ids.iter().any(mine)));
+        issues.extend(self.unresolved_look(&doc));
         let mut drawn = None;
         // A revision with 3D writer layers renders back on the GPU (#378), as a sole writer's does,
         // with its 2D items over its 3D frame (#1722).
         let three = deep_canvas_scene3d::scene::has_3d(&doc);
         let fit = !issues.iter().any(|i| i.severity == "error" && !i.carried);
-        if three && fit {
-            match self.items2d(&doc, show.t) {
+        let shown = fit.then(|| Arc::new(self.frame_anew(&show.doc, &doc, three, show.t)));
+        if let Some(shown) = &shown {
+            // #499: a video image item draws its frame at the revision's time.
+            self.renderer.videos = self.videos_at(shown, show.t, false).1;
+            let videos = self.renderer.videos.clone();
+            let flat = match three {
+                true => self.items2d(shown, show.t),
+                false => {
+                    let shown = Arc::clone(shown);
+                    (self.flat_drawn(shown, &self.look, show.t, videos)).map(Some)
+                }
+            };
+            match flat {
                 Ok(d) => drawn = d,
                 Err(Unfit { code, path }) => issues.push(unfit_issue(code, path)),
             }
-        } else if fit {
-            // Each recipe instance's derived items draw in its place (#306).
-            let shown = drawable(&crate::packs::drawn(&doc, &result.expansions));
-            // #499: a video image item draws its frame at the revision's time.
-            let (_, pictures) = self.videos_at(&shown, show.t, false);
-            self.renderer.videos = pictures;
-            match self.renderer.prepare(
-                shown.as_object().expect("a document is an object"),
-                show.t,
-                &self.look,
-                &self.record(),
-                &self.scenario.evidence,
-            ) {
-                Ok(d) => drawn = Some(d),
-                Err(Unfit { code, path }) => issues.push(unfit_issue(code, path)),
+            if three {
+                crate::over3d::unpin(drawn.as_mut(), shown);
             }
         }
         reply.insert("rev".into(), json!(cur));
-        let notices = self.notices_reply(&show.doc, &result.notices);
+        let kept = crate::probe::notices_less_drawn(&doc, &result.notices);
+        let notices = self.notices_reply(&show.doc, &kept);
         if !notices.is_empty() {
             reply.insert("notices".into(), Value::Array(notices));
         }
@@ -1216,10 +1225,10 @@ impl Hub<'_> {
             diff_reply(diff, &mut reply);
         }
         let visible = panel.visible;
-        if three && visible && show.include.iter().any(|i| matches!(i, Include::Pixels)) {
-            let shown = self.shared[&show.doc].doc.clone();
+        let pixels = show.include.iter().any(|i| matches!(i, Include::Pixels));
+        if let Some(shown) = shown.filter(|_| three && visible && pixels) {
             self.pending3d = Some(self.draw3d(&shown, show.t, show.size));
-            self.pending_light = self.light3d(&shown, show.t);
+            self.pending_light = self.light3d(&shown, show.t, show.size);
         }
         self.present(show, visible, drawn.as_ref(), reply)
     }
@@ -1275,7 +1284,8 @@ impl Hub<'_> {
         let notices = self.shared[doc].revs[k]
             .notices
             .get_or_init(|| check_packed(&shown, &self.startup.sealed, &self.packs).notices);
-        reply.insert("notices".into(), json!(self.notices_reply(doc, notices)));
+        let kept = crate::probe::notices_less_drawn(&shown, notices);
+        reply.insert("notices".into(), json!(self.notices_reply(doc, &kept)));
         reply.insert("files".into(), json!(files(doc, &shown, &owners)));
         // The document as the load's migration left it, before expansion (#1960).
         let opened = pack_kinds::loaded(&shown, &self.startup.sealed, &self.packs);

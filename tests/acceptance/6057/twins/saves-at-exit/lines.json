@@ -1,0 +1,19 @@
+{
+  "scripts/main-watch.mjs": [
+    {
+      "find": [
+        "function save(state) {",
+        "  mkdirSync(home, { recursive: true, mode: 0o700 });",
+        "  writeFileSync(`${stateFile}.tmp`, `${JSON.stringify(state, null, 2)}\\n`);",
+        "  renameSync(`${stateFile}.tmp`, stateFile);",
+        "}"
+      ],
+      "wrong": [
+        "function save(state) {",
+        "  if (!save.held) process.once('exit', () => { mkdirSync(home, { recursive: true, mode: 0o700 }); writeFileSync(`${stateFile}.tmp`, `${JSON.stringify(save.held, null, 2)}\\n`); renameSync(`${stateFile}.tmp`, stateFile); });",
+        "  save.held = state;",
+        "}"
+      ]
+    }
+  ]
+}

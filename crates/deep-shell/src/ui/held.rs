@@ -6,11 +6,12 @@ pub(super) enum Holder {
     Images = 1,
     Frames = 2,
     Drawables = 3,
+    Paths = 4,
 }
 
-static HELD: [[AtomicU64; 2]; 4] = [const { [const { AtomicU64::new(0) }; 2] }; 4];
+static HELD: [[AtomicU64; 2]; 5] = [const { [const { AtomicU64::new(0) }; 2] }; 5];
 
-pub fn held() -> [(u64, u64); 4] {
+pub fn held() -> [(u64, u64); 5] {
     std::array::from_fn(|k| (HELD[k][0].load(Relaxed), HELD[k][1].load(Relaxed)))
 }
 

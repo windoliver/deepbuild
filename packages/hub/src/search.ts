@@ -247,14 +247,16 @@ async function everyHit(input: SearchIn, wanted: readonly string[], query: strin
   if (first && hits.length) return hits;
 
   const asked = mightHold('a.question', wanted);
-  const decisions = (await input.raw(`SELECT e.id AS id, a.question AS question, e.data AS data FROM events e JOIN asks a ON a.id = substr(json_extract(e.data, '$.ask'), 5)
-    WHERE e.kind = 'decision.created' AND ${asked.sql} ORDER BY e.log_pos DESC`, asked.params)) as { id: string; question: string; data: string }[];
+  const decisions = (await input.raw(`SELECT e.id AS id, a.question AS question, a.options AS options, e.data AS data FROM events e JOIN asks a ON a.id = substr(json_extract(e.data, '$.ask'), 5)
+    WHERE e.kind = 'decision.created' AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.id = e.id AND d.state = 'revoked') AND ${asked.sql} ORDER BY e.log_pos DESC`, asked.params)) as { id: string; question: string; options: string | null; data: string }[];
   const decided: Hit[] = [];
   for (const d of decisions) {
     if (!holds(d.question, wanted)) continue;
     const { answer, scope } = JSON.parse(d.data) as { answer: string; scope: string };
     if (input.decides && !input.decides(scope)) continue;
-    decided.push({ source: `decision:${d.id}`, quote: `${d.question} → ${answer} (${scope})`.slice(0, QUOTE) });
+    const chosen = (JSON.parse(d.options ?? '[]') as { id: string; label: string }[]).find((option) => option.id === answer)?.label ?? answer;
+    const told = ` → ${chosen} (${scope})`.slice(0, QUOTE);
+    decided.push({ source: `decision:${d.id}`, quote: `${d.question.slice(0, QUOTE - told.length)}${told}` });
   }
   if (first && decided.length) return decided;
 

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: each test starts its own deep hub run and deep-hook sessions under /tmp/dh82-*, like tests/acceptance/82" }

@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, normalize, relative, resolve, sep } from 'node:path';
 import type { Failure } from '@deepbuild/conformance';
-import type { Left, Listed, Seen } from './listing.js';
+import { isControl, type Left, type Listed, type Seen } from './listing.js';
 
 /** A file's lines without its trailers, and why it isn't the run's whole record when it isn't. */
 interface Evidence { lines: string[]; altered: string | null }
@@ -80,10 +80,6 @@ function failure(checkout: string, test: string, testFile: string | null, error:
   return { test, file: at.file, line: at.line, stack: error.stack, assertion: named, message: error.message };
 }
 
-/** Every control's name starts so (controls.ts), whichever run drew it: a run that shares its checkout leaves its own out too. */
-export const CONTROL = 'deepbuild control ';
-export const isControl = (test: string): boolean => test.includes(CONTROL);
-
 type Attempt = 'passed' | 'failed';
 export interface Ran { test: string; file: string | null; attempts: Attempt[]; meta: Record<string, unknown> }
 /** `malformed`: lines the tool's reporter can't have written, which leave the run uncounted. */
@@ -103,8 +99,11 @@ export function nodeTest(lines: string[], checkout: string, stderr: string): Rep
   const fileEntry = (l: NodeLine): boolean => l.file !== null && l.name !== null && resolve(checkout, l.name) === l.file;
   // A test a hook skips still runs: its failure counts, as the tool counts it.
   const counted = (l: NodeLine): boolean => (l.type === 'test:fail' || (l.type === 'test:pass' && l.skip !== true)) && !l.suite && (l.todo !== true || isControl(l.name ?? ''));
-  const ran = all.filter((l) => counted(l) && !fileEntry(l))
-    .map((l) => ({ test: l.name ?? '', file: l.file && under(checkout, l.file), attempts: [l.type === 'test:pass' ? 'passed' : 'failed'] as Attempt[], meta: {} }));
+  const ran: Ran[] = [];
+  for (const l of all) {
+    if (counted(l) && !fileEntry(l)) ran.push({ test: l.name ?? '', file: l.file && under(checkout, l.file), attempts: [l.type === 'test:pass' ? 'passed' : 'failed'], meta: {} });
+    else if (l.type === 'test:diagnostic' && ran.length) ran.at(-1)!.meta.score = Number((l.message ?? '').slice(6));
+  }
   // A hook's skip still runs the test's body: it was no test left out.
   const seen = all.filter((l) => (l.type === 'test:pass' || (l.type === 'test:fail' && l.todo !== true)) && !l.suite && !fileEntry(l) && Number.isSafeInteger(l.line))
     .map((l) => ({ test: l.name ?? '', file: l.file && under(checkout, l.file), line: l.line as number }));

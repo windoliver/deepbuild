@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: city.test.ts builds the release deep-show and times refs_to under a 400-row cap in a 5,000-item city, 100 calls a run over a run of one, five runs after a warm-up against 50 ms, judged by judgeLimit in scripts/benchmark.mjs on each run's idle cores with the one-minute load pinned above the cores", "timed": ["city.test.ts"] }

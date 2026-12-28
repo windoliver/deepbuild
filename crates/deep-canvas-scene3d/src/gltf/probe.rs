@@ -1,16 +1,22 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
+use deep_canvas::document::{elements_in, entries_in};
 use serde_json::{json, Value};
 
+use crate::geom::column_major;
+
+mod contents;
+
 use super::{
-    accessor_in, import_from, index_rows, local, picture, reads, split, texcoords, topology,
-    unread_required, world, Animation, Fault, Imported, LOBES, READ,
+    accessor_in, conformance, data_uri, import_from, index_rows, local, picture, reads, skinned,
+    split, texcoords, topology, unread_required, world, Animation, Fault, Imported, Rows, LOBES,
+    READ,
 };
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-pub const PLANTED: [&str; 17] = [
+pub const PLANTED: [&str; 64] = [
     "admits_required_extension",
     "instancing_ignored",
     "instancing_outside_node",
@@ -28,15 +34,63 @@ pub const PLANTED: [&str; 17] = [
     "variants_ignored",
     "drops_lobe_texture",
     "probe-counts-instances",
+    "unkeyed_joints_identity",
+    "channels_by_position",
+    "bone_channel_add_replaces",
+    "bone_channel_replace_adds",
+    "skin_pose_ignored",
+    "skin_pose_always_bind",
+    "from_asset_by_position",
+    "skeleton_mismatch_unchecked",
+    "skeleton_mismatch_names_by_position",
+    "bone_map_ignored",
+    "tangent_sign_flipped",
+    "pointer_light_applied",
+    "reach2_keeps_previous_bend_side",
+    "reach2_iterates_to_tolerance",
+    "look_at_camera_reads_document_camera",
+    "bones_scheduled_per_item",
+    "influence_zero_drops_reads",
+    "reach2_raw_cross_product",
+    "constraints_sorted_by_kind",
+    "prop_scales_after_rotating",
+    "copy_target_in_bone_space",
+    "add_ignores_only",
+    "limit_before_add",
+    "span_includes_end",
+    "mask_bits_by_joint_index",
+    "mirror_without_reflected_rotations",
+    "mirror_writes_second_clip",
+    "blend2_inverse_distance",
+    "blend2_extrapolates",
+    crate::skinning::BLEND2_OWN_PHASES,
+    "morph_bounds_bind_pose",
+    "morph_weights_kept_between_frames",
+    "targets_count_strict",
+    "untargeted_primitive_morphed",
+    "unequal_targets_admitted",
+    "viseme_others_held",
+    "weights_second_writer",
+    "visemes_ignore_influence",
+    "except_mouth_ignored",
+    "pose_in_joint_order",
+    "pose_from_off_by_one",
+    "clip_after_pose",
+    "blend_toward_next_step",
+    "pose_normalizes_long_quat",
+    "bone_boxes_ungrown",
+    "drops_app_attributes",
+    "admits_posed_proxy",
 ];
 
+// fixed: the one planted program a run names, set once at its start
 static PLANTED_NOW: OnceLock<String> = OnceLock::new();
 
 pub fn plant(name: &str) {
     let _ = PLANTED_NOW.set(name.to_string());
 }
 
-pub(super) fn planted(name: &str) -> bool {
+pub(crate) fn planted(name: &str) -> bool {
     PLANTED_NOW.get().is_some_and(|p| p == name)
 }
 
@@ -44,6 +98,8 @@ pub struct Refusal {
     pub code: &'static str,
     pub path: String,
     pub what: String,
+    pub issues: Vec<conformance::Issue>,
+    pub count: Option<usize>,
 }
 
 fn refuse(code: &'static str, path: impl Into<String>, what: impl Into<String>) -> Refusal {
@@ -51,6 +107,8 @@ fn refuse(code: &'static str, path: impl Into<String>, what: impl Into<String>) 
         code,
         path: path.into(),
         what: what.into(),
+        issues: Vec::new(),
+        count: None,
     }
 }
 
@@ -84,18 +142,10 @@ fn refusal_of(fault: &str) -> Refusal {
 }
 
 pub fn import_ids(doc: &Value) -> Result<Vec<String>, Fault> {
-    let nodes = doc
-        .get("nodes")
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice);
+    let nodes = super::list(doc, "nodes");
     let mut parent: Vec<Option<usize>> = vec![None; nodes.len()];
     for (p, n) in nodes.iter().enumerate() {
-        for c in n
-            .get("children")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for c in elements_in(n.get("children")) {
             let c = c
                 .as_u64()
                 .map(|c| c as usize)
@@ -180,10 +230,7 @@ pub(super) fn splat_what(m: usize, p: usize) -> String {
 }
 
 pub(super) fn variants(doc: &Value) -> Vec<String> {
-    doc.pointer("/extensions/KHR_materials_variants/variants")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(doc.pointer("/extensions/KHR_materials_variants/variants"))
         .enumerate()
         .map(|(i, v)| {
             v.get("name")
@@ -206,11 +253,8 @@ const MATERIAL_NUMBERS: [&str; 7] = [
 fn maps_pointer(doc: &Value, pointer: &str, kept: &[(usize, String, &str)]) -> bool {
     let parts: Vec<&str> = pointer.split('/').skip(1).collect();
     let held = |list: &str, i: &str| {
-        i.parse::<usize>().ok().is_some_and(|i| {
-            doc.get(list)
-                .and_then(Value::as_array)
-                .is_some_and(|l| i < l.len())
-        })
+        i.parse::<usize>()
+            .is_ok_and(|i| i < super::list(doc, list).len())
     };
     match parts.as_slice() {
         ["nodes", n, "translation" | "rotation" | "scale" | "weights"] => held("nodes", n),
@@ -249,16 +293,12 @@ fn maps_pointer(doc: &Value, pointer: &str, kept: &[(usize, String, &str)]) -> b
 }
 
 pub(super) fn animations(doc: &Value, kept: &[(usize, String, &str)]) -> Vec<Animation> {
-    doc.get("animations")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(doc.get("animations"))
         .enumerate()
         .map(|(a, anim)| {
-            let channels = anim.get("channels").and_then(Value::as_array);
+            let channels = super::list(anim, "channels");
             let dropped = channels
-                .into_iter()
-                .flatten()
+                .iter()
                 .filter_map(|c| {
                     c.pointer("/target/extensions/KHR_animation_pointer/pointer")
                         .and_then(Value::as_str)
@@ -275,7 +315,7 @@ pub(super) fn animations(doc: &Value, kept: &[(usize, String, &str)]) -> Vec<Ani
                     .get("name")
                     .and_then(Value::as_str)
                     .map_or_else(|| a.to_string(), str::to_string),
-                channels: channels.map_or(0, Vec::len),
+                channels: channels.len(),
                 dropped,
             }
         })
@@ -294,13 +334,6 @@ fn width(kind: Option<&str>) -> Option<usize> {
     })
 }
 
-fn column_major(m: &[[f64; 4]; 3]) -> Value {
-    json!([
-        m[0][0], m[1][0], m[2][0], 0.0, m[0][1], m[1][1], m[2][1], 0.0, m[0][2], m[1][2], m[2][2],
-        0.0, m[0][3], m[1][3], m[2][3], 1.0
-    ])
-}
-
 pub fn probe(
     bytes: &[u8],
     sha: &str,
@@ -309,9 +342,40 @@ pub fn probe(
 ) -> Value {
     match probed(bytes, sha, read, image) {
         Ok(v) => v,
-        Err(r) => json!({"sha256": sha, "importer": IMPORTER, "code": r.code, "path": r.path,
-                         "what": r.what, "errors": [r.what]}),
+        Err(r) => {
+            let issues: Vec<Value> = r
+                .issues
+                .iter()
+                .map(|(code, path)| json!({"code": code, "path": path}))
+                .collect();
+            let rows = split(bytes).map_or_else(
+                |_| Vec::new(),
+                |(doc, _)| contents::refused(&doc, &format!("the file is refused: {}", r.what)),
+            );
+            let mut v = json!({"sha256": sha, "importer": IMPORTER, "code": r.code, "path": r.path,
+                               "what": r.what, "errors": [r.what], "issues": issues,
+                               "contents": rows});
+            if let Some(n) = r.count {
+                v["count"] = json!(n);
+            }
+            v
+        }
     }
+}
+
+fn curve_tangents(doc: &Value, rows: &[Rows]) -> usize {
+    let count = |a: Option<&Value>| {
+        a.and_then(Value::as_u64)
+            .and_then(|i| rows.get(i as usize))
+            .map_or(0, Rows::len)
+    };
+    elements_in(doc.get("animations"))
+        .flat_map(|a| elements_in(a.get("samplers")))
+        .filter(|s| s.get("interpolation").and_then(Value::as_str) == Some("CUBICSPLINE"))
+        .map(|s| (count(s.get("input")), count(s.get("output"))))
+        .filter(|(keys, values)| *values == 3 * *keys)
+        .map(|(keys, _)| keys)
+        .sum()
 }
 
 fn probed(
@@ -336,11 +400,7 @@ fn probed(
             format!("the file requires {e}, which the probe doesn't read; convert it in with the convert job, whose pinned tool decodes it"),
         ));
     }
-    let list = |k: &str| {
-        doc.get(k)
-            .and_then(Value::as_array)
-            .map_or(&[][..], Vec::as_slice)
-    };
+    let list = |k: &str| super::list(&doc, k);
     let ids = import_ids(&doc).map_err(|f| refusal_of(&f))?;
     let mut ext = Vec::new();
     for (i, b) in list("buffers").iter().enumerate() {
@@ -354,10 +414,26 @@ fn probed(
                     )
                 })?)
             }
-            _ => None,
+            Some(uri) => data_uri(uri),
+            None => None,
         });
     }
-    let mut rows: Vec<Vec<Vec<f64>>> = Vec::new();
+    let issues = conformance::errors(&doc, bin, &ext);
+    if let Some((code, path)) = issues.first().cloned() {
+        let what = format!(
+            "{code} at {path}{}: the file breaks glTF's rules ({} errors in all)",
+            mesh_named(&doc, &path),
+            issues.len()
+        );
+        return Err(Refusal {
+            code,
+            path,
+            what,
+            issues,
+            count: None,
+        });
+    }
+    let mut rows: Vec<Rows> = Vec::new();
     for (i, a) in list("accessors").iter().enumerate() {
         let w = width(a.get("type").and_then(Value::as_str)).ok_or_else(|| {
             refuse(
@@ -366,13 +442,13 @@ fn probed(
                 format!("accessor {i}'s type"),
             )
         })?;
-        let read = accessor_in(&doc, &bin, &ext, i, w).map_err(|f| {
+        let read = accessor_in(&doc, bin, &ext, i, w).map_err(|f| {
             let r = refusal_of(&f);
             refuse(r.code, format!("/accessors/{i}"), r.what)
         })?;
         rows.push(read);
     }
-    let rows_of = |i: Option<u64>, what: &str| -> Result<&Vec<Vec<f64>>, Refusal> {
+    let rows_of = |i: Option<u64>, what: &str| -> Result<&Rows, Refusal> {
         let i = i.ok_or_else(|| refusal_of(&format!("{what} names no accessor")))?;
         rows.get(i as usize).ok_or_else(|| {
             refuse(
@@ -393,19 +469,11 @@ fn probed(
     }
     for (m, mesh) in list("meshes").iter().enumerate() {
         let (mut held, mut mesh_vertices) = (0, 0);
-        for (p, prim) in mesh
-            .get("primitives")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
+        let (mut uv_sets, mut vertex_colors) = (0usize, 0usize);
+        for (p, prim) in elements_in(mesh.get("primitives")).enumerate() {
             counts.primitives += 1;
             let here = format!("/meshes/{m}/primitives/{p}");
-            let at = |k: &str| {
-                prim.pointer(&format!("/attributes/{k}"))
-                    .and_then(Value::as_u64)
-            };
+            let at = |k: &str| super::attribute(prim, k);
             let positions = rows_of(at("POSITION"), &format!("primitive {m}/{p}'s POSITION"))
                 .map_err(|r| {
                     if r.path.is_empty() {
@@ -416,20 +484,18 @@ fn probed(
                 })?;
             let n = positions.len();
             mesh_vertices += n;
-            for (name, a) in prim
-                .get("attributes")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .chain(
-                    prim.get("targets")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_object)
-                        .flatten(),
-                )
-            {
+            let sets = |prefix: &str| {
+                prim.get("attributes")
+                    .and_then(Value::as_object)
+                    .map_or(0, |a| a.keys().filter(|k| k.starts_with(prefix)).count())
+            };
+            uv_sets = uv_sets.max(sets("TEXCOORD_"));
+            vertex_colors = vertex_colors.max(sets("COLOR_"));
+            for (name, a) in entries_in(prim.get("attributes")).chain(
+                elements_in(prim.get("targets"))
+                    .filter_map(Value::as_object)
+                    .flatten(),
+            ) {
                 let r = rows_of(a.as_u64(), &format!("primitive {m}/{p}'s {name}"))?;
                 if r.len() != n {
                     let a = a.as_u64().unwrap_or(0);
@@ -443,7 +509,7 @@ fn probed(
             })?;
             let indices: Vec<u32> = match prim.get("indices").and_then(Value::as_u64) {
                 Some(i) => {
-                    let read = index_rows(&doc, &bin, &ext, i as usize).map_err(|f| {
+                    let read = index_rows(&doc, bin, &ext, i as usize).map_err(|f| {
                         let r = refusal_of(&f);
                         refuse(r.code, format!("/accessors/{i}"), r.what)
                     })?;
@@ -468,21 +534,42 @@ fn probed(
             }
             counts.uv_sets = counts.uv_sets.max(texcoords(prim).len());
             counts.tangents |= at("TANGENT").is_some();
-            let weights: Vec<&Vec<Vec<f64>>> = prim
-                .get("attributes")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
+            let weights: Vec<&Rows> = entries_in(prim.get("attributes"))
                 .filter(|(name, _)| name.starts_with("WEIGHTS_"))
                 .filter_map(|(_, a)| rows.get(a.as_u64()? as usize))
                 .collect();
+            let sets: Vec<[&Rows; 2]> = (0..)
+                .map_while(|k| {
+                    let set = |name: &str| rows.get(at(&format!("{name}_{k}"))? as usize);
+                    Some([set("JOINTS")?, set("WEIGHTS")?])
+                })
+                .collect();
             for v in 0..n {
+                let slots: Vec<(u32, f64)> = sets
+                    .iter()
+                    .flat_map(|[joints, weights]| joints[v].iter().zip(&weights[v]))
+                    .filter(|(_, w)| **w != 0.0)
+                    .map(|(j, w)| (*j as u32, *w))
+                    .collect();
+                let repeated = slots.len() - skinned::merged(&slots).len();
                 let carried = weights
                     .iter()
                     .flat_map(|set| &set[v])
                     .filter(|w| **w != 0.0)
-                    .count();
+                    .count()
+                    - repeated;
                 counts.max_influences = counts.max_influences.max(carried);
+                if carried > skinned::MAX_INFLUENCES {
+                    if let Some(set) = past_first_set(prim, &rows, v) {
+                        return Err(Refusal {
+                            code: "skin_influences",
+                            path: format!("{here}/attributes/{set}"),
+                            what: format!("{set} gives vertex {v} of primitive {m}/{p} {carried} influences, past the {} a skinned vertex may carry", skinned::MAX_INFLUENCES),
+                            issues: Vec::new(),
+                            count: Some(carried),
+                        });
+                    }
+                }
             }
         }
         let times = match planted("probe-counts-instances") {
@@ -495,7 +582,7 @@ fn probed(
             .get("name")
             .and_then(Value::as_str)
             .map_or_else(|| m.to_string(), str::to_string);
-        meshes.push(json!({"name": name, "triangles": held}));
+        meshes.push(json!({"name": name, "triangles": held, "uv_sets": uv_sets, "vertex_colors": vertex_colors}));
     }
     let scene = doc.get("scene").and_then(Value::as_u64).unwrap_or(0);
     let roots = match doc.pointer(&format!("/scenes/{scene}/nodes")) {
@@ -503,12 +590,7 @@ fn probed(
         _ => {
             let children: BTreeSet<u64> = list("nodes")
                 .iter()
-                .flat_map(|n| {
-                    n.get("children")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten()
-                })
+                .flat_map(|n| elements_in(n.get("children")))
                 .filter_map(Value::as_u64)
                 .collect();
             json!((0..list("nodes").len() as u64)
@@ -516,7 +598,7 @@ fn probed(
                 .collect::<Vec<_>>())
         }
     };
-    let im = import_from(&doc, &bin, sha, &roots, read).map_err(|f| {
+    let im = import_from(&doc, bin, sha, &roots, read, false).map_err(|f| {
         let r = refusal_of(&f);
         match r.path.starts_with("/images/") {
             true => refuse("unreadable_image", r.path, r.what),
@@ -532,11 +614,53 @@ fn probed(
             )
         })?;
     }
+    let skeleton = skinned::skeleton_from(&doc, bin, &ext).map_err(|r| Refusal {
+        code: r.code,
+        path: r.path,
+        what: r.what,
+        issues: Vec::new(),
+        count: r.count,
+    })?;
     let mut report = report(&doc, sha, &ids, &im, meshes, counts);
+    skeleton_report(&skeleton, &mut report);
+    report["probe"]["mesh"]["targets"] = json!(super::morph::probed(&doc));
+    report["probe"]["mesh"]["attributes"] = json!(own_attribute_rows(&doc));
+    let warned: Vec<Value> = (conformance::warnings(&doc).into_iter())
+        .map(|(code, path)| {
+            let what = format!(
+                "{code} at {path}{}: a primitive with no targets beside primitives with targets, which glTF's text allows since its September 2026 revision; the mesh imports",
+                mesh_named(&doc, &path)
+            );
+            json!({"code": code, "path": path, "what": what})
+        })
+        .collect();
+    if !warned.is_empty() {
+        report["warnings"] = json!(warned);
+    }
+    report["contents"] = json!(contents::admitted(
+        &doc,
+        scene as usize,
+        (&roots, &im),
+        &rows
+    ));
+    report["curve_tangents"] = json!(curve_tangents(&doc, &rows));
     if let (Some((_, e)), Some(dropped)) = (admitted, report["dropped"].as_array_mut()) {
         dropped.push(json!({"input": e}));
     }
     Ok(report)
+}
+
+fn past_first_set(prim: &Value, rows: &[Rows], v: usize) -> Option<String> {
+    let attributes = prim.get("attributes").and_then(Value::as_object)?;
+    attributes
+        .iter()
+        .filter(|(name, _)| name.starts_with("WEIGHTS_") && name.as_str() != "WEIGHTS_0")
+        .find(|(_, a)| {
+            a.as_u64()
+                .and_then(|a| rows.get(a as usize)?.get(v))
+                .is_some_and(|w| w.iter().any(|x| *x != 0.0))
+        })
+        .map(|(name, _)| name.clone())
 }
 
 #[derive(Default)]
@@ -558,7 +682,7 @@ fn texture_role(field: &str) -> &str {
 }
 
 fn textures(im: &Imported) -> Vec<Value> {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = BTreeSet::new();
     im.materials
         .iter()
         .flat_map(|m| {
@@ -589,11 +713,7 @@ fn report(
     counts: Counts,
 ) -> Value {
     let count = |k: &str| doc.get(k).and_then(Value::as_array).map_or(0, Vec::len);
-    let nodes: Vec<Value> = doc
-        .get("nodes")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let nodes: Vec<Value> = elements_in(doc.get("nodes"))
         .enumerate()
         .map(|(i, n)| {
             let w = world(doc, i).map_or(Value::Null, |w| column_major(&w));
@@ -635,11 +755,7 @@ fn report(
         .iter()
         .map(|a| json!({"name": a.name, "channels": a.channels, "dropped": a.dropped}))
         .collect();
-    let joints: usize = doc
-        .get("skins")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let joints: usize = elements_in(doc.get("skins"))
         .filter_map(|s| s.get("joints").and_then(Value::as_array))
         .map(Vec::len)
         .sum();
@@ -651,6 +767,9 @@ fn report(
             im.dropped_primitives
                 .iter()
                 .map(|(p, input)| json!({"primitive": p, "input": input})),
+        )
+        .chain(
+            (im.dropped_targets.iter()).map(|(p, input)| json!({"primitive": p, "input": input})),
         )
         .collect();
     let kept: Vec<Value> = im
@@ -692,6 +811,54 @@ fn report(
     })
 }
 
+fn mesh_named(doc: &Value, path: &str) -> String {
+    let Some(m) = path
+        .strip_prefix("/meshes/")
+        .and_then(|r| r.split('/').next())
+        .and_then(|m| m.parse::<usize>().ok())
+    else {
+        return String::new();
+    };
+    match doc
+        .pointer(&format!("/meshes/{m}/name"))
+        .and_then(Value::as_str)
+    {
+        Some(name) => format!(" (mesh {m}, {name})"),
+        None => format!(" (mesh {m})"),
+    }
+}
+
+fn skeleton_report(sk: &skinned::Skeleton, report: &mut Value) {
+    let bones: Vec<Value> = sk
+        .bones
+        .iter()
+        .map(|b| json!({"id": b.id, "node": b.node, "name": b.name, "joint": b.joint}))
+        .collect();
+    let mut boxes: BTreeMap<usize, ([f64; 3], [f64; 3])> = BTreeMap::new();
+    for b in sk.boxes.iter().filter(|b| !sk.skins[b.skin].rigid) {
+        let e = boxes.entry(b.node).or_insert((b.min, b.max));
+        for a in 0..3 {
+            e.0[a] = e.0[a].min(b.min[a]);
+            e.1[a] = e.1[a].max(b.max[a]);
+        }
+    }
+    let bone_boxes: Vec<Value> = boxes
+        .iter()
+        .map(|(n, (lo, hi))| json!({"bone": sk.bones[*n].id, "min": lo, "max": hi}))
+        .collect();
+    let mesh = &mut report["probe"]["mesh"];
+    mesh["bones"] = json!(bones);
+    mesh["bone_boxes"] = json!(bone_boxes);
+    for (a, clip) in mesh["animations"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .zip(&sk.clips)
+    {
+        a["span"] = json!(clip.span());
+    }
+}
+
 pub struct Held {
     pub id: String,
     pub name: Option<String>,
@@ -707,22 +874,18 @@ pub fn held(
 ) -> Result<Vec<Held>, Fault> {
     let (doc, bin) = split(bytes)?;
     let ids = import_ids(&doc)?;
-    let list = |k: &str| {
-        doc.get(k)
-            .and_then(Value::as_array)
-            .map_or(&[][..], Vec::as_slice)
-    };
+    let list = |k: &str| super::list(&doc, k);
     let ext: Vec<Option<Vec<u8>>> = list("buffers")
         .iter()
         .map(|b| match b.get("uri").and_then(Value::as_str) {
             Some(uri) if !uri.starts_with("data:") => read(&format!("{sha}/{uri}")),
-            _ => None,
+            Some(uri) => data_uri(uri),
+            None => None,
         })
         .collect();
     let mut clips = vec![String::new(); ids.len()];
     for (a, anim) in list("animations").iter().enumerate() {
-        let channels = anim.get("channels").and_then(Value::as_array);
-        for c in channels.into_iter().flatten() {
+        for c in elements_in(anim.get("channels")) {
             let pointer = c.pointer("/target/extensions/KHR_animation_pointer/pointer");
             let target = match (c.pointer("/target/node").and_then(Value::as_u64), pointer) {
                 (Some(n), _) => Some((n as usize, c.pointer("/target/path").cloned())),
@@ -735,14 +898,14 @@ pub fn held(
             let Some((node, path)) = target else { continue };
             let sampler = c.get("sampler").and_then(Value::as_u64);
             let s = sampler.and_then(|s| anim.pointer(&format!("/samplers/{s}")));
-            let rows = |k: &str| -> Result<Vec<Vec<f64>>, Fault> {
+            let rows = |k: &str| -> Result<Rows, Fault> {
                 let Some(i) = s.and_then(|s| s.get(k)?.as_u64()) else {
-                    return Ok(Vec::new());
+                    return Ok(Rows::default());
                 };
                 let kind = doc
                     .pointer(&format!("/accessors/{i}/type"))
                     .and_then(Value::as_str);
-                accessor_in(&doc, &bin, &ext, i as usize, width(kind).unwrap_or(1))
+                accessor_in(&doc, bin, &ext, i as usize, width(kind).unwrap_or(1))
             };
             let interpolation = s.and_then(|s| s.get("interpolation"));
             let line = format!(
@@ -758,8 +921,7 @@ pub fn held(
     let nodes = list("nodes");
     let mut parent = vec![None; nodes.len()];
     for (p, n) in nodes.iter().enumerate() {
-        let children = n.get("children").and_then(Value::as_array);
-        for c in children.into_iter().flatten() {
+        for c in elements_in(n.get("children")) {
             if let Some(slot) = c.as_u64().and_then(|c| parent.get_mut(c as usize)) {
                 *slot = Some(p);
             }
@@ -778,4 +940,20 @@ pub fn held(
             })
         })
         .collect()
+}
+
+fn own_attribute_rows(doc: &Value) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    for (m, mesh) in elements_in(doc.get("meshes")).enumerate() {
+        for prim in elements_in(mesh.get("primitives")) {
+            for (name, lanes, _) in super::own_attributes(doc, prim) {
+                let ty = ["f32", "vec2", "vec3", "vec4"][lanes - 1];
+                let row = json!({"mesh": m, "name": name, "type": ty});
+                if !out.contains(&row) {
+                    out.push(row);
+                }
+            }
+        }
+    }
+    out
 }

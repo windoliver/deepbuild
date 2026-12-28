@@ -22,12 +22,6 @@ use crate::{refused, App, Planted};
 /// A pixel count under this share of the view makes an item small (its draw distance a knob).
 const SMALL: f64 = 0.01;
 
-pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
-}
-
 /// A frame at t = 0 as `view3d` draws it: RGBA pixels, and for the document's own its object-ID
 /// target and the item each pick ID stands for.
 struct Frame {
@@ -48,7 +42,7 @@ struct Judged {
     reference: bool,
 }
 
-fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
+pub fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     for key in ["stub_timer", "report"] {
         if call.get(key).is_some() {
             return Err(refused(
@@ -72,12 +66,15 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let memo = app.memo.clone();
     let (doc, judged) = app.worker.run(move |_| {
         let admitted = budget::admitted(&a, &mut Labels::sharing(memo))?;
-        let environment = a.environment.clone().unwrap_or_else(budget::this_machine);
+        let environment = a
+            .environment
+            .clone()
+            .unwrap_or_else(deep_gpu::machine::this_machine);
         let mut doc = admitted.doc;
         doc["size"] = json!(a.size);
         let judged = Judged {
             limits: admitted.limits,
-            reference: budget::is_reference(&environment),
+            reference: deep_gpu::machine::is_reference(&environment),
         };
         Ok::<_, Value>((doc, judged))
     })?;

@@ -119,6 +119,10 @@ pub(crate) fn refusal(rule: &str, what: String, extra: Value) -> Value {
     out
 }
 
+pub(crate) fn unknown<'a>(v: &'a Value, known: &[&str]) -> Option<&'a String> {
+    v.as_object()?.keys().find(|k| !known.contains(&k.as_str()))
+}
+
 /// A write's element type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ty {
@@ -232,6 +236,7 @@ pub enum Shape {
     },
     /// Up to `n` named values a call; a piece reads one, `reading:<source>#<series>`, as a scalar.
     Series(u32),
+    Asset,
 }
 
 impl Shape {
@@ -242,6 +247,7 @@ impl Shape {
             Shape::Scalar | Shape::Series(_) => 8,
             Shape::Vec(n) => 8 * n,
             Shape::Layout { bytes, .. } => align8(*bytes),
+            Shape::Asset => crate::pictures::ASSET_BYTES,
         }
     }
 }
@@ -283,6 +289,7 @@ pub enum Read {
     Profile,
     /// #277: `net.seats`, the seat entries stamped since the item's last step.
     Seats,
+    LocalSeats,
     /// A write entry.
     None,
 }
@@ -295,6 +302,11 @@ pub struct Layout {
 }
 
 impl Layout {
+    pub(crate) fn write(&self, name: &str) -> Option<&Region> {
+        self.entries
+            .iter()
+            .find(|e| e.region == "writes" && e.name == name)
+    }
     pub fn size(&self, region: &str) -> u32 {
         self.entries
             .iter()
@@ -510,6 +522,7 @@ pub struct Item {
     /// item (a restore's, a seek's, a fork's) is a fresh instance of it.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) compiled: std::cell::OnceCell<deep_sandbox_wasmtime::Program>,
+    pub(crate) check_only: bool,
     pub hash: String,
     /// The bytes as given, whose code offsets the sidecar's DWARF stands for.
     pub given: Vec<u8>,
@@ -569,6 +582,8 @@ pub struct Item {
     /// The circuit its `circuit` declares, its nodes and parts checked, whose bytes are its asset 0
     /// (#1181).
     pub circuit: Option<std::sync::Arc<crate::circuit::Circuit>>,
+    pub tiles: Option<std::sync::Arc<crate::tiles::Table>>,
+    pub roads: Option<std::sync::Arc<crate::roads::Roads>>,
     /// What the item's bake key covers of it: its rewritten program, its fields as given and
     /// its assets' hashes (Logic: checkpoints and bake).
     pub content: String,
@@ -619,12 +634,7 @@ fn saves_of(
     planted: &Planted,
 ) -> Result<Saves, Value> {
     let bad = |what: String| refusal("saves", what, json!({"field": "saves"}));
-    if let Some(k) = v
-        .as_object()
-        .into_iter()
-        .flat_map(Map::keys)
-        .find(|k| !["slots", "request", "ends", "migrate"].contains(&k.as_str()))
-    {
+    if let Some(k) = unknown(v, &["slots", "request", "ends", "migrate"]) {
         return Err(bad(format!("saves has no field {k}")));
     }
     let slots = v
@@ -743,6 +753,9 @@ impl Item {
                 .map(|m| json!({"array": m.array, "at": m.at, "size": m.size()}))
                 .collect();
         }
+        if let Some(roads) = &self.roads {
+            out["roads"] = roads.checked();
+        }
         out
     }
     /// The assets as memory holds them from `assets_at`: each after a u32 of its length.
@@ -756,10 +769,7 @@ impl Item {
     }
     /// The write entry of an array, by name.
     pub fn write(&self, name: &str) -> Option<&Region> {
-        self.layout
-            .entries
-            .iter()
-            .find(|e| e.region == "writes" && e.name == name)
+        self.layout.write(name)
     }
     /// The rewrite that counts each block, for logic.budget.
     pub fn counted(&self, planted: &Planted) -> Result<Rewritten, String> {
@@ -846,6 +856,7 @@ pub struct Piece {
     pub document: String,
     /// #860: its rewind, when it declares one.
     pub rewind: Option<Rewind>,
+    pub pictures: Option<std::rc::Rc<crate::pictures::Pictures>>,
 }
 
 /// #860: a piece's `rewind: {stops, depth, seen?}`: the item whose stops array marks the steps a
@@ -875,6 +886,12 @@ impl Piece {
             },
         }
     }
+
+    pub fn steps_over(&self, span: i64) -> i64 {
+        let steps = self.items.iter();
+        let steps = steps.map(|i| (span + i.step - 1) / i.step.max(1));
+        steps.max().unwrap_or(0)
+    }
 }
 
 /// Whether `value` is one of `shape`'s (Logic: readings): a number for a scalar or one series,
@@ -885,6 +902,7 @@ pub fn fits(shape: &Shape, value: &crate::track::Given) -> bool {
         (Shape::Scalar | Shape::Series(_), Given::Number(_)) => true,
         (Shape::Vec(n), Given::Vector(v)) => v.len() == *n as usize,
         (Shape::Layout { bytes, .. }, Given::Record(b)) => b.len() == *bytes as usize,
+        (Shape::Asset, Given::Record(b)) => crate::pictures::fits_asset(b),
         _ => false,
     }
 }
@@ -1068,6 +1086,7 @@ fn source(name: &str, src: &Value) -> Result<Read, Refused> {
                 }
             }
         }
+        Some(Some(("asset", _))) => Shape::Asset,
         Some(Some(("series", f))) => match n(f, "n").filter(|n| (1..=SERIES_MAX).contains(n)) {
             Some(n) => Shape::Series(n as u32),
             None => {
@@ -1078,11 +1097,12 @@ fn source(name: &str, src: &Value) -> Result<Read, Refused> {
         },
         _ => {
             return Err(refused(format!(
-                "{name}: shape is scalar, vec, layout or series"
+                "{name}: shape is scalar, vec, layout, series or asset"
             )))
         }
     };
     let (delivery, fields) = match src.get("delivery").map(|v| tagged(v, src)) {
+        None if shape == Shape::Asset => ("each", src),
         None => ("latest", src),
         Some(Some(d)) => d,
         Some(None) => return Err(refused(format!("{name}: delivery is latest or each"))),
@@ -1094,6 +1114,9 @@ fn source(name: &str, src: &Value) -> Result<Read, Refused> {
         .filter(|n| (1..=PER_STEP as u64).contains(n))
         .ok_or_else(|| refused(format!("{name}: max_per_step is 1 to {PER_STEP}")))?;
     match delivery {
+        "latest" if shape == Shape::Asset => {
+            Err(refused(format!("{name}: an asset source delivers each")))
+        }
         "latest" => Ok(Read::Reading {
             each: false,
             max: 1,
@@ -1253,6 +1276,36 @@ mod tests {
             Ok(_) => json!([]),
             Err(Refused(v)) => json!([v["item"], v["refusals"][0]["rule"]]),
         }
+    }
+
+    #[test]
+    fn a_worlds_measured_readings_reach_logic_as_numbers_and_its_flags_as_flags() {
+        let bytes = wat::parse_str(EMPTY).expect("a program");
+        let sha = hash(&bytes);
+        let reads = [
+            "lab.kart.speed",
+            "lab.kart.engine_speed",
+            "lab.kart.gear",
+            "lab.kart#bonnet.dent",
+            "lab.flap.lift",
+            "lab.flap.drag",
+            "lab.flap.alpha",
+            "lab.walker.grounded",
+        ];
+        let params = json!({"program": sha, "reads": reads, "writes": {"a": {"type": "f64"}}});
+        let piece = json!({"seed": 0, "assets": {&sha: B64.encode(&bytes)}, "world_reads": reads,
+            "items": {"e": {"kind": "logic@1", "params": params}}});
+        let checked = check(&piece, &Planted::default(), &mut History::new());
+        let Ok(checked) = checked else {
+            panic!("the piece is admitted")
+        };
+        let entries = checked.items[0].layout.entries.iter();
+        let read = entries.filter(|e| reads.contains(&e.name.as_str()));
+        let types: Vec<&str> = read.map(|e| e.ty.as_str()).collect();
+        assert_eq!(
+            types,
+            ["f64", "f64", "f64", "f64", "f64", "f64", "f64", "i32"]
+        );
     }
 
     #[test]

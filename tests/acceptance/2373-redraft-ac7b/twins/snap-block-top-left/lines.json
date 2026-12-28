@@ -1,0 +1,12 @@
+{
+  "packages/jobs/meshgen/tool/pixel.mjs": [
+    {
+      "find": [
+        "  let pick = plant === 'snap_block_top_left' ? index[y0 * width + x0] : pickOf(votes, clear, (x1 - x0) * (y1 - y0));"
+      ],
+      "wrong": [
+        "  let pick = index[y0 * width + x0];"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/ports.rs": [
+    {
+      "find": [
+        "            if names.iter().any(|n| open(self, n)) {"
+      ],
+      "wrong": [
+        "            if names.iter().any(|n| open(self, n)) || names.is_empty() {"
+      ]
+    }
+  ]
+}

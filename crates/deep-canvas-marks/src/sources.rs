@@ -2,7 +2,7 @@ use serde_json::{json, Map, Value};
 
 use deep_canvas::document::Issue;
 
-use crate::scene::{object_or_empty, Align, Mark, Palette, Refused, TextSpec};
+use crate::scene::{object_or_empty, Mark, Palette, Refused, TextSpec};
 
 pub const KIND: &str = "sources@1";
 pub const CHECK: &str = "data.sources";
@@ -474,35 +474,17 @@ pub fn marks(
     palette: &Palette,
     pos: [f64; 2],
 ) -> Result<Vec<Mark>, Refused> {
-    let color = palette.get("ink").copied().ok_or_else(|| Refused {
-        code: "role_unresolved",
-        path: format!("items/{id}: ink"),
-    })?;
+    let color = palette
+        .get("ink")
+        .copied()
+        .ok_or_else(|| Refused::new("role_unresolved", format!("items/{id}: ink")))?;
     let lines: Vec<String> = listing(doc, item).into_iter().map(|l| l.text).collect();
     if lines.is_empty() {
         return Ok(Vec::new());
     }
     Ok(vec![Mark::Text {
         item: id.to_string(),
-        spec: TextSpec {
-            text: lines.join("\n"),
-            font: "body".into(),
-            family: Some(deep_text::Role::Body.family()),
-            fallback: Vec::new(),
-            lang: None,
-            size: SIZE,
-            weight: 400,
-            width: None,
-            max_lines: None,
-            mask: false,
-            align: Align::Start,
-            bound: false,
-            spans: Vec::new(),
-            gap: 0.0,
-            indent: 0.0,
-            flow: deep_text::Flow::Horizontal,
-            line_height: None,
-        },
+        spec: TextSpec::label(lines.join("\n"), SIZE),
         origin: pos,
         role: None,
         color,

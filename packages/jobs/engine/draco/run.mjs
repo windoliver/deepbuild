@@ -56,7 +56,7 @@ function elements({ json, bin }, index) {
 
 const attributeType = (m, name) => (name === 'POSITION' ? m.POSITION : name === 'NORMAL' ? m.NORMAL : name.startsWith('TEXCOORD_') ? m.TEX_COORD : name.startsWith('COLOR_') ? m.COLOR : m.GENERIC);
 
-function encoded(m, glb, p, where) {
+function encoded(m, glb, p, where, positionBits) {
   const builder = new m.MeshBuilder();
   const mesh = new m.Mesh();
   const encoder = new m.Encoder();
@@ -75,7 +75,7 @@ function encoded(m, glb, p, where) {
       if (a.normalized) builder.SetNormalizedFlagForAttribute(mesh, ids[name], true);
     }
     encoder.SetSpeedOptions(10 - COMPRESSION_LEVEL, 10 - COMPRESSION_LEVEL);
-    encoder.SetAttributeQuantization(m.POSITION, QUANTIZATION_BITS.position);
+    encoder.SetAttributeQuantization(m.POSITION, positionBits);
     encoder.SetAttributeQuantization(m.NORMAL, QUANTIZATION_BITS.normal);
     encoder.SetAttributeQuantization(m.TEX_COORD, QUANTIZATION_BITS.tex_coord);
     encoder.SetAttributeQuantization(m.COLOR, QUANTIZATION_BITS.color);
@@ -128,6 +128,7 @@ function repacked(json, bin, freed, payloads) {
 async function compress(params, input) {
   if (params.mesh !== 'draco') throw new Refused(`draco3d writes mesh: draco only, not ${params.mesh}`);
   if (params.quantize) throw new Refused('draco3d quantizes each attribute itself, so it takes quantize: false; KHR_mesh_quantization on top would quantize the mesh twice');
+  const positionBits = params.position_bits ?? QUANTIZATION_BITS.position;
   const glb = readGlb(input);
   const { json } = glb;
   const already = COMPRESSED.filter((e) => (json.extensionsUsed ?? []).includes(e));
@@ -156,7 +157,7 @@ async function compress(params, input) {
     a.count = count;
   };
   for (const { p, where } of triangles) {
-    const e = encoded(m, glb, p, where);
+    const e = encoded(m, glb, p, where, positionBits);
     for (const a of new Set(Object.values(p.attributes))) strip(a, e.points);
     if (p.indices === undefined) {
       json.accessors.push({ componentType: 5125, count: e.faces * 3, type: 'SCALAR' });
@@ -171,7 +172,7 @@ async function compress(params, input) {
     json.extensionsRequired = [...new Set([...(json.extensionsRequired ?? []), DRACO])];
   }
   const out = writeGlb(json, bin);
-  const receipt = { bytes_in: input.length, bytes_out: out.length, extensions_required: json.extensionsRequired ?? [], quantization_bits: QUANTIZATION_BITS };
+  const receipt = { bytes_in: input.length, bytes_out: out.length, extensions_required: json.extensionsRequired ?? [], quantization_bits: { ...QUANTIZATION_BITS, position: positionBits } };
   return { mesh: out, receipt: Buffer.from(`${JSON.stringify(receipt)}\n`) };
 }
 

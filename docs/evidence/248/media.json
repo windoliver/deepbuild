@@ -1,0 +1,50 @@
+[
+  {
+    "name": "canonical-vs-reference.png",
+    "bytes": 85516,
+    "sha256": "0e187987e9597cc19ab474b57752df66a659cc9548c9c419b19dcb4b7d916fff",
+    "commit": "b42b46abc981845a4b3de01ad00e0c81b11b4a61"
+  },
+  {
+    "name": "color-crop.png",
+    "bytes": 184054,
+    "sha256": "b05e1b53fcd65b773c0b6412ee4363d1c6e38394d44964b1547739df5c78b629",
+    "commit": "b42b46abc981845a4b3de01ad00e0c81b11b4a61"
+  },
+  {
+    "name": "ramp-frames.png",
+    "bytes": 95637,
+    "sha256": "2b8322f777bf3e50b4c8717454a102efb2dffd9f21941016a15fa9747a664b51",
+    "commit": "b42b46abc981845a4b3de01ad00e0c81b11b4a61"
+  },
+  {
+    "name": "street-canonical.png",
+    "bytes": 53339,
+    "sha256": "f9b633ce117e01aa3aef9032833d20b5b79aa506bda21b87d60cffb66da5d073",
+    "commit": "b42b46abc981845a4b3de01ad00e0c81b11b4a61"
+  },
+  {
+    "name": "street-ramp.mp4",
+    "bytes": 1102591,
+    "sha256": "09af355d2cc19acd9c500cfcf9d1f239dbdc0d5678e343da3eecf59752e6c00f",
+    "commit": "b42b46abc981845a4b3de01ad00e0c81b11b4a61"
+  },
+  {
+    "name": "street-reference.png",
+    "bytes": 53666,
+    "sha256": "5781484973646a148d45e141662173ac37f1e7b3bb84745be12986415d69ac67",
+    "commit": "dae6dd933a184cd5d1b1da240e83851ba7769793"
+  },
+  {
+    "name": "strip-before-after.png",
+    "bytes": 27249,
+    "sha256": "14b71c32bf144e96dbd2af45ce5f9df625b09a3abf2e23a8f6e6098c8dcf02bc",
+    "commit": "b42b46abc981845a4b3de01ad00e0c81b11b4a61"
+  },
+  {
+    "name": "white-before-after.png",
+    "bytes": 193338,
+    "sha256": "786c89ee25378af8b4291e93669128b656e91f4b4ed408c57716cc85533c65c9",
+    "commit": "b42b46abc981845a4b3de01ad00e0c81b11b4a61"
+  }
+]

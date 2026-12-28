@@ -1,12 +1,12 @@
 {
   "fingerprint": {
-    "model": "Mac17,10",
-    "chip": "Apple M5 Max",
-    "memoryBytes": 68719476736,
+    "model": "Mac18,1",
+    "chip": "Apple M6",
+    "memoryBytes": 34359738368,
     "power": "ac",
     "lowPowerMode": false,
     "thermalState": "nominal",
-    "macosBuild": "26B8119"
+    "macosBuild": "26B7131"
   },
   "build": {
     "profile": "release",
@@ -14,39 +14,39 @@
   },
   "engines": {
     "app": "wasmtime 49.0.5",
-    "web": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36"
+    "web": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
   },
   "fuel": {
-    "bench": 4800007,
-    "twin": 47
+    "bench": 9230009,
+    "twin": 80
   },
   "steps": 20,
   "runs": {
     "app": [
-      0.24988916574304787,
-      0.24988916574304787,
-      0.2503493779114826,
-      0.251686055717131,
-      0.25073125609380076
+      0.1972297945087118,
+      0.19679187131341963,
+      0.19691830782230285,
+      0.19682794959744543,
+      0.19695882817733484
     ],
     "web": [
-      0.39583663259282,
-      0.3906282552354603,
-      0.37708647559645364,
-      0.3906282546145734,
-      0.39791998254234484
+      0.1988097648752352,
+      0.20206006021679507,
+      0.2031434911362807,
+      0.19718461332980067,
+      0.1988097648752352
     ]
   },
   "fixed": {
     "at": {
-      "1": 1375,
-      "100": 142333,
-      "1000": 1689500
+      "1": 1541,
+      "100": 146750,
+      "1000": 2071417
     },
-    "per_item_ns": 1689.5
+    "per_item_ns": 2071.417
   },
   "ns_per_fuel": {
-    "app": 0.25,
-    "web": 0.391
+    "app": 0.197,
+    "web": 0.199
   }
 }

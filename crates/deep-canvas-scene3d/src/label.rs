@@ -11,7 +11,7 @@ use std::sync::Arc;
 use deep_text::{face_of, raster_size, Atlas, Page, Placed, Role, Shaped, Shaper, Spec, PHASES};
 pub use deep_text::{PAGE, PAGES};
 
-use crate::memo::Memo;
+use crate::memo::{Files, Memo};
 
 /// The em a world-size label's run is shaped at: its size is in meters, so its glyphs scale.
 pub const WORLD_EM_PX: f32 = 64.0;
@@ -67,12 +67,14 @@ pub struct Labels {
     /// #381 AC1's wrong program (`deep-gpu run --planted label_mask`): the base's path, each label
     /// shaped at a fixed em for a mask of its own, with nothing placed in the atlas.
     pub fixed_em: bool,
+    placed: bool,
     /// #450: whole trails' samples, taken once at check and kept by their source chain's key for
     /// the session that evaluates the scene, so a frame never takes them again.
     pub(crate) trails: crate::trail::Held,
     /// #265: the places trails and wakes read at earlier times, kept by their document.
     pub(crate) places: crate::trail::Memo,
     memo: Arc<Memo>,
+    files: Arc<Files>,
 }
 
 impl Default for Labels {
@@ -94,9 +96,25 @@ impl Labels {
             copies: 0,
             runs: BTreeMap::new(),
             fixed_em: false,
-            trails: BTreeMap::new(),
+            placed: true,
+            trails: Default::default(),
             places: Default::default(),
             memo,
+            files: Arc::default(),
+        }
+    }
+
+    pub fn reading(files: Arc<Files>) -> Self {
+        Labels {
+            files,
+            ..Self::new()
+        }
+    }
+
+    pub fn unplaced() -> Self {
+        Labels {
+            placed: false,
+            ..Self::new()
         }
     }
 
@@ -104,8 +122,15 @@ impl Labels {
         &self.memo
     }
 
+    pub(crate) fn files(&self) -> &Arc<Files> {
+        &self.files
+    }
+
     pub fn twin(&self) -> Labels {
-        Labels::sharing(self.memo.clone())
+        Labels {
+            files: self.files.clone(),
+            ..Labels::sharing(self.memo.clone())
+        }
     }
 
     /// The atlas pages, as the frame's glyphs sample them.
@@ -191,7 +216,7 @@ impl Labels {
         em_px: f64,
         world: bool,
     ) {
-        if self.fixed_em {
+        if self.fixed_em || !self.placed {
             return;
         }
         let raster = if world {
@@ -295,5 +320,38 @@ mod tests {
             before[three.page as usize], *page,
             "the page took new ink at the generation the GPU already holds"
         );
+    }
+
+    #[test]
+    fn a_mark_text_and_an_overlay_text_in_the_serif_or_hand_role_draw_from_its_face() {
+        let look = crate::look::Look3::read(&serde_json::json!({"roles": {"ink": "#000000"}}))
+            .expect("the look reads");
+        for (font, file) in [
+            ("serif", "SourceSerif4-Regular.ttf"),
+            ("hand", "Caveat-Regular.ttf"),
+        ] {
+            let doc = serde_json::json!({
+                "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
+                "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+                "items": {
+                    "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                        "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 20], "fov": 40}},
+                    "tag": {"id": "tag", "kind": "mark.text@1", "layer": "main", "name": "T", "order": "a1",
+                        "params": {"text": "Ink", "font": font, "size": 13, "paint": {"fill": {"role": "ink"}}}},
+                    "note": {"id": "note", "kind": "overlay.text@1", "layer": "main", "name": "N", "order": "a2",
+                        "params": {"template": "Ink", "font": font, "size": 13}},
+                }
+            });
+            let scene = crate::scene::evaluate(&doc, 0, &look, &mut Labels::new())
+                .unwrap_or_else(|r| panic!("{font}: {r:?}"));
+            let files: Vec<&str> = scene
+                .layers
+                .iter()
+                .flat_map(|l| &l.labels)
+                .chain(&scene.readouts)
+                .flat_map(|l| l.glyphs.iter().map(|g| g.file))
+                .collect();
+            assert_eq!(files, [file; 6], "{font}");
+        }
     }
 }

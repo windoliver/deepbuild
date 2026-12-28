@@ -2,18 +2,18 @@
 // held to hook.request@3, mapped through its agent's adapter to its event, and kept to that kind's catalogue
 // fields, its text scrubbed of every value the hub holds. Runs in the parser workers, off the event loop.
 import { closeSync, openSync, readSync, fstatSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
 import { ADAPTERS, FOREIGN, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
-import { planWindowSignature, spentWindows, type HeldWindows } from '@deepbuild/asks';
+import type { HeldWindows } from '@deepbuild/asks';
+import { planWindowSignature, spentWindows } from '@deepbuild/asks/windows';
 import type { Runner } from '@deepbuild/runner';
 import { helperBuilt, scrubText, UNSCRUBBED } from '@deepbuild/evidence';
 import { adapterName, adapterOf, coveredBy, registry } from './adapter-facts.js';
 import { prCommands } from './pr-commands.js';
 export { adapterOf, registry } from './adapter-facts.js';
-import { isObject as isObj, canonicalize, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
-import { isPrCreate, prUrlIn } from './forge.js';
+import { isObject as isObj, canonicalize, clockTime, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
+import { isPrCreate, prUrlIn } from './pr-links.js';
 import { countMcp } from './mcp-servers.js';
-import { derivedId, refusal, signature, type Draft, type HookMeta, type Hunk, type ModeRead, type Parsed, type Plant } from './wire.js';
+import { derivedId, refusal, signature, type Draft, type HookMeta, type Hunk, type ModeRead, type Parsed, type Plant, DRIFT_WORDS } from './wire.js';
 
 const TOOL_KINDS = ['shell', 'read', 'edit', 'write', 'search', 'fetch', 'mcp', 'unknown'];
 const FROM = ['person', 'scheduled', 'subagent', 'session', 'channel', 'continuation', 'unknown'];
@@ -44,6 +44,7 @@ const ownEvent = (name: string, moment: string): string =>
 
 /** Whether a kind's event must name the session it is about. */
 const aboutSession = new Map<string, boolean>();
+let warming = false;
 const needsSubject = (kind: string): boolean => {
   let needs = aboutSession.get(kind);
   if (needs === undefined) aboutSession.set(kind, (needs = ((getSchema(`${kind}@1`) as { required?: string[] }).required ?? []).includes('subject')));
@@ -168,6 +169,13 @@ function newest(name: string): string {
   const versions = ((registry().get(name).facts as JsonObject).events as JsonObject).versions as JsonObject;
   return Object.keys(versions).at(-1)!;
 }
+const sameAsNewest = new Map<string, boolean>();
+function readsAsNewest(name: string, version: string, hook: unknown): boolean {
+  const entry = (at: string) => { const schemas = (((registry().get(name).facts as JsonObject).events as JsonObject).versions as JsonObject)[at] as JsonObject; return !isObj(schemas) ? undefined : typeof hook === 'string' && Object.hasOwn(schemas, hook) ? JSON.stringify(schemas[hook]) : ''; };
+  const key = `${name}\0${version}\0${typeof hook === 'string' ? hook : ''}`;
+  if (!sameAsNewest.has(key)) sameAsNewest.set(key, entry(version) === entry(newest(name)));
+  return sameAsNewest.get(key)!;
+}
 /**
  * What a provider's facts say of the mode a turn started in (#3429), for a session paseo's plugin gates: one in which
  * the agent approves its own calls, so paseo raises no request and no call reaches a guard; one that asks; or one the
@@ -210,7 +218,12 @@ export function warm(): void {
   for (const name of new Set(Object.values(ADAPTERS))) newest(name);
   // One request mapped ahead of the first, so the first hook's acknowledgement doesn't wait on compiling its checks.
   const payload = { session_id: 'warm', cwd: '/', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'true' }, tool_use_id: 'warm' };
-  mapRequest({ v: 1, agent: 'claude-code', event: 'PreToolUse', seq: '0', id: '00000000000000000000000000', pid: 1, ppid: 1, matched: [], payload }, []);
+  warming = true;
+  try {
+    mapRequest({ v: 1, agent: 'claude-code', event: 'PreToolUse', seq: '0', id: '00000000000000000000000000', pid: 1, ppid: 1, matched: [], payload }, []);
+  } finally {
+    warming = false;
+  }
 }
 
 /** Parses one line. `first` is a connection's first line, the only place a hook request is read. */
@@ -248,7 +261,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   const said = caller?.agent;
   const named = request.agent === name ? ownAgent(name) : request.agent;
   const agent = said && said !== ownAgent(name) ? said : request.agent;
-  const scrub = (text: string) => (helperBuilt() ? scrubText(text, { held }) : text && UNSCRUBBED);
+  const scrub = (text: string) => (warming ? text : helperBuilt() ? scrubText(text, { held }) : text && UNSCRUBBED);
   const meta: HookMeta = {
     id: request.id, seq: request.seq, agent, event, session: str(payload.session_id), cwd: str(payload.cwd),
     transcript: str(payload.transcript_path), pid: request.pid, ppid: request.ppid, matched: request.matched,
@@ -300,7 +313,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
     meta.call = { mode: str(payload.permission_mode), tool, input: isObj(payload.tool_input) ? payload.tool_input : {}, suggestions: Array.isArray(payload.permission_suggestions) ? payload.permission_suggestions : [] };
   }
   // A session on a version its agent's facts don't cover has its holds and every block but the floor watch-only. Only a reply that holds
-  // or blocks reads the version here; the core reads it for every other hook, off the acknowledgement's path.
+  // or blocks takes it as the session's version here; for every other hook the parser reads the transcript's version for the drift check.
   const replies = event === 'Stop' || event === 'PermissionRequest' || (event === 'PreToolUse' && request.matched.length > 0);
   // An agent whose transcript names no version says it in the payload.
   const version = str(payload.agent_version) || (replies ? versionOf(meta.transcript) : undefined);
@@ -312,7 +325,10 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   const load = loadEventOf(facts, newest(name));
   let kind = isObj(rule) && typeof rule.kind === 'string' ? rule.kind : load?.hook === request.event ? 'session.loaded' : undefined;
   if (!kind) return { kind: 'hook', drafts: [], meta };
-  const read = kind === 'session.loaded' ? { events: [], readings: [] } : registry().mapHook({ ...request, agent: name }, newest(name));
+  const read = registry().mapHook({ ...request, agent: name }, newest(name));
+  const heard = meta.version ?? versionOf(meta.transcript);
+  const misnamed = (r: { code: string }) => r.code !== 'unknown_event' || payload.hook_event_name !== request.event;
+  if (heard && coveredBy(agent, heard)) meta.drift = { version: heard, lacks: Object.fromEntries((heard === newest(name) || readsAsNewest(name, heard, payload.hook_event_name) ? read : registry().mapHook({ ...request, agent: name }, heard)).readings.filter((r) => Object.hasOwn(DRIFT_WORDS, r.code) && misnamed(r)).map((r) => [r.field, r.code])) };
   // A hook whose payload field says what it is (#3430) takes the kind of the entry its value lists. A value the facts
   // don't list maps to no event, and the hook is recorded unverified with a reading that names the value.
   if (isObj(rule) && isObj(rule.by)) {
@@ -383,7 +399,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
       };
       if (callKind === 'mcp') {
         const server = str(call.server) || 'unknown';
-        // The tool's own name: Codex's call has it as `name` beside the payload's full `tool`, Claude Code's as `tool`.
+        // The tool's own name: paseo's call has it as `name` beside the payload's full `tool`, the other agents' as `tool`.
         const named = str(call.name) || str(call.tool) || tool || 'unknown';
         const source = kind === 'tool.before' && typeof call.source === 'string' && call.source ? call.source.slice(0, 8192) : undefined;
         Object.assign(data, { server, tool: named, ...(source === undefined ? {} : { source }) });
@@ -504,10 +520,10 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
       v = 2;
       break;
     case 'session.loaded': {
-      const path = str(at(payload, load!.file));
-      if (!isAbsolute(path)) return { kind: 'hook', drafts: [], meta };
-      const reason = load!.reason ? scrub(str(at(payload, load!.reason))).slice(0, 8192) : '';
-      data = { files: [{ path, ...(reason ? { reason } : {}) }] };
+      const file = (Array.isArray(mapped.files) ? mapped.files : []).find(isObj);
+      if (!file) return { kind: 'hook', drafts: [], meta };
+      const reason = scrub(str(file.reason)).slice(0, 8192);
+      data = { files: [{ path: str(file.path), ...(reason ? { reason } : {}) }] };
       v = 2;
       break;
     }
@@ -661,6 +677,6 @@ export function claudeLimitStop(data: Record<string, unknown>, meta: HookMeta, r
   const resets = plant === 'resumes-at-five-hour-reset' && fiveHourResets ? fiveHourResets : window.resets!;
   data.cause = 'plan_window_spent';
   data.plan_resets = resets;
-  says(`The ${WINDOW_WORDS[name] ?? name} plan window stopped this session at ${window.used}% used; it waits for the reset at ${new Date(resets).toISOString()}.`);
+  says(`The ${WINDOW_WORDS[name] ?? name} plan window stopped this session at ${window.used}% used; it waits for the reset at ${clockTime(resets)}.`);
   return planWindowSignature(account);
 }

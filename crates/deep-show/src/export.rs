@@ -10,6 +10,7 @@
 //! while it runs; and the delivery is read back from its own bytes in a fresh decode worker
 //! (export.color, export.fidelity) before it takes its name. Any failure leaves no file.
 
+mod autoplay;
 mod dieline;
 mod draft;
 mod exr;
@@ -20,15 +21,20 @@ mod gltf;
 mod guards;
 mod gzip;
 mod lottie;
+mod mattes;
+mod mesh_files;
 mod page;
 mod paths;
 mod pdf;
 mod planes;
 mod pptx;
+mod printed;
 mod program;
 mod qualify;
 mod reuse;
 mod share;
+pub(crate) mod sheet;
+pub(crate) mod shells;
 #[cfg(feature = "test-export-guards")]
 pub(crate) mod test_guards;
 #[cfg(feature = "test-encode-tools")]
@@ -38,7 +44,9 @@ pub(crate) mod tools;
 pub(crate) mod ship;
 mod sources;
 mod subset;
+mod usd;
 mod web;
+mod web_gpu;
 mod web_sound;
 mod wide;
 mod work;
@@ -48,8 +56,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use deep_canvas::document::frame_rate_of;
-use deep_canvas::schedule::{default_view, Scheduler, Session as DocSession};
+use deep_canvas::document::elements_in;
+use deep_canvas::schedule::{default_view, Scheduler, Session as DocSession, REDUCED_MOTION};
 use deep_canvas::time as clock;
 use deep_canvas::timecode;
 use deep_canvas_media::analysis::loudness::{self, Loudness};
@@ -62,136 +70,156 @@ use sha2::{Digest, Sha256};
 
 use crate::frames::drawing_of;
 use crate::hub::{EvalTime, Hub, Planted};
-use crate::snapshot::Unfit;
+use crate::over3d::Class;
+use crate::snapshot::{Unfit, GPU_FAILED};
 use crate::time::{context_of, sample_rate_of};
 use frames::{Run, Sink};
 
-/// The export guards' wrong programs (#157), each only to prove its acceptance test fails on it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Guard {
-    /// The export's limiter leaves no codec margin.
-    NoCodecMargin,
-    /// A shard's first sample is rounded instead of floored.
-    ShardStartRounds,
-    /// The readiness gate counts no disk.
-    NoDiskGate,
-    /// Each raw frame is kept on disk.
-    StoresRawFrames,
-    /// export.fidelity compares the frames kept from the export's own pass.
-    FidelityKeepsFrames,
-    /// film.blank counts only the pixels under its luma floor.
-    BlankDarkOnly,
-    /// film.wrap compares the last frame with the second.
-    WrapAgainstSecond,
-    /// #507: the pdf handout's writer leaves stage 4's page out.
-    PdfSkipsStage4,
-    /// #732: the pptx writer draws each slide's first text item as a picture.
-    PptxTitleAsPicture,
-    /// #732: the pptx writer leaves the deck's first picture out.
-    PptxDropsPicture,
-    /// #732: the pptx writer draws every picture of a slide as one, under its native parts.
-    PptxFlattens,
-    /// #732: the pptx writer writes a status-bound item and its chip as native shapes.
-    PptxChipAsShape,
-    /// #732: the pptx receipt leaves an item of a picture out.
-    PptxReceiptFewer,
-    /// #169: the page keys each state by its picture and its controls alone.
-    PageKeysByPicture,
-    /// #169: the page draws its targets only as boxes on each still.
-    PageTargetsOnImage,
-    /// #468: the glTF export drops a camera's lens shift without a warning.
-    GltfDropsShift,
-    /// #518: the hand-off never gives the encode job the last frame's buffer.
-    HandoffDropsLast,
-    /// #518: a frame waits for a free slot with no deadline.
-    WaitsForSlotForever,
-    /// #518: the conversion pass rounds each block's chroma down, not to nearest.
-    Nv12RoundsDown,
-    /// #518: the export removes what is at the destination before it finds its tool.
-    ClearsDestinationFirst,
-    /// #518: the encode tool's session opens only after the first frame is drawn.
-    OpensAfterFirstFrame,
-    /// #518: a slot's index is sent before the GPU has put the frame in it.
-    SendsBeforeHash,
-    /// #172: the web export writes the export's time into the index page.
-    WebIndexExportTime,
-    /// #172: the web export writes a test variant of the player, which alone has probe().
-    WebProbeTestVariant,
-    /// #172: the web player's device request asks for the adapter's own limits.
-    WebRequestsAdapterLimits,
-    /// #172: the web player writes a fragment `control.<ID>=<value>` as an input entry.
-    WebFragmentWritesEntry,
-    /// #1041: the web player keys its saves by the page's origin alone.
-    WebSavesKeyedByOrigin,
-    /// #1041: the web player never asks the browser to keep the origin's storage persistent.
-    WebSavesNeverAskPersistence,
-    /// #189: the web player's Import record takes a record without holding it to its name's hash.
-    WebCarryImportSkipsHash,
-    /// #1040: the web export leaves out one font it names.
-    WebLeavesOutFont,
-    /// #1040: the page keys each logic item by its step hash alone.
-    PageKeysLogicByStepHash,
-    /// #1040: the page keys each state by its picture and the logic module's carried state alone.
-    PageKeysByPictureAndLogic,
-    /// #1040: the index page starts the player wherever WebGPU is.
-    WebIndexChecksWebgpuOnly,
-    /// #1040: the index page needs every feature of each `any_of` set.
-    WebIndexRequiresEveryAnyOf,
-    /// #1490: the web export takes the smallest player set whatever modules the document uses.
-    WebPicksSmallestSet,
-    /// #1490: the web export takes the full player set whatever modules the document uses.
-    WebPicksFullSet,
-    /// #1045: the web player keeps no accessibility tree beside its canvas, and no live region.
-    WebNoTree,
-    /// #1045: the web player announces each readout on every frame it draws, changed or not.
-    WebAnnouncesEveryFrame,
-    /// #2776: the web export reads no refused web answer, so it carries an entry its answer refuses.
-    WebCarriesRefused,
-    /// #2856: the web player catches a throw from the core while a piece plays and plays on.
-    WebPlaysOnFailure,
-    /// #2856: the web player leaves the index page's line that it hasn't started in place.
-    WebElementLeavesLine,
-    /// #2892: the web export stores the player's WebAssembly as it is.
-    WebStoresPlayerAsIs,
-    /// #2892: the web player inflates each stored file whole as it arrives, then checks it.
-    WebInflatesBeforeCheck,
-    /// #2892: the web export writes its time into each stored file's gzip header.
-    WebGzipHeaderTime,
-    /// #2892: the web export pads the player with 13,000,000 seeded pseudo-random bytes.
-    WebPlayerOver12mb,
-    /// #2892: the `ship` call's `bytes` sums each file's inflated bytes, not its stored bytes.
-    ShipBytesSumsInflated,
-    /// #231: the reuse compares what frames show with every reading and status binding left out.
-    ReuseAcrossReadings,
-    /// #231: the receipt's `wall` is the sum of its eight phases.
-    WallSumsPhases,
-    /// #231: pipeline compiles are timed under `draw`, not `prepare`.
-    BooksCompilesUnderDraw,
-    /// #231: a frame that shows what the frame before it showed reuses it whatever that frame's
-    /// `valid_until`.
-    ReuseIgnoresValidUntil,
-    /// #231: one export guard waits 8.4 ms on every frame.
-    ExportGuardWaits,
-    /// #231: the content key of an item that reads a spectrum array leaves the band levels out.
-    KeyWithoutSpectrumBand,
-    /// #231: each frame is read back and hashed with BLAKE3 on the CPU.
-    HashesOnCpu,
-    WebDecodesWithBrowser,
-    WebOpusOtherArithmetic,
-    WebCountsCompressedBytes,
-    WebPassesMp3,
-    WebDecodesOnFirstPlay,
-    WebSkipsWorkerDecode,
-    WebShipsOpusDecoded,
-    WebMixesInFrameLoop,
-    ShareRelativeImage,
-    ShareUnescaped,
-    ShareEmptyStillAllowed,
-    ShareReadsAiField,
-    ExrWritesToneMapped,
-    ExrDepthHalf,
-    /// A wrong encoder, muxer or reader in the helper processes, by its name there.
-    Codec(&'static str),
+deep_gpu::named! {
+    /// The export guards' wrong programs (#157), each only to prove its acceptance test fails on it.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Guard {
+        /// The export's limiter leaves no codec margin.
+        NoCodecMargin = "limiter_without_codec_margin",
+        /// A shard's first sample is rounded instead of floored.
+        ShardStartRounds = "shard_rounds_first_sample",
+        /// The readiness gate counts no disk.
+        NoDiskGate = "export_without_disk_gate",
+        /// Each raw frame is kept on disk.
+        StoresRawFrames = "export_stores_raw_frames",
+        /// export.fidelity compares the frames kept from the export's own pass.
+        FidelityKeepsFrames = "fidelity_keeps_frames",
+        /// film.blank counts only the pixels under its luma floor.
+        BlankDarkOnly = "blank_counts_dark_only",
+        /// film.wrap compares the last frame with the second.
+        WrapAgainstSecond = "wrap_compares_second_frame",
+        /// #507: the pdf handout's writer leaves stage 4's page out.
+        PdfSkipsStage4 = "pdf_writer_skips_stage_4",
+        /// #732: the pptx writer draws each slide's first text item as a picture.
+        PptxTitleAsPicture = "pptx_title_as_picture",
+        /// #732: the pptx writer leaves the deck's first picture out.
+        PptxDropsPicture = "pptx_drops_picture",
+        /// #732: the pptx writer draws every picture of a slide as one, under its native parts.
+        PptxFlattens = "pptx_flattens_behind_text",
+        /// #732: the pptx writer writes a status-bound item and its chip as native shapes.
+        PptxChipAsShape = "pptx_chip_as_shape",
+        /// #732: the pptx receipt leaves an item of a picture out.
+        PptxReceiptFewer = "pptx_receipt_lists_fewer",
+        /// #169: the page keys each state by its picture and its controls alone.
+        PageKeysByPicture = "page_keys_by_picture",
+        SheetCropsEachFrame = "sheet_crops_each_frame",
+        SheetDropsBeats = "sheet_drops_beats",
+        /// #169: the page draws its targets only as boxes on each still.
+        PageTargetsOnImage = "page_targets_on_image",
+        /// #468: the glTF export drops a camera's lens shift without a warning.
+        GltfDropsShift = "gltf_drops_shift",
+        /// #518: the hand-off never gives the encode job the last frame's buffer.
+        HandoffDropsLast = "handoff_drops_last_buffer",
+        /// #518: a frame waits for a free slot with no deadline.
+        WaitsForSlotForever = "export_waits_for_slot_forever",
+        /// #518: the conversion pass rounds each block's chroma down, not to nearest.
+        Nv12RoundsDown = "nv12_rounds_chroma_down",
+        /// #518: the export removes what is at the destination before it finds its tool.
+        ClearsDestinationFirst = "export_clears_destination_first",
+        /// #518: the encode tool's session opens only after the first frame is drawn.
+        OpensAfterFirstFrame = "export_opens_tool_after_first_frame",
+        /// #518: a slot's index is sent before the GPU has put the frame in it.
+        SendsBeforeHash = "handoff_sends_before_hash",
+        /// #172: the web export writes the export's time into the index page.
+        WebIndexExportTime = "web_index_export_time",
+        /// #172: the web export writes a test variant of the player, which alone has probe().
+        WebProbeTestVariant = "web_probe_test_variant",
+        /// #172: the web player's device request asks for the adapter's own limits.
+        WebRequestsAdapterLimits = "web_requests_adapter_limits",
+        /// #172: the web player writes a fragment `control.<ID>=<value>` as an input entry.
+        WebFragmentWritesEntry = "web_fragment_writes_entry",
+        WebViewPushesHistory = "web_view_pushes_history",
+        WebViewSetsControl = "web_view_sets_control",
+        /// #1041: the web player keys its saves by the page's origin alone.
+        WebSavesKeyedByOrigin = "web_saves_keyed_by_origin",
+        /// #1041: the web player never asks the browser to keep the origin's storage persistent.
+        WebSavesNeverAskPersistence = "web_saves_never_ask_persistence",
+        /// #189: the web player's Import record takes a record without holding it to its name's hash.
+        WebCarryImportSkipsHash = "web_carry_import_skips_hash",
+        /// #1040: the web export leaves out one font it names.
+        WebLeavesOutFont = "web_leaves_out_font",
+        /// #1040: the page keys each logic item by its step hash alone.
+        PageKeysLogicByStepHash = "page_keys_logic_by_step_hash",
+        /// #1040: the page keys each state by its picture and the logic module's carried state alone.
+        PageKeysByPictureAndLogic = "page_keys_by_picture_and_logic",
+        /// #1040: the index page starts the player wherever WebGPU is.
+        WebIndexChecksWebgpuOnly = "web_index_checks_webgpu_only",
+        /// #1040: the index page needs every feature of each `any_of` set.
+        WebIndexRequiresEveryAnyOf = "web_index_requires_every_any_of",
+        /// #1490: the web export takes the smallest player set whatever modules the document uses.
+        WebPicksSmallestSet = "web_picks_smallest_set",
+        /// #1490: the web export takes the full player set whatever modules the document uses.
+        WebPicksFullSet = "web_picks_full_set",
+        /// #1045: the web player keeps no accessibility tree beside its canvas, and no live region.
+        WebNoTree = "web_no_tree",
+        /// #1045: the web player announces each readout on every frame it draws, changed or not.
+        WebAnnouncesEveryFrame = "web_announces_every_frame",
+        /// #2776: the web export reads no refused web answer, so it carries an entry its answer refuses.
+        WebCarriesRefused = "web_export_carries_refused",
+        WebOmitsUndrawn = "web_export_omits_undrawn",
+        WebDropsParticles = "web_drops_particles",
+        WebParticlesIgnoreRemap = "web_particles_ignore_remap",
+        /// #2856: the web player catches a throw from the core while a piece plays and plays on.
+        WebPlaysOnFailure = "web_plays_on_failure",
+        /// #2856: the web player leaves the index page's line that it hasn't started in place.
+        WebElementLeavesLine = "web_element_leaves_line",
+        /// #2892: the web export stores the player's WebAssembly as it is.
+        WebStoresPlayerAsIs = "web_stores_player_as_is",
+        /// #2892: the web player inflates each stored file whole as it arrives, then checks it.
+        WebInflatesBeforeCheck = "web_inflates_before_check",
+        /// #2892: the web export writes its time into each stored file's gzip header.
+        WebGzipHeaderTime = "web_gzip_header_time",
+        /// #2892: the web export pads the player with 13,000,000 seeded pseudo-random bytes.
+        WebPlayerOver12mb = "web_player_over_12mb",
+        /// #2892: the `ship` call's `bytes` sums each file's inflated bytes, not its stored bytes.
+        ShipBytesSumsInflated = "ship_bytes_sums_inflated",
+        /// #231: the reuse compares what frames show with every reading and status binding left out.
+        ReuseAcrossReadings = "reuse_across_readings",
+        /// #231: the receipt's `wall` is the sum of its eight phases.
+        WallSumsPhases = "receipt_wall_sums_phases",
+        /// #231: pipeline compiles are timed under `draw`, not `prepare`.
+        BooksCompilesUnderDraw = "receipt_books_compiles_under_draw",
+        /// #231: a frame that shows what the frame before it showed reuses it whatever that frame's
+        /// `valid_until`.
+        ReuseIgnoresValidUntil = "reuse_ignores_valid_until",
+        /// #231: one export guard waits 8.4 ms on every frame.
+        ExportGuardWaits = "guard_waits_8_4_ms",
+        /// #231: the content key of an item that reads a spectrum array leaves the band levels out.
+        KeyWithoutSpectrumBand = "content_key_without_spectrum_band",
+        /// #231: each frame is read back and hashed with BLAKE3 on the CPU.
+        HashesOnCpu = "export_hashes_on_cpu",
+        WebDecodesWithBrowser = "web_decodes_with_browser",
+        WebOpusOtherArithmetic = "web_opus_other_arithmetic",
+        WebCountsCompressedBytes = "web_counts_compressed_bytes",
+        WebPassesMp3 = "web_passes_mp3",
+        WebDecodesOnFirstPlay = "web_decodes_on_first_play",
+        WebSkipsWorkerDecode = "web_skips_worker_decode",
+        WebShipsOpusDecoded = "web_ships_opus_decoded",
+        WebMixesInFrameLoop = "web_mixes_in_frame_loop",
+        WebPutsTokenInQuery = "page_puts_token_in_query",
+        WebConnectsAtLoad = "player_connects_at_load",
+        ShareRelativeImage = "share_relative_image",
+        ShareUnescaped = "share_unescaped",
+        ShareEmptyStillAllowed = "share_empty_still_allowed",
+        ShareReadsAiField = "share_reads_ai_field",
+        ExrWritesToneMapped = "exr_writes_tone_mapped",
+        ExrDepthHalf = "exr_depth_half",
+        MatteFromIdLayer = "matte_from_id_layer",
+        MatteIgnoresFront = "matte_ignores_front",
+        MatteAtShutterCentre = "matte_at_shutter_centre",
+        MatteSrgbCurve = "matte_srgb_curve",
+        ManifestByDocumentOrder = "manifest_by_document_order",
+        ManifestLacksValue = "manifest_lacks_value",
+        HdrSkyUploadsSrgb8 = "hdr_sky_uploads_srgb8",
+        /// A wrong encoder, muxer or reader in the helper processes, by its name there.
+        Codec(&'static str),
+        Gltf(&'static str),
+    }
 }
 
 /// #518: the encode job that reads every frame before it codes the first: the export hands a
@@ -199,7 +227,7 @@ pub enum Guard {
 pub(crate) const READS_ALL_FIRST: Guard = Guard::Codec("encode_reads_all_frames_first");
 
 /// The helper processes' wrong programs (#157), by the names they answer to.
-const CODEC_PLANTS: [&str; 23] = [
+const CODEC_PLANTS: [&str; 28] = [
     "opus_other_arithmetic",
     "encode_reads_all_frames_first",
     "encode_full_range_bt601",
@@ -224,11 +252,15 @@ const CODEC_PLANTS: [&str; 23] = [
     "decoder_ignores_orientation",
     "hdr_tags_bt709",
     "hdr_video_clamps",
+    "intake_keeps_profile_bytes",
+    "intake_converts_every_tagged",
+    "intake_ignores_gamma",
+    "intake_raises_no_notice",
+    "probe_decodes_for_tag",
 ];
 
 /// #501's wrong programs, #1897's and #157's, by the names their acceptance suites give them.
 pub(crate) fn planted(name: &str) -> Option<Planted> {
-    use Guard as G;
     Some(match name {
         "hash_xors_without_position" => Planted::HashXorsWithoutPosition,
         "span_rounds_each_frame" => Planted::SpanRoundsEachFrame,
@@ -255,74 +287,13 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "content_leaves_out_worlds" => {
             Planted::Physics(crate::physics::Planted::ContentLeavesOutWorlds)
         }
-        "limiter_without_codec_margin" => Planted::Export(G::NoCodecMargin),
-        "shard_rounds_first_sample" => Planted::Export(G::ShardStartRounds),
-        "export_without_disk_gate" => Planted::Export(G::NoDiskGate),
-        "export_stores_raw_frames" => Planted::Export(G::StoresRawFrames),
-        "fidelity_keeps_frames" => Planted::Export(G::FidelityKeepsFrames),
-        "blank_counts_dark_only" => Planted::Export(G::BlankDarkOnly),
-        "wrap_compares_second_frame" => Planted::Export(G::WrapAgainstSecond),
-        "pdf_writer_skips_stage_4" => Planted::Export(G::PdfSkipsStage4),
-        "pptx_title_as_picture" => Planted::Export(G::PptxTitleAsPicture),
-        "pptx_drops_picture" => Planted::Export(G::PptxDropsPicture),
-        "pptx_flattens_behind_text" => Planted::Export(G::PptxFlattens),
-        "pptx_chip_as_shape" => Planted::Export(G::PptxChipAsShape),
-        "pptx_receipt_lists_fewer" => Planted::Export(G::PptxReceiptFewer),
-        "page_keys_by_picture" => Planted::Export(G::PageKeysByPicture),
-        "page_targets_on_image" => Planted::Export(G::PageTargetsOnImage),
-        "gltf_drops_shift" => Planted::Export(G::GltfDropsShift),
-        "handoff_drops_last_buffer" => Planted::Export(G::HandoffDropsLast),
-        "export_waits_for_slot_forever" => Planted::Export(G::WaitsForSlotForever),
-        "nv12_rounds_chroma_down" => Planted::Export(G::Nv12RoundsDown),
-        "export_clears_destination_first" => Planted::Export(G::ClearsDestinationFirst),
-        "export_opens_tool_after_first_frame" => Planted::Export(G::OpensAfterFirstFrame),
-        "handoff_sends_before_hash" => Planted::Export(G::SendsBeforeHash),
-        "web_index_export_time" => Planted::Export(G::WebIndexExportTime),
-        "web_probe_test_variant" => Planted::Export(G::WebProbeTestVariant),
-        "web_requests_adapter_limits" => Planted::Export(G::WebRequestsAdapterLimits),
-        "web_fragment_writes_entry" => Planted::Export(G::WebFragmentWritesEntry),
-        "web_saves_keyed_by_origin" => Planted::Export(G::WebSavesKeyedByOrigin),
-        "web_saves_never_ask_persistence" => Planted::Export(G::WebSavesNeverAskPersistence),
-        "web_carry_import_skips_hash" => Planted::Export(G::WebCarryImportSkipsHash),
-        "web_leaves_out_font" => Planted::Export(G::WebLeavesOutFont),
-        "page_keys_logic_by_step_hash" => Planted::Export(G::PageKeysLogicByStepHash),
-        "page_keys_by_picture_and_logic" => Planted::Export(G::PageKeysByPictureAndLogic),
-        "web_index_checks_webgpu_only" => Planted::Export(G::WebIndexChecksWebgpuOnly),
-        "web_index_requires_every_any_of" => Planted::Export(G::WebIndexRequiresEveryAnyOf),
-        "web_picks_smallest_set" => Planted::Export(G::WebPicksSmallestSet),
-        "web_picks_full_set" => Planted::Export(G::WebPicksFullSet),
-        "web_no_tree" => Planted::Export(G::WebNoTree),
-        "web_announces_every_frame" => Planted::Export(G::WebAnnouncesEveryFrame),
-        "web_export_carries_refused" => Planted::Export(G::WebCarriesRefused),
-        "web_plays_on_failure" => Planted::Export(G::WebPlaysOnFailure),
-        "web_element_leaves_line" => Planted::Export(G::WebElementLeavesLine),
-        "web_stores_player_as_is" => Planted::Export(G::WebStoresPlayerAsIs),
-        "web_inflates_before_check" => Planted::Export(G::WebInflatesBeforeCheck),
-        "web_gzip_header_time" => Planted::Export(G::WebGzipHeaderTime),
-        "web_player_over_12mb" => Planted::Export(G::WebPlayerOver12mb),
-        "ship_bytes_sums_inflated" => Planted::Export(G::ShipBytesSumsInflated),
-        "reuse_across_readings" => Planted::Export(G::ReuseAcrossReadings),
-        "receipt_wall_sums_phases" => Planted::Export(G::WallSumsPhases),
-        "receipt_books_compiles_under_draw" => Planted::Export(G::BooksCompilesUnderDraw),
-        "reuse_ignores_valid_until" => Planted::Export(G::ReuseIgnoresValidUntil),
-        "guard_waits_8_4_ms" => Planted::Export(G::ExportGuardWaits),
-        "content_key_without_spectrum_band" => Planted::Export(G::KeyWithoutSpectrumBand),
-        "export_hashes_on_cpu" => Planted::Export(G::HashesOnCpu),
-        "web_decodes_with_browser" => Planted::Export(G::WebDecodesWithBrowser),
-        "web_opus_other_arithmetic" => Planted::Export(G::WebOpusOtherArithmetic),
-        "web_counts_compressed_bytes" => Planted::Export(G::WebCountsCompressedBytes),
-        "web_passes_mp3" => Planted::Export(G::WebPassesMp3),
-        "web_decodes_on_first_play" => Planted::Export(G::WebDecodesOnFirstPlay),
-        "web_skips_worker_decode" => Planted::Export(G::WebSkipsWorkerDecode),
-        "web_ships_opus_decoded" => Planted::Export(G::WebShipsOpusDecoded),
-        "web_mixes_in_frame_loop" => Planted::Export(G::WebMixesInFrameLoop),
-        "share_relative_image" => Planted::Export(G::ShareRelativeImage),
-        "share_unescaped" => Planted::Export(G::ShareUnescaped),
-        "share_empty_still_allowed" => Planted::Export(G::ShareEmptyStillAllowed),
-        "share_reads_ai_field" => Planted::Export(G::ShareReadsAiField),
-        "exr_writes_tone_mapped" => Planted::Export(G::ExrWritesToneMapped),
-        "exr_depth_half" => Planted::Export(G::ExrDepthHalf),
-        other => Planted::Export(G::Codec(CODEC_PLANTS.iter().find(|p| **p == other)?)),
+        other => Planted::Export(match Guard::named(other) {
+            Some(guard) => guard,
+            None => match gltf::PLANTS.iter().find(|p| **p == other) {
+                Some(p) => Guard::Gltf(p),
+                None => Guard::Codec(CODEC_PLANTS.iter().find(|p| **p == other)?),
+            },
+        }),
     })
 }
 
@@ -338,7 +309,7 @@ impl Hub<'_> {
     /// (the drawing's frame when none), over the look's ground when `opaque`. The raster the
     /// still at `t` stores, by construction: 3D writer layers with their 2D items over them, a
     /// film's sides finished and blended, or the canonical 2D raster.
-    pub(crate) fn export_frame(
+    pub(crate) fn export_instant(
         &mut self,
         sched: &mut Scheduler<'_>,
         session: &mut DocSession,
@@ -347,7 +318,7 @@ impl Hub<'_> {
         size: Option<[u16; 2]>,
         opaque: bool,
     ) -> Result<(Vec<u8>, [u16; 2]), Unfit> {
-        let drawing = self.export_evaluated(sched, session, doc, t)?;
+        let drawing = self.export_evaluated(sched, session, doc, (t, false))?;
         self.export_drawn(sched, session, doc, t, drawing, size, opaque)
     }
 
@@ -358,7 +329,7 @@ impl Hub<'_> {
         sched: &mut Scheduler<'_>,
         session: &mut DocSession,
         doc: &Value,
-        t: i64,
+        (t, reduced): (i64, bool),
     ) -> Result<crate::frames::Painted, Unfit> {
         // #504: each variant set's pick at `t`, loaded only on the frame it changes.
         crate::played::load_at(sched, session, doc, t);
@@ -368,7 +339,9 @@ impl Hub<'_> {
         if !self.media.readings.is_empty() {
             session.set_readings(self.readings_at(t));
         }
-        session.frame(sched, t, &default_view(doc));
+        let mut view = default_view(doc);
+        view[REDUCED_MOTION] = Value::Bool(reduced);
+        session.frame(sched, t, &view);
         let (block, pictures) = self.videos_at(doc, t, true);
         // #157: a video the decode worker couldn't decode at this frame stops the frame.
         if let Some(id) = undecoded(doc, &block, t) {
@@ -383,7 +356,7 @@ impl Hub<'_> {
             code: "no_drawing",
             path: "frames".into(),
         })?;
-        Ok(self.boiled(doc, t, false, drawing))
+        Ok(self.boiled(doc, t, reduced, drawing))
     }
 
     /// #231: the record's readings a frame at `t` reads: the scenario's record, then each of the
@@ -424,7 +397,7 @@ impl Hub<'_> {
         let doc = shown.as_ref();
         #[allow(unused_mut)]
         let (mut rgba, size) = if crate::geometry::popup::draws_3d(doc) {
-            self.rgba3d(doc, t, &drawing, size)?
+            self.rgba3d(doc, (t, false), &drawing, size, Class::Export)?
         } else {
             let sides = crate::film::program_of(sched, session)
                 .and_then(|p| crate::film::sides(&p, doc, t, false));
@@ -534,6 +507,20 @@ impl Hub<'_> {
 }
 
 pub const WEB_SYSTEMS_SWAPPED: &str = "web_systems_swapped";
+pub const WEB_LIVE_DRAWS_TRACK: &str = "web_live_draws_track";
+pub const WEB_TRANSFORM_DROPPED: &str = "web_transform_dropped";
+pub const WEB_SHIPS_IMAGE_MARKS_ALONE: &str = "web_ships_image_marks_alone";
+pub const WEB_PLANTED: [&str; 9] = [
+    WEB_SYSTEMS_SWAPPED,
+    WEB_LIVE_DRAWS_TRACK,
+    WEB_TRANSFORM_DROPPED,
+    WEB_SHIPS_IMAGE_MARKS_ALONE,
+    autoplay::IGNORED,
+    autoplay::EVERY_PIECE,
+    autoplay::NOT_MUTED,
+    autoplay::STAYS_PAUSED,
+    autoplay::PLAYS_PAUSED,
+];
 
 /// What an export takes in: the request fields the issue names.
 pub struct Job {
@@ -593,8 +580,13 @@ pub struct Job {
     pub pins: Vec<String>,
     /// #1250: `gif: {scale}` (or `video.gif`), an indexed look's GIF's options.
     pub gif: Value,
+    pub sheet: Value,
+    pub gltf: Value,
+    pub mattes: Option<Value>,
     /// #1042: `web: {sources}` (or `video.web`), the web player's public sources.
     pub web: Value,
+    pub print: Option<Value>,
+    pub series: Value,
     pub share: Value,
     /// #231: `purpose: draft`: an export that runs film.blank and frames.finite but not the
     /// delivery decode, stays in the app's store and is never shared, attached or sent.
@@ -642,7 +634,12 @@ impl Default for Job {
             tool: None,
             pins: Vec::new(),
             gif: Value::Null,
+            sheet: Value::Null,
+            gltf: Value::Null,
+            mattes: None,
             web: Value::Null,
+            print: None,
+            series: Value::Null,
             share: Value::Null,
             draft: false,
             readings: Vec::new(),
@@ -726,6 +723,10 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
         }
     };
     let video = c.get("video");
+    let own = |k: &str| {
+        let given = c.get(k).or_else(|| video.and_then(|v| v.get(k)));
+        given.cloned().unwrap_or(Value::Null)
+    };
     let audio = c.get("audio");
     let tc = c.get("timecode");
     // `alpha`: `straight` (or true) keeps it; absent, `none` or false draws over the ground.
@@ -801,31 +802,15 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
             .and_then(Value::as_array)
             .is_some_and(|r| r.contains(&json!("end_cut"))),
         session: s(c.get("session")),
-        lottie: c
-            .get("lottie")
-            .or_else(|| video.and_then(|v| v.get("lottie")))
-            .cloned()
-            .unwrap_or(Value::Null),
+        lottie: own("lottie"),
         notes: c
             .get("pdf")
             .and_then(|p| p.get("notes"))
             .and_then(Value::as_bool)
             .unwrap_or(false),
-        pptx: c
-            .get("pptx")
-            .or_else(|| video.and_then(|v| v.get("pptx")))
-            .cloned()
-            .unwrap_or(Value::Null),
-        dieline: c
-            .get("dieline")
-            .or_else(|| video.and_then(|v| v.get("dieline")))
-            .cloned()
-            .unwrap_or(Value::Null),
-        page: c
-            .get("page")
-            .or_else(|| video.and_then(|v| v.get("page")))
-            .cloned()
-            .unwrap_or(Value::Null),
+        pptx: own("pptx"),
+        dieline: own("dieline"),
+        page: own("page"),
         srgb: false,
         color: match video.and_then(|v| v.get("color")) {
             None => "bt709".into(),
@@ -840,29 +825,17 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
             .cloned()
             .unwrap_or(Value::Null),
         tool: crate::optional(c.get("tool"), |t| Some(t.as_str()?.to_string()))?,
-        pins: c
-            .get("brief")
-            .and_then(|b| b.get("tools"))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        pins: elements_in(c.get("brief").and_then(|b| b.get("tools")))
             .filter_map(|t| t.as_str().map(str::to_string))
             .collect(),
-        gif: c
-            .get("gif")
-            .or_else(|| video.and_then(|v| v.get("gif")))
-            .cloned()
-            .unwrap_or(Value::Null),
-        web: c
-            .get("web")
-            .or_else(|| video.and_then(|v| v.get("web")))
-            .cloned()
-            .unwrap_or(Value::Null),
-        share: c
-            .get("share")
-            .or_else(|| video.and_then(|v| v.get("share")))
-            .cloned()
-            .unwrap_or(Value::Null),
+        gif: own("gif"),
+        sheet: own("sheet"),
+        gltf: c.get("gltf").cloned().unwrap_or(Value::Null),
+        mattes: c.get("mattes").cloned(),
+        web: own("web"),
+        print: c.get("target").and_then(|t| t.get("page")).cloned(),
+        series: c.get("series").cloned().unwrap_or(Value::Null),
+        share: own("share"),
         draft: match c.get("purpose") {
             None => false,
             Some(p) => match p.as_str()? {
@@ -1123,19 +1096,17 @@ fn ride_gain(pcm: &mut [u8], hz: u32) {
 
 /// A loudness bake's readings as a receipt carries them.
 pub(crate) fn readings(l: &Loudness) -> serde_json::Map<String, Value> {
-    let n = |x: f64| if x.is_finite() { json!(x) } else { Value::Null };
-    let plr = l.true_peak - l.integrated;
     [
-        ("integrated", n(l.integrated)),
-        ("lra", n(l.range)),
-        ("max_m", n(l.momentary_max)),
-        ("max_s", n(l.short_term_max)),
-        ("true_peak", n(l.true_peak)),
-        ("sample_peak", n(l.sample_peak)),
-        ("plr", n(plr)),
+        ("integrated", l.integrated),
+        ("lra", l.range),
+        ("max_m", l.momentary_max),
+        ("max_s", l.short_term_max),
+        ("true_peak", l.true_peak),
+        ("sample_peak", l.sample_peak),
+        ("plr", l.true_peak - l.integrated),
     ]
     .into_iter()
-    .map(|(k, v)| (k.to_string(), v))
+    .map(|(k, v)| (k.to_string(), json!(v)))
     .collect()
 }
 
@@ -1178,6 +1149,20 @@ pub(crate) struct Shard {
 
 pub(crate) fn hex(d: impl AsRef<[u8]>) -> String {
     d.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn grid_of(own: Option<(u32, u32)>, doc: &Value) -> Result<((u32, u32), i64), Value> {
+    let (p, q) = own.unwrap_or_else(|| crate::time::rate_of(doc));
+    let frame = clock::frame_length(p, q)
+        .map_err(|why| json!({"code": "bad_rate", "frame_rate": [p, q], "why": why}))?;
+    Ok(((p, q), frame))
+}
+
+fn png(data: &[u8], [w, h]: [u32; 2], color: image::ExtendedColorType) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let encoder = image::codecs::png::PngEncoder::new(&mut out);
+    image::ImageEncoder::write_image(encoder, data, w, h, color).map_err(|e| e.to_string())?;
+    Ok(out)
 }
 
 /// The temporary name an export writes under, beside its output.
@@ -1234,6 +1219,45 @@ fn chapters_of(
 /// An export stopped at frame `k`: nothing is left, and the issue names the frame.
 fn stopped(k: i64, code: &str, what: &str) -> Value {
     json!({"outcome": "stopped", "code": code, "frame": k, "issues": [{"code": code, "frame": k, "what": what}]})
+}
+
+impl Hub<'_> {
+    pub(crate) fn unfailed(&mut self, k: i64) -> Result<(), Value> {
+        let ignores =
+            self.scenario.module_planted.as_deref() == Some(crate::scene3d::IGNORES_FAILED);
+        let Some(gpu) = self.gpu3() else {
+            return Ok(());
+        };
+        let sent = deep_gpu::failed::last_submission(gpu.device());
+        let failed = deep_gpu::failed::claim(gpu.device(), |_| true);
+        let frames = self.media.sent.get_or_insert_default();
+        frames.push((k, sent));
+        let Some(f) = failed.into_iter().next().filter(|_| !ignores) else {
+            return Ok(());
+        };
+        let whose = frames.iter().find(|(_, to)| f.submission <= *to);
+        let k = whose.map_or(k, |(k, _)| *k);
+        self.gpu3 = None;
+        let what = format!("frame {k}'s GPU work failed: {}", f.describe());
+        let mut stop = stopped(k, GPU_FAILED, &what);
+        stop["issues"][0]["buffer"] = json!(f.label);
+        Err(stop)
+    }
+
+    #[cfg(feature = "test-export-guards")]
+    pub(crate) fn fails_next(&mut self, doc: &Value, k: i64, [pass, form, at]: [&str; 3]) -> bool {
+        use deep_gpu::failed::{plant_next_submission, PlantedBuffer, Status};
+        let fails = test_guards::fails_buffer(doc, k, pass, at);
+        if let Some(gpu) = self.gpu3().filter(|_| fails) {
+            let kind = test_guards::FAILED_BUFFER;
+            let buffer = PlantedBuffer {
+                label: format!("{kind} frame {k} {pass} {form} {at}"),
+                statuses: vec![Status::Error],
+            };
+            plant_next_submission(gpu.device(), &[buffer]);
+        }
+        fails
+    }
 }
 
 /// Frame k's first sample at `hz`: ⌊k·Δ × hz ÷ flicks⌋ (Time and the flick).

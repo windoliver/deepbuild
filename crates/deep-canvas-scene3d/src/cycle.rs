@@ -4,14 +4,14 @@ use std::sync::Arc;
 
 use deep_canvas::camera::{Vec3, FLICKS_PER_SECOND};
 use deep_canvas::columns;
-use deep_canvas::document::Issue;
+use deep_canvas::document::{elements_in, Issue};
 use deep_canvas::schedule::Hasher;
 use serde_json::{Map, Value};
 
 use crate::arrays::{self, Reader};
 use crate::contributed::{Fills, Memo};
-use crate::geom::{Mesh, V3};
-use crate::scene::{apply, Affine3, Assets, Items, Layer3, Refused, Shape, Solid};
+use crate::geom::{box_corners, first_word, Mesh, V3};
+use crate::scene::{apply, bad, Affine3, Assets, Items, Layer3, Refused, Shape, Solid};
 use crate::trail::frame_interval;
 
 pub const ADVANCES_BY_FRAMES_DRAWN: &str = "cycle_advances_by_frames_drawn";
@@ -61,23 +61,13 @@ fn sequence(
     read: Assets<'_>,
     memo: Option<&RefCell<Memo>>,
 ) -> Result<(Arc<Mesh>, u64), Refused> {
-    let refused = |code, at: String| Refused {
-        code,
-        path: format!("{path}/{at}"),
-    };
-    let named: Vec<&str> = (params["frames"].as_array().into_iter().flatten())
-        .filter_map(Value::as_str)
-        .collect();
-    let rate = params["frame_rate"].as_f64().unwrap_or(24.0);
-    if named.is_empty() {
-        return Err(refused("out_of_range", "frames".into()));
-    }
-    if !(rate.is_finite() && rate > 0.0) {
-        return Err(refused("out_of_range", "frame_rate".into()));
-    }
+    let refused = |code, at: String| bad(code, format!("{path}/{at}"));
+    let played = crate::fixtures::played(params, path, read)?;
+    let rate = played.rate;
+    let count = played.len();
     let mixes = params["interpolate"].as_str() == Some("linear");
     let mut h = Hasher::new("scene3d.cycle");
-    for sha in &named {
+    for sha in &played.hashes {
         h.text(sha);
     }
     h.bytes(&rate.to_le_bytes()).int(i64::from(mixes));
@@ -90,19 +80,17 @@ fn sequence(
     let mut frames = Frames {
         positions: Vec::new(),
         normals: Vec::new(),
-        count: named.len() as u32,
+        count: count as u32,
         mixes,
-        span: named.len() as f64 / rate,
+        span: count as f64 / rate,
         bounds: [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]],
     };
-    for (k, sha) in named.iter().enumerate() {
-        let at = format!("frames/{k}");
-        let bytes = read(sha).ok_or_else(|| refused("asset_missing", at.clone()))?;
-        let mesh = crate::gltf::mesh(&bytes, &Value::from(0))
-            .map_err(|_| refused("out_of_range", at.clone()))?;
+    for k in 0..count {
+        let mesh = played.load(k, path, read)?;
         let rest = first.get_or_insert_with(|| mesh.clone());
-        if mesh.positions.len() != rest.positions.len() || mesh.indices != rest.indices {
-            return Err(refused("out_of_range", at));
+        let same = mesh.positions.len() == rest.positions.len() && mesh.indices == rest.indices;
+        if !same || !played.pairs(0, k) {
+            return Err(refused("out_of_range", played.at(k)));
         }
         let [lo, hi] = mesh.bounds();
         for axis in 0..3 {
@@ -122,9 +110,7 @@ fn sequence(
         cycle: Some(Arc::new(frames)),
         ..rest
     });
-    let shape = u64::from_le_bytes([
-        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
-    ]);
+    let shape = first_word(key);
     if let Some(memo) = memo {
         let kept = &mut memo.borrow_mut().sequences;
         if kept.len() >= MOST_SEQUENCES {
@@ -148,8 +134,7 @@ pub(crate) fn rest(
     };
     for (_, id) in instancers {
         let of = items.get(id).and_then(|i| i.pointer("/params/of"));
-        for proto in (of.and_then(Value::as_array).into_iter().flatten()).filter_map(Value::as_str)
-        {
+        for proto in elements_in(of).filter_map(Value::as_str) {
             let Some(item) = items.get(proto).filter(|i| i["kind"] == "mesh.sequence@1") else {
                 continue;
             };
@@ -174,11 +159,7 @@ pub(crate) fn points(mesh: &Mesh, model: &Affine3) -> Vec<Vec3> {
     let Some(frames) = &mesh.cycle else {
         return mesh.positions.iter().map(|p| apply(model, *p)).collect();
     };
-    let corner = |c: usize| {
-        let side = |axis: usize| frames.bounds[(c >> axis) & 1][axis];
-        apply(model, [side(0), side(1), side(2)])
-    };
-    (0..8).map(corner).collect()
+    box_corners(frames.bounds).map(|p| apply(model, p)).to_vec()
 }
 
 pub(crate) struct Spec {
@@ -195,10 +176,7 @@ fn within([lo, hi]: [f64; 2], v: f64) -> bool {
 impl Spec {
     pub(crate) fn read(id: &str, params: &Value, seed: u64) -> Result<Spec, Refused> {
         let cycle = &params["cycle"];
-        let bad = |field: &str| Refused {
-            code: "out_of_range",
-            path: format!("items/{id}/params/cycle/{field}"),
-        };
+        let bad = |field: &str| bad("out_of_range", format!("items/{id}/params/cycle/{field}"));
         let written = |rows: &[Value], field: &str| {
             (rows.iter().map(|v| v.as_f64().ok_or_else(|| bad(field))))
                 .collect::<Result<Vec<f64>, Refused>>()
@@ -548,5 +526,19 @@ mod tests {
         let read = columns::Read::of(&reader.column, "f64").unwrap();
         let raised = excursions(&arrays, &item, reader, &read, &arrays["brain.rate"]);
         assert_eq!(raised, [(2, 0, 0.0), (3, 1, 9.0), (5, 1, 8.5)]);
+    }
+
+    #[test]
+    fn a_sequence_prototype_whose_frames_hold_other_object_paths_is_refused_at_its_asset() {
+        use crate::fixtures::tests::{convert_sequence, third_frame_flag_renamed, SHA};
+        let params = json!({"asset": SHA, "interpolate": "linear"});
+        let played = |file: Vec<u8>| {
+            let read = move |sha: &str| (sha == SHA).then(|| file.clone());
+            let out = sequence(&params, "items/proto/params", &read, None);
+            out.err().map(|r| (r.code, r.path))
+        };
+        assert_eq!(played(convert_sequence(3, 30.0, 1.0)), None);
+        let at = ("out_of_range", "items/proto/params/asset".to_string());
+        assert_eq!(played(third_frame_flag_renamed(3)), Some(at));
     }
 }

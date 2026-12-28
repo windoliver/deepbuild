@@ -13,13 +13,13 @@ import { appendFile, mkdir, rm, stat, statfs, writeFile } from 'node:fs/promises
 import { dirname, join } from 'node:path';
 import { lookup } from 'node:dns';
 import { BlockList, createConnection, isIP, type AddressInfo, type LookupFunction } from 'node:net';
-import { Agent } from 'undici';
+import type { Agent } from 'undici';
 import { scrubValues } from '@deepbuild/evidence';
 import { ulid, type Connection, type RecordStore } from '@deepbuild/record';
-import { keychainDelete, keychainGet, keychainSet, secretServiceDelete, secretServiceGet, secretServiceSet } from '@deepbuild/supervisor';
+import { credentialManagerDelete, credentialManagerGet, credentialManagerSet, keychainDelete, keychainGet, keychainSet, secretServiceDelete, secretServiceGet, secretServiceSet } from '@deepbuild/supervisor';
 import { sha256Hex, validate } from '@deepbuild/contracts';
-import type { Entry, Ext, Manifest } from './host-types.js';
-import { CALL_MS, HostFiles, isPlain, message, trustedPath, within } from './host-shared.js';
+import type { Entry, Ext, HostGrant, Manifest } from './host-types.js';
+import { CALL_MS, HostFiles, isPlain, message, trustedPath, whole, within } from './host-shared.js';
 import { SERIES_MAX, missing, shownValue, type SeriesStore, type BoundValue, type Span, type Rollup } from './series.js';
 import type { HttpRequest, HttpAnswer, HttpClient, SecretStore, RecordedCall, Recording, Reading, Batch, SourceRead, KeyTest, StreamEvent, StreamRead, Polled, WorkDecl, LibraryDecl, Declared, ViewShown, SavedNotice } from './source-types.js';
 export type { HttpRequest, HttpAnswer, HttpClient, SecretStore, RecordedCall, Recording, Reading, Batch, SourceRead, KeyTest, StreamEvent, StreamRead, Polled, WorkDecl, LibraryDecl, Declared } from './source-types.js';
@@ -34,7 +34,7 @@ interface HostSourcesOptions {
   ask(ext: Ext, ms: number, what: string, method: string, params: unknown): Promise<unknown>;
   loopback?: boolean;
   /** #2648's planted host, which reads notices.json once, at its start. */
-  plant?: 'reads-files-at-start-only' | 'delivers-held-answer';
+  plant?: 'reads-files-at-start-only' | 'delivers-held-answer' | 'shown-while-minimized';
 }
 /** Loaded source calls, cursor and visibility state belong to this host's source service. */
 export class HostSources {
@@ -240,7 +240,7 @@ export class HostSources {
   private sourceShown(source: string, now: number): boolean {
     const bound = new Set([...this.options.exts.values()].filter((e) => e.live).flatMap((e) => [...e.views].filter(([, binds]) => binds.some((b) => BOUND.exec(b)?.[1] === source)).map(([view]) => view)));
     for (const { report, at } of this.shown.values()) {
-      if (bound.has(report.view) && now - at < SHOWN_MS && report.visible && !report.minimized && report.display_awake && !report.session_locked && !report.replica) return true;
+      if (bound.has(report.view) && now - at < SHOWN_MS && (this.options.plant === 'shown-while-minimized' || (report.visible && !report.minimized)) && report.display_awake && !report.session_locked && !report.replica) return true;
     }
     return false;
   }
@@ -324,15 +324,16 @@ export class HostSources {
    * hub makes the call (from a recording when replaying), and the plug-in gets the answer's status and body, or no
    * answer, never the network.
    */
-  async ask(ext: Ext, name: unknown, request: unknown): Promise<{ status: number | null; body: string; why?: string }> {
+  async ask(ext: Ext, name: unknown, request: unknown, picture: (frame: unknown) => Promise<Buffer>): Promise<{ status: number | null; body: string; why?: string }> {
     const id = ext.entry.id;
     if (!(ext.manifest.sources ?? []).some((s) => s.name === name && s.variant === 'model')) throw Error(`deep.source.ask: ${String(name)} isn't a model source ${id}'s manifest lists`);
-    const r = (typeof request === 'object' && request !== null ? request : {}) as { provider?: unknown; prompt?: unknown };
+    const r = (typeof request === 'object' && request !== null ? request : {}) as { provider?: unknown; prompt?: unknown; frame?: unknown };
     if (typeof r.provider !== 'string' || typeof r.prompt !== 'string') throw Error('deep.source.ask takes {provider, prompt}');
+    const png = r.frame === undefined ? undefined : await picture(r.frame);
     // The provider's host is its name's, name@version; the grant must name it for a live call.
     const host = (ext.entry.grant.hosts ?? []).find((h) => h.host === (r.provider as string).split('@')[0]) ?? null;
     try {
-      const answer = await this.sources.ask(id, name as string, host, r.prompt);
+      const answer = await this.sources.ask(id, name as string, host, r.prompt, png);
       return { status: answer.status, body: answer.body };
     } catch (e) {
       if (e instanceof NoAnswer) return { status: null, body: '', why: e.message };
@@ -429,20 +430,20 @@ const SHOWN_MIN_MS = 10_000;
 const WORK_MS = 20_000;
 /** A work source call that went out with no answer: whether it landed is unknown (#66). */
 class NoAnswer extends Error {}
-const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) > 0;
 const path = (p: unknown): p is string => typeof p === 'string' && p.startsWith('/') && !p.startsWith('//');
 
 /**
  * A `deep.registerSource` call, held to what the package declared and was granted: a name and variant its manifest
  * lists, and for a polled source a host its grant names, a secret by a handle its manifest names, sent one way.
  */
-export function declareSource(name: unknown, declared: unknown, own: { sources: { name: string; variant: string; reading?: string; host?: string }[]; secrets: { name: string }[]; hosts: string[] }): Declared {
+export function declareSource(name: unknown, declared: unknown, own: { sources: { name: string; variant: string; reading?: string; host?: string }[]; secrets: { name: string }[]; hosts: string[] }, asked?: HostGrant[]): Declared {
   const d = (typeof declared === 'object' && declared !== null ? declared : {}) as Record<string, unknown>;
   const refuse = (why: string): never => { throw Error(`deep.registerSource: ${String(name)} ${why}`); };
+  const asking = asked !== undefined && typeof d.host === 'string' && !own.hosts.includes(d.host);
   const listed = own.sources.find((s) => s.name === name && s.variant === d.variant) ?? refuse(`isn't a ${String(d.variant)} source the manifest lists`);
   if (d.variant === 'stream' && listed.reading !== 'work.item@1') return { variant: 'stream', name: name as string, work: null };
   if (d.variant !== 'polled' && d.variant !== 'stream' && d.variant !== 'library') refuse(`is a ${String(d.variant)} source, which this host doesn't call yet`);
-  if (typeof d.host !== 'string' || !own.hosts.includes(d.host)) refuse('names a host the grant doesn\'t');
+  if (typeof d.host !== 'string' || !(asking || own.hosts.includes(d.host))) refuse('names a host the grant doesn\'t');
   if (d.variant === 'library' && d.host !== listed.host) refuse(`names ${String(d.host)}, not the host ${String(listed.host)} its manifest lists`);
   if (d.variant === 'polled' && !path(d.path)) refuse('gives no path on its host');
   let secret: string | null = null;
@@ -458,6 +459,7 @@ export function declareSource(name: unknown, declared: unknown, own: { sources: 
   }
   const quota = d.quota as { per_minute?: unknown; per_day?: unknown } | undefined;
   if (!whole(quota?.per_minute) || !whole(quota?.per_day)) refuse('gives no quota of calls per minute and per day');
+  if (asking && !asked.some((a) => a.host === d.host)) asked.push({ host: d.host as string, quota: { calls: quota!.per_minute as number, per_ms: 60_000 } });
   // A work source (#66): read item by item through the hub; what a delivery into its threads is decides how it's written.
   if (d.variant === 'stream') {
     if (d.delivers !== 'comment' && d.delivers !== 'chat' && d.delivers !== 'email') refuse('says what a delivery to it is: a comment, a chat reply or an email');
@@ -537,7 +539,7 @@ function checkedLookup(loopback: boolean): LookupFunction {
 export function httpClient(options: { loopback?: boolean } = {}): HttpClient {
   const loopback = options.loopback === true;
   const checked = checkedLookup(loopback);
-  const dispatcher = new Agent({ connect: { lookup: checked } });
+  let dispatcher: Promise<Agent> | undefined;
   return async (request, signal) => {
     const url = new URL(request.url);
     const why = unreachableWhy(url.hostname, loopback);
@@ -549,7 +551,8 @@ export function httpClient(options: { loopback?: boolean } = {}): HttpClient {
       socket.once('connect', () => { socket.destroy(); resolve({ status: 200, headers: {}, body: '' }); });
       socket.once('error', reject);
     });
-    return fetchThrough(request, signal, dispatcher);
+    dispatcher ??= import('undici').then(({ Agent }) => new Agent({ connect: { lookup: checked } }));
+    return fetchThrough(request, signal, await dispatcher);
   };
 }
 /** Source transport, including the asset reachability probe. */
@@ -622,35 +625,45 @@ export function keychainStore(keychain?: string): SecretStore {
  * The Secret Service on Linux, over the session bus through the supervisor's helper: a value crosses its pipe, never a
  * command line another process could read, under the attributes the Keychain's item names.
  */
-export function secretServiceStore(): SecretStore {
+export const secretServiceStore = (): SecretStore => storeThroughHelper('the Secret Service', {
+  get: (key) => secretServiceGet(SERVICE, key),
+  set: (key, value) => secretServiceSet(SERVICE, key, `DeepBuild ${key}`, value),
+  delete: (key) => secretServiceDelete(SERVICE, key),
+});
+const credentialManagerStore = (): SecretStore => storeThroughHelper('the Credential Manager', {
+  get: (key) => credentialManagerGet(SERVICE, key),
+  set: (key, value) => credentialManagerSet(SERVICE, key, value),
+  delete: (key) => credentialManagerDelete(SERVICE, key),
+});
+function storeThroughHelper(store: string, calls: SecretStore): SecretStore {
   const named = (key: string): string => { if (!/^[A-Za-z0-9._/-]+$/.test(key)) throw Error(`${key} isn't a secret's key`); return key; };
   const why = (error: unknown): string => (error instanceof Error ? error.message : String(error)).slice(0, 200);
   return {
     async get(key) {
       try {
-        return await secretServiceGet(SERVICE, named(key));
+        return await calls.get(named(key));
       } catch (error) {
-        throw Error(`the Secret Service didn't read ${key}: ${why(error)}`);
+        throw Error(`${store} didn't read ${key}: ${why(error)}`);
       }
     },
     async set(key, value) {
       try {
-        await secretServiceSet(SERVICE, named(key), `DeepBuild ${key}`, value);
+        await calls.set(named(key), value);
       } catch (error) {
-        throw Error(`the Secret Service didn't keep ${key}: ${why(error)}`);
+        throw Error(`${store} didn't keep ${key}: ${why(error)}`);
       }
     },
     async delete(key) {
       try {
-        await secretServiceDelete(SERVICE, named(key));
+        await calls.delete(named(key));
       } catch (error) {
-        throw Error(`the Secret Service didn't remove ${key}: ${why(error)}`);
+        throw Error(`${store} didn't remove ${key}: ${why(error)}`);
       }
     },
   };
 }
-/** The OS secret store this platform has: the Keychain on macOS, the Secret Service on Linux. */
-export const osSecrets = (): SecretStore => (process.platform === 'darwin' ? keychainStore() : process.platform === 'linux' ? secretServiceStore() : noSecrets);
+/** The OS secret store this platform has: the Keychain on macOS, the Secret Service on Linux, the Credential Manager on Windows. */
+export const osSecrets = (): SecretStore => (process.platform === 'darwin' ? keychainStore() : process.platform === 'linux' ? secretServiceStore() : process.platform === 'win32' ? credentialManagerStore() : noSecrets);
 /** Opens your browser at a sign-in page. */
 const openBrowser = (url: string): Promise<void> => new Promise((done, fail) => {
   if (process.platform !== 'darwin') return fail(Error('this host opens no browser for a sign-in'));
@@ -917,7 +930,7 @@ export class Sources {
    * answered, whatever its request: a prompt holds a run's state, so a recording is a model's answers in order. Live,
    * it's a POST of the prompt to the provider's host, which the grant must name, under that host's quota, recorded.
    */
-  async ask(owner: string, name: string, host: { host: string; quota: { calls: number; per_ms: number } } | null, body: string): Promise<HttpAnswer> {
+  async ask(owner: string, name: string, host: { host: string; quota: { calls: number; per_ms: number } } | null, prompt: string, png?: Buffer): Promise<HttpAnswer> {
     const replay = this.options.replay;
     if (replay) {
       const at = replay.calls.findIndex((c, i) => !this.replayed.has(i) && c.source === name);
@@ -929,7 +942,10 @@ export class Sources {
     }
     if (!host) throw new NoAnswer(`${name}'s provider is at no host the grant names`);
     const perDay = Math.max(1, Math.round((host.quota.calls * DAY) / Math.max(1, host.quota.per_ms)));
-    return this.workFetch(owner, name, { host: host.host, secret: null, auth: null, quota: { per_minute: host.quota.calls, per_day: perDay } }, { method: 'POST', path: '/', headers: { 'content-type': 'text/plain' }, body });
+    const asked = png
+      ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, frame: { media_type: 'image/png', data: png.toString('base64') } }) }
+      : { headers: { 'content-type': 'text/plain' }, body: prompt };
+    return this.workFetch(owner, name, { host: host.host, secret: null, auth: null, quota: { per_minute: host.quota.calls, per_day: perDay } }, { method: 'POST', path: '/', ...asked });
   }
 
   /** A networked asset job's file: quota on each bounded range, resumable on no answer, admitted only by its hash. */

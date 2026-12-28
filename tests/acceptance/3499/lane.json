@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: card.test.ts and plants.test.ts run the plain words lane as scripts/lanes.mjs lists it, which builds deep-replica's deep-plain-words with cargo and draws its run headless from target/, as tests/acceptance/3497 does" }

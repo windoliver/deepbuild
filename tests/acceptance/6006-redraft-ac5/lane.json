@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its file builds deep-show with cargo on this Mac and for linux/amd64 in a local image under emulation, with caches under target/acceptance-6006-linux/, and runs it in both; nothing is timed", "timed": [], "slow": ["ac5-linux.test.ts"] }

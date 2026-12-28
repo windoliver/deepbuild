@@ -1,0 +1,28 @@
+Base b140150ddc: a reading from source, not a run. The builds of deep-gpu and deep-show and `npm ci` waited for a build
+grant on a loaded machine and none came inside this job's 30 minutes, so no test ran at the base and the folder
+wasn't typechecked; Node loaded every file with its types stripped. Each line below says how the test fails there by what the base's code does; none of them passes there, and none is a guard. The page driver
+(web.ts) did run, under a test grant: headless Chrome on a page of this job's own whose deep-player paints one color at 0 s
+gave that color back exactly.
+
+web.test.ts
+  AC1 #5685.cb98104d a scene whose look has an exposure, a tone map, a grade and a pinned 33³ LUT draws in a browser ...
+    FAIL: the export is delivered and the player builds its 3D look from the document's roles alone
+    (crates/deep-player/src/draw.rs: `evaluate(doc, t, &p.look.light, …)`), with no exposure, tone map, grade or
+    transform, so nearly every pixel is more than 2 code values from the app's still: "the page's frame: … of 172800
+    pixels are more than 2 code values from the app's still".
+  AC3 #5685.136db695 the web export of a scene whose LUT is missing from the store, or has a NaN in it, is refused ...
+    FAIL: `export_web` reads what the document names by hash, and the look file names the LUT, not the document, so
+    both exports are delivered: each answers no code, and each writes a page.
+  AC4 #5685.95a8f4cd the page the planted web_transform_dropped exports fails criterion 1 on its pixels
+    FAIL, BLOCKED: `planted: "web_transform_dropped"` is no name deep-show knows, so the scenario is refused
+    ({"ok": false}) and reads "the planted program web_transform_dropped isn't built".
+
+canvas.test.ts (with the screen unlocked; a locked one is INCONCLUSIVE)
+  AC2 #5685.c1f3d30b a scene whose look has an exposure, a tone map, a grade and a pinned 33³ LUT draws in the app's window ...
+    FAIL: `scene_view::dressed` reads the look with `Look3::read`, which checks the pin's shape and leaves
+    `color_transform` empty, so the slot holds the graded frame without the LUT: "the live canvas's frame: … pixels are
+    more than 2 code values from the app's still".
+  AC3 #5685.136db695 a scene whose LUT is missing from the store, or has a NaN in it, shows the reason ...
+    FAIL: nothing reads the LUT, so for both the window shows no reason and draws a frame of the scene.
+  AC4 #5685.95a8f4cd the app under DEEP_CANVAS_PLANT=drops_color_transform fails on its pixels ...
+    FAIL: the shipped app fails criterion 2 first (the base is that wrong program and ignores the plant's name).

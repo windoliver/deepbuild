@@ -227,22 +227,57 @@ pub(super) fn expand_one(
         ("instance", json!(id)),
         ("fw", json!(fw)),
         ("fh", json!(fh)),
+        ("parent_box", parent_box(items, &item, resolved)),
     ];
     let mut env: Vec<(String, Value)> = (scope.into_iter().map(|(k, v)| (k.to_string(), v)))
         .chain(inputs.iter().map(|(k, v)| (k.clone(), v.clone())))
         .chain(inputs::named(recipe, &inputs, items))
         .collect();
     for (name, expr) in &recipe.lets {
-        match expr.eval_in(&env, spent) {
+        let read = match expr.each() {
+            None => expr.eval_in(&env, spent),
+            Some(each) => match elements_of(each, &mut inputs, items, resolved, planted) {
+                Some((_, Ok(list))) => spent.take(list.len() as u64).map(|()| Value::Array(list)),
+                Some((b, Err(why))) => Err(format!("the elements of `{b}#{}`: {why}", each.part)),
+                None => Err(format!(
+                    "`{}` holds no item whose module gives the elements of `{}`",
+                    each.input, each.part
+                )),
+            },
+        };
+        match read {
             Ok(v) => env.push((name.clone(), v)),
             Err(what) => {
-                issues.push(Issue::error(
-                    "out_of_range",
-                    id,
-                    at(&format!("let/{name}")),
-                    expr.source().clone(),
-                    &format!("let `{name}`: {what}"),
-                ));
+                let reads = if what == UNMAPPED {
+                    expr.names()
+                } else {
+                    Default::default()
+                };
+                let refused: BTreeSet<String> = reads
+                    .into_iter()
+                    .filter(|n| recipe.inputs.contains_key(n))
+                    .collect();
+                for word in &refused {
+                    issues.push(Issue::error(
+                        "out_of_range",
+                        id,
+                        at(&format!("params/{word}")),
+                        inputs[word].clone(),
+                        &format!(
+                            "{what}: {}'s input `{word}`, read by let `{name}`",
+                            recipe.id
+                        ),
+                    ));
+                }
+                if refused.is_empty() {
+                    issues.push(Issue::error(
+                        "out_of_range",
+                        id,
+                        at(&format!("let/{name}")),
+                        expr.source().clone(),
+                        &format!("let `{name}`: {what}"),
+                    ));
+                }
                 return None;
             }
         }
@@ -344,21 +379,14 @@ pub(super) fn expand_one(
         let elements = match &step.each {
             None => None,
             Some(each) => {
-                let held = inputs.get(&each.input).cloned().unwrap_or(Value::Null);
                 let path = at(&format!("steps/{}/repeat/each", step.id));
-                let builder = held
-                    .as_str()
-                    .and_then(|b| items.get(b).map(|item| (b, item)));
-                let hook = builder
-                    .and_then(|(_, item)| super::super::kind_text(item))
-                    .and_then(|k| k.rsplit_once('@'))
-                    .and_then(|(full, _)| resolved.elements.get(full));
-                let (Some((b, _)), Some(hook)) = (builder, hook) else {
+                let Some((b, listed)) = elements_of(each, &mut inputs, items, resolved, planted)
+                else {
                     issues.push(Issue::error(
                         "ref_unresolved",
                         id,
                         path,
-                        held,
+                        inputs.get(&each.input).cloned().unwrap_or(Value::Null),
                         &format!(
                             "step `{}` repeats over `{}`, which holds no builder item of the document",
                             step.id, each.input
@@ -366,18 +394,6 @@ pub(super) fn expand_one(
                     ));
                     return None;
                 };
-                // The document's items are lent whole to the elements function and taken back,
-                // never copied.
-                let mut doc = Map::new();
-                doc.insert("items".into(), Value::Object(std::mem::take(items)));
-                let mut doc = Value::Object(doc);
-                let plant = planted
-                    .each_per_triangle
-                    .then_some("each_face_per_triangle");
-                let listed = hook(&doc, b, &doc["items"][b], &each.part, &each.domain, plant);
-                if let Value::Object(lent) = doc["items"].take() {
-                    *items = lent;
-                }
                 match listed {
                     Ok(list) if list.len() as u64 <= MAX_REPEAT => Some(list),
                     Ok(list) => {
@@ -644,6 +660,9 @@ pub(super) fn expand_one(
                     fields.insert(key.into(), v.clone());
                 }
             }
+            if let (Some(held), None) = (member(&item, "held"), &step.parent) {
+                fields.insert("held".into(), held.clone());
+            }
             let mut params = params;
             for (k, v) in value.iter().flat_map(|(_, given)| given) {
                 params.entry(k.clone()).or_insert_with(|| v.clone());
@@ -670,7 +689,11 @@ pub(super) fn expand_one(
                 }
             }
             // Its own parent and adjustments over the instance's (#142).
-            for (key, t) in [("parent", &step.parent), ("adjust", &step.adjust)] {
+            for (key, t) in [
+                ("parent", &step.parent),
+                ("adjust", &step.adjust),
+                ("drivers", &step.drivers),
+            ] {
                 let Some(t) = t else { continue };
                 match t.eval_in(&scope, spent) {
                     Ok(v) => {
@@ -968,9 +991,10 @@ pub(super) fn expand_one(
     }
     Some(Expansion {
         instance: id.to_string(),
-        kind: super::super::kind_text(&item)
-            .unwrap_or_default()
-            .to_string(),
+        kind: match super::super::kind_text(&item).unwrap_or_default() {
+            word if !word.contains('@') => format!("{}@{}", recipe.id, recipe.major),
+            kind => kind.to_string(),
+        },
         pack: pack.id.text(),
         key,
         items: derived,
@@ -983,4 +1007,76 @@ pub(super) fn expand_one(
         report: Map::new(),
         passed,
     })
+}
+
+fn parent_box(items: &Map<String, Value>, item: &Value, resolved: &Resolved<'_>) -> Value {
+    let Some(parent) = member(item, "parent").and_then(Value::as_str) else {
+        let [fw, fh] = resolved.frame;
+        return json!([0.0, 0.0, fw, fh]);
+    };
+    let params = items.get(parent).and_then(|p| member(p, "params"));
+    let read = |key: &str, i: usize| params?.get(key)?.get(i)?.as_f64();
+    let kind = items.get(parent).and_then(|p| member(p, "kind")?.as_str());
+    let lays = |layout: Option<&Value>| layout.and_then(Value::as_str).is_some_and(|l| l != "none");
+    let (lays_out, got) = if kind == Some("frame@1") {
+        let got = [
+            read("box", 0),
+            read("box", 1),
+            read("box", 2),
+            read("box", 3),
+        ];
+        (lays(params.and_then(|p| p.get("layout"))), got)
+    } else {
+        let at = |i| read("position", i).or(Some(0.0));
+        let steps = kind.and_then(|k| resolved.recipe(k)).map(|(_, r)| &r.steps);
+        let lays_out = steps.into_iter().flatten().any(|s| {
+            s.kind == "frame@1"
+                && s.params
+                    .iter()
+                    .any(|(k, t)| k == "layout" && lays(Some(t.source())))
+        });
+        (lays_out, [at(0), at(1), read("size", 0), read("size", 1)])
+    };
+    match got {
+        [Some(_), Some(_), Some(w), Some(h)] if lays_out && w > 0.0 && h > 0.0 => {
+            json!([0.0, 0.0, w, h])
+        }
+        [Some(x), Some(y), Some(w), Some(h)] if w > 0.0 && h > 0.0 => json!([x, y, w, h]),
+        _ => json!([0.0, 0.0, 0.0, 0.0]),
+    }
+}
+
+fn elements_of(
+    each: &Each,
+    inputs: &mut Map<String, Value>,
+    items: &mut Map<String, Value>,
+    resolved: &Resolved<'_>,
+    planted: Planted,
+) -> Option<(String, Result<Vec<Value>, String>)> {
+    let b = inputs.get(&each.input)?.as_str()?.to_string();
+    let hook = super::super::kind_text(items.get(&b)?)
+        .and_then(|k| k.rsplit_once('@'))
+        .and_then(|(full, _)| resolved.elements.get(full))?;
+    let mut doc = Map::new();
+    doc.insert("items".into(), Value::Object(std::mem::take(items)));
+    doc.insert("inputs".into(), Value::Object(std::mem::take(inputs)));
+    let mut doc = Value::Object(doc);
+    let plant = planted
+        .each_per_triangle
+        .then_some("each_face_per_triangle");
+    let listed = hook(
+        &doc,
+        &b,
+        &doc["items"][b.as_str()],
+        &each.part,
+        &each.domain,
+        plant,
+    );
+    if let Value::Object(lent) = doc["items"].take() {
+        *items = lent;
+    }
+    if let Value::Object(lent) = doc["inputs"].take() {
+        *inputs = lent;
+    }
+    Some((b, listed))
 }

@@ -1,0 +1,17 @@
+#1394 acceptance suite at the base 658b8cd641, attempted once on the reference Mac (macOS 27.2), node v26.14.0.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/1394/tsconfig.json
+(no output: the type check passes)
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=15 node scripts/throttle.mjs test --wait 15 -- npx vitest run --root tests/acceptance/1394 --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1394-6dee82/agent-ac9c9a8b75d76661e/tests/acceptance/1394
+(stopped by PID after 18 minutes, still in the first file's build)
+
+INCONCLUSIVE: the test and build grants came, but the first build of deep-gpu in this worktree's empty target/ was
+still compiling dependencies when this job's 30 minutes ended, at a load average of 64. No test ran at the base, so no
+failure is recorded here, and no fixture document has been drawn yet.
+
+Expected there, from reading the base: `medium` and `medium_reference` are no calls of crates/deep-gpu-layer/src/calls.rs
+and `majorant_half_height` and `medium_removed` no planted names, so AC1 to AC5, AC8 and AC6's twin fail on the missing
+call or name. The base's volume@1 reads no `medium` and its final traces no cloud, so AC7 fails on the missing `media`
+or the black final. AC6's first test may pass: the base already draws and traces a fog of its default density.

@@ -1,0 +1,18 @@
+(module
+  (memory (export "memory") 1 1)
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 8192))
+  (global $h (mut f64) (f64.const 0))
+  (global $last (mut i64) (i64.const -1000))
+  (func (export "init") (param $seed i64))
+  (func (export "step") (param $k i64)
+    (f64.store (i32.const 8200) (f64.mul (f64.convert_i64_u (i64.rem_u (local.get $k) (i64.const 60))) (f64.const 6)))
+    (if (i32.load (i32.const 8208)) (then (return)))
+    (if (i32.load (i32.const 0))
+      (then
+        (if (i64.lt_s (i64.sub (local.get $k) (global.get $last)) (i64.const 30))
+          (then (global.set $h (f64.max (f64.const 0) (f64.sub (global.get $h) (f64.const 0.2)))))
+          (else (global.set $h (f64.min (f64.const 1) (f64.add (global.get $h) (f64.const 0.2))))))
+        (global.set $last (local.get $k))))
+    (f64.store (i32.const 8192) (global.get $h))
+    (i32.store (i32.const 8208) (f64.ge (global.get $h) (f64.const 0.999)))))

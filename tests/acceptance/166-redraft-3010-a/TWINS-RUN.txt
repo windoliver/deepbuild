@@ -1,0 +1,256 @@
+Base 3568465da1, 2026-12-15, a shared Mac under load. Each twin was laid, built and run once; each fails, and the base
+passes in the same test grant (BASE-RUN.txt).
+
+How each twin was laid: `git archive HEAD` of this worktree extracted to <tmp>/blind-166a/tree (no .git), and for each
+twin a clone of that tree and of its own CARGO_TARGET_DIR (<tmp>/blind-166a/target-<twin>, never the shared target),
+with the twin's twins/<twin>/lines.json laid the way scripts/proof-runs.mjs's twinOverlay lays it: each edit's `find`
+lines matched at exactly one place and replaced by its `wrong` lines. The diffs laid, against the base:
+
+wake-keeps-last-frame, crates/deep-gpu-layer/src/trails.rs (the planted wake_keeps_last_frame, on for every run):
+119,121c119
+<     if planted != Some(Planted::WakeKeepsLastFrame) {
+<         return;
+<     }
+---
+>     let _ = planted;
+
+logic-wake-refused, crates/deep-canvas-scene3d/src/water.rs:
+922,924d921
+<     if handles.is_empty() {
+<         return Ok(());
+<     }
+945c942
+<         if chain.iter().any(|c| handles.contains(c)) {
+---
+>         if chain.iter().any(|c| handles.contains(c)) || deep_canvas_motion::trail::logic_moved(doc, wake) {
+
+oldest-step-unheld, crates/deep-canvas-scene3d/src/trail.rs:
+97c97
+<         true => 0,
+---
+>         true => i64::MIN,
+
+dragged-wake-drawn, crates/deep-canvas-scene3d/src/water.rs:
+926,928c926
+<         let source = item
+<             .pointer("/params/water/wake/item")
+<             .or_else(|| item.pointer("/params/trail/of"));
+---
+>         let source = item.pointer("/params/trail/of");
+
+drag-names-no-item, crates/deep-canvas-scene3d/src/water.rs:
+946c946
+<             return Err(bad("out_of_range", format!("items/{wake}")));
+---
+>             return Err(bad("out_of_range", "items".to_string()));
+
+Builds, under build grants (PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0):
+scripts/lease node scripts/throttle.mjs build --wait 60 -- node <tmp>/blind-166a/cargo-in.mjs <tmp>/blind-166a/tree build --locked --bin deep-gpu
+    wake-keeps-last-frame: Finished `dev` profile [unoptimized] target(s) in 7m 53s, exit 0
+scripts/lease node scripts/throttle.mjs build --wait 60 -- node <tmp>/blind-166a/build-twins.mjs logic-wake-refused oldest-step-unheld dragged-wake-drawn drag-names-no-item
+    logic-wake-refused: Finished in 3m 41s, exit 0
+    oldest-step-unheld: Finished in 3m 05s, exit 0
+    dragged-wake-drawn: Finished in 2m 36s, exit 0
+    drag-names-no-item: Finished in 2m 31s, exit 0
+
+Runs, in one test grant after the base, asked 12:26:06, granted 13:12:23 (one-minute load 25.8 on asking):
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node <tmp>/blind-166a/run-twins.mjs base wake-keeps-last-frame logic-wake-refused oldest-step-unheld dragged-wake-drawn drag-names-no-item
+which, for each twin, runs from this worktree with CARGO_TARGET_DIR=<tmp>/blind-166a/target-<twin>:
+node node_modules/vitest/vitest.mjs run --root <tmp>/blind-166a/tree-<twin>/tests/acceptance/166-redraft-3010-a --testTimeout=600000 --reporter=verbose
+(the suite's own beforeAll `cargo build --locked --bin deep-gpu` found each twin's build fresh). The first twin's tree
+and target are <tmp>/blind-166a/tree and target.
+
+What each fails on, the failure line naming what the clause names:
+- wake-keeps-last-frame: test 1, "the wake behind boat at 20 s: the frame seeked to 20 s (...) differs from the one
+  played to 20 s (...), so it isn't read from tow's bake", and the same at 3 s. Test 2 passes.
+- logic-wake-refused: test 1, "the wake behind boat, which the logic item tow moves, is refused instead of read from
+  tow's bake (played from 0 s): {"code":"out_of_range","reason":"items/boat"}", and the same seeked to 20 s and 3 s.
+  Test 2 passes.
+- oldest-step-unheld: test 1, "the wake behind boat seeked to 3 s (...) differs from the one behind a boat hold channels
+  move through tow's steps (...): its samples before step 0 don't hold tow's oldest kept step". At 20 s, whose samples
+  stay after step 0, it agrees. Test 2 passes.
+- dragged-wake-drawn: test 2, "the wake behind boat, which the control steer drags live, is drawn, not refused at
+  check: {"frames":[...]}". Test 1 passes.
+- drag-names-no-item: test 2, "the refusal of the wake behind the dragged boat doesn't name the item boat:
+  {"code":"out_of_range","reason":"items"}". Test 1 passes.
+
+The runs, as printed:
+
+== wake-keeps-last-frame, Tue Dec 15 2026 13:13:40 GMT-0800 (Pacific Standard Time)
+
+ RUN  v5.0.5 <tmp>/blind-166a/tree/tests/acceptance/166-redraft-3010-a
+
+ × wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: seeked and played it gives one pixel hash at 20 s and at 3 s, the one a boat hold channels move through the same steps gives 38597ms
+   → the wake behind the logic-moved boat: expected [ …(2) ] to deeply equal []
+ ✓ wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a live drag moves is refused at check naming boat, and the same dragged boat with no wake is drawn 255ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: seeked and played it gives one pixel hash at 20 s and at 3 s, the one a boat hold channels move through the same steps gives
+AssertionError: the wake behind the logic-moved boat: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the wake behind boat at 20 s: the frame seeked to 20 s (f20d7dbf9e21) differs from the one played to 20 s (d1dded5a3d54), so it isn't read from tow's bake",
++   "the wake behind boat at 3 s: the frame seeked to 3 s (0e715e498c66) differs from the one played to 3 s (59f05409cd1f), so it isn't read from tow's bake",
++ ]
+
+ ❯ wake.test.ts:58:73
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  13:13:41
+   Duration  39.95s (tests 100%)
+
+== wake-keeps-last-frame vitest exit 1, Tue Dec 15 2026 13:14:20 GMT-0800 (Pacific Standard Time)
+== logic-wake-refused, Tue Dec 15 2026 13:14:20 GMT-0800 (Pacific Standard Time)
+
+ RUN  v5.0.5 <tmp>/blind-166a/tree-logic-wake-refused/tests/acceptance/166-redraft-3010-a
+
+ × wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: seeked and played it gives one pixel hash at 20 s and at 3 s, the one a boat hold channels move through the same steps gives 4807ms
+   → the wake behind the logic-moved boat: expected [ …(3) ] to deeply equal []
+ ✓ wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a live drag moves is refused at check naming boat, and the same dragged boat with no wake is drawn 220ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: seeked and played it gives one pixel hash at 20 s and at 3 s, the one a boat hold channels move through the same steps gives
+AssertionError: the wake behind the logic-moved boat: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the wake behind boat, which the logic item tow moves, is refused instead of read from tow's bake (played from 0 s): {\"code\":\"out_of_range\",\"reason\":\"items/boat\"}",
++   "the wake behind boat, which the logic item tow moves, is refused instead of read from tow's bake (seeked to 20 s): {\"code\":\"out_of_range\",\"reason\":\"items/boat\"}",
++   "the wake behind boat, which the logic item tow moves, is refused instead of read from tow's bake (seeked to 3 s): {\"code\":\"out_of_range\",\"reason\":\"items/boat\"}",
++ ]
+
+ ❯ wake.test.ts:58:73
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  13:14:21
+   Duration  6.21s (tests 99%, transform 1%)
+
+== logic-wake-refused vitest exit 1, Tue Dec 15 2026 13:14:27 GMT-0800 (Pacific Standard Time)
+== oldest-step-unheld, Tue Dec 15 2026 13:14:27 GMT-0800 (Pacific Standard Time)
+
+ RUN  v5.0.5 <tmp>/blind-166a/tree-oldest-step-unheld/tests/acceptance/166-redraft-3010-a
+
+ × wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: seeked and played it gives one pixel hash at 20 s and at 3 s, the one a boat hold channels move through the same steps gives 37242ms
+   → the wake behind the logic-moved boat: expected [ Array(1) ] to deeply equal []
+ ✓ wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a live drag moves is refused at check naming boat, and the same dragged boat with no wake is drawn 220ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: seeked and played it gives one pixel hash at 20 s and at 3 s, the one a boat hold channels move through the same steps gives
+AssertionError: the wake behind the logic-moved boat: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the wake behind boat seeked to 3 s (2c7574a01cb7) differs from the one behind a boat hold channels move through tow's steps (b939f8cc6409): its samples before step 0 don't hold tow's oldest kept step",
++ ]
+
+ ❯ wake.test.ts:58:73
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  13:14:27
+   Duration  38.55s (tests 100%)
+
+== oldest-step-unheld vitest exit 1, Tue Dec 15 2026 13:15:06 GMT-0800 (Pacific Standard Time)
+== dragged-wake-drawn, Tue Dec 15 2026 13:15:06 GMT-0800 (Pacific Standard Time)
+
+ RUN  v5.0.5 <tmp>/blind-166a/tree-dragged-wake-drawn/tests/acceptance/166-redraft-3010-a
+
+ ✓ wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: seeked and played it gives one pixel hash at 20 s and at 3 s, the one a boat hold channels move through the same steps gives 41318ms
+ × wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a live drag moves is refused at check naming boat, and the same dragged boat with no wake is drawn 290ms
+   → the wake behind the dragged boat: expected [ Array(1) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a live drag moves is refused at check naming boat, and the same dragged boat with no wake is drawn
+AssertionError: the wake behind the dragged boat: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the wake behind boat, which the control steer drags live, is drawn, not refused at check: {\"frames\":[{\"frame\":0,\"settled\":true,\"samples\":{\"drawn\":1,\"settling\":false},\"history\":{\"mode\":\"none\",\"shows\":0,\"window\":[],\"rendered\":[]},\"resident\":[],\"selection\":[],\"hdr\":{\"state\":\"off\",\"headroom\":1},\"frame_seq\":0,\"pixel_hash\":\"ccb6ebf17466bed4ad28bc4952231aff8dfdd568abbe838137cdd41d2efdb427\",\"operators\":[]}],\"passes\":[{\"name\":\"scene3d.geometry\",\"reads\":[],\"writes\":[\"linear\",\"ids\",\"depth\"]},{\"name\":\"scene3d.output\",\"reads\":[\"linear\"],\"writes\":[\"final\"]}],\"status\":{\"shows\":false,\"look\":\"document\",\"distance\":null,\"guard\":null,\"marks\":[],\"legend\":[]},\"surface\":{\"internal_scale\":1,\"upscale\":\"none\",\"sharpen\":0.2,\"size_px\":[320,180],\"internal_px\":[320,180],\"mirror_px\":[160,90],\"msaa\":4},\"render_targets\":[{\"name\":\"color\",\"sample_count\":4},{\"name\":\"ids\",\"sample_count\":4},{\"name\":\"depth\",\"sample_count\":4}],\"layers\":[{\"layer\":\"main\",\"writer\":\"agent-a\",\"band\":\"agent\"}],\"operator_pipelines\":[],\"packs\":[],\"notices\":[]}",
++ ]
+
+ ❯ wake.test.ts:63:71
+     61|   it(`${CRITERION} a wake behind a boat a live drag moves is refused a…
+     62|     requireGpu();
+     63|     expect(draggedWakeFailures(), 'the wake behind the dragged boat').…
+       |                                                                       ^
+     64|   }, TIMEOUT);
+     65| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  13:15:06
+   Duration  42.63s (tests 100%)
+
+== dragged-wake-drawn vitest exit 1, Tue Dec 15 2026 13:15:49 GMT-0800 (Pacific Standard Time)
+== drag-names-no-item, Tue Dec 15 2026 13:15:49 GMT-0800 (Pacific Standard Time)
+
+ RUN  v5.0.5 <tmp>/blind-166a/tree-drag-names-no-item/tests/acceptance/166-redraft-3010-a
+
+ ✓ wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: seeked and played it gives one pixel hash at 20 s and at 3 s, the one a boat hold channels move through the same steps gives 41702ms
+ × wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a live drag moves is refused at check naming boat, and the same dragged boat with no wake is drawn 278ms
+   → the wake behind the dragged boat: expected [ Array(1) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a live drag moves is refused at check naming boat, and the same dragged boat with no wake is drawn
+AssertionError: the wake behind the dragged boat: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the refusal of the wake behind the dragged boat doesn't name the item boat: {\"code\":\"out_of_range\",\"reason\":\"items\"}",
++ ]
+
+ ❯ wake.test.ts:63:71
+     61|   it(`${CRITERION} a wake behind a boat a live drag moves is refused a…
+     62|     requireGpu();
+     63|     expect(draggedWakeFailures(), 'the wake behind the dragged boat').…
+       |                                                                       ^
+     64|   }, TIMEOUT);
+     65| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  13:15:49
+   Duration  43.66s (tests 100%)
+
+== drag-names-no-item vitest exit 1, Tue Dec 15 2026 13:16:32 GMT-0800 (Pacific Standard Time)

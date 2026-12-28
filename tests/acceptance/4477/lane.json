@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: panel.test.ts builds deep-app with panel-check by cargo and runs it, hub.test.ts starts two real hubs from packages/cli/dist, which run deep-hook from target/, and host.test.ts opens the supervisor and runs packages in its sandbox", "timed": [], "slow": ["hub.test.ts", "panel.test.ts"] }

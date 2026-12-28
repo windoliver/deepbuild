@@ -162,7 +162,7 @@ test('the unit lane runs only test files inside the declared test paths, which p
   const cwd = mkdtempSync(join(tmpdir(), 'deep-preflight-test-paths-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   mkdirSync(join(cwd, 'scripts'));
-  for (const file of ['scripts/lanes.mjs', 'scripts/lanes-lists.mjs', 'scripts/config-eval.mjs', 'scripts/verdict-proofs.mjs', 'vitest.config.ts']) copyFileSync(new URL(`../${file}`, import.meta.url), join(cwd, file));
+  for (const file of ['scripts/lanes.mjs', 'scripts/lanes-lists.mjs', 'scripts/config-eval.mjs', 'scripts/verdict-proofs.mjs', 'scripts/known-lists.mjs', 'scripts/lanes-4688.mjs', 'vitest.config.ts']) copyFileSync(new URL(`../${file}`, import.meta.url), join(cwd, file));
   symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(cwd, 'node_modules'));
   writeFileSync(join(cwd, 'package.json'), '{ "type": "module" }');
   const write = (file, body) => { mkdirSync(join(cwd, file, '..'), { recursive: true }); writeFileSync(join(cwd, file), body); };
@@ -203,7 +203,7 @@ test('the unit lane runs each reference-Mac budget file alone, after the paralle
     .flatMap(({ name: issue }) => readdirSync(new URL(`tests/acceptance/${issue}/`, root)).map((file) => `tests/acceptance/${issue}/${file}`))
     .filter((file) => file.endsWith('.test.ts') && !listed([...byHand, ...ownLane, ...ruledParallel], file)
       && readFileSync(new URL(file, root), 'utf8').includes('environmentProblem()'));
-  assert.ok(gated.includes('tests/acceptance/14/budgets.test.ts'), gated.join('\n'));
+  assert.ok(gated.includes('tests/acceptance/42/budgets.test.ts'), gated.join('\n'));
   const vitest = checks.find(({ name }) => name === 'unit').commands.filter((parts) => parts[1]?.endsWith('vitest.mjs'));
   const [parallel, alone] = vitest;
   assert.ok(!parallel.includes('--no-file-parallelism') && alone.includes('--no-file-parallelism'), 'the parallel block runs first');

@@ -11,7 +11,7 @@ use crate::{App, Planted};
 
 /// The lane's GPU fixtures, `parity/relation/<name>.scene` each: a relation's sides as documents
 /// and looks, its size and frame.
-const FIXTURES: [(&str, &str); 8] = [
+const FIXTURES: [(&str, &str); 11] = [
     (
         "exposure-doubles",
         include_str!("../fixtures/parity/relation/exposure-doubles.json"),
@@ -43,6 +43,18 @@ const FIXTURES: [(&str, &str); 8] = [
     (
         "light-level",
         include_str!("../fixtures/parity/relation/light-level.json"),
+    ),
+    (
+        "penumbra",
+        include_str!("../fixtures/parity/relation/penumbra.json"),
+    ),
+    (
+        "surface-back",
+        include_str!("../fixtures/parity/relation/surface-back.json"),
+    ),
+    (
+        "blur-ramp",
+        include_str!("../fixtures/parity/relation/blur-ramp.json"),
     ),
 ];
 
@@ -119,9 +131,16 @@ fn judged(app: &mut App, out: &str, name: &str, text: &str) -> (&'static str, Op
             Err(e) => return blocked(e),
         }
     }
-    for (sha, gltf) in fixture["assets"].as_object().into_iter().flatten() {
-        let bytes = gltf.as_str().unwrap_or_default().as_bytes();
-        match written(format!("{sha}.gltf"), bytes) {
+    for (sha, asset) in fixture["assets"].as_object().into_iter().flatten() {
+        let text = asset.as_str().unwrap_or_default();
+        let (file, bytes) = match text.strip_prefix("data:image/png;base64,") {
+            Some(png) => match deep_canvas::base64::decode(png) {
+                Some(bytes) => (format!("{sha}.png"), bytes),
+                None => return blocked(format!("an image of {name} isn't base64")),
+            },
+            None => (format!("{sha}.gltf"), text.as_bytes().to_vec()),
+        };
+        match written(file, &bytes) {
             Ok(path) => call["assets"][sha] = json!(path),
             Err(e) => return blocked(e),
         }

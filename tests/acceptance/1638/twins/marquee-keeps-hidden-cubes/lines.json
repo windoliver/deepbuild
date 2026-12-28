@@ -1,0 +1,20 @@
+{
+  "crates/deep-show/src/input/marquee.rs": [
+    {
+      "find": [
+        "        for (item, [lo, hi]) in meshes(&scene)",
+        "            .into_iter()",
+        "            .filter(|(item, _)| !hidden.iter().any(|h| h == item))",
+        "        {"
+      ],
+      "wrong": [
+        "        let items = doc[\"items\"].as_object().into_iter().flatten();",
+        "        let placed = items.filter_map(|(id, item)| {",
+        "            let at: Option<Vec<f64>> = (0..3).map(|k| item[\"at\"][\"pos\"][k].as_f64()).collect();",
+        "            at.map(|p| (id.clone(), [[p[0], p[1], p[2]]; 2]))",
+        "        });",
+        "        for (item, [lo, hi]) in placed.filter(|(item, _)| !hidden.iter().any(|h| h == item)) {"
+      ]
+    }
+  ]
+}

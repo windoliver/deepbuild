@@ -70,10 +70,15 @@ export class Versions {
     delete this.previous[entry.id]!.next;
     this.files.save(KEPT, this.previous);
   }
-  takeBack(id: string): Entry | undefined {
+  backOf(id: string): Entry | undefined {
     const [kept, gone] = [this.previous[id], this.entries[id]];
     if (!kept || !gone || kept.folder === gone.folder) return undefined;
     const { next: _, ...back } = kept;
+    return back;
+  }
+  takeBack(id: string): Entry | undefined {
+    const [back, gone] = [this.backOf(id), this.entries[id]];
+    if (!back || !gone) return undefined;
     delete this.previous[id];
     this.entries[id] = back;
     this.saved();

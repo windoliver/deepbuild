@@ -34,7 +34,10 @@ export interface SpaceForm {
   rate: number;
   links?: { jump?: string; wall?: string; open?: Name };
   combat?: { fire?: string; sight?: { shapes?: string; eye?: number; centre?: number } };
+  ride?: Ride;
 }
+export interface Ride { seated: Name; vehicles: string[]; at: Name; board: string; leave: string; throttle: string; brake: string; steer: string; steer_full: number }
+export const RIDE_VEHICLES = 16;
 export const SPACE_REFUSES = 'reads the grid form of the play interface, and this one declares the space form';
 export interface VehicleForm {
   units: { pos: Name; yaw?: Name; speed?: Name; alive?: Name; self?: number };
@@ -47,12 +50,39 @@ export interface VehicleForm {
   reset?: string;
 }
 export const VEHICLE_REFUSES = 'reads another form of the play interface, and this one declares the vehicle form';
+export interface CraftAxis { action: string; rate: number }
+export interface CraftForm {
+  units: { pos: Name; rot: Name; speed: Name; alive?: Name; self?: number };
+  regions?: Record<string, Box3>;
+  throttle: string;
+  brake?: string;
+  yaw?: CraftAxis;
+  pitch?: CraftAxis;
+  roll?: CraftAxis;
+  turn_accel: number;
+}
+export interface TeamForm {
+  units: { pos: Name; side: Name; alive: Name };
+  controlled: Name;
+  ball: { pos: Name; vel: Name; holder: Name };
+  pitch: Box3;
+  goals: Record<string, Box3>;
+  score: Name;
+  call: Name;
+  move: string;
+  pass: string;
+  shoot: string;
+  tackle: string;
+  switch: string;
+}
 export const inBox = (b: Box3, p: number[]): boolean => [0, 1, 2].every((k) => p[k]! >= b.min[k]! && p[k]! <= b.max[k]!);
 
 export interface PlayIface {
   side?: SideForm;
   space?: SpaceForm;
   vehicle?: VehicleForm;
+  craft?: CraftForm;
+  team?: TeamForm;
   grid?: { cells: Name; size: [number, number]; floor?: Name; [k: string]: unknown };
   units?: { cell?: Name; hp?: Name; side?: Name; alive?: Name; self?: number };
   turn?: Name;
@@ -84,13 +114,17 @@ export function declared(play: PlayIface): { name: string; at: Name; row?: numbe
   for (const group of [play.rewards, play.values]) for (const [k, v] of Object.entries(group ?? {})) out.push({ name: k, at: v });
   for (const k of ['hp', 'side', 'alive'] as const) if (play.units?.[k] !== undefined) out.push({ name: k, at: play.units[k]!, row: me });
   const seen = new Set(out.map((d) => d.name));
-  for (const form of [play.side?.units, play.space?.units, play.vehicle?.units]) {
-    for (const k of ['pos', 'facing', 'yaw', 'pitch', 'speed', 'alive', 'side', 'hp'] as const) {
+  for (const form of [play.side?.units, play.space?.units, play.vehicle?.units, play.craft?.units, play.team?.units]) {
+    for (const k of ['pos', 'rot', 'facing', 'yaw', 'pitch', 'speed', 'alive', 'side', 'hp'] as const) {
       const at = (form as Record<string, Name | undefined> | undefined)?.[k];
       if (at === undefined || seen.has(k)) continue;
       seen.add(k);
-      out.push({ name: k, at, row: form?.self ?? 0 });
+      out.push({ name: k, at, row: (form && 'self' in form ? form.self : undefined) ?? 0 });
     }
+  }
+  if (play.team) {
+    const { ball, controlled, score, call } = play.team;
+    for (const [name, at] of Object.entries({ controlled, score, call, 'ball.pos': ball.pos, 'ball.vel': ball.vel, 'ball.holder': ball.holder })) out.push({ name, at });
   }
   if (play.units?.cell !== undefined) out.push({ name: 'cell', at: play.units.cell });
   if (play.grid?.cells !== undefined) out.push({ name: 'cells', at: play.grid.cells });
@@ -190,7 +224,7 @@ const MAX_DEPTH = 64;
 
 /** An expression parsed, or an error naming why. Names are identifiers, or logic array paths with dots. */
 export function parse(text: string): Node {
-  const tokens = text.match(/\s*(\d+(?:\.\d+)?(?:e[+-]?\d+)?|[A-Za-z_][\w.]*|&&|\|\||==|!=|<=|>=|[-+*/%^<>!?:(),])/gy)?.map((t) => t.trim()) ?? [];
+  const tokens = text.match(/\s*(\d+(?:\.\d+)?(?:e[+-]?\d+)?|[A-Za-z_][\w.]*(?:\[\d+\])?|&&|\|\||==|!=|<=|>=|[-+*/%^<>!?:(),])/gy)?.map((t) => t.trim()) ?? [];
   if (tokens.join('').length !== text.replace(/\s+/g, '').length) throw Error(`can't read the expression ${text}`);
   let i = 0;
   const peek = (): string | undefined => tokens[i];
@@ -294,6 +328,10 @@ function numberOf(v: unknown, row: number): number {
   const x = Array.isArray(v) ? v[row] : v;
   return typeof x === 'boolean' ? Number(x) : x === null ? NaN : Number(x ?? 0);
 }
+const indexed = (id: string): Place => {
+  const [, path = id, row = '0'] = /^(.+)\[(\d+)\]$/.exec(id) ?? [];
+  return { path, row: Number(row) };
+};
 function boundTo(tree: Node, where: (id: string) => Place, values: Values): At {
   return bound(tree, (id) => {
     const { path, row } = where(id);
@@ -311,7 +349,7 @@ export function goalTest(when: string, play: PlayIface | undefined): { reads: st
   const tree = parse(when);
   const ids = idents(tree);
   for (const id of ids) if (!names.has(id) && !id.includes('.')) throw Error(`the goal ${when} reads ${id}, which the play interface doesn't declare`);
-  const where = (id: string): Place => names.get(id) ?? { path: id, row: 0 };
+  const where = (id: string): Place => names.get(id) ?? indexed(id);
   let last: { values: Values; at: At } | undefined;
   return {
     reads: [...new Set(ids.map((id) => where(id).path))],
@@ -344,12 +382,13 @@ const unitAt = (units: unknown, row: number): number[] | undefined => {
 };
 
 export function gateTest(when: { gates: string[]; laps?: number; unit?: number }, play: PlayIface | undefined): { reads: string[]; at: (values: Values, k: number) => boolean; laps: (values: Values) => Laps } {
-  const vehicle = play?.vehicle;
-  if (!vehicle) throw Error(`a goal of gates is the vehicle form's, and this play interface declares ${play?.space ? 'the space form' : play?.side ? 'the side form' : play?.grid ? 'the grid form' : 'no vehicle form'}`);
+  const vehicle = play?.vehicle ?? play?.craft ?? (play?.space?.ride ? play.space : undefined);
+  if (!vehicle) throw Error(`a goal of gates is the vehicle or craft form's, or a space form's with a ride, and this play interface declares ${play?.space ? 'the space form with no ride' : play?.side ? 'the side form' : play?.team ? 'the team form' : play?.grid ? 'the grid form' : 'neither'}`);
   if (!when.gates.length) throw Error('a goal of gates names at least one gate');
+  const form = play?.craft ? 'craft' : play?.vehicle ? 'vehicle' : 'space';
   const boxes = when.gates.map((g) => {
     const box = vehicle.regions?.[g];
-    if (!box) throw Error(`the goal passes the gate ${g}, which the vehicle form's regions don't declare`);
+    if (!box) throw Error(`the goal passes the gate ${g}, which the ${form} form's regions don't declare`);
     return box;
   });
   const laps = when.laps ?? 1;

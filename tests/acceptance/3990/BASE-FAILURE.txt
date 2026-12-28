@@ -1,0 +1,230 @@
+# #3990's acceptance suite at the base 850a2d2bf1267211780180b489cc7612e5368b2b
+
+The run at the base, once, through the test throttle, with deep-show built by each file under scripts/lease (debug,
+CARGO_TARGET_DIR the tree's own target/, the 1.99.1 toolchain). Every test fails, each for the expected reason:
+
+- AC1 (ac1-scroll-follow, both tests; ac1-frame-budget): `state.ui` is missing: `ui.scroll@1` is an unknown kind
+  at the base and no `state.ui` exists, so no timing was read.
+- AC2 (ac2-tree-focus, both tests): `state.ui` is missing (`ui.tree@1`).
+- AC3 (ac3-tabs-panes): `state.ui` is missing (`ui.tabs@1`).
+- AC4 (ac4-planted, both tests): the planted names `ui_skips_follow_focus` and `ui_tabs_hit_inactive_panes` answer the
+  whole scenario `{"ok": false, "code": "bad_input"}`.
+
+At the base the three kinds' documents are presented with no error and no issue coded `unknown_kind` in the reply's
+issues; the items are skipped, so the failure is `state.ui` missing.
+
+A probe of the base binary, run once outside the suite, drew the four pane roles as solid, distinct fills in the live
+view (400 × 400 px for the 800 × 800 panel): term_red [138, 7, 63], term_green [15, 79, 50], term_blue [2, 65, 128],
+term_yellow [69, 69, 19], on a white ground.
+
+## The run
+
+started 2026-12-11T21:40:22.489Z
+finished 2026-12-11T22:17:22.404Z
+command: node scripts/throttle.mjs test --wait 120 -- npx vitest run --root tests/acceptance/3990 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+exit 1 
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3990-35080b/agent-a691c5610eacb7b03/tests/acceptance/3990
+
+ ❯ ac2-tree-focus.test.ts (2 tests | 2 failed) 1000367ms
+   ❯ AC2 #3990.a1a73cd1 a 3-level ui.tree@1 (2)
+     × AC2 #3990.a1a73cd1 with hide_root false, expand, collapse, remove, reorder and wrapping next and previous focus the expected row on every step 6831ms
+     × AC2 #3990.a1a73cd1 with hide_root true, expand, collapse, remove, reorder and wrapping next and previous focus the expected row on every step 2071ms
+ ❯ ac1-frame-budget.test.ts (1 test | 1 failed) 22497ms
+   ❯ AC1 #3990.043633b6 the frame budget of a ui.scroll@1 of 10,000 rows (1)
+     × AC1 #3990.043633b6 one frame's ui.draw plus ui.hit at 10,000 rows takes under 2 ms, one reading recorded with the load 8174ms
+ ❯ ac1-scroll-follow.test.ts (2 tests | 2 failed) 20345ms
+   ❯ AC1 #3990.043633b6 a ui.scroll@1 of 10,000 rows (2)
+     × AC1 #3990.043633b6 wheel deltas past both ends clamp the offset to [0, max] and drawn follows the viewport 7974ms
+     × AC1 #3990.043633b6 keyboard and d-pad navigation focusing off-screen row 50 scroll it whole into the viewport 1949ms
+ ❯ ac4-planted.test.ts (2 tests | 2 failed) 21233ms
+   ❯ AC4 #3990.5c821e5c the planted wrong programs fail their criteria (2)
+     × AC4 #3990.5c821e5c a scroll container that skips follow_focus fails criterion 1 when keys and the d-pad focus off-screen row 50 6795ms
+     × AC4 #3990.5c821e5c a tab container that still hit-tests inactive panes fails criterion 3 5974ms
+ ❯ ac3-tabs-panes.test.ts (1 test | 1 failed) 24836ms
+   ❯ AC3 #3990.1f2c57b6 a ui.tabs@1 over stacked panes (1)
+     × AC3 #3990.1f2c57b6 through add, remove, reorder, header, key and active switches and active -1 and n, exactly one pane shows, deep-show answers and a press in the pane area meets only the shown pane 10122ms
+
+ Test Files  5 failed (5)
+      Tests  8 failed (8)
+   Start at  13:59:04
+   Duration  1097.27s (tests 100%)
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-frame-budget.test.ts > AC1 #3990.043633b6 the frame budget of a ui.scroll@1 of 10,000 rows > AC1 #3990.043633b6 one frame's ui.draw plus ui.hit at 10,000 rows takes under 2 ms, one reading recorded with the load
+AssertionError: the warm-up run: the timed press: state.ui is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:41:68
+     39| export const show = (v: unknown, n = 1500): string => JSON.stringify(v…
+     40| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     41|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     42|   return v as JsonObject;
+     43| }
+ ❯ uiOf helpers.ts:199:14
+ ❯ scrollOf criteria.ts:14:14
+ ❯ frameMs ac1-frame-budget.test.ts:35:10
+ ❯ ac1-frame-budget.test.ts:45:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  ac1-scroll-follow.test.ts > AC1 #3990.043633b6 a ui.scroll@1 of 10,000 rows > AC1 #3990.043633b6 wheel deltas past both ends clamp the offset to [0, max] and drawn follows the viewport
+AssertionError: the list at the start: state.ui is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:41:68
+     39| export const show = (v: unknown, n = 1500): string => JSON.stringify(v…
+     40| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     41|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     42|   return v as JsonObject;
+     43| }
+ ❯ uiOf helpers.ts:199:14
+ ❯ scrollOf criteria.ts:14:14
+ ❯ ac1-scroll-follow.test.ts:28:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  ac1-scroll-follow.test.ts > AC1 #3990.043633b6 a ui.scroll@1 of 10,000 rows > AC1 #3990.043633b6 keyboard and d-pad navigation focusing off-screen row 50 scroll it whole into the viewport
+AssertionError: row 50 by ArrowDown: at the start: state.ui is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:41:68
+     39| export const show = (v: unknown, n = 1500): string => JSON.stringify(v…
+     40| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     41|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     42|   return v as JsonObject;
+     43| }
+ ❯ uiOf helpers.ts:199:14
+ ❯ scrollOf criteria.ts:14:14
+ ❯ rowFiftyFailures criteria.ts:39:17
+ ❯ ac1-scroll-follow.test.ts:45:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  ac2-tree-focus.test.ts > AC2 #3990.a1a73cd1 a 3-level ui.tree@1 > AC2 #3990.a1a73cd1 with hide_root false, expand, collapse, remove, reorder and wrapping next and previous focus the expected row on every step
+AssertionError: the tree at the start: state.ui is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:41:68
+     39| export const show = (v: unknown, n = 1500): string => JSON.stringify(v…
+     40| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     41|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     42|   return v as JsonObject;
+     43| }
+ ❯ uiOf helpers.ts:199:14
+ ❯ treeFailures ac2-tree-focus.test.ts:77:17
+ ❯ ac2-tree-focus.test.ts:92:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  ac2-tree-focus.test.ts > AC2 #3990.a1a73cd1 a 3-level ui.tree@1 > AC2 #3990.a1a73cd1 with hide_root true, expand, collapse, remove, reorder and wrapping next and previous focus the expected row on every step
+AssertionError: the tree at the start: state.ui is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:41:68
+     39| export const show = (v: unknown, n = 1500): string => JSON.stringify(v…
+     40| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     41|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     42|   return v as JsonObject;
+     43| }
+ ❯ uiOf helpers.ts:199:14
+ ❯ treeFailures ac2-tree-focus.test.ts:77:17
+ ❯ ac2-tree-focus.test.ts:96:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  ac3-tabs-panes.test.ts > AC3 #3990.1f2c57b6 a ui.tabs@1 over stacked panes > AC3 #3990.1f2c57b6 through add, remove, reorder, header, key and active switches and active -1 and n, exactly one pane shows, deep-show answers and a press in the pane area meets only the shown pane
+AssertionError: after the first presentation, active 0: state.ui is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:41:68
+     39| export const show = (v: unknown, n = 1500): string => JSON.stringify(v…
+     40| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     41|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     42|   return v as JsonObject;
+     43| }
+ ❯ uiOf helpers.ts:199:14
+ ❯ tabsFailures criteria.ts:115:16
+ ❯ ac3-tabs-panes.test.ts:10:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  ac4-planted.test.ts > AC4 #3990.5c821e5c the planted wrong programs fail their criteria > AC4 #3990.5c821e5c a scroll container that skips follow_focus fails criterion 1 when keys and the d-pad focus off-screen row 50
+AssertionError: row 50 by ArrowDown (planted ui_skips_follow_focus): deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:124:88
+    122|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    123|   const out = obj(parsed, `${tag}: the answer`);
+    124|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok; go…
+       |                                                                                        ^
+    125|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    126|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ rowFiftyFailures criteria.ts:35:13
+ ❯ ac4-planted.test.ts:11:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  ac4-planted.test.ts > AC4 #3990.5c821e5c the planted wrong programs fail their criteria > AC4 #3990.5c821e5c a tab container that still hit-tests inactive panes fails criterion 3
+AssertionError: the tabs, step by step (planted ui_tabs_hit_inactive_panes): deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:124:88
+    122|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    123|   const out = obj(parsed, `${tag}: the answer`);
+    124|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok; go…
+       |                                                                                        ^
+    125|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    126|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ tabsFailures criteria.ts:109:13
+ ❯ ac4-planted.test.ts:16:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+

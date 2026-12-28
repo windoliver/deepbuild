@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the checkout's target/ folder, where canvas.test.ts builds the canvas core (deep-show) that the hub's Canvas and checkPacks run from target/, and runs target/debug/deep-show itself; maps.test.ts and studio.test.ts call the asset-tools plug-in in-process", "timed": [], "slow": ["canvas.test.ts"] }

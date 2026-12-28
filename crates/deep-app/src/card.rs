@@ -30,6 +30,7 @@ mod refusal;
 use refusal::why;
 mod look;
 pub(crate) use look::look;
+#[path = "pages/ask.rs"]
 mod ask_page;
 pub use ask_page::{AskPage, ASK_PAGE};
 mod page_card;
@@ -37,37 +38,9 @@ mod pictures_drawn;
 mod sync_diff;
 use sync_diff::sync_diff;
 
-thread_local! {
-    /// Where the next card is presented, in window points.
-    static AT: RefCell<Option<Bounds<Pixels>>> = const { RefCell::new(None) };
-    /// The controller the next prompt draws from, and the view the builder made for it.
-    static NEXT: RefCell<Option<Controller>> = const { RefCell::new(None) };
-    static MADE: RefCell<Option<Entity<Card>>> = const { RefCell::new(None) };
-}
-
-/// The app's prompt builder: every prompt the window shows is a question card.
-pub fn init(cx: &mut App) {
-    MADE.with(|made| *made.borrow_mut() = None);
+pub fn init() {
     SHOWN.with(|shown| *shown.borrow_mut() = None);
     FOCUS.with(|focus| *focus.borrow_mut() = None);
-    cx.set_prompt_builder(|_, question, _, options, handle, window, cx| {
-        let bounds = AT.with(|at| at.borrow_mut().take()).unwrap_or_else(|| {
-            let size = window.viewport_size();
-            Bounds::centered_at(
-                point(size.width / 2., size.height / 2.),
-                deep_shell::ui::size(px(480.), px(240.)), // size-literal-exception: the slot of a prompt no ask placed (#327); review 2027-04-30
-            )
-        });
-        let options = options
-            .iter()
-            .map(|option| option.label().clone())
-            .collect();
-        let controller = NEXT.with(|next| next.borrow_mut().take());
-        let card =
-            cx.new(|cx| Card::new(question.to_owned().into(), options, bounds, controller, cx));
-        MADE.with(|made| *made.borrow_mut() = Some(card.clone()));
-        handle.with_view(card, window, cx)
-    });
 }
 
 /// Presents a question card at `bounds`. Sending its answer to the hub is the card's answer path, not this
@@ -79,8 +52,9 @@ pub fn present(
     window: &mut Window,
     cx: &mut App,
 ) {
-    AT.with(|at| *at.borrow_mut() = Some(bounds));
-    drop(window.prompt(PromptLevel::Info, question, None, options, cx));
+    let options = (options.iter().map(|option| option.to_string().into())).collect();
+    let card = cx.new(|cx| Card::new(question.to_owned().into(), options, bounds, None, cx));
+    window.show_prompt(card, cx);
 }
 
 /// Presents the card an ask's controller draws, in the slot the controller holds; answers the view, which the
@@ -91,13 +65,10 @@ pub fn present_question(controller: Controller, window: &mut Window, cx: &mut Ap
         origin: point(px(x as f32), px(y as f32)),
         size: deep_shell::ui::size(px(w as f32), px(h as f32)),
     };
-    let question = controller.model().question.clone();
-    AT.with(|at| *at.borrow_mut() = Some(bounds));
-    NEXT.with(|next| *next.borrow_mut() = Some(controller));
-    let none: &[&str] = &[];
-    drop(window.prompt(PromptLevel::Info, &question, None, none, cx));
-    MADE.with(|made| made.borrow_mut().take())
-        .expect("the prompt builder made the card")
+    let question = controller.model().question.clone().into();
+    let card = cx.new(|cx| Card::new(question, Vec::new(), bounds, Some(controller), cx));
+    window.show_prompt(card.clone(), cx);
+    card
 }
 
 thread_local! {
@@ -232,6 +203,14 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
 /// The card an ask's page shows, with its ask.
 pub fn shown() -> Option<(String, Entity<Card>)> {
     SHOWN.with(|cell| cell.borrow().clone())
+}
+
+pub fn covered(covered: bool, window: &Window, cx: &mut App) {
+    if let Some((_, card)) = shown() {
+        card.update(cx, |card, cx| {
+            card.cover(covered, crate::shown::seen(window), window, cx)
+        });
+    }
 }
 
 /// The card, while its ask's page is the page shown (#1461).
@@ -415,6 +394,7 @@ pub struct Card {
     failed: Option<SharedString>,
     /// It's an ask's page's card (#1461), drawn in the page's lane with the box as its words, never as a prompt.
     page: bool,
+    covered: bool,
     /// The control the keyboard is on (#1462).
     at: Option<Target>,
     /// On its page, the rows above its last block scroll (#1808), and the last block's bounds say whether it's all in
@@ -460,6 +440,7 @@ impl Card {
             down: None,
             failed: None,
             page: false,
+            covered: false,
             at: None,
             rows: ScrollHandle::new(),
             last: Default::default(),
@@ -780,17 +761,33 @@ impl Card {
         }
         self.failed = None;
         let answered = !answers.is_empty();
+        let view = undos
+            .iter()
+            .filter_map(|params| params["view"].as_u64())
+            .min();
         cx.spawn(async move |card, cx| {
-            let sent = cx
+            let (sent, since) = cx
                 .background_spawn(async move {
-                    answers
+                    let sent = answers
                         .iter()
-                        .try_for_each(|params| crate::answer::send(params).map(|_| ()))?;
-                    undos
-                        .iter()
-                        .try_for_each(|params| crate::answer::undo(params).map(|_| ()))
+                        .try_for_each(|params| crate::answer::send(params).map(|_| ()))
+                        .and_then(|()| {
+                            undos
+                                .iter()
+                                .try_for_each(|params| crate::answer::undo(params).map(|_| ()))
+                        });
+                    let since = sent
+                        .as_ref()
+                        .err()
+                        .map_or_else(Vec::new, |error| crate::answer::since_view(error, view));
+                    (sent, since)
                 })
                 .await;
+            cx.update(|cx| {
+                for event in since {
+                    crate::record::deliver(event, cx);
+                }
+            });
             let _ = card.update(cx, |card, cx| match sent {
                 Err(error) => {
                     card.failed = Some(why(&error).into());
@@ -918,7 +915,7 @@ impl Card {
             (Row::Option { index, .. }, Some(controller)) => Some(controller.option_state(*index)),
             _ => None,
         };
-        if let Some(choice) = choice {
+        let (label, under) = if let Some(choice) = choice {
             let left = match row {
                 Row::Option { index, .. } => self
                     .controller
@@ -934,45 +931,34 @@ impl Card {
                 .chain(choice.cost.clone())
                 .chain(left)
                 .collect();
-            return control(id, kind, choice.label.clone(), chrome)
-                .when(alike, |control| control.bg(transparent_black()))
-                .when_some(state, |control, state| control.aria_value(state))
-                .border(chrome.ring)
-                .border_color(chrome.focus.opacity(if focused { 1. } else { 0. }))
-                .when(focused, |control| control.aria_active_descendant())
-                .children((!beside.is_empty()).then(|| {
-                    div()
-                        .typed(sizes().small)
-                        .text_color(chrome.ink_secondary)
-                        .child(beside.join(" · "))
-                }))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |card, down, window, cx| {
-                        card.pressing(target, down, window, cx)
-                    }),
-                )
-                .on_click(cx.listener(move |card, _, _, cx| {
-                    card.pressed(target, cx);
-                }))
-                .into_any_element();
-        }
-        let key = matches!(row, Row::Undo).then(|| {
-            let key: SharedString = crate::actions::glyphs(UNDO_KEY).into();
-            crate::views::observed("card-undo-key")
-                .role(Role::Label)
-                .aria_label(key.clone())
-                .typed(sizes().small)
-                .text_color(chrome.ink_secondary)
-                .child(key)
-        });
+            let under = (!beside.is_empty()).then(|| {
+                div()
+                    .typed(sizes().small)
+                    .text_color(chrome.ink_secondary)
+                    .child(beside.join(" · "))
+                    .into_any_element()
+            });
+            (choice.label.clone().into(), under)
+        } else {
+            let key = matches!(row, Row::Undo).then(|| {
+                let key: SharedString = crate::actions::glyphs(UNDO_KEY).into();
+                crate::views::observed("card-undo-key")
+                    .role(Role::Label)
+                    .aria_label(key.clone())
+                    .typed(sizes().small)
+                    .text_color(chrome.ink_secondary)
+                    .child(key)
+                    .into_any_element()
+            });
+            (label, key)
+        };
         control(id, kind, label, chrome)
             .when(alike, |control| control.bg(transparent_black()))
             .when_some(state, |control, state| control.aria_value(state))
             .border(chrome.ring)
             .border_color(chrome.focus.opacity(if focused { 1. } else { 0. }))
             .when(focused, |control| control.aria_active_descendant())
-            .children(key)
+            .children(under)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |card, down, window, cx| card.pressing(target, down, window, cx)),
@@ -1004,7 +990,10 @@ impl Focusable for Card {
 
 impl Render for Card {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        banded(deep_shell::Band::Card, self.card(window, cx))
+        if self.covered {
+            return div().into_any_element();
+        }
+        banded(deep_shell::Band::Card, self.card(window, cx)).into_any_element()
     }
 }
 
@@ -1045,14 +1034,12 @@ impl Card {
                     .enumerate()
                     .map(|(index, row)| self.row(index, row, chrome, cx))
                     .collect();
-                drawn.extend(self.failed.clone().map(|line| {
-                    crate::views::observed("card-failed")
-                        .role(Role::Label)
-                        .aria_label(line.clone())
-                        .typed(sizes().small)
-                        .child(line)
-                        .into_any_element()
-                }));
+                drawn.extend(
+                    self.failed
+                        .as_deref()
+                        .map(|failed| refusal::drawn(failed, chrome))
+                        .unwrap_or_default(),
+                );
                 drawn
             }
             None => vec![
@@ -1342,3 +1329,7 @@ pub const SIZE: [i64; 2] = question::CARD_SIZE;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../tests/acceptance/5447/card.rs"]
+mod acceptance_5447;

@@ -14,6 +14,7 @@ use std::sync::{Arc, OnceLock};
 use deep_canvas::document::{canonical_in, check_in, shown_inside, Issue};
 use deep_canvas::registry::Sealed;
 use deep_canvas_marks::look::Status;
+use deep_canvas_scene3d::data_roles;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{evaluate_with, Labels};
 use deep_gpu::device::Backend;
@@ -73,14 +74,15 @@ fn parse(call: &Value) -> Result<Args, Value> {
         .to_string();
     let theme = status::theme_of(call)?;
     let host_json = status::themed(&call["look"], &theme);
-    let host = Look3::read(&host_json).map_err(|e| bad(&format!("look: {e}")))?;
+    let files = crate::color_transform::assets_of(call);
+    let host = crate::color_transform::look_of(&host_json, &files, "look", None)?;
     let host_status =
         status::status_of(&host_json)?.ok_or_else(|| bad("look has no status map"))?;
     let (draw_json, draw, doc_status) = match call.get("doc_look") {
         None | Some(Value::Null) => (host_json.clone(), host.clone(), None),
         Some(l) => {
             let json = status::themed(l, &theme);
-            let look = Look3::read(&json).map_err(|e| bad(&format!("doc_look: {e}")))?;
+            let look = crate::color_transform::look_of(&json, &files, "doc_look", None)?;
             let status = status::status_of(&json)?;
             (json, look, status)
         }
@@ -92,7 +94,7 @@ fn parse(call: &Value) -> Result<Args, Value> {
     let text = std::fs::read_to_string(path).map_err(|e| bad(&format!("doc: {e}")))?;
     let mut doc: Value = serde_json::from_str(&text).map_err(|e| bad(&format!("doc: {e}")))?;
     if let Some(d) = doc.as_object_mut() {
-        d.insert("size".into(), json!(size));
+        deep_canvas_scene3d::views::hosted(d, json!(size));
     }
     let mut revisions = Vec::new();
     for r in call["revisions"].as_array().into_iter().flatten() {
@@ -156,12 +158,16 @@ fn check(
     status: &Status,
     theme: &str,
 ) -> (bool, Vec<Value>, Option<Value>) {
-    let result = check_in(doc, sealed());
+    let mut own = doc.clone();
+    if let Some(fields) = own.as_object_mut() {
+        fields.remove("declared_size");
+    }
+    let result = check_in(&own, sealed());
     let mut issues: Vec<Value> = result.issues.iter().map(Issue::to_json).collect();
     // Shown inside a view of the record, it may show no story number (Honest numbers).
     issues.extend(shown_inside(doc).iter().map(Issue::to_json));
     let mut clash = None;
-    if let Some(r) = status::clash(doc, look_json, roles, status, theme) {
+    if let Some(r) = data_roles::clash(doc, look_json, roles, status, theme) {
         let role = r["role"].as_str().unwrap_or("").to_string();
         let state = r["state"].as_str().unwrap_or("");
         let issue = Issue {
@@ -216,13 +222,7 @@ struct Cached {
     picks: Vec<(String, u32)>,
 }
 
-pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
-}
-
-fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
+pub fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let mut args = parse(call)?;
     let noop = app.backend == Backend::Noop;
     // The status map, legend and distance that apply: the host's; the planted host keeps the
@@ -232,7 +232,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         _ => args.host_status.clone(),
     };
     // The host's own ink draws the legend over the guarded frame, so it keeps the distance too.
-    if let Some(r) = status::role_clash("ink", args.host_ink, &status, &args.theme) {
+    if let Some(r) = data_roles::role_clash("ink", args.host_ink, &status, &args.theme) {
         return Err(r);
     }
     let mut bindings = status::bindings(&args.doc)?;

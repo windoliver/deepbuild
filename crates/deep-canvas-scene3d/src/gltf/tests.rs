@@ -1,3 +1,4 @@
+use super::accessor::{accessor_rows, numbers};
 use super::*;
 use serde_json::json;
 
@@ -58,7 +59,7 @@ fn a_glb_node_reads_to_its_mesh_by_index_and_by_name() {
 #[test]
 fn a_byte_stride_under_its_element_is_refused() {
     let view = json!({"byteStride": 0});
-    let rows = accessor_rows(&json!({}), &view, &[0; 12], 100_000, 3, 5126, 4, false);
+    let rows = accessor_rows::<f64, 3>(&json!({}), &view, &[0; 12], 100_000, 5126, 4, false, |v| v);
     assert!(rows.is_err());
 }
 
@@ -85,7 +86,7 @@ fn an_accessor_refused_for_its_rows_or_its_stride_is_named_with_the_number_and_i
 #[test]
 fn a_buffer_view_past_its_buffer_is_refused() {
     let view = json!({"byteOffset": u64::MAX, "byteLength": 12});
-    let rows = accessor_rows(&json!({}), &view, &[0; 24], 1, 3, 5126, 4, false);
+    let rows = accessor_rows::<f64, 3>(&json!({}), &view, &[0; 24], 1, 5126, 4, false, |v| v);
     assert!(rows.is_err());
 }
 
@@ -344,4 +345,82 @@ fn the_probe_reports_uv_sets_tangents_textures_by_role_most_influences_and_gener
         mesh["textures"],
         json!([png("base_color"), png("emissive"), png("normal")])
     );
+}
+
+fn rigged(sets: &[([u8; 4], [f32; 4])]) -> Vec<u8> {
+    let mut bin = floats(&[0., 0., 0., 1., 0., 0., 0., 1., 0.]);
+    let mut views = vec![json!({"buffer": 0, "byteLength": bin.len()})];
+    let mut accessors = vec![json!({"bufferView": 0, "componentType": 5126, "count": 3,
+        "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]})];
+    let mut attributes = json!({"POSITION": 0});
+    for (k, (joints, weights)) in sets.iter().enumerate() {
+        for (name, component, bytes) in [
+            ("JOINTS", 5121, joints.repeat(3)),
+            ("WEIGHTS", 5126, floats(&weights.repeat(3))),
+        ] {
+            attributes[format!("{name}_{k}")] = json!(views.len());
+            accessors.push(
+                json!({"bufferView": views.len(), "componentType": component,
+                "count": 3, "type": "VEC4"}),
+            );
+            views.push(json!({"buffer": 0, "byteOffset": bin.len(), "byteLength": bytes.len()}));
+            bin.extend(bytes);
+        }
+    }
+    let file = json!({
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": bin.len(), "uri": format!("data:application/octet-stream;base64,{}", deep_canvas::base64::encode(&bin))}],
+        "bufferViews": views,
+        "accessors": accessors,
+        "meshes": [{"primitives": [{"attributes": attributes}]}],
+        "skins": [{"joints": [1, 2, 3, 4, 5]}],
+        "nodes": [{"mesh": 0, "skin": 0}, {"name": "a", "children": [2, 3, 4, 5]}, {"name": "b"}, {"name": "c"}, {"name": "d"}, {"name": "e"}],
+        "scenes": [{"nodes": [0, 1]}],
+        "scene": 0,
+    });
+    file.to_string().into_bytes()
+}
+
+fn drawn_slots(file: &[u8]) -> Vec<(u32, f64)> {
+    let skeleton = skinned::read_skeleton(file, "", &|_| None).unwrap();
+    let prim = &skeleton.skinned[0].primitives[0];
+    prim.joints[0].into_iter().zip(prim.weights[0]).collect()
+}
+
+#[test]
+fn five_joint_slots_that_name_one_joint_twice_import_as_four_influences() {
+    let file = rigged(&[
+        ([0, 1, 2, 3], [0.3, 0.2, 0.1, 0.1]),
+        ([1, 0, 0, 0], [0.3, 0.0, 0.0, 0.0]),
+    ]);
+    let entry = probe(&file, "", &|_| None, &|_| Ok(()));
+    assert_eq!(entry["errors"], json!([]), "{entry}");
+    assert_eq!(entry["probe"]["mesh"]["max_influences"], json!(4));
+    let rows = entry["contents"].as_array().unwrap();
+    for set in ["JOINTS_1", "WEIGHTS_1"] {
+        let path = format!("/meshes/0/primitives/0/attributes/{set}");
+        let row = rows.iter().find(|r| r["path"] == path.as_str()).unwrap();
+        assert_eq!(row["state"], json!("kept"), "{row}");
+    }
+    let slots = drawn_slots(&file);
+    assert_eq!(slots.iter().map(|s| s.0).collect::<Vec<_>>(), [0, 1, 2, 3]);
+    for (held, want) in slots.iter().zip([0.3, 0.5, 0.1, 0.1]) {
+        assert!((held.1 - want).abs() < 1e-7, "{slots:?}");
+    }
+}
+
+#[test]
+fn four_joint_slots_that_name_one_joint_twice_draw_with_the_slots_the_file_holds() {
+    let weights = [0.3f32, 0.3, 0.2, 0.2];
+    let file = rigged(&[([2, 0, 2, 1], weights)]);
+    let entry = probe(&file, "", &|_| None, &|_| Ok(()));
+    assert_eq!(
+        entry["probe"]["mesh"]["max_influences"],
+        json!(3),
+        "{entry}"
+    );
+    let sum: f64 = weights.iter().map(|w| f64::from(*w)).sum();
+    let want = weights.map(|w| f64::from(w) / sum);
+    let slots: Vec<(u32, f64)> = [2, 0, 2, 1].into_iter().zip(want).collect();
+    assert_eq!(drawn_slots(&file), slots);
 }

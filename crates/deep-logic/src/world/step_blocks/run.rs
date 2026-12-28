@@ -1,4 +1,6 @@
 use std::collections::BTreeSet;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use deep_canvas_sandbox::rewrite::{SLICE, SLICES_MOST, WRITE_AT};
 use deep_sandbox_wasmtime::{Call, Runner, Val};
@@ -154,9 +156,9 @@ fn block(
 ) -> Done {
     let p = step.parallel;
     if zeroed {
-        let memory = runner.memory_mut("memory").expect("a memory");
         for s in &p.scratch {
-            memory[s.range()].fill(0);
+            let scratch = runner.span_mut("memory", s.range()).expect("a memory");
+            scratch.fill(0);
         }
     }
     for name in &step.names.pages {
@@ -231,18 +233,14 @@ fn blocks_in(
     before: &[u8],
     globals: &[(String, Val)],
     runner: &mut Runner,
-    order: &[u32],
+    order: impl Iterator<Item = u32>,
     left: Option<&[u8]>,
 ) -> Vec<(u32, Done)> {
     let p = step.parallel;
     let keeps = step.plants.run_without_restore;
     let mut done = Vec::new();
-    let mut lowest: Option<u32> = None;
     let mut spent = 0;
-    for (i, b) in order.iter().copied().enumerate() {
-        if lowest.is_some_and(|stopped| stopped < b) {
-            continue;
-        }
+    for (i, b) in order.enumerate() {
         let fuel = match step.plants.share_fuel_counter {
             true => (p.fuel - spent).max(0),
             false => p.fuel,
@@ -263,19 +261,30 @@ fn blocks_in(
         if !keeps {
             restore(p, runner, before, globals, b, &ran);
         }
-        if ran.stop.is_some() {
-            lowest = Some(b);
-        }
         done.push((b, ran));
     }
     done
 }
 
+fn drop_past_stops(order: &[u32], threads: usize, done: &mut [Option<Done>]) {
+    for thread in 0..threads {
+        let mut lowest = u32::MAX;
+        for b in order.iter().copied().skip(thread).step_by(threads) {
+            let ran = &mut done[b as usize];
+            if b > lowest {
+                *ran = None;
+            } else if ran.as_ref().is_some_and(|d| d.stop.is_some()) {
+                lowest = b;
+            }
+        }
+    }
+}
+
 fn lay_scratch(p: &Parallel, runner: &mut Runner, left: &[u8]) {
-    let memory = runner.memory_mut("memory").expect("a memory");
     let mut at = 0;
     for s in &p.scratch {
-        memory[s.range()].copy_from_slice(&left[at..at + s.bytes as usize]);
+        let scratch = runner.span_mut("memory", s.range()).expect("a memory");
+        scratch.copy_from_slice(&left[at..at + s.bytes as usize]);
         at += s.bytes as usize;
     }
 }
@@ -288,7 +297,6 @@ fn restore(
     b: u32,
     ran: &Done,
 ) {
-    let memory = runner.memory_mut("memory").expect("a memory");
     let wrote: Vec<std::ops::Range<usize>> = match ran.stop {
         None => p.own(b),
         Some(_) => ran
@@ -299,8 +307,9 @@ fn restore(
             .collect(),
     };
     for r in wrote {
-        let r = r.start..r.end.min(memory.len());
-        memory[r.clone()].copy_from_slice(&before[r]);
+        let r = r.start..r.end.min(before.len());
+        let memory = runner.span_mut("memory", r.clone()).expect("a memory");
+        memory.copy_from_slice(&before[r]);
     }
     for (name, value) in globals {
         let _ = runner.set(name, *value);
@@ -315,9 +324,10 @@ fn one_instance(
 ) -> Vec<Option<Done>> {
     let globals = globals_of(runner, step.names);
     let mut done: Vec<Option<Done>> = (0..step.parallel.blocks).map(|_| None).collect();
-    for (b, ran) in blocks_in(step, before, &globals, runner, order, None) {
+    for (b, ran) in blocks_in(step, before, &globals, runner, order.iter().copied(), None) {
         done[b as usize] = Some(ran);
     }
+    drop_past_stops(order, 1, &mut done);
     done
 }
 
@@ -424,26 +434,23 @@ fn worker_buffers(
         done[0] = Some(zero);
         started.retain(|b| *b != 0);
     }
-    let left = left.as_deref();
+    let (left, next) = (left.as_deref(), AtomicUsize::new(0));
+    let (started, next) = (started.as_slice(), &next);
     let jobs: Vec<(&mut Runner, deep_sandbox_wasmtime::Job<'_, Synced>)> = workers
         .iter_mut()
-        .enumerate()
-        .map(|(thread, Worker { lent, stale, whole })| {
-            let mine: Vec<u32> = started
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| i % threads == thread)
-                .map(|(_, b)| *b)
-                .collect();
+        .map(|Worker { lent, stale, whole }| {
             let job: deep_sandbox_wasmtime::Job<'_, Synced> =
                 Box::new(move |worker: &mut Runner| {
                     let syncing = web_time::Instant::now();
                     let pages = sync(step, worker, stale, whole, from);
                     let ns = syncing.elapsed().as_nanos() as u64;
+                    let free = std::iter::from_fn(|| {
+                        started.get(next.fetch_add(1, Ordering::Relaxed)).copied()
+                    });
                     (
                         pages,
                         ns,
-                        blocks_in(step, from.0, from.1, worker, &mine, left),
+                        blocks_in(step, from.0, from.1, worker, free, left),
                     )
                 });
             (lent.runner(), job)
@@ -461,6 +468,7 @@ fn worker_buffers(
             done[b as usize] = Some(d);
         }
     }
+    drop_past_stops(started, threads, &mut done);
     done
 }
 
@@ -529,7 +537,6 @@ pub(crate) fn run(
         return Err(stopped);
     }
     let merging = cpu_ns();
-    let memory = runner.memory_mut("memory").expect("a memory");
     for (b, d) in done.iter().enumerate() {
         let Some(d) = d.as_ref().filter(|_| !step.plants.run_without_restore) else {
             continue;
@@ -538,7 +545,8 @@ pub(crate) fn run(
         for region in &p.out {
             let slice = p.slice(*region, b as u32);
             let bytes = slice.len();
-            memory[slice].copy_from_slice(&d.slices[at..at + bytes]);
+            let merged = runner.span_mut("memory", slice).expect("a memory");
+            merged.copy_from_slice(&d.slices[at..at + bytes]);
             at += bytes;
             ran.merge_bytes += bytes as u64;
         }

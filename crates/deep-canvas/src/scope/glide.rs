@@ -1,7 +1,9 @@
 use serde_json::Value;
 
 use super::{targets, Bounds, Event, Scope};
-use crate::camera::{add, ease_in_out_cubic, scale, sub, Projector, Vec3, FLICKS_PER_SECOND};
+use crate::camera::{
+    add, ease_in_out_cubic, scale, sub, Offsets, Projector, Vec3, FLICKS_PER_SECOND,
+};
 
 #[derive(Clone, Copy, Debug)]
 struct Eased {
@@ -12,6 +14,27 @@ struct Eased {
     span: i64,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Reset {
+    from: Offsets,
+    start: i64,
+    span: i64,
+}
+
+impl Reset {
+    fn at(&self, t: i64) -> Option<Offsets> {
+        let keep = 1.0 - ease_in_out_cubic((t - self.start) as f64 / self.span as f64);
+        let from = self.from;
+        (keep > 0.0).then(|| Offsets {
+            azimuth: from.azimuth * keep,
+            elevation: from.elevation * keep,
+            zoom: crate::ops::exp(crate::ops::log(from.zoom) * keep),
+            pan: scale(from.pan, keep),
+            turn: crate::nav::part(from.turn, keep),
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Glide {
     at: i64,
@@ -19,6 +42,24 @@ pub(super) struct Glide {
     held: bool,
     away: bool,
     eased: Option<Eased>,
+    reset: Option<Reset>,
+}
+
+pub fn goes(control: &Value) -> bool {
+    control["class"] == "viewer" && control["verb"] == "camera.goto"
+}
+
+pub fn resets(control: &Value) -> bool {
+    control["class"] == "viewer" && control["verb"] == "camera.reset"
+}
+
+pub fn reset_keys(doc: &Value) -> impl Iterator<Item = &str> {
+    let controls = doc.get("controls").and_then(Value::as_object);
+    let controls = controls.into_iter().flat_map(serde_json::Map::values);
+    controls
+        .filter(|control| resets(control))
+        .filter_map(|control| control.get("keys")?.as_object())
+        .flat_map(|keys| keys.keys().map(String::as_str))
 }
 
 fn side(at: f64, size: f64, margin: f64) -> f64 {
@@ -32,7 +73,7 @@ fn side(at: f64, size: f64, margin: f64) -> f64 {
 }
 
 impl Scope {
-    fn drawn_bounds(&self, doc: &Value) -> Option<[Vec3; 2]> {
+    pub(super) fn drawn_bounds(&self, doc: &Value) -> Option<[Vec3; 2]> {
         let boxes = targets(doc, self.rig.flat)
             .into_iter()
             .filter_map(|target| match target.bounds {
@@ -44,28 +85,76 @@ impl Scope {
         crate::draw::union(boxes)
     }
 
-    fn held_in(&mut self, doc: &Value, before: Vec3) {
+    pub(super) fn pan_range(&self, doc: &Value) -> Option<[[f64; 2]; 3]> {
         let user = self.spec.user;
-        let Some([low, high]) = self.drawn_bounds(doc).filter(|_| user.pan_bounds_content) else {
+        let [low, high] = self.drawn_bounds(doc).filter(|_| user.pan_bounds_content)?;
+        Some([0, 1, 2].map(|axis| {
+            let margin = (high[axis] - low[axis]) * user.pan_margin;
+            [low[axis] - margin, high[axis] + margin]
+        }))
+    }
+
+    fn held_in(&mut self, doc: &Value, before: Vec3) {
+        let Some(range) = self.pan_range(doc) else {
             return;
         };
         let target = self.spec.target;
         for axis in 0..3 {
-            let margin = (high[axis] - low[axis]) * user.pan_margin;
             let was = target[axis] + before[axis];
-            let at = (target[axis] + self.offsets.pan[axis]).clamp(
-                (low[axis] - margin).min(was),
-                (high[axis] + margin).max(was),
-            );
+            let at = (target[axis] + self.offsets.pan[axis])
+                .clamp(range[axis][0].min(was), range[axis][1].max(was));
             self.offsets.pan[axis] = at - target[axis];
         }
+    }
+
+    pub fn hold(&mut self, doc: &Value) {
+        self.held_in(doc, [0.0; 3]);
+    }
+
+    pub(super) fn still(&mut self) {
+        self.glide.eased = None;
+        self.glide.reset = None;
+    }
+
+    pub(super) fn resetting(&self) -> bool {
+        self.glide.reset.is_some()
+    }
+
+    pub(super) fn end_reset(&mut self) {
+        if self.glide.reset.take().is_none() {
+            return;
+        }
+        if let Some(press) = &mut self.press {
+            press.from = self.offsets;
+        }
+        self.nav_still();
+    }
+
+    pub fn reset(&mut self, doc: &Value, t: i64, cut: bool) {
+        self.settle(doc, t);
+        self.still();
+        self.unfollow();
+        let mut from = self.offsets;
+        let [low, high] = self.spec.user.yaw;
+        if high - low >= 360.0 {
+            from.azimuth = super::axes::wrapped(from.azimuth);
+        }
+        let span = (self.spec.ease_back * FLICKS_PER_SECOND as f64) as i64;
+        let eases = self.moved() && !cut && span > 0;
+        self.offsets = if eases { from } else { Offsets::default() };
+        self.nav_still();
+        let start = t;
+        self.glide.reset = eases.then_some(Reset { from, start, span });
     }
 
     fn edge(&self) -> Option<(f64, f64, f64)> {
         let edge = self.spec.user.pan_edge.filter(|edge| edge.rate > 0.0)?;
         let free = !self.glide.away && !self.glide.held;
         let at = self.glide.rest.filter(|_| free)?;
-        let rect = self.rect();
+        let rect = match self.rig.flat {
+            true => self.rect(),
+            false => self.drawn(),
+        };
         let (dx, dy) = (
             side(at[0] - rect[0], rect[2], edge.margin),
             side(at[1] - rect[1], rect[3], edge.margin),
@@ -74,23 +163,35 @@ impl Scope {
     }
 
     pub fn page_point(&self, at: [f64; 2]) -> Option<[f64; 2]> {
-        self.rig.flat.then(|| self.content(at, &self.offsets))
+        self.rig.flat.then(|| match self.flat_page {
+            true => self.content(at, &self.offsets),
+            false => self.over_scene(at),
+        })
     }
 
     pub fn gliding(&self) -> bool {
-        self.glide.eased.is_some() || self.edge().is_some()
+        self.glide.eased.is_some() || self.resetting() || self.edge().is_some() || self.nav_moving()
     }
 
     pub fn settle(&mut self, doc: &Value, t: i64) {
         let seconds = (t - self.glide.at) as f64 / FLICKS_PER_SECOND as f64;
         self.glide.at = t;
+        if let Some(reset) = self.glide.reset {
+            let left = reset.at(t);
+            self.offsets = left.unwrap_or_default();
+            if left.is_none() {
+                self.glide.reset = None;
+                self.nav_rest(t);
+            }
+            return;
+        }
         if self.press.as_ref().is_some_and(|press| press.dragging) {
             self.glide.eased = None;
         }
         let shown = self.offsets.pan;
         if let Some((dx, dy, rate)) = self.edge() {
             self.glide.eased = None;
-            let rect = self.rect();
+            let rect = self.drawn();
             let view = Projector::new(&self.pose(), [rect[2], rect[3]], [rect[2], rect[3]]);
             let step = rate * view.pose().view_width * seconds.max(0.0);
             self.offsets.pan = add(shown, view.screen_step(dx * step, dy * step));
@@ -104,6 +205,7 @@ impl Scope {
             }
             self.held_in(doc, shown);
         }
+        self.nav_settle(doc, t);
     }
 
     pub fn goto(
@@ -115,10 +217,24 @@ impl Scope {
         t: i64,
         cut: bool,
     ) {
+        let framing = fit.filter(|_| self.rig.flat).map(Bounds::Rect);
+        self.glide_to(doc, point, framing, ease, t, cut);
+    }
+
+    pub(super) fn glide_to(
+        &mut self,
+        doc: &Value,
+        point: Vec3,
+        framing: Option<Bounds>,
+        ease: f64,
+        t: i64,
+        cut: bool,
+    ) {
         self.settle(doc, t);
+        self.end_reset();
         let (from, zoom) = (self.offsets.pan, self.offsets.zoom);
-        match fit.filter(|_| self.rig.flat) {
-            Some(rect) => self.frame(&Bounds::Rect(rect)),
+        match framing {
+            Some(bounds) => self.frame(&bounds),
             None => self.offsets.pan = sub(point, self.spec.target),
         }
         self.held_in(doc, from);

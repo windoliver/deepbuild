@@ -6,12 +6,15 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::camera::three;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::ops::{cos, rad, sin};
 use deep_canvas::schedule::Canonical;
 use serde_json::{json, Value};
 
-use crate::builders::{path, Fault};
-use crate::geom::{add, cross, dot, scale, sub, unit, Mesh, V3};
+use crate::builders::{mix64, path, tri_facing, Fault};
+use crate::geom::{add, cross, dot, face_sums, scale, sub, unit, Mesh, V3};
+use crate::params::{flag, number, text};
 use crate::poly::{Boundary, Poly, Scheme, UvRule};
 
 /// The modifier kinds: each one's class, whether it is a GPU kind (a sway moves on the GPU, #2016;
@@ -82,7 +85,7 @@ impl Run {
     }
 }
 
-fn kind_row(kind: &str) -> Option<(&'static str, bool, bool)> {
+pub(crate) fn kind_row(kind: &str) -> Option<(&'static str, bool, bool)> {
     KINDS.iter().find(|k| k.0 == kind).map(|k| (k.1, k.2, k.3))
 }
 
@@ -170,15 +173,11 @@ impl Row {
 pub fn reads_time(doc: &Value, id: &str, k: usize) -> bool {
     let prefix = format!("items/{id}/modifiers/{k}/");
     ["channels", "drivers"].iter().any(|section| {
-        doc.get(*section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .any(|(_, c)| {
-                c.get("target")
-                    .and_then(Value::as_str)
-                    .is_some_and(|t| t.starts_with(&prefix))
-            })
+        entries_in(doc.get(*section)).any(|(_, c)| {
+            c.get("target")
+                .and_then(Value::as_str)
+                .is_some_and(|t| t.starts_with(&prefix))
+        })
     })
 }
 
@@ -191,10 +190,7 @@ pub(crate) fn enabled(m: &Value) -> bool {
 /// program).
 pub fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
     let keep_disabled = planted == Some("keeps_disabled_refs");
-    item.get("modifiers")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(item.get("modifiers"))
         .filter(|m| keep_disabled || enabled(m))
         .flat_map(|m| {
             ["/params/path", "/params/along"]
@@ -225,7 +221,10 @@ fn list(item: &Value) -> Vec<Value> {
 fn array_count(m: &Value) -> Option<u64> {
     if let Some(fit) = m.pointer("/params/fit") {
         let fit = fit.as_f64().filter(|f| *f >= 0.0)?;
-        let step = vec3(m.pointer("/params/offset")).map_or(0.0, crate::geom::length);
+        let step = m
+            .pointer("/params/offset")
+            .and_then(three)
+            .map_or(0.0, crate::geom::length);
         if step <= 0.0 {
             return None;
         }
@@ -245,10 +244,7 @@ fn levels(m: &Value) -> Option<u64> {
 
 /// The triangles a `build` keeps of `t`, by index or by a seeded order, in index order.
 fn kept(m: &Value, t: u64) -> Option<Vec<u32>> {
-    let num = |k: &str, d: f64| match m.pointer(&format!("/params/{k}")) {
-        None => Some(d),
-        Some(v) => v.as_f64(),
-    };
+    let num = |k: &str, d: f64| crate::params::num(&m["params"], k, d).ok();
     let (from, to) = (num("from", 0.0)?, num("to", 1.0)?);
     if !(0.0..=1.0).contains(&from) || !(0.0..=1.0).contains(&to) {
         return None;
@@ -269,7 +265,7 @@ fn kept(m: &Value, t: u64) -> Option<Vec<u32>> {
                 .pointer("/params/seed")
                 .and_then(Value::as_u64)
                 .unwrap_or(0);
-            order.sort_by_key(|i| (mix(seed ^ mix(u64::from(*i))), *i));
+            order.sort_by_key(|i| (mix64(seed ^ mix64(u64::from(*i))), *i));
         }
         _ => return None,
     }
@@ -295,19 +291,6 @@ fn axis_of(a: &str) -> Option<usize> {
     }
 }
 
-pub(crate) fn vec3(v: Option<&Value>) -> Option<V3> {
-    let a = v?.as_array().filter(|a| a.len() == 3)?;
-    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
-}
-
-/// splitmix64: the noise the seeded modifiers draw from.
-pub(crate) fn mix(mut x: u64) -> u64 {
-    x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
-    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    x ^ (x >> 31)
-}
-
 /// A seed from the item's stable ID and the modifier's own `seed` (Builder: "seeds from stable
 /// IDs").
 pub(crate) fn seed_of(id: &str, m: &Value) -> u64 {
@@ -315,21 +298,23 @@ pub(crate) fn seed_of(id: &str, m: &Value) -> u64 {
     for b in id.bytes() {
         h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
     }
-    mix(h ^ m
-        .pointer("/params/seed")
-        .and_then(Value::as_u64)
-        .unwrap_or(0))
+    mix64(
+        h ^ m
+            .pointer("/params/seed")
+            .and_then(Value::as_u64)
+            .unwrap_or(0),
+    )
 }
 
 /// A number in [−1, 1] from a seed and a key.
 pub(crate) fn unit_noise(seed: u64, key: u64) -> f64 {
-    (mix(seed ^ mix(key)) >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+    (mix64(seed ^ mix64(key)) >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
 }
 
 /// Noise in [−1, 1] at a point, the same for every vertex welded to it.
 fn noise(seed: u64, p: V3) -> f64 {
     let k = p.map(|x| (x / 1e-6).round() as i64 as u64);
-    unit_noise(seed, k[0] ^ mix(k[1] ^ mix(k[2])))
+    unit_noise(seed, k[0] ^ mix64(k[1] ^ mix64(k[2])))
 }
 
 /// The vertices `on` (a named part's, or every one) a deform moves.
@@ -419,7 +404,7 @@ pub fn apply(
         // A line's stroke modifiers (but `build`) are no builder's.
         let (class, gpu, timed) = kind_row(&kind)
             .filter(|_| kind == "mod.build@1" || !STROKE.contains(&kind.as_str()))
-            .or_else(|| crate::contributed::row(&kind))
+            .or_else(|| crate::contributed::row(&run.fills, &kind))
             .ok_or_else(|| at("kind"))?;
         let on = enabled(modifier);
         rows.push(Row {
@@ -442,15 +427,7 @@ pub fn apply(
             return Err(at("on"));
         }
         let only = targets(&m, part).ok_or_else(|| at("on"))?;
-        let num = |f: &str, d: f64| -> Result<f64, Fault> {
-            match params.get(f) {
-                None => Ok(d),
-                Some(v) => v
-                    .as_f64()
-                    .filter(|x| x.is_finite())
-                    .ok_or_else(|| at(&format!("params/{f}"))),
-            }
-        };
+        let num = |f: &str, d: f64| crate::params::num(&params, f, d).map_err(|e| at(&e));
         let seed = seed_of(id, modifier);
         let phase = (unit_noise(seed, 1) + 1.0) * core::f64::consts::PI;
         let carried: Vec<_> = m
@@ -481,7 +458,9 @@ pub fn apply(
                 let n = levels(modifier).ok_or_else(|| at("params/levels"))?;
                 subdivide(m, &params, n as u32, run).map_err(|f| at(&f))?
             }
-            "mod.bevel@1" => bevel(m, &params, run).map_err(|f| at(&f))?,
+            "mod.bevel@1" => {
+                bevel(m, &params, run).map_err(|f| crate::bevel::params::under(&f, k))?
+            }
             // A refusal with its own code names its path after it (#1928).
             "mod.offset_faces@1" => {
                 crate::faces::offset_faces(m, &params, run).map_err(|f| {
@@ -611,7 +590,7 @@ pub fn apply(
                     scale: gscale,
                     strength,
                     hz,
-                    phase: (unit_noise(mix(own.unwrap_or(0)), 1) + 1.0) * core::f64::consts::PI,
+                    phase: (unit_noise(mix64(own.unwrap_or(0)), 1) + 1.0) * core::f64::consts::PI,
                     weights: Vec::new(),
                 });
                 out
@@ -651,7 +630,7 @@ pub fn apply(
                 let a = rad(num("rate", 90.0)? * t);
                 deform(&m, &only, |p, _| rotate(p, axis, a), |n| rotate(n, axis, a))
             }
-            name if crate::contributed::named(name) => {
+            name if crate::contributed::named(&run.fills, name) => {
                 crate::contributed::mesh(&m, &only, modifier, (doc, id, k), run)?
             }
             _ => return Err(at("kind")),
@@ -716,7 +695,7 @@ fn array(m: &Mesh, modifier: &Value, params: &Value, doc: &Value) -> Option<Mesh
     let count = array_count(modifier)?;
     let offset = match params.get("offset") {
         None => [0.0; 3],
-        v => vec3(v)?,
+        v => v.and_then(three)?,
     };
     let mut out = m.clone();
     if let Some(along) = params.get("along") {
@@ -739,7 +718,7 @@ fn array(m: &Mesh, modifier: &Value, params: &Value, doc: &Value) -> Option<Mesh
         let pivot = match around.get("pivot") {
             None => [0.0; 3],
             Some(Value::Number(n)) => [n.as_f64()?, 0.0, 0.0],
-            v => vec3(v)?,
+            v => v.and_then(three)?,
         };
         let angle = around.get("angle").map_or(Some(360.0), Value::as_f64)?;
         // A whole turn spaces its copies around it; a part turn ends on its last copy.
@@ -809,16 +788,6 @@ fn build(m: &Mesh, keep: &[u32]) -> Mesh {
     out
 }
 
-/// A triangle of `m` facing `n`.
-fn facing(m: &mut Mesh, a: u32, b: u32, c: u32, n: V3, face: u32) {
-    let [pa, pb, pc] = [a, b, c].map(|i| m.positions[i as usize]);
-    if dot(cross(sub(pb, pa), sub(pc, pa)), n) < 0.0 {
-        m.tri(a, c, b, face);
-    } else {
-        m.tri(a, b, c, face);
-    }
-}
-
 /// A shell `h` thick: the mesh, its copy moved in along the welded normals and turned over, and
 /// a rim along every open edge; each closed piece after is a closed part.
 fn solidify(m: &Mesh, h: f64) -> Mesh {
@@ -870,8 +839,8 @@ fn solidify(m: &Mesh, h: f64) -> Mesh {
         ] {
             out.vertex(c, outward);
         }
-        facing(&mut out, base, base + 1, base + 2, outward, face);
-        facing(&mut out, base, base + 2, base + 3, outward, face);
+        tri_facing(&mut out, base, base + 1, base + 2, outward, face);
+        tri_facing(&mut out, base, base + 2, base + 3, outward, face);
         vertex.extend([a, b, b, a]);
         tri.resize(out.triangles(), t);
     }
@@ -963,19 +932,8 @@ fn simple_deform(m: &Mesh, mode: &str, amount: f64) -> Mesh {
 
 /// The mesh a deform moved, with its normals from its faces.
 fn faced(mut out: Mesh) -> Mesh {
-    // Normals from the moved faces: flat per triangle, accumulated at shared vertices.
-    let mut acc = vec![[0.0; 3]; out.positions.len()];
-    for t in 0..out.triangles() {
-        let [a, b, c] = [0, 1, 2].map(|j| out.indices[3 * t + j] as usize);
-        let n = cross(
-            sub(out.positions[b], out.positions[a]),
-            sub(out.positions[c], out.positions[a]),
-        );
-        for v in [a, b, c] {
-            acc[v] = add(acc[v], n);
-        }
-    }
-    out.normals = acc.into_iter().map(unit).collect();
+    let sums = face_sums(&out.positions, &out.indices);
+    out.normals = sums.into_iter().map(unit).collect();
     out
 }
 
@@ -1016,41 +974,9 @@ pub(crate) fn keep_annotations(src: &Mesh, out: &mut Mesh) {
     out.cage = src.cage.clone();
 }
 
-fn word<'a>(p: &'a Value, name: &str, default: &'a str, of: &[&str]) -> Result<&'a str, String> {
-    let v = match p.get(name) {
-        None => default,
-        Some(v) => v.as_str().ok_or_else(|| format!("params/{name}"))?,
-    };
-    of.contains(&v)
-        .then_some(v)
-        .ok_or_else(|| format!("params/{name}"))
-}
-
-pub(crate) fn number(
-    p: &Value,
-    name: &str,
-    default: f64,
-    ok: impl Fn(f64) -> bool,
-) -> Result<f64, String> {
-    match p.get(name) {
-        None => Ok(default),
-        Some(v) => v
-            .as_f64()
-            .filter(|x| x.is_finite() && ok(*x))
-            .ok_or_else(|| format!("params/{name}")),
-    }
-}
-
-fn truth(p: &Value, name: &str, default: bool) -> Result<bool, String> {
-    match p.get(name) {
-        None => Ok(default),
-        Some(v) => v.as_bool().ok_or_else(|| format!("params/{name}")),
-    }
-}
-
 fn scheme_of(p: &Value) -> Result<Scheme, String> {
     Ok(
-        match word(
+        match text(
             p,
             "scheme",
             "catmull_clark",
@@ -1080,14 +1006,14 @@ fn subdivide(m: Mesh, p: &Value, levels: u32, run: &Run) -> Result<Mesh, String>
     if run.planted("subdivide_always_catmull_clark") {
         scheme = Scheme::CatmullClark;
     }
-    let mut boundary = match word(p, "boundary", "sharp_corners", &["smooth", "sharp_corners"])? {
+    let mut boundary = match text(p, "boundary", "sharp_corners", &["smooth", "sharp_corners"])? {
         "smooth" => Boundary::Smooth,
         _ => Boundary::SharpCorners,
     };
     if run.planted("subdivide_ignores_boundary") {
         boundary = Boundary::SharpCorners;
     }
-    let mut uv = match word(
+    let mut uv = match text(
         p,
         "uv",
         "keep_corners",
@@ -1167,46 +1093,17 @@ fn subdivide(m: Mesh, p: &Value, levels: u32, run: &Run) -> Result<Mesh, String>
     Ok(mesh)
 }
 
-/// A bevel's params.
-fn bevel_of(p: &Value) -> Result<(crate::bevel::Bevel, Vec<String>), String> {
-    let width = number(p, "width", 0.02, |w| w > 0.0)?;
-    let segments = match p.get("segments") {
-        None => 1,
-        Some(v) => v
-            .as_u64()
-            .filter(|s| (1..=8).contains(s))
-            .ok_or("params/segments")? as usize,
-    };
-    let shape = number(p, "shape", 0.5, |s| (0.0..=1.0).contains(&s))?;
-    let angle = number(p, "angle", 30.0, |a| (0.0..=180.0).contains(&a))?;
-    let parts: Vec<String> = match p.get("parts") {
-        None => Vec::new(),
-        Some(v) => v
-            .as_array()
-            .and_then(|a| a.iter().map(|x| x.as_str().map(str::to_string)).collect())
-            .ok_or("params/parts")?,
-    };
-    let limit = match word(p, "limit", "angle", &["angle", "parts", "all"])? {
-        "parts" => crate::bevel::Limit::Parts((0..parts.len() as u32).collect()),
-        "all" => crate::bevel::Limit::All,
-        _ => crate::bevel::Limit::Angle(angle),
-    };
-    Ok((
-        crate::bevel::Bevel {
-            width,
-            segments,
-            shape,
-            limit,
-            clamp: truth(p, "clamp", true)?,
-            harden: truth(p, "harden", true)?,
-        },
+fn beveled(
+    m: &Mesh,
+    p: &Value,
+    plants: crate::bevel::Plants,
+) -> Result<(Poly, crate::bevel::Beveled), String> {
+    let crate::bevel::params::Params {
+        bevel: mut b,
+        finish,
         parts,
-    ))
-}
-
-/// The bevel of `m`'s polygon view, each face's place in `parts` known from its origin.
-fn beveled(m: &Mesh, p: &Value) -> Result<(Poly, crate::bevel::Beveled), String> {
-    let (b, parts) = bevel_of(p)?;
+        weight,
+    } = crate::bevel::params::parse(p, plants)?;
     let poly = Poly::of(m);
     let part_of: Vec<Option<u32>> = poly
         .origin
@@ -1218,8 +1115,20 @@ fn beveled(m: &Mesh, p: &Value) -> Result<(Poly, crate::bevel::Beveled), String>
                 .map(|k| k as u32)
         })
         .collect();
-    let out = crate::bevel::bevel(&poly, &b, &part_of);
+    if let Some(name) = weight {
+        b.limit = crate::bevel::Limit::Weight(point_values(&poly, &name).ok_or("params/weight")?);
+    }
+    let out = crate::bevel::bevel_with(&poly, &b, &finish, &part_of);
     Ok((poly, out))
+}
+
+fn point_values(poly: &Poly, name: &str) -> Option<Vec<f64>> {
+    match poly.typed.get(name) {
+        Some(a) => {
+            (a.domain == crate::attrs::Domain::Point && a.ty.width() == 1).then(|| a.values.clone())
+        }
+        None => poly.attrs.get(name).cloned(),
+    }
 }
 
 /// Modifier: bevel, on the polygon view; its own faces are weak.
@@ -1234,7 +1143,9 @@ fn bevel(m: Mesh, p: &Value, run: &Run) -> Result<Mesh, String> {
     if run.planted("bevel_ignores_clamp") {
         p["clamp"] = json!(false);
     }
-    let (_, b) = beveled(&m, &p)?;
+    crate::bevel::params::planted(&mut p, run.planted.as_deref());
+    let plants = crate::bevel::params::plants(run.planted.as_deref());
+    let (_, b) = beveled(&m, &p, plants)?;
     let mut poly = b.poly;
     poly.weak = b.weak;
     let mut out = poly.mesh(&m, b.normals.as_deref());
@@ -1261,8 +1172,8 @@ fn bevel(m: Mesh, p: &Value, run: &Run) -> Result<Mesh, String> {
 
 /// Modifier: normals: corner normals only; nothing moves.
 fn normals(m: Mesh, p: &Value, run: &Run) -> Result<Mesh, String> {
-    let by_angle = word(p, "mode", "weighted", &["weighted", "by_angle"])? == "by_angle";
-    let mut weight = word(p, "weight", "area", &["area", "angle", "both"])?;
+    let by_angle = text(p, "mode", "weighted", &["weighted", "by_angle"])? == "by_angle";
+    let mut weight = text(p, "weight", "area", &["area", "angle", "both"])?;
     if run.planted("normals_area_only") {
         weight = "area";
     }
@@ -1275,7 +1186,7 @@ fn normals(m: Mesh, p: &Value, run: &Run) -> Result<Mesh, String> {
         angle,
         area: weight != "angle",
         corner_angle: weight != "area",
-        keep_sharp: truth(p, "keep_sharp", true)? && !run.planted("normals_ignore_keep_sharp"),
+        keep_sharp: flag(p, "keep_sharp", true)? && !run.planted("normals_ignore_keep_sharp"),
     };
     let w = m.welded();
     let poly = Poly::of_welded(&m, &w);
@@ -1382,6 +1293,7 @@ pub fn estimate(
     counts: (u64, u64),
     item: &Value,
     before: &dyn Fn(usize) -> Result<Mesh, Fault>,
+    plants: crate::bevel::Plants,
 ) -> Result<Declared, Fault> {
     let (mut v, mut t) = counts;
     let mut topo: Option<(u64, u64, u64, u64)> = None;
@@ -1422,8 +1334,8 @@ pub fn estimate(
                 topo = Some(c);
             }
             "mod.bevel@1" => {
-                let (_, b) =
-                    beveled(&before(k)?, &params).map_err(|f| format!("modifiers/{k}/{f}"))?;
+                let (_, b) = beveled(&before(k)?, &params, plants)
+                    .map_err(|f| crate::bevel::params::under(&f, k))?;
                 let c = topology(&b.poly);
                 v = c.3;
                 t = b.poly.faces.iter().map(|f| f.len() as u64 - 2).sum();

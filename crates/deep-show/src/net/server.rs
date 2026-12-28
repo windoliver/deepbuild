@@ -6,7 +6,7 @@ use deep_canvas::base64;
 use deep_canvas::canon::sha256_hex;
 use deep_net::server::client::Client;
 use deep_net::server::delta::Taken;
-use deep_net::server::{self, masks, Host, Out, Record, Server};
+use deep_net::server::{self, live, masks, Host, Out, Record, Server};
 use deep_net::{Array, Stepper, FLICKS};
 use deep_play::net::Logic;
 use serde_json::{json, Map, Value};
@@ -47,33 +47,12 @@ pub fn parse_serve(c: &Map<String, Value>) -> Option<ServeCall> {
         .iter()
         .map(peer_of)
         .collect::<Option<Vec<_>>>()?;
-    let packets = match c.get("packets") {
-        None => Vec::new(),
-        Some(p) => p
-            .as_array()?
-            .iter()
-            .map(|p| {
-                let peer = u32::try_from(p.get("peer")?.as_u64()?).ok()?;
-                Some((peer, p.get("step")?.as_i64()?, p.get("packet")?.clone()))
-            })
-            .collect::<Option<Vec<_>>>()?,
-    };
-    let visible_at = match c.get("visible_at") {
-        None => BTreeSet::new(),
-        Some(v) => v
-            .as_array()?
-            .iter()
-            .map(Value::as_i64)
-            .collect::<Option<_>>()?,
-    };
-    let tokens = match c.get("tokens") {
-        None => Vec::new(),
-        Some(t) => t
-            .as_array()?
-            .iter()
-            .map(|t| t.as_str().map(str::to_string))
-            .collect::<Option<_>>()?,
-    };
+    let packets = crate::listed(c.get("packets"), |p| {
+        let peer = u32::try_from(p.get("peer")?.as_u64()?).ok()?;
+        Some((peer, p.get("step")?.as_i64()?, p.get("packet")?.clone()))
+    })?;
+    let visible_at = crate::listed(c.get("visible_at"), Value::as_i64)?;
+    let tokens = crate::strings(c.get("tokens"))?;
     let check = match c.get("check") {
         None | Some(Value::Null) => false,
         Some(k) => match k.as_str()? {
@@ -96,7 +75,7 @@ pub fn parse_serve(c: &Map<String, Value>) -> Option<ServeCall> {
         tokens,
         peers,
         packets,
-        visible_at,
+        visible_at: visible_at.into_iter().collect(),
     })
 }
 
@@ -112,17 +91,10 @@ fn peer_of(p: &Value) -> Option<PeerAsk> {
         None | Some(Value::Null) => None,
         Some(t) => Some(t.as_str()?.to_string()),
     };
-    let plays = match p.get("plays") {
-        None => Vec::new(),
-        Some(l) => l
-            .as_array()?
-            .iter()
-            .map(|e| {
-                let control = e.get("control")?.as_str()?.to_string();
-                Some((e.get("step")?.as_i64()?, control, e.get("value")?.clone()))
-            })
-            .collect::<Option<_>>()?,
-    };
+    let plays = crate::listed(p.get("plays"), |e| {
+        let control = e.get("control")?.as_str()?.to_string();
+        Some((e.get("step")?.as_i64()?, control, e.get("value")?.clone()))
+    })?;
     Link::of(p)?;
     Some(PeerAsk {
         link: p.clone(),
@@ -276,7 +248,7 @@ impl View {
     }
 }
 
-fn owned(arrays: &[Array], watch: &str, player: u8) -> Option<Vec<f64>> {
+pub(super) fn owned(arrays: &[Array], watch: &str, player: u8) -> Option<Vec<f64>> {
     let (item, _) = watch.split_once('.')?;
     let owner = arrays.iter().find(|a| a.path == format!("{item}.owner"))?;
     let i = owner
@@ -294,7 +266,7 @@ fn visible(state: &[u8]) -> String {
 }
 
 impl Hub<'_> {
-    fn server_setup(&mut self, doc: &str) -> Result<(Server, Logic, String), Value> {
+    pub(super) fn server_setup(&mut self, doc: &str) -> Result<(Server, Logic, String), Value> {
         let rev = self.presented_doc(doc);
         let Some(cfg) = rev.as_ref().and_then(Server::of) else {
             return Err(
@@ -513,8 +485,12 @@ impl Hub<'_> {
             return json!({"code": "bad_input", "path": "record",
                           "what": "a record is {steps, track, joins, leaves, end_state_hash}"});
         };
-        match server::replay(&mut sim, &record, cfg.step()) {
-            Ok(h) => json!({"end_state_hash": server::hex(h)}),
+        let mut shown = Vec::new();
+        let each = |k: i64, sim: &mut Logic| {
+            shown.push(json!({"step": k, "hash": live::visible(&cfg, sim)}));
+        };
+        match server::replay_each(&mut sim, &record, cfg.step(), each) {
+            Ok(h) => json!({"end_state_hash": server::hex(h), "visible": shown}),
             Err(e) => e,
         }
     }

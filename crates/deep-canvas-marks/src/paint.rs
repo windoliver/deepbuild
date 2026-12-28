@@ -21,7 +21,7 @@ use deep_canvas::color::{oklab_to_srgb, oklch_to_srgb, srgb_decode, srgb_encode}
 use deep_canvas::color::{srgb_to_oklab, srgb_to_oklch, Oklab, Srgb};
 use deep_canvas::ops;
 
-use crate::scene::{num, refuse, Palette, Refused, Rgb};
+use crate::scene::{num, refuse, Fill, Palette, Refused, Rgb};
 
 /// An sRGB-encoded color, 0..1 per channel.
 pub type Color = [f64; 3];
@@ -544,10 +544,10 @@ impl Adjust {
         a.gamma = n("gamma", 1.0);
         a.invert = m.get("invert") == Some(&Value::Bool(true));
         if let Some(Value::String(role)) = m.get("tint") {
-            a.tint = Some(*palette.get(role).ok_or(Refused {
-                code: "role_unresolved",
-                path: format!("items/{id}/adjust/tint: {role}"),
-            })?);
+            a.tint = Some(*palette.get(role).ok_or(Refused::new(
+                "role_unresolved",
+                format!("items/{id}/adjust/tint: {role}"),
+            ))?);
         }
         Ok(a)
     }
@@ -628,10 +628,7 @@ impl Along {
                 let n = n
                     .as_f64()
                     .filter(|n| n.is_finite() && *n >= 0.0)
-                    .ok_or(Refused {
-                        code: "out_of_range",
-                        path: path.to_string(),
-                    })?;
+                    .ok_or(Refused::new("out_of_range", path))?;
                 Ok(if n <= 1.0 {
                     Along::Fraction(n)
                 } else {
@@ -758,10 +755,7 @@ fn unit_field(
     match m.get(name) {
         None | Some(Value::Null) => Ok(default),
         Some(v) => {
-            let n = num(Some(v)).ok_or(Refused {
-                code: "bad_doc",
-                path: format!("{path}/{name}"),
-            })?;
+            let n = num(Some(v)).ok_or(Refused::new("bad_doc", format!("{path}/{name}")))?;
             if !(0.0..=1.0).contains(&n) {
                 return refuse("out_of_range", format!("{path}/{name}"));
             }
@@ -797,17 +791,13 @@ pub fn profile(
             let path = format!("{path}/wave");
             let wavelength = match w.get("wavelength") {
                 None | Some(Value::Null) => 20.0,
-                Some(v) => num(Some(v)).filter(|n| *n > 0.0).ok_or(Refused {
-                    code: "out_of_range",
-                    path: format!("{path}/wavelength"),
-                })?,
+                Some(v) => num(Some(v))
+                    .filter(|n| *n > 0.0)
+                    .ok_or(Refused::new("out_of_range", format!("{path}/wavelength")))?,
             };
             let phase = match w.get("phase") {
                 None | Some(Value::Null) => 0.0,
-                Some(v) => num(Some(v)).ok_or(Refused {
-                    code: "bad_doc",
-                    path: format!("{path}/phase"),
-                })?,
+                Some(v) => num(Some(v)).ok_or(Refused::new("bad_doc", format!("{path}/phase")))?,
             };
             Some(Wave {
                 amount: unit_field(w, "amount", 0.0, &path)?,
@@ -861,23 +851,20 @@ impl Shade {
             Some(_) => return refuse("bad_doc", path.to_string()),
         };
         let color = |m: &Map<String, Value>, at: &str| -> Result<Rgb, Refused> {
-            let name = m.get("role").and_then(Value::as_str).ok_or(Refused {
-                code: "bad_paint",
-                path: format!("{at}/role"),
-            })?;
-            palette.get(name).copied().ok_or(Refused {
-                code: "role_unresolved",
-                path: format!("{at}/role"),
-            })
+            let name = m
+                .get("role")
+                .and_then(Value::as_str)
+                .ok_or(Refused::new("bad_paint", format!("{at}/role")))?;
+            palette
+                .get(name)
+                .copied()
+                .ok_or(Refused::new("role_unresolved", format!("{at}/role")))
         };
         let number =
             |m: &Map<String, Value>, name: &str, default: f64, at: &str| -> Result<f64, Refused> {
                 match m.get(name) {
                     None | Some(Value::Null) => Ok(default),
-                    Some(v) => num(Some(v)).ok_or(Refused {
-                        code: "bad_doc",
-                        path: format!("{at}/{name}"),
-                    }),
+                    Some(v) => num(Some(v)).ok_or(Refused::new("bad_doc", format!("{at}/{name}"))),
                 }
             };
         match sh.get("kind").and_then(Value::as_str) {
@@ -895,10 +882,7 @@ impl Shade {
         let light = match sh.get("light") {
             None | Some(Value::Null) => -135.0,
             Some(Value::String(s)) if s == "look" => -135.0,
-            Some(v) => num(Some(v)).ok_or(Refused {
-                code: "bad_doc",
-                path: format!("{path}/light"),
-            })?,
+            Some(v) => num(Some(v)).ok_or(Refused::new("bad_doc", format!("{path}/light")))?,
         };
         let opacity = number(sh, "opacity", 1.0, path)?;
         if !(0.0..=1.0).contains(&opacity) {
@@ -935,4 +919,20 @@ impl Shade {
         let a = ops::rad(self.light);
         [-offset * ops::cos(a), -offset * ops::sin(a)]
     }
+}
+
+pub(crate) fn along_alphas(color: Rgb, alphas: &[(f64, f64)]) -> Fill {
+    let Some((last, _)) = alphas.last() else {
+        return Fill::Solid(color);
+    };
+    let total = last.max(1e-12);
+    Fill::Ramp(Ramp {
+        geometry: Geometry::Along,
+        extend: Extend::Pad,
+        stops: alphas
+            .iter()
+            .map(|(s, a)| (s / total, unit(color), *a))
+            .collect(),
+        transform: IDENTITY,
+    })
 }

@@ -220,8 +220,9 @@ const IDLE_FLOOR_MS = 100;
 export const idleMark = () => ({ at: performance.now(), ticks: coreTicks() });
 
 export function idleSince(mark) {
+  for (let left; (left = IDLE_FLOOR_MS - (performance.now() - mark.at)) > 0;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, left);
   const ticks = coreTicks();
-  if (performance.now() - mark.at < IDLE_FLOOR_MS || !mark.ticks || !ticks || ticks.length !== mark.ticks.length) return null;
+  if (!mark.ticks || !ticks || ticks.length !== mark.ticks.length) return null;
   const busy = ticks.reduce((sum, now, k) => sum + (now.all > mark.ticks[k].all ? (now.busy - mark.ticks[k].busy) / (now.all - mark.ticks[k].all) : 0), 0);
   return Math.max(0, Math.round(1000 * (ticks.length - busy)));
 }
@@ -253,7 +254,7 @@ export function measureOnce(command, cwd, stream = false, timeoutMs = 300_000, f
       ? { cwd, env, stdio: ['ignore', 'inherit', 'inherit'], timeout: timeoutMs, detached: true }
       : { cwd, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, detached: true });
     const elapsedMs = performance.now() - started;
-    const idle = idleSince(mark);
+    const idle = elapsedMs < IDLE_FLOOR_MS ? null : idleSince(mark);
     const loadEnd = loadavg()[0];
     if (result.error) {
       const stopped = watch && result.pid > 0 ? watch.stop(result.pid) : null;
@@ -448,6 +449,21 @@ export function fingerprint() {
   };
 }
 
+const hardwareOf = (machine) => hardware.map((key) => `${key} is ${JSON.stringify(machine?.[key] ?? null)}`).join(', ');
+function offReference(machine) {
+  const off = references.some((reference) => hardware.every((key) => machine?.[key] === reference[key])) ? []
+    : [`${hardwareOf(machine)}: none of ${referenceNames}`];
+  off.push(...conditions.filter(([key, value]) => machine?.[key] !== value).map(([key, value, label]) => `${label} is ${JSON.stringify(machine?.[key] ?? null)}, not ${JSON.stringify(value)}`));
+  if (!machine?.macosBuild) off.push('the macOS build is missing');
+  return off;
+}
+const offReason = (off) => `off the reference Macs (${referenceNames}; mains power, Low Power Mode off, thermal state nominal): ${off.join('; ')}`;
+
+export function judgeMachine(machine = fingerprint()) {
+  const off = offReference(machine);
+  return off.length ? { status: 'INCONCLUSIVE', machine, reason: `this machine (${hardwareOf(machine)}) is ${offReason(off)}` } : { status: 'PASS', machine };
+}
+
 // Judges one limit on five runs taken after warm-up. On a reference Mac it passes when all five
 // are within the limit and fails when all five are over it by more than the margin, the larger of
 // 5% and the five runs' spread, both as fractions of the limit. Anything else, and every result off
@@ -455,18 +471,19 @@ export function fingerprint() {
 // idle cores weren't read: a loaded run counts neither way (design: How we know version 0 works; #4609). idle is one
 // idleSince reading per run, in thousandths of a core; loads, one { start, end } per run, is a reading that decides nothing.
 export const GPU_OTHERS_LINE = 0.05;
-export function judgeLimit({ limit, runs, fingerprint: machine, loads, idle, others }) {
-  if (!Array.isArray(runs) || runs.length !== 5 || runs.some((run) => !Number.isFinite(run) || run < 0))
+export function judgeLimit({ limit: fixed, runs, fingerprint: machine, loads, idle, others, main }) {
+  const fiveReadings = (values) => Array.isArray(values) && values.length === 5 && values.every((run) => Number.isFinite(run) && run >= 0);
+  if (main !== undefined && !fiveReadings(main))
+    return { status: 'BLOCKED', limit: fixed, runs, reason: `no more than main is judged on main's five readings taken after warm-up, got ${JSON.stringify(main)}` };
+  const limit = main === undefined ? fixed : Math.max(...main);
+  if (!fiveReadings(runs))
     return { status: 'BLOCKED', limit, runs, reason: `a limit is judged on five readings taken after warm-up, got ${JSON.stringify(runs)}` };
-  const margin = Math.max(0.05, (Math.max(...runs) - Math.min(...runs)) / limit);
-  const off = references.some((reference) => hardware.every((key) => machine?.[key] === reference[key])) ? []
-    : [`${hardware.map((key) => `${key} is ${JSON.stringify(machine?.[key] ?? null)}`).join(', ')}: none of ${referenceNames}`];
-  off.push(...conditions.filter(([key, value]) => machine?.[key] !== value).map(([key, value, label]) => `${label} is ${JSON.stringify(machine?.[key] ?? null)}, not ${JSON.stringify(value)}`));
-  if (!machine?.macosBuild) off.push('the macOS build is missing');
+  const margin = main === undefined ? Math.max(0.05, (Math.max(...runs) - Math.min(...runs)) / limit) : (limit - Math.min(...main)) / limit;
+  const off = offReference(machine);
   if (!Array.isArray(idle) || idle.length !== runs.length || idle.some((cores) => !Number.isFinite(cores) || cores < 0))
     off.push(`the cores weren't read: each run's idle cores over it are ${JSON.stringify(idle ?? null)}, not ${runs.length} readings`);
   else off.push(...idle.flatMap((cores, k) => (cores < 1000 ? [`run ${k + 1} left ${cores / 1000} cores idle (${cores} thousandths), under one core: loaded`] : [])));
-  if (off.length) return { status: 'INCONCLUSIVE', limit, runs, margin, reason: `a reading, not a budget result: off the reference Macs (${referenceNames}; mains power, Low Power Mode off, thermal state nominal): ${off.join('; ')}` };
+  if (off.length) return { status: 'INCONCLUSIVE', limit, runs, margin, reason: `a reading, not a budget result: ${offReason(off)}` };
   if (others !== undefined) {
     const each = Array.isArray(others) && others.length === runs.length ? others : runs.map(() => ({ unread: 'no reading for the run' }));
     const unread = each.flatMap((run, k) => (Number.isFinite(run?.share) ? [] : [`run ${k + 1}: ${run?.unread ?? 'no reading'}`]));
@@ -474,9 +491,10 @@ export function judgeLimit({ limit, runs, fingerprint: machine, loads, idle, oth
     const shared = each.flatMap(({ share, top }, k) => (share > GPU_OTHERS_LINE ? [`run ${k + 1}'s gpu_others is ${share.toFixed(2)}${top ? `, most by ${top.command}` : ''}`] : []));
     if (shared.length) return { status: 'INCONCLUSIVE', limit, runs, margin, others: each, reason: `${shared.join('; ')}: over the line of ${GPU_OTHERS_LINE}, another process's GPU work is in the time, so the run doesn't count` };
   }
-  if (runs.every((run) => run <= limit)) return { status: 'PASS', limit, runs, margin };
+  const within = main === undefined ? limit : limit * (1 + margin);
+  if (runs.every((run) => run <= within)) return { status: 'PASS', limit, runs, margin };
   if (runs.every((run) => run > limit * (1 + margin))) return { status: 'FAIL', limit, runs, margin, reason: `all five runs are over ${limit} by more than the ${(margin * 100).toFixed(1)}% margin` };
-  return { status: 'INCONCLUSIVE', limit, runs, margin, reason: `the five runs are neither all within ${limit} nor all over it by more than the ${(margin * 100).toFixed(1)}% margin` };
+  return { status: 'INCONCLUSIVE', limit, runs, margin, reason: `the five runs are neither all within ${within} nor all over ${limit} by more than the ${(margin * 100).toFixed(1)}% margin` };
 }
 
 // A budget is frozen once main has it, but where its value is an estimate, a measurement made before the change it
@@ -578,7 +596,8 @@ export function validateBudgets(current, base, approved = []) {
     if (!Number.isFinite(task.margin) || task.margin < 0) throw Error(`${task.id}: invalid margin`);
     if (typeof task.initialReason !== 'string' || !task.initialReason.trim()) throw Error(`${task.id}: first measurement requires a reason`);
     if ('region' in task && (task.id === 'preflight' || typeof task.region !== 'string' || !/^\w+$/.test(task.region))) throw Error(`${task.id}: invalid region`);
-    const allowed = (key) => (task.id === 'preflight' ? ['elapsedMs', 'peakBytes'].includes(key) : metrics.includes(key) || isCount(key));
+    if ('targetsOnly' in task && (typeof task.targetsOnly !== 'boolean' || (task.targetsOnly && (!task.targets || Object.keys(task.limits ?? {}).length)))) throw Error(`${task.id}: targetsOnly is a boolean, and a task judged only by its targets has targets and no limits`);
+    const allowed = (key) => (task.id === 'preflight' ? ['elapsedMs', 'peakBytes'].includes(key) : metrics.includes(key) || key === 'elapsedMs' || isCount(key));
     if (!task.limits || Object.entries(task.limits).some(([key, value]) => !allowed(key) || !Number.isFinite(value) || value <= 0)) throw Error(`${task.id}: invalid limits`);
   }
   if (!ids.size) throw Error('No budget task was measured');
@@ -667,6 +686,7 @@ function refusedLowering(budget, established, now, then, runs) {
 // The machine is read after the runs through `machineOf`, the caller's own fingerprint(), so a lane whose benchmark.mjs
 // answers for the machine is judged on that answer (#1838).
 export function judgeTask(budget, established, cwd, baseCwd, machineOf = fingerprint, approved = []) {
+  if (budget.targetsOnly) return { now: null, then: null, machine: machineOf(), loads: [], idle: [], limits: {}, instructions: null, region: null, work: null, lowering: null, outcome: null, regression: null };
   const held = established && !movedOnce(definition(budget), definition(established)) ? established : budget;
   const [now, then = null] = measure(budget.command, cwd, established && { command: established.command, cwd: baseCwd }, held.region);
   const work = then && judgeWork(budget.id, now.work, then.work, approved);
@@ -700,9 +720,10 @@ export function judgeTask(budget, established, cwd, baseCwd, machineOf = fingerp
 }
 
 // A task's report is its command's last stdout line; `<bench> judge` reads it on stdin and prints its verdict.
+const TARGETS_ONLY_TIMEOUT_MS = 6 * 3_600_000;
 export function judgeTargets(budget, cwd) {
   const last = (out) => JSON.parse(out.trim().split('\n').at(-1));
-  const ran = spawnSync(budget.command[0], budget.command.slice(1), { cwd, encoding: 'utf8', timeout: 3_600_000, maxBuffer: 512 * 1024 * 1024, env: bare() });
+  const ran = spawnSync(budget.command[0], budget.command.slice(1), { cwd, encoding: 'utf8', timeout: budget.targetsOnly ? TARGETS_ONLY_TIMEOUT_MS : 3_600_000, maxBuffer: 512 * 1024 * 1024, env: bare() });
   if (ran.status !== 0) return { status: 'BLOCKED', reason: `${budget.command.join(' ')} exited ${ran.status}: ${ran.stderr.slice(-1000)}` };
   const judged = spawnSync(budget.command[0], [budget.command[1], 'judge'], { cwd, encoding: 'utf8', input: JSON.stringify({ current: last(ran.stdout), base: null }), env: bare() });
   if (judged.status !== 0) return { status: 'BLOCKED', reason: `the judge exited ${judged.status}: ${judged.stderr.slice(-1000)}` };

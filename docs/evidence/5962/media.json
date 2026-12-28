@@ -1,0 +1,26 @@
+[
+  {
+    "name": "after-near.png",
+    "bytes": 61723,
+    "sha256": "a27a969179e71975c49f43039a50b050cf7128fcb8e158235e453608b586c505",
+    "commit": "c0aab3301feedc88527eee283048a8f5333ab743"
+  },
+  {
+    "name": "after-row.png",
+    "bytes": 80571,
+    "sha256": "5b939aaadfee3927e181d73098c80da872fccf3c3cfd334fd7786d7b72865041",
+    "commit": "c0aab3301feedc88527eee283048a8f5333ab743"
+  },
+  {
+    "name": "before-near.png",
+    "bytes": 60317,
+    "sha256": "32be863116993d3d24f80974f4386fc404220497ecf33122e923bf19f9f0c627",
+    "commit": "c0aab3301feedc88527eee283048a8f5333ab743"
+  },
+  {
+    "name": "before-row.png",
+    "bytes": 81643,
+    "sha256": "b2d3b5304be1818984955ac01f1eb49840112e594c79d24b931c333327404070",
+    "commit": "c0aab3301feedc88527eee283048a8f5333ab743"
+  }
+]

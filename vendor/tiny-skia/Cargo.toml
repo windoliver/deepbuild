@@ -52,6 +52,11 @@ optional = true
 version = "0.11.4"
 default-features = false
 
+# DeepBuild patch (windoliver/deepbuild#3673): a carried tree's lints are not capped as a registry crate's are.
+[lints.rust]
+unused_imports = "allow"
+mismatched_lifetime_syntaxes = "allow"
+
 [features]
 default = [
     "std",

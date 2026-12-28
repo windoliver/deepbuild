@@ -1,5 +1,9 @@
 {
   "checks": [
+    "anim.agree",
+    "animation.contacts",
+    "animation.limits",
+    "animation.loop",
     "camera.framing",
     "document.budget",
     "document.changes",
@@ -29,20 +33,32 @@
     "net.desync",
     "net.feel",
     "net.rollback",
+    "plan.overlay",
     "render.contrast",
     "render.exposure",
     "render.noise",
     "render.review",
     "scene.relations",
     "scene.scale",
-    "sound_lock"
+    "sound_lock",
+    "wheel.roll"
   ],
   "fixtures": [
     "building/house",
+    "building/opening-crosses-junction",
+    "building/opening-near-end",
+    "building/plan-brief-loosened",
+    "building/plan-ceiling-documented",
+    "building/plan-on-hatch",
+    "building/plan-share-low",
+    "building/plan-wall-off-ink",
+    "building/stair-riser-too-tall",
+    "building/zone-open",
     "cells/grid",
     "core/board",
     "data/columns",
     "data/decimated",
+    "data/heat-over-a-pole",
     "data/match",
     "data/points",
     "data/race",
@@ -52,6 +68,12 @@
     "effects/audit-overdraw",
     "effects/audit-unread",
     "effects/composed-in-core-view",
+    "effects/group-cycle",
+    "effects/group-depth",
+    "effects/group-socket",
+    "effects/groups",
+    "effects/lamp-through-a-pulse",
+    "effects/lamp-through-nothing",
     "effects/live-only-material",
     "effects/paint-density-zero",
     "effects/paint-onto-a-camera",
@@ -76,6 +98,12 @@
     "export/export-glow",
     "export/export-spring",
     "export/export-status",
+    "geo/geo-askew-grid",
+    "geo/geo-cities",
+    "geo/geo-flat-cone",
+    "geo/geo-log-spikes",
+    "geo/geo-torn-grid",
+    "geo/geo-torn-shapes",
     "graph/fixed-blocks",
     "graph/flows",
     "graph/layered",
@@ -104,6 +132,16 @@
     "loop/loop-noise-reseeds",
     "loop/loop-scale-door",
     "loop/loop-scale-door-clean",
+    "loop/loop-stride-loops",
+    "loop/loop-stride-marked",
+    "loop/loop-stride-mismarked",
+    "loop/loop-stride-past-limits",
+    "loop/loop-stride-slides",
+    "loop/loop-stride-stands",
+    "loop/loop-stride-turns",
+    "loop/loop-stride-within-limits",
+    "loop/loop-wheel-half-rate",
+    "loop/loop-wheel-in-step",
     "loop/shading-degenerate",
     "loop/shading-flipped",
     "loop/shading-inconsistent",
@@ -114,6 +152,7 @@
     "marks2d/board",
     "marks2d/hearth",
     "marks2d/relations",
+    "marks2d/sliding",
     "media/bell",
     "media/mix-loud",
     "media/mix-rowless",
@@ -148,6 +187,9 @@
     "scene3d/moving-garden",
     "scene3d/rest-no-support",
     "scene3d/ribbon",
+    "scene3d/shared-mesh",
+    "scene3d/slabs",
+    "scene3d/slabs-too-deep",
     "scene3d/stack",
     "sheet/variants",
     "text/counter",
@@ -609,9 +651,8 @@
           "task": "#2773"
         },
         "final": {
-          "answer": "refused",
-          "code": "path_undefined",
-          "task": "#2762"
+          "answer": "same",
+          "held_by": "document.determinism"
         },
         "web": {
           "answer": "same",
@@ -1039,6 +1080,28 @@
       }
     },
     {
+      "entry": "material.slabs@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Material: slabs",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2773"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2773"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
       "entry": "material@1",
       "registry": "kind@1",
       "module": "scene3d",
@@ -1264,6 +1327,48 @@
       }
     },
     {
+      "entry": "op.group@1",
+      "registry": "kind@1",
+      "module": "effects",
+      "section": "GPU operator",
+      "paths": {
+        "rays": {
+          "answer": "not_applicable",
+          "why": "It draws nothing itself: a material's operator that calls it takes its steps in and answers for them."
+        },
+        "final": {
+          "answer": "not_applicable",
+          "why": "It draws nothing itself: a material's operator that calls it takes its steps in and answers for them."
+        },
+        "web": {
+          "answer": "not_applicable",
+          "why": "It draws nothing itself: a material's operator that calls it takes its steps in and answers for them."
+        }
+      }
+    },
+    {
+      "entry": "plan.sheet@1",
+      "registry": "kind@1",
+      "module": "building",
+      "section": "Building module",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
       "entry": "plate@1",
       "registry": "kind@1",
       "module": "scene3d",
@@ -1313,6 +1418,28 @@
       "registry": "kind@1",
       "module": "scene3d",
       "section": "Puff `puff@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "road@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
       "paths": {
         "rays": {
           "answer": "refused",

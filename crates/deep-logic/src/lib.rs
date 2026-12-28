@@ -17,12 +17,14 @@ pub mod budget;
 pub mod carry;
 pub mod checks;
 pub mod circuit;
+mod clock;
 pub mod draws;
 pub mod driver;
 pub mod fighter;
 pub mod first_party;
 mod fixtures;
 pub mod fog;
+mod frames;
 mod golden;
 pub mod grid_bot;
 pub mod interfaces;
@@ -32,39 +34,55 @@ pub mod jumper;
 pub mod keyframes;
 pub mod lane;
 pub mod lanes;
+mod life;
 pub mod lines;
 pub mod links;
 pub mod live;
 pub mod mirrors;
 pub mod module;
 pub mod pages;
+pub mod pictures;
 pub mod piece;
+pub mod pilot;
 mod planted;
 pub mod play;
+pub mod playmaker;
 pub mod point;
 pub mod probe;
 pub mod process;
 pub mod profile;
 mod programs;
 pub mod provenance;
+pub mod race;
+pub mod roads;
 pub mod roamer;
 pub mod saves;
+pub(crate) mod seeded;
 pub mod separation;
 pub mod services;
 pub mod shell;
 mod sight;
+pub mod story;
+pub mod team;
+pub mod tiles;
 pub mod track;
+pub mod train;
+pub mod trained;
 pub mod walker;
+pub mod wiring;
 pub mod world;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+use deep_canvas::grammar::FLICKS_PER_SECOND as F;
 use deep_canvas::registry::{BuildSet, Registry};
+use deep_canvas::time::flicks;
 use deep_canvas_sandbox::rewrite;
 use serde_json::{json, Map, Value};
 
+pub(crate) use frames::frames;
 use golden::{checkpoint_hashes, cpu, runtime_digest, ulps};
 pub use module::module;
 use piece::{History, Piece};
@@ -123,30 +141,10 @@ fn keys(piece: &Piece, entries: &[Entry]) -> Map<String, Value> {
         .collect()
 }
 
-const F: i64 = 705_600_000;
-
-/// Whole flicks for the decimal seconds a document writes, as the input module rounds them.
-fn flicks(seconds: f64) -> i64 {
-    let x = seconds * F as f64;
-    let r = x as i64;
-    if x - r as f64 >= 0.5 {
-        r + 1
-    } else {
-        r
-    }
-}
-
 /// The piece's input track: your entries, or, with none of yours, its tour's keys as entries of
 /// writer `tour`, each at idle_after past the start plus its own time, over the bake's span.
 fn track(piece: &Piece, line: &Value, steps: i64, planted: &Planted) -> Option<Vec<Entry>> {
-    let mut entries: Vec<Entry> = match line.get("track") {
-        None => Vec::new(),
-        Some(t) => t
-            .as_array()?
-            .iter()
-            .map(Entry::parse)
-            .collect::<Option<_>>()?,
-    };
+    let mut entries = line.get("track").map_or(Some(Vec::new()), Entry::list)?;
     // #189: a carry record's entry reads its record by hash from where the piece's saves are kept.
     carry::resolve(piece, saves_dir(line).as_deref(), &mut entries).ok()?;
     // #276: a profile entry's arrays, by hash from the same folder where the track didn't carry them.
@@ -216,14 +214,8 @@ fn track(piece: &Piece, line: &Value, steps: i64, planted: &Planted) -> Option<V
                 for (t, value) in &ks {
                     if at + t <= end {
                         entries.push(Entry {
-                            t: at + t,
                             seq,
-                            control: control.clone(),
-                            value: (*value).into(),
-                            writer: "tour".into(),
-                            player: 1,
-                            as_of: None,
-                            arrived: 0,
+                            ..Entry::by("tour", at + t, &control, *value)
                         });
                         seq += 1;
                     }
@@ -249,10 +241,26 @@ pub struct Logic {
     /// The library an interface's fixture runs on, by hash, while it runs (#416): it is under
     /// test there, so its own fixtures aren't asked of it again.
     under_test: Option<String>,
+    planted_under_test: Option<String>,
 }
 
-fn bad(what: &str) -> Value {
-    json!({"ok": false, "code": "bad_input", "what": what})
+fn bad(what: impl Into<String>) -> Value {
+    json!({"ok": false, "code": "bad_input", "what": what.into()})
+}
+
+fn text<'a>(line: &'a Value, key: &str) -> Result<&'a str, Value> {
+    let text = line.get(key).and_then(Value::as_str);
+    text.ok_or_else(|| bad(key))
+}
+
+fn count(line: &Value, key: &str) -> Result<i64, Value> {
+    let n = line.get(key).and_then(Value::as_i64);
+    n.filter(|n| *n >= 0).ok_or_else(|| bad(key))
+}
+
+fn session<'a, T>(held: &'a mut BTreeMap<String, T>, line: &Value) -> Result<&'a mut T, Value> {
+    let name = text(line, "session")?;
+    held.get_mut(name).ok_or_else(|| bad("session"))
 }
 
 /// Each trap with the library its function is in, by name and hash, or null in the program's own
@@ -290,38 +298,28 @@ struct Fork {
     probe: Option<Box<Fork>>,
 }
 
+fn probe_fork(v: Option<&Value>) -> Option<Option<Box<Fork>>> {
+    let Some(p) = v.filter(|v| !v.is_null()) else {
+        return Some(None);
+    };
+    Some(Some(Box::new(Fork {
+        at: 0,
+        steps: p.get("steps")?.as_i64()?,
+        entries: Entry::list(p.get("entries")?)?,
+        probe: None,
+    })))
+}
+
 fn forks(v: Option<&Value>, at: &str) -> Option<Vec<Fork>> {
     let Some(v) = v else { return Some(Vec::new()) };
     v.as_array()?
         .iter()
         .map(|f| {
-            let entries = match f.get("entries") {
-                None => Vec::new(),
-                Some(e) => e
-                    .as_array()?
-                    .iter()
-                    .map(Entry::parse)
-                    .collect::<Option<_>>()?,
-            };
-            let probe = match f.get("probe") {
-                None | Some(Value::Null) => None,
-                Some(p) => Some(Box::new(Fork {
-                    at: 0,
-                    steps: p.get("steps")?.as_i64()?,
-                    entries: p
-                        .get("entries")?
-                        .as_array()?
-                        .iter()
-                        .map(Entry::parse)
-                        .collect::<Option<_>>()?,
-                    probe: None,
-                })),
-            };
             Some(Fork {
                 at: f.get(at)?.as_i64()?,
                 steps: f.get("steps")?.as_i64()?,
-                entries,
-                probe,
+                entries: f.get("entries").map_or(Some(Vec::new()), Entry::list)?,
+                probe: probe_fork(f.get("probe"))?,
             })
         })
         .collect()
@@ -406,25 +404,11 @@ fn seeks_of(v: Option<&Value>) -> Option<Vec<Fork>> {
     v.as_array()?
         .iter()
         .map(|s| {
-            let probe = match s.get("probe") {
-                None | Some(Value::Null) => None,
-                Some(p) => Some(Box::new(Fork {
-                    at: 0,
-                    steps: p.get("steps")?.as_i64()?,
-                    entries: p
-                        .get("entries")?
-                        .as_array()?
-                        .iter()
-                        .map(Entry::parse)
-                        .collect::<Option<_>>()?,
-                    probe: None,
-                })),
-            };
             Some(Fork {
                 at: s.get("to")?.as_i64()?,
                 steps: 0,
                 entries: Vec::new(),
-                probe,
+                probe: probe_fork(s.get("probe"))?,
             })
         })
         .collect()
@@ -498,6 +482,7 @@ impl Logic {
                 provenance::provenance(line, self.planted.provenance_passes_sourceless)
             }
             Some("pack_check") => self.pack_check(line).unwrap_or_else(|e| e),
+            Some("fixture") => self.fixture(line).unwrap_or_else(|e| e),
             Some("piece_checks") => json!({"ok": true, "piece_checks": piece::piece_checks()}),
             Some("compiles") => World::compiles_reply(),
             Some("first_party") => first_party::reply(),
@@ -518,16 +503,16 @@ impl Logic {
             .ok_or_else(|| json!({"ok": false, "code": "bad_input"}))?;
         let mut checked = piece::check(piece, &self.planted, &mut self.history).map_err(|r| r.0)?;
         self.fixtures(piece, &mut checked)?;
+        if let Some(planted) = &self.planted_under_test {
+            for item in &mut checked.items {
+                item.check_only = item.libraries.iter().any(|l| &l.hash == planted);
+            }
+        }
         Ok(checked)
     }
 
     fn bake(&mut self, piece: Rc<Piece>, line: &Value) -> Result<Value, Value> {
-        let steps = line
-            .get("steps")
-            .and_then(Value::as_i64)
-            .filter(|n| *n >= 0)
-            .ok_or_else(|| bad("steps"))?;
-        let entries = track(&piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
+        let (entries, steps) = self.tracked(&piece, line)?;
         let host = world::step_blocks::Host::of(line, piece.class).map_err(bad)?;
         world::step_blocks::host_as(Some(host));
         let restores = forks(line.get("restores"), "from").ok_or_else(|| bad("restores"))?;
@@ -548,14 +533,7 @@ impl Logic {
             return Err(bad("restores and probes need every item at one step rate"));
         }
         let mut rec = Record::default();
-        let mut world = World::new(
-            piece.clone(),
-            track_of(&entries),
-            true,
-            self.planted,
-            &mut rec,
-            None,
-        )?;
+        let mut world = World::fresh(&piece, &entries, true, self.planted, &mut rec)?;
         world.saves_dir = saves_dir(line);
         world.adapter = adapter(line);
         let mut probed: Vec<(usize, Result<Value, Value>)> = Vec::new();
@@ -585,12 +563,7 @@ impl Logic {
             .map(|f| seek(&world, &rec, f.at, f.probe.as_deref()))
             .collect::<Result<Vec<_>, _>>()?;
         let mut peeks = Vec::new();
-        for p in line
-            .get("peek")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for p in deep_canvas::document::elements_in(line.get("peek")) {
             let (Some(item), Some(at), Some(len)) = (
                 p.get("item").and_then(Value::as_str),
                 p.get("at").and_then(Value::as_u64),
@@ -609,11 +582,11 @@ impl Logic {
         }
         let profiles = profile::reply(&mut world);
         let saves = saves::written(&mut world)?;
-        let frames = frames(&piece, line.get("frames"), &rec, None)?;
+        let frames = frames(&piece, line.get("frames"), &rec, None, &self.planted)?;
         let budgets = self.budgets(&piece, &entries, &rec)?;
         let keys = keys(&piece, &entries);
         Ok(json!({
-            "ok": true, "items": items(&piece), "keys": keys, "steps": rec.steps_json(&piece, only), "occurrences": rec.occurrences(&piece), "checkpoints": rec.checkpoints, "ranges": rec.ranges_json(&piece, only), "ring": world.ring(),
+            "ok": true, "items": items(&piece), "keys": keys, "steps": pictures::drawn(&piece, rec.steps_json(&piece, only), &entries), "occurrences": rec.occurrences(&piece), "checkpoints": rec.checkpoints, "ranges": rec.ranges_json(&piece, only), "ring": world.ring(),
             "traps": libraries_in(&piece, rec.traps), "issues": rec.issues, "budgets": budgets, "saves": saves, "carries": carries, "profiles": profiles, "frames": frames, "restores": restores_out, "probes": probes_out, "seeks": seeks_out, "peeks": peeks,
             "track": entries.iter().map(Entry::to_json).collect::<Vec<_>>(), "closed": world.branches.closed_json(),
             "meters": world.meters(), "host": host.json(),
@@ -624,27 +597,13 @@ impl Logic {
     /// alone: `stored`, the bytes it keeps for each item's arrays, and no step records.
     fn playback(&mut self, line: &Value) -> Result<Value, Value> {
         let piece = Rc::new(self.check(line)?);
-        let steps = line
-            .get("steps")
-            .and_then(Value::as_i64)
-            .filter(|n| *n >= 0)
-            .ok_or_else(|| bad("steps"))?;
-        let entries = track(&piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
+        let (entries, steps) = self.tracked(&piece, line)?;
         let at: Vec<i64> = line
             .get("at")
             .and_then(Value::as_array)
             .and_then(|a| a.iter().map(Value::as_i64).collect())
             .ok_or_else(|| bad("at"))?;
-        let mut rec = Record::default();
-        World::new(
-            piece.clone(),
-            track_of(&entries),
-            true,
-            self.planted,
-            &mut rec,
-            None,
-        )?
-        .run(steps, &mut rec, &mut |_, _| {});
+        let (_, rec) = World::ran(&piece, &entries, steps, true, self.planted)?;
         let stored: Map<String, Value> = piece
             .items
             .iter()
@@ -658,19 +617,27 @@ impl Logic {
     }
 
     /// A checked piece's input track and the bake's step count, as `bake` reads them.
-    fn baked(&mut self, piece: &Piece, line: &Value) -> Result<(Vec<Entry>, i64), Value> {
-        let steps = line
-            .get("steps")
-            .and_then(Value::as_i64)
-            .filter(|n| *n >= 0)
-            .ok_or_else(|| bad("steps"))?;
+    fn tracked(&self, piece: &Piece, line: &Value) -> Result<(Vec<Entry>, i64), Value> {
+        let steps = count(line, "steps")?;
         let mut entries = track(piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
+        let script = line.get("clock");
+        clock::scripted(piece, script, (0, steps), &self.planted, &mut entries)?;
+        Ok((entries, steps))
+    }
+
+    fn baked(&mut self, piece: &Piece, line: &Value) -> Result<(Vec<Entry>, i64), Value> {
+        let (mut entries, steps) = self.tracked(piece, line)?;
+        self.fixed(piece, line, &mut entries)?;
+        Ok((entries, steps))
+    }
+
+    fn fixed(&self, piece: &Piece, line: &Value, entries: &mut Vec<Entry>) -> Result<(), Value> {
         // #276: a check's replica starts with zeros unless the call names a fixture record.
-        profile::fixture(piece, line, &self.planted, &mut entries)?;
+        profile::fixture(piece, line, &self.planted, entries)?;
         if !piece.items.windows(2).all(|w| w[0].step == w[1].step) {
             return Err(bad("checks need every item at one step rate"));
         }
-        Ok((entries, steps))
+        Ok(())
     }
 
     /// logic.determinism: sampled times in seconds, each at step ⌊t × step_rate⌋.
@@ -681,10 +648,7 @@ impl Logic {
             .and_then(Value::as_str)
             .unwrap_or("same_machine");
         if compare == "cross_machine" {
-            let tree = line
-                .get("tree")
-                .and_then(Value::as_str)
-                .ok_or_else(|| bad("tree"))?;
+            let tree = text(line, "tree")?;
             let record = lane::record(tree, &keys(&piece, &entries));
             return Ok(lane::cross(record.as_ref(), tree));
         }
@@ -713,9 +677,12 @@ impl Logic {
                 .ok_or_else(|| bad("orders: two or more input tracks"))?;
             let tracks = list
                 .iter()
-                .map(|t| track(&piece, &json!({"track": t}), steps, &self.planted))
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(|| bad("orders"))?;
+                .map(|t| {
+                    let given = json!({"track": t, "clock": line["clock"], "steps": steps});
+                    self.tracked(&piece, &given).map(|(entries, _)| entries)
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| bad("orders"))?;
             let failures = checks::orders(&piece, &tracks, steps, self.planted)?;
             if let Some(f) = out["failures"].as_array_mut() {
                 f.extend(failures);
@@ -737,16 +704,7 @@ impl Logic {
     fn recorded(&mut self, line: &Value) -> Result<(Value, Record, Rc<Piece>), Value> {
         let piece = Rc::new(self.check(line)?);
         let (entries, steps) = self.baked(&piece, line)?;
-        let mut rec = Record::default();
-        World::new(
-            piece.clone(),
-            track_of(&entries),
-            false,
-            self.planted,
-            &mut rec,
-            None,
-        )?
-        .run(steps, &mut rec, &mut |_, _| {});
+        let (_, rec) = World::ran(&piece, &entries, steps, false, self.planted)?;
         let keys = keys(&piece, &entries);
         // The occurrence lists' hash, when an item emits.
         let occurrences = rec.occurrences(&piece);
@@ -854,16 +812,7 @@ impl Logic {
                 })
                 .ok_or_else(|| bad("on"))?,
         };
-        let mut rec = Record::default();
-        World::new(
-            piece.clone(),
-            track_of(&entries),
-            false,
-            self.planted,
-            &mut rec,
-            None,
-        )?
-        .run(steps, &mut rec, &mut |_, _| {});
+        let (_, rec) = World::ran(&piece, &entries, steps, false, self.planted)?;
         let mut reply = budget::budget(&piece, &rec, share, &on, self.planted);
         // A lane's readings for this bake, with the tree: each refused, none counted (#1983).
         if let Some(tree) = line.get("tree") {
@@ -980,12 +929,7 @@ impl Logic {
                 json!({"ok": false, "code": "logic_refused", "item": i.id, "refusals": [{"rule": "field", "field": field, "what": what}]}),
             );
         }
-        let steps = line
-            .get("steps")
-            .and_then(Value::as_i64)
-            .filter(|n| *n >= 0)
-            .ok_or_else(|| bad("steps"))?;
-        let entries = track(&piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
+        let (entries, steps) = self.tracked(&piece, line)?;
         // The web runner fills no reading's slot yet: a plan it would run short is refused.
         let draws = piece.items.iter().flat_map(|i| &i.layout.entries);
         if !piece.sources.is_empty() || draws.clone().any(|e| e.read == piece::Read::Draws) {
@@ -1009,6 +953,7 @@ impl Logic {
                             piece::Read::Carry => ("carry", Value::Null, 0),
                             piece::Read::Profile => ("profile", Value::Null, 0),
                             piece::Read::Seats => ("seats", Value::Null, 0),
+                            piece::Read::LocalSeats => ("local.seats", Value::Null, 0),
                             piece::Read::Mirror(_) | piece::Read::None => ("write", Value::Null, 0),
                         };
                         json!({"region": e.region, "name": e.name, "offset": e.offset, "size": e.size, "type": e.ty, "read": kind, "from": from, "from_offset": offset})
@@ -1077,11 +1022,7 @@ impl Logic {
     /// control there), and the render worker simulates.
     fn frame(&mut self, line: &Value) -> Result<Value, Value> {
         let ui = budget::cpu_ns();
-        let session = line
-            .get("session")
-            .and_then(Value::as_str)
-            .ok_or_else(|| bad("session"))?;
-        let v = self.views.get_mut(session).ok_or_else(|| bad("session"))?;
+        let v = session(&mut self.views, line)?;
         let secs = |k: &str| {
             line.get(k).map(|t| {
                 t.as_f64()
@@ -1116,12 +1057,7 @@ impl Logic {
         };
         // #548: point controls' hovers from this frame on, `[cx, cy]` or null: viewer state.
         let mut hover = Vec::new();
-        for (control, cell) in line
-            .get("hover")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (control, cell) in deep_canvas::document::entries_in(line.get("hover")) {
             let cell = match cell {
                 Value::Null => None,
                 c => match c.as_array().map(Vec::as_slice) {
@@ -1161,11 +1097,7 @@ impl Logic {
     /// A view session's bake of the steps it has run (#548): its input track, step records,
     /// checkpoints and the bake's bytes, as a `bake` of the same piece and track gives them.
     fn view_bake(&mut self, line: &Value) -> Result<Value, Value> {
-        let session = line
-            .get("session")
-            .and_then(Value::as_str)
-            .ok_or_else(|| bad("session"))?;
-        let v = self.views.get_mut(session).ok_or_else(|| bad("session"))?;
+        let v = session(&mut self.views, line)?;
         let latched = live::Latched {
             t: v.t,
             set: None,
@@ -1182,15 +1114,14 @@ impl Logic {
         let mut entries = track(&piece, line, 0, &self.planted).ok_or_else(|| bad("track"))?;
         // #276: the piece starting in the app reopens its newest whole profile record.
         let reopened = profile::reopen(&piece, line, &self.planted, &mut entries);
+        if line.get("clock").is_some() {
+            return Err(bad("clock: a live session reads the wall clock"));
+        }
         let mut rec = Record::default();
-        let mut world = World::new(
-            piece.clone(),
-            track_of(&entries),
-            true,
-            self.planted,
-            &mut rec,
-            None,
-        )?;
+        let mut world = World::fresh(&piece, &entries, true, self.planted, &mut rec)?;
+        if clock::recorded(&entries) {
+            world.clock_through = i64::MAX;
+        }
         world.saves_dir = saves_dir(line);
         world.adapter = adapter(line);
         // A recorded match's replay keeps a keyframe every 10 s of play in the cache (#547).
@@ -1220,38 +1151,36 @@ impl Logic {
             .get("to")
             .and_then(Value::as_i64)
             .ok_or_else(|| bad("to"))?;
-        let s = line
-            .get("session")
-            .and_then(Value::as_str)
-            .ok_or_else(|| bad("session"))?;
-        let w = self.sessions.get_mut(s).ok_or_else(|| bad("session"))?;
+        let w = session(&mut self.sessions, line)?;
+        clock::record(w, to)?;
         let mut rec = Record::default();
+        pictures::asked(w);
         w.run(to + 1, &mut rec, &mut |_, _| {});
         let track: Vec<Value> = w.entries().iter().map(Entry::to_json).collect();
         let profiles = profile::reply(w);
         let saves = saves::written(w)?;
-        Ok(json!({
+        let mut out = json!({
             "profiles": profiles,
             "ok": true,
             "step": to,
             "failed": w.failed(),
-            "steps": rec.steps_json(&w.piece, None),
+            "steps": pictures::drawn(&w.piece, rec.steps_json(&w.piece, None), &w.entries()),
             "issues": rec.issues,
             "track": track,
             "deep_hash": w.deep_hashes(),
             "saves": saves,
-        }))
+        });
+        if let Some(asks) = pictures::asked(w) {
+            out["asks"] = asks;
+        }
+        Ok(out)
     }
 
     /// An entry joining a session's track as it arrives: a test writer's control entry as
     /// stamped, or a value a reading's source delivers, `{reading, value, as_of}`, which the
     /// logic module stamps (Logic: readings).
     fn append(&mut self, line: &Value) -> Result<Value, Value> {
-        let s = line
-            .get("session")
-            .and_then(Value::as_str)
-            .ok_or_else(|| bad("session"))?;
-        let w = self.sessions.get_mut(s).ok_or_else(|| bad("session"))?;
+        let w = session(&mut self.sessions, line)?;
         let mut e = line.get("entry").cloned().ok_or_else(|| bad("entry"))?;
         if let Some(reading) = e.get("reading").and_then(Value::as_str).map(str::to_string) {
             // A value whose as-of time is later than its arrival is refused before it's
@@ -1282,16 +1211,8 @@ impl Logic {
     /// keyframe its cache holds at or before that state, restored into fresh instances and
     /// stepped on to it, where the session then stands.
     fn seek(&mut self, line: &Value) -> Result<Value, Value> {
-        let to = line
-            .get("to")
-            .and_then(Value::as_i64)
-            .filter(|k| *k >= 0)
-            .ok_or_else(|| bad("to"))?;
-        let s = line
-            .get("session")
-            .and_then(Value::as_str)
-            .ok_or_else(|| bad("session"))?;
-        let w = self.sessions.get_mut(s).ok_or_else(|| bad("session"))?;
+        let to = count(line, "to")?;
+        let w = session(&mut self.sessions, line)?;
         let ring = w.nearest(to + 1);
         let key = w.cache.as_ref().and_then(|c| c.nearest(to + 1));
         let from = match (ring, key) {
@@ -1310,7 +1231,10 @@ impl Logic {
             (None, None) => return Err(bad("seek: no checkpoint or keyframe at or before it")),
         };
         w.run(to + 1, &mut Record::default(), &mut |_, _| {});
-        Ok(json!({"ok": true, "to": to, "from": from, "deep_hash": w.deep_hashes()}))
+        pictures::asked(w);
+        let mut out = json!({"ok": true, "to": to, "from": from, "deep_hash": w.deep_hashes()});
+        pictures::sought(w, to, &mut out);
+        Ok(out)
     }
 
     /// logic.layout (#189): the piece's fixture saves opened under its current program and the
@@ -1343,10 +1267,7 @@ impl Logic {
     fn open_carry(&mut self, line: &Value) -> Result<Value, Value> {
         let piece = self.check(line)?;
         let dir = saves_dir(line).ok_or_else(|| bad("saves_dir"))?;
-        let hash = line
-            .get("record")
-            .and_then(Value::as_str)
-            .ok_or_else(|| bad("record"))?;
+        let hash = text(line, "record")?;
         let record = carry::read(&dir, hash)?;
         let differs = carry::differs(&piece, &record);
         if !differs.is_empty() {
@@ -1371,17 +1292,25 @@ impl Logic {
     /// The viewer opens a slot's save from the app (Logic: saves), never the piece's logic.
     fn open_save(&mut self, line: &Value) -> Result<Value, Value> {
         let piece = Rc::new(self.check(line)?);
-        let (entries, steps) = self.baked(&piece, line)?;
+        let steps = count(line, "steps")?;
+        let mut given = track(&piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
+        self.fixed(&piece, line, &mut given)?;
+        let read_from = |k: i64| -> Result<Vec<Entry>, Value> {
+            let mut entries = given.clone();
+            let script = line.get("clock");
+            clock::scripted(&piece, script, (k, steps), &self.planted, &mut entries)?;
+            Ok(entries)
+        };
         let dir = saves_dir(line).ok_or_else(|| bad("saves_dir"))?;
         let slot = line
             .get("slot")
             .and_then(Value::as_i64)
             .ok_or_else(|| bad("slot"))?;
         saves::open(
-            piece,
+            piece.clone(),
             &dir,
             slot,
-            &entries,
+            &read_from,
             steps,
             self.planted,
             &adapter(line),
@@ -1410,84 +1339,6 @@ fn adapter(line: &Value) -> String {
             })
             .clone()
         })
-}
-
-/// Frames (Logic: interpolated writes): per span, `count` frames at 60 Hz from flick `from`, each
-/// reading the named hold arrays as the last step at or before its time left them. `opened` is a
-/// save's step s and its arrays, as step s − 1 left them.
-pub(crate) fn frames(
-    piece: &Piece,
-    spans: Option<&Value>,
-    rec: &Record,
-    opened: Option<(i64, &Map<String, Value>)>,
-) -> Result<Value, Value> {
-    let Some(spans) = spans else {
-        return Ok(json!([]));
-    };
-    let len = piece.items.first().map_or(0, |i| i.step);
-    if len == 0 || !piece.items.windows(2).all(|w| w[0].step == w[1].step) {
-        return Err(bad("frames need every item at one step rate"));
-    }
-    let what = |w: String| json!({"ok": false, "code": "bad_input", "what": w});
-    let mut out = Vec::new();
-    for span in spans.as_array().ok_or_else(|| bad("frames"))? {
-        let (Some(from), Some(count), Some(names)) = (
-            span.get("from").and_then(Value::as_i64),
-            span.get("count")
-                .and_then(Value::as_i64)
-                .filter(|n| *n >= 0),
-            span.get("arrays").and_then(Value::as_array),
-        ) else {
-            return Err(bad("frames"));
-        };
-        let names: Vec<&str> = names
-            .iter()
-            .map(Value::as_str)
-            .collect::<Option<_>>()
-            .ok_or_else(|| bad("frames"))?;
-        let linear = piece.items.iter().flat_map(|i| {
-            i.writes
-                .iter()
-                .filter(|w| w.linear)
-                .map(move |w| format!("{}.{}", i.id, w.name))
-        });
-        if let Some(n) = linear.into_iter().find(|n| names.contains(&n.as_str())) {
-            return Err(what(format!(
-                "{n} is a linear write, whose frames a bake doesn't give yet (#2099)"
-            )));
-        }
-        let mut list = Vec::new();
-        // The last step's arrays, rebuilt once for the frames that fall in it.
-        let mut at: Option<(i64, Option<Map<String, Value>>)> = None;
-        for j in 0..count {
-            let t = j
-                .checked_mul(F / 60)
-                .and_then(|d| d.checked_add(from))
-                .ok_or_else(|| bad("frames"))?;
-            let k = t.div_euclid(len);
-            // The arrays as step k left them, rebuilt from the bake (#547), at a step this run ran.
-            if at.as_ref().is_none_or(|(s, _)| *s != k) {
-                let row = match opened {
-                    Some((s, arrays)) if k == s - 1 => Some(arrays.clone()),
-                    _ => rec.rows().contains_key(&k).then(|| rec.arrays_at(piece, k)),
-                };
-                at = Some((k, row));
-            }
-            let row = at.as_ref().and_then(|(_, r)| r.as_ref());
-            let arrays: Map<String, Value> = names
-                .iter()
-                .map(|n| Some((n.to_string(), row?.get(*n)?.clone())))
-                .collect::<Option<_>>()
-                .ok_or_else(|| {
-                    what(format!(
-                        "no step this run reports wrote {names:?} at or before flick {t}"
-                    ))
-                })?;
-            list.push(json!({"t": t, "arrays": arrays}));
-        }
-        out.push(Value::Array(list));
-    }
-    Ok(Value::Array(out))
 }
 
 /// The folder a call names for the piece's saves.

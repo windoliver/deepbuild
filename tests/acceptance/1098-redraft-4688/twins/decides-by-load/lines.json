@@ -1,0 +1,16 @@
+{
+  "scripts/benchmark.mjs": [
+    {
+      "find": [
+        "  if (!Array.isArray(idle) || idle.length !== runs.length || idle.some((cores) => !Number.isFinite(cores) || cores < 0))",
+        "    off.push(`the cores weren't read: each run's idle cores over it are ${JSON.stringify(idle ?? null)}, not ${runs.length} readings`);",
+        "  else off.push(...idle.flatMap((cores, k) => (cores < 1000 ? [`run ${k + 1} left ${cores / 1000} cores idle (${cores} thousandths), under one core: loaded`] : [])));"
+      ],
+      "wrong": [
+        "  const loadedAt = cpus().length;",
+        "  if (!Array.isArray(loads) || loads.length !== runs.length) off.push(`the load wasn't read for each run: ${JSON.stringify(loads ?? null)}`);",
+        "  else off.push(...loads.flatMap(({ start, end }, k) => (start >= loadedAt || end >= loadedAt ? [`run ${k + 1} read a one-minute load of ${start} to ${end}, at or above ${loadedAt} cores: loaded`] : [])));"
+      ]
+    }
+  ]
+}

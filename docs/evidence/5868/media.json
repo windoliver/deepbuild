@@ -1,0 +1,32 @@
+[
+  {
+    "name": "after-overlays-window.png",
+    "bytes": 8901,
+    "sha256": "8ddd7bf8d05ba81c9e05ec68a65218236f6f8cc7ccdc8c3d522269a137888e10",
+    "commit": "c90786da6afaa258b0468e8f4cc2d09f0e6aafed"
+  },
+  {
+    "name": "after-role-box-window.png",
+    "bytes": 13748,
+    "sha256": "b2990ba8eb1d4b6aa59e7a100faeca321c266a7a66f888e6f5accb93615275d7",
+    "commit": "c90786da6afaa258b0468e8f4cc2d09f0e6aafed"
+  },
+  {
+    "name": "before-after-5868.png",
+    "bytes": 27647,
+    "sha256": "219444c6602efafffe1282e27920111ff0182e24c5bc8e5b815ff23ca9ffa45f",
+    "commit": "c90786da6afaa258b0468e8f4cc2d09f0e6aafed"
+  },
+  {
+    "name": "before-overlays-window.png",
+    "bytes": 8815,
+    "sha256": "ada5d1087ef388cfa2af1bebb26aa8dee7c5be31b97a286558aa6b69a8dfa574",
+    "commit": "c90786da6afaa258b0468e8f4cc2d09f0e6aafed"
+  },
+  {
+    "name": "before-role-box-window.png",
+    "bytes": 13286,
+    "sha256": "077927641e30dd28b571dbe2d8fc0067c38f5135876f9c80c85fa2889e45fc0d",
+    "commit": "c90786da6afaa258b0468e8f4cc2d09f0e6aafed"
+  }
+]

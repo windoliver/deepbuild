@@ -4,22 +4,25 @@
 //! host and never moves to another relay on its own.
 
 use std::collections::BTreeMap;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use deep_canvas_seams::network::{Frame as WireFrame, Transport, Wire};
 use deep_canvas_seams::Backend;
+use ring::rand::{SecureRandom, SystemRandom};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use serde_json::Value;
-use tungstenite::{Message, WebSocket};
 
+use crate::datagram;
+use crate::dialed::Dialed;
 #[cfg(test)]
 use crate::wire;
 pub use crate::wire::{check_hello, check_hello_as, host, Limits};
+use crate::ws::{self, Fault, Got};
 
 pub const BACKEND: Backend = Backend {
     name: "network.macos",
@@ -28,6 +31,10 @@ pub const BACKEND: Backend = Backend {
 
 /// How long a copy waits to connect and for the relay's hello.
 const OPEN: Duration = Duration::from_secs(10);
+const DATAGRAM_OPEN: Duration = Duration::from_secs(2);
+const FRAME_BYTES: usize = 16 << 20;
+const MESSAGE_BYTES: usize = 64 << 20;
+const RESPONSE_READ_BYTES: usize = 1024;
 
 /// What arrived on a connection.
 pub enum Event {
@@ -37,21 +44,66 @@ pub enum Event {
     Frame(Vec<u8>),
 }
 
+pub(crate) fn platform_authorities() -> RootCertStore {
+    let mut roots = RootCertStore::empty();
+    for cert in rustls_native_certs::load_native_certs().certs {
+        // A platform certificate rustls can't read is left out; the handshake names the rest.
+        let _ = roots.add(cert);
+    }
+    roots
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Over {
+    Datagram,
+    WebSocket,
+}
+
+impl Over {
+    pub fn name(self) -> &'static str {
+        match self {
+            Over::Datagram => "datagram",
+            Over::WebSocket => "websocket",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Over> {
+        [Over::Datagram, Over::WebSocket]
+            .into_iter()
+            .find(|over| over.name() == name)
+    }
+}
+
 /// A copy's connection to its relay: a WebSocket over https.
 pub struct Connection {
-    ws: WebSocket<StreamOwned<ClientConnection, TcpStream>>,
+    line: Line,
     pub host: String,
+}
+
+enum Line {
+    Datagram(Dialed),
+    WebSocket(Box<Socket>),
+}
+
+struct Socket {
+    tls: StreamOwned<ClientConnection, TcpStream>,
+    reader: ws::Reader,
+    random: SystemRandom,
+}
+
+struct Dialing {
+    host: String,
+    name: String,
+    authority: String,
+    addr: SocketAddr,
+    config: ClientConfig,
 }
 
 impl Connection {
     /// Connects to the relay `relay` names, trusting the PEM authorities `ca`, and reads its hello.
     pub fn open(relay: &str, ca: &[u8]) -> Result<(Connection, Value), String> {
-        Connection::open_with(relay, ca, RootCertStore::empty(), None)
-    }
-
-    /// #277: a connection that asks for `protocol` by the WebSocket subprotocol (relay@2).
-    pub fn open_as(relay: &str, ca: &[u8], protocol: &str) -> Result<(Connection, Value), String> {
-        Connection::open_with(relay, ca, RootCertStore::empty(), Some(protocol))
+        let roots = RootCertStore::empty();
+        Connection::open_with(relay, ca, roots, None, Over::WebSocket)
     }
 
     /// #549: a Join's connection, which trusts the platform's own authorities beside `ca`.
@@ -60,25 +112,67 @@ impl Connection {
         ca: &[u8],
         protocol: Option<&str>,
     ) -> Result<(Connection, Value), String> {
-        let mut roots = RootCertStore::empty();
-        for cert in rustls_native_certs::load_native_certs().certs {
-            // A platform certificate rustls can't read is left out; the handshake names the rest.
-            let _ = roots.add(cert);
+        let dialing = Dialing::to(relay, ca, platform_authorities())?;
+        Connection::hello(&dialing, protocol, Over::Datagram)
+            .or_else(|_| Connection::hello(&dialing, protocol, Over::WebSocket))
+    }
+
+    pub fn over(&self) -> Over {
+        match self.line {
+            Line::Datagram(_) => Over::Datagram,
+            Line::WebSocket(_) => Over::WebSocket,
         }
-        Connection::open_with(relay, ca, roots, protocol)
+    }
+
+    pub(crate) fn needlessly_streamed(&self) -> usize {
+        match &self.line {
+            Line::Datagram(dialed) => dialed.needlessly_streamed(),
+            Line::WebSocket(_) => 0,
+        }
     }
 
     /// The address this copy reaches the relay from, which a direct path listens on.
     pub fn local_ip(&self) -> Option<std::net::IpAddr> {
-        self.ws.get_ref().sock.local_addr().ok().map(|a| a.ip())
+        match &self.line {
+            Line::Datagram(dialed) => dialed.local_ip(),
+            Line::WebSocket(socket) => socket.tls.sock.local_addr().ok().map(|a| a.ip()),
+        }
     }
 
-    fn open_with(
+    pub fn open_to_host(host: &str, ca: &[u8]) -> Result<Connection, String> {
+        Dialing::to(host, ca, platform_authorities())?.websocket(None)
+    }
+
+    pub(crate) fn open_with(
         relay: &str,
         ca: &[u8],
-        mut roots: RootCertStore,
+        roots: RootCertStore,
         protocol: Option<&str>,
+        over: Over,
     ) -> Result<(Connection, Value), String> {
+        Connection::hello(&Dialing::to(relay, ca, roots)?, protocol, over)
+    }
+
+    fn hello(
+        dialing: &Dialing,
+        protocol: Option<&str>,
+        over: Over,
+    ) -> Result<(Connection, Value), String> {
+        let (mut conn, within) = match over {
+            Over::Datagram => (dialing.datagram(protocol)?, DATAGRAM_OPEN),
+            Over::WebSocket => (dialing.websocket(protocol)?, OPEN),
+        };
+        match conn.next(within)? {
+            Some(Event::Control(hello)) if hello.get("hello").is_some() => {
+                Ok((conn, hello["hello"].clone()))
+            }
+            _ => Err(conn.fail("sent no hello")),
+        }
+    }
+}
+
+impl Dialing {
+    fn to(relay: &str, ca: &[u8], mut roots: RootCertStore) -> Result<Dialing, String> {
         let host = host(relay);
         let fail = |what: String| format!("the relay {host} {what}");
         for cert in CertificateDer::pem_slice_iter(ca) {
@@ -94,8 +188,6 @@ impl Connection {
                 .with_root_certificates(roots)
                 .with_no_client_auth();
         let name = host.rsplit_once(':').map_or(host.as_str(), |(n, _)| n);
-        let server = ServerName::try_from(name.to_string())
-            .map_err(|e| fail(format!("isn't a host name: {e}")))?;
         // https's own port when the URL names none.
         let authority = if name == host {
             format!("{host}:443")
@@ -107,85 +199,161 @@ impl Connection {
             .map_err(|e| fail(format!("can't be resolved: {e}")))?
             .next()
             .ok_or_else(|| fail("resolves to no address".into()))?;
-        let tcp = TcpStream::connect_timeout(&addr, OPEN)
-            .map_err(|e| fail(format!("is unreachable: {e}")))?;
+        Ok(Dialing {
+            name: name.to_string(),
+            host,
+            authority,
+            addr,
+            config,
+        })
+    }
+
+    fn datagram(&self, protocol: Option<&str>) -> Result<Connection, String> {
+        let ask = datagram::ask(protocol == Some(crate::wire::PROTOCOL2)).to_string();
+        let config = self.config.clone();
+        let dialed = Dialed::open(self.addr, &self.name, config, ask, FRAME_BYTES)
+            .map_err(|e| format!("the relay {} can't be asked by datagram: {e}", self.host))?;
+        Ok(Connection {
+            line: Line::Datagram(dialed),
+            host: self.host.clone(),
+        })
+    }
+
+    fn websocket(&self, protocol: Option<&str>) -> Result<Connection, String> {
+        let Dialing {
+            host, authority, ..
+        } = self;
+        let fail = |what: String| format!("the relay {host} {what}");
+        let server = ServerName::try_from(self.name.clone())
+            .map_err(|e| fail(format!("isn't a host name: {e}")))?;
+        let tcp = TcpStream::connect_timeout(&self.addr, OPEN)
+            .map_err(|e| fail(format!("is unreachable at {authority}: {e}")))?;
         tcp.set_read_timeout(Some(OPEN))
             .map_err(|e| e.to_string())?;
         tcp.set_nodelay(true).map_err(|e| e.to_string())?;
-        let tls = ClientConnection::new(Arc::new(config), server).map_err(|e| e.to_string())?;
-        let mut request =
-            tungstenite::client::IntoClientRequest::into_client_request(format!("wss://{host}/"))
-                .map_err(|e| fail(format!("can't be asked: {e}")))?;
+        let config = Arc::new(self.config.clone());
+        let tls = ClientConnection::new(config, server).map_err(|e| e.to_string())?;
+        let mut tls = StreamOwned::new(tls, tcp);
+        let random = SystemRandom::new();
+        let mut nonce = [0; 16];
+        (random.fill(&mut nonce)).map_err(|_| fail("can't be asked: no random key".into()))?;
+        let key = ws::base64(&nonce);
+        let refused = |what: String| fail(format!("refused the https connection: {what}"));
         // #277: relay@2 is asked for by its subprotocol, an HTTP token.
-        if protocol == Some(crate::wire::PROTOCOL2) {
-            let value = crate::wire::SUBPROTOCOL2
-                .parse()
-                .map_err(|_| fail("can't be asked for relay@2".into()))?;
-            request
-                .headers_mut()
-                .insert("Sec-WebSocket-Protocol", value);
-        }
-        let (ws, _) = tungstenite::client(request, StreamOwned::new(tls, tcp))
-            .map_err(|e| fail(format!("refused the https connection: {e}")))?;
-        let mut conn = Connection { ws, host };
-        match conn.next(OPEN)? {
-            Some(Event::Control(hello)) if hello.get("hello").is_some() => {
-                Ok((conn, hello["hello"].clone()))
+        let asked = (protocol == Some(crate::wire::PROTOCOL2)).then_some(crate::wire::SUBPROTOCOL2);
+        let request = ws::request(host, &key, asked);
+        let sent = tls.write_all(request.as_bytes()).and_then(|()| tls.flush());
+        sent.map_err(|e| refused(e.to_string()))?;
+        let mut response = Vec::new();
+        let mut chunk = [0; RESPONSE_READ_BYTES];
+        let end = loop {
+            if let Some(end) = ws::head_end(&response) {
+                break end;
             }
-            _ => Err(conn.fail("sent no hello")),
-        }
+            if response.len() > ws::HEAD_BYTES {
+                return Err(refused("an answer past its size limit".into()));
+            }
+            match tls.read(&mut chunk) {
+                Ok(0) => return Err(refused("no answer".into())),
+                Ok(n) => response.extend_from_slice(&chunk[..n]),
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) => return Err(refused(e.to_string())),
+            }
+        };
+        let answer = std::str::from_utf8(&response[..end]).map_err(|e| refused(e.to_string()))?;
+        ws::upgraded(answer, &key, asked).map_err(refused)?;
+        let reader = ws::Reader::new(false, FRAME_BYTES, MESSAGE_BYTES).holding(&response[end..]);
+        let socket = Socket {
+            tls,
+            reader,
+            random,
+        };
+        Ok(Connection {
+            line: Line::WebSocket(Box::new(socket)),
+            host: host.clone(),
+        })
+    }
+}
+
+impl Socket {
+    fn send(&mut self, opcode: u8, payload: &[u8]) -> Result<(), Fault> {
+        let mut key = [0; 4];
+        (self.random.fill(&mut key)).map_err(|_| io::Error::other("no random mask"))?;
+        let frame = ws::masked_frame(opcode, payload, key);
+        self.tls.write_all(&frame)?;
+        Ok(self.tls.flush()?)
     }
 
+    fn next(&mut self, wait: Duration) -> Result<Got, Fault> {
+        self.tls.sock.set_read_timeout(Some(wait))?;
+        let until = Instant::now() + wait;
+        loop {
+            match self.reader.read(&mut self.tls) {
+                Ok(Got::Ping(payload)) => self.send(ws::PONG, &payload)?,
+                Err(fault) if fault.waits() && Instant::now() < until => {}
+                got => return got,
+            }
+        }
+    }
+}
+
+impl Connection {
     fn fail(&self, what: impl std::fmt::Display) -> String {
         format!("the relay {} {what}", self.host)
     }
 
-    pub fn send_control(&mut self, message: &Value) -> Result<(), String> {
-        let sent = self.ws.send(Message::text(message.to_string()));
+    fn sent(&self, sent: Result<(), Fault>) -> Result<(), String> {
         sent.map_err(|e| self.fail(format!("dropped the connection: {e}")))
     }
 
+    pub fn send_control(&mut self, message: &Value) -> Result<(), String> {
+        let sent = match &mut self.line {
+            Line::Datagram(dialed) => dialed.control(message.to_string()),
+            Line::WebSocket(socket) => socket.send(ws::TEXT, message.to_string().as_bytes()),
+        };
+        self.sent(sent)
+    }
+
     pub fn send_frame(&mut self, frame: Vec<u8>) -> Result<(), String> {
-        let sent = self.ws.send(Message::binary(frame));
-        sent.map_err(|e| self.fail(format!("dropped the connection: {e}")))
+        let sent = match &mut self.line {
+            Line::Datagram(dialed) => dialed.frame(&frame),
+            Line::WebSocket(socket) => socket.send(ws::BINARY, &frame),
+        };
+        self.sent(sent)
+    }
+
+    fn got(&mut self, wait: Duration) -> Result<Got, Fault> {
+        match &mut self.line {
+            Line::Datagram(dialed) => dialed.next(wait),
+            Line::WebSocket(socket) => socket.next(wait),
+        }
     }
 
     /// The next message within `wait`, or None.
     pub fn next(&mut self, wait: Duration) -> Result<Option<Event>, String> {
-        let wait = wait.max(Duration::from_millis(1));
-        self.ws
-            .get_ref()
-            .sock
-            .set_read_timeout(Some(wait))
-            .map_err(|e| e.to_string())?;
-        let until = Instant::now() + wait;
-        loop {
-            match self.ws.read() {
-                Ok(Message::Text(text)) => {
-                    let value = serde_json::from_str(&text)
-                        .map_err(|e| self.fail(format!("sent a message that isn't JSON: {e}")))?;
-                    return Ok(Some(Event::Control(value)));
-                }
-                Ok(Message::Binary(bytes)) => return Ok(Some(Event::Frame(bytes.to_vec()))),
-                Ok(Message::Close(_)) => return Err(self.fail("closed the connection")),
-                Ok(_) => {}
-                Err(tungstenite::Error::Io(e))
-                    if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
-                {
-                    if Instant::now() >= until {
-                        return Ok(None);
-                    }
-                }
-                Err(e) => return Err(self.fail(format!("dropped the connection: {e}"))),
+        match self.got(wait.max(Duration::from_millis(1))) {
+            Ok(Got::Text(text)) => {
+                let value = serde_json::from_str(&text)
+                    .map_err(|e| self.fail(format!("sent a message that isn't JSON: {e}")))?;
+                Ok(Some(Event::Control(value)))
             }
+            Ok(Got::Binary(bytes)) => Ok(Some(Event::Frame(bytes))),
+            Ok(Got::Ping(_) | Got::Close(_)) => Err(self.fail("closed the connection")),
+            Err(fault) if fault.waits() => Ok(None),
+            Err(e) => Err(self.fail(format!("dropped the connection: {e}"))),
         }
     }
 
     /// Leaves: sends the close and waits for the relay's, by which time it has let the seat go.
     pub fn close(mut self) {
-        let _ = self.ws.close(None);
-        let _ = self.ws.get_ref().sock.set_read_timeout(Some(OPEN));
-        while self.ws.read().is_ok() {}
+        match &mut self.line {
+            Line::Datagram(dialed) => dialed.leave(),
+            Line::WebSocket(socket) => drop(socket.send(ws::CLOSE, &[])),
+        }
+        let until = Instant::now() + OPEN;
+        while let Ok(Got::Text(_) | Got::Binary(_)) =
+            self.got(until.saturating_duration_since(Instant::now()))
+        {}
     }
 }
 

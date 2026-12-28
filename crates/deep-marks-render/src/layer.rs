@@ -44,9 +44,13 @@ pub fn palette_where(
 }
 
 /// The layer's marks over transparent black at `size` px, drawn by Vello CPU; straight alpha.
-pub fn vello(marks: &[Arc<Drawn>], size: [u32; 2]) -> Result<image::RgbaImage, Value> {
+pub fn vello(
+    marks: &[Arc<Drawn>],
+    size: [u32; 2],
+    store: Option<&std::path::Path>,
+) -> Result<image::RgbaImage, Value> {
     let marks: Vec<&Drawn> = marks.iter().map(|m| &**m).collect();
-    crate::raster::picture(&marks, size)
+    crate::raster::picture(&marks, size, store)
 }
 
 /// #506: the marks over transparent black at `size` px, moved by `shift` px, by Vello CPU, their
@@ -352,8 +356,12 @@ pub fn edges(marks: &[Arc<Drawn>]) -> Result<Vec<[f64; 4]>, Value> {
             } => {
                 let label = label_of(spec)
                     .ok_or_else(|| refused("bad_font", &format!("items/{item}/params/font")))?;
-                for g in &deep_shell::ui::label::shape(&label).glyphs {
-                    let at = [origin[0] + f64::from(g.x), origin[1] + f64::from(g.y)];
+                let shaped = deep_shell::ui::label::shape(&label);
+                let rows = shaped.flow == deep_text::Flow::Horizontal;
+                for g in &shaped.glyphs {
+                    let y = origin[1] + f64::from(g.y);
+                    let y = if rows { y + deep_text::to_row(y) } else { y };
+                    let at = [origin[0] + f64::from(g.x), y];
                     glyph_edges(&g.font, g.id, (g.size, g.turn), at, &mut out);
                 }
             }

@@ -1,0 +1,12 @@
+{
+  "packages/leases/src/index.ts": [
+    {
+      "find": [
+        "  return { name: 'replica', match: `pool(${n})`, cap: n, cooldown: 0, cost: 0 };"
+      ],
+      "wrong": [
+        "  return { name: 'replica', match: `pool(${n + 1})`, cap: n + 1, cooldown: 0, cost: 0 };"
+      ]
+    }
+  ]
+}

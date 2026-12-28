@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times lease grants against 50 ms and reads every core's idle time over each run from the kernel's per-core counters, so another suite on the machine would take the cores it reads idle and move the grant times", "timed": ["budget.test.ts"] }

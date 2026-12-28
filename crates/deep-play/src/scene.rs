@@ -1,11 +1,16 @@
 //! A 3D document's frame as the app's and the web player's scene3d renderers draw it (#378, #172):
 //! the scene evaluated at a time and size, in the look the host gives it, as its camera exposes it.
 
-use deep_canvas_marks::scene::Palette;
+use std::cell::RefCell;
+use std::sync::Arc;
+
+use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::{evaluate_any, Assets, Labels, Refused, Scene};
-use serde_json::{json, Value};
+use deep_canvas_scene3d::scene::{
+    evaluate_beside, program_any, Assets, Beside, Labels, Refused, Scene,
+};
+use serde_json::{Map, Value};
 
 /// `look` exposed as `doc`'s camera's `exposure` says, an EV100 (#1938; Camera `camera@1`: lens),
 /// else as the look itself is.
@@ -33,20 +38,6 @@ pub fn exposed(doc: &Value, mut look: Look3) -> Look3 {
     look
 }
 
-/// [`evaluate_in`] the palette's roles, a drawing look at the unit exposure.
-pub fn evaluate(
-    doc: &Value,
-    t: i64,
-    palette: &Palette,
-    size: [u16; 2],
-    labels: &mut Labels,
-    assets: Assets<'_>,
-    fills: Fills<'_>,
-) -> Result<(Scene, Look3), Refused> {
-    let look = Look3::from_roles(palette.clone());
-    evaluate_in(doc, t, look, size, labels, assets, fills)
-}
-
 /// `doc` at `t` on a frame of `size`, its `mesh.asset@1` items read from `assets`: the evaluated
 /// scene a draw reads, and the look it draws in, `look` as its camera exposes it (#427, #1719).
 pub fn evaluate_in(
@@ -58,35 +49,67 @@ pub fn evaluate_in(
     assets: Assets<'_>,
     fills: Fills<'_>,
 ) -> Result<(Scene, Look3), Refused> {
-    // #231: a document that has the frame's size already, and whose worlds write nothing into
-    // it, is read as it stands: an export evaluates it at every frame.
-    let as_is = doc.get("size") == Some(&json!(size));
-    #[cfg(feature = "physics")]
-    let as_is = as_is && !deep_canvas_physics::written::writes(doc);
-    let written;
-    let doc = if as_is {
-        doc
-    } else {
-        let mut doc = doc.clone();
-        if let Some(d) = doc.as_object_mut() {
-            d.insert("size".into(), json!(size));
-        }
-        #[cfg(feature = "physics")]
-        deep_canvas_physics::skin::write(&mut doc, t);
-        // #2248: and each readout a world's output writes shows that output's value at `t`.
-        #[cfg(feature = "physics")]
-        deep_canvas_physics::written::readouts(&mut doc, t);
-        written = doc;
-        &written
+    evaluate_held(doc, t, look, size, labels, assets, fills, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn evaluate_held(
+    doc: &Value,
+    t: i64,
+    look: Look3,
+    size: [u16; 2],
+    labels: &mut Labels,
+    assets: Assets<'_>,
+    fills: Fills<'_>,
+    held: Option<&Program>,
+) -> Result<(Scene, Look3), Refused> {
+    let beside = Beside {
+        size: Some(size.map(u32::from)),
+        items: written_at(doc, t),
+        only: None,
     };
     let look = exposed(doc, look);
-    let scene = evaluate_any(doc, t, &look, labels, Some(assets), fills)?;
+    let scene = evaluate_beside(doc, &beside, held, t, &look, labels, Some(assets), fills)?;
     Ok((scene, look))
+}
+
+#[derive(Default)]
+pub struct SizedProgram(RefCell<Option<([u16; 2], Arc<Program>)>>);
+
+impl SizedProgram {
+    pub fn of(&self, doc: &Value, size: [u16; 2]) -> Option<Arc<Program>> {
+        let mut held = self.0.borrow_mut();
+        if held.as_ref().is_none_or(|(at, _)| *at != size) {
+            let program = program_any(doc, Some(size.map(u32::from))).ok()?;
+            *held = Some((size, program));
+        }
+        held.as_ref().map(|(_, program)| program.clone())
+    }
+}
+
+#[cfg(feature = "physics")]
+fn written_at(doc: &Value, t: i64) -> Map<String, Value> {
+    let now = |_: &str, _: &Value| Some(t);
+    let mut items = deep_canvas::columns::skins::drawn(doc, now);
+    deep_canvas_physics::written::written_items(doc, t, &mut items);
+    let folded = &mut Default::default();
+    items.extend(deep_canvas_scene3d::logic_mesh::skins_drawn(
+        doc, None, now, folded,
+    ));
+    items
+}
+
+#[cfg(not(feature = "physics"))]
+fn written_at(_: &Value, _: i64) -> Map<String, Value> {
+    Map::new()
 }
 
 #[cfg(all(test, feature = "physics"))]
 mod tests {
+    use deep_canvas_marks::scene::Palette;
+
     use super::*;
+    use serde_json::json;
 
     /// #2248: a readout a world's output writes draws what that output writes at the frame's
     /// time, through its template's `{value}` slot.
@@ -105,17 +128,9 @@ mod tests {
                 "vy": {"id": "vy", "kind": "overlay.text@1", "layer": "main", "name": "vy", "order": "a1",
                     "params": {"anchor": "corner", "role": "readout", "template": "{value/1} m/s"}}}});
         let shown = |t: i64| {
-            let (palette, mut labels) = (Palette::new(), Labels::new());
+            let (look, mut labels) = (Look3::from_roles(Palette::new()), Labels::new());
             let none: Assets<'_> = &|_| None;
-            let scene = evaluate(
-                &doc,
-                t,
-                &palette,
-                [64, 64],
-                &mut labels,
-                none,
-                Fills::default(),
-            );
+            let scene = evaluate_in(&doc, t, look, [64, 64], &mut labels, none, Fills::default());
             let (scene, _) = scene.expect("the scene evaluates");
             scene.readouts[0].text.clone()
         };

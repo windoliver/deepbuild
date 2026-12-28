@@ -1,5 +1,11 @@
 {
-  "failures": {
-    "cargo -p deep-app --test acceptance_1141 › ac2_each_sessions_state_title_and_open_asks_and_the_notifiers_posts_and_withdrawals_equal_the_merge_bases": "fails on main b6317234f: at seed 1, after log_pos 313, the notifier posts ask 305 where #1141's merge base posts 304 and 305: #994 posts one notification per session a tick and sounds once in 2 s, and #1458 writes the moment as \"at tomorrow 00:02\". A later issue's criterion changed what it checks, so it waits on an owner's ruling. The owner renewed it on 2026-12-10: \"Approve the known-failures renewals\" (#3149, added 2026-12-10)"
-  }
+  "skips": [
+    {
+      "id": "cargo -p deep-app --test acceptance_1141 › ac2_each_sessions_state_title_and_open_asks_and_the_notifiers_posts_and_withdrawals_equal_the_merge_bases",
+      "note": "",
+      "reason": "retired by #3149: its reference is #1141's merge base, which posts each due ask; since #994 the notifier posts one notification per session a tick and sounds once in 2 s, and #1458 writes the moment as \"at tomorrow 00:02\", so no right program matches it; tests/acceptance/1141-redraft-3149/ is AC2's blind redraft, whose reference carries both. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#3149's ruling: a blind redraft of AC2 whose reference carries #994's rule and #1458's wording; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/1141-redraft-3149/"
+    }
+  ]
 }

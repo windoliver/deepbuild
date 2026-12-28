@@ -1,0 +1,14 @@
+{
+  "crates/deep-player/web/element.js": [
+    {
+      "find": [
+        "    player.load(bundle.document, bundle.track, JSON.stringify(bundle.logic));"
+      ],
+      "wrong": [
+        "    const untracked = \"0\".repeat(64);",
+        "    player.add_file(untracked, new TextEncoder().encode(\"{\\\"entries\\\":[]}\"));",
+        "    player.load(bundle.document, untracked, JSON.stringify(bundle.logic));"
+      ]
+    }
+  ]
+}

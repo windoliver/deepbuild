@@ -1,0 +1,12 @@
+{
+  "#475.67d6b2d6": ["shadow_rays_to_centre"],
+  "#475.e2ed9af3": ["ao_rays_unbounded"],
+  "#475.b9e6afc0": ["seed_from_frames_drawn", "refit_rest_pose"],
+  "#475.8cff958c": ["snapshot_key_omits_light"],
+  "#475.bfe08e53": ["seed_from_frames_drawn"],
+  "#475.2688fb04": ["refit_skins_itself"],
+  "#475.732f1610": ["candidate_ignores_discard"],
+  "#475.255d1869": ["auto_by_name", "auto_unnamed_as_hardware"],
+  "#475.c12b387e": ["candidate_applied_twice"],
+  "#475.c02a16aa": ["keeps_zero_scale_instance"]
+}

@@ -1,33 +1,10 @@
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { circuitFixtures, entry, mains, parts, sizeOf, WRITES_AT } from './circuit-fixtures.mjs';
+import { digestOf, json, libraryPack, REPO } from './pack-build.mjs';
 
-const assembler = process.argv[2];
-if (!assembler) throw Error('usage: node scripts/circuit2-pack.mjs <assembler>');
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'circuit-2.0.0');
-for (const d of ['objects', 'fixtures']) rmSync(join(OUT, d), { recursive: true, force: true });
-for (const f of readdirSync(join(OUT, 'src'))) if (f.endsWith('.wat')) rmSync(join(OUT, 'src', f));
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
-  : v !== null && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-  : JSON.stringify(v);
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  assets.push({ path, sha256: sha, size: bytes.length });
-  return sha;
-}
-function scratch(f) {
-  const dir = mkdtempSync(join(tmpdir(), 'circuit2-pack-'));
-  try { return f(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
+const [assembler, major = '2'] = process.argv.slice(2);
+if (!assembler || !['2', '3'].includes(major)) throw Error('usage: node scripts/circuit2-pack.mjs <assembler> [2 | 3]');
+const MAJOR = Number(major);
+const SRC = `${REPO}/packs/circuit-2.0.0/src/circuit.rs`;
 
 const N_A = 6.02214076e23;
 const BANDS = 'the standard for household breakers (IEC 60898-1)';
@@ -66,92 +43,29 @@ const CONSTANTS = {
   if (Math.abs(8.96 / 63.546 * N_A * 1e6 - 8.5e28) / 8.5e28 > 0.01) throw Error('a carrier density no longer agrees with its source');
 }
 
-const channel = /channel\s*=\s*"([^"]+)"/.exec(readFileSync(join(REPO, 'rust-toolchain.toml'), 'utf8'))[1];
 const BUILDERS = ['node', 'source_dc', 'source_ac', 'resistor', 'load', 'switch', 'connector', 'fuse', 'meter', 'wire', 'fault', 'breaker', 'rcd', 'changeover', 'transformer'];
 const EXPORTS = [
   ...BUILDERS.map((name) => ({ name, params: ['i32', 'i32', 'i32'], results: ['i32'] })),
   { name: 'solve', params: ['i32', 'i32', 'i64', 'i64'], results: ['i32'] },
 ];
-function library(name, cfg) {
-  const bytes = scratch((dir) => {
-    const out = join(dir, `${name}.o`);
-    const run = spawnSync('rustc', [
-      '--target', 'wasm32-unknown-unknown', '--crate-type=lib', '--crate-name', 'circuit', '--edition', '2021', '--emit=obj',
-      '-C', 'opt-level=3', '-C', 'panic=abort', '-C', 'target-cpu=mvp', '-C', 'debuginfo=0',
-      '-C', 'target-feature=+bulk-memory,+sign-ext,+nontrapping-fptoint', ...(cfg ? ['--cfg', cfg] : []),
-      '-o', out, join(OUT, 'src', 'circuit.rs'),
-    ], { encoding: 'utf8', env: { ...process.env, RUSTUP_TOOLCHAIN: channel } });
-    if (run.status !== 0) throw Error(`${name} doesn't build: ${run.stderr}`);
-    return readFileSync(out);
-  });
-  const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes));
-  if (JSON.stringify(imports) !== JSON.stringify([{ module: 'env', name: '__linear_memory', kind: 'memory' }])) {
-    throw Error(`${name} imports ${JSON.stringify(imports)}: a library imports only the caller's memory`);
-  }
-  return put(`objects/${name}.wasm`, bytes);
-}
-const reference = library('circuit_ref', null);
-const PLANTED = Object.fromEntries(['no_magnetic', 'cold_reset', 'one_pole', 'both_ways', 'primary_current', 'late_set', 'late_fuse']
+const { OUT, assets, library: build, program: assembled, put, write } = libraryPack(`circuit-${MAJOR}.0.0`, 'circuit', assembler, { source: SRC });
+const library = (name, cfg) => build(name, MAJOR === 3 && 'circuit3', cfg);
+const reference = library('circuit_ref');
+const PLANTED = Object.fromEntries(['no_magnetic', 'cold_reset', 'one_pole', 'both_ways', 'primary_current', 'late_set', 'late_fuse', ...(MAJOR === 3 ? ['instant_volts'] : [])]
   .map((n) => [n, library(n, n)]));
 
-const READS_AT = 0, WRITES_AT = 4096, DATA_AT = 49152, ASSETS_AT = 262144, STATE_AT = 1 << 20, PAGES = 32;
-const FLICKS = 705_600_000;
+const GROUPS = 8;
 const headOf = (c) => {
   const [n, p] = [c.nodes.length, c.parts.length];
   const f = (count) => ({ type: 'f64', count });
   return {
     v: f(n), i_rms: f(p), i: f(p), p: f(p), r: f(p), on: { type: 'i32', count: p }, energy: f(p), kwh: f(p),
     drift: f(p), drift_x: f(p), heat: f(p), residual: f(p), i2_rms: f(p), i2: f(p),
+    ...(MAJOR === 3 ? { v_re: f(GROUPS * n), v_im: f(GROUPS * n) } : {}),
   };
 };
-const sizeOf = (ws) => Object.values(ws).reduce((s, w) => s + Math.ceil(((w.type === 'f64' ? 8 : 4) * w.count) / 8) * 8, 0);
-const sigOf = (e) => `(param ${e.params.join(' ')}) (result ${e.results.join(' ')})`;
-const S = `(i32.const ${STATE_AT})`, G = `(i32.const ${ASSETS_AT + 4})`;
-
-function program(name, module, c, rate, own = '') {
-  const kinds = new Set(c.parts.map((p) => p.kind));
-  const used = EXPORTS.filter((e) => e.name === 'node' || e.name === 'solve' || kinds.has(e.name));
-  const text = `
-(module
-  (import "env" "__linear_memory" (memory ${PAGES} ${PAGES}))
-${used.map((e) => `  (import "${module}" "${e.name}" (func $${e.name} ${sigOf(e)}))`).join('\n')}
-  (global (export "reads_at") i32 (i32.const ${READS_AT}))
-  (global (export "writes_at") i32 (i32.const ${WRITES_AT}))
-  (global (export "assets_at") i32 (i32.const ${ASSETS_AT}))
-  (func (export "init") (param $seed i64)
-    ${[...c.nodes.map((_, i) => `(drop (call $node ${S} ${G} (i32.const ${i})))`), ...c.parts.map((p, i) => `(drop (call $${p.kind} ${S} ${G} (i32.const ${i})))`)].join('\n    ')})
-  (func (export "step") (param $k i64)
-    ${own}
-    (drop (call $solve ${S} (i32.const ${READS_AT}) (local.get $k) (i64.const ${rate})))
-    (memory.copy (i32.const ${WRITES_AT}) ${S} (i32.const ${sizeOf(headOf(c))})))
-  (data (i32.const ${DATA_AT}) "\\00\\00\\00\\00\\00\\00\\00\\00"))`;
-  mkdirSync(join(OUT, 'src'), { recursive: true });
-  writeFileSync(join(OUT, 'src', `${name}.wat`), text.trimStart());
-  const bytes = scratch((dir) => {
-    writeFileSync(join(dir, `${name}.wat`), text);
-    const run = spawnSync(assembler, [dir, '--program', join(dir, `${name}.wat`)], { encoding: 'utf8' });
-    if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
-    return readFileSync(join(dir, `${name}.wasm`));
-  });
-  return put(`objects/${name}.wasm`, bytes);
-}
-const entry = (control, k, rate, value, seq) => ({ t: (k * FLICKS) / rate, seq, control, value, writer: 'you', player: 1 });
-const TOLERANCE = { abs: 1e-12, rel: 1e-9 };
-const INTERFACE = 'lib:circuit@2';
-function fixture(name, { c, rate, inputs = [], track = [], steps, expect, answer, module = INTERFACE, links, more = {}, own, rules }) {
-  const sha = program(name, module, c, rate, own);
-  const params = {
-    program: sha, step_rate: rate, ...(inputs.length ? { reads: inputs } : {}), writes: { ...headOf(c), ...more }, circuit: c,
-    budget: { fuel: 10_000_000 }, ...(links ? { links } : {}),
-  };
-  const f = {
-    name, item: { kind: 'logic@1', params }, ...(inputs.length ? { controls: Object.fromEntries(inputs.map((i) => [i, { kind: 'slider' }])) } : {}),
-    track, steps, expect: { arrays: expect, tolerance: TOLERANCE }, answer, ...(rules ? { rules } : {}),
-  };
-  return put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify(f, null, 2)}\n`));
-}
-const parts = (p, at) => Array.from({ length: p }, (_, j) => at[j] ?? 0);
-const mains = (from, to) => ({ id: 'mains', kind: 'source_ac', from, to, v_rms: 230, f: 50 });
+const circuits = circuitFixtures({ assembled, put, exports: EXPORTS, headOf, tolerance: { abs: 1e-12, rel: 1e-9 }, library: `lib:circuit@${MAJOR}` });
+const fixture = (name, f) => circuits(name, { own: '', ...f });
 const loadOf = (id, from, to, w) => ({ id, kind: 'load', from, to, p_rated: w, v_rated: 230 });
 const steps = (m2, theta, open, a) => {
   const n = Math.log((m2 - open) / (m2 - theta)) / Math.log(a);
@@ -337,7 +251,7 @@ const fuseFixture = fixture('fuse', {
   answer: 'As circuit@1\'s fault fixture: 230.02 A through the 3 A fast fuse from step 10, which its curve (τ 1 s) opens after 1 s × ln(230.02² ÷ (230.02² − 3²)) = 170.1 µs, at step 28.',
 });
 
-const REF = 'circuit_ref@2.0.0';
+const REF = `circuit_ref@${MAJOR}.0.0`;
 const OWN = { nodes: ['neutral', 'live', 'board'], parts: [mains('neutral', 'live'), { id: 'breaker', kind: 'breaker', from: 'live', to: 'board', rating: 16 }, loadOf('lamp', 'board', 'neutral', 60)] };
 const ownFixture = fixture('lamp_own', {
   c: OWN, rate: 1000, steps: 1, module: 'lib:circuit_ref', links: [{ name: REF, asset: reference }],
@@ -345,16 +259,39 @@ const ownFixture = fixture('lamp_own', {
   answer: 'A lamp behind a breaker straight on the mains, importing circuit_ref by its own name: every part conducts, and at t = 0 the sine and so each current is 0.',
 });
 
-const fixtures = [overloadFixture, shortFixture, leakFixture, testFixture, stairFixture, doorbellFixture, dimmerFixture, timerFixture, supplyFixture, fuseFixture];
-const layout = 'circuit.state@2';
+const groupsOf = (n, at) => Array.from({ length: GROUPS * n }, (_, j) => at[j] ?? 0);
+const voltsFixtures = MAJOR === 3 ? (() => {
+  const SWITCHED = { nodes: ['neutral', 'live', 'lamp_in'], parts: [mains('neutral', 'live'), { id: 'sw', kind: 'switch', from: 'live', to: 'lamp_in', closed_by: 'sw' }, loadOf('lamp', 'lamp_in', 'neutral', 60)] };
+  const switched = fixture('switched', {
+    c: SWITCHED, rate: 100, inputs: ['sw'], steps: 31, track: [entry('sw', 0, 100, 0, 1), entry('sw', 20, 100, 1, 2)],
+    expect: {
+      10: { v: [0, 0, 0], v_re: groupsOf(3, { 1: 230 }), v_im: groupsOf(3, {}), i_rms: [0, 0, 0], on: [1, 0, 1] },
+      30: { v: [0, 0, 0], v_re: groupsOf(3, { 1: 230, 2: 230 }), v_im: groupsOf(3, {}), i_rms: [LAMP, LAMP, LAMP], on: [1, 1, 1] },
+    },
+    answer: 'The source holds live 230 V rms above neutral in phase with its sine, so live\'s phasor is (230, 0) in the one group, 50 Hz. Open, the switch carries nothing, the lamp\'s 230² ÷ 60 = 881.67 Ω drops nothing and lamp_in sits at neutral\'s 0 V: 230 V stands across the switch. Closed from step 20, it joins lamp_in to live, (230, 0), and the lamp takes 230 ÷ 881.67 = 0.26087 A with 0 V across the switch. At 100 steps a second step k is at t = k ÷ 100 s, half a cycle a step, so sin 2π × 50 × t = sin πk = 0 and every node\'s instantaneous volts read 0 while its rms phasor holds. A library that wrote those instantaneous volts as the phasor would read 0 at live.',
+  });
+  const TWO = { nodes: ['neutral', 'live', 'minus', 'plus'], parts: [mains('neutral', 'live'), loadOf('lamp', 'live', 'neutral', 60), { id: 'cell', kind: 'source_dc', from: 'minus', to: 'plus', v: 9 }, { id: 'buzzer', kind: 'resistor', from: 'plus', to: 'minus', r: 90 }] };
+  const two = fixture('two_supplies', {
+    c: TWO, rate: 1000, steps: 1,
+    expect: { 0: { v: [0, 0, 0, 9], v_re: groupsOf(4, { 3: 9, 5: 230 }), v_im: groupsOf(4, {}), i_rms: [LAMP, LAMP, 0.1, 0.1] } },
+    answer: 'Two networks share no node: the mains and a 60 W lamp, and a 9 V cell across a 90 Ω buzzer, which nothing joins to neutral, so its lowest node, minus, is held at 0 V and plus is at 9 V. The circuit holds a DC source, so group 0 is 0 Hz and group 1 is the mains\' 50 Hz: element q × 4 + j is node j\'s phasor in group q, so plus\'s 9 V is element 3 and live\'s (230, 0) is element 4 + 1 = 5. The buzzer takes 9 ÷ 90 = 0.1 A and the lamp 0.26087 A; at t = 0 the sine is 0, so the instantaneous volts are 0 but plus\'s 9.',
+  });
+  return [switched, two];
+})() : [];
+const fixtures = [overloadFixture, shortFixture, leakFixture, testFixture, stairFixture, doorbellFixture, dimmerFixture, timerFixture, supplyFixture, fuseFixture, ...voltsFixtures];
+const layout = `circuit.state@${MAJOR}`;
+const DESCRIPTION = {
+  2: 'circuit@2 (#3604): circuit@1\'s nodes and parts plus a breaker that trips on its thermal and magnetic elements, an RCD that opens on the current that doesn\'t come back, a changeover, and an ideal transformer; inputs the item\'s own arrays drive; and number fields a control or one of the item\'s arrays sets within a range. Its fixtures\' expected values are worked by hand from Ohm\'s law and the closed forms. Its planted libraries each fail a fixture, and are its kind kit\'s twins for circuit.kcl, circuit.power, circuit.fuse, circuit.breaker, circuit.rcd and circuit.range. Written by scripts/circuit2-pack.mjs; the library is src/circuit.rs, its layouts are LAYOUT.md, and each program\'s text is in src/.',
+  3: 'circuit@3 (#5620): circuit@2\'s exports, parts, table, rules and constants, whose state circuit.state@3 publishes after circuit.state@2\'s head each node\'s rms phasor in each of the circuit\'s frequencies, v_re and v_im, so the volts across a part are the difference of its nodes\' phasors at any step rate. Its fixtures are circuit@2\'s and two that read the phasors, worked by hand; its planted libraries are circuit@2\'s, its kind kit\'s twins, and instant_volts, which writes each node\'s instantaneous volts as its phasor. Written by scripts/circuit2-pack.mjs <assembler> 3; the library is packs/circuit-2.0.0/src/circuit.rs built with --cfg circuit3, its layouts are LAYOUT.md, and each program\'s text is in src/.',
+}[MAJOR];
 const manifest = {
-  name: 'circuit', version: '2.0.0', license: 'Apache-2.0',
-  description: 'circuit@2 (#3604): circuit@1\'s nodes and parts plus a breaker that trips on its thermal and magnetic elements, an RCD that opens on the current that doesn\'t come back, a changeover, and an ideal transformer; inputs the item\'s own arrays drive; and number fields a control or one of the item\'s arrays sets within a range. Its fixtures\' expected values are worked by hand from Ohm\'s law and the closed forms. Its planted libraries each fail a fixture, and are its kind kit\'s twins for circuit.kcl, circuit.power, circuit.fuse, circuit.breaker, circuit.rcd and circuit.range. Written by scripts/circuit2-pack.mjs; the library is src/circuit.rs, its layouts are LAYOUT.md, and each program\'s text is in src/.',
+  name: 'circuit', version: `${MAJOR}.0.0`, license: 'Apache-2.0',
+  description: DESCRIPTION,
   requires: { core: '>=0.0.0', modules: { logic: '>=0.0.0', sandbox: '>=0.0.0' } },
   interfaces: {
-    'circuit@2': {
+    [`circuit@${MAJOR}`]: {
       exports: EXPORTS, layout, fixtures, planted: Object.values(PLANTED),
-      digest: sha256(canonical({ exports: EXPORTS, layout, fixtures })),
+      digest: digestOf({ exports: EXPORTS, layout, fixtures }),
       rules: { 'circuit.kcl': { tolerance: 1e-9 }, 'circuit.power': { tolerance: 1e-6 }, 'circuit.fuse': {}, 'circuit.breaker': {}, 'circuit.rcd': {}, 'circuit.range': {} },
       twins: [
         { planted: PLANTED.both_ways, example: stairFixture, expect: 'circuit.kcl' },
@@ -368,8 +305,8 @@ const manifest = {
       constants: CONSTANTS,
     },
   },
-  libs: { [REF]: { asset: reference, exports: EXPORTS.map((e) => e.name), fixtures: [ownFixture], implements: ['circuit@2'] } },
+  libs: { [REF]: { asset: reference, exports: EXPORTS.map((e) => e.name), fixtures: [ownFixture], implements: [`circuit@${MAJOR}`] } },
   assets,
 };
-writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(`wrote ${OUT}: ${assets.length} assets; circuit@2 digest ${manifest.interfaces['circuit@2'].digest}`);
+write('pack.json', json(manifest));
+console.log(`wrote ${OUT}: ${assets.length} assets; circuit@${MAJOR} digest ${manifest.interfaces[`circuit@${MAJOR}`].digest}`);

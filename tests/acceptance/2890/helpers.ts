@@ -13,10 +13,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO = join(HERE, '..', '..', '..');
 export const CENSUS = join(REPO, 'scripts', 'census.mjs');
 export const FETCHER = join(REPO, 'scripts', 'fetch-lock.mjs');
-export const GODOT_FOLDER = 'godot-1.1.0';
-export const GODOT_ID = 'deepbuild/godot';
-export const GODOT_VERSION = '1.1.0';
-export const GODOT_LABEL = 'godot@1';
+export const SCENE_FOLDER = 'scene_m-1.1.0';
+export const SCENE_ID = 'deepbuild/scene_m';
+export const SCENE_VERSION = '1.1.0';
+export const SCENE_LABEL = 'scene_m@1';
 export const FAMILIAR_FOLDER = 'familiar-1.0.0';
 export const FAMILIAR_LABEL = 'familiar@1';
 export const LISTING_FILE = 'gdextension/extension_api.json';
@@ -138,8 +138,8 @@ export function confirmCached(rows: JsonObject[], what: string): void {
 
 export interface Reference { census: Census; commit: string; listingPath: string; rows: JsonObject[]; listing: JsonObject }
 
-export function godotReference(): Reference {
-  const c = readCensusOf(GODOT_FOLDER);
+export function sceneReference(): Reference {
+  const c = readCensusOf(SCENE_FOLDER);
   const commit = String(obj(c.census['reference'], 'census.reference')['commit']);
   expect(/^[0-9a-f]{40}$/.test(commit), `the census names its reference commit by its 40 hex characters: ${show(commit)}`).toBe(true);
   expect(typeof c.census['scope'] === 'string' && c.census['scope'].trim() !== '', `the census states its scope: ${show(c.census['scope'])}`).toBe(true);
@@ -149,7 +149,7 @@ export function godotReference(): Reference {
   const listingRow = (rows as JsonObject[]).find((r) => String(r['url']).endsWith(`/${LISTING_FILE}`));
   expect(listingRow, `a reference file is the engine's class listing, ${LISTING_FILE}: ${show(rows)}`).toBeDefined();
   const url = String(listingRow!['url']);
-  expect(url.includes('godotengine/godot-cpp') && url.split('/').includes(commit), `the listing's lock row is godot-cpp's ${LISTING_FILE} at ${commit}: ${url}`).toBe(true);
+  expect(url.includes('godotengine/godot-cpp') && url.split('/').includes(commit), `the listing's lock row is the upstream ${LISTING_FILE} at ${commit}: ${url}`).toBe(true);
   confirmCached(rows as JsonObject[], `the engine's class listing`);
   const listingPath = String(listingRow!['path']);
   const listing = obj(readJson(join(CACHE(homedir()), listingPath)), 'the cached listing');
@@ -184,15 +184,15 @@ function copyCached(home: string, path: string): void {
   copyFileSync(join(CACHE(homedir()), path), to);
 }
 
-export function godotTree(root: string, ref: Reference, o: { godotCache?: boolean; familiar?: boolean } = {}): Tree {
+export function sceneTree(root: string, ref: Reference, o: { sceneCache?: boolean; familiar?: boolean } = {}): Tree {
   const tree = join(root, 'tree'), home = join(root, 'home');
   mkdirSync(join(tree, 'scripts'), { recursive: true });
   mkdirSync(home, { recursive: true });
   copyFileSync(FETCHER, join(tree, 'scripts', 'fetch-lock.mjs'));
   copyFileSync(join(REPO, 'scripts', 'fetch-lock.json'), join(tree, 'scripts', 'fetch-lock.json'));
-  const pack = join(tree, 'packs', GODOT_FOLDER);
-  cpSync(join(REPO, 'packs', GODOT_FOLDER), pack, { recursive: true });
-  if (o.godotCache !== false) for (const f of ref.census.files) copyCached(home, f);
+  const pack = join(tree, 'packs', SCENE_FOLDER);
+  cpSync(join(REPO, 'packs', SCENE_FOLDER), pack, { recursive: true });
+  if (o.sceneCache !== false) for (const f of ref.census.files) copyCached(home, f);
   let familiar: string | null = null;
   if (o.familiar) {
     const f = readCensusOf(FAMILIAR_FOLDER);
@@ -263,5 +263,5 @@ export function runShow(bin: string, scenario: JsonObject): JsonObject[] {
   return replies;
 }
 
-export const installGodot: JsonObject = { call: 'install_pack', id: GODOT_ID, dir: join(REPO, 'packs', GODOT_FOLDER) };
+export const installScene: JsonObject = { call: 'install_pack', id: SCENE_ID, dir: join(REPO, 'packs', SCENE_FOLDER) };
 export const askWord = (word: string): JsonObject => ({ call: 'deep_kinds', op: 'word', word });

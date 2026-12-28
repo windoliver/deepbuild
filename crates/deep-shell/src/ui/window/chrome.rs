@@ -4,8 +4,8 @@
 use crate::bands::Band;
 
 use super::super::chrome_layers::{
-    effects_last, multiplies_per_element, next_capture, BackdropScale, Chrome, ChromeEffect,
-    ChromeLayer, ChromeRefusal,
+    multiplies_per_element, next_capture, BackdropScale, Chrome, ChromeEffect, ChromeLayer,
+    ChromeRefusal,
 };
 use super::super::element::SharedString;
 use super::super::geometry::{Bounds, Corners, Pixels};
@@ -24,17 +24,17 @@ impl Window {
         if multiplies_per_element() {
             return self.with_opacity(Some(opacity), f);
         }
-        let previous = self.opacities.last().copied().unwrap_or(1.);
+        let previous = self.stacks.opacities.last().copied().unwrap_or(1.);
         let layer = ChromeLayer {
             opacity: opacity.clamp(0., 1.) * previous,
             radii,
             edge,
         };
-        self.push_chrome(bounds, Chrome::LayerStart(layer), None);
-        self.opacities.push(1.);
+        self.push_chrome(bounds, Chrome::LayerStart(layer));
+        self.stacks.opacities.push(1.);
         let out = f(self);
-        self.opacities.pop();
-        self.push_chrome(bounds, Chrome::LayerEnd, None);
+        self.stacks.opacities.pop();
+        self.push_chrome(bounds, Chrome::LayerEnd);
         out
     }
 
@@ -71,28 +71,28 @@ impl Window {
             radii,
             edge,
         };
-        let band = effects_last().then_some(Band::Card);
-        self.push_chrome(bounds, Chrome::Effect(effect), band);
+        self.push_chrome(bounds, Chrome::Effect(effect));
         Ok(())
     }
 
     pub fn paint_chrome_backdrop(&mut self, bounds: Bounds<Pixels>, scale: BackdropScale) -> u64 {
         let key = next_capture();
-        self.push_chrome(bounds, Chrome::Backdrop(scale, key), None);
+        self.push_chrome(bounds, Chrome::Backdrop(scale, key));
         key
     }
 
     pub fn guard_from_chrome(&mut self, name: impl Into<SharedString>, bounds: Bounds<Pixels>) {
-        self.push_chrome(bounds, Chrome::Guard(name.into()), None);
+        self.push_chrome(bounds, Chrome::Guard(name.into()));
     }
 
-    fn push_chrome(&mut self, bounds: Bounds<Pixels>, chrome: Chrome, band: Option<Band>) {
-        let band = band.unwrap_or(self.bands.last().copied().unwrap_or(Band::Canvas));
+    fn push_chrome(&mut self, bounds: Bounds<Pixels>, chrome: Chrome) {
+        let band = self.stacks.bands.last().copied().unwrap_or(Band::Canvas);
         self.next.scene.push(Primitive {
             band,
             bounds,
             clip: self.content_mask().bounds,
             paint: Paint::Chrome(chrome),
+            private: false,
         });
     }
 }

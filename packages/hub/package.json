@@ -21,6 +21,16 @@
       "development": "./src/heavy.ts",
       "default": "./dist/heavy.js"
     },
+    "./nearest": {
+      "types": "./src/nearest.ts",
+      "development": "./src/nearest.ts",
+      "default": "./dist/nearest.js"
+    },
+    "./test-adapters": {
+      "types": "./src/test-adapters.ts",
+      "development": "./src/test-adapters.ts",
+      "default": "./dist/test-adapters.js"
+    },
     "./paths": {
       "types": "./src/paths.ts",
       "development": "./src/paths.ts",

@@ -5,7 +5,7 @@ import { asks, fetchA, job, must, newAsks, readyWorld, until, type PackWorld } f
 let w: PackWorld;
 beforeAll(async () => { w = await readyWorld(); }, 600_000);
 it('#1820 a later explicit pack rule supersedes a declined one-off fetch without borrowing another pack rule', async () => {
-  const before = (await asks(w)).length;
+  const before = (await asks(w, 'authority')).length;
   expect((await job(w, fetchA(A.kick))).value.status).toBe('held');
   const raised = await newAsks(w, before, 'authority');
   expect(raised).toHaveLength(1);

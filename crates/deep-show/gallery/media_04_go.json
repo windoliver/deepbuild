@@ -1,0 +1,31 @@
+{
+  "format": 1, "profile": "figure", "title": "Go: start the race on the starter's spoken go",
+  "description": "A cut.words@1 item cuts the starter's line, Ready. Set. Wait for it. Go!, by its words: keep holds Ready, Set and Go, so the expansion lays two strips crossfaded at the cut and Wait for it is never heard. The logic item knows the step each kept word starts at; a press from Go on starts the race, one before it is a false start.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1", "media": "^1"}},
+  "controls": {"go": {"kind": "press", "class": "document", "label": "Go", "role": "button", "keys": {"Space": 1}}},
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Wait for the starter to say go, then press Go."}},
+    "ready": {"id": "ready", "kind": "circle@1", "name": "Ready light", "order": "a1", "at": {"pos": [130, 36, 0]}, "params": {"center": [0, 0], "r": 10, "paint": {"fill": {"role": "ink"}}}, "adjust": {"opacity": 0.2}},
+    "set": {"id": "set", "kind": "circle@1", "name": "Set light", "order": "a2", "at": {"pos": [160, 36, 0]}, "params": {"center": [0, 0], "r": 10, "paint": {"fill": {"role": "ink"}}}, "adjust": {"opacity": 0.2}},
+    "light": {"id": "light", "kind": "circle@1", "name": "Go light", "order": "a3", "at": {"pos": [190, 36, 0]}, "params": {"center": [0, 0], "r": 10, "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},
+    "lane": {"id": "lane", "kind": "rect@1", "name": "Lane", "order": "a4", "params": {"box": [20, 104, 280, 4], "paint": {"fill": {"role": "ink"}}}},
+    "mark": {"id": "mark", "kind": "rect@1", "name": "Start line", "order": "a5", "params": {"box": [36, 76, 4, 32], "paint": {"fill": {"role": "accent"}}}},
+    "runner": {"id": "runner", "kind": "circle@1", "name": "Runner", "order": "a6", "at": {"pos": [30, 92, 0]}, "params": {"center": [0, 0], "r": 9, "paint": {"fill": {"role": "accent"}}}},
+    "starter": {"id": "starter", "kind": "cut.words@1", "name": "Starter", "order": "c1", "params": {"recording": "line", "keep": [0, 1, 5]}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "b4c4afa03473b5192f05bbe900f903c2762ee3d4e1c85503f847db552ea785f0", "reads": ["go"], "writes": {"lights": {"type": "i32"}, "ran": {"type": "i32"}, "won": {"type": "i32"}, "early": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "ready_lit": {"target": "items/ready/adjust/opacity", "expr": "n >= 1 ? 1 : 0.2", "vars": {"n": "game.lights[0]"}},
+    "set_lit": {"target": "items/set/adjust/opacity", "expr": "n >= 2 ? 1 : 0.2", "vars": {"n": "game.lights[0]"}},
+    "go_lit": {"target": "items/light/adjust/opacity", "expr": "n >= 3 ? 1 : 0.2", "vars": {"n": "game.lights[0]"}},
+    "runner_x": {"target": "items/runner/at/pos/0", "expr": "30 + 2.2 * r", "vars": {"r": "game.ran[0]"}},
+    "runner_out": {"target": "items/runner/adjust/opacity", "expr": "e > 0 ? 0.3 : 1", "vars": {"e": "game.early[0]"}}
+  },
+  "assets": {
+    "game_program": {"sha256": "b4c4afa03473b5192f05bbe900f903c2762ee3d4e1c85503f847db552ea785f0", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}},
+    "line": {"sha256": "cfa95831da46dbe3341a1fcfa0cc5135c21587f3ec9d60760fe1c4645f64b4bc", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder: spoken by kokoro@0.9.4, voice af_heart."}, "attached": ["70b4e03f94817864b92579e1f7baeb2ec7c1609a085e224dc22ae5698f558fdc", "12cb3158ffb6db0f20bf51f8b5f3b6b949e36c70d35fe07e98885942b6c9fb8b"]}
+  }
+}

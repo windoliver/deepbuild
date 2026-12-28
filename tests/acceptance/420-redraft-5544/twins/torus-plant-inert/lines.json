@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/builders.rs": [
+    {
+      "find": [
+        "        u32::from(self.full && self.closed && !plants.torus_genus_0)"
+      ],
+      "wrong": [
+        "        u32::from(self.full && self.closed && (plants.torus_genus_0 || !plants.torus_genus_0))"
+      ]
+    }
+  ]
+}

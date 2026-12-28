@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: hub ports and the machine's check slots; each file starts a real hub that installs the import plug-in, runs its job tools and their qualification through the supervisor in the platform sandbox, and installs planted plug-ins; no file is timed", "slow": ["ac1-sprites.test.ts", "ac2-midi.test.ts"] }

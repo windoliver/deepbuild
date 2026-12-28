@@ -2,7 +2,7 @@
   "packages/evidence/build-patterns.mjs": 3,
   "packages/evidence/src/continuation.ts": 1,
   "packages/evidence/src/digest.ts": 3,
-  "packages/evidence/src/index.ts": 73,
+  "packages/evidence/src/index.ts": 71,
   "packages/evidence/src/intake.ts": 6,
   "packages/evidence/src/patterns.ts": 2,
   "packages/evidence/src/records.ts": 21,

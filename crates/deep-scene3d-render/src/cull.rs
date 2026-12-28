@@ -35,6 +35,7 @@ pub const CASCADES: usize = 2;
 /// base vertex, first instance.
 pub const ARGS: u64 = 20;
 const INSTANCE_COUNT: u64 = 4;
+const ELEMENTS: u32 = 3;
 const CYCLE: u32 = 4;
 
 /// The planted wrong programs: each reachable only from a test.
@@ -81,6 +82,17 @@ struct Params {
 /// −w ≤ x ≤ w, −w ≤ y ≤ w, 0 ≤ z ≤ w.
 pub fn column_major(rows: &[[f64; 4]; 4]) -> [f64; 16] {
     std::array::from_fn(|i| rows[i % 4][i / 4])
+}
+
+pub(crate) fn planes_of(view: usize, clip: &[f64; 16]) -> [[f64; 4]; 6] {
+    let [left, right, low, high, nearest, farthest] = planes(clip);
+    let lets_all_through = [0.0, 0.0, 0.0, 1.0];
+    let nearest = if view < CASCADES {
+        nearest
+    } else {
+        lets_all_through
+    };
+    [left, right, low, high, nearest, farthest]
 }
 
 pub fn planes(clip: &[f64; 16]) -> [[f64; 4]; 6] {
@@ -133,19 +145,23 @@ pub struct Kernels {
     still: wgpu::Buffer,
 }
 
+pub fn record_entries() -> [wgpu::BindGroupLayoutEntry; 2] {
+    [ELEMENTS, CYCLE].map(|binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::VERTEX,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Storage { read_only: true },
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    })
+}
+
 pub fn records(d: &deep_gpu::counted::Wgpu) -> wgpu::BindGroupLayout {
     d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("scene3d element records"),
-        entries: &[0, CYCLE].map(|binding| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::VERTEX,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Storage { read_only: true },
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
-        }),
+        entries: &record_entries(),
     })
 }
 
@@ -374,6 +390,8 @@ pub struct Culled {
     /// The records' allocation and how many this was made for.
     pub made_for: (u64, u32),
     pub records: wgpu::BindGroup,
+    records_and_cycle: [wgpu::Buffer; 2],
+    pub(crate) ao_shaded: Option<(u64, wgpu::BindGroup)>,
     pub(crate) cycle: Option<wgpu::Buffer>,
     flags: wgpu::Buffer,
     /// What `compact` keeps from: every row in index order, or, drawn from an instances output,
@@ -415,19 +433,25 @@ impl Occlude {
     }
 
     /// The test against `pyramid`, then the compaction and the draw's count.
-    pub fn record(&self, encoder: &mut wgpu::CommandEncoder, pyramid: &Pyramid) {
+    pub fn record(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        pyramid: &Pyramid,
+        writes: Option<wgpu::ComputePassTimestampWrites<'_>>,
+    ) {
         {
             deep_gpu::counted::compute_pass();
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("scene3d occlusion"),
-                timestamp_writes: None,
+                timestamp_writes: deep_gpu::structural::spanned(writes.as_ref(), 0, 1),
             });
             pass.uses(&self.pipeline);
             pass.set_bind_group(0, &self.bind, &[]);
             pass.set_bind_group(1, &pyramid.test, &[]);
             pass.dispatch_workgroups(self.groups, 1, 1);
         }
-        self.plan.dispatch(encoder, None);
+        let end = deep_gpu::structural::spanned(writes.as_ref(), 1, 1);
+        self.plan.dispatch_spanned(encoder, end);
         if let Some(draw_count) = &self.draw_count {
             draw_count.record(encoder);
         }
@@ -445,11 +469,6 @@ pub struct Run {
 }
 
 impl Run {
-    pub fn record(&self, encoder: &mut wgpu::CommandEncoder) {
-        self.plan.clear(encoder);
-        self.passes(encoder, None);
-    }
-
     /// `runs` timed as one under `writes`, their clears first: on Metal a pass's timestamps read
     /// 0 right after a clear, and a query left unwritten starts the frame's span at 0.
     pub fn record_all(
@@ -507,6 +526,13 @@ impl Run {
     }
 }
 
+fn entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: buffer.as_entire_binding(),
+    }
+}
+
 fn storage(
     d: &deep_gpu::counted::Wgpu,
     label: &str,
@@ -530,6 +556,13 @@ pub fn indirect_args(d: &deep_gpu::counted::Wgpu, index_count: u32) -> wgpu::Buf
             | wgpu::BufferUsages::STORAGE
             | wgpu::BufferUsages::COPY_DST
             | wgpu::BufferUsages::COPY_SRC,
+    })
+}
+
+fn record_bindings_of([records, cycle]: &[wgpu::Buffer; 2]) -> [wgpu::BindGroupEntry<'_>; 2] {
+    [(ELEMENTS, records), (CYCLE, cycle)].map(|(binding, buffer)| wgpu::BindGroupEntry {
+        binding,
+        resource: buffer.as_entire_binding(),
     })
 }
 
@@ -563,22 +596,16 @@ impl Culled {
             (source, map)
         });
         let flagged = kept.as_ref().map_or(n, |(s, _)| (s.rows.size() / 4) as u32);
+        let records_and_cycle = [records.clone(), cycle.unwrap_or(&kernels.still).clone()];
         Culled {
             made_for,
             records: d.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("scene3d element records"),
                 layout: &kernels.records,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: records.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: CYCLE,
-                        resource: cycle.unwrap_or(&kernels.still).as_entire_binding(),
-                    },
-                ],
+                entries: &record_bindings_of(&records_and_cycle),
             }),
+            records_and_cycle,
+            ao_shaded: None,
             cycle: cycle.cloned(),
             flags: storage(
                 d,
@@ -606,6 +633,10 @@ impl Culled {
             frustum: Default::default(),
             tests: Default::default(),
         }
+    }
+
+    pub fn record_bindings(&self) -> [wgpu::BindGroupEntry<'_>; 2] {
+        record_bindings_of(&self.records_and_cycle)
     }
 
     /// Whether it draws from an instances output.
@@ -646,12 +677,6 @@ impl Culled {
         };
         let n = self.made_for.1;
         let flags = storage(d, "scene3d occlusion flags", n, wgpu::BufferUsages::empty());
-        fn entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
-            wgpu::BindGroupEntry {
-                binding,
-                resource: buffer.as_entire_binding(),
-            }
-        }
         let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("scene3d occlusion rows"),
             layout: &kernels.occlude_rows,
@@ -693,12 +718,6 @@ impl Culled {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        fn entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
-            wgpu::BindGroupEntry {
-                binding,
-                resource: buffer.as_entire_binding(),
-            }
-        }
         let mut entries = vec![entry(0, &params), entry(1, records), entry(2, &self.flags)];
         if let Some((source, row_of)) = &self.kept {
             entries.extend([
@@ -845,7 +864,7 @@ impl Culled {
         view.key = Some(key);
         let [lo, hi] = bounds;
         let params = Params {
-            planes: planes(clip).map(|q| q.map(|v| v as f32)),
+            planes: planes_of(k, clip).map(|q| q.map(|v| v as f32)),
             lo: [lo[0] as f32, lo[1] as f32, lo[2] as f32, 0.0],
             hi: [hi[0] as f32, hi[1] as f32, hi[2] as f32, 0.0],
             n,

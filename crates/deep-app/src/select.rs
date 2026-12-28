@@ -20,10 +20,30 @@ use deep_shell::ui::{
 };
 use serde_json::{json, Value};
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Page {
+    pub panel: Option<String>,
+    pub doc: String,
+}
+
+impl Page {
+    pub(crate) fn panel(&self) -> &str {
+        self.panel.as_deref().unwrap_or(crate::views::SESSION_PAGE)
+    }
+
+    pub(crate) fn aim(&self, call: &mut Value, session: Option<&str>) {
+        call["panel"] = json!(self.panel());
+        call["doc"] = json!(self.doc);
+        if let Some(session) = session {
+            call["session"] = json!(session);
+        }
+    }
+}
+
 /// A surface whose selection the core holds: a session page's documents, or its terminal grid.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Surface {
-    Page(String),
+    Page(Option<String>, Page),
     Grid(String),
 }
 
@@ -68,26 +88,31 @@ pub fn input(on: &Surface, event: Value) -> Option<Value> {
     if event["type"] == "down" {
         PRESSED.with(|p| *p.borrow_mut() = Some(on.clone()));
     }
-    let hid = crate::trusted_input::input_from_hardware();
+    let hid = event["type"] == "pad" || crate::trusted_input::input_from_hardware();
     call(Some(on), event, hid)
 }
 
 /// The core's `input` call: an event on a surface, or on none, which only the router reads; `hid` when it is your
 /// hardware's.
 fn call(on: Option<&Surface>, event: Value, hid: bool) -> Option<Value> {
+    crate::record::call("canvas.user", said(on, event, hid))
+}
+
+pub(crate) fn said(on: Option<&Surface>, mut event: Value, hid: bool) -> Value {
+    let at = event.as_object_mut().and_then(|e| e.remove("at"));
     let mut call = json!({"call": "input", "event": event, "hid": hid});
+    if let Some(at) = at {
+        call["at"] = at;
+    }
     match on {
-        Some(Surface::Page(session)) => {
-            call["panel"] = json!(crate::views::SESSION_PAGE);
-            call["session"] = json!(session);
-        }
+        Some(Surface::Page(session, page)) => page.aim(&mut call, session.as_deref()),
         Some(Surface::Grid(session)) => {
             call["session"] = json!(session);
             call["tab"] = json!("terminal");
         }
         None => {}
     }
-    crate::record::call("canvas.user", json!({ "call": call }))
+    json!({ "call": call })
 }
 
 /// ⌘C: the kit's selection when it holds one, else what the core surface you pressed last holds, written to the
@@ -146,23 +171,33 @@ pub(crate) fn grid(
     Some(outline.collect())
 }
 
-/// #1498: the selected cells, outlined over the grid in `color`, a row's run at a time.
-pub(crate) fn grid_outline(outline: &[[u16; 3]], color: Hsla) -> Vec<Div> {
-    outline
-        .iter()
-        .map(|&[from, y, to]| {
-            let at = crate::cells::grid(f32::from(from), f32::from(y));
-            let size = crate::cells::grid(f32::from(to - from + 1), 1.);
-            div()
-                .absolute()
-                .left(at.width)
-                .top(at.height)
-                .w(size.width)
-                .h(size.height)
-                .border(crate::chrome::sizes().hairline)
-                .border_color(color)
+pub(crate) fn grid_selection(outline: &[[u16; 3]], color: Hsla) -> Canvas<()> {
+    let outline = outline.to_vec();
+    let paint = move |grid: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        window.paint_private(|window| {
+            for [from, y, to] in outline {
+                let at = crate::cells::grid(f32::from(from), f32::from(y));
+                let cells = Bounds {
+                    origin: grid.origin + point(at.width, at.height),
+                    size: crate::cells::grid(f32::from(to - from + 1), 1.),
+                };
+                let hairline = crate::chrome::sizes().hairline;
+                window.paint_quad(quad(
+                    cells,
+                    px(0.),
+                    transparent_black(),
+                    hairline,
+                    color,
+                    BorderStyle::Solid,
+                ));
+            }
         })
-        .collect()
+    };
+    canvas(|_, _, _| (), paint)
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
 }
 
 /// A press anywhere but on the core's surfaces, whose own presses come after it: no core surface holds the
@@ -271,10 +306,6 @@ impl Element for Outlined {
         Some(self.id.clone())
     }
 
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
-    }
-
     fn request_layout(
         &mut self,
         global_id: Option<&GlobalElementId>,
@@ -338,9 +369,11 @@ impl Element for Outlined {
         if before != TextSelection::selected_text(window, cx) {
             window.refresh();
         }
-        for range in projection.ranges().iter().flatten().cloned() {
-            outline(&layout, range, px(0.), self.color, window);
-        }
+        window.paint_private(|window| {
+            for range in projection.ranges().iter().flatten().cloned() {
+                outline(&layout, range, px(0.), self.color, window);
+            }
+        });
         self.styled_text.paint(
             global_id,
             inspector_id,

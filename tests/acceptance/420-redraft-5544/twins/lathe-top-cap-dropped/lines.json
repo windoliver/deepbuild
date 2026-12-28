@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/builders.rs": [
+    {
+      "find": [
+        "        if self.outline[l - 1].0 > EPS && !plants.cap_left_open {"
+      ],
+      "wrong": [
+        "        if self.outline[l - 1].0 > EPS && plants.cap_left_open {"
+      ]
+    }
+  ]
+}

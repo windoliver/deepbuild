@@ -1,0 +1,32 @@
+Run on the base commit b1666359ca (Node 24.22.0, this Mac), the controlled-clock files only:
+  npx vitest run tests/acceptance/5440/limit.test.ts tests/acceptance/5440/units.test.ts --reporter=verbose
+  Test Files 2 passed (2), Tests 5 passed (5).
+
+They pass on the base: it already holds f4f568a016 "Compare absolute duration claims with each change-side
+measurement (#5440)", so checkSpeed reads a duration there. Their proof is the planted wrong programs (README:
+Wrong programs), each run on this Mac in a scratch copy of packages/checks-numbers with its lines laid:
+  duration-unread: 4 failed | 1 passed (both limit tests on 31.25/62.5, the straddling test, the spellings test)
+  straddle-passes: 2 failed | 3 passed (the straddling test, the spellings test)
+  micro-greek-unread: 1 failed | 4 passed (the spellings test)
+  factor-change-only: 1 failed | 4 passed (the multiplier test)
+  each at its expect assertion (AssertionError).
+
+hub/hub.test.ts (#5440.80318dd8): not run here (needs a built hub; run on the Spark).
+
+Full output of the base run:
+
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/fervent-allen-bcc769
+
+ ✓ tests/acceptance/5440/limit.test.ts > #5440.7f9370b2 change samples against a 40 µs limit > #5440.7f9370b2 five change samples of 31.25 µs pass "40 µs at batch 8" 1ms
+ ✓ tests/acceptance/5440/limit.test.ts > #5440.7f9370b2 change samples against a 40 µs limit > #5440.7f9370b2 five change samples of 62.5 µs fail "40 µs at batch 8", naming the claim 0ms
+ ✓ tests/acceptance/5440/limit.test.ts > #5440.7f9370b2 change samples against a 40 µs limit > #5440.7f9370b2 a series with samples at and above 40 µs stays uncounted 0ms
+ ✓ tests/acceptance/5440/units.test.ts > #5440.83cea847 how a limit is written > #5440.83cea847 40000 ns, 40 µs, 40 μs, 40 us, 0.04 ms and 0.00004 s give the same decision 2ms
+ ✓ tests/acceptance/5440/units.test.ts > #5440.83cea847 how a limit is written > #5440.83cea847 a multiplier still compares the change side with the baseline side 0ms
+
+ Test Files  2 passed (2)
+      Tests  5 passed (5)
+   Start at  21:19:14
+   Duration  137ms (tests 73%, transform 16%, import 6%, setup 4%, worker 2%)
+
+

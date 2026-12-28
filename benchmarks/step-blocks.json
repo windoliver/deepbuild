@@ -1,7 +1,7 @@
 {
  "issue": 3975,
- "date": "2026-12-01T09:59:58.055Z",
- "base_commit": "247c11e945932419ee6471360f5cfbec09cf1ede",
+ "date": "2026-12-14T20:58:26.658Z",
+ "base_commit": "71dc7cd7df3aca4faf0b05745fe8c6cc74983465",
  "host": {
   "model": "Mac17,10",
   "chip": "Apple M5 Max",
@@ -9,12 +9,12 @@
   "os_build": "26B8119",
   "power": "ac",
   "low_power_mode": false,
-  "thermal": "fair",
+  "thermal": "nominal",
   "cores": 18
  },
  "load_1m": {
-  "start": 18.3173828125,
-  "end": 18.45166015625
+  "start": 4.810546875,
+  "end": 4.50537109375
  },
  "fixture": {
   "path": "tests/acceptance/212/fixtures/steer.wat",
@@ -27,22 +27,22 @@
    "threads": 1,
    "steps": 600,
    "wall_ms": {
-    "p50": 0.781166,
-    "p95": 1.774
+    "p50": 0.62825,
+    "p95": 0.660333
    }
   },
   "worker_buffers": {
    "threads": 4,
    "steps": 600,
    "wall_ms": {
-    "p50": 0.686167,
-    "p95": 3.388333
+    "p50": 0.26475,
+    "p95": 0.271958
    },
    "sync_ms": {
-    "p50": 0.049542,
-    "p95": 0.158291
+    "p50": 0.05425,
+    "p95": 0.056459
    }
   }
  },
- "verdict": "one_instance"
+ "verdict": "worker_buffers"
 }

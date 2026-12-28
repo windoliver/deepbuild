@@ -1,4 +1,5 @@
 use super::*;
+use deep_canvas::document::{elements_in, entries_in, fnv1a};
 
 /// The fields of a pose a channel may not write while an unkeyed shot holds its camera.
 pub(super) const POSE_FIELDS: [&str; 7] = [
@@ -10,6 +11,10 @@ pub(super) const POSE_FIELDS: [&str; 7] = [
     "fov",
     "zoom",
 ];
+
+fn unframed<T>(path: String, detail: Value) -> Result<T, Refused> {
+    refused("out_of_range", path, detail)
+}
 
 impl Plan {
     /// Compiles the document's shots and their transitions against its compiled program.
@@ -28,19 +33,16 @@ impl Plan {
         let planted = program.options.planted;
         let rate = program.motion.frame_rate;
         let ctx = Ctx::timeline(doc, rate)?;
-        let size = match doc.get("size").and_then(Value::as_array).map(Vec::as_slice) {
-            Some([w, h]) => [w.as_f64().unwrap_or(1920.0), h.as_f64().unwrap_or(1080.0)],
-            _ => [1920.0, 1080.0],
+        let own = doc.get("size").and_then(Value::as_array).map(Vec::as_slice);
+        let size = match (program.options.size, own) {
+            (Some(size), _) => size,
+            (None, Some([w, h])) => [w.as_f64().unwrap_or(1920.0), h.as_f64().unwrap_or(1080.0)],
+            (None, _) => [1920.0, 1080.0],
         };
         let safe = doc.get("safe").and_then(Value::as_f64).unwrap_or(24.0);
         let frame = Frame { size, safe };
         let mut cameras = Vec::new();
-        for (id, item) in doc
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, item) in entries_in(doc.get("items")) {
             if item.get("kind").and_then(Value::as_str) != Some("camera@1") {
                 continue;
             }
@@ -51,13 +53,7 @@ impl Plan {
                 .unwrap_or_default();
             let path = format!("items/{id}/params");
             let mut kicks = Vec::new();
-            for (k, kick) in params
-                .get("kick")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
+            for (k, kick) in elements_in(params.get("kick")).enumerate() {
                 let kp = format!("{path}/kick/{k}");
                 let Some(kick) = kick.as_object() else {
                     return bad(kp);
@@ -65,19 +61,14 @@ impl Plan {
                 let by = num(kick.get("by"), &format!("{kp}/by"))?.unwrap_or(2.0);
                 let s = match kick.get("s") {
                     None => FLICKS_PER_SECOND * 18 / 100,
-                    v => time(v, &ctx, &format!("{kp}/s"))?,
+                    v => time_of(v, &ctx, &format!("{kp}/s"))?,
                 };
                 if s > FLICKS_PER_SECOND || s <= 0 {
-                    return refused("out_of_range", format!("{kp}/s"), Value::Null);
+                    return refuse("out_of_range", format!("{kp}/s"));
                 }
                 let hz = num(kick.get("hz"), &format!("{kp}/hz"))?.unwrap_or(30.0);
-                for at in kick
-                    .get("at")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                {
-                    let at = time(Some(at), &ctx, &format!("{kp}/at"))?;
+                for at in elements_in(kick.get("at")) {
+                    let at = time_of(Some(at), &ctx, &format!("{kp}/at"))?;
                     kicks.push(Kick {
                         at,
                         by,
@@ -93,15 +84,7 @@ impl Plan {
             };
             let mut readable = params.clone();
             readable.remove("kick");
-            let spec = Spec::read(
-                &deep_canvas::kinds::with_defaults("camera@1", &readable),
-                &path,
-            );
-            let own = spec.ok().and_then(|s| {
-                s.rig(&path)
-                    .ok()
-                    .map(|r| Pose::of_core(&s.pose(&r, &Offsets::default())))
-            });
+            let own = Pose::read(&readable, &path);
             cameras.push(Camera {
                 id: id.clone(),
                 flat: own.is_some_and(|p| p.flat),
@@ -132,8 +115,8 @@ impl Plan {
                     json!({"shot": id}),
                 );
             };
-            let start = time(s.get("start"), &ctx, &format!("{path}/start"))?;
-            let end = time(s.get("end"), &ctx, &format!("{path}/end"))?;
+            let start = time_of(s.get("start"), &ctx, &format!("{path}/start"))?;
+            let end = time_of(s.get("end"), &ctx, &format!("{path}/end"))?;
             if end <= start {
                 return refused("bad_time", format!("{path}/end"), json!({"shot": id}));
             }
@@ -148,12 +131,7 @@ impl Plan {
         raws.sort_by(|a, b| a.start.cmp(&b.start).then(a.id.cmp(&b.id)));
         // Transitions between shots.
         let mut trans_raw = Vec::new();
-        for (id, tr) in doc
-            .get("transitions")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, tr) in entries_in(doc.get("transitions")) {
             let Some(tr) = tr.as_object() else { continue };
             let names = |f: &str| {
                 tr.get(f)
@@ -224,7 +202,7 @@ impl Plan {
             }
             let span = match tr.get("span") {
                 None => 0,
-                v => time(v, &ctx, &format!("{path}/span"))?,
+                v => time_of(v, &ctx, &format!("{path}/span"))?,
             };
             let kind_name = tr.get("kind").and_then(Value::as_str).unwrap_or("cut");
             let mut kind = kinds::kind_of(kind_name, tr.get(kind_name), &path, &ctx)?;
@@ -269,6 +247,13 @@ impl Plan {
             // A match cut frames the incoming shot so `to` lands where `from` was (Transition).
             if let (Kind::Cut, Some(m)) = (&kind, tr.get("match").and_then(Value::as_object)) {
                 if planted != Planted::MatchFramerIgnoresMatch {
+                    let bends = |s: &Shot| s.framed.mapping.bends();
+                    if bends(&shots[from]) || bends(&shots[to]) {
+                        return unframed(
+                            format!("{path}/match"),
+                            json!({"transition": id, "why": "a match cut solves a framing, and a mapped lens has none"}),
+                        );
+                    }
                     let (Some(fid), Some(tid)) = (
                         m.get("from").and_then(Value::as_str),
                         m.get("to").and_then(Value::as_str),
@@ -369,12 +354,8 @@ impl Plan {
                 .get("camera")
                 .and_then(Value::as_str)
                 .and_then(|c| cameras.iter().position(|x| x.id == c)),
-            groups: doc
-                .get("items")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .filter_map(|(id, item)| parallax_of(id, item))
+            groups: entries_in(doc.get("items"))
+                .filter_map(|(id, item)| Some((id.clone(), Parallax::of(id, item).ok()??)))
                 .collect(),
             cameras,
         }))
@@ -417,6 +398,9 @@ impl Plan {
                     );
                 };
                 Move::FollowForward(i)
+            }
+            Some(Value::Object(m)) if m.len() == 1 && m.contains_key("follow") => {
+                Move::Follow(Path::of(&m["follow"], &format!("{path}/move/follow"))?)
             }
             Some(_) => return bad(format!("{path}/move")),
         };
@@ -487,6 +471,15 @@ impl Plan {
         if planted == Planted::ShotWritesRoll0 {
             base.roll = 0.0;
         }
+        if own.mapping.bends() && s.contains_key("frame") {
+            return unframed(
+                format!("{path}/frame"),
+                json!({"shot": id, "why": format!(
+                    "a {} lens has no framing solve: give the shot its pose, or key it",
+                    own.mapping.name()
+                )}),
+            );
+        }
         let framing = match s.get("frame").and_then(Value::as_object) {
             Some(f) => Some(framing_of(f, cam.fit.as_ref(), &format!("{path}/frame"))?),
             None => None,
@@ -556,7 +549,7 @@ impl Plan {
             Some(Value::Object(j)) if j.contains_key("glide") => {
                 Some(match j["glide"].get("span") {
                     None => FLICKS_PER_SECOND * 4 / 5,
-                    v => time(v, &ctx, &format!("{path}/join/glide/span"))?,
+                    v => time_of(v, &ctx, &format!("{path}/join/glide/span"))?,
                 })
             }
             Some(_) => return bad(format!("{path}/join")),
@@ -716,27 +709,20 @@ impl Plan {
         }
         match self.shot_at(cam, t) {
             Some(i) if t < self.shots[i].end => self.shot_pose(i, t, at),
-            Some(i) => Shown {
-                pose: self.shot_pose(i, self.shots[i].end, at).pose,
-                shot: Some(i),
-                stage: None,
-                dissolve: None,
-                moving: false,
-            },
-            None => Shown {
-                pose: camera.own.unwrap_or(Pose {
+            Some(i) => Shown::still(self.shot_pose(i, self.shots[i].end, at).pose, Some(i)),
+            None => {
+                let origin = Pose {
                     position: [0.0; 3],
                     target: [0.0; 3],
                     fov: 0.0,
                     view_width: 1.0,
                     roll: 0.0,
                     flat: true,
-                }),
-                shot: None,
-                stage: None,
-                dissolve: None,
-                moving: false,
-            },
+                    mapping: Mapping::Rectilinear,
+                };
+                let own = (at.keyed)(cam).or(camera.own);
+                Shown::still(own.unwrap_or(origin), None)
+            }
         }
     }
 
@@ -745,14 +731,7 @@ impl Plan {
     pub(super) fn shot_pose(&self, i: usize, t: i64, at: &At) -> Shown {
         let s = &self.shots[i];
         if s.keyed {
-            let pose = (at.keyed)(s.camera).unwrap_or(s.framed);
-            return Shown {
-                pose,
-                shot: Some(i),
-                stage: None,
-                dissolve: None,
-                moving: false,
-            };
+            return Shown::still((at.keyed)(s.camera).unwrap_or(s.framed), Some(i));
         }
         let reduced_cut = at.reduced && !self.slow && !s.essential;
         let span = (s.end - s.start).max(1);
@@ -761,19 +740,12 @@ impl Plan {
         let mut pose = if reduced_cut && s.moves.animates() {
             // Under reduced motion a move cuts to its final framing at its midpoint, with a 200 ms
             // dissolve (Transport).
-            let mid = s.start + span / 2;
             let a = s.moved(&s.at_u(0.0), s.start, at.planted);
             let b = s.moved(&s.at_u(1.0), s.end, at.planted);
-            if (t - mid).abs() < DISSOLVE / 2 {
-                let mix = (t - (mid - DISSOLVE / 2)) as f64 / DISSOLVE as f64;
-                dissolve = Some((mix, a, b));
-            }
             moving = false;
-            if t < mid {
-                a
-            } else {
-                b
-            }
+            let (shown, faded) = cut_at(s.start + span / 2, &a, &b, t);
+            dissolve = faded;
+            shown
         } else if at.reduced && matches!(s.moves, Move::Slam) {
             s.framed
         } else {
@@ -847,7 +819,7 @@ impl Plan {
     /// The pose turned by the shot's shake: lattice noise of (t × hz, the shot's ID) on yaw and
     /// pitch, and on roll, never past `by` (Shot).
     pub(super) fn shaken(&self, s: &Shot, pose: &Pose, k: Shake, t: i64, at: &At) -> Pose {
-        let seed = fnv(&s.id);
+        let seed = fnv1a(&s.id);
         let x = if at.planted == Planted::ShakeFreshPerFrame {
             self.frame_of(t) as f64 + 0.5
         } else {
@@ -889,7 +861,7 @@ impl Plan {
     /// `by`, in an indexed look rounded to whole target pixels.
     pub(super) fn kicked(&self, cam: usize, pose: &Pose, t: i64, at: &At) -> Pose {
         let camera = &self.cameras[cam];
-        let seed = fnv(&camera.id);
+        let seed = fnv1a(&camera.id);
         let (mut ox, mut oy, mut by) = (0.0, 0.0, 0.0f64);
         for k in camera.kicks.iter().filter(|k| k.at <= t && t < k.at + k.s) {
             let u = (t - k.at) as f64 / k.s as f64;
@@ -959,10 +931,40 @@ impl Plan {
             .map(|k| {
                 let dt = ((f64::from(k) + 0.5) / f64::from(samples) - 0.5) * open;
                 let ts = t + dt.round() as i64;
-                let shown = self.shown(cam, ts, at);
+                let shown = self.sampled(cam, (t, ts), at);
                 (ts, shown.shot, shown.pose)
             })
             .collect()
+    }
+
+    pub fn sampled(&self, cam: usize, (t, ts): (i64, i64), at: &At) -> Shown {
+        let shown = self.shown(cam, ts, at);
+        let frame = self.shown(cam, t, at);
+        let Some(i) = frame.shot else {
+            return shown;
+        };
+        if shown
+            .shot
+            .is_none_or(|j| j != i && !self.moves_across(i, j))
+        {
+            return Shown {
+                pose: self.side(i, ts.max(self.shots[i].start), at),
+                dissolve: None,
+                ..frame
+            };
+        }
+        shown
+    }
+
+    fn moves_across(&self, i: usize, j: usize) -> bool {
+        let (a, b) = (&self.shots[i], &self.shots[j]);
+        let later = if a.start > b.start { a } else { b };
+        let glides = a.camera == b.camera && later.glide.is_some_and(|g| g > 0);
+        glides
+            || self.transitions.iter().any(|tr| {
+                matches!(tr.kind, Kind::Whip { .. })
+                    && ((tr.from, tr.to) == (i, j) || (tr.from, tr.to) == (j, i))
+            })
     }
 
     /// A keyed shot's pose: its camera's own params as the program's channels write them.
@@ -986,13 +988,37 @@ impl Plan {
             }
         }
         let path = format!("items/{}/params", camera.id);
-        let spec = Spec::read(
-            &deep_canvas::kinds::with_defaults("camera@1", params.as_object()?),
-            &path,
-        )
-        .ok()?;
-        let rig = spec.rig(&path).ok()?;
-        Some(Pose::of_core(&spec.pose(&rig, &Offsets::default())))
+        Pose::read(params.as_object()?, &path)
+    }
+
+    fn kicks(&self) -> impl Iterator<Item = &Kick> {
+        self.cameras.iter().flat_map(|camera| &camera.kicks)
+    }
+
+    pub(crate) fn ends(&self) -> impl Iterator<Item = i64> + '_ {
+        let shots = self.shots.iter().map(|shot| shot.end);
+        shots.chain(self.kicks().map(|kick| kick.at + kick.s))
+    }
+
+    pub(crate) fn flat_view_moves(&self, t: i64) -> Option<i64> {
+        let at = At {
+            reduced: false,
+            planted: Planted::None,
+            indexed: None,
+            keyed: &|_| None,
+        };
+        let mut flat = (0..self.cameras.len()).filter(|c| self.cameras[*c].orthographic());
+        let kicked = self
+            .kicks()
+            .any(|kick| kick.at <= t && t < kick.at + kick.s);
+        if kicked || flat.any(|camera| self.shown(camera, t, &at).moving) {
+            return Some(t + 1);
+        }
+        let shots = self.shots.iter().map(|shot| shot.start);
+        let kicks = self.kicks().map(|kick| kick.at);
+        let whips = self.transitions.iter().map(|transition| transition.start);
+        let starts = shots.chain(kicks).chain(whips);
+        starts.chain(self.ends()).filter(|at| *at > t).min()
     }
 
     /// The index of the camera named `id`.
@@ -1005,15 +1031,11 @@ impl Plan {
     /// shot's entry); `main` on a tie or where no other camera's shot has.
     pub fn showing(&self, doc: &Value, main: usize, t: i64) -> usize {
         let viewed = |id: &str| {
-            doc.get("items")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .any(|(_, i)| {
-                    ["/params/camera", "/params/view/camera"]
-                        .iter()
-                        .any(|p| i.pointer(p).and_then(Value::as_str) == Some(id))
-                })
+            entries_in(doc.get("items")).any(|(_, i)| {
+                ["/params/camera", "/params/view/camera"]
+                    .iter()
+                    .any(|p| i.pointer(p).and_then(Value::as_str) == Some(id))
+            })
         };
         let came_in = |c: usize| {
             let timeline = self
@@ -1037,5 +1059,344 @@ impl Plan {
             }
         }
         best.1
+    }
+}
+
+fn camera_writers(doc: &Value, camera: &str) -> Vec<(String, String)> {
+    let own = |section: &str| (format!("/{section}"), format!("items/{camera}"));
+    let mut writers = vec![own("channels"), own("drivers")];
+    let placements = doc.get("placements").and_then(Value::as_object);
+    for placement in placements.into_iter().flat_map(Map::values) {
+        let clip = placement["clip"].as_str().unwrap_or_default();
+        let slots = placement.get("slots").and_then(Value::as_object);
+        for (slot, bound) in slots.into_iter().flatten() {
+            let list = bound.as_array().map(Vec::as_slice);
+            if list
+                .unwrap_or(std::slice::from_ref(bound))
+                .iter()
+                .any(|id| id == camera)
+            {
+                writers.push((format!("/clips/{clip}/channels"), format!("slot:{slot}")));
+            }
+        }
+    }
+    writers
+}
+
+fn pose_field<'a>(writer: &'a Value, owner: &str) -> Option<&'a str> {
+    let field = writer["target"].as_str()?.strip_prefix(owner)?;
+    let field = field.strip_prefix("/params/")?;
+    let named = field.split('/').next()?;
+    POSE_FIELDS.contains(&named).then_some(field)
+}
+
+pub fn moves_camera(doc: &Value) -> bool {
+    let Some(camera) = doc.get("camera").and_then(Value::as_str) else {
+        return false;
+    };
+    let shots = doc.get("shots").and_then(Value::as_object);
+    shots.is_some_and(|shots| !shots.is_empty())
+        || camera_writers(doc, camera).iter().any(|(section, owner)| {
+            let writers = doc.pointer(section).and_then(Value::as_object);
+            let mut writers = writers.into_iter().flat_map(Map::values);
+            writers.any(|w| pose_field(w, owner).is_some())
+        })
+}
+
+pub fn camera_at(doc: &Value, t: i64, program: &Program) -> Option<Map<String, Value>> {
+    camera_in(doc, (t, false), program)
+}
+
+pub fn camera_in(
+    doc: &Value,
+    (t, reduced): (i64, bool),
+    program: &Program,
+) -> Option<Map<String, Value>> {
+    if !moves_camera(doc) {
+        return None;
+    }
+    let mut state = program.state();
+    program.evaluate(t, Validity::Unasked, &mut state);
+    let filmed = shown_at(doc, (t, reduced), program, &state).filter(|(id, _)| {
+        let mut cameras = program.shots.iter().flat_map(|plan| &plan.cameras);
+        cameras.any(|camera| camera.id == *id && camera.own.is_some())
+    });
+    let id = match &filmed {
+        Some((id, _)) => *id,
+        None => doc["camera"].as_str()?,
+    };
+    let mut film = json!({"items": {id: doc["items"][id]}});
+    if let Some((_, pose)) = &filmed {
+        pose_camera(&mut film, id, pose)?;
+    }
+    let mut items = crate::wire::items_where(film.as_object()?, program, &state, |_| true);
+    items.remove(id)?["params"].as_object().cloned()
+}
+
+pub fn release_camera(doc: &mut Value, camera: &str) {
+    for (section, owner) in camera_writers(doc, camera) {
+        let writers = doc.pointer_mut(&section).and_then(Value::as_object_mut);
+        for writer in writers.into_iter().flat_map(Map::values_mut) {
+            if let Some(field) = pose_field(writer, &owner) {
+                writer["target"] = json!(format!("{owner}/params/authored/{field}"));
+            }
+        }
+    }
+}
+
+pub fn posed(doc: &Value, t: i64) -> Option<Value> {
+    posed_in(doc, t, t)
+}
+
+pub fn posed_in(doc: &Value, t: i64, at: i64) -> Option<Value> {
+    doc.get("shots")?.as_object()?;
+    let program = Program::compile(doc.as_object()?).ok()?;
+    posed_with(doc, &program, (t, at), false)
+}
+
+pub fn posed_with(
+    doc: &Value,
+    program: &Program,
+    (t, at): (i64, i64),
+    reduced: bool,
+) -> Option<Value> {
+    doc.get("shots")?.as_object()?;
+    let mut state = program.state();
+    program.evaluate(at, Validity::Full, &mut state);
+    posed_by(doc, shown_at(doc, (t, reduced), program, &state)?)
+}
+
+pub fn posed_at(doc: &Value, at: (i64, bool), program: &Program, state: &State) -> Option<Value> {
+    posed_by(doc, shown_at(doc, at, program, state)?)
+}
+
+fn posed_by(doc: &Value, (id, pose): (&str, Pose)) -> Option<Value> {
+    let mut out = doc.clone();
+    pose_camera(&mut out, id, &pose)?;
+    Some(out)
+}
+
+const UNPOSED: &str = "unposed";
+
+pub fn pose_camera(doc: &mut Value, id: &str, pose: &Pose) -> Option<()> {
+    let main = std::mem::replace(&mut doc["camera"], json!(id));
+    let params = doc
+        .pointer_mut(&format!("/items/{id}/params"))?
+        .as_object_mut()?;
+    let own = Value::Object(params.clone());
+    for k in ["orbit", "view_width", "fit", "kick"] {
+        params.remove(k);
+    }
+    if !pose.flat {
+        params.insert("position".into(), json!(pose.position));
+    }
+    params.insert("target".into(), json!(pose.target));
+    params.insert("roll".into(), json!(pose.roll));
+    if !pose.perspective() {
+        params.insert("view_width".into(), json!(pose.view_width));
+    } else if !sets_focal_length(params.get("lens")) {
+        params.insert("fov".into(), json!(pose.fov));
+    }
+    let kept = doc.as_object_mut()?.entry(UNPOSED);
+    let kept = kept.or_insert_with(|| json!({"camera": main, "params": {}}));
+    kept["params"].as_object_mut()?.entry(id).or_insert(own);
+    Some(())
+}
+
+pub(crate) fn keep_poses(doc: &Map<String, Value>, items: &mut Map<String, Value>) {
+    let posed = doc.get(UNPOSED).and_then(|own| own.get("params"));
+    for (id, _) in entries_in(posed) {
+        let own = (doc.get("items")).and_then(|items| items.get(id)?.get("params"));
+        let drawn = items.get_mut(id).and_then(|cam| cam.get_mut("params"));
+        let (Some(own), Some(Value::Object(drawn))) = (own, drawn) else {
+            continue;
+        };
+        for field in [
+            "position",
+            "target",
+            "orbit",
+            "roll",
+            "fov",
+            "view_width",
+            "fit",
+        ] {
+            match own.get(field) {
+                Some(value) => drawn.insert(field.into(), value.clone()),
+                None => drawn.remove(field),
+            };
+        }
+    }
+}
+
+pub fn unposed(doc: &Value) -> Option<Value> {
+    let own = doc.get(UNPOSED)?;
+    let mut out = doc.clone();
+    for (id, params) in entries_in(own.get("params")) {
+        *out.pointer_mut(&format!("/items/{id}/params"))? = params.clone();
+    }
+    out["camera"] = own["camera"].clone();
+    out.as_object_mut()?.remove(UNPOSED);
+    Some(out)
+}
+
+pub fn shown_at<'p>(
+    doc: &Value,
+    (t, reduced): (i64, bool),
+    program: &'p Program,
+    state: &State,
+) -> Option<(&'p str, Pose)> {
+    let shots = doc.get("shots")?.as_object()?;
+    let staged = entries_in(doc.get("controls"))
+        .any(|(_, c)| entries_in(c.get("stages")).any(|(_, s)| s.get("shot").is_some()));
+    if !shots.values().any(|s| s.get("start").is_some()) && !staged {
+        return None;
+    }
+    let plan = program.shots.as_deref()?;
+    let (clock, t) = (t, program.shot_position(t));
+    let cam = plan.showing(doc, plan.camera(doc.get("camera")?.as_str()?)?, t);
+    let keyed = |c: usize| plan.keyed_pose(c, program, state);
+    let pose = plan
+        .sampled(
+            cam,
+            (t, t + state.t - clock),
+            &At {
+                reduced,
+                planted: Planted::None,
+                indexed: None,
+                keyed: &keyed,
+            },
+        )
+        .pose;
+    Some((plan.cameras[cam].id.as_str(), pose))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const S: i64 = FLICKS_PER_SECOND;
+
+    fn filmed(shots: Value) -> Value {
+        json!({
+            "transport": {"span": "2s"},
+            "camera": "cam",
+            "items": {"cam": {"kind": "camera@1", "params": {"projection": "perspective", "target": [0, 0, 0],
+                "orbit": {"azimuth": 0, "elevation": 0, "distance": 10}, "fov": 40}}},
+            "shots": shots,
+        })
+    }
+
+    fn turning(shots: Value) -> Value {
+        let keys = |to: f64| json!({"a": {"t": "0s", "value": 0, "interp": "linear"}, "b": {"t": "2s", "value": to, "interp": "linear"}});
+        let mut doc = filmed(shots);
+        doc["channels"] = json!({
+            "turn": {"target": "items/cam/params/orbit/azimuth", "type": "f32", "keys": keys(90.0)},
+            "rise": {"target": "items/cam/params/target/1", "type": "f32", "keys": keys(2.0)},
+        });
+        doc
+    }
+
+    fn drawn(doc: &Value, t: i64) -> Pose {
+        let posed = posed(doc, t).unwrap();
+        let map = posed.as_object().unwrap();
+        let program = Program::compile(map).unwrap();
+        let mut state = program.state();
+        program.evaluate(t, Validity::Full, &mut state);
+        let items = crate::eval::written(map, &program, &state);
+        let cam = items.get("cam").unwrap_or(&map["items"]["cam"]);
+        pose_of(cam["params"].as_object().unwrap())
+    }
+
+    fn pose_of(params: &Map<String, Value>) -> Pose {
+        let params = deep_canvas::kinds::with_defaults("camera@1", params);
+        let spec = Spec::read(&params, "cam").expect("the camera a shot posed can be read");
+        Pose::of_core(&spec.pose(&spec.rig("cam").unwrap(), &Offsets::default()))
+    }
+
+    fn whipped() -> Value {
+        let mut doc = turning(json!({
+            "one": {"start": "0s", "end": "1s", "camera": "cam", "keyed": true},
+            "two": {"start": "1s", "end": "2s", "camera": "cam", "keyed": true},
+        }));
+        doc["transitions"] = json!({"w": {"from": "one", "to": "two", "kind": "whip", "span": "1s",
+            "whip": {"angle": 0, "sweep": 20}}});
+        doc
+    }
+
+    #[test]
+    fn a_camera_follows_its_channels_until_its_first_shot() {
+        let doc =
+            turning(json!({"late": {"start": "1s", "end": "2s", "camera": "cam", "keyed": true}}));
+        let away = scale(orbit_direction(22.5, 0.0), 10.0);
+        let (pose, eye) = (drawn(&doc, S / 2), add([0.0, 0.5, 0.0], away));
+        assert!(
+            length(sub(pose.position, eye)) < 1e-6,
+            "half a second before its first shot the camera is {pose:?}, not at {eye:?}"
+        );
+    }
+
+    #[test]
+    fn a_shot_is_shown_by_the_timelines_position_and_not_by_the_clock() {
+        let shot = |start: &str, end: &str, azimuth: f64| {
+            json!({"start": start, "end": end, "camera": "cam", "move": "hold", "target": [0, 0, 0],
+                "orbit": {"azimuth": azimuth, "elevation": 0, "distance": 10}})
+        };
+        let doc = filmed(json!({"one": shot("0s", "1s", 0.0), "two": shot("1s", "2s", 70.0)}));
+        let eye = |doc: &Value, t: i64| drawn(doc, t).position;
+        let [one, two] = [S / 2, 3 * S / 2].map(|t| eye(&doc, t));
+        assert!(
+            length(sub(one, two)) > 5.0,
+            "the shots stand on two sides: {one:?} and {two:?}"
+        );
+        let mut looped = doc.clone();
+        looped["transport"]["loop"] = json!("wrap");
+        assert_eq!(
+            [5 * S / 2, 7 * S / 2].map(|t| eye(&looped, t)),
+            [one, two],
+            "a loop's second pass shows its shots again"
+        );
+        let mut jumped = doc;
+        jumped["markers"] = json!({
+            "skip": {"kind": "section", "name": "Skip", "t": "0.5s", "goto": "on"},
+            "on": {"kind": "section", "name": "On", "t": "1.25s"},
+        });
+        assert_eq!(
+            eye(&jumped, 3 * S / 4),
+            two,
+            "past a marker that jumps into the second shot, that shot is shown"
+        );
+    }
+
+    #[test]
+    fn a_keyed_shot_draws_what_its_channels_and_a_whip_make_of_its_camera() {
+        let doc = whipped();
+        for (t, turned) in [(S / 4, 0.0), (3 * S / 4, 5.0), (7 * S / 4, 0.0)] {
+            let s = t as f64 / S as f64;
+            let away = orbit_direction(45.0 * s, 0.0);
+            let (pose, eye) = (drawn(&doc, t), add([0.0, s, 0.0], scale(away, 10.0)));
+            let ahead = yaw_pitch(scale(away, -1.0)).0;
+            let (yaw, pitch) = yaw_pitch(sub(pose.target, pose.position));
+            let off = length(sub(pose.position, eye)) + (yaw - ahead - turned).abs() + pitch.abs();
+            assert!(
+                off < 1e-6,
+                "at {s} s the camera is {pose:?}, not {turned}° aside of {eye:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_viewer_takes_over_the_camera_where_a_shot_draws_it() {
+        let doc = whipped();
+        let program = Program::compile(doc.as_object().unwrap()).unwrap();
+        for t in [S / 4, 3 * S / 4, 7 * S / 4] {
+            let taken = pose_of(&camera_at(&doc, t, &program).expect("the camera moves"));
+            let shown = drawn(&doc, t);
+            let off = length(sub(taken.position, shown.position))
+                + length(sub(taken.target, shown.target));
+            assert!(
+                off < 1e-6,
+                "at {t} the viewer starts from {taken:?}, not from {shown:?}"
+            );
+        }
     }
 }

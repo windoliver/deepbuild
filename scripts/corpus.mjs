@@ -461,6 +461,7 @@ const CLAUDE_SCENARIOS = [
   // `/clear` rotates the session ID in the same process; the second session is then forked by a new one.
   { name: 'clear', steps: [{ type: 'Use the Bash tool to run: echo before-clear' }, { type: '/clear', until: (payload) => payload.hook_event_name === 'SessionStart' && payload.source === 'clear' }, { type: 'Reply with only the word after.' }] },
   { name: 'stop-failure', model: 'claude-nonexistent-model', steps: [{ type: 'Reply with only the word hi.' }] },
+  { name: 'instructions-loaded', model: 'claude-nonexistent-model', memory: '- Reply in plain words.\n', steps: [{ type: 'Reply with only the word hi.' }] },
   { name: 'crash', steps: [{ prompt: 'Run this exact command with the Bash tool in the foreground and wait for it to finish: node -e "setTimeout(() => console.log(1), 30000)"', killOn: (payload) => payload.hook_event_name === 'PreToolUse' }] },
   // A permission dialog the person answers (#992): no hook answers it, Enter picks Yes, and the idle prompt's
   // Notification comes a minute after the turn ends.
@@ -498,7 +499,7 @@ const CLAUDE_SCENARIOS = [
   { name: 'plugin-server', plugin: true, env: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }, args: ['--plugin-dir', join(root, 'scripts/corpus-plugin'), '--allowedTools', 'mcp__plugin_corpus_probe__ping'], steps: [
     { type: 'Call the ping tool of the probe MCP server once, then reply with only the word it returns.' }] },
   { name: 'peer-message-terminal', peer: true },
-  { name: 'context-limit', model: 'claude-haiku-4-5', env: { DISABLE_AUTO_COMPACT: '1', CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE: '10000000' }, filler: 24, job: true, args: ['--tools', 'Read'], steps: [
+  { name: 'context-limit', model: 'claude-haiku-4-5', env: { DISABLE_AUTO_COMPACT: '1', CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE: '10000000' }, filler: 24, job: 'The text above is part-01.txt to part-24.txt of generated filler. Reply with only the word done.', args: ['--tools', 'Read'], steps: [
     { type: 'This folder holds part-01.txt to part-24.txt. Use the Read tool to read each of them whole, one file per call, in order, starting with part-01.txt. Do not skip a file and do not stop early. After the last one, reply with only the word done.', ms: 1_200_000 }] },
   { name: 'channel-event', mcp: (dir) => ({ 'corpus-channel': { type: 'stdio', command: process.execPath, args: [join(root, 'scripts/corpus-channel.mjs'), dir] } }),
     args: ['--dangerously-load-development-channels', 'server:corpus-channel'],
@@ -543,6 +544,7 @@ async function recordClaude(out, bin, facts, only, version) {
     if (scenario.peer) { results.push({ scenario: scenario.name, dir, ...(await peerSessions(dir, bin, hooks)) }); continue; }
     if (scenario.dialog) writeFileSync(join(dir, 'dialog'), '');
     if (scenario.watch) writeFileSync(join(work, scenario.watch), '');
+    if (scenario.memory) writeFileSync(join(work, 'CLAUDE.md'), scenario.memory);
     for (let part = 1; part <= (scenario.filler ?? 0); part++) writeFileSync(join(work, `part-${String(part).padStart(2, '0')}.txt`), filler(part));
     const command = [process.execPath, join(root, 'scripts/corpus.mjs'), 'hook', dir].map(quote).join(' ');
     // Claude Code watches files for FileChanged only where a matcher names them. An older version recorded here never
@@ -556,10 +558,13 @@ async function recordClaude(out, bin, facts, only, version) {
     if (scenario.job) {
       writeFileSync(join(dir, 'job-settings.json'), JSON.stringify({ env: { DISABLE_AUTOUPDATER: '1', ...scenario.env } }));
       const jobArgs = args.map((arg) => (arg === join(dir, 'settings.json') ? join(dir, 'job-settings.json') : arg));
-      const ran = spawnSync(bin, ['-p', steps[0].type, '--output-format', 'stream-json', '--verbose', ...jobArgs], { cwd: realpathSync(work), env: { ...cleanEnv(), ...scenario.env }, input: '', encoding: 'utf8', maxBuffer: 1 << 30, timeout: steps[0].ms });
+      const input = Array.from({ length: scenario.filler ?? 0 }, (_, part) => filler(part + 1)).join('');
+      const ran = spawnSync(bin, ['-p', scenario.job, '--output-format', 'stream-json', '--verbose', ...jobArgs], { cwd: realpathSync(work), env: { ...cleanEnv(), ...scenario.env }, input, encoding: 'utf8', maxBuffer: 1 << 30, timeout: steps[0].ms });
       writeFileSync(join(dir, 'job.log'), `${ran.stdout ?? ''}${ran.stderr ?? ''}`);
       results.at(-1).job = (ran.stdout ?? '').split('\n').flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } });
-      if (!results.at(-1).job.some(({ type }) => type === 'result')) results.at(-1).blocked ??= `the -p job wrote no result line (${ran.error?.message ?? `exit ${ran.status}`})`;
+      const result = results.at(-1).job.find(({ type }) => type === 'result');
+      if (!result) results.at(-1).blocked ??= `the -p job wrote no result line (${ran.error?.message ?? `exit ${ran.status}`})`;
+      else if (facts.jobResult?.versions?.[version]?.stops?.[result.terminal_reason] !== 'context_overflow') results.at(-1).blocked ??= `the -p job's turn ended ${result.terminal_reason ?? 'with no terminal_reason'}, which ${version}'s jobResult facts don't read as its context limit`;
     }
     // A resume of the first session: the same session ID, a new process, SessionStart from "resume".
     if (scenario.name === 'tools') {

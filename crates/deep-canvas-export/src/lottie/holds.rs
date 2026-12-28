@@ -1,6 +1,7 @@
 //! What Lottie 1.0.1 can't hold, item by item (Export: Lottie): each is listed in the receipt's
 //! warnings as `lottie.cant_hold`, naming the item and what, never dropped silently.
 
+use deep_canvas::document::elements_in;
 use serde_json::{Map, Value};
 
 use super::Warning;
@@ -13,41 +14,22 @@ pub const HELD: [&str; 6] = [
 
 /// Lottie's blend modes by our name: its sixteen (0 to 15) and add (16), and hard mix (17).
 pub fn blend_mode(name: &str) -> Option<u8> {
-    const NAMES: [&str; 18] = [
-        "normal",
-        "multiply",
-        "screen",
-        "overlay",
-        "darken",
-        "lighten",
-        "color_dodge",
-        "color_burn",
-        "hard_light",
-        "soft_light",
-        "difference",
-        "exclusion",
-        "hue",
-        "saturation",
-        "color",
-        "luminosity",
-        "add",
-        "hard_mix",
-    ];
-    NAMES.iter().position(|n| *n == name).map(|i| i as u8)
+    let mut lottie = deep_canvas::blend::MODES[..17].iter().chain(&["hard_mix"]);
+    lottie.position(|n| *n == name).map(|i| i as u8)
 }
 
-fn cant(item: &str, what: String, path: String) -> Warning {
-    Warning::cant_hold(item, what, path)
-}
-
-/// Every item and document part the writer can't hold, listed once per item and what.
-pub fn listed(doc: &Map<String, Value>, items: &Map<String, Value>) -> Vec<Warning> {
+/// Every item a frame shows and every document part that the writer can't hold, once each.
+pub fn listed(
+    doc: &Map<String, Value>,
+    items: &Map<String, Value>,
+    unseen: impl Fn(&str) -> bool,
+) -> Vec<Warning> {
     let mut out = Vec::new();
     // Sound: strips, emitters, sounds, buses and their processors.
     for key in ["strips", "emitters", "sounds", "buses", "spawns"] {
         if let Some(Value::Object(m)) = doc.get(key) {
             for id in m.keys() {
-                out.push(cant(
+                out.push(Warning::cant_hold(
                     id,
                     format!("sound: Lottie holds no {}", key.trim_end_matches('s')),
                     format!("{key}/{id}"),
@@ -57,29 +39,34 @@ pub fn listed(doc: &Map<String, Value>, items: &Map<String, Value>) -> Vec<Warni
     }
     // A drawn look draws every mark through its drawn pass.
     if super::pointer(doc, "/look/drawn").is_some_and(|v| !v.is_null()) {
-        out.push(cant(
+        out.push(Warning::cant_hold(
             "look",
             "a drawn look: Lottie draws no drawn pass".into(),
             "look/drawn".into(),
         ));
     }
     for (id, item) in items {
-        if item.get("visible") == Some(&Value::Bool(false)) {
+        if unseen(id) {
             continue;
         }
         let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
-        let base = format!("items/{id}");
+        let mut cant = |what: &str, at: &str| {
+            out.push(Warning::cant_hold(
+                id,
+                what.into(),
+                format!("items/{id}/{at}"),
+            ));
+        };
         // A composed pass draws nothing itself: the group that runs it is listed, naming it.
         if kind.ends_with(".pass@1") || kind == "pass@1" {
             continue;
         }
         if kind == "camera@1" {
             if !frames_document(doc, items, id) {
-                out.push(cant(
-                    id,
-                    "a camera that moves, turns or zooms: Lottie draws the frame as it is".into(),
-                    format!("{base}/params"),
-                ));
+                cant(
+                    "a camera that moves, turns or zooms: Lottie draws the frame as it is",
+                    "params",
+                );
             }
             continue;
         }
@@ -92,7 +79,7 @@ pub fn listed(doc: &Map<String, Value>, items: &Map<String, Value>) -> Vec<Warni
             } else {
                 format!("a {kind} item: Lottie holds 2D shapes, groups and glyph outlines only")
             };
-            out.push(cant(id, what, format!("{base}/kind")));
+            cant(&what, "kind");
             continue;
         }
         let p = item.get("params").and_then(Value::as_object);
@@ -104,11 +91,7 @@ pub fn listed(doc: &Map<String, Value>, items: &Map<String, Value>) -> Vec<Warni
                 r.len() >= 2 && r[..2].iter().any(|v| v.as_f64().unwrap_or(0.0) != 0.0)
             });
             if tilted {
-                out.push(cant(
-                    id,
-                    "3D: a turn about x or y".into(),
-                    format!("{base}/at/rot"),
-                ));
+                cant("3D: a turn about x or y", "at/rot");
             }
         }
         // Passes and backdrops on a group; operators anywhere.
@@ -132,131 +115,89 @@ pub fn listed(doc: &Map<String, Value>, items: &Map<String, Value>) -> Vec<Warni
                     }
                 })
                 .collect();
-            out.push(cant(
-                id,
-                format!("passes: {}; Lottie draws no pass", ops.join(", ")),
-                format!("{base}/params/passes"),
-            ));
+            cant(
+                &format!("passes: {}; Lottie draws no pass", ops.join(", ")),
+                "params/passes",
+            );
         }
         if p.get("backdrop")
             .is_some_and(|v| !v.is_null() && v != &Value::Bool(false))
         {
-            out.push(cant(
-                id,
-                "a backdrop pass: Lottie draws no pass".into(),
-                format!("{base}/params/backdrop"),
-            ));
+            cant("a backdrop pass: Lottie draws no pass", "params/backdrop");
         }
         if p.get("operators").is_some() {
-            out.push(cant(
-                id,
-                "operators: Lottie holds no operator".into(),
-                format!("{base}/params/operators"),
-            ));
+            cant("operators: Lottie holds no operator", "params/operators");
         }
         if p.get("inset").is_some() || p.get("insets").is_some() {
-            out.push(cant(
-                id,
-                "an inset: Lottie holds no inset".into(),
-                format!("{base}/params/inset"),
-            ));
+            cant("an inset: Lottie holds no inset", "params/inset");
         }
         if let Some(b) = p.get("blend").and_then(Value::as_str) {
             if blend_mode(b).is_none() {
-                out.push(cant(
-                    id,
-                    format!("blend mode {b}: past Lottie's sixteen and add"),
-                    format!("{base}/params/blend"),
-                ));
+                cant(
+                    &format!("blend mode {b}: past Lottie's sixteen and add"),
+                    "params/blend",
+                );
             }
         }
         match kind {
-            "mask@1" => mask(id, p, &base, &mut out),
+            "mask@1" => mask(p, &mut cant),
             "matte@1" => {
                 let luma = matches!(
                     p.get("mode").and_then(Value::as_str),
                     Some("luma" | "luma_inverted")
                 );
                 if luma && p.get("luma").and_then(Value::as_str) != Some("encoded") {
-                    out.push(cant(id, "a luma matte taken in linear light: Lottie players take luma on encoded values".into(), format!("{base}/params/luma")));
+                    cant("a luma matte taken in linear light: Lottie players take luma on encoded values", "params/luma");
                 }
                 if p.get("resolution")
                     .and_then(Value::as_str)
                     .is_some_and(|r| r != "full")
                 {
-                    out.push(cant(
-                        id,
-                        "a half-resolution matte".into(),
-                        format!("{base}/params/resolution"),
-                    ));
+                    cant("a half-resolution matte", "params/resolution");
                 }
             }
             _ => {}
         }
         if let Some(Value::Object(paint)) = p.get("paint") {
-            paints(id, paint, &format!("{base}/params/paint"), &mut out);
+            paints(paint, &mut cant);
         }
-        for (k, h) in p
-            .get("halo")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
+        for (k, h) in elements_in(p.get("halo")).enumerate() {
             if h.get("blur").and_then(Value::as_f64).unwrap_or(0.0) > 0.0 {
-                out.push(cant(
-                    id,
-                    "a blurred halo: Lottie draws no blur".into(),
-                    format!("{base}/params/halo/{k}/blur"),
-                ));
+                cant(
+                    "a blurred halo: Lottie draws no blur",
+                    &format!("params/halo/{k}/blur"),
+                );
             }
         }
     }
     out
 }
 
-fn mask(id: &str, p: &Map<String, Value>, base: &str, out: &mut Vec<Warning>) {
+fn mask(p: &Map<String, Value>, cant: &mut dyn FnMut(&str, &str)) {
     if p.get("combine").and_then(Value::as_str) == Some("difference") {
-        out.push(cant(
-            id,
-            "a difference mask".into(),
-            format!("{base}/params/combine"),
-        ));
+        cant("a difference mask", "params/combine");
     }
     if p.get("feather").and_then(Value::as_f64).unwrap_or(0.0) != 0.0 {
-        out.push(cant(
-            id,
-            "a feathered mask".into(),
-            format!("{base}/params/feather"),
-        ));
+        cant("a feathered mask", "params/feather");
     }
     if p.get("expand").and_then(Value::as_f64).unwrap_or(0.0) != 0.0 {
-        out.push(cant(
-            id,
-            "an expanded mask".into(),
-            format!("{base}/params/expand"),
-        ));
+        cant("an expanded mask", "params/expand");
     }
     if matches!(
         p.get("mode").and_then(Value::as_str),
         Some("alpha" | "luminance")
     ) {
-        out.push(cant(
-            id,
-            "a mask that takes coverage from its paint".into(),
-            format!("{base}/params/mode"),
-        ));
+        cant("a mask that takes coverage from its paint", "params/mode");
     }
 }
 
-fn paints(id: &str, paint: &Map<String, Value>, at: &str, out: &mut Vec<Warning>) {
+fn paints(paint: &Map<String, Value>, cant: &mut dyn FnMut(&str, &str)) {
     for (key, what) in [("glow", "a glow"), ("bevel", "a bevel"), ("satin", "satin")] {
         if paint.get(key).is_some_and(|v| !v.is_null()) {
-            out.push(cant(
-                id,
-                format!("{what}: Lottie draws no blur or lighting"),
-                format!("{at}/{key}"),
-            ));
+            cant(
+                &format!("{what}: Lottie draws no blur or lighting"),
+                &format!("params/paint/{key}"),
+            );
         }
     }
     if let Some(s) = paint.get("shade").and_then(Value::as_object) {
@@ -265,19 +206,17 @@ fn paints(id: &str, paint: &Map<String, Value>, at: &str, out: &mut Vec<Warning>
         } else {
             "a shade"
         };
-        out.push(cant(
-            id,
-            format!("{what}: Lottie draws no lighting"),
-            format!("{at}/shade"),
-        ));
+        cant(
+            &format!("{what}: Lottie draws no lighting"),
+            "params/paint/shade",
+        );
     }
     if let Some(d) = paint.get("drop").and_then(Value::as_object) {
         if d.get("blur").and_then(Value::as_f64).unwrap_or(0.0) > 0.0 {
-            out.push(cant(
-                id,
-                "a blurred drop: Lottie draws no blur".into(),
-                format!("{at}/drop/blur"),
-            ));
+            cant(
+                "a blurred drop: Lottie draws no blur",
+                "params/paint/drop/blur",
+            );
         }
     }
     for slot in ["fill", "stroke"] {
@@ -285,38 +224,34 @@ fn paints(id: &str, paint: &Map<String, Value>, at: &str, out: &mut Vec<Warning>
             continue;
         };
         if s.contains_key("noise") || s.contains_key("dither") {
-            out.push(cant(
-                id,
-                format!("a noise {slot}: Lottie fills with colors and gradients only"),
-                format!("{at}/{slot}"),
-            ));
+            cant(
+                &format!("a noise {slot}: Lottie fills with colors and gradients only"),
+                &format!("params/paint/{slot}"),
+            );
         }
         if let Some(g) = s.get("gradient").and_then(Value::as_object) {
             let kind = g.get("kind").and_then(Value::as_str).unwrap_or("linear");
             if !matches!(kind, "linear" | "radial") {
-                out.push(cant(
-                    id,
-                    format!("a {kind} gradient: Lottie has linear and radial"),
-                    format!("{at}/{slot}/gradient"),
-                ));
+                cant(
+                    &format!("a {kind} gradient: Lottie has linear and radial"),
+                    &format!("params/paint/{slot}/gradient"),
+                );
             }
         }
         if s.contains_key("dash") {
-            out.push(cant(
-                id,
-                format!(
+            cant(
+                &format!(
                     "fitted dashes on a {slot}: Lottie's dashes don't fit a count to each sub-path"
                 ),
-                format!("{at}/{slot}/dash"),
-            ));
+                &format!("params/paint/{slot}/dash"),
+            );
         }
         for shape in ["taper", "wave"] {
             if s.contains_key(shape) {
-                out.push(cant(
-                    id,
-                    format!("a stroke {shape}: Lottie strokes have one width"),
-                    format!("{at}/{slot}/{shape}"),
-                ));
+                cant(
+                    &format!("a stroke {shape}: Lottie strokes have one width"),
+                    &format!("params/paint/{slot}/{shape}"),
+                );
             }
         }
     }
@@ -328,19 +263,11 @@ fn frames_document(doc: &Map<String, Value>, items: &Map<String, Value>, id: &st
     let Some(p) = items.get(id).and_then(|c| c.get("params")) else {
         return false;
     };
-    let size: Vec<f64> = doc
-        .get("size")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let size: Vec<f64> = elements_in(doc.get("size"))
         .filter_map(Value::as_f64)
         .collect();
     let [w, h] = size[..] else { return false };
-    let target: Vec<f64> = p
-        .get("target")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let target: Vec<f64> = elements_in(p.get("target"))
         .filter_map(Value::as_f64)
         .collect();
     let keyed = doc

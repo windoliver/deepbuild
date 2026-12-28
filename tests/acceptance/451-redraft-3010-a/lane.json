@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its one file builds deep-gpu with cargo into this checkout's target/ (or CARGO_TARGET_DIR), copies it out and runs it, its first test drawing on this Mac's GPU" }

@@ -9,17 +9,12 @@ rust-version = "1.95"
 # Issue #390: `deep-text-render render`, the proof surface for canvas text: a card and its labels
 # drawn headless with deep-shell's offscreen wgpu renderer, each label from the canvas's atlas as
 # a tinted glyph sprite, captured at scale 1 as a PNG with a report of what was drawn. Named
-# deep-text* so scripts/text-lint.mjs reads it; the headless context comes from the replica.
+# deep-text* so scripts/text-lint.mjs reads it; the headless context comes from deep-shell.
 [dependencies]
 # Issue #4394: the font folder's reader, set before main for this crate's binaries.
 deep-fonts = { path = "../deep-fonts" }
-deep-replica = { path = "../deep-replica" }
 deep-text = { path = "../deep-text" }
 # Issue #4382: the headless window, its frames, the canvas labels and the offscreen capture.
 deep-shell = { path = "../deep-shell" }
+image = { package = "deep-pixels", path = "../deep-pixels", features = ["shell"] }
 serde_json = "1"
-
-# Issue #4428: the acceptance tests, written blind in tests/acceptance/4428: raster_size against the base loop.
-[[test]]
-name = "acceptance_4428"
-path = "../../tests/acceptance/4428/raster_size.rs"

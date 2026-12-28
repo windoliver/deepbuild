@@ -1,11 +1,12 @@
 use super::*;
 
 /// The text kind's params the shaper reads: a change to one is a change of text.
-const TEXT_PARAMS: [&str; 8] = [
+const TEXT_PARAMS: [&str; 9] = [
     "text",
     "font",
     "size",
     "weight",
+    "style",
     "box",
     "numerals",
     "align",
@@ -28,7 +29,7 @@ pub fn classes_changed(old: &Value, new: &Value) -> Vec<Class> {
     keys.dedup();
     for k in keys {
         let (a, b) = (old.get(k), new.get(k));
-        if a == b {
+        if alike(a, b) {
             continue;
         }
         let class = match k.as_str() {
@@ -45,7 +46,7 @@ pub fn classes_changed(old: &Value, new: &Value) -> Vec<Class> {
                 names.sort();
                 names.dedup();
                 for name in names {
-                    if a.and_then(|p| p.get(name)) == b.and_then(|p| p.get(name)) {
+                    if alike(a.and_then(|p| p.get(name)), b.and_then(|p| p.get(name))) {
                         continue;
                     }
                     out.push(match name.as_str() {
@@ -63,4 +64,11 @@ pub fn classes_changed(old: &Value, new: &Value) -> Vec<Class> {
     out.sort();
     out.dedup();
     out
+}
+
+fn alike(a: Option<&Value>, b: Option<&Value>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => written_alike(a, b),
+        _ => a.is_none() && b.is_none(),
+    }
 }

@@ -1,0 +1,53 @@
+#5531 acceptance suite, one run at base 2f4303fcdd on a Mac17,10 (Metal), 2026-12-13.
+
+node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5531 \
+  --testTimeout=600000 --no-file-parallelism
+(PATH with /opt/homebrew/opt/rustup/bin, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0, CARGO_TARGET_DIR this
+checkout's target/; deep-gpu built from the base through scripts/lease inside the test grant.)
+
+Test Files  3 failed (3)
+     Tests  8 failed (8)
+  Duration  726 s, about 715 s of it the first file's cargo build
+
+Every test fails at its assertions; none passes at the base, so none is a guard. The base's view3d draws every frame
+through cam's own aim at the origin, never through the shots: 3600 px of red panel at x 0-29, rows 30-149, and, by
+the same projection, the marker at x 150-170 px and a blue sliver at x 290-319 (not read). Every drawing of frame 24 has one final hash, 2371e555dfab…, under eight-sample
+blur, under velocity blur, with B held, and with A changed; the velocity target reads (0, 0) everywhere it is read.
+
+## cut-samples.test.ts (#5531.a58f20b2)
+
+  × AC1 ... the first B frame equals B held across the whole shutter, shows only B, and doesn't change when only A changes
+    the cut's frame 23, the last A frame: 6272 px inside A's red panel aren't red, the first at (30, 34) reading [0,0,0]
+    the cut's frame 23, the last A frame: 256 px inside the marker where A sees it aren't white, the first at (212, 82) reading [0,0,0]
+    frame 24 with B held across the whole shutter: 6272 px inside B's blue panel aren't blue, the first at (234, 34) reading [0,0,0]
+    frame 24 with B held across the whole shutter: 256 px inside the marker where B sees it aren't white, the first at (92, 82) reading [0,0,0]
+    frame 24 with B held across the whole shutter: 3600 px of the outgoing red panel survive, the first at (0, 30) reading [255,0,0]
+    the cut's frame 24, the first B frame: the same three failures
+  × AC1 ... --planted shutter_samples_outgoing_camera ...
+    deep-gpu run --planted shutter_samples_outgoing_camera exits 0; stdout: {"ok":false,"code":"bad_input"}: expected 2 to be +0
+
+## cut-velocity.test.ts (#5531.2501dee0)
+
+  × AC2 ... under velocity blur ...
+    frame 24 with B held across the whole shutter (velocity): the blue panel, marker and red px failures above
+    the first B frame by seek / playback / export (velocity): 3600 px of the outgoing red panel survive, the first at (0, 30)
+    (the marker's interior reads (0.000, 0.000) px in all three and without blur; the three finals and targets agree)
+  × AC2 ... under eight-sample blur ...
+    the same failures under samples
+  × AC2 ... --planted velocity_open_outgoing_camera ...
+    deep-gpu run --planted velocity_open_outgoing_camera exits 0; stdout: {"ok":false,"code":"bad_input"}: expected 2 to be +0
+
+## continuous.test.ts (#5531.e4945ad0)
+
+  × AC3 ... the marker moving at 480 px/s in a single orthographic shot reads ... 10 ± 0.1 px at frame 24
+    the single-shot control's frame 24 under velocity blur: the velocity target at the moving marker's interior reads
+      (0.000, 0.000) px at (92, 82), a horizontal displacement not 10 ± 0.1 px
+    the same under samples blur
+  × AC3 ... a linear glide from A into B starting at 1 s ... (−5, 0) ± 0.1 px at frame 24
+    the glide's frame 24 under velocity blur: the velocity target at the marker's interior reads (0.000, 0.000) px at
+      (212, 82), not the gliding camera's (−5, 0) ± 0.1 px
+    the same under samples blur
+  × AC3 ... --planted shutter_zeroes_motion ...
+    deep-gpu run --planted shutter_zeroes_motion exits 0; stdout: {"ok":false,"code":"bad_input"}: expected 2 to be +0
+
+The twins fail at the base because the plant names are unknown there; they prove nothing until the change adds them.

@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf/walk.rs": [
+    {
+      "find": [
+        "            .and_then(|t| t.get(\"rotation\"))"
+      ],
+      "wrong": [
+        "            .and_then(|t| t.get(\"rotation_unread\"))"
+      ]
+    }
+  ]
+}

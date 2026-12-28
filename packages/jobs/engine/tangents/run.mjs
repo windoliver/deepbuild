@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { primitivesOf, readGlb, Refused, writeMeshes } from './glb.mjs';
 
 const PLANT = process.env.DEEP_1914_PLANT;
+const PLANTED = process.env.DEEP_1780_PLANT;
 const DEGENERATE = 1e-12;
 const NODE_FIELDS = ['name', 'children', 'matrix', 'translation', 'rotation', 'scale', 'mesh'];
 
@@ -13,6 +14,48 @@ async function mikktspace() {
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((x) => x / l); };
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const before = (a, b) => { const i = a.findIndex((x, k) => x !== b[k]); return i >= 0 && a[i] < b[i]; };
+
+function along(t, n) {
+  const l = Math.hypot(...n);
+  const u = l > 0 ? n.map((x) => x / l) : [0, 0, 0];
+  let r = sub(t, u.map((x) => x * dot(t, u)));
+  if (Math.hypot(...r) < 1e-6) r = cross(u, Math.abs(u[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]);
+  return unit(r);
+}
+
+function faceTangent(f, corners, pos, uv) {
+  const [a, b, c] = corners(f);
+  const [du1, dv1] = [uv[b][0] - uv[a][0], uv[b][1] - uv[a][1]];
+  const [du2, dv2] = [uv[c][0] - uv[a][0], uv[c][1] - uv[a][1]];
+  const [e1, e2] = [sub(pos[b], pos[a]), sub(pos[c], pos[a])];
+  return unit(e1.map((x, i) => (x * dv2 - e2[i] * dv1) * Math.sign(du1 * dv2 - du2 * dv1)));
+}
+
+function planted(tangents, F, corners, pos, uv, normalAt, bad) {
+  const at = (f, c) => (f * 3 + c) * 4;
+  if (PLANTED === 'w-plus') for (let i = 3; i < tangents.length; i += 4) tangents[i] = 1;
+  if (PLANTED === 'face-tangent') {
+    const own = new Map();
+    for (let f = 0; f < F; f += 1) if (!bad.has(f)) for (const v of corners(f)) if (!own.has(v)) own.set(v, faceTangent(f, corners, pos, uv));
+    for (let f = 0; f < F; f += 1) corners(f).forEach((v, k) => { if (own.has(v)) tangents.splice(at(f, k), 3, ...own.get(v)); });
+  }
+  if (PLANTED === 'averages-seam') {
+    const groups = new Map();
+    for (let f = 0; f < F; f += 1) corners(f).forEach((v, k) => { const key = pos[v].join(','); groups.set(key, [...(groups.get(key) ?? []), at(f, k)]); });
+    const sums = [...groups.values()].map((list) => [0, 1, 2].map((i) => list.reduce((s, j) => s + tangents[j + i], 0) / list.length));
+    [...groups.values()].forEach((list, g) => { for (const j of list) tangents.splice(j, 3, ...sums[g]); });
+  }
+  if (PLANTED === 'first-face') {
+    const first = new Map();
+    for (let f = 0; f < F; f += 1) if (!bad.has(f)) for (const v of corners(f)) if (!first.has(v)) first.set(v, f);
+    for (let f = 0; f < F; f += 1) corners(f).forEach((v, k) => {
+      if (first.has(v)) tangents.splice(at(f, k), 3, ...along(faceTangent(first.get(v), corners, pos, uv), normalAt(f, v)));
+    });
+  }
+}
+
 const uvArea = (u) => Math.abs((u[1][0] - u[0][0]) * (u[2][1] - u[0][1]) - (u[2][0] - u[0][0]) * (u[1][1] - u[0][1])) / 2;
 
 function run(wasm, faces, positions, normals, uvs) {
@@ -38,25 +81,32 @@ function tangentsOf(wasm, p, uvName, where) {
   const flat = !p.attributes.NORMAL;
   const faceNormal = (f) => { const [a, b, c] = corners(f).map((v) => pos[v]); return unit(cross(sub(b, a), sub(c, a))); };
   const normalAt = (f, v) => (flat ? faceNormal(f) : p.attributes.NORMAL.values[v]);
-  const positions = [];
-  const normals = [];
-  const uvs = [];
-  for (let f = 0; f < F; f += 1) for (const v of corners(f)) { positions.push(...pos[v]); normals.push(...normalAt(f, v)); uvs.push(...uv.values[v]); }
-  const tangents = run(wasm, F, positions, normals, uvs);
   const areas = Array.from({ length: F }, (_, f) => uvArea(corners(f).map((v) => uv.values[v])));
   const total = areas.reduce((a, b) => a + b, 0);
   const degenerate = areas.map((a, f) => (a < DEGENERATE * total ? f : -1)).filter((f) => f >= 0);
   if (degenerate.length === F) throw new Refused(`${where} has no face whose ${uvName} area is at least ${DEGENERATE} of the mesh's, so no face lends a tangent`);
+  const good = areas.flatMap((a, f) => (a < DEGENERATE * total ? [] : [f]));
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  for (const f of good) for (const v of corners(f)) { positions.push(...pos[v]); normals.push(...normalAt(f, v)); uvs.push(...uv.values[v]); }
+  const found = run(wasm, good.length, positions, normals, uvs);
+  const tangents = new Array(F * 12).fill(0);
+  good.forEach((f, k) => tangents.splice(f * 12, 12, ...found.slice(k * 12, k * 12 + 12)));
   const bad = new Set(degenerate);
   const lender = new Map();
-  for (let f = 0; f < F; f += 1) if (!bad.has(f)) corners(f).forEach((v, c) => { if (!lender.has(v)) lender.set(v, tangents.slice((f * 3 + c) * 4, (f * 3 + c) * 4 + 4)); });
-  for (const f of degenerate) corners(f).forEach((v, c) => {
-    const at = (f * 3 + c) * 4;
-    if (Math.hypot(tangents[at], tangents[at + 1], tangents[at + 2]) > 0) return;
-    const lent = lender.get(v) ?? [...lender.values()][0];
-    tangents.splice(at, 4, ...lent);
+  let least;
+  for (let f = 0; f < F; f += 1) if (!bad.has(f)) corners(f).forEach((v, c) => {
+    const t = tangents.slice((f * 3 + c) * 4, (f * 3 + c) * 4 + 4);
+    if (!lender.has(v) || before(t, lender.get(v))) lender.set(v, t);
+    if (!least || before(t, least)) least = t;
   });
-  if (PLANT === 'tangent-sign') for (let i = 3; i < tangents.length; i += 4) tangents[i] = -tangents[i];
+  for (const f of degenerate) corners(f).forEach((v, c) => {
+    const lent = lender.get(v) ?? least;
+    tangents.splice((f * 3 + c) * 4, 4, ...along(lent.slice(0, 3), normalAt(f, v)), lent[3]);
+  });
+  planted(tangents, F, corners, pos, uv.values, normalAt, bad);
+  if (PLANT === 'tangent-sign') for (let i = 0; i < tangents.length; i += 1) if (i % 4 !== 3) tangents[i] = -tangents[i];
   return { tangents, normalAt, corners, F, degenerate };
 }
 
@@ -94,7 +144,7 @@ async function tangents(params, bytes) {
   const meshes = (glb.json.meshes ?? []).map((_, m) => primitivesOf(glb, m).map((p, k) => {
     const t = tangentsOf(wasm, p, uvName, `the mesh ${m}'s primitive ${k}`);
     const out = rebuild(p, t);
-    receipt.degenerate.push(...t.degenerate.map((f) => f + receipt.faces));
+    if (PLANTED !== 'lists-none') receipt.degenerate.push(...t.degenerate.map((f) => f + receipt.faces));
     receipt.faces += t.F;
     receipt.vertices_in += p.count;
     receipt.vertices_out += out.count;
@@ -102,7 +152,7 @@ async function tangents(params, bytes) {
   }));
   const nodes = (glb.json.nodes ?? []).map((n) => Object.fromEntries(NODE_FIELDS.filter((f) => n[f] !== undefined).map((f) => [f, n[f]])));
   const extra = { ...(glb.json.scenes ? { scenes: glb.json.scenes.map(({ name, nodes: roots }) => ({ ...(name ? { name } : {}), nodes: roots })), scene: glb.json.scene ?? 0 } : {}), ...(glb.json.materials ? { materials: glb.json.materials } : {}) };
-  return { mesh: writeMeshes(nodes, meshes, extra), receipt: Buffer.from(`${JSON.stringify(receipt)}\n`) };
+  return { mesh: writeMeshes(nodes, meshes, extra, glb), receipt: Buffer.from(`${JSON.stringify(receipt)}\n`) };
 }
 
 const chunks = [];

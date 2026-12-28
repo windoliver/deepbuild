@@ -1,0 +1,216 @@
+#5935's blind suite on the base e85beb58f445b9fec643bdcadb37c9ce7e52de83 with only tests/acceptance/5935 added, run on a Mac (darwin arm64, Node v22.22.1), 2026-12-17:
+npx vitest run --root tests/acceptance/5935 --no-file-parallelism
+The six #5935.923c3d72 tests fail at their assertions: each base output's material names texture 0, which the file doesn't hold, so it resolves to no image; and each planted materials-alone output passes every output check of its job (status done).
+The three #5935.8fe51934 tests pass on the base (it is its own merge base); the twin untextured-gets-empty-lists (twins.json) fails each at its byte comparison, shown after the base run.
+
+== base ==
+
+ RUN  v5.0.5 <worktree>/tests/acceptance/5935
+
+ ❯ textured.test.ts (6 tests | 6 failed) 316ms
+   ❯ #5935.923c3d72 simplify, remesh and tangents keep a mesh's base colour texture, and a tool that writes materials alone fails its job's output check (6)
+     × #5935.923c3d72 simplify on a mesh with one base colour texture writes an output whose material's texture resolves to the input image's bytes 39ms
+     × #5935.923c3d72 remesh on a mesh with one base colour texture writes an output whose material's texture resolves to the input image's bytes 85ms
+     × #5935.923c3d72 tangents on a mesh with one base colour texture writes an output whose material's texture resolves to the input image's bytes 24ms
+     × #5935.923c3d72 a planted simplify tool that writes materials alone, as main does, fails its job's output check naming the material and texture 0 29ms
+     × #5935.923c3d72 a planted remesh tool that writes materials alone, as main does, fails its job's output check naming the material and texture 0 113ms
+     × #5935.923c3d72 a planted tangents tool that writes materials alone, as main does, fails its job's output check naming the material and texture 0 26ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  textured.test.ts > #5935.923c3d72 simplify, remesh and tangents keep a mesh's base colour texture, and a tool that writes materials alone fails its job's output check > #5935.923c3d72 simplify on a mesh with one base colour texture writes an output whose material's texture resolves to the input image's bytes
+AssertionError: simplify's primitives, each with the image its material's base colour texture resolves to: expected [ Array(1) ] to deeply equal [ { textured: true, …(1) } ]
+
+- Expected
++ Received
+
+  [
+    {
+-     "image": "3ec6a02f3f7022d25f6bc981f490d93fb59cb4d912a52f84b799d82ea4825e8f",
++     "image": undefined,
+      "textured": true,
+    },
+  ]
+
+ ❯ textured.test.ts:14:182
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  textured.test.ts > #5935.923c3d72 simplify, remesh and tangents keep a mesh's base colour texture, and a tool that writes materials alone fails its job's output check > #5935.923c3d72 remesh on a mesh with one base colour texture writes an output whose material's texture resolves to the input image's bytes
+AssertionError: remesh's primitives, each with the image its material's base colour texture resolves to: expected [ Array(1) ] to deeply equal [ { textured: true, …(1) } ]
+
+- Expected
++ Received
+
+  [
+    {
+-     "image": "3ec6a02f3f7022d25f6bc981f490d93fb59cb4d912a52f84b799d82ea4825e8f",
++     "image": undefined,
+      "textured": true,
+    },
+  ]
+
+ ❯ textured.test.ts:14:182
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  textured.test.ts > #5935.923c3d72 simplify, remesh and tangents keep a mesh's base colour texture, and a tool that writes materials alone fails its job's output check > #5935.923c3d72 tangents on a mesh with one base colour texture writes an output whose material's texture resolves to the input image's bytes
+AssertionError: tangents's primitives, each with the image its material's base colour texture resolves to: expected [ Array(1) ] to deeply equal [ { textured: true, …(1) } ]
+
+- Expected
++ Received
+
+  [
+    {
+-     "image": "3ec6a02f3f7022d25f6bc981f490d93fb59cb4d912a52f84b799d82ea4825e8f",
++     "image": undefined,
+      "textured": true,
+    },
+  ]
+
+ ❯ textured.test.ts:14:182
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  textured.test.ts > #5935.923c3d72 simplify, remesh and tangents keep a mesh's base colour texture, and a tool that writes materials alone fails its job's output check > #5935.923c3d72 a planted simplify tool that writes materials alone, as main does, fails its job's output check naming the material and texture 0
+AssertionError: the planted simplify tool's output: {"status":"done","check":"","reason":""}: expected 'done' to be 'failed' // Object.is equality
+
+Expected: "failed"
+Received: "done"
+
+ ❯ textured.test.ts:24:93
+     22|     expect(baseColourImages(planted[name]!).every((r) => r.material ==…
+     23|     const verdict = await judged(kind, INPUT, planted);
+     24|     expect(verdict.status, `the planted ${kind} tool's output: ${JSON.…
+       |                                                                                             ^
+     25|     expect(verdict.reason).toMatch(/\bmaterial (0(?!\d)|"?crate"?)/);
+     26|     expect(verdict.reason).toMatch(/\btexture 0(?!\d)/);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  textured.test.ts > #5935.923c3d72 simplify, remesh and tangents keep a mesh's base colour texture, and a tool that writes materials alone fails its job's output check > #5935.923c3d72 a planted remesh tool that writes materials alone, as main does, fails its job's output check naming the material and texture 0
+AssertionError: the planted remesh tool's output: {"status":"done","check":"","reason":""}: expected 'done' to be 'failed' // Object.is equality
+
+Expected: "failed"
+Received: "done"
+
+ ❯ textured.test.ts:24:93
+     22|     expect(baseColourImages(planted[name]!).every((r) => r.material ==…
+     23|     const verdict = await judged(kind, INPUT, planted);
+     24|     expect(verdict.status, `the planted ${kind} tool's output: ${JSON.…
+       |                                                                                             ^
+     25|     expect(verdict.reason).toMatch(/\bmaterial (0(?!\d)|"?crate"?)/);
+     26|     expect(verdict.reason).toMatch(/\btexture 0(?!\d)/);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  textured.test.ts > #5935.923c3d72 simplify, remesh and tangents keep a mesh's base colour texture, and a tool that writes materials alone fails its job's output check > #5935.923c3d72 a planted tangents tool that writes materials alone, as main does, fails its job's output check naming the material and texture 0
+AssertionError: the planted tangents tool's output: {"status":"done","check":"","reason":""}: expected 'done' to be 'failed' // Object.is equality
+
+Expected: "failed"
+Received: "done"
+
+ ❯ textured.test.ts:24:93
+     22|     expect(baseColourImages(planted[name]!).every((r) => r.material ==…
+     23|     const verdict = await judged(kind, INPUT, planted);
+     24|     expect(verdict.status, `the planted ${kind} tool's output: ${JSON.…
+       |                                                                                             ^
+     25|     expect(verdict.reason).toMatch(/\bmaterial (0(?!\d)|"?crate"?)/);
+     26|     expect(verdict.reason).toMatch(/\btexture 0(?!\d)/);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  6 failed | 3 passed (9)
+   Start at  15:03:01
+   Duration  1.04s (tests 98%, import 1%)
+
+
+== twin untextured-gets-empty-lists: its lines.json laid over the base's packages/jobs/engine/{simplify,tangents}/glb.mjs and packages/jobs/asset-tools/mesh/gltf.mjs, in a copy whose .git holds HEAD and origin/main at the base ==
+
+ RUN  v5.0.5 <twin copy>/tests/acceptance/5935
+
+ ❯ untextured.test.ts (3 tests | 3 failed) 358ms
+   ❯ #5935.8fe51934 on a mesh with no texture, simplify, remesh and tangents write the merge base's bytes (3)
+     × #5935.8fe51934 simplify writes the same bytes as the merge base on a cube with a plain material and on one with none 192ms
+     × #5935.8fe51934 remesh writes the same bytes as the merge base on a cube with a plain material and on one with none 109ms
+     × #5935.8fe51934 tangents writes the same bytes as the merge base on a cube with a plain material and on one with none 47ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  untextured.test.ts > #5935.8fe51934 on a mesh with no texture, simplify, remesh and tangents write the merge base's bytes > #5935.8fe51934 simplify writes the same bytes as the merge base on a cube with a plain material and on one with none
+AssertionError: simplify on the plain-material cube, beside the merge base's outputs: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+-   "lods": "033948e9966a829726915b16f236cf3e8553e81406e48f0f00218e133da31c45",
++   "lods": "640b91be347dd1acfcfbac91093974092a3dcd46bfa7a064919955cb8abe7309",
+    "receipt": "f1767579fb3ddcbb6dce095e4de7e4aec93976e3d2ef6c89dbe816972d3d506c",
+  }
+
+ ❯ untextured.test.ts:11:95
+      9|     for (const [look, input] of Object.entries(INPUTS)) {
+     10|       const outputs = await run(kind, input);
+     11|       expect(hashes(outputs), `${kind} on the ${look} cube, beside the…
+       |                                                                                               ^
+     12|       expect(await judged(kind, input, outputs), `${kind} on the ${loo…
+     13|     }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  untextured.test.ts > #5935.8fe51934 on a mesh with no texture, simplify, remesh and tangents write the merge base's bytes > #5935.8fe51934 remesh writes the same bytes as the merge base on a cube with a plain material and on one with none
+AssertionError: remesh on the plain-material cube, beside the merge base's outputs: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+-   "mesh": "8fcf44ea587420936e157bbef7dfcd15b315937ccb18d25cc8ba972144665a52",
++   "mesh": "94926447e6ffa54f1d9d62fccdb25d7eee386ff585b3d953eabf7e14499a52d5",
+    "report": "babd965f4affd4cfab9176b4dbdcdb07f282a43cab7b36a78af7215486686351",
+  }
+
+ ❯ untextured.test.ts:11:95
+      9|     for (const [look, input] of Object.entries(INPUTS)) {
+     10|       const outputs = await run(kind, input);
+     11|       expect(hashes(outputs), `${kind} on the ${look} cube, beside the…
+       |                                                                                               ^
+     12|       expect(await judged(kind, input, outputs), `${kind} on the ${loo…
+     13|     }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  untextured.test.ts > #5935.8fe51934 on a mesh with no texture, simplify, remesh and tangents write the merge base's bytes > #5935.8fe51934 tangents writes the same bytes as the merge base on a cube with a plain material and on one with none
+AssertionError: tangents on the plain-material cube, beside the merge base's outputs: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+-   "mesh": "fbb065e3e9c087882afce919a5b5fa54e0659a839b2d29327a33cd76215ce865",
++   "mesh": "f14406603a7761877c4c1c7e29dcd2680e889db66f20e532a582d80c981aa7de",
+    "receipt": "9d1c149f950facadcd5650763d5cd07710cbdf0e26acd4886307e3dabd040939",
+  }
+
+ ❯ untextured.test.ts:11:95
+      9|     for (const [look, input] of Object.entries(INPUTS)) {
+     10|       const outputs = await run(kind, input);
+     11|       expect(hashes(outputs), `${kind} on the ${look} cube, beside the…
+       |                                                                                               ^
+     12|       expect(await judged(kind, input, outputs), `${kind} on the ${loo…
+     13|     }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  15:03:02
+   Duration  410ms (tests 97%, import 2%, transform 1%)
+

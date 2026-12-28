@@ -30,6 +30,19 @@ impl Entry {
     }
 }
 
+pub(crate) fn entries_of<'a>(track: &'a [Entry], control: &str) -> Vec<&'a Entry> {
+    let mut entries: Vec<&Entry> = track.iter().filter(|e| e.control == control).collect();
+    entries.sort_by_key(|e| e.key());
+    entries
+}
+
+pub(crate) fn unseated(track: &[Value]) -> impl Iterator<Item = (usize, &Value)> {
+    track
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.get("seat").is_none())
+}
+
 /// One move toward a new target: from the value shown at `t` to `to`, over `span` by `ease`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Change {
@@ -161,6 +174,8 @@ impl Inputs {
             let control = &motion.controls[c];
             let option = match (control.kind, &e.value) {
                 ("toggle", Value::Bool(on)) => usize::from(*on),
+                ("toggle", Value::Number(n)) if n.as_f64() == Some(1.0) => 1,
+                ("toggle", Value::Number(n)) if n.as_f64() == Some(0.0) => 0,
                 ("stages", Value::String(stage)) => {
                     control.options.iter().position(|o| o == stage)?
                 }
@@ -195,6 +210,13 @@ impl Inputs {
             cameras,
             staged,
         })
+    }
+
+    pub(crate) fn lands(&self) -> Option<i64> {
+        let moves = self.follows.iter().chain(&self.cameras);
+        let moved = moves.flat_map(|m| &m.changes).map(|c| c.t + c.span);
+        let staged = self.staged.iter().flatten().filter(|s| s.t != i64::MIN);
+        moved.chain(staged.map(|s| s.t + s.span)).max()
     }
 
     /// The earliest time after `t` at which anything the track moves may differ.

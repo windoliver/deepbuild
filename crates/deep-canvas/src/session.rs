@@ -330,7 +330,7 @@ impl<'a> Session<'a> {
             return;
         }
         match user.pivot {
-            Pivot::Target => {
+            Pivot::Target | Pivot::Free => {
                 // The eye comes nearer (camera::Spec::pose) and the target slides in its
                 // plane so the point of that plane under the pointer stays under it.
                 let was = self.offsets.pan;

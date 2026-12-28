@@ -17,6 +17,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::variants::class_of;
 use deep_canvas::scope::{Event, Phase};
 use deep_canvas_input::scroll::{self, Gesture as Steps, Route, Router, Spec as ScrollSpec};
 use deep_canvas_input::text::{Did, Field, Spec as TextSpec};
@@ -24,8 +25,9 @@ use serde_json::{json, Value};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::hub::Hub;
-use crate::played::class_of;
 use crate::points::Gesture;
+
+pub(crate) mod pad;
 
 /// What a panel holds of its text and scroll controls, all viewer state.
 #[derive(Default)]
@@ -36,6 +38,7 @@ pub(crate) struct Viewer {
     steps: BTreeMap<String, Steps>,
     /// Where the trackpad gesture under way goes.
     router: Router,
+    pads: BTreeMap<String, pad::Grid>,
 }
 
 /// The document's controls of `kind`.
@@ -127,13 +130,8 @@ impl Hub<'_> {
 
     /// A page point (u) of panel point `pos` (px), through the scope's flat camera.
     pub(crate) fn page_point(&self, panel: &str, pos: [f64; 2]) -> Option<[f64; 2]> {
-        let s = &self.scopes.get(panel)?.scope;
-        let (pose, rect) = (s.pose(), s.rect());
-        let k = pose.view_width / rect[2];
-        Some([
-            pose.target[0] + (pos[0] - rect[0] - rect[2] / 2.0) * k,
-            pose.target[1] + (pos[1] - rect[1] - rect[3] / 2.0) * k,
-        ])
+        let scope = &self.scopes.get(panel)?.scope;
+        Some((scope.page_point(pos)).unwrap_or_else(|| scope.over_scene(pos)))
     }
 
     /// Your key press, wherever it goes: every momentum tail under way ends (planted: they go on).
@@ -182,7 +180,8 @@ impl Hub<'_> {
             s.scope.blur();
             if let Did::Commit(text) = did {
                 let doc_id = self.panel_doc(&other).unwrap_or_default();
-                commits.extend(self.enter(&doc_id, &id, json!(text), self.now, serial)?);
+                let at = self.page_time(&doc_id, self.now);
+                commits.extend(self.enter(&doc_id, &id, json!(text), at, serial)?);
             }
         }
         Ok(commits)
@@ -231,6 +230,9 @@ impl Hub<'_> {
         g: &Gesture,
         serial: u64,
     ) -> Result<(bool, Vec<Value>), Value> {
+        if matches!(event, Event::Pad) {
+            return self.pad_input(panel, doc, id, g, serial);
+        }
         let Some(spec) = TextSpec::of(c) else {
             return Ok((false, Vec::new()));
         };
@@ -294,6 +296,13 @@ impl Hub<'_> {
             }
             _ => (false, Did::Edited),
         };
+        let leaves = matches!(event, Event::Key { key, .. } if key == "Tab")
+            || (matches!(event, Event::Down { .. }) && !on_field);
+        if leaves || matches!(did, Did::Commit(_) | Did::Discarded) {
+            if let Some(s) = self.scopes.get_mut(panel) {
+                s.fields.pads.remove(id);
+            }
+        }
         let mut appended = Vec::new();
         // #297: a commit the range refuses (a blank name among them) writes nothing.
         let did = match did {
@@ -325,7 +334,8 @@ impl Hub<'_> {
                     text
                 };
                 let doc_id = self.panel_doc(panel).unwrap_or_default();
-                appended.extend(self.enter(&doc_id, id, json!(text), self.now, serial)?);
+                let at = self.page_time(&doc_id, self.now);
+                appended.extend(self.enter(&doc_id, id, json!(text), at, serial)?);
             }
             Did::Refused(notice) => {
                 let t = self.now;
@@ -372,12 +382,13 @@ impl Hub<'_> {
             return Ok(appended);
         }
         // Each step one value; the session replays once, after the last.
+        let at = self.page_time(&doc, self.now);
         for p in to {
-            appended.extend(self.enter_quiet(&doc, id, json!(p), self.now, serial)?);
+            appended.extend(self.enter_quiet(&doc, id, json!(p), at, serial)?);
         }
         let read = (self.forms.get(&doc)).is_some_and(|f| crate::picks::read_by_logic(f, id));
-        if !(read && self.rebake(&doc, self.now)) {
-            self.replay(&doc, self.now);
+        if !(read && self.rebake(&doc, at)) {
+            self.replay(&doc, at);
         }
         Ok(appended)
     }
@@ -470,7 +481,7 @@ impl Hub<'_> {
         // A step's size on screen, in px.
         let per_step = {
             let sc = &self.scopes[panel].scope;
-            spec.step * sc.rect()[2] / sc.pose().view_width
+            spec.step * sc.drawn()[2] / sc.page_width()
         };
         // A snapping control turned its page when the touch lifted; the tail moves it no further.
         if g.momentum && spec.snap.is_some() {
@@ -509,6 +520,7 @@ impl Hub<'_> {
                 (id.clone(), text)
             })
             .collect();
+        let pad_items = self.pad_items(panel, form);
         let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) else {
             return;
         };
@@ -542,6 +554,9 @@ impl Hub<'_> {
                     "params": {"text": text, "font": "mono", "size": 12, "box": {"w": b[2] - 12.0, "h": b[3] - 12.0}}}),
                 );
             }
+        }
+        for (id, item) in pad_items {
+            put(id, item);
         }
     }
 }

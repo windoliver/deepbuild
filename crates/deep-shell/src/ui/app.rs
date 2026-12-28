@@ -104,14 +104,6 @@ impl<T> Clone for WeakEntity<T> {
 }
 
 impl<T> WeakEntity<T> {
-    pub fn new_invalid() -> Self {
-        WeakEntity {
-            id: EntityId(0),
-            token: Weak::new(),
-            kind: PhantomData,
-        }
-    }
-
     pub fn upgrade(&self) -> Option<Entity<T>> {
         Some(Entity {
             id: self.id,
@@ -351,6 +343,8 @@ pub struct App {
     depth: usize,
     flushing: bool,
     pub(crate) windows: HashMap<WindowId, Option<Box<Window>>>,
+    refresh_owed: HashSet<WindowId>,
+    pub(crate) drawing: Option<WindowId>,
     pub(crate) unseen_ids: Vec<WindowId>,
     pub(crate) next_window: u64,
     pub(crate) keymap: Rc<RefCell<Keymap>>,
@@ -362,7 +356,6 @@ pub struct App {
     pub(crate) opened_urls: Vec<String>,
     pub(crate) rem_size: f32,
     pub(crate) displays: Vec<std::rc::Rc<super::display::PlatformDisplay>>,
-    pub(crate) prompt_builder: Option<std::rc::Rc<super::prompt::PromptBuilder>>,
     pub(crate) focus_counts: Arc<super::window::FocusCounts>,
     pub(crate) menus: Option<Vec<super::menu::Menu>>,
     pub(crate) interceptors: super::requests::Interceptors,
@@ -373,7 +366,6 @@ pub struct App {
     pub(crate) reads: RefCell<Vec<HashSet<EntityId>>>,
     pub(crate) propagate: bool,
     pub(crate) text_system: Arc<super::text_system::TextSystem>,
-    asset_source: Arc<dyn super::assets::AssetSource>,
     wake: Option<Box<dyn Fn()>>,
     dispatcher: Dispatcher,
     foreground: ForegroundExecutor,
@@ -396,6 +388,8 @@ impl App {
                 depth: 0,
                 flushing: false,
                 windows: HashMap::new(),
+                refresh_owed: HashSet::new(),
+                drawing: None,
                 unseen_ids: Vec::new(),
                 next_window: 1,
                 keymap: Rc::default(),
@@ -407,7 +401,6 @@ impl App {
                 opened_urls: Vec::new(),
                 rem_size: 16.,
                 displays: Vec::new(),
-                prompt_builder: None,
                 focus_counts: Arc::default(),
                 menus: None,
                 interceptors: Default::default(),
@@ -417,10 +410,7 @@ impl App {
                 notified: HashMap::new(),
                 reads: RefCell::new(Vec::new()),
                 propagate: true,
-                text_system: Arc::new(super::text_system::TextSystem::new(
-                    super::headless::bundled_fonts(),
-                )),
-                asset_source: Arc::new(()),
+                text_system: Arc::new(super::text_system::TextSystem::new()),
                 wake: None,
                 foreground: ForegroundExecutor::new(dispatcher.clone()),
                 background: BackgroundExecutor::new(dispatcher.clone()),
@@ -477,10 +467,6 @@ impl App {
     #[allow(clippy::new_ret_no_self)]
     pub fn new<T: 'static>(&mut self, build: impl FnOnce(&mut Context<T>) -> T) -> Entity<T> {
         self.new_entity(build)
-    }
-
-    pub fn is_alive(&self, id: EntityId) -> bool {
-        self.entities.contains_key(&id)
     }
 
     pub fn notify(&mut self, id: EntityId) {
@@ -646,21 +632,19 @@ impl App {
         }
     }
 
-    pub fn asset_source(&self) -> &Arc<dyn super::assets::AssetSource> {
-        &self.asset_source
-    }
-
-    pub(crate) fn set_asset_source(&mut self, source: Arc<dyn super::assets::AssetSource>) {
-        self.asset_source = source;
-    }
-
     pub fn on_wake(&mut self, wake: impl Fn() + 'static) {
         self.wake = Some(Box::new(wake));
     }
 
     pub fn refresh_windows(&mut self) {
-        for window in self.windows.values_mut().flatten() {
-            window.refresh();
+        for (id, slot) in &mut self.windows {
+            match slot {
+                Some(window) => window.refresh(),
+                None if self.drawing == Some(*id) => {}
+                None => {
+                    self.refresh_owed.insert(*id);
+                }
+            }
         }
         if let Some(wake) = &self.wake {
             wake();
@@ -671,16 +655,8 @@ impl App {
         self.propagate = false;
     }
 
-    pub fn propagate(&mut self) {
-        self.propagate = true;
-    }
-
     pub fn bind_keys(&mut self, bindings: impl IntoIterator<Item = KeyBinding>) {
         self.keymap.borrow_mut().add_bindings(bindings);
-    }
-
-    pub fn clear_key_bindings(&mut self) {
-        self.keymap.borrow_mut().clear();
     }
 
     pub fn key_bindings(&self) -> Rc<RefCell<Keymap>> {
@@ -747,16 +723,6 @@ impl App {
             .or_insert_with(|| Box::new(G::default()))
             .downcast_mut()
             .expect("the global's type")
-    }
-
-    pub fn update_global<G: Global, R>(&mut self, f: impl FnOnce(&mut G, &mut App) -> R) -> R {
-        let mut g = self
-            .globals
-            .remove(&TypeId::of::<G>())
-            .expect("the global is set");
-        let out = f(g.downcast_mut().expect("the global's type"), self);
-        self.globals.insert(TypeId::of::<G>(), g);
-        out
     }
 
     pub fn has_global<G: Global>(&self) -> bool {
@@ -842,6 +808,9 @@ impl App {
         self.depth += 1;
         let out = f(&mut window, self);
         self.depth -= 1;
+        if self.refresh_owed.remove(&id) {
+            window.refresh();
+        }
         if let Some(slot) = self.windows.get_mut(&id) {
             *slot = Some(window);
         }

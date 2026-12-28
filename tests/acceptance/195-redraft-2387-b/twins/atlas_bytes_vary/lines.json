@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/pixel/run-atlas.mjs": [
+    {
+      "find": [
+        "  const atlas = new Uint8Array(size * size * 4);"
+      ],
+      "wrong": [
+        "  const atlas = new Uint8Array(size * size * 4).map(() => Math.random() * 256);"
+      ]
+    }
+  ]
+}

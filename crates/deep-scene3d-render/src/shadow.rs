@@ -6,25 +6,20 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use deep_canvas_scene3d::geom::{cross, dot, Mesh};
 use deep_canvas_scene3d::light::{Light, LightKind};
 use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_gpu::counted::CountedView as _;
 
 /// The shadow map's side, in texels.
 pub const SIZE: u32 = 2048;
+const CASTERS_MARGIN_TEXELS: u32 = 4;
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
 
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
+pub(crate) mod flat_view;
+mod surfaces;
+pub(crate) use surfaces::Surfaces;
+use surfaces::{own_bounds, Bounds, UNIT_CUBE};
 
 fn normalize(a: [f64; 3]) -> [f64; 3] {
     let n = dot(a, a).sqrt();
@@ -35,10 +30,41 @@ fn normalize(a: [f64; 3]) -> [f64; 3] {
     }
 }
 
+fn corners(s: &Solid, ends: Bounds) -> [[f64; 3]; 8] {
+    std::array::from_fn(|k| {
+        let p: [f64; 3] = std::array::from_fn(|a| ends[k >> a & 1][a]);
+        (s.model).map(|m| m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3])
+    })
+}
+
+fn standing(s: &Solid, ground: f64) -> Option<[[f64; 3]; 8]> {
+    let plate = |m: &Mesh| m.closed.is_empty() && m.parts.contains_key("top");
+    let mesh = (s.mesh.as_deref()).filter(|m| s.cast_shadow && s.batch == 0 && !plate(m))?;
+    let at = corners(s, mesh.reach());
+    let along = |a: usize| at.iter().map(move |p| p[a]);
+    let top = along(1).fold(f64::MIN, f64::max);
+    let width = |a| along(a).fold(f64::MIN, f64::max) - along(a).fold(f64::MAX, f64::min);
+    (4.0 * (top - ground) >= width(0).max(width(2))).then_some(at)
+}
+
 /// The light's world-to-clip matrix, column-major, for a light shining from `toward` (the unit
 /// direction to the light) over `scene`'s solids, their shadows landing on the plane
 /// y = `ground`; `None` when the scene has no solid.
 pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 16]> {
+    let held = with_a_margin(around(scene, toward, ground, |s| standing(s, ground))?);
+    Some(clip_over(light_frame(toward), held))
+}
+
+fn around_the_unit_cubes(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<Bounds> {
+    around(scene, toward, ground, |_| None)
+}
+
+fn around(
+    scene: &Scene,
+    toward: [f64; 3],
+    ground: f64,
+    built: impl Fn(&Solid) -> Option<[[f64; 3]; 8]>,
+) -> Option<Bounds> {
     let l = normalize(toward);
     let [x, y, z] = light_frame(toward);
     let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
@@ -51,19 +77,9 @@ pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 
         }
     };
     for s in scene.layers.iter().flat_map(|layer| &layer.solids) {
-        let m = s.model;
         any = true;
-        for corner in 0..8 {
-            let c = [
-                if corner & 1 == 0 { -0.5 } else { 0.5 },
-                if corner & 2 == 0 { -0.5 } else { 0.5 },
-                if corner & 4 == 0 { -0.5 } else { 0.5 },
-            ];
-            let p = [
-                m[0][0] * c[0] + m[0][1] * c[1] + m[0][2] * c[2] + m[0][3],
-                m[1][0] * c[0] + m[1][1] * c[1] + m[1][2] * c[2] + m[1][3],
-                m[2][0] * c[0] + m[2][1] * c[1] + m[2][2] * c[2] + m[2][3],
-            ];
+        let built = built(s).into_iter().flatten();
+        for p in corners(s, UNIT_CUBE).into_iter().chain(built) {
             take(p);
             if l[1] > 1e-6 && p[1] > ground {
                 let k = (p[1] - ground) / l[1];
@@ -71,17 +87,20 @@ pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 
             }
         }
     }
-    if !any {
-        return None;
-    }
-    // A margin for the filter's reach, and depth room in front of the nearest caster.
-    let pad = 0.05 * (hi[0] - lo[0]).max(hi[1] - lo[1]).max(0.1);
-    for i in 0..2 {
-        lo[i] -= pad;
-        hi[i] += pad;
-    }
-    lo[2] -= pad;
-    hi[2] += pad;
+    any.then_some([lo, hi])
+}
+
+// A margin for the filter's reach, and depth room in front of the nearest caster.
+fn margin([lo, hi]: Bounds) -> f64 {
+    0.05 * (hi[0] - lo[0]).max(hi[1] - lo[1]).max(0.1)
+}
+
+fn with_a_margin(held: Bounds) -> Bounds {
+    let ([lo, hi], pad) = (held, margin(held));
+    [lo.map(|v| v - pad), hi.map(|v| v + pad)]
+}
+
+fn clip_over([x, y, z]: [[f64; 3]; 3], [lo, hi]: Bounds) -> [f64; 16] {
     let sx = 2.0 / (hi[0] - lo[0]);
     let sy = 2.0 / (hi[1] - lo[1]);
     let sz = 1.0 / (hi[2] - lo[2]);
@@ -101,13 +120,13 @@ pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 
             m[c * 4 + r] = *v;
         }
     }
-    Some(m)
+    m
 }
 
 pub use deep_canvas_scene3d::scene::Cascades as CascadeSettings;
 
-/// One cascade: the view distances it covers, its bounding sphere, and its light's clip matrix
-/// after texel snapping (column-major, depth 0 nearest the light).
+/// One cascade: its view distances, its sphere's center, half its map's longer side across the
+/// light, and its light's clip matrix after texel snapping (column-major, depth 0 nearest it).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cascade {
     pub near: f64,
@@ -152,9 +171,9 @@ fn light_frame(toward: [f64; 3]) -> [[f64; 3]; 3] {
     [x, y, z]
 }
 
-/// A caster by its place in the scene, layer and solid, and its world corners, from its mesh's
-/// bounds or the unit cube: a renderer keeps its list from frame to frame (#3016), so a frame
-/// allocates none.
+/// A caster by its place in the scene, layer and solid, and its world corners, from its pose's or
+/// mesh's bounds or the unit cube: a renderer keeps its list from frame to frame (#3016), so a
+/// frame allocates none.
 pub type Caster = ([u32; 2], [[f64; 3]; 8]);
 
 /// #2657: the built meshes [`caster_corners`] scanned, process-wide.
@@ -177,24 +196,8 @@ pub fn caster_corners(scene: &Scene, elements: bool, out: &mut Vec<Caster>) {
         if !s.cast_shadow || !elements && s.batch != 0 {
             continue;
         }
-        let [lo, hi] = s.mesh.as_ref().map_or([[-0.5; 3], [0.5; 3]], |m| {
-            CASTER_SCANS.fetch_add(1, Ordering::Relaxed);
-            let b = m.reach();
-            [b[0].map(f64::from), b[1].map(f64::from)]
-        });
-        let m = s.model;
-        let mut corners = [[0.0; 3]; 8];
-        for (k, c) in corners.iter_mut().enumerate() {
-            let p = [
-                if k & 1 == 0 { lo[0] } else { hi[0] },
-                if k & 2 == 0 { lo[1] } else { hi[1] },
-                if k & 4 == 0 { lo[2] } else { hi[2] },
-            ];
-            for r in 0..3 {
-                c[r] = m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3];
-            }
-        }
-        out.push(([l as u32, i as u32], corners));
+        CASTER_SCANS.fetch_add(u64::from(s.mesh.is_some()), Ordering::Relaxed);
+        out.push(([l as u32, i as u32], corners(s, own_bounds(s))));
     }
 }
 
@@ -238,7 +241,23 @@ pub fn auto_far(scene: &Scene, casters: &[Caster]) -> f64 {
             far = far.max(d);
         }
     }
-    far
+    far.max(farthest_culled_element(scene))
+}
+
+fn farthest_culled_element(scene: &Scene) -> f64 {
+    let (eye, ahead) = (scene.camera.eye, scene.camera.forward);
+    let mut surfaces = Surfaces::default();
+    (scene.layers.iter().flat_map(|l| &l.solids))
+        .filter(|s| s.batch != 0 && s.cast_shadow)
+        .map(|s| {
+            let [lo, hi] = surfaces.bounds(s);
+            let middle = [0, 1, 2].map(|r| s.model[r][3] - eye[r]);
+            (0..3).fold(dot(middle, ahead), |far, k| {
+                let side = dot([0, 1, 2].map(|r| s.model[r][k]), ahead);
+                far + (side * lo[k]).max(side * hi[k])
+            })
+        })
+        .fold(f64::MIN, f64::max)
 }
 
 /// The auto far end on a grid of an eighth of a stop, so a camera that moves a little keeps its
@@ -265,10 +284,18 @@ pub struct Reach {
     pub max_penumbra: f64,
 }
 
-/// The cascades of a perspective view for a sun shining from `toward`, each fitted with a
-/// bounding sphere around its slice of the view, grown by a soft shadow's reach, its center
-/// snapped to whole texels of a `size` map in the light's frame, and its depth range spanning
-/// every caster ([`sun_casters`] of `casters`).
+pub(crate) fn cascade_layers(scene: &Scene, surfaces: &mut Surfaces) -> u32 {
+    match &scene.sun {
+        Some(sun) if scene.cascaded() && scene.camera.perspective => sun.cascades.count.clamp(1, 4),
+        Some(_) if scene.cascaded() => flat_view::maps_at_most(scene, surfaces),
+        _ => 1,
+    }
+}
+
+/// The cascades of a perspective view for a sun shining from `toward`, each fitted on each axis
+/// across the light to the shorter span of its slice's sphere and the casters, grown by a soft
+/// shadow's reach, its center snapped to whole texels of a `size` map in the light's frame, and
+/// its depth range spanning every caster ([`sun_casters`] of `casters`) and the slice (#5936).
 pub fn cascades(
     scene: &Scene,
     casters: &[Caster],
@@ -302,6 +329,7 @@ pub fn cascades(
     let [x, y, z] = light_frame(toward);
     // Every caster's depth range along the light.
     let (mut zlo, mut zhi) = (f64::MAX, f64::MIN);
+    let (mut across_lo, mut across_hi) = ([f64::MAX; 2], [f64::MIN; 2]);
     let mut none = true;
     for (_, corners) in sun_casters(scene, casters) {
         none = false;
@@ -309,8 +337,15 @@ pub fn cascades(
             let q = dot(*p, z);
             zlo = zlo.min(q);
             zhi = zhi.max(q);
+            for (a, axis) in [x, y].iter().enumerate() {
+                across_lo[a] = across_lo[a].min(dot(*p, *axis));
+                across_hi[a] = across_hi[a].max(dot(*p, *axis));
+            }
         }
     }
+    let culled_element_casts =
+        (scene.layers.iter().flat_map(|l| &l.solids)).any(|s| s.cast_shadow && s.batch != 0);
+    let casters_bound_every_shadow = !none && !culled_element_casts;
     (0..count as usize)
         .map(|i| {
             let (n, f) = (d[i], d[i + 1]);
@@ -325,13 +360,45 @@ pub fn cascades(
                 cam.eye[1] + cam.forward[1] * zc,
                 cam.eye[2] + cam.forward[2] * zc,
             ];
+            let casters_half_across = |a: usize| {
+                let inside = f64::from(size - 2 * CASTERS_MARGIN_TEXELS);
+                let half = 0.5 * (across_hi[a] - across_lo[a]) * f64::from(size) / inside;
+                stepped(half + reach(soft, half, span, size))
+            };
+            let fits_casters = |a: usize| {
+                let h = casters_half_across(a);
+                casters_bound_every_shadow && h > 0.0 && h < r
+            };
+            let halves = [0, 1].map(|a| {
+                if fits_casters(a) {
+                    casters_half_across(a)
+                } else {
+                    r
+                }
+            });
+            let half = halves[0].max(halves[1]);
             // Snapped to whole texels across the light, so a move inside a texel keeps the map.
-            let texel = 2.0 * r / f64::from(size);
-            let grid = |v: f64| if snap { (v / texel).floor() * texel } else { v };
-            let (sx, sy) = (grid(dot(center, x)), grid(dot(center, y)));
+            let texel = 2.0 * half / f64::from(size);
+            let grid = |v: f64, texel: f64| if snap { (v / texel).floor() * texel } else { v };
+            let middle = |a: usize, axis: [f64; 3]| {
+                let texel = 2.0 * halves[a] / f64::from(size);
+                grid(
+                    if fits_casters(a) {
+                        0.5 * (across_lo[a] + across_hi[a])
+                    } else {
+                        dot(center, axis)
+                    },
+                    texel,
+                )
+            };
+            let (sx, sy) = (middle(0, x), middle(1, y));
             // Along the light too, so a move inside a texel leaves its depth range as it was.
             let c = dot(center, z);
-            let (c, edge) = if held { (grid(c), texel) } else { (c, 0.0) };
+            let (c, edge) = if held {
+                (grid(c, texel), texel)
+            } else {
+                (c, 0.0)
+            };
             let (lo_z, hi_z) = if none {
                 (c - r - edge, c + r + edge)
             } else {
@@ -339,10 +406,10 @@ pub fn cascades(
             };
             let pad = 0.01 * (hi_z - lo_z).max(0.1);
             let (lo_z, hi_z) = (lo_z - pad, hi_z + pad);
-            let (s, sz) = (1.0 / r, 1.0 / (hi_z - lo_z));
+            let ([sa, sb], sz) = (halves.map(|h| 1.0 / h), 1.0 / (hi_z - lo_z));
             let rows = [
-                [s * x[0], s * x[1], s * x[2], -sx * s],
-                [s * y[0], s * y[1], s * y[2], -sy * s],
+                [sa * x[0], sa * x[1], sa * x[2], -sx * sa],
+                [sb * y[0], sb * y[1], sb * y[2], -sy * sb],
                 [sz * z[0], sz * z[1], sz * z[2], -lo_z * sz],
                 [0.0, 0.0, 0.0, 1.0],
             ];
@@ -356,7 +423,7 @@ pub fn cascades(
                 near: n,
                 far: f,
                 center,
-                radius: r,
+                radius: half,
                 clip,
                 depth: hi_z - lo_z,
             }
@@ -528,7 +595,13 @@ impl crate::Renderer {
         Some(out)
     }
 
-    pub(crate) fn key_map_key(&self, scene: &Scene, toward: [f64; 3], clip: &[f64; 16]) -> u64 {
+    pub(crate) fn key_map_key(
+        &self,
+        scene: &Scene,
+        camera: u64,
+        toward: [f64; 3],
+        clip: &[f64; 16],
+    ) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         for v in toward.iter().chain(clip) {
@@ -536,8 +609,7 @@ impl crate::Renderer {
         }
         for s in scene.layers.iter().flat_map(|l| &l.solids) {
             (s.cast_shadow, s.cast_only, s.batch).hash(&mut h);
-            crate::local::hash_caster(s, &mut h);
-            crate::local::hash_time(s, self.planted.local, &mut h);
+            crate::local::hash_drawn(scene, camera, s, self.planted.local, &mut h);
         }
         crate::cycle::hash_turns(scene, &mut h);
         crate::local::hash_cut(scene, &mut h);
@@ -550,7 +622,7 @@ impl crate::Renderer {
     pub(crate) fn shadow_job(
         &mut self,
         device: &deep_gpu::device::Device,
-    ) -> Option<deep_gpu::encode::Job> {
+    ) -> Option<crate::module::Clocked> {
         self.shadow.clip?;
         let kept = match self.shadow.drawn {
             Some(_) if self.planted.key_shadow_keeps_stale => true,

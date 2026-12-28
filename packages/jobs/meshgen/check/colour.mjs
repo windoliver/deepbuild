@@ -26,7 +26,7 @@ export function oklabOfLinear(r, g, b) {
 
 export const oklab = (r, g, b) => oklabOfLinear(LINEAR[r], LINEAR[g], LINEAR[b]);
 
-function linearOfOklab([L, a, b]) {
+export function linearOfOklab([L, a, b]) {
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;

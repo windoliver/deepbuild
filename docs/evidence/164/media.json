@@ -6,15 +6,33 @@
     "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
   },
   {
+    "name": "lab-after-replay.png",
+    "bytes": 19591,
+    "sha256": "b9adc8972e64d606b7fa540c52970b68bd8c8b88128cfb860a6a3ee972f412f7",
+    "commit": "887b171a1ed4ec645214bc534be6890c007ab580"
+  },
+  {
     "name": "lab-before-launch.png",
-    "bytes": 12213,
-    "sha256": "76f4b25d28375320092cf15dde1451b59f44dd89ee4e6f62f557b0cd16af153e",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 16284,
+    "sha256": "f78a0ba244f5ce8e5b6818b7212a1dcb1f4bb358dc7b3e0ea564b756b07c49b4",
+    "commit": "887b171a1ed4ec645214bc534be6890c007ab580"
   },
   {
     "name": "lab-in-flight.png",
-    "bytes": 12313,
-    "sha256": "5007925e9672a5c8f089ba23452f7da2d970fd52de56fe17baa2260344a823f9",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 16385,
+    "sha256": "7683f83075df77f7856e4481d2c2f56f6cfe4dcdc7f8aad59e56a4e046caf281",
+    "commit": "887b171a1ed4ec645214bc534be6890c007ab580"
+  },
+  {
+    "name": "lab-replay.png",
+    "bytes": 19957,
+    "sha256": "c401d979a73815ea30a706e63de46e5c6ca10c056299bd1d1202175d3877ae7b",
+    "commit": "887b171a1ed4ec645214bc534be6890c007ab580"
+  },
+  {
+    "name": "launch-and-replay.apng",
+    "bytes": 465657,
+    "sha256": "514a0369606ff911b784f623641d07b8ff6a667dec065dad60e5b214ba17ac99",
+    "commit": "887b171a1ed4ec645214bc534be6890c007ab580"
   }
 ]

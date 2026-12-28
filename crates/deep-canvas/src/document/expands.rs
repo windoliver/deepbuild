@@ -6,15 +6,18 @@
 //! do (#2015), and it reads registry entries through [`Entries`], the sealed ones and those the
 //! document's pinned packs fill.
 
+use std::collections::BTreeMap;
+
 use serde_json::{json, Map, Value};
 
 use super::packs::{Derived, Expansion, Packs, Resolved};
 use super::{kind_text, member, Issue};
+use crate::document::entries_in;
 use crate::registry::{Registrar, Sealed};
 use crate::schedule::{canonical, Hasher};
 
 /// The sections an expansion may write besides items: `strips` for a media kind's (#1518).
-pub const SECTIONS: [&str; 4] = ["channels", "markers", "constraints", "strips"];
+pub const SECTIONS: [&str; 5] = ["channels", "markers", "constraints", "strips", "placements"];
 
 /// What a module's expansion reads.
 pub struct Request<'a> {
@@ -128,6 +131,8 @@ pub type ParamAt = fn(&Value, &str, &str, &[i64]) -> Result<Vec<f64>, String>;
 pub struct RuleReads {
     pub cue_rows: Vec<CueRows>,
     pub param_at: Vec<ParamAt>,
+    pub together: Vec<String>,
+    pub whole: Vec<String>,
 }
 
 impl Registrar {
@@ -142,6 +147,18 @@ impl Registrar {
         self
     }
 
+    pub fn reads_together(&mut self, kinds: &[&str]) -> &mut Self {
+        let kinds = kinds.iter().map(|k| k.to_string());
+        self.rule_reads.together.extend(kinds);
+        self
+    }
+
+    pub fn reads_whole(&mut self, kinds: &[&str]) -> &mut Self {
+        let kinds = kinds.iter().map(|k| k.to_string());
+        self.rule_reads.whole.extend(kinds);
+        self
+    }
+
     /// Expands each item of the kind `family.name` at check (#222).
     pub fn expands(&mut self, kind: &str, expand: Expand) -> &mut Self {
         self.expands.push((kind.into(), expand));
@@ -150,7 +167,7 @@ impl Registrar {
 }
 
 /// Whether a sealed module expands items of the kind `text` (`family.name@major`) at check.
-pub(super) fn expanded(sealed: &Sealed, text: &str) -> bool {
+pub fn expanded(sealed: &Sealed, text: &str) -> bool {
     let Some((full, _)) = crate::kinds::parse_kind(text) else {
         return false;
     };
@@ -310,10 +327,12 @@ fn merge_into(doc: &mut Value, sections: &Map<String, Value>) {
 
 /// The document as it draws: each recipe instance replaced by the derived items its expansion
 /// made, which draw in its place, and each cue list by what it expanded to, the sections every
-/// expansion wrote merged in; everything else as the writer sent it.
+/// expansion wrote merged in, `fw` and `fh` lengths in u; everything else as the writer sent it.
 pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
     let mut out = doc.clone();
+    lower_frame_lengths(doc, out.get_mut("items"));
     if let Some(Value::Object(items)) = out.get_mut("items") {
+        let mut roots = BTreeMap::new();
         for e in expansions {
             let hangs = |d: &Value| d.get("parent").and_then(Value::as_str) == Some(&e.instance);
             let carries = e.derived.values().any(hangs);
@@ -324,10 +343,19 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
                 }
                 _ => {
                     items.shift_remove(&e.instance);
+                    if let Some(root) = root_of(e) {
+                        roots.insert(e.instance.clone(), root);
+                    }
                 }
             }
             for (id, item) in &e.derived {
                 items.insert(id.clone(), item.clone());
+            }
+        }
+        for item in items.values_mut() {
+            let parent = item.get("parent").and_then(Value::as_str);
+            if let Some(root) = parent.and_then(|p| roots.get(p)) {
+                item["parent"] = json!(root);
             }
         }
     }
@@ -336,7 +364,32 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
     for e in expansions.iter().filter(|e| !e.passed.is_empty()) {
         forward(&mut out, e);
     }
+    if let Some(Value::Object(items)) = out.get_mut("items") {
+        crate::page::lower(items);
+    }
     out
+}
+
+pub fn lower_frame_lengths(doc: &Value, items: Option<&mut Value>) {
+    if let (Some(size), Some(Value::Object(items))) = (super::check::frame_of(doc), items) {
+        for item in items.values_mut() {
+            if let Some(params) = item.get_mut("params") {
+                crate::grammar::lower_frame_literals(params, size);
+            }
+        }
+    }
+}
+
+fn root_of(e: &Expansion) -> Option<String> {
+    let mut roots = e.derived.iter().filter(|(_, d)| {
+        d.get("parent")
+            .and_then(Value::as_str)
+            .is_none_or(|p| !e.derived.contains_key(p))
+    });
+    match (roots.next(), roots.next()) {
+        (Some((root, _)), None) => Some(root.clone()),
+        _ => None,
+    }
 }
 
 fn forward(doc: &mut Value, e: &Expansion) {
@@ -382,6 +435,31 @@ fn forward(doc: &mut Value, e: &Expansion) {
 pub fn merge(doc: &mut Value, expansions: &[Expansion]) {
     for e in expansions {
         merge_into(doc, &e.sections);
+    }
+    own_drivers(doc);
+}
+
+fn own_drivers(doc: &mut Value) {
+    let mut lowered = Map::new();
+    for (id, item) in entries_in(doc.get("items")) {
+        for (name, driver) in entries_in(item.get("drivers")) {
+            let mut entry = driver.clone();
+            if let Some(target) = driver.get("target").and_then(Value::as_str) {
+                entry["target"] = json!(format!("items/{id}/{target}"));
+            }
+            lowered.insert(format!("{id}.{name}"), entry);
+        }
+    }
+    let Some(doc) = doc.as_object_mut().filter(|_| !lowered.is_empty()) else {
+        return;
+    };
+    let held = doc
+        .entry("drivers")
+        .or_insert_with(|| Value::Object(Map::new()));
+    if let Some(held) = held.as_object_mut() {
+        for (id, entry) in lowered {
+            held.entry(id).or_insert(entry);
+        }
     }
 }
 
@@ -439,21 +517,11 @@ pub(super) fn resolve_times(doc: &Value, expansions: &mut [Expansion], issues: &
             ctx.markers.insert(name.to_string(), (t, t + span));
         }
     };
-    for (name, m) in member(doc, "markers")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, m) in entries_in(member(doc, "markers")) {
         mark(&mut ctx, name, m);
     }
     for e in expansions.iter() {
-        for (name, m) in e
-            .sections
-            .get("markers")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (name, m) in entries_in(e.sections.get("markers")) {
             mark(&mut ctx, name, m);
         }
     }
@@ -499,12 +567,7 @@ pub(super) fn resolve_times(doc: &Value, expansions: &mut [Expansion], issues: &
             }
         }
         // Shots in time order: one without an end runs to the next of its camera.
-        let starts: Vec<(String, i64, Value)> = e
-            .sections
-            .get("shots")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let starts: Vec<(String, i64, Value)> = entries_in(e.sections.get("shots"))
             .filter_map(|(id, s)| {
                 let start = member(s, "start")?.as_i64()?;
                 Some((

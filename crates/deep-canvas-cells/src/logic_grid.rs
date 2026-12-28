@@ -6,8 +6,8 @@
 //! bits are set, draws a blank cell in the grid's background and raises `grid.out_of_range`; it
 //! never wraps into the lists.
 
-use deep_canvas::columns::{excursions_by, mapped, source, Read};
-use deep_canvas::document::Issue;
+use deep_canvas::columns::{begun_at, excursions_by, mapped, source, Read};
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Value};
 
@@ -163,13 +163,9 @@ fn path(id: &str, f: &str) -> String {
 }
 
 fn grids(form: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    form.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter(|(_, i)| {
-            i["kind"] == "cells@1" && i.pointer("/params/grid").is_some_and(|g| !g.is_null())
-        })
+    entries_in(form.get("items")).filter(|(_, i)| {
+        i["kind"] == "cells@1" && i.pointer("/params/grid").is_some_and(|g| !g.is_null())
+    })
 }
 
 /// The baked array `s` reads, or the refusal: through the core's view (`module_missing` naming
@@ -255,10 +251,8 @@ pub fn raised_at(form: &Value, t: i64) -> Vec<Issue> {
         let Some(a) = form["arrays"].get(s.array) else {
             continue;
         };
-        let k = t.div_euclid(a["every"].as_i64().unwrap_or(1).max(1));
         let blank = |e: &[f64]| s.unpack(e[0], false).is_none().then_some(e[0]);
-        let begun = excursions_by(a, blank).into_iter();
-        let begun = begun.filter(|e| e.0 == k);
+        let begun = begun_at(a, t, blank).into_iter();
         out.extend(begun.map(|e| out_of_range(id, &s, e)));
     }
     out

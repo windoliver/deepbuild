@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::app::App;
-use super::element::{AnyElement, Element, ElementId, GlobalElementId, InspectorElementId};
+use super::element::{AnyElement, Element, GlobalElementId, InspectorElementId};
 use super::events::{DispatchPhase, ScrollWheelEvent};
 use super::geometry::{px, size, Bounds, Pixels, Point};
 use super::layout::{AvailableSpace, LayoutId};
@@ -113,10 +113,6 @@ impl Element for List {
     type RequestLayoutState = ();
     type PrepaintState = Prepainted;
 
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
     fn request_layout(
         &mut self,
         _: Option<&GlobalElementId>,
@@ -180,6 +176,7 @@ impl Element for List {
             })
             .clamp(px(0.), max);
         self.state.0.borrow_mut().scroll_top = kept.map(|_| scroll_top);
+        let scroll_top = scroll_top.on_device_pixels(window.scale_factor());
         let end = scroll_top + bounds.size.height + overdraw;
         let mut items = Vec::new();
         let mut top = px(0.);
@@ -241,10 +238,7 @@ impl Element for List {
                 inner.scroll_top = Some(next);
                 drop(inner);
                 cx.stop_propagation();
-                match view {
-                    Some(view) => cx.notify(view),
-                    None => window.refresh(),
-                }
+                window.redraw(view, cx);
             }
         });
     }

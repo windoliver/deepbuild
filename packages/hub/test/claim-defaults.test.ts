@@ -1,26 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { ulid } from '../src/wire.js';
 import { checkArguments } from '../src/tools.js';
 import { batchVerdict } from '../src/mcp-operations.js';
-import { hookLine, mcp, send, withHub } from './hub.js';
+import { mcp, rows, withHub } from './hub.js';
+import { typedSession } from './typed-session.js';
 
 type Obj = Record<string, any>;
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
 const letters = (id: string) => id.replace(/[^0-9A-Za-z]/g, '');
-
-async function opened(root: string, home: string, session: string, work: string): Promise<void> {
-  const transcript = join(home, '.claude', 'projects', 'work', `${session}.jsonl`);
-  mkdirSync(join(home, '.claude', 'projects', 'work'), { recursive: true });
-  writeFileSync(transcript, '');
-  for (const event of ['SessionStart', 'UserPromptSubmit']) {
-    const payload = { session_id: session, transcript_path: transcript, cwd: work, hook_event_name: event, ...(event === 'UserPromptSubmit' ? { prompt: 'fix it' } : {}) };
-    expect(await send(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, payload, { ppid: process.pid }))).toContain('"ack"');
-  }
-}
 
 function repo(home: string, name: string, commit: boolean): string {
   const work = join(home, name);
@@ -32,6 +21,12 @@ function repo(home: string, name: string, commit: boolean): string {
     git(work, 'commit', '-qm', 'work');
   }
   return work;
+}
+
+async function withTools(home: string, work: string, body: (own: ReturnType<typeof mcp>) => Promise<void>): Promise<void> {
+  const own = mcp(home, work, false);
+  await own.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'kit', version: '0' } });
+  try { await body(own); } finally { own.close(); }
 }
 
 const hintOf = (reply: Obj): Obj => {
@@ -47,10 +42,8 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
       const work = repo(home, 'work', true);
       writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [work]: { hasTrustDialogAccepted: true } } }));
       const session = '6c1d3a2f-8b62-4d4f-8e6f-1a7b9c3d5e21';
-      await opened(root, home, session, work);
-      const own = mcp(home, work, false);
-      await own.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'kit', version: '0' } });
-      try {
+      await typedSession(root, home, session, work);
+      await withTools(home, work, async (own) => {
         const first = await own.call('deep_claim', {});
         expect(first.isError, JSON.stringify(first.value)).toBe(false);
         expect(first.value).toMatchObject({ task_ref: `session:${letters(session)}#0`, attempt: 1, commit: git(work, 'rev-parse', 'HEAD'), scope: 'session' });
@@ -78,9 +71,7 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
         expect(stray.value.task_ref).toBe(`session:${letters(session)}#vllm`);
         expect(stray.value.no_task, 'a session with no open task has no task to point to').toBeUndefined();
         expect(stray.value.next).toBeUndefined();
-      } finally {
-        own.close();
-      }
+      });
     });
   }, 120_000);
 
@@ -95,10 +86,8 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
       git(work, 'commit', '-qm', 'work');
       writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [work]: { hasTrustDialogAccepted: true } } }));
       const session = '0b5e2c7d-41a9-4f3e-9d6c-3e8f1a2b4c57';
-      await opened(root, home, session, work);
-      const own = mcp(home, work, false);
-      await own.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'kit', version: '0' } });
-      try {
+      await typedSession(root, home, session, work);
+      await withTools(home, work, async (own) => {
         const clean = await own.call('deep_claim', {});
         expect(clean.value.uncommitted, 'a clean worktree leaves nothing out').toBeUndefined();
         writeFileSync(join(work, 'ok.test.mjs'), "import test from 'node:test';\ntest('ok', () => {});\ntest('more', () => {});\n");
@@ -110,9 +99,7 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
         expect(some.value.unasked).toEqual(['lint']);
         const all = await own.call('deep_run', { check: 'all', claim: null });
         expect(all.value.unasked, JSON.stringify(all.value)).toBeUndefined();
-      } finally {
-        own.close();
-      }
+      });
     });
   }, 120_000);
 
@@ -128,10 +115,8 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
     await withHub(async (root, home) => {
       const work = repo(home, 'bare', false);
       const session = '7d2e4b3a-9c73-4e5a-8f7a-2b8cad4e6f32';
-      await opened(root, home, session, work);
-      const own = mcp(home, work, false);
-      await own.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'kit', version: '0' } });
-      try {
+      await typedSession(root, home, session, work);
+      await withTools(home, work, async (own) => {
         const short = await own.call('deep_claim', { commit: 'abc1234' });
         expect(short.value).toMatchObject({ code: 'pattern', path: '/params/arguments/commit' });
         const none = await own.request('tools/call', { name: 'deep_claim', arguments: {} });
@@ -149,9 +134,7 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
         const started = await own.request('tools/call', { name: 'deep_start', arguments: {} });
         expect(JSON.parse(started.result.content[0].text)).toMatchObject({ code: 'role' });
         expect(hintOf(started)).toEqual({ next: { tool: 'deep_status', example_args: {} } });
-      } finally {
-        own.close();
-      }
+      });
     });
   }, 120_000);
 
@@ -162,22 +145,13 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
       git(work, 'commit', '-qam', 'deadline');
       writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [work]: { hasTrustDialogAccepted: true } } }));
       const session = '8e3f5c4b-ad84-4f6b-9a8b-3c9dbe5f7a43';
-      await opened(root, home, session, work);
-      const own = mcp(home, work, false);
-      await own.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'kit', version: '0' } });
-      try {
+      await typedSession(root, home, session, work);
+      await withTools(home, work, async (own) => {
         expect((await own.call('deep_claim', {})).isError).toBe(false);
         const ran = await own.call('deep_run', { check: 'all', claim: null });
         expect(ran.value).toMatchObject({ code: 'pattern', path: '/checks/slow/deadline' });
-        const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-        try {
-          expect(db.prepare(`SELECT COUNT(*) AS n FROM events WHERE kind = 'run.started'`).get(), 'unit, listed first, never started').toEqual({ n: 0 });
-        } finally {
-          db.close();
-        }
-      } finally {
-        own.close();
-      }
+        expect(rows(root, "SELECT COUNT(*) AS n FROM events WHERE kind = 'run.started'"), 'unit, listed first, never started').toEqual([{ n: 0 }]);
+      });
     });
   }, 120_000);
 
@@ -195,10 +169,8 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
       git(work, 'commit', '-qam', 'far');
       writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [work]: { hasTrustDialogAccepted: true } } }));
       const session = '9f4a6d5c-be95-4a7c-8b9c-4daecf6a8b54';
-      await opened(root, home, session, work);
-      const own = mcp(home, work, false);
-      await own.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'kit', version: '0' } });
-      try {
+      await typedSession(root, home, session, work);
+      await withTools(home, work, async (own) => {
         expect((await own.call('deep_claim', {})).isError).toBe(false);
         const ran = await own.call('deep_run', { check: 'all', claim: null });
         expect(ran.isError, JSON.stringify(ran.value)).toBe(false);
@@ -208,9 +180,7 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
         expect(by.far, 'far never started, and says why').toMatchObject({ outcome: 'unrun', run: null });
         expect(String(by.far.remediation)).toContain('nowhere-4446');
         expect(ran.value.verdict).not.toBe('PASS');
-      } finally {
-        own.close();
-      }
+      });
     });
   }, 120_000);
 

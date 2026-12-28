@@ -1,0 +1,48 @@
+#2656.e2217a13, the merge base 7ad09163a64d90e3558b127e459dc37e302cd9a1, Apple M5 Max, macOS, 2026-12-13, under load (load average about 65).
+
+1. The generator, at the base, under `node scripts/throttle.mjs test --wait 60 --`:
+
+$ cargo run --locked -p deep-effects-render --example acceptance_2656_redraft_pixels_b_base_pixels
+    Finished `dev` profile [unoptimized] target(s) in 15.74s
+     Running `target/debug/examples/acceptance_2656_redraft_pixels_b_base_pixels`
+wrote 8 cases' hashes at 7ad09163a64d90e3558b127e459dc37e302cd9a1 on Apple M5 Max
+
+2. The tests as committed, at the base, under the same throttle. They pass there by design; the third test holds the twins.
+
+$ cargo test --locked -p deep-effects-render --test acceptance_2656_redraft_pixels_b_pixels -- --nocapture
+Compiling deep-effects-render v0.0.0 (~/dev/claude-worktrees/github-issue-2656-22df5b/agent-aa7581038a44337e3/crates/deep-effects-render)
+    Finished `test` profile [unoptimized] target(s) in 5.24s
+     Running ../../tests/acceptance/2656-redraft-pixels-b/pixels.rs (target/debug/deps/acceptance_2656_redraft_pixels_b_pixels-097f526f371eea01)
+
+running 3 tests
+PROOF #2656.e2217a13: 8 of 8 cases hash in all 10 frames as at 7ad09163a64d90e3558b127e459dc37e302cd9a1
+test ten_frames_of_each_pass_hash_as_they_do_on_the_merge_base ... ok
+test each_pass_puts_what_its_settings_and_steps_declare_into_every_one_of_its_ten_frames ... ok
+test a_planted_chain_that_draws_a_pass_from_last_frames_words_or_skips_the_clears_fails_naming_the_pass ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.96s
+
+exit 0
+
+3. Two runs of earlier drafts of these files, both before the one above. Neither is a fault of the base.
+
+First draft: the fixture was wrong. The value check refused three of its operators (tally_view, flood, march_view), whose inputs declared no bound, so the chain left them out. The steps' test caught it, and so did the twin's. The recording the first draft made was thrown away: the operators were bounded and the base recorded again (1).
+
+op.tally: frame 0: its steps add [0.2578125, 0.5, 0.0] at [0, 0], and the frame holds [0.0, 0.0, 0.0] over the ground
+op.flood: frame 0: its steps add [0.375, 0.75, 0.0] at [0, 0], and the frame holds [0.0, 0.0, 0.0] over the ground
+op.march: frame 0: its steps add [0.0, 0.0234375, 0.0] at [0, 0], and the frame holds [0.0, 0.0, 0.0] over the ground
+test each_pass_puts_what_its_settings_and_steps_declare_into_every_one_of_its_ten_frames ... FAILED
+test ten_frames_of_each_pass_hash_as_they_do_on_the_merge_base ... ok
+test a_planted_chain_that_draws_a_pass_from_last_frames_words_or_never_clears_a_texture_output_fails_naming_the_pass ... FAILED
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.84s
+
+Second draft: the twin that skips the clears expected only op.tally to fail. The hook it plants (`no_clear`) skips an iterate's clears as well as a texture output's, as `docops/methods.rs` says at both places, so op.flood fails too. The twin now expects both by name.
+
+test each_pass_puts_what_its_settings_and_steps_declare_into_every_one_of_its_ten_frames ... ok
+test ten_frames_of_each_pass_hash_as_they_do_on_the_merge_base ... ok
+  left: ["op.tally", "op.flood", "every pass together"]
+ right: ["op.tally", "every pass together"]
+test a_planted_chain_that_draws_a_pass_from_last_frames_words_or_never_clears_a_texture_output_fails_naming_the_pass ... FAILED
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.76s
+
+4. `scripts/lease cargo build --locked -p deep-effects-render` got no build grant within its 30 minutes and was not run. The generator and the tests built the crate under the test grant.

@@ -130,16 +130,21 @@ pub struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
+    #[cfg(feature = "full")]
     format: wgpu::TextureFormat,
     pipeline: wgpu::RenderPipeline,
     /// The same pipeline blending a straight-alpha picture over what the canvas holds: the 2D
     /// writer layers over a 3D frame.
     over: wgpu::RenderPipeline,
+    #[cfg(feature = "full")]
+    overlay: Option<(Arc<Vec<u8>>, wgpu::BindGroup)>,
     /// The device as the 3D renderer draws on it, and the renderer, made on the first 3D frame.
     #[cfg(feature = "full")]
     deep: Arc<deep_gpu::device::Device>,
     #[cfg(feature = "full")]
     scene: Option<deep_scene3d_render::Renderer>,
+    #[cfg(feature = "full")]
+    views: std::collections::BTreeMap<String, View>,
     /// #1042: the effects' post stage, made on the first frame whose light it draws.
     #[cfg(feature = "full")]
     fx: Option<deep_effects_render::frame::Effects>,
@@ -152,6 +157,16 @@ pub struct Gpu {
     #[cfg_attr(not(feature = "full"), allow(dead_code))]
     features: wgpu::Features,
     raised: Raised,
+}
+
+#[cfg(feature = "full")]
+struct View {
+    size: [u32; 2],
+    target: wgpu::TextureView,
+    picture: wgpu::BindGroup,
+    border: wgpu::BindGroup,
+    renderer: deep_scene3d_render::Renderer,
+    fx: deep_effects_render::frame::Effects,
 }
 
 type Raised = std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>;
@@ -200,6 +215,23 @@ impl IdsRead {
         }
         self.staging.unmap();
         Some(out)
+    }
+}
+
+#[cfg(feature = "full")]
+pub struct Disclosing {
+    doc: Value,
+    size: [u32; 2],
+    picks: std::collections::BTreeMap<u32, String>,
+    read: IdsRead,
+}
+
+#[cfg(feature = "full")]
+impl Disclosing {
+    pub fn line(&self) -> Option<Option<String>> {
+        use deep_canvas_scene3d::disclosure::{cover, shown};
+        let ids = self.read.take()?;
+        Some(shown(&self.doc, &cover(self.size, &ids, &self.picks)).line)
     }
 }
 
@@ -316,27 +348,7 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
         })
     };
     let over = blit("over", Some(wgpu::BlendState::ALPHA_BLENDING));
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("blit"),
-        layout: Some(&pipeline_layout),
-        vertex: wgpu::VertexState {
-            module: &module,
-            entry_point: Some("vs"),
-            compilation_options: Default::default(),
-            buffers: &[],
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: &module,
-            entry_point: Some("fs"),
-            compilation_options: Default::default(),
-            targets: &[Some(format.into())],
-        }),
-        primitive: Default::default(),
-        depth_stencil: None,
-        multisample: Default::default(),
-        multiview_mask: None,
-        cache: None,
-    });
+    let pipeline = blit("blit", None);
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
         mag_filter: wgpu::FilterMode::Linear,
         min_filter: wgpu::FilterMode::Linear,
@@ -364,6 +376,7 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
         device,
         queue,
         surface,
+        #[cfg(feature = "full")]
         format,
         pipeline,
         over,
@@ -371,6 +384,10 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
         deep,
         #[cfg(feature = "full")]
         scene: None,
+        #[cfg(feature = "full")]
+        views: Default::default(),
+        #[cfg(feature = "full")]
+        overlay: None,
         #[cfg(feature = "full")]
         fx: None,
         layout,
@@ -439,22 +456,24 @@ impl Gpu {
         };
         let target = view(&frame.texture);
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.picture(&mut encoder, &target, rgba, size, false);
+        let group = self.upload(rgba, size);
+        self.picture(&mut encoder, &target, &group, false);
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);
         true
     }
 
     /// Draws `scene` in `look` onto the canvas with scene3d's renderer, as the app's 3D frames are
-    /// drawn, through the effects' post stage where `light` holds a shadow (#1042), and `over`
-    /// (the 2D writer layers, straight RGBA with no ground) over it.
+    /// drawn, through the effects' post stage where `light` holds a shadow (#1042) or particles
+    /// (#6229), and `over` (the 2D writer layers, straight RGBA with no ground) over it.
     #[cfg(feature = "full")]
     pub fn show3d(
         &mut self,
         scene: &Scene,
         look: &Look3,
         light: &crate::draw::Light,
-        over: &[u8],
+        over: &Arc<Vec<u8>>,
+        laid: &[crate::draw::Laid],
         size: [u32; 2],
     ) -> bool {
         let Some(frame) = self.frame() else {
@@ -466,7 +485,7 @@ impl Gpu {
             deep_scene3d_render::Renderer::new(&deep, deep_scene3d_render::Planted::default())
         });
         renderer.prepare(&deep, scene, look);
-        let post = light.shadow.is_some().then(|| {
+        let post = crate::draw::has_effects(light).then(|| {
             let fx = self.fx.get_or_insert_with(|| {
                 deep_effects_render::frame::Effects::new(Default::default(), Default::default())
             });
@@ -477,10 +496,106 @@ impl Gpu {
         for (_, job) in renderer.jobs(&deep, &target, post, None) {
             job(&mut encoder);
         }
-        self.picture(&mut encoder, &target, over, size, true);
+        if self
+            .overlay
+            .as_ref()
+            .is_none_or(|(old, _)| !Arc::ptr_eq(old, over))
+        {
+            self.overlay = Some((over.clone(), self.upload(over, size)));
+        }
+        if let Some((_, group)) = &self.overlay {
+            self.picture(&mut encoder, &target, group, true);
+        }
+        self.views
+            .retain(|id, _| laid.iter().any(|view| view.at.id == *id));
+        for view in laid {
+            self.lay(&mut encoder, &target, view, size);
+        }
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);
         true
+    }
+
+    #[cfg(feature = "full")]
+    fn lay(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        laid: &crate::draw::Laid,
+        size: [u32; 2],
+    ) {
+        let [x, y, w, h] = laid.at.rect;
+        let held = self.views.get(&laid.at.id).map(|view| view.size);
+        if held != Some([w, h]) {
+            let made = self.view([w, h], laid.at.border);
+            self.views.insert(laid.at.id.clone(), made);
+        }
+        let Some(view) = self.views.get_mut(&laid.at.id) else {
+            return;
+        };
+        view.renderer.prepare(&self.deep, &laid.scene, &laid.look);
+        view.fx.settings = laid.light.clone();
+        let fx = &mut view.fx as &mut dyn deep_scene3d_render::Post;
+        let post = crate::draw::has_effects(&laid.light).then_some(fx);
+        for (_, job) in view.renderer.jobs(&self.deep, &view.target, post, None) {
+            job(encoder);
+        }
+        let view = &self.views[&laid.at.id];
+        let edge = [x.saturating_sub(1), y.saturating_sub(1)];
+        let edge = [edge[0], edge[1], x + w + 1 - edge[0], y + h + 1 - edge[1]];
+        self.patch(encoder, target, &view.border, edge, size);
+        self.patch(encoder, target, &view.picture, laid.at.rect, size);
+    }
+
+    #[cfg(feature = "full")]
+    fn view(&self, size: [u32; 2], [r, g, b]: [u8; 3]) -> View {
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("view"),
+            size: wgpu::Extent3d {
+                width: size[0],
+                height: size[1],
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.format,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let planted = deep_scene3d_render::Planted::default();
+        View {
+            size,
+            target: view(&texture),
+            picture: self.bound(&view(&texture)),
+            border: self.upload(&[r, g, b, 255], [1, 1]),
+            renderer: deep_scene3d_render::Renderer::new(&self.deep, planted),
+            fx: deep_effects_render::frame::Effects::new(Default::default(), Default::default()),
+        }
+    }
+
+    #[cfg(feature = "full")]
+    fn patch(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        group: &wgpu::BindGroup,
+        [x, y, w, h]: [u32; 4],
+        size: [u32; 2],
+    ) {
+        let (w, h) = (
+            w.min(size[0].saturating_sub(x)),
+            h.min(size[1].saturating_sub(y)),
+        );
+        if w == 0 || h == 0 {
+            return;
+        }
+        let mut pass = self.shown(encoder, target, wgpu::LoadOp::Load);
+        pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
+        pass.set_scissor_rect(x, y, w, h);
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, group, &[]);
+        pass.draw(0..3, 0..1);
     }
 
     /// #1217: the last 3D frame's object-ID target, read back for a measure's click. The device
@@ -514,7 +629,11 @@ impl Gpu {
                 depth_or_array_layers: 1,
             },
         );
-        self.queue.submit([encoder.finish()]);
+        self.queue.submit(
+            [encoder.finish()]
+                .into_iter()
+                .chain(deep_gpu::readback::to_host(&self.device)),
+        );
         let (tx, mapped) = std::sync::mpsc::channel();
         staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r.is_ok());
@@ -524,6 +643,21 @@ impl Gpu {
             mapped,
             row: row as usize,
             padded: padded as usize,
+        })
+    }
+
+    #[cfg(feature = "full")]
+    pub fn disclosing(&self, doc: &Value) -> Option<Disclosing> {
+        if !deep_canvas::certainty::real(doc) {
+            return None;
+        }
+        let (size, picks) = self.picks()?;
+        let read = self.read_ids()?;
+        Some(Disclosing {
+            doc: doc.clone(),
+            size,
+            picks,
+            read,
         })
     }
 
@@ -544,15 +678,7 @@ impl Gpu {
         }
     }
 
-    /// Encodes `rgba` drawn onto `target`: in place of what it holds, or blended over it.
-    fn picture(
-        &self,
-        encoder: &mut wgpu::CommandEncoder,
-        target: &wgpu::TextureView,
-        rgba: &[u8],
-        size: [u32; 2],
-        blend: bool,
-    ) {
+    fn upload(&self, rgba: &[u8], size: [u32; 2]) -> wgpu::BindGroup {
         let extent = wgpu::Extent3d {
             width: size[0],
             height: size[1],
@@ -578,27 +704,51 @@ impl Gpu {
             },
             extent,
         );
-        let view = view(&texture);
-        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        self.bound(&view(&texture))
+    }
+
+    fn bound(&self, view: &wgpu::TextureView) -> wgpu::BindGroup {
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("frame"),
             layout: &self.layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
+                    resource: wgpu::BindingResource::TextureView(view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
                     resource: wgpu::BindingResource::Sampler(&self.sampler),
                 },
             ],
-        });
+        })
+    }
+
+    fn picture(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        group: &wgpu::BindGroup,
+        blend: bool,
+    ) {
         let load = if blend {
             wgpu::LoadOp::Load
         } else {
             wgpu::LoadOp::Clear(wgpu::Color::BLACK)
         };
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        let mut pass = self.shown(encoder, target, load);
+        pass.set_pipeline(if blend { &self.over } else { &self.pipeline });
+        pass.set_bind_group(0, group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+
+    fn shown<'e>(
+        &self,
+        encoder: &'e mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        load: wgpu::LoadOp<wgpu::Color>,
+    ) -> wgpu::RenderPass<'e> {
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("show"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: target,
@@ -613,10 +763,6 @@ impl Gpu {
             timestamp_writes: None,
             occlusion_query_set: None,
             multiview_mask: None,
-        });
-        pass.set_pipeline(if blend { &self.over } else { &self.pipeline });
-        pass.set_bind_group(0, &group, &[]);
-        pass.draw(0..3, 0..1);
-        let _ = self.format;
+        })
     }
 }

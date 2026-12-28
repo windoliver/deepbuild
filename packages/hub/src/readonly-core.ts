@@ -73,6 +73,7 @@ export class ReadOnlyCore {
   waiterHello(): Promise<{ refused: string }> { return Promise.resolve({ refused: `The hub can't read its record, so it binds no waiter: ${this.why.reason}` }); }
   extensionHook(): Promise<null> { return Promise.resolve(null); }
   hookReply(): Promise<Obj> { return Promise.resolve({}); }
+  unheld(): Promise<void> { return Promise.resolve(); }
   /** No record to keep the rest in: the parts joined as they came (#1296). */
   fitContext(_meta: unknown, parts: Part[], join: string): Promise<string> { return Promise.resolve(fit(parts, Infinity, join).inline); }
   toolGate(): Promise<Obj> { return Promise.resolve({}); }
@@ -86,10 +87,12 @@ export class ReadOnlyCore {
   stop(): Promise<void> { return Promise.resolve(); }
   hook(): Promise<void> { return Promise.resolve(); }
   replayed(): Promise<void> { return Promise.resolve(); }
+  unspooled(): void {}
   waiterGone(): void {}
   notifierGone(): void {}
   callGone(): void {}
   hookGone(): void {}
+  told(): Promise<void> { return Promise.resolve(); }
   overrun(): Promise<void> { return Promise.resolve(); }
   later(): void {}
   line(): Promise<void> { return Promise.resolve(); }

@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "A box painted from a checker map",
+  "description": "A box turned toward the camera, its unlit white material's base color read from a 16 px checker image, under a grey sky: a #3807 acceptance fixture for a material's map.",
+  "size": [320, 240],
+  "camera": "cam",
+  "transport": { "span": "4s" },
+  "requires": { "modules": { "scene3d": "^1" }, "kinds": ["material@1.1"] },
+  "assets": {
+    "checker": {
+      "sha256": "f63b20fe42b4c0e3fe54cb7e9fe1f45d0604b95337b4d8d5220e3f7380e8e891",
+      "kind": "image",
+      "license": { "id": "CC0-1.0", "terms": "https://creativecommons.org/publicdomain/zero/1.0/legalcode", "shareable": true, "credit": "Made by this suite" }
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam", "name": "cam", "order": "a000", "kind": "camera@1",
+      "params": { "projection": "perspective", "position": [0, 2, 9], "target": [0, 0, 0], "fov": 40, "near": 0.5, "far": 200 }
+    },
+    "sky": {
+      "id": "sky", "name": "sky", "order": "a001", "kind": "sky@1",
+      "params": { "top": [0.3, 0.3, 0.3, 1], "low": [0.3, 0.3, 0.3, 1], "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0] }
+    },
+    "paper": {
+      "id": "paper", "name": "paper", "order": "a002", "kind": "material@1",
+      "params": { "base_color": [1, 1, 1, 1], "unlit": true, "alpha_mode": "opaque", "alpha": 1, "double_sided": true, "maps": { "base_color": "f63b20fe42b4c0e3fe54cb7e9fe1f45d0604b95337b4d8d5220e3f7380e8e891" } }
+    },
+    "box": {
+      "id": "box", "name": "box", "order": "a003", "kind": "mark.box@1",
+      "params": { "size": [4, 3, 3] }, "at": { "rot": [0, 30, 0] }, "material": "paper"
+    }
+  }
+}

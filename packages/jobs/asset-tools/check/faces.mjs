@@ -104,14 +104,19 @@ export function lwoHolds(file, glb) {
   return facingHolds(glb, lwo.points, pieces, 'the LWO source');
 }
 
-function sampleAt(times, values, width, interpolation, t) {
+export function sampleAt(times, values, width, interpolation, t) {
   const cubic = interpolation === 'CUBICSPLINE';
-  const key = (k) => values.slice((k * (cubic ? 3 : 1) + (cubic ? 1 : 0)) * width, (k * (cubic ? 3 : 1) + (cubic ? 1 : 0) + 1) * width);
+  const part = (k, at) => values.slice((k * 3 + at) * width, (k * 3 + at + 1) * width);
+  const key = (k) => (cubic ? part(k, 1) : values.slice(k * width, (k + 1) * width));
   let k = 0;
   while (k + 1 < times.length && times[k + 1] <= t + 1e-9) k++;
   if (t <= times[0] || k + 1 >= times.length || Math.abs(times[k] - t) <= 1e-9 || interpolation === 'STEP') return key(k);
-  const f = (t - times[k]) / (times[k + 1] - times[k]);
-  return key(k).map((v, i) => v + (key(k + 1)[i] - v) * f);
+  const span = times[k + 1] - times[k];
+  const f = (t - times[k]) / span;
+  if (!cubic) return key(k).map((v, i) => v + (key(k + 1)[i] - v) * f);
+  const [f2, f3] = [f * f, f * f * f];
+  const [leave, arrive, next] = [part(k, 2), part(k + 1, 0), key(k + 1)];
+  return key(k).map((v, i) => (2 * f3 - 3 * f2 + 1) * v + span * (f3 - 2 * f2 + f) * leave[i] + (-2 * f3 + 3 * f2) * next[i] + span * (f3 - f2) * arrive[i]);
 }
 
 export function mddHolds(params, file, glb) {

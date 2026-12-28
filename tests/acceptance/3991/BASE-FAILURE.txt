@@ -1,0 +1,230 @@
+Base run of tests/acceptance/3991 at a1ac3cb9b43024b82f37ce94a27385a5708cc02a (main 80408a1fe0 plus the design paragraph for #3991).
+Prepared with: npm ci; scripts/lease npm run build --workspaces;
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_TARGET_DIR=<this tree>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  scripts/lease cargo build --locked -p deep-replica --bin deep-drive --features env-plants
+Run with:
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  CARGO_TARGET_DIR=<this tree>/target NO_COLOR=1 node scripts/throttle.mjs test --wait 120 -- npx vitest run \
+  --root tests/acceptance/3991 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Every test fails, each for its expected reason:
+- AC1 and AC2: the stack shell is refused by the 32-control cap, shell.control: the inventory screen lists 101 controls, past 32.
+- AC3: no modal layers: the ninth deeper is not refused (no refusals, no layers, no focus_stack), and the trapped shell plays with no ui.focus_trap.
+- AC4: the plants are unknown: deep-drive answers {"ready": false, "error": "no planted replica <name>"}.
+
+--- output ---
+
+ RUN  v5.0.5 <this tree>/tests/acceptance/3991
+
+ ❯ ac4-planted.test.ts (2 tests | 2 failed) 2024ms
+   ❯ #3991.2fcaa6d9 the planted modal stacks fail their criteria (2)
+     × #3991.2fcaa6d9 a stack whose first pad input on Inventory focuses the HUD behind it fails criterion 1 with the pad, naming inventory and the HUD control 2009ms
+     × #3991.2fcaa6d9 a stack that leaves focus on the first control when a layer closes fails criterion 2, naming slot_37 10ms
+ ❯ ac2-restore-layout.test.ts (2 tests | 2 failed) 4387ms
+   ❯ #3991.97e2dae9 closing a modal layer restores the control that opened it, and every modal layer is laid out (2)
+     × #3991.97e2dae9 closing Confirm Drop focuses drop_button and closing Item Inspect focuses slot_37, not slot 0, with keys, a pad and touches 4350ms
+     × #3991.97e2dae9 the layout journey passes Inventory, Item Inspect and Confirm Drop at 1512 × 982 and 2400 × 1080 with each labelled control's contrast at least 4.5:1 8ms
+ ❯ ac3-refusals.test.ts (2 tests | 2 failed) 3645ms
+   ❯ #3991.1fd1ed65 the modal stack's refusals (2)
+     × #3991.1fd1ed65 an activation that would open a 9th nested modal layer is refused with ui.modal_depth and leaves 8 layers open 3535ms
+     × #3991.1fd1ed65 a modal screen with no control that can take focus and back none is refused at check with ui.focus_trap before any step 81ms
+ ❯ ac1-open-act-back.test.ts (1 test | 1 failed) 3353ms
+   ❯ #3991.c809fa9e a 3-deep modal stack over the HUD played with each device alone (1)
+     × #3991.c809fa9e keys, a pad and touches each open Inventory, Item Inspect from slot 37 and Confirm Drop, act, back out to the HUD and end on one full-state hash 3316ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-open-act-back.test.ts > #3991.c809fa9e a 3-deep modal stack over the HUD played with each device alone > #3991.c809fa9e keys, a pad and touches each open Inventory, Item Inspect from slot 37 and Confirm Drop, act, back out to the HUD and end on one full-state hash
+AssertionError: the open, act and back-out journey with keys, a pad and touches:
+  shell.control: the inventory screen lists 101 controls, past 32
+  the shell.journeys check's moves journey is failed, not passed
+  with keys the shell was refused: shell.control: the inventory screen lists 101 controls, past 32
+  with pad the shell was refused: shell.control: the inventory screen lists 101 controls, past 32
+  with touch the shell was refused: shell.control: the inventory screen lists 101 controls, past 32: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "shell.control: the inventory screen lists 101 controls, past 32",
++   "the shell.journeys check's moves journey is failed, not passed",
++   "with keys the shell was refused: shell.control: the inventory screen lists 101 controls, past 32",
++   "with pad the shell was refused: shell.control: the inventory screen lists 101 controls, past 32",
++   "with touch the shell was refused: shell.control: the inventory screen lists 101 controls, past 32",
++ ]
+
+ ❯ none helpers.ts:34:73
+     32|
+     33| export function none(failures: readonly string[], what: string): void {
+     34|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     35| }
+     36| export function failsNaming(failures: readonly string[], code: string,…
+ ❯ ac1-open-act-back.test.ts:10:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  ac2-restore-layout.test.ts > #3991.97e2dae9 closing a modal layer restores the control that opened it, and every modal layer is laid out > #3991.97e2dae9 closing Confirm Drop focuses drop_button and closing Item Inspect focuses slot_37, not slot 0, with keys, a pad and touches
+AssertionError: focus on the rows where Confirm Drop and Item Inspect close:
+  with keys the moves journey gave no rows to judge: {"code":"shell.control","message":"the inventory screen lists 101 controls, past 32"}
+  with pad the moves journey gave no rows to judge: {"code":"shell.control","message":"the inventory screen lists 101 controls, past 32"}
+  with touch the moves journey gave no rows to judge: {"code":"shell.control","message":"the inventory screen lists 101 controls, past 32"}: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "with keys the moves journey gave no rows to judge: {\"code\":\"shell.control\",\"message\":\"the inventory screen lists 101 controls, past 32\"}",
++   "with pad the moves journey gave no rows to judge: {\"code\":\"shell.control\",\"message\":\"the inventory screen lists 101 controls, past 32\"}",
++   "with touch the moves journey gave no rows to judge: {\"code\":\"shell.control\",\"message\":\"the inventory screen lists 101 controls, past 32\"}",
++ ]
+
+ ❯ none helpers.ts:34:73
+     32|
+     33| export function none(failures: readonly string[], what: string): void {
+     34|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     35| }
+     36| export function failsNaming(failures: readonly string[], code: string,…
+ ❯ ac2-restore-layout.test.ts:10:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  ac2-restore-layout.test.ts > #3991.97e2dae9 closing a modal layer restores the control that opened it, and every modal layer is laid out > #3991.97e2dae9 the layout journey passes Inventory, Item Inspect and Confirm Drop at 1512 × 982 and 2400 × 1080 with each labelled control's contrast at least 4.5:1
+AssertionError: every modal layer under the layout journey:
+  shell.control: the inventory screen lists 101 controls, past 32
+  the shell.journeys check's layout journey is failed, not passed
+  at 1512 × 982 the shell was refused: shell.control: the inventory screen lists 101 controls, past 32
+  at 2400 × 1080 the shell was refused: shell.control: the inventory screen lists 101 controls, past 32: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "shell.control: the inventory screen lists 101 controls, past 32",
++   "the shell.journeys check's layout journey is failed, not passed",
++   "at 1512 × 982 the shell was refused: shell.control: the inventory screen lists 101 controls, past 32",
++   "at 2400 × 1080 the shell was refused: shell.control: the inventory screen lists 101 controls, past 32",
++ ]
+
+ ❯ none helpers.ts:34:73
+     32|
+     33| export function none(failures: readonly string[], what: string): void {
+     34|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     35| }
+     36| export function failsNaming(failures: readonly string[], code: string,…
+ ❯ ac2-restore-layout.test.ts:14:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  ac3-refusals.test.ts > #3991.1fd1ed65 the modal stack's refusals > #3991.1fd1ed65 an activation that would open a 9th nested modal layer is refused with ui.modal_depth and leaves 8 layers open
+AssertionError: a ninth layer of the deep modal:
+  no ui.modal_depth failure of the check names the deep screen and its deeper control: []
+  the run's refusals are [], not one ui.modal_depth naming the deep screen and deeper
+  the run ends with layers [], not the title under 8 deep layers
+  the run ends with focus_stack [], not 8 entries: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "no ui.modal_depth failure of the check names the deep screen and its deeper control: []",
++   "the run's refusals are [], not one ui.modal_depth naming the deep screen and deeper",
++   "the run ends with layers [], not the title under 8 deep layers",
++   "the run ends with focus_stack [], not 8 entries",
++ ]
+
+ ❯ none helpers.ts:34:73
+     32|
+     33| export function none(failures: readonly string[], what: string): void {
+     34|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     35| }
+     36| export function failsNaming(failures: readonly string[], code: string,…
+ ❯ ac3-refusals.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  ac3-refusals.test.ts > #3991.1fd1ed65 the modal stack's refusals > #3991.1fd1ed65 a modal screen with no control that can take focus and back none is refused at check with ui.focus_trap before any step
+AssertionError: the stuck modal screen:
+  no ui.focus_trap failure of the check names the stuck screen: []
+  the replica's refusal is null, not ui.focus_trap naming the stuck screen
+  the refused shell played 9 steps, not none: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "no ui.focus_trap failure of the check names the stuck screen: []",
++   "the replica's refusal is null, not ui.focus_trap naming the stuck screen",
++   "the refused shell played 9 steps, not none",
++ ]
+
+ ❯ none helpers.ts:34:73
+     32|
+     33| export function none(failures: readonly string[], what: string): void {
+     34|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     35| }
+     36| export function failsNaming(failures: readonly string[], code: string,…
+ ❯ ac3-refusals.test.ts:13:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  ac4-planted.test.ts > #3991.2fcaa6d9 the planted modal stacks fail their criteria > #3991.2fcaa6d9 a stack whose first pad input on Inventory focuses the HUD behind it fails criterion 1 with the pad, naming inventory and the HUD control
+AssertionError: deep-drive says {"ready": true} with DEEP_DRIVE_PLANT=focus-escapes-modal: {"ready":false,"error":"no planted replica focus-escapes-modal"} : expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ Replica.start helpers.ts:110:144
+    108|     const r = new Replica(child);
+    109|     const first = await r.next(300_000);
+    110|     expect(first['ready'], `deep-drive says {"ready": true}${plant ? `…
+       |                                                                                                                                                ^
+    111|     return r;
+    112|   }
+ ❯ Pool.open helpers.ts:150:21
+ ❯ openHub helpers.ts:182:16
+ ❯ ac4-planted.test.ts:11:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  ac4-planted.test.ts > #3991.2fcaa6d9 the planted modal stacks fail their criteria > #3991.2fcaa6d9 a stack that leaves focus on the first control when a layer closes fails criterion 2, naming slot_37
+AssertionError: deep-drive says {"ready": true} with DEEP_DRIVE_PLANT=focus-resets-on-back: {"ready":false,"error":"no planted replica focus-resets-on-back"} : expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ Replica.start helpers.ts:110:144
+    108|     const r = new Replica(child);
+    109|     const first = await r.next(300_000);
+    110|     expect(first['ready'], `deep-drive says {"ready": true}${plant ? `…
+       |                                                                                                                                                ^
+    111|     return r;
+    112|   }
+ ❯ Pool.open helpers.ts:150:21
+ ❯ openHub helpers.ts:182:16
+ ❯ ac4-planted.test.ts:16:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  7 failed (7)
+   Start at  01:30:44
+   Duration  14.02s (tests 99%)
+
+exit 1

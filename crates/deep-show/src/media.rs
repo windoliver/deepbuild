@@ -147,10 +147,13 @@ pub struct Media {
     /// read none of them.
     pub(crate) readings: Vec<Value>,
     pub(crate) readings_until: Option<i64>,
+    pub(crate) frame: Option<i64>,
     /// #231: whether this process has begun an export: its first one's `wall` counts from the
     /// process's start.
     pub(crate) exported: bool,
     pub(crate) receipts: std::collections::BTreeMap<String, Value>,
+    pub(crate) handed: Option<Vec<Value>>,
+    pub(crate) sent: Option<Vec<(i64, u64)>>,
 }
 
 /// #231: the asset a decode worker's job reads: its SHA-256 when its path is the evidence
@@ -206,13 +209,33 @@ pub(crate) fn plant_images(planted: Option<Planted>) {
 }
 
 impl Hub<'_> {
+    pub(crate) fn inline_tables(
+        &self,
+        form: &mut Value,
+    ) -> Result<(), deep_marks_vello::tables::Refused> {
+        match form {
+            Value::Object(map) => {
+                deep_marks_vello::tables::tables(map, self.tables_store())?;
+                deep_canvas_marks::atlas_index::indexed(map, |sha| self.stored(sha).ok());
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub(crate) fn stored_atlases(
         &self,
         doc: Value,
     ) -> Result<Value, Vec<deep_canvas::document::Issue>> {
-        let unstored = deep_canvas::refs::unstored_atlases(&doc, |sha| {
+        let mut unstored = deep_canvas::refs::unstored_atlases(&doc, |sha| {
             evidence::has(&self.scenario.evidence, sha)
         });
+        if let Value::Object(mut indexed) = doc.clone() {
+            unstored.extend(deep_canvas_marks::atlas_index::indexed(
+                &mut indexed,
+                |sha| self.stored(sha).ok(),
+            ));
+        }
         if unstored.is_empty() {
             Ok(doc)
         } else {
@@ -260,7 +283,7 @@ impl Hub<'_> {
                 ));
                 continue;
             }
-            let file = self.scenario.evidence.join(&sha[..2]).join(&sha[2..]);
+            let file = evidence::file_of(&self.scenario.evidence, &sha);
             let handle = format!("terminal:{sha}");
             let kept_conversion = (self.media.recordings.get(&handle))
                 .and_then(|c| c.downcast_ref::<deep_canvas_cells::recording::Converted>());
@@ -433,6 +456,14 @@ impl Hub<'_> {
                 if reply.pointer("/asset/probe/streams/0/convert") == Some(&json!("png")) {
                     reply = self.convert(path).unwrap_or_else(|e| json!({"error": e}));
                 }
+                if let Some(u) = reply
+                    .pointer("/asset/probe/streams/0/color/unapplied")
+                    .cloned()
+                {
+                    let asset = reply.pointer("/asset/sha256").cloned();
+                    reply["notices"] = json!([{"code": "image.profile_unapplied", "asset": asset,
+                        "profile": u["profile"], "why": u["why"]}]);
+                }
                 reply["worker"] = json!({"pid": pid});
                 hoist(reply)
             }
@@ -460,9 +491,10 @@ impl Hub<'_> {
                 reply["worker"] = json!({"pid": pid});
                 // #499: the worker's scaled frames encoded by the encode tool into a short-GOP
                 // H.264 file (the worker never encodes), kept by its hash beside the asset.
-                if let Ok(raw) = std::fs::read(&tmp) {
+                if tmp.exists() {
+                    let made = self.encode_proxy(&tmp, &reply["proxy"]["runs"]);
                     let _ = std::fs::remove_file(&tmp);
-                    match self.encode_proxy(&raw, &tmp) {
+                    match made {
                         Ok(bytes) => {
                             let sha = evidence::put(&self.scenario.evidence, &bytes).ok();
                             if let Some(p) = reply.get_mut("proxy").and_then(Value::as_object_mut) {
@@ -473,7 +505,7 @@ impl Hub<'_> {
                         Err(e) => return e,
                     }
                 }
-                reply
+                hoist(reply)
             }
             MediaCall::Export { source, out } => self.export(source, out),
             MediaCall::Table { from, key, units } => self.table_import(from, key, units),
@@ -491,34 +523,19 @@ impl Hub<'_> {
 
     /// #499: a proxy's raw frames (the worker's header line, then I420 frames) through the encode
     /// tool at the proxy's GOP; the MP4's bytes.
-    fn encode_proxy(&mut self, raw: &[u8], tmp: &std::path::Path) -> Result<Vec<u8>, Value> {
-        let end = raw
-            .iter()
-            .position(|b| *b == b'\n')
+    fn encode_proxy(&mut self, raw: &std::path::Path, runs: &Value) -> Result<Vec<u8>, Value> {
+        let head = std::fs::File::open(raw)
+            .ok()
+            .and_then(|f| deep_codecs::proxy_head(&mut std::io::BufReader::new(f)))
             .ok_or_else(|| refused("bad_proxy"))?;
-        let head: Value = serde_json::from_slice(&raw[..end]).map_err(|_| refused("bad_proxy"))?;
-        let (w, h) = (
-            head["size"][0].as_u64().unwrap_or(0) as usize,
-            head["size"][1].as_u64().unwrap_or(0) as usize,
-        );
-        let frame = w * h * 3 / 2;
         let pts: Vec<i64> = (head["pts"].as_array().into_iter().flatten())
             .filter_map(|p| p[0].as_i64())
             .collect();
         let timescale = head["pts"][0][1].as_i64().unwrap_or(1);
-        let dir = tmp.with_extension("frames");
-        std::fs::create_dir_all(&dir).map_err(|_| refused("proxy_unwritable"))?;
-        let mut paths = Vec::new();
-        for (k, f) in raw[end + 1..].chunks_exact(frame.max(1)).enumerate() {
-            let p = dir.join(format!("{k}.yuv"));
-            std::fs::write(&p, f).map_err(|_| refused("proxy_unwritable"))?;
-            paths.push(p.to_string_lossy().into_owned());
-        }
-        let out = tmp.with_extension("mp4");
-        let job = json!({"op": "encode", "frames": paths, "pts": pts, "timescale": timescale,
-            "size": [w, h], "gop": head["gop"], "out": out.to_string_lossy()});
+        let out = raw.with_extension("mp4");
+        let job = json!({"op": "encode", "frames": raw.to_string_lossy(), "pts": pts,
+            "timescale": timescale, "size": head["size"], "runs": runs, "gop": head["gop"], "out": out.to_string_lossy()});
         let (coded, _) = self.media_job(ENCODE_TOOL, job);
-        let _ = std::fs::remove_dir_all(&dir);
         let bytes = std::fs::read(&out).map_err(|_| coded.clone())?;
         let _ = std::fs::remove_file(&out);
         Ok(bytes)
@@ -559,7 +576,7 @@ impl Hub<'_> {
         let Ok(sha) = evidence::put(&root, &bytes) else {
             return json!({"code": "evidence_unwritable", "path": "evidence"});
         };
-        let file = root.join(&sha[..2]).join(&sha[2..]);
+        let file = evidence::file_of(&root, &sha);
         let job = json!({"op": "table", "path": file.to_string_lossy(), "key": key});
         let (reply, _) = self.media_job(DECODE_WORKER, job);
         let Some(probe) = reply.get("probe") else {
@@ -621,7 +638,7 @@ impl Hub<'_> {
             let Ok(sha) = evidence::put(&root, &bytes) else {
                 return json!({"code": "evidence_unwritable", "path": "evidence"});
             };
-            let file = root.join(&sha[..2]).join(&sha[2..]);
+            let file = evidence::file_of(&root, &sha);
             job_tables.insert(
                 name.clone(),
                 json!({"path": file.to_string_lossy(), "format": &format[1..]}),

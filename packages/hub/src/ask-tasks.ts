@@ -30,23 +30,28 @@
 // - A requirement may declare the surface its check enters through (#874), carried to the gate runner's base run for
 //   a stand-in on a base with nothing to start; the stand-in's hash is recorded in its `stand_in`, which the hash
 //   leaves out. A surface with no fixed form goes to the early question before the definition locks.
+import { execFile } from 'node:child_process';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, normalize, posix, sep } from 'node:path';
 import type { Asks, Delivery } from '@deepbuild/asks';
 import { helperBuilt } from '@deepbuild/evidence';
 import type { PaidKind } from '@deepbuild/gate';
 import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
-import { RecordError, ulid, type Connection, type EventInput } from '@deepbuild/record';
-import { solveLine } from '@deepbuild/gate';
+import { RecordError, ulid, type Connection, type EventInput, type RecordStore } from '@deepbuild/record';
+import { gitEnv, solveLine } from '@deepbuild/gate';
+import { docCheckIn } from './doc-checks.js';
 import type { ClaimCheck, DefinitionState, StatePin, Surface } from './gate-runner.js';
-import { ISSUE_LINK, liveFetch, readIssue, recordedFetch } from './github-source.js';
+import { approvedSpec } from './approved-spec.js';
+import { ISSUE_LINK, readIssue, recordedFetch, type Fetch } from './issue-source.js';
+import { baseOf } from './dependencies.js';
+import { letters, sql, threadSql } from './hub-shared.js';
 import { headOf } from './session-facts.js';
+import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
 import { derivedId, type Plant } from './wire.js';
+import { goalCheckOf, goalHolds, goalRequirement } from './goal.js';
 
 type Obj = Record<string, unknown>;
-const sql = (s: string) => s.replace(/'/g, "''");
-const letters = (s: string) => s.replace(/[^0-9A-Za-z]/g, '');
 /** One read, including credentials and every page, fits inside the prompt's 2 s context hold. */
 const ITEM_READ_MS = 1000;
 
@@ -126,7 +131,7 @@ const issueNumber = (source_id: string): number | undefined => { const m = /(\d+
 
 // ---- Definitions handed to the kernel, and the work source's readings.
 
-interface Requirement { settled_by?: typeof BUDGET_WINDOW; expected_ms?: number; deadline_ms?: number; runs?: number; held_out?: HeldOut[]; id: string; text: string; source_line: string; refuted_by: string; check: string | null; check_sha256: string | null; on_base: string; asserts: string[]; depth: string; oracle: string; near_misses: string[]; author: Author; surface: Surface | null; stand_in?: { surface: Surface; hash: string }; references?: { path: string; sha256: string }[]; command?: string; criterion?: string; targets?: string[]; paid?: PaidKind; timing?: boolean }
+interface Requirement { settled_by?: typeof BUDGET_WINDOW; expected_ms?: number; deadline_ms?: number; runs?: number; held_out?: HeldOut[]; id: string; text: string; source_line: string; refuted_by: string; check: string | null; check_sha256: string | null; on_base: string; asserts: string[]; depth: string; oracle: string; near_misses: string[]; author: Author; surface: Surface | null; stand_in?: { surface: Surface; hash: string }; references?: { path: string; sha256: string }[]; command?: string; criterion?: string; targets?: string[]; paid?: PaidKind; timing?: boolean; score?: Score }
 interface Author { handle: string; role: string; automated?: boolean }
 /** A held-out variant of a check (#1018): the files written over the claim's checkout for a run of its own, kept by digest. */
 interface HeldOut { files: Record<string, string> }
@@ -149,7 +154,7 @@ interface Definition { task_ref: string; requirements: Requirement[]; deliverabl
 /** The requirements your one answer can leave out: those whose surface has no fixed form. */
 interface Pending { session: string; agent: string; cwd: string; definition: Definition; handed: string; held: string[]; at: number }
 /** What a task's lock needs: the prompt that opened it and the item it came from. */
-interface Opening { session: string; agent: string; cwd: string; task_ref: string; text: string; at: number; item?: WorkItem }
+interface Opening { session: string; agent: string; cwd: string; task_ref: string; text: string; at: number; item?: WorkItem; onto?: string }
 /** A claim made on a task before its definition locked (#322): judged against the definition once the lock lands. */
 interface Early { claim: string; session: string; agent: string; cwd: string }
 
@@ -160,6 +165,14 @@ const trusted = (a: Author): boolean => TRUSTED.has(a.role) && a.automated !== t
 const BUDGET_WINDOW = 'budget-window';
 /** The kinds of spend a check can cost (#325). */
 const PAID = new Set<string>(['live call', 'hosted browser run', 'model job']);
+interface Score { unit: string; better: 'lower' | 'higher'; honest_bound: number | null }
+function scoreIn(v: unknown, id: string): Score {
+  const bound = isObj(v) ? v.honest_bound ?? null : undefined;
+  if (!isObj(v) || typeof v.unit !== 'string' || !v.unit || (v.better !== 'lower' && v.better !== 'higher') || (bound !== null && !(typeof bound === 'number' && Number.isFinite(bound)))) throw Error(`${id}'s score names no unit, no better of lower or higher, or an honest bound that is no number`);
+  return { unit: v.unit, better: v.better, honest_bound: bound };
+}
+const gitOut = (cwd: string, ...args: string[]): Promise<Uint8Array | undefined> =>
+  new Promise((done) => execFile('git', ['-C', cwd, ...args], { env: gitEnv(), encoding: 'buffer', maxBuffer: 64 << 20 }, (error, out) => done(error ? undefined : new Uint8Array(out))));
 /** Where each definition's drafted checks are kept, behind the `.deepbuild/` guard. */
 const DRAFTED = '.deepbuild/';
 /** A declared surface: #31's shape, without the check, which is the requirement's own; only the fields the lock records. */
@@ -180,6 +193,7 @@ function hasForm(s: Surface): boolean {
 
 interface AskTaskOptions {
   raw(query: string, params?: readonly (string | number | bigint | null)[]): Promise<unknown[]>;
+  resolve?: RecordStore['resolve'];
   asks: () => Asks;
   now: () => number;
   plant: Plant | undefined;
@@ -190,6 +204,7 @@ interface AskTaskOptions {
   /** The GitHub API's recorded answers, from DEEP_HUB_TEST_GITHUB; only tests set it. Without it the GitHub source reads the API at `forge`. */
   github?: string | undefined;
   forge?: string;
+  issues(api: string, token: string | undefined, signal?: AbortSignal): Fetch;
   /** Your `gh` login's token for the GitHub source, if any. */
   token?(signal: AbortSignal): Promise<string | undefined>;
   append(connection: Connection, input: EventInput): Promise<void>;
@@ -212,7 +227,7 @@ interface AskTaskOptions {
    * `definition` says whether the task's definition is locked; `joins` that the claim's checks already started once,
    * before its definition locked, and these join them.
    */
-  run(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin }): Promise<void>;
+  run(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: Score }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin }): Promise<void>;
   /** Records the core's INVALID verdict on a claim, naming why: the floor, before any check counts. */
   invalid(claim: string, commit: string, reason: string): Promise<void>;
   /** The folder of a session on a host (#999), read there: its HEAD, and a file it holds. Undefined for a session here. */
@@ -267,7 +282,7 @@ export class AskTasks {
     if (!link) return undefined;
     const signal = AbortSignal.timeout(ITEM_READ_MS);
     try {
-      const fetch = this.o.github ? recordedFetch(this.o.github) : liveFetch(this.o.forge ?? 'https://api.github.com', await this.o.token?.(signal), signal);
+      const fetch = this.o.github ? recordedFetch(this.o.github) : this.o.issues(this.o.forge ?? 'https://api.github.com', await this.o.token?.(signal), signal);
       const read = await readIssue(async (path, page) => {
         signal.throwIfAborted();
         const answer = await fetch(path, page);
@@ -295,7 +310,7 @@ export class AskTasks {
     while (this.locking.size) await Promise.all(this.locking.values());
   }
   /** The task a prompt opened: task.created under the thread, then its handed definition locked, off the hook's path. */
-  async opened(t: { session: string; agent: string; cwd: string; thread: string; task_ref: string; text: string; prompt: string; at: number; item?: WorkItem }): Promise<void> {
+  async opened(t: { session: string; agent: string; cwd: string; thread: string; task_ref: string; text: string; prompt: string; at: number; item?: WorkItem; onto?: string }): Promise<void> {
     // A work item's task is opened once, whichever prompt names it again.
     if (t.item && (await this.o.raw(`SELECT 1 FROM tasks WHERE task_ref = ? LIMIT 1`, [t.task_ref])).length) return;
     const connection = this.o.connection(t.session, t.agent);
@@ -383,8 +398,9 @@ export class AskTasks {
 
   /** Locks the definition handed for a task, without what outside text added, or asks you first about a formless surface; with none handed it waits. */
   private async lock(t: Opening): Promise<void> {
-    let handed = (await this.json<Handed>(this.o.drafts, 'drafts')).find((d) => (t.item ? d.issue === t.item.source_id : d.ask === t.text));
-    const drafted = handed !== undefined;
+    const goal = t.item && await goalCheckOf(this.o.raw, t.item.source_id);
+    let handed: Handed | undefined = goal ? { requirements: [goalRequirement(goal)] } : (await this.json<Handed>(this.o.drafts, 'drafts')).find((d) => (t.item ? d.issue === t.item.source_id : d.ask === t.text));
+    const drafted = !goal && handed !== undefined;
     if (!handed && t.item) handed = await this.fromCriteria({ ...t, item: t.item });
     if (!handed) return;
     // While the account's window is at your reserve the drafting job waits, and so does the lock (design: Timing and cost).
@@ -397,8 +413,12 @@ export class AskTasks {
     await this.o.spaces.fill(t.cwd, handed as unknown as Obj);
     const head = await (this.o.far?.(t.session)?.head(t.cwd) ?? headOf(t.cwd)).catch(() => undefined);
     if (!head) return;
-    // A drafted check is kept under .deepbuild/, behind its guard: a draft naming one elsewhere doesn't lock, and the record says why.
-    const outsideCheck = drafted ? handed.requirements.find((r) => typeof r.check === 'string' && r.check && !posix.normalize(String(r.check)).startsWith(DRAFTED)) : undefined;
+    const base = t.onto ? new TextDecoder().decode(await gitOut(t.cwd, 'rev-parse', '--verify', t.onto)).trim() : head.sha;
+    if (!base) return;
+    // A requirement an approved spec check already covers reuses it by name; a drafted check is kept under .deepbuild/, behind its guard: a draft naming one elsewhere doesn't lock, and the record says why.
+    const spec = this.o.resolve ? await approvedSpec(t.cwd, base, { raw: this.o.raw, resolve: this.o.resolve } as Pick<RecordStore, 'raw' | 'resolve'>).catch(() => undefined) : undefined;
+    const reused = new Map((spec ? approvedChecks(spec) : []).map((c) => [c.check, c.document !== undefined]));
+    const outsideCheck = drafted ? handed.requirements.find((r) => typeof r.check === 'string' && r.check && !reused.has(r.check) && !posix.normalize(String(r.check)).startsWith(DRAFTED)) : undefined;
     if (outsideCheck) {
       const reason = `its drafted check ${String(outsideCheck.check)} is not under ${DRAFTED}, where each definition's drafted checks are kept behind the ${DRAFTED} guard`;
       await this.reading(t.session, t.agent, `The definition of ${t.task_ref} was not locked: ${reason}.`);
@@ -419,11 +439,13 @@ export class AskTasks {
     for (const r of handed.requirements) {
       const check = typeof r.check === 'string' && r.check ? r.check : null;
       const references: { path: string; sha256: string }[] = [];
-      for (const path of Array.isArray(r.references) ? r.references.filter((p): p is string => typeof p === 'string' && p !== '') : []) references.push({ path, sha256: await this.approve(t.session, t.cwd, path) });
+      for (const path of Array.isArray(r.references) ? r.references.filter((p): p is string => typeof p === 'string' && p !== '') : []) references.push({ path, sha256: await this.approve(t.session, t.cwd, path, t.onto) });
       const targets = Array.isArray(r.targets) ? r.targets.filter((p): p is string => typeof p === 'string' && p !== '') : [];
+      const bytes = check && !goal && !reused.has(check) ? await this.held(t.session, t.cwd, check, t.onto) : undefined;
+      const document = check ? reused.get(check) ?? (bytes !== undefined && docCheckIn(bytes) !== undefined) : false;
       requirements.push({
         id: String(r.id), text: String(r.text), source_line: String(r.source_line), refuted_by: String(r.refuted_by), check,
-        check_sha256: check ? await this.approve(t.session, t.cwd, check) : null, on_base: String(r.on_base ?? 'fails'),
+        check_sha256: goal?.sha256 ?? (check && bytes ? await this.o.keep(bytes, check) : null), on_base: String(r.on_base ?? (document ? 'passes' : 'fails')),
         asserts: (r.asserts as string[] | undefined) ?? [], depth: String(r.depth), oracle: String(r.oracle), near_misses: (r.near_misses as string[] | undefined) ?? [],
         author: authorOf(String(r.source_line)), surface: surfaceOf(r.surface),
         ...(typeof r.expected_ms === 'number' ? { expected_ms: r.expected_ms } : {}), ...(typeof r.deadline_ms === 'number' ? { deadline_ms: r.deadline_ms } : {}),
@@ -434,6 +456,7 @@ export class AskTasks {
         ...(typeof r.runs === 'number' ? { runs: r.runs } : {}), ...(Array.isArray(r.held_out) ? { held_out: await this.heldOut(r.held_out as Obj[], String(r.id)) } : {}),
         // A check that costs money says what it spends on (#325), so the lock prices it.
         ...(check && PAID.has(String(r.paid)) ? { paid: r.paid as PaidKind } : {}),
+        ...(r.score !== undefined && r.score !== null ? { score: scoreIn(r.score, String(r.id)) } : {}),
         // One only the scheduled budget window settles (#1331) has no check of its own, and never holds a landing.
         ...(!check && r.settled_by === BUDGET_WINDOW ? { settled_by: BUDGET_WINDOW } : {}),
       });
@@ -453,7 +476,7 @@ export class AskTasks {
     const revision = item ? readings.filter((r) => r.link === item.link || r.link.startsWith(`${item.link}#`)).map((r) => r.updated).sort().at(-1) ?? item.updated : undefined;
     const definition: Definition = {
       task_ref: t.task_ref, requirements, deliverables: handed.deliverables ?? [],
-      issue_rev: revision ?? sha256Hex(new TextEncoder().encode(t.text)), base_commit: head.sha, budget: handed.budget ?? null,
+      issue_rev: revision ?? sha256Hex(new TextEncoder().encode(t.text)), base_commit: base, budget: handed.budget ?? null,
     };
     const digest = sha256Hex(canonicalize(handed as unknown as JsonValue));
     // Before the lock lands, so what changes after it is what a diff names (#67).
@@ -540,7 +563,7 @@ export class AskTasks {
     let fresh = true;
     try {
       await this.o.append(this.o.connection(session, agent), {
-        v: 10, id: derivedId(at, `${definition.task_ref}:${handed}:lock`), kind: 'definition.locked', ts,
+        v: 11, id: derivedId(at, `${definition.task_ref}:${handed}:lock`), kind: 'definition.locked', ts,
         data: { definition: handed, ...definition, hash: this.hashOf(definition) } as unknown as JsonValue,
       });
     } catch (error) {
@@ -595,10 +618,13 @@ export class AskTasks {
     return sha256Hex(canonicalize({ ...d, requirements } as unknown as JsonValue));
   }
   /** A check file's bytes in the session's folder, kept by digest; a check the folder doesn't hold as a file refuses the lock. */
-  private async approve(session: string, cwd: string, check: string): Promise<string> {
-    const bytes = await this.bytesOf(session, cwd, check);
+  private async approve(session: string, cwd: string, check: string, onto?: string): Promise<string> {
+    return this.o.keep(await this.held(session, cwd, check, onto), check);
+  }
+  private async held(session: string, cwd: string, check: string, onto?: string): Promise<Uint8Array> {
+    const bytes = (onto ? await gitOut(cwd, 'cat-file', 'blob', `${onto}:${posix.normalize(check)}`) : undefined) ?? await this.bytesOf(session, cwd, check);
     if (!bytes) throw Error(`its check ${check} is not a file under the session's folder (a path or link out of it, a folder, nothing there, or the folder itself gone)`);
-    return this.o.keep(bytes, check);
+    return bytes;
   }
   /**
    * The verdicts a change to a file would make stale (#323): each standing verdict on another claim in the same repo
@@ -665,18 +691,14 @@ export class AskTasks {
     }
   }
 
-  /** The thread a session's start recorded, as SQL. */
-  private threadSql(session: string, thread?: string): string {
-    return thread === undefined ? `(SELECT json_extract(data, '$.thread') FROM events WHERE session_id = '${sql(session)}' AND kind = 'session.start' ORDER BY log_pos DESC LIMIT 1)` : `'${sql(thread)}'`;
-  }
   /** The open tasks of a session's thread with their locked definitions, as the store holds them. */
   private async lockedIn(session: string, thread?: string): Promise<Obj[]> {
     return this.o.raw(`SELECT d.task_ref, d.requirements, d.deliverables, d.issue_rev, d.base_commit, d.budget, d.hash FROM definitions d JOIN tasks t ON t.task_ref = d.task_ref
-      WHERE d.state = 'locked' AND t.state != 'closed' AND t.thread = ${this.threadSql(session, thread)} ORDER BY t.created`) as Promise<Obj[]>;
+      WHERE d.state = 'locked' AND t.state != 'closed' AND t.thread = ${thread === undefined ? threadSql(session) : `'${sql(thread)}'`} ORDER BY t.created`) as Promise<Obj[]>;
   }
   /** The open tasks of a session's thread whose definition hasn't locked (#322). */
   private async unlockedIn(session: string): Promise<string[]> {
-    const rows = (await this.o.raw(`SELECT t.task_ref FROM tasks t WHERE t.state != 'closed' AND t.thread = ${this.threadSql(session)}
+    const rows = (await this.o.raw(`SELECT t.task_ref FROM tasks t WHERE t.state != 'closed' AND t.thread = ${threadSql(session)}
       AND NOT EXISTS (SELECT 1 FROM definitions d WHERE d.task_ref = t.task_ref AND d.state IN ('locked', 'revised')) ORDER BY t.created`)) as { task_ref: string }[];
     return rows.map((r) => String(r.task_ref));
   }
@@ -689,7 +711,7 @@ export class AskTasks {
    * never another the thread opened. Answers the claims it made, in order; one task's failure is reported and the
    * others still claimed.
    */
-  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string } = {}): Promise<string[]> {
+  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; standing?: string | undefined } = {}): Promise<string[]> {
     await this.locking.get(session);
     const made: string[] = [];
     for (const row of await this.lockedIn(session)) {
@@ -701,10 +723,11 @@ export class AskTasks {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
-    // A turn whose claim already stands (a deep_claim with no work since) claims no early task anew.
-    for (const task_ref of o.early === false ? [] : (await this.unlockedIn(session)).filter((t) => t === o.task)) {
+    // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
+    const [stands] = (o.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [o.standing.slice('claim:'.length)]) : []) as { task: string }[];
+    for (const task_ref of o.early === false ? [] : (await this.unlockedIn(session)).filter((t) => t === (stands?.task ?? o.task))) {
       try {
-        made.push(await this.claimEarly(session, agent, cwd, task_ref));
+        made.push(await this.claimEarly(session, agent, cwd, task_ref, o.standing));
       } catch (error) {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
@@ -720,7 +743,7 @@ export class AskTasks {
     const task_ref = `task:${letters(r.item.source_id)}`;
     const thread = `land:${r.item.source_id}`;
     if (!(await this.o.raw(`SELECT 1 FROM tasks WHERE task_ref = ? LIMIT 1`, [task_ref])).length) {
-      await this.opened({ session: r.session, agent: 'claude-code', cwd: r.cwd, thread, task_ref, text: `Land ${r.item.source_id}`, prompt: `land:${letters(r.item.source_id)}`, at: r.at, item: r.item });
+      await this.opened({ session: r.session, agent: 'claude-code', cwd: r.cwd, thread, task_ref, text: `Land ${r.item.source_id}`, prompt: `land:${letters(r.item.source_id)}`, at: r.at, item: r.item, onto: 'HEAD^1' });
       await this.locking.get(r.session);
     }
     const [locked] = (await this.o.raw(`SELECT 1 FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as unknown[];
@@ -728,10 +751,10 @@ export class AskTasks {
     return { claim: await this.judge(r.session, 'claude-code', r.cwd, task_ref), task: task_ref };
   }
   /** The requirements of a task's locked definition: each by its handle, its text and what alone settles it (#1331). */
-  async lockedRequirements(task_ref: string): Promise<{ req: string; text: string; settled_by: string | null }[]> {
+  async lockedRequirements(task_ref: string): Promise<{ req: string; text: string; settled_by: string | null; score: Score | null; files: string[] }[]> {
     const [row] = (await this.o.raw(`SELECT requirements FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as { requirements: string }[];
     const stored = row ? JSON.parse(row.requirements) as Requirement[] : [];
-    return stored.map((r, i) => ({ req: `req:${letters(task_ref)}#${/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`}`, text: r.text, settled_by: r.settled_by ?? null }));
+    return stored.map((r, i) => ({ req: `req:${letters(task_ref)}#${/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`}`, text: r.text, settled_by: r.settled_by ?? null, score: r.score ?? null, files: [...(r.check ? [r.check] : []), ...(r.references ?? []).map((x) => x.path)] }));
   }
   /**
    * Whether a workspace task's verdict stands (#67). Another task's stop doesn't claim it again: a workspace runs again
@@ -743,29 +766,36 @@ export class AskTasks {
     return newest?.outcome === 'PASS' && !newest.stale;
   }
   /** A claim on a task whose definition hasn't locked: judged on the repo's spec, its definition pending, or held by the plan window. */
-  private async claimEarly(session: string, agent: string, from: string, task_ref: string): Promise<string> {
+  private async claimEarly(session: string, agent: string, from: string, task_ref: string, standing?: string): Promise<string> {
     const cwd = await this.homeOf(task_ref, from);
-    const head = await (this.o.far?.(session)?.head(cwd) ?? headOf(cwd)).catch(() => undefined);
+    const far = this.o.far?.(session);
+    const head = await (far?.head(cwd) ?? headOf(cwd)).catch(() => undefined);
     const commit = head?.sha ?? '0'.repeat(40);
-    const [{ n } = { n: 0 }] = await this.o.raw(`SELECT COUNT(*) AS n FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ?`, [task_ref]) as { n: number }[];
+    const base = far ? commit : (await baseOf(cwd)) ?? commit;
     const ts = this.o.now();
     const id = ulid(ts);
-    await this.o.append(this.o.connection(session, agent), { v: 2, id, kind: 'claim.made', ts, data: { task_ref, attempt: Number(n) + 1, commit, scope: 'session', predictions: [] } });
-    const claim = `claim:${id}`;
+    if (!standing) {
+      const [{ n } = { n: 0 }] = await this.o.raw(`SELECT COUNT(*) AS n FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ?`, [task_ref]) as { n: number }[];
+      await this.o.append(this.o.connection(session, agent), { v: 2, id, kind: 'claim.made', ts, data: { task_ref, attempt: Number(n) + 1, commit, scope: 'session', predictions: [] } });
+    }
+    const claim = standing ?? `claim:${id}`;
     const why = helperBuilt() ? this.waitingWhy(task_ref) : "deep-evidence isn't built, so this task's prompt couldn't be scrubbed and its definition can't be drafted; run cargo build -p deep-evidence";
     // A lock is on its way when your answer about the definition is still open or its lock is still being made.
     const expected = [...this.pending.values()].some((p) => p.definition.task_ref === task_ref) || this.locking.has(session);
     // The planted wrong program judges the claim on the spec alone, as if its definition were locked with nothing in it.
     const definition: DefinitionState = this.o.plant === 'spec-only-judges-early-claim' ? 'locked' : why ? { blocked: why } : expected ? 'waiting' : 'pending';
     this.early.set(task_ref, { claim, session, agent, cwd });
-    await this.o.run({ claim, session, task: task_ref, commit, base: commit, cwd, deliverables: [], requirements: [], checks: [], definition });
+    await this.o.run({ claim, session, task: task_ref, commit, base, cwd, deliverables: [], requirements: [], checks: [], definition });
     return claim;
   }
   /**
    * A claim on a task with a locked definition: a new claim.made, or, at the lock, the early claim given (`joins`),
    * which then runs the definition's checks beside the spec's it already ran.
    */
-  private async judge(session: string, agent: string, from: string, task_ref: string, existing?: string): Promise<string> {
+  judgeMade(session: string, agent: string, from: string, task_ref: string, claim: string): Promise<string> {
+    return this.judge(session, agent, from, task_ref, claim, false);
+  }
+  private async judge(session: string, agent: string, from: string, task_ref: string, existing?: string, joins = existing !== undefined): Promise<string> {
     const cwd = await this.homeOf(task_ref, from);
     const [row] = (await this.o.raw(`SELECT task_ref, requirements, deliverables, issue_rev, base_commit, budget, hash FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
     if (!row) throw Error('its definition is not locked');
@@ -776,7 +806,7 @@ export class AskTasks {
     // A stand-in recorded since the lock is the base run's finding, not the definition: the hash leaves it out.
     for (const { stand_in: _found, ...r } of stored) {
       const bytes = r.check ? await this.bytesOf(session, cwd, r.check) : undefined;
-      const now = bytes ? sha256Hex(bytes) : null;
+      const now = bytes ? sha256Hex(bytes) : r.check && await goalHolds(this.o.raw, r.check, r.check_sha256) ? r.check_sha256 : null;
       if (r.check && now !== r.check_sha256) changed.push({ check: r.check, approved: r.check_sha256, now });
       const references: { path: string; sha256: string }[] = [];
       for (const ref of r.references ?? []) {
@@ -861,8 +891,8 @@ export class AskTasks {
       ...(r.runs !== undefined ? { runs: r.runs } : {}), ...(r.held_out?.length ? { held_out: r.held_out } : {}),
     }] : []));
     // Each requirement by its handle (req:<task>#R<n>, as verdict.made names them), with the check that covers it.
-    const handles = stored.map((r, i) => ({ req: `req:${letters(task_ref)}#${/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`}`, id: r.id, text: r.criterion ? `${r.criterion}, ${r.text}` : r.text, depth: r.depth, oracle: r.oracle, on_base: onBase(r), check: r.check }));
-    await this.o.run({ claim: `claim:${id}`, session, task: task_ref, commit, base: definition.base_commit, cwd, deliverables: definition.deliverables, requirements: handles, checks, definition: 'locked', ...(existing ? { joins: true } : {}), ...(state ? { state } : {}) });
+    const handles = stored.map((r, i) => ({ req: `req:${letters(task_ref)}#${/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`}`, id: r.id, text: r.criterion ? `${r.criterion}, ${r.text}` : r.text, depth: r.depth, oracle: r.oracle, on_base: onBase(r), check: r.check, ...(r.score ? { score: r.score } : {}) }));
+    await this.o.run({ claim: `claim:${id}`, session, task: task_ref, commit, base: definition.base_commit, cwd, deliverables: definition.deliverables, requirements: handles, checks, definition: 'locked', ...(joins ? { joins: true } : {}), ...(state ? { state } : {}) });
     return `claim:${id}`;
   }
 
@@ -888,7 +918,7 @@ export class AskTasks {
    * of the session's thread is the issue's.
    */
   async unproven(session: string, issue: number): Promise<{ task_ref: string; left: { id: string; text: string }[]; locked: boolean } | undefined> {
-    const rows = (await this.o.raw(`SELECT t.task_ref FROM tasks t WHERE t.state != 'closed' AND t.thread = ${this.threadSql(session)} ORDER BY t.created`)) as { task_ref: string }[];
+    const rows = (await this.o.raw(`SELECT t.task_ref FROM tasks t WHERE t.state != 'closed' AND t.thread = ${threadSql(session)} ORDER BY t.created`)) as { task_ref: string }[];
     const task = rows.map((r) => String(r.task_ref)).find((ref) => !ref.startsWith('session:') && issueNumber(ref) === issue);
     if (!task) return undefined;
     const left = await this.leftOf(task);

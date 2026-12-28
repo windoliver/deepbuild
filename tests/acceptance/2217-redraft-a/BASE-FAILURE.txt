@@ -1,0 +1,53 @@
+#2217's blind redraft a (criterion 4's first sentence), run once on the base 8e14a71eb6 on this Mac's Metal device, under
+a test grant:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/2217-redraft-a --testTimeout=1800000 --no-file-parallelism
+
+The test fails on the base for the expected reason: the relation is unknown. Both fixture checks held first: the base's
+view3d drew the soft-off twin and the soft-on fixture (one frame each, a final target written). Then
+`relation: "penumbra"` is answered {"code": "bad_input", "reason": "relation is one of the eight the full lane holds"}.
+No test passes on the base, so none is a guard.
+
+Before it, a probe outside the tree drew both documents at the base with view3d (targets ["linear"]) under a test grant
+(README: Readings on the base): the soft-off twin's row 32 takes 4 values, 0, 0.0613, 0.3682 and 0.6748, the 2 between
+its shadow and its light at pixels 203 and 204; the soft-on fixture's takes 29, 27 of them between.
+
+node node_modules/typescript/bin/tsc -p tests/acceptance/2217-redraft-a/tsconfig.json: no error.
+
+The run's output:
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2217-c8bc36/agent-a5572e5792b7c5894/tests/acceptance/2217-redraft-a
+
+ ❯ ac4-soft-shadows-off.test.ts (1 test | 1 failed) 2334ms
+   ❯ #2217 criterion 4, its first sentence: the penumbra fixture with soft shadows off (1)
+     × AC4 #2217.daa67e1b with soft shadows off the penumbra takes 2 values and penumbra answers BLOCKED naming the row's count, where the same fixture with soft shadows on is judged 1277ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac4-soft-shadows-off.test.ts > #2217 criterion 4, its first sentence: the penumbra fixture with soft shadows off > AC4 #2217.daa67e1b with soft shadows off the penumbra takes 2 values and penumbra answers BLOCKED naming the row's count, where the same fixture with soft shadows on is judged
+AssertionError: relation penumbra on the soft-off twin was answered, not refused: {"code":"bad_input","reason":"relation is one of the eight the full lane holds"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:85:79
+     83| export function answered(reply: JsonObject, what: string): JsonObject {
+     84|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+     85|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+     86|   return reply;
+     87| }
+ ❯ ac4-soft-shadows-off.test.ts:20:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  15:11:20
+   Duration  2.47s (tests 99%, transform 1%)
+

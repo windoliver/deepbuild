@@ -15,9 +15,12 @@ use super::packs::{self, Packs, Resolved};
 use super::patch_schema::{self, ENVELOPE};
 use super::requires::write_required_kinds;
 use super::shape::DocShape;
-use super::{kind_text, member, Issue, AT_VECTORS, ITEM_OPTIONAL_FIELDS, ITEM_OWN_FIELDS};
-use super::{rows, transform};
+use super::{
+    kind_text, member, rows, transform, Issue, ADJUST_FIELDS, AT_VECTORS, ITEM_OPTIONAL_FIELDS,
+    ITEM_OWN_FIELDS,
+};
 use crate::canon::{revision_hash, sha256_hex};
+use crate::document::{elements_in, entries_in};
 use crate::grammar::{HandleId, Id, Path, Section};
 use crate::kinds::{lookup, registry, Lookup};
 
@@ -152,14 +155,7 @@ impl Patched {
         }
         // Each pack version it named in place of another, named back (#1961).
         let now = member(doc, "packs").and_then(Value::as_array);
-        for (k, was) in self
-            .packs_before
-            .as_ref()
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
+        for (k, was) in elements_in(self.packs_before.as_ref()).enumerate() {
             let name = was.as_str().and_then(packs::PackId::parse).map(|p| p.name);
             if let Some(name) = name.filter(|_| now.and_then(|n| n.get(k)) != Some(was)) {
                 let path = format!("packs/{name}");
@@ -381,74 +377,6 @@ pub fn rollback(doc: &mut Value, patched: &Patched) {
     }
 }
 
-/// The IDs a patch touches on `base`, the revision it was made on: [`touched`]'s, and for a
-/// move that keeps the item where it is in the world (the default), every ancestor of its parent
-/// before and after, whose transforms it reads (the conformance kit's fourth law of Patch).
-pub fn touched_in(patch: &Value, base: &Value, targets_only: bool) -> BTreeSet<String> {
-    let mut out = touched(patch, targets_only);
-    if targets_only {
-        return out;
-    }
-    let items = member(base, "items");
-    let parent_of = |id: &str| {
-        items
-            .and_then(|i| member(i, id))
-            .and_then(|i| member(i, "parent"))
-            .and_then(Value::as_str)
-            .map(str::to_string)
-    };
-    let ops = member(patch, "ops").and_then(Value::as_array);
-    for op in ops.into_iter().flatten() {
-        let world = member(op, "keep").and_then(Value::as_str) != Some("local");
-        if member(op, "op").and_then(Value::as_str) != Some("move") || !world {
-            continue;
-        }
-        let id = member(op, "id").and_then(Value::as_str).unwrap_or_default();
-        let new = member(op, "parent")
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        for start in [parent_of(id), new] {
-            let mut at = start;
-            let mut seen = BTreeSet::new();
-            while let Some(here) = at.filter(|h| seen.insert(h.clone())) {
-                at = parent_of(&here);
-                out.insert(here);
-            }
-        }
-    }
-    out
-}
-
-/// The IDs a patch touches (Patch): those its ops target, plus the parent a create or move
-/// names and the neighbor a reorder names; `targets_only` leaves out the parents and neighbors.
-pub fn touched(patch: &Value, targets_only: bool) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    let ops = member(patch, "ops").and_then(Value::as_array);
-    for op in ops.into_iter().flatten() {
-        let item = member(op, "item");
-        let mut take = |v: Option<&Value>| {
-            if let Some(id) = v.and_then(Value::as_str) {
-                out.insert(id.to_string());
-            }
-        };
-        take(member(op, "id"));
-        take(item.and_then(|i| member(i, "id")));
-        // A break-out targets its instance and the derived item it takes.
-        take(member(op, "instance"));
-        take(item.filter(|i| i.is_string()));
-        if !targets_only {
-            take(item.and_then(|i| member(i, "parent")));
-            if member(op, "op").and_then(Value::as_str) == Some("move") {
-                take(member(op, "parent"));
-            }
-            take(member(op, "after"));
-            take(member(op, "before"));
-        }
-    }
-    out.retain(|id| !id.starts_with('~'));
-    out
-}
-
 /// A real ID for each temporary one a create names (`~n`), from the writer's layer, the writer,
 /// the patch and `n`, so a replay mints the same ID; never one the document holds.
 fn mint_ids(doc: &Value, ops: &[Value], writing: &Writing<'_>, patch: &str) -> Map<String, Value> {
@@ -600,14 +528,10 @@ fn patch_ops<'a>(at: &str, patch: &'a Value, doc_id: &str) -> Result<&'a Vec<Val
 /// outcome depend on the layers' order, so that is refused too (the check refuses it as well,
 /// but the input is not checked before the first patch).
 pub fn writer_layer(doc: &Value, writer: &str) -> Result<String, Refused> {
-    let mut found: Vec<&String> = Vec::new();
-    if let Some(layers) = member(doc, "layers").and_then(Value::as_object) {
-        for (id, layer) in layers {
-            if member(layer, "writer").and_then(Value::as_str) == Some(writer) {
-                found.push(id);
-            }
-        }
-    }
+    let mut found: Vec<&String> = entries_in(member(doc, "layers"))
+        .filter(|(_, layer)| member(layer, "writer").and_then(Value::as_str) == Some(writer))
+        .map(|(id, _)| id)
+        .collect();
     found.sort();
     match found.as_slice() {
         [id] => Ok((*id).clone()),
@@ -1032,6 +956,12 @@ fn set(
         }
         [field] if ITEM_OWN_FIELDS.contains(field) && !["id", "kind", "layer"].contains(field) => {
             item.insert((*field).to_string(), value);
+        }
+        ["adjust"] if value.is_object() => {
+            item.insert("adjust".to_string(), value);
+        }
+        ["adjust", name] if ADJUST_FIELDS.contains(name) => {
+            object_at(item, "adjust").insert((*name).to_string(), value);
         }
         // #1937: an item's level of detail, whole, as the over-class fix moves a band nearer.
         ["lod"] => {

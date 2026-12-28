@@ -2,8 +2,10 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { takeOutOfCodex } from '../src/setup.js';
 import { removeHome } from './hub.js';
+import { launched, writeLauncher } from './launcher.js';
 
 const CLI = fileURLToPath(new URL('../../cli/dist/main.js', import.meta.url));
 const tmp = realpathSync(mkdtempSync('/tmp/deep-1649-'));
@@ -27,17 +29,7 @@ beforeAll(() => {
   mkdirSync(node);
   symlinkSync(process.execPath, join(node, 'node'));
   writeFileSync(join(tmp, 'confirm'), 'confirmed\n');
-  writeFileSync(base.DEEP_HUB_LAUNCHER!, `#!${process.execPath}
-const { spawn } = require('node:child_process'); const fs = require('node:fs');
-const text = fs.readFileSync(process.argv[2], 'utf8');
-const plist = /<key>ProgramArguments<\\/key>\\s*<array>([\\s\\S]*?)<\\/array>/.exec(text);
-const argv = plist
-  ? [...plist[1].matchAll(/<string>([\\s\\S]*?)<\\/string>/g)].map((m) => m[1].replace(/&amp;/g, '&'))
-  : [.../^ExecStart=(.*)$/m.exec(text)[1].matchAll(/"((?:[^"\\\\]|\\\\.)*)"/g)].map((m) => m[1].replace(/\\\\(.)/g, '$1'));
-const child = spawn(argv[0], argv.slice(1), { detached: true, stdio: 'ignore' });
-fs.appendFileSync(${JSON.stringify(pids)}, child.pid + '\\n'); child.unref();
-`);
-  chmodSync(base.DEEP_HUB_LAUNCHER!, 0o755);
+  writeLauncher(base.DEEP_HUB_LAUNCHER!, pids);
   const setup = deep(base, 'setup');
   expect(setup.status, setup.stderr).toBe(0);
   expect(existsSync(files.hooks), 'setup with no Codex wrote no Codex hooks').toBe(false);
@@ -52,7 +44,7 @@ fs.appendFileSync(${JSON.stringify(pids)}, child.pid + '\\n'); child.unref();
   for (const name of ran) writeFileSync(join(sessions, name), '{}\n');
 }, 200_000);
 afterAll(() => {
-  for (const pid of existsSync(pids) ? readFileSync(pids, 'utf8').split('\n').filter(Boolean).map(Number) : []) try { process.kill(pid); } catch { continue; }
+  for (const pid of launched(pids)) try { process.kill(pid); } catch { continue; }
   removeHome(tmp);
 });
 
@@ -87,5 +79,32 @@ describe('an agent installed after setup', () => {
     const second = deep(withCodex, 'setup');
     expect(second.status, second.stderr).toBe(0);
     expect(Object.values(files).map(bytes)).toEqual(once);
+  }, 400_000);
+
+  it('stays out once you took DeepBuild out of it, whatever runs setup for you, until you run setup in a terminal or undo it all', () => {
+    const takeOut = () => {
+      vi.stubEnv('HOME', home);
+      takeOutOfCodex(join(home, '.deepbuild'));
+      vi.unstubAllEnvs();
+    };
+    const setupForYou = (): string => {
+      const { status, stderr } = deep(withCodex, 'setup');
+      expect(status, stderr).toBe(0);
+      return stderr;
+    };
+    takeOut();
+    expect(setupForYou()).toContain('you took DeepBuild out of it');
+    expect(bytes(files.hooks) ?? '').not.toContain('deep-hook');
+    expect(doctor().filter((i) => i.item === 'codex.hooks')).toEqual([]);
+
+    const setup = [process.execPath, '--no-warnings', CLI, 'setup'];
+    spawnSync('script', process.platform === 'darwin' ? ['-q', '/dev/null', ...setup] : ['-qec', setup.map((word) => `'${word}'`).join(' '), '/dev/null'], { env: withCodex, cwd: tmp, timeout: 150_000, stdio: 'ignore' });
+    expect(bytes(files.hooks) ?? '', 'you typed deep setup').toContain('deep-hook');
+
+    takeOut();
+    const undone = deep(withCodex, 'setup', '--undo');
+    expect(undone.status, undone.stderr).toBe(0);
+    setupForYou();
+    expect(bytes(files.hooks) ?? '', 'you undid it all, then set it up again').toContain('deep-hook');
   }, 400_000);
 });

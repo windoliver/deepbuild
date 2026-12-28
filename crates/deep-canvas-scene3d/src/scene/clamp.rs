@@ -57,7 +57,7 @@ fn place(
     } else {
         s
     };
-    let (x, y) = (vx * s, -vy * s);
+    let [x, y] = camera.mapping.bent([vx * s, -vy * s], camera.scale);
     let [c, sn] = camera.roll;
     let p = [
         camera.centre[0] + x * c - y * sn,
@@ -190,7 +190,12 @@ pub fn view_values(
     let Some(params) = params else {
         return refused("ref_unresolved", "camera");
     };
-    let camera = camera(params, [w, h], (&[], &[]), &format!("items/{cam}/params"))?;
+    let camera = camera(
+        params,
+        [w, h],
+        (&[], &[], &[]),
+        &format!("items/{cam}/params"),
+    )?;
     let safe = doc.get("safe").and_then(Value::as_f64).unwrap_or(24.0);
     let mut out = Vec::new();
     for id in ids {

@@ -6,15 +6,13 @@
 // The pages of the codes those errors carry read at deep://codes/<code>, with no tool call and no hub.
 // `deep mcp actions` serves the second server entry, deep-actions (#363): the plug-in actions' two tools in place of
 // the deep_* tools. `deep setup` writes deep-hook's `mcp` and `mcp actions`, which answer the same (#824, #3504).
-import { read, readdirSync, readFileSync } from 'node:fs';
 import net from 'node:net';
-import { CODES, codePage } from './codes.js';
-import { EXAMPLES, example } from './examples.js';
-import { deepResources, guide, guideNames, llmsText } from './llms.js';
+import { dirname, join } from 'node:path';
 import { endpoint, hubAddress } from './paths.js';
-import { shedStartup } from './settle.js';
+import { relaunchCollectingWithoutJit, shedStartup } from './settle.js';
 import { actionToolList, instructionsFor, nearest, toolList } from './tools.js';
 import { activePlant, line, nextBlock, refusal, startOf, type Refusal } from './wire.js';
+const { read, readdirSync, readFileSync, statSync } = process.getBuiltinModule('node:fs');
 
 type Obj = Record<string, unknown>;
 const UNREACHABLE_MS = 1000;
@@ -42,6 +40,7 @@ const supported = (): string[] => {
   return [...stateless].reverse().concat([...held].reverse());
 };
 const CACHED = new Set(['server/discover', 'tools/list', 'resources/list', 'resources/read']);
+const pages = async () => ({ ...(await import('./codes.js')), ...(await import('./examples.js')), ...(await import('./llms.js')) });
 const unreachable = (why: string): Refusal => refusal('unavailable', '', `The DeepBuild hub is unreachable (${why}); nothing was recorded. Call again once it is back.`, '', true);
 
 /**
@@ -51,6 +50,25 @@ const unreachable = (why: string): Refusal => refusal('unavailable', '', `The De
  */
 const LINE_CAP = 16 * 1024 * 1024;
 const CAP_TEXT = '16 MiB (16,777,216 bytes)';
+const PICTURE_CAP = 5 * 1024 * 1024;
+
+function pictures(reply: unknown): Obj[] {
+  const shots = (reply as { snapshots?: unknown } | null)?.snapshots;
+  if (!Array.isArray(shots)) return [];
+  const out: Obj[] = [];
+  for (const sha of new Set(shots.map((s) => (s as { sha256?: unknown } | null)?.sha256))) {
+    if (typeof sha !== 'string' || !/^[0-9a-f]{64}$/.test(sha)) continue;
+    try {
+      const file = join(dirname(hubAddress().path), 'evidence', sha.slice(0, 2), sha.slice(2));
+      if (statSync(file).size > PICTURE_CAP) continue;
+      const bytes = readFileSync(file);
+      if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) out.push({ type: 'image', data: bytes.toString('base64'), mimeType: 'image/png' });
+    } catch {
+      continue;
+    }
+  }
+  return out;
+}
 
 /**
  * Cuts bytes into lines of at most LINE_CAP bytes, each decoded once it is whole, so a line or a character cut across
@@ -267,6 +285,7 @@ async function* requests(): AsyncGenerator<string | null> {
 
 /** `deep mcp`, or `deep mcp actions` for deep-actions: serves the agent on stdin and stdout until stdin closes. */
 export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<number> {
+  relaunchCollectingWithoutJit();
   shedStartup();
   // #824's planted wrong program: deep mcp loads the hub's whole package and holds it while it serves. A worker's
   // entry throws outside its worker, and is passed over.
@@ -275,7 +294,8 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
     for (const file of readdirSync(dir).filter((f) => f.endsWith('.js'))) await import(new URL(file, dir).href).catch(() => undefined);
   }
   const hub = new Hub();
-  const tools = server === 'deep' ? toolList() : actionToolList();
+  let listed: ReturnType<typeof actionToolList> | undefined;
+  const tools = () => (listed ??= server === 'deep' ? toolList() : actionToolList());
   const write = (message: Obj) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
   const calls: Promise<void>[] = [];
   const cancelled = new Set<string>();
@@ -324,12 +344,16 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
         break;
       case 'tools/list':
         // The hub's list while it can be reached, so what is listed is what its check holds a call to; else this build's.
-        send({ id, result: { tools: (server === 'deep' ? await new Hub().tools() : undefined) ?? tools } });
+        send({ id, result: { tools: (server === 'deep' ? await new Hub().tools() : undefined) ?? tools() } });
+        setImmediate(shedStartup);
         break;
-      case 'resources/list':
+      case 'resources/list': {
+        const { CODES, deepResources } = await pages();
         send({ id, result: { resources: [...CODES.map((page) => ({ uri: `deep://codes/${page.code}`, name: page.code, description: page.meaning, mimeType: 'application/json' })), ...(server === 'deep' ? deepResources() : [])] } });
         break;
+      }
       case 'resources/read': {
+        const { CODES, EXAMPLES, codePage, example, guide, guideNames, llmsText } = await pages();
         const uri = String(params.uri);
         const guided = server === 'deep' && uri.startsWith('deep://guides/');
         if (server === 'deep' && (uri === 'deep://llms.txt' || guided)) {
@@ -347,9 +371,9 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
       case 'tools/call': {
         const name = String(params.name);
         // deep_start isn't listed, and the hub refuses it: no MCP call starts a session (#1330).
-        if (!tools.some((t) => t.name === name) && name !== 'deep_start') {
-          const near = nearest(name, tools.map((t) => t.name));
-          send({ id, error: { code: -32602, message: near ? `No tool ${name}; call ${near} in place of it.` : `No tool ${name}; the tools are ${tools.map((t) => t.name).join(', ')}.` } });
+        if (!tools().some((t) => t.name === name) && name !== 'deep_start') {
+          const near = nearest(name, tools().map((t) => t.name));
+          send({ id, error: { code: -32602, message: near ? `No tool ${name}; call ${near} in place of it.` : `No tool ${name}; the tools are ${tools().map((t) => t.name).join(', ')}.` } });
           break;
         }
         // A call that waits, such as deep_wait, holds up no other call.
@@ -358,7 +382,7 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
           // A plug-in action that started and failed is an error the agent sees, with its report (#363).
           const status = (value as { status?: unknown } | null)?.status;
           const failed = ok && ((server === 'deep-actions' && status === 'failed') || (name === 'deep_env' && status === 'BLOCKED'));
-          if (ok) send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: failed, structuredContent: value } });
+          if (ok) send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }, ...(name === 'deep_show' ? pictures(value) : [])], isError: failed, structuredContent: value } });
           else {
             const { next, ...error } = value as Refusal;
             send({ id, result: { content: [{ type: 'text', text: JSON.stringify(error) }, ...(next ? [nextBlock(next)] : [])], isError: true } });

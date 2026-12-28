@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and shared: each file builds deep-show and deep-gpu with cargo into the checkout's target folder (or $CARGO_TARGET_DIR) and runs deep-show run's export; ac8 and ac9 re-import through deep-gpu, and ac9 draws on the Metal device", "timed": [], "slow": ["ac3-meshopt.test.ts", "ac7-teeth.test.ts", "ac8-pairs.test.ts", "ac9-lobes.test.ts"] }

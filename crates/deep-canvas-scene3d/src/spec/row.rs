@@ -63,11 +63,21 @@ pub fn row(spec: &Spec, planted: Option<&str>) -> Value {
     } else {
         json!({"scene3d": "^1"})
     };
-    let document = json!({
+    let mut document = json!({
         "format": 1, "profile": "scene", "title": format!("The {} fixture", spec.kind),
         "description": format!("One {} for the sweep of its paths.", spec.kind),
         "size": [480, 360], "camera": "cam", "requires": {"modules": modules}, "items": items,
     });
+    if spec.params.iter().any(|q| q.declared() == COLLECTIONS) {
+        let solids: Vec<&String> = spec
+            .fixture
+            .as_object()
+            .into_iter()
+            .flat_map(|f| f.keys())
+            .filter(|id| *id != "it")
+            .collect();
+        document["collections"] = json!({"solids": {"members": solids}});
+    }
     let mut out = json!({"kind": spec.kind, "module": spec.module, "params": params, "dirty": dirty,
                          "fixture": {"document": document, "item": "it"}, "sweep": sweep});
     if let Some(reads) = spec.reads {

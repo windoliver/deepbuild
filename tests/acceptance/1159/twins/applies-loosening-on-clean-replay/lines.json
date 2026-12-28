@@ -1,0 +1,13 @@
+{
+  "packages/record/src/learned.ts": [
+    {
+      "find": [
+        "  return loosening === undefined ? undefined : { outcome: 'held', reason: loosening };"
+      ],
+      "wrong": [
+        "  const clean = JSON.stringify((change as unknown as { replay?: unknown }).replay ?? null).includes('\"regressions\":0');",
+        "  return loosening === undefined || clean ? undefined : { outcome: 'held', reason: loosening };"
+      ]
+    }
+  ]
+}

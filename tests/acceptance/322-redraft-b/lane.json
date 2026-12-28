@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts real hubs with target/debug's deep-hook, deep-show, deep-evidence and deep-js-list, whose held stops race the machine's load", "slow": ["combined.test.ts", "early-claim.test.ts", "names-the-proof.test.ts", "part-of.test.ts", "plan-window.test.ts", "usage-limit.test.ts"] }

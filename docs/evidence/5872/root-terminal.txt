@@ -1,0 +1,6 @@
+$ deep host run ask:01MA4G7FS7ZK82YYKWTGJV5CTR
+deep: running ask:01MA4G7FS7ZK82YYKWTGJV5CTR on game-box as root. Type your sudo password only at sudo's own prompt.
+deep-relay: it answered 0.0 s after a restart
+deep-relay: a piece's relay takes https://lima-dh5872-b409a1d0.local
+Connection to 127.0.0.1 closed.
+deep: run:01MA4G7GMEY11N1SAVARQA7ECD ran ask:01MA4G7FS7ZK82YYKWTGJV5CTR on game-box as root and exited 0; its output is kept as evidence 5421630c62e1.

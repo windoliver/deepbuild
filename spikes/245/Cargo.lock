@@ -1174,10 +1174,6 @@ name = "accesskit_macos"
 version = "0.26.3"
 
 [[patch.unused]]
-name = "fontdb"
-version = "0.23.0"
-
-[[patch.unused]]
 name = "glamx"
 version = "0.3.1"
 

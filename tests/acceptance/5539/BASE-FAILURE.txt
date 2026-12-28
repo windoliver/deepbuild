@@ -1,0 +1,19 @@
+Base e8ff7493e6b62be4c5ec7e10490d49bd9771118c
+node scripts/throttle.mjs test --wait 4 -- node --test tests/acceptance/5539/recipes.test.mjs
+Selected output
+ℹ tests 3
+ℹ pass 0
+ℹ fail 3
+ℹ skipped 0
+test at tests/acceptance/5539/recipes.test.mjs:55:1
+  AssertionError [ERR_ASSERTION]: the retired folders must be absent
+    actual: 4,
+    expected: 0,
+test at tests/acceptance/5539/recipes.test.mjs:83:1
+  AssertionError [ERR_ASSERTION]: BLOCKED missing deepbuild/lights_cm@1.0.0
+    actual: false,
+    expected: true,
+test at tests/acceptance/5539/recipes.test.mjs:129:1
+  AssertionError [ERR_ASSERTION]: joint names must be described without product names
+    actual: true,
+    expected: false,

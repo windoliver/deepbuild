@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::expr::{Expr, Scope};
 use deep_canvas::interval::Iv;
 use serde_json::{json, Map, Value};
@@ -16,7 +17,7 @@ use deep_canvas::schedule::core_ops::Datum;
 use crate::curve::Key;
 use crate::doc::{self, Feel, Motion, Refused, Target};
 use crate::eval::{Local, Validity};
-use crate::input::{Entry, Inputs};
+use crate::input::{entries_of, Entry, Inputs};
 
 /// Slots each item's transform takes: pos, rot and scale, three each.
 pub const TRANSFORM: usize = 9;
@@ -160,14 +161,14 @@ pub(crate) struct Compiled {
 }
 
 /// A placement's write: one clip channel into one bound item's slots, after its target's delay.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Write {
     pub(crate) channel: usize,
     pub(crate) delay: i64,
     pub(crate) slot: usize,
     pub(crate) width: usize,
     /// An add placement's reference pose (`add_from`).
-    pub(crate) reference: [f64; 4],
+    pub(crate) reference: Vec<f64>,
 }
 
 /// The mix placements on one path: each placement and write, by placement ID (Placement:
@@ -180,113 +181,8 @@ pub(crate) struct Mix {
     pub(crate) members: Vec<(usize, usize)>,
 }
 
-/// The planted wrong programs the #489 acceptance tests must fail, reachable only through
-/// `deep-motion eval`'s `planted` field.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Planted {
-    #[default]
-    None,
-    /// A follow channel that steps from the previous frame's value, not its closed form.
-    FollowStepsFromPreviousFrame,
-    /// A scheduler that orders whole items, not components.
-    SchedulesWholeItems,
-    /// A spring key that ignores its velocity.
-    SpringDropsVelocity,
-    /// A `per_loop` whose period is rounded to a whole flick first.
-    PerLoopRoundsPeriod,
-    /// A transition that restarts from its old target, not from where the value is.
-    TransitionRestarts,
-    /// #466: a dip that cross-fades its two sides under its color at half weight.
-    DipCrossFadesUnderInk,
-    /// #466: an iris centred where its item stood at the window's first flick.
-    IrisCenterAtWindowStart,
-    /// #466: a motif's rate in beats counted at the tempo map's first segment's BPM throughout.
-    MotifBeatsAtFirstTempo,
-    /// #490: a table's interval form from 8 samples between its range's ends.
-    TableFormSamples8,
-    /// #1646: cells takes its seed with the time, so a still point's outputs move.
-    CellsSeededFromT,
-    /// #490: a pulse that leaves 1e-6 at its end.
-    PulseLeavesResidue,
-    /// #490: out_back with its fixed 1.70158, ignoring `overshoot`.
-    BackIgnoresParams,
-    /// #490: an opening of `ease@1` that renumbers its entries.
-    EaseRenumbered,
-    /// #491: a beat grid kept in f32 seconds.
-    BeatGridF32,
-    /// #492: a placement that turns t into f32 seconds before the repeat wraps it.
-    PlacementF32Seconds,
-    /// #492: a replay that runs at rate 1, whatever its rate says.
-    ReplayAtRate1,
-    ReplayIgnoresEntries,
-    ChartKeepsRowsOnSeek,
-    /// #492: rotations blended per component, signs unaligned.
-    BlendPerComponent,
-    /// #492: rotations slerped the long way round.
-    SlerpLongArc,
-    /// #492: an active placement that puts every other path on its item back to the base.
-    UnkeyedResetsToBase,
-    /// #492: a ramp that sums the rate times the frame step.
-    RampSumsPerFrame,
-    /// #544: a check that accepts a reader naming a kind or field a logic item doesn't emit.
-    AcceptsUndeclaredOccurrence,
-    /// #492: a `then: lag` hitstop that matches in parent time.
-    HitstopMatchesParentTime,
-    /// #493: a log zoom that eases the view width, not its logarithm.
-    LogZoomEasesWidth,
-    /// #493: framing that bounds the kept items from 30 samples a second.
-    FramerSamples30Hz,
-    /// #493: framing that fits the frames' samples, never refusing a bound it can't settle.
-    FramerFitsSamples,
-    /// #493: a lens zoom that eases the field of view in degrees.
-    LensZoomEasesFovDegrees,
-    /// #493: a lens zoom that dollies at its starting field of view.
-    LensZoomDollies,
-    /// #493: a whip that eases each half in and out.
-    WhipEasesHalves,
-    /// #493: a shake drawing a new random offset each frame.
-    ShakeFreshPerFrame,
-    /// #493: a shot that writes roll 0 whatever its roll.
-    ShotWritesRoll0,
-    /// #493: a pan that turns right whatever its angle.
-    PanIgnoresAngle,
-    /// #493: a match cut's incoming shot framed by its keep, ignoring the match.
-    MatchFramerIgnoresMatch,
-    /// #493: a kick drawing a fresh random offset each frame.
-    KickFreshPerFrame,
-    /// #504: a stage's glide that eases the camera's target alone, its eye on the framed position
-    /// from the entry's frame.
-    StageGlideMovesTargetOnly,
-    /// #504: a take-apart that moves every target at once, its stagger dropped.
-    TakeApartAllAtOnce,
-    /// #504: framing that bounds an assembly's parts where they start, without the take-apart.
-    FramerIgnoresApart,
-    /// #504: readouts filled from the values as the document writes them, not as the frame
-    /// evaluates them (read by the hosts that fill readouts through `eval::shown_doc`).
-    ReadoutReadsDocument,
-    /// #504: an assembly's value stepping toward its writer's from the value the previous
-    /// evaluated frame left: frame history.
-    AssemblyValueFromPreviousFrame,
-    /// #504: stages whose `set` sets nothing.
-    StageSetIgnored,
-    /// #504: a replayed control bounded by its whole range, never by its entries.
-    ReplayBoundsWholeRange,
-    /// #504: a slider's entries dropped, so it reads its default whatever you set.
-    SliderEntriesIgnored,
-    /// #504: a stage's shot that cuts to its pose at its entry, never gliding.
-    StageShotCuts,
-    ConstraintBuildsVectorPerFrame,
-}
-
-impl Planted {
-    fn arc(self) -> crate::quat::Arc {
-        match self {
-            Planted::BlendPerComponent => crate::quat::Arc::Chord,
-            Planted::SlerpLongArc => crate::quat::Arc::Long,
-            _ => crate::quat::Arc::Short,
-        }
-    }
-}
+mod planted;
+pub use planted::Planted;
 
 /// What an evaluation takes besides the document: the input track's entries, the viewer's
 /// reduced-motion preference, and a planted program.
@@ -302,6 +198,7 @@ pub struct Options {
     /// The auto layout solve a frame's layout glide reads (#491), given by the host: each laid-out
     /// item's `[x, y, w, h]`, or the code and item it refuses with.
     pub layout: Option<Layout>,
+    pub size: Option<[f64; 2]>,
 }
 
 /// A document's auto layout: each laid-out item's box `[x, y, w, h]`.
@@ -310,22 +207,8 @@ pub type Boxes = std::collections::BTreeMap<String, [f64; 4]>;
 /// Each layout glide's channel, with the boxes of the layout at each of its keys (#491).
 pub(crate) type Glides = Vec<(usize, Vec<Boxes>)>;
 
-/// The host's auto layout solve, the canvas core's layout module (canvas primitives: Auto layout).
-#[derive(Clone, Copy)]
-pub struct Layout(pub fn(&Value) -> Result<Boxes, (String, String)>);
-
-impl std::fmt::Debug for Layout {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Layout")
-    }
-}
-
-/// One solve gives one answer, so any two are the same program.
-impl PartialEq for Layout {
-    fn eq(&self, _: &Layout) -> bool {
-        true
-    }
-}
+mod layout;
+pub use layout::Layout;
 
 /// The input track's hash: SHA-256 over each entry's time, player, seq, control and value, in
 /// the track's (t, player, seq) order, so the order entries arrived in never enters it (#497).
@@ -401,6 +284,7 @@ pub struct Program {
     pub(crate) staggered: Vec<Staggered>,
     /// #450: its 2D trails' whole-window bakes, taken once and kept with it.
     pub trails: crate::trail::Bakes,
+    pub(crate) other_times: Option<crate::other_times::OtherTimes>,
     /// #507: the timeline's position on the clock, through the stops' holds and jumps.
     pub path: crate::present::Path,
     /// #903: the tour's linear keys on the inline track, whose controls' values move.
@@ -461,6 +345,7 @@ pub struct State {
     pub degenerate: Vec<bool>,
     /// An earlier chain a lag reads (#495), which leaves the lagging drivers out.
     nested: bool,
+    scratch: Vec<f64>,
 }
 
 fn number(v: Option<&Value>) -> Option<f64> {
@@ -499,11 +384,7 @@ fn resolve_of(
                 Some((id, part)) => (id, Some(part)),
                 None => (of.as_str(), None),
             };
-            let unresolved = || Refused {
-                code: "ref_unresolved",
-                path: at.clone(),
-                detail: None,
-            };
+            let unresolved = || Refused::new("ref_unresolved", at.clone());
             let item = items.get(id).ok_or_else(unresolved)?;
             let shape = crate::morph::of_item(item, part).ok_or_else(unresolved)?;
             let world = crate::morph::placed(item, &shape);
@@ -545,14 +426,19 @@ fn refuse_unknown_assemblies(
             .strip_prefix("assemblies/")
             .is_some_and(|id| !assemblies.iter().any(|a| a.id == id));
         if unknown {
-            return Err(Refused {
-                code: "ref_unresolved",
-                path,
-                detail: None,
-            });
+            return Err(Refused::new("ref_unresolved", path));
         }
     }
     Ok(())
+}
+
+fn group_of(name: &str) -> Option<usize> {
+    ["pos", "rot", "scale"].iter().position(|n| *n == name)
+}
+
+fn component(group: &str, k: &str) -> Option<usize> {
+    let k = k.parse::<usize>().ok().filter(|k| *k < 3)?;
+    Some(3 * group_of(group)? + k)
 }
 
 /// The authored value at `path` inside `item`, `width` components wide.
@@ -661,6 +547,9 @@ impl Program {
                 run.fill(*fill);
                 if let Some(at) = at {
                     authored(at, &[name], 3, run);
+                    if *name == "rot" && at["rot"].is_number() {
+                        run.rotate_left(1);
+                    }
                 }
             }
         }
@@ -685,13 +574,11 @@ impl Program {
             .collect();
         // The toggles' and stages' entries move #417's follows and stage shots.
         let Some(inputs) = Inputs::new(&motion, Feel::default(), &options.input) else {
-            return Err(Refused {
-                code: "ref_unresolved",
-                path: "track".into(),
-                detail: Some(Box::new(
-                    json!({"why": "an entry's value is none of its control's options"}),
-                )),
-            });
+            return Err(Refused::with(
+                "ref_unresolved",
+                "track",
+                json!({"why": "an entry's value is none of its control's options"}),
+            ));
         };
         let mut program = Program {
             items,
@@ -723,6 +610,7 @@ impl Program {
             members,
             staggered: Vec::new(),
             trails: Default::default(),
+            other_times: crate::other_times::OtherTimes::of(doc, motion.frame_rate)?,
             path: Default::default(),
             ramps: doc::ramps(doc),
         };
@@ -740,13 +628,11 @@ impl Program {
                 .and_then(Value::as_str)
                 == Some("frame@1");
             if !frame || program.options.layout.is_none() {
-                return Err(Refused {
-                    code: "layout_refused",
-                    path: format!("channels/{}/target", c.id),
-                    detail: Some(Box::new(
-                        json!({"why": if frame { "this host has no auto layout solve to glide it" } else { "only a frame@1 is laid out" }, "item": c.target.owner}),
-                    )),
-                });
+                return Err(Refused::with(
+                    "layout_refused",
+                    format!("channels/{}/target", c.id),
+                    json!({"why": if frame { "this host has no auto layout solve to glide it" } else { "only a frame@1 is laid out" }, "item": c.target.owner}),
+                ));
             }
         }
         if let (Some(solve), true) = (program.options.layout, frames) {
@@ -759,17 +645,13 @@ impl Program {
         }
         let on_euler =
             |c: &doc::Channel| c.ty == doc::ValueType::Quat && c.target.field == ["at", "rot"];
-        let rotations = motion
+        let mut rotations = motion
             .channels
             .iter()
             .chain(motion.clips.iter().flat_map(|c| &c.channels));
-        if let Some(c) = rotations.into_iter().find(|c| on_euler(c)) {
+        if let Some(c) = rotations.find(|c| on_euler(c) && !c.target.owner.contains('#')) {
             // A transform's rot is three Euler degrees; four numbers there would draw as nonsense.
-            return Err(Refused {
-                code: "bad_type",
-                path: format!("channels/{}/type", c.id),
-                detail: None,
-            });
+            return Err(Refused::new("bad_type", format!("channels/{}/type", c.id)));
         }
         let mut values = 0;
         for channel in &motion.channels {
@@ -803,15 +685,14 @@ impl Program {
                         }
                         let width = channel.curve.keys.first().map_or(1, |k| k.value.len());
                         let slot = program.slot(items_json, &binding.item, &channel.target, width);
-                        program.mark_type(slot, channel.ty);
-                        program.mark_written(slot);
-                        let mut reference = [0.0; 4];
-                        let run = &mut reference[..width.min(4)];
+                        program.mark_placed(slot, channel, &placement.clip)?;
+                        let mut reference = vec![0.0; width];
+                        let run = &mut reference[..];
                         match placement.blending.add_from {
                             doc::AddFrom::First => channel.curve.sample_into(i64::MIN / 2, run),
                             doc::AddFrom::At(t) => channel.curve.sample_into(t, run),
                             doc::AddFrom::Bind => {
-                                run.copy_from_slice(&program.base[slot..slot + width.min(4)]);
+                                run.copy_from_slice(&program.base[slot..slot + width]);
                                 0
                             }
                         };
@@ -865,39 +746,28 @@ impl Program {
                 if let Some(other) = (0..program.drivers.len())
                     .find(|&o| program.drivers[o].0 == s && lags(&program, o))
                 {
-                    return Err(Refused {
-                        code: "lag_cycle",
-                        path: format!("drivers/{}/expr", motion.drivers[d].id),
-                        detail: Some(Box::new(
-                            json!({"driver": motion.drivers[d].id, "why": format!("it lags a slot drivers/{} writes with a lag of its own", motion.drivers[other].id)}),
-                        )),
-                    });
+                    return Err(Refused::with(
+                        "lag_cycle",
+                        format!("drivers/{}/expr", motion.drivers[d].id),
+                        json!({"driver": motion.drivers[d].id, "why": format!("it lags a slot drivers/{} writes with a lag of its own", motion.drivers[other].id)}),
+                    ));
                 }
             }
         }
-        for limit in &motion.limits {
-            let Some(i) = program.items.iter().position(|x| *x == limit.owner) else {
-                return Err(Refused {
-                    code: "ref_unresolved",
-                    path: format!("constraints/{}/owner", limit.id),
-                    detail: None,
-                });
-            };
-            let group = ["pos", "rot", "scale"]
+        let index_of = |items: &[String], id: &str, path: String| {
+            items
                 .iter()
-                .position(|g| *g == limit.group)
-                .unwrap_or(0);
+                .position(|x| x == id)
+                .ok_or(Refused::new("ref_unresolved", path))
+        };
+        for limit in &motion.limits {
+            let owner = format!("constraints/{}/owner", limit.id);
+            let i = index_of(&program.items, &limit.owner, owner)?;
+            let group = group_of(limit.group).unwrap_or(0);
             program
                 .limits
                 .push((i * TRANSFORM + 3 * group, limit.bounds));
         }
-        let index_of = |items: &[String], id: &str, path: String| {
-            items.iter().position(|x| x == id).ok_or(Refused {
-                code: "ref_unresolved",
-                path,
-                detail: None,
-            })
-        };
         for c in &motion.constraints {
             use doc::Kind;
             let path = format!("constraints/{}", c.id);
@@ -922,11 +792,7 @@ impl Program {
             let chain = match &c.kind {
                 Kind::Reach2 { chain, .. } => {
                     if chain[0] != c.owner {
-                        return Err(Refused {
-                            code: "bad_doc",
-                            path: format!("{path}/chain"),
-                            detail: None,
-                        });
+                        return Err(Refused::new("bad_doc", format!("{path}/chain")));
                     }
                     [
                         index_of(&program.items, &chain[1], format!("{path}/chain/1"))?,
@@ -1008,6 +874,7 @@ impl Program {
     fn resolve_times(&mut self, doc: &Map<String, Value>) -> Result<(), Refused> {
         use crate::remap::{self, Pending};
         let controls = doc.get("controls").and_then(Value::as_object);
+        let default_of = |id: &str| controls?.get(id)?.get("default");
         let times = |this: &Program,
                      filter: &crate::occurrence::Filter,
                      path: String|
@@ -1016,16 +883,9 @@ impl Program {
             let reader = path.splitn(3, '/').take(2).collect::<Vec<_>>().join("/");
             let list = this
                 .occurrences(filter, doc, &reader, &[])?
-                .ok_or_else(|| Refused {
-                    code: "ref_unresolved",
-                    path: path.clone(),
-                    detail: None,
-                })?;
-            crate::occurrence::filtered(filter, list).map_err(|r| Refused {
-                code: r.code,
-                path,
-                detail: Some(Box::new(json!({"why": r.why}))),
-            })
+                .ok_or_else(|| Refused::new("ref_unresolved", path.clone()))?;
+            crate::occurrence::filtered(filter, list)
+                .map_err(|r| Refused::with(r.code, path, json!({"why": r.why})))
         };
         for r in 0..self.motion.remaps.len() {
             let Some(pending) = self.motion.remaps[r].pending.clone() else {
@@ -1068,16 +928,14 @@ impl Program {
                     remap::replay(&list, &ends, *before, *after, rate)
                 }
                 Pending::Scrub { control } => {
-                    let default = controls
-                        .and_then(|c| c.get(control))
-                        .and_then(|c| c.get("default"))
-                        .and_then(Value::as_f64)
-                        .unwrap_or(0.0);
+                    let default = default_of(control).and_then(Value::as_f64).unwrap_or(0.0);
                     remap::scrub(&self.control_entries(control), default)
                 }
+                Pending::Logic { rate } => remap::logic_of(doc, rate, path, self.options.planted)?,
             };
             self.motion.remaps[r].segs = segs;
         }
+        remap::planted_logic(&mut self.motion, self.options.planted);
         if self.options.planted == Planted::RampSumsPerFrame {
             let (p, q) = self.motion.frame_rate;
             let step = deep_canvas::grammar::FLICKS_PER_SECOND * i64::from(q) / i64::from(p);
@@ -1120,24 +978,13 @@ impl Program {
             let Some(switch) = &self.motion.placements[p].blending.switch else {
                 continue;
             };
-            let default = controls
-                .and_then(|c| c.get(&switch.control))
-                .and_then(|c| c.get("default"))
-                .cloned();
-            let Some(first) = default else {
-                return Err(Refused {
-                    code: "ref_unresolved",
-                    path: format!("placements/{}/switch/control", self.motion.placements[p].id),
-                    detail: None,
-                });
+            let Some(first) = default_of(&switch.control).cloned() else {
+                return Err(Refused::new(
+                    "ref_unresolved",
+                    format!("placements/{}/switch/control", self.motion.placements[p].id),
+                ));
             };
-            let mut entries: Vec<&Entry> = self
-                .options
-                .input
-                .iter()
-                .filter(|e| e.control == switch.control)
-                .collect();
-            entries.sort_by_key(|e| e.key());
+            let entries = entries_of(&self.options.input, &switch.control);
             // A synced change waits for the placement's next pass, or for the change before it.
             let placement = &self.motion.placements[p];
             let pass = placement
@@ -1167,14 +1014,7 @@ impl Program {
 
     /// `control`'s input track entries in time order, with values as numbers.
     fn control_entries(&self, control: &str) -> Vec<(i64, f64)> {
-        let mut entries: Vec<&Entry> = self
-            .options
-            .input
-            .iter()
-            .filter(|e| e.control == control)
-            .collect();
-        entries.sort_by_key(|e| e.key());
-        entries
+        entries_of(&self.options.input, control)
             .into_iter()
             .filter_map(|e| Some((e.t, e.value.as_f64()?)))
             .collect()
@@ -1221,12 +1061,12 @@ impl Program {
     /// A path takes one writer (The order of one evaluation): the placements on it, or one
     /// channel, follow or bound value; then at most one driver. A second is refused, naming both.
     fn refuse_second_writers(&self, doc: &Map<String, Value>) -> Result<(), Refused> {
-        let refused = |a: &str, b: &str, slot: usize| Refused {
-            code: "second_writer",
-            path: format!("{a} and {b}"),
-            detail: Some(Box::new(
+        let refused = |a: &str, b: &str, slot: usize| {
+            Refused::with(
+                "second_writer",
+                format!("{a} and {b}"),
                 json!({"writers": [a, b], "item": self.item_of(slot)}),
-            )),
+            )
         };
         let mut writers: std::collections::BTreeMap<usize, String> = Default::default();
         let mut claim = |slot: usize, entry: String| -> Result<(), Refused> {
@@ -1266,12 +1106,7 @@ impl Program {
             }
         }
         // A status binding owns its paint slot: nothing else writes it.
-        for (id, binding) in doc
-            .get("status_bindings")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, binding) in entries_in(doc.get("status_bindings")) {
             let Some(target) = binding.get("target").and_then(Value::as_str) else {
                 continue;
             };
@@ -1392,11 +1227,11 @@ impl Program {
     fn refuse_look_ahead(&self) -> Result<(), Refused> {
         for r in self.motion.remaps.iter().filter(|r| r.runs_ahead()) {
             if let Some(read) = self.input_read(r) {
-                return Err(Refused {
-                    code: "look_ahead_on_input",
-                    path: format!("time_remaps/{}: {read}", r.id),
-                    detail: Some(Box::new(json!({"remap": r.id, "read": read}))),
-                });
+                return Err(Refused::with(
+                    "look_ahead_on_input",
+                    format!("time_remaps/{}: {read}", r.id),
+                    json!({"remap": r.id, "read": read}),
+                ));
             }
         }
         Ok(())
@@ -1441,10 +1276,8 @@ impl Program {
         first: &doc::First,
     ) -> Result<doc::Marker, Refused> {
         let id = &first.marker.id;
-        let refused = |code: &'static str, why: String| Refused {
-            code,
-            path: first.path.clone(),
-            detail: Some(Box::new(json!({"marker": id, "why": why}))),
+        let refused = |code: &'static str, why: String| {
+            Refused::with(code, first.path.clone(), json!({"marker": id, "why": why}))
         };
         let expr = Expr::compile(&first.expr, &self.options.scope, DRIVER_OPS)
             .map_err(|r| refused("bad_doc", format!("{}: {}", r.call, r.why)))?;
@@ -1467,7 +1300,7 @@ impl Program {
                 continue;
             };
             let at = format!("{}/{}", target.owner, target.field.join("/"));
-            let local = matches!(target.field.as_slice(), [a, g, k] if a == "at" && ["pos", "rot", "scale"].contains(&g.as_str()) && k.parse::<usize>().is_ok_and(|k| k < 3));
+            let local = matches!(target.field.as_slice(), [a, g, k] if a == "at" && component(g, k).is_some());
             if !local || !self.items.contains(&target.owner) {
                 return Err(refused("first_unsettled", format!("`{name}` reads {at}: a first time reads an item's at/pos, at/rot or at/scale component")));
             }
@@ -1596,9 +1429,10 @@ impl Program {
         if w != "world" {
             return None;
         }
-        let g = ["pos", "rot", "scale"].iter().position(|n| n == g)?;
-        let k = k.parse::<usize>().ok().filter(|k| *k < 3)?;
-        Some((self.items.iter().position(|x| x == owner)?, 3 * g + k))
+        Some((
+            self.items.iter().position(|x| x == owner)?,
+            component(g, k)?,
+        ))
     }
 
     /// Each follow channel's segments, over its source's changes: a keyed source's keys, or
@@ -1638,13 +1472,6 @@ impl Program {
                     .iter()
                     .find(|(c, _)| c == id)
                     .map_or(0.0, |c| c.1);
-                let mut entries: Vec<&Entry> = self
-                    .options
-                    .input
-                    .iter()
-                    .filter(|e| e.control == *id)
-                    .collect();
-                entries.sort_by_key(|e| e.key());
                 let value = |e: &Entry| {
                     e.value
                         .as_f64()
@@ -1652,7 +1479,7 @@ impl Program {
                 };
                 (
                     default,
-                    entries
+                    entries_of(&self.options.input, id)
                         .iter()
                         .filter_map(|e| Some((e.t, value(e)?)))
                         .collect(),
@@ -1735,14 +1562,6 @@ impl Program {
         }
     }
 
-    /// An enum field's label for the index a slot holds.
-    pub fn label(&self, slot: f64) -> &str {
-        self.motion
-            .labels
-            .get(slot.max(0.0) as usize)
-            .map_or("", String::as_str)
-    }
-
     /// Marks the field at `slot` as one something writes.
     fn mark_written(&mut self, slot: usize) {
         if let Some(f) = self.fields.iter_mut().find(|f| f.slot == slot) {
@@ -1770,27 +1589,20 @@ impl Program {
         // A vec3 on a whole `at` vector writes the transform's own three slots, so a frame draws
         // it as it draws a component's.
         if let (Some(i), [at, name], 3) = (item, target.field.as_slice(), width) {
-            if let (true, Some(g)) = (
-                at == "at",
-                ["pos", "rot", "scale"].iter().position(|n| n == name),
-            ) {
+            if let (true, Some(g)) = (at == "at", group_of(name)) {
                 return i * TRANSFORM + 3 * g;
             }
         }
-        if let (Some(i), [at, name, k]) = (item, target.field.as_slice()) {
-            let group = ["pos", "rot", "scale"].iter().position(|n| n == name);
-            if let (true, Some(g), Ok(k)) = (at == "at", group, k.parse::<usize>()) {
-                if k < 3 && width == 1 {
-                    return i * TRANSFORM + 3 * g + k;
-                }
+        if let (Some(i), [at, name, k], 1) = (item, target.field.as_slice(), width) {
+            if let (true, Some(k)) = (at == "at", component(name, k)) {
+                return i * TRANSFORM + k;
             }
         }
         let data = owner.strip_prefix("data/").map(str::to_string);
-        if let Some(f) = self
-            .fields
-            .iter()
-            .find(|f| f.item == item && f.path == target.field && f.data == data)
-        {
+        let path = crate::channel_values::field_path(item, owner, &target.field);
+        if let Some(f) = self.fields.iter().find(|f| {
+            f.item == item && f.path == path && f.data == data && (item.is_some() || data.is_some())
+        }) {
             return f.slot;
         }
         let slot = self.base.len();
@@ -1805,7 +1617,7 @@ impl Program {
         }
         self.fields.push(Field {
             item,
-            path: target.field.clone(),
+            path,
             slot,
             width,
             boolean: false,
@@ -1835,6 +1647,7 @@ impl Program {
             previous: vec![None; self.assemblies.len()],
             degenerate: vec![false; self.constraints.len()],
             nested: false,
+            scratch: Vec::with_capacity(self.widest_write()),
         }
     }
 
@@ -2020,7 +1833,8 @@ impl Program {
         for (p, placement) in motion.placements.iter().enumerate() {
             state.locals[p] = placement.local(motion, timeline);
         }
-        let mut scratch = [0.0; 4];
+        let mut scratch = std::mem::take(&mut state.scratch);
+        scratch.resize(self.widest_write(), 0.0);
         for step in &self.order {
             match *step {
                 Step::Channel(c) => {
@@ -2074,7 +1888,7 @@ impl Program {
                         timeline
                     };
                     let channel = &clip.channels[w.channel];
-                    let run = &mut scratch[..w.width.min(4)];
+                    let run = &mut scratch[..w.width];
                     if self.options.planted == Planted::UnkeyedResetsToBase
                         && placement.local_after(motion, at, w.delay).is_some()
                     {
@@ -2088,8 +1902,8 @@ impl Program {
                                 .copy_from_slice(&self.base[other.slot..other.slot + other.width]);
                         }
                     }
-                    let slots = &mut state.slots[w.slot..w.slot + run.len()];
-                    let mut land = |local: i64, start: i64| {
+                    let slots = &mut state.slots[w.slots()];
+                    let landed = placement.each_run(motion, at, w.delay, |local, start| {
                         channel.read(local, run);
                         let weight = self.weight(p, start, timeline);
                         crate::blend::over(
@@ -2101,29 +1915,11 @@ impl Program {
                             &w.reference[..run.len()],
                             slots,
                         );
-                    };
-                    let mut overlaps = false;
-                    for start in placement.overlapping(motion, at, w.delay) {
-                        land(placement.local_in_run(motion, at, start).local, start);
-                        overlaps = true;
+                    });
+                    if !landed {
+                        continue;
                     }
-                    if !overlaps {
-                        let Some(l) = placement.local_after(motion, at, w.delay) else {
-                            continue;
-                        };
-                        land(
-                            l.local,
-                            placement
-                                .run_start(at, w.delay)
-                                .unwrap_or(placement.start + w.delay),
-                        );
-                    }
-                    let run = &scratch[..w.width.min(4)];
-                    note(
-                        &Event::Placement(p, w.slot..w.slot + run.len()),
-                        &[],
-                        &state.slots,
-                    );
+                    note(&Event::Placement(p, w.slots()), &[], &state.slots);
                 }
                 Step::Mix(m) => {
                     let mix = &self.mixes[m];
@@ -2137,7 +1933,7 @@ impl Program {
                         let Some(clip) = motion.clip(&placement.clip) else {
                             continue;
                         };
-                        let mut land = |local: i64, start: i64| {
+                        placement.each_run(motion, timeline, w.delay, |local, start| {
                             let weight = self.weight(p, start, timeline);
                             if weight != 0.0 {
                                 let run = &mut scratch[..mix.width];
@@ -2145,22 +1941,7 @@ impl Program {
                                 crate::blend::mix_in(mix.turns, weight, run, base, sum);
                                 moved = true;
                             }
-                        };
-                        let mut overlaps = false;
-                        for start in placement.overlapping(motion, timeline, w.delay) {
-                            land(placement.local_in_run(motion, timeline, start).local, start);
-                            overlaps = true;
-                        }
-                        if !overlaps {
-                            if let Some(l) = placement.local_after(motion, timeline, w.delay) {
-                                land(
-                                    l.local,
-                                    placement
-                                        .run_start(timeline, w.delay)
-                                        .unwrap_or(placement.start + w.delay),
-                                );
-                            }
-                        }
+                        });
                     }
                     if moved && mix.turns {
                         sum.copy_from_slice(&crate::quat::normalized(crate::quat::of(sum)));
@@ -2205,17 +1986,14 @@ impl Program {
                 }
             }
         }
+        scratch.clear();
+        state.scratch = scratch;
         state.valid_until = self.next_change(t, doc_t, validity, Default::default());
-    }
-
-    pub(crate) fn valid_until_at(&self, t: i64) -> Option<i64> {
-        let (doc_t, _) = self.position(t);
-        self.next_change(t, doc_t, Validity::Full, Default::default())
     }
 
     /// The earliest `t` after a frame at `t` (timeline position `doc_t`) at which what `counts`
     /// keeps, or the input track, changes next.
-    fn next_change(
+    pub(crate) fn next_written(
         &self,
         t: i64,
         doc_t: i64,
@@ -2244,7 +2022,7 @@ impl Program {
         let staggered = self
             .staggered
             .iter()
-            .filter_map(|s| s.follow.next_change(t))
+            .filter_map(|s| s.follow.next_seen(t, validity))
             .min();
         // #903: a tour's linear key moves its control at every flick of its segment.
         let ramped = self.ramps.iter().filter(|r| r.end > t);
@@ -2443,13 +2221,14 @@ fn range_check(c: &doc::Channel) -> Result<(), Refused> {
     };
     let keys = &c.curve.keys;
     let out = |v: f64| v < lo || v > hi;
-    let refuse = |key: &str, what: String| Refused {
-        code: "out_of_range",
-        path: format!(
-            "channels/{}/keys/{key}: {what}, outside the range [{lo}, {hi}]",
-            c.id
-        ),
-        detail: None,
+    let refuse = |key: &str, what: String| {
+        Refused::new(
+            "out_of_range",
+            format!(
+                "channels/{}/keys/{key}: {what}, outside the range [{lo}, {hi}]",
+                c.id
+            ),
+        )
     };
     for (i, a) in keys.iter().enumerate() {
         if let Some(v) = a.value.iter().find(|v| out(**v)) {
@@ -2520,10 +2299,12 @@ fn layouts(
     solve: Layout,
 ) -> Result<(Boxes, Glides), Refused> {
     let run = |doc: Value| {
-        solve.0(&doc).map_err(|(code, item)| Refused {
-            code: "layout_refused",
-            path: format!("items/{item}"),
-            detail: Some(Box::new(json!({"why": code, "item": item}))),
+        solve.0(&doc).map_err(|(code, item)| {
+            Refused::with(
+                "layout_refused",
+                format!("items/{item}"),
+                json!({"why": code, "item": item}),
+            )
         })
     };
     let still = run(Value::Object(doc.clone()))?;
@@ -2548,11 +2329,10 @@ fn layouts(
                     params.insert("layout".into(), Value::String(label));
                 }
                 _ => {
-                    return Err(Refused {
-                        code: "ref_unresolved",
-                        path: format!("channels/{}/target", channel.id),
-                        detail: None,
-                    })
+                    return Err(Refused::new(
+                        "ref_unresolved",
+                        format!("channels/{}/target", channel.id),
+                    ))
                 }
             }
             at_keys.push(run(with)?);
@@ -2601,13 +2381,11 @@ fn open_eases(motion: &mut Motion, options: &Options) -> Result<(), Refused> {
                 match options.scope.eases.get(name.as_str()) {
                     Some(t) => *table = Some(Arc::new(t.clone())),
                     None => {
-                        return Err(Refused {
-                            code: "ref_unresolved",
-                            path: format!("channels/{}/keys/{}/interp/ease/table", c.id, k.id),
-                            detail: Some(Box::new(
-                                json!({"table": name, "why": "no pack gives this ease table"}),
-                            )),
-                        })
+                        return Err(Refused::with(
+                            "ref_unresolved",
+                            format!("channels/{}/keys/{}/interp/ease/table", c.id, k.id),
+                            json!({"table": name, "why": "no pack gives this ease table"}),
+                        ))
                     }
                 }
             }
@@ -2644,6 +2422,7 @@ fn pose(slots: &[f64], first: usize) -> crate::constraint::Pose {
 
 mod groups;
 mod parent;
+mod placed;
 use parent::parent_to;
 
 impl Program {
@@ -2663,20 +2442,12 @@ impl Program {
             || self.limits.iter().any(|(first, _)| hits(*first, 3))
     }
 
-    /// Document channel `id`'s value at `state`'s time, its first component, before it is
-    /// stored in its target: what a light's `flicker` scales its power by (#421).
-    pub fn channel_value(&self, state: &State, id: &str) -> Option<f64> {
-        let c = self.motion.channels.iter().position(|c| c.id == id)?;
-        state.values.get(*self.values.get(c)?).copied()
-    }
-
     /// The slot the field `field` of item `owner` takes, if anything in the program reads or
     /// writes it: its transform's for `at/pos|rot|scale/k`, or a field's of its own.
     pub fn slot_of(&self, owner: &str, field: &[String]) -> Option<usize> {
         let i = self.items.iter().position(|x| x == owner)?;
         if let [at, name, k] = field {
-            let group = ["pos", "rot", "scale"].iter().position(|n| n == name);
-            if let (true, Some(g), Ok(k)) = (at == "at", group, k.parse::<usize>()) {
+            if let (true, Some(g), Ok(k)) = (at == "at", group_of(name), k.parse::<usize>()) {
                 return (k < 3).then_some(i * TRANSFORM + 3 * g + k);
             }
         }
@@ -2693,7 +2464,14 @@ impl Program {
         let mut out = Vec::new();
         let (doc_t, _) = self.position(t);
         self.run(t, Validity::Full, &mut state, |event, before, slots| {
-            let traced = match event {
+            let by = |entry: String, reads: Vec<(String, f64)>| Traced {
+                entry,
+                operator: "channels",
+                value: slots[slot],
+                limit: false,
+                reads,
+            };
+            out.push(match event {
                 Event::Channel(c)
                     if (self.channels[*c].0..self.channels[*c].0 + self.channels[*c].1)
                         .contains(&slot) =>
@@ -2719,42 +2497,24 @@ impl Program {
                         reads.push((format!("{path}/keys/{}/value{at}", key.id), v));
                     }
                     let key = &channel.curve.keys[owner];
-                    Traced {
-                        entry: format!("{path}/keys/{}", key.id),
-                        operator: "channels",
-                        value: slots[slot],
-                        limit: false,
-                        reads,
-                    }
+                    by(format!("{path}/keys/{}", key.id), reads)
                 }
-                Event::Follow(f) if self.follows[*f] == slot => Traced {
-                    entry: self.motion.follows[*f].entry(),
-                    operator: "channels",
-                    value: slots[slot],
-                    limit: false,
-                    reads: Vec::new(),
-                },
-                Event::Placement(p, written) if written.contains(&slot) => Traced {
-                    entry: format!("placements/{}", self.motion.placements[*p].id),
-                    operator: "channels",
-                    value: slots[slot],
-                    limit: false,
-                    reads: Vec::new(),
-                },
+                Event::Follow(f) if self.follows[*f] == slot => {
+                    by(self.motion.follows[*f].entry(), Vec::new())
+                }
+                Event::Placement(p, written) if written.contains(&slot) => by(
+                    format!("placements/{}", self.motion.placements[*p].id),
+                    Vec::new(),
+                ),
                 Event::Mix(m)
                     if (self.mixes[*m].slot..self.mixes[*m].slot + self.mixes[*m].width)
                         .contains(&slot) =>
                 {
-                    Traced {
-                        entry: format!(
-                            "placements/{}",
-                            self.motion.placements[self.mixes[*m].members[0].0].id
-                        ),
-                        operator: "channels",
-                        value: slots[slot],
-                        limit: false,
-                        reads: Vec::new(),
-                    }
+                    let first = self.mixes[*m].members[0].0;
+                    by(
+                        format!("placements/{}", self.motion.placements[first].id),
+                        Vec::new(),
+                    )
                 }
                 Event::Driver(d) if self.drivers[*d].0 == slot => {
                     let driver = &self.motion.drivers[*d];
@@ -2767,37 +2527,25 @@ impl Program {
                             Some((path, slots[s]))
                         })
                         .collect();
-                    Traced {
-                        entry: format!("drivers/{}", driver.id),
-                        operator: "channels",
-                        value: slots[slot],
-                        limit: false,
-                        reads,
-                    }
+                    by(format!("drivers/{}", driver.id), reads)
                 }
                 Event::Limit(l, k) if self.limits[*l].0 + k == slot => {
                     let limit = &self.motion.limits[*l];
                     let (lo, hi) = limit.bounds[*k].unwrap_or_default();
-                    let end = if before.first().is_some_and(|v| *v < lo) {
-                        0
+                    let (end, bound) = if before.first().is_some_and(|v| *v < lo) {
+                        (0, lo)
                     } else {
-                        1
+                        (1, hi)
                     };
                     let path = format!("constraints/{}", limit.id);
+                    let reads = vec![(format!("{path}/bounds/{k}/{end}"), bound)];
                     Traced {
-                        entry: path.clone(),
-                        operator: "channels",
-                        value: slots[slot],
                         limit: true,
-                        reads: vec![(
-                            format!("{path}/bounds/{k}/{end}"),
-                            if end == 0 { lo } else { hi },
-                        )],
+                        ..by(path, reads)
                     }
                 }
                 _ => return,
-            };
-            out.push(traced);
+            });
         });
         out
     }
@@ -2843,13 +2591,11 @@ fn undeclared(
 ) -> Result<(), Refused> {
     match deep_canvas::document::undeclared(emits, filter.kinds.as_deref(), fields) {
         None => Ok(()),
-        Some((name, close)) => Err(Refused {
-            code: "occurrence.undeclared",
-            path: reader.to_string(),
-            detail: Some(Box::new(
-                json!({"reader": reader, "list": filter.list, "name": name, "close": close}),
-            )),
-        }),
+        Some((name, close)) => Err(Refused::with(
+            "occurrence.undeclared",
+            reader.to_string(),
+            json!({"reader": reader, "list": filter.list, "name": name, "close": close}),
+        )),
     }
 }
 

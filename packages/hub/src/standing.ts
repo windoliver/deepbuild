@@ -10,17 +10,12 @@ import { join } from 'node:path';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { addedSince, noteOf, ranReading, readingWords, readRegistry, settled } from './dependencies.js';
 import type { Holds } from './holds.js';
+import type { About } from './standing-types.js';
 import type { Gated, HookMeta } from './wire.js';
 
-type Obj = Record<string, unknown>;
+export type { About } from './standing-types.js';
 
-/** What a call is about, as an authority ask's subject, with the ask's source and question. */
-export interface About {
-  source: string;
-  subject: { effect: string; target: { kind: string; ref: string; owner: string }; change: null };
-  question: string;
-  options: [string, string];
-}
+type Obj = Record<string, unknown>;
 
 /** A command's words, split as a shell would split simple words: enough to read a package or a profile. */
 const words = (command: string): string[] => command.match(/"[^"]*"|'[^']*'|\S+/g)?.map((w) => w.replace(/^["']|["']$/g, '')) ?? [];

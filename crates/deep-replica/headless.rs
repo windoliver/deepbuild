@@ -302,6 +302,43 @@ mod suite {
         assert!(readout["sprites"].as_u64().unwrap() > 0, "{readout}");
     }
 
+    fn session_canvas_text_grows_with_the_app_scale() {
+        let out = out();
+        let caption = || {
+            let snapshot = Snapshot::read(&out.join("snapshots/session.json")).expect("a snapshot");
+            let (_, value) = snapshot
+                .items
+                .iter()
+                .find(|(id, _)| id == "session-caption")
+                .expect("the session page draws its caption");
+            value["box"][0].as_f64().expect("a box")
+        };
+        replica("session", &out);
+        let actual = caption();
+        let home = out.join("home-at-150");
+        std::fs::create_dir_all(home.join(".deepbuild/app")).expect("a home");
+        std::fs::write(
+            home.join(".deepbuild/app/scale.json"),
+            json!({ "scale": 150 }).to_string(),
+        )
+        .expect("a kept scale");
+        let was = std::env::var_os("HOME").expect("a home");
+        std::env::set_var("HOME", &home);
+        replica("session", &out);
+        std::env::set_var("HOME", was);
+        let grown = caption();
+        let shaped_at = |size: f32| {
+            f64::from(f32::from(
+                deep_app::text::measure(&deep_app::text::Label {
+                    size,
+                    ..deep_app::text::Label::new("Asks with a deadline")
+                })
+                .width,
+            ))
+        };
+        assert_eq!([actual, grown], [shaped_at(13.), shaped_at(13. * 1.5)]);
+    }
+
     /// The readout's pixels: the item says what was asked to be drawn and where; the pixels say
     /// it was painted, inside that box, in the look's session readout role, which nothing else
     /// in the shell is drawn in. That the paint went through the atlas is deep-text-gpui's proof
@@ -690,7 +727,7 @@ mod suite {
 
     pub fn run() -> i32 {
         deep_app::views::set_state(deep_replica::load_state());
-        let cases: [(&str, fn()); 18] = [
+        let cases: [(&str, fn()); 19] = [
             (
                 "replica_launch_under_two_seconds",
                 replica_launch_under_two_seconds,
@@ -698,6 +735,10 @@ mod suite {
             ("needs_you_view_snapshot", needs_you_view_snapshot),
             ("sidebar_view_snapshot", sidebar_view_snapshot),
             ("session_view_snapshot", session_view_snapshot),
+            (
+                "session_canvas_text_grows_with_the_app_scale",
+                session_canvas_text_grows_with_the_app_scale,
+            ),
             ("session_readout_in_pixels", session_readout_in_pixels),
             (
                 "fixture_panel_rows_match_projection",

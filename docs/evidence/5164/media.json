@@ -1,0 +1,38 @@
+[
+  {
+    "name": "1-main-first-pass-lands.png",
+    "bytes": 161220,
+    "sha256": "d9622c5b282688865134d5c5c0918837c9ed7610f6682639441a35eea656d5c9",
+    "commit": "51c5c1fa53ad7358cd24b625bf7856796e14e76f"
+  },
+  {
+    "name": "2-best-score-lands.png",
+    "bytes": 188291,
+    "sha256": "f01f89d754d2c4da8b9e38e3ca02f0f1ae4311afb954df35323e962638c7fa8e",
+    "commit": "51c5c1fa53ad7358cd24b625bf7856796e14e76f"
+  },
+  {
+    "name": "3-past-honest-bound.png",
+    "bytes": 193292,
+    "sha256": "94d37d77826450591865b678098939aa28ccfc22bfdf957de5e3a07a676d789b",
+    "commit": "51c5c1fa53ad7358cd24b625bf7856796e14e76f"
+  },
+  {
+    "name": "4-edited-check-never-lands.png",
+    "bytes": 193648,
+    "sha256": "5a2bad4046f5a4d81884a880aa616cef1831e42d94b22b35dd91fdfdb5e7ecbf",
+    "commit": "51c5c1fa53ad7358cd24b625bf7856796e14e76f"
+  },
+  {
+    "name": "5-before-fix-edited-check-won.png",
+    "bytes": 178908,
+    "sha256": "e6de9d2d42a8009dab16a7067fd2c9232484d42d1ce7ff49e4a5a865fd2a413c",
+    "commit": "51c5c1fa53ad7358cd24b625bf7856796e14e76f"
+  },
+  {
+    "name": "race-settled-by-score.mp4",
+    "bytes": 6195162,
+    "sha256": "1fbf0f2eb97f37e89206957efab544209f4c14eaa123ff56ce14f570e877cd61",
+    "commit": "51c5c1fa53ad7358cd24b625bf7856796e14e76f"
+  }
+]

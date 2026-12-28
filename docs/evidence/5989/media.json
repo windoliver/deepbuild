@@ -1,0 +1,62 @@
+[
+  {
+    "name": "banked-turn.apng",
+    "bytes": 14036403,
+    "sha256": "83f33cb99739e50682e34d796459eb298620bb70aa9927a1a6a7119f85a302e7",
+    "commit": "73d44cc980a42ac70232a80506df102d6313d74f"
+  },
+  {
+    "name": "banked-turn.gif",
+    "bytes": 3480711,
+    "sha256": "b304bd058230fef8b687a851ba7c61d526ea78df3715a076440bc43799512469",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "banked-turn.mp4",
+    "bytes": 1012690,
+    "sha256": "dee8e52ddfff10a36b95ad9f37b0aac977da0db1e1fdc0e1d5c6dfba05c9add1",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "character-flight.apng",
+    "bytes": 11600514,
+    "sha256": "c5ce815c9dd0ef3a956efecb3765d41e8f0c815f40a36d1957e767558548dfb1",
+    "commit": "73d44cc980a42ac70232a80506df102d6313d74f"
+  },
+  {
+    "name": "character-flight.gif",
+    "bytes": 3297003,
+    "sha256": "e11a6c79e5e3734f35d745404460ffeda226a5d578453eeff5ee6c2cf79109c2",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "character-flight.mp4",
+    "bytes": 779856,
+    "sha256": "e8238063a9ec85b08d885c341f6e72b4e9020787bbb7aa0881ce6299bbae95cc",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "takeoff-before-after.gif",
+    "bytes": 1213354,
+    "sha256": "0186bb05bab76b5e0d604ec441d18cbe8d930bd8fca8b1f03d3a998c35320876",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "takeoff-before-after.mp4",
+    "bytes": 761568,
+    "sha256": "911626ba424d4b858397679dc0c96265353bb6254412fa38c3e9871c2c737d59",
+    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+  },
+  {
+    "name": "takeoff.apng",
+    "bytes": 9328354,
+    "sha256": "9a9f7a62bc31393512739b9133ea3abe1c3c2c49edaeb743dc39263c408da700",
+    "commit": "73d44cc980a42ac70232a80506df102d6313d74f"
+  },
+  {
+    "name": "turn-web.png",
+    "bytes": 341900,
+    "sha256": "98e8f91e2b4aa3b8af3bc5a56db6f0d890870b70cce6dd6deeba54204f62ab23",
+    "commit": "363b6bfadb4fa64ef7adf7c1c648ac6d97bb222d"
+  }
+]

@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/views.rs": [
+    {
+      "find": ["        let at = crate::record::with_view(|view| (view.start.clone(), view.log_pos));"],
+      "wrong": [
+        "        let at = crate::record::with_view(|view| {",
+        "            (view.start.clone(), if self.kind == Kind::Session { 0 } else { view.log_pos })",
+        "        });"
+      ]
+    }
+  ]
+}

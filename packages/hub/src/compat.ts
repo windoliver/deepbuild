@@ -20,7 +20,7 @@ export function checkCompat(hello: Hello, needs: Needs): Compat {
     return { ok: false, older: 'client', fix: CLIENT_FIX, screen: `This app is older than the hub: it speaks contract ${needs.contract} and the hub speaks ${hello.contract}.\n${CLIENT_FIX}` };
   }
   if (!have || have[0] < needMajor || (have[0] === needMajor && have[1] < needMinor)) {
-    return { ok: false, older: 'hub', fix: HUB_FIX, screen: `The hub is older than this app: it speaks contract ${hello.contract ?? 'none'} and this app needs ${needs.contract}.\n${HUB_FIX}` };
+    return { ok: false, older: 'hub', fix: HUB_FIX, screen: `The hub is older than this app: ${hello.contract === undefined ? `it names no contract, and this app needs contract ${needs.contract}` : `it speaks contract ${hello.contract} and this app needs ${needs.contract}`}.\n${HUB_FIX}` };
   }
   if (missing.length) {
     return { ok: false, older: 'hub', fix: HUB_FIX, screen: `The hub is older than this app: it does not list ${missing.join(', ')}.\n${HUB_FIX}` };

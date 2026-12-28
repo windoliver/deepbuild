@@ -1,0 +1,20 @@
+[
+  {
+    "name": "sprinter-before-after-quarter-speed.gif",
+    "bytes": 104815,
+    "sha256": "7fa52e5622d30c37f4f53a22872b0250b96c7de704c0b9169c8b37c6dbb670c7",
+    "commit": "840263d0c819ae038b3c79c862a8bf4d80389cd4"
+  },
+  {
+    "name": "sprinter-before-after-quarter-speed.mp4",
+    "bytes": 27017,
+    "sha256": "19c78b67b6e9dacfb3ac9aa7bb92685e6266d62b79c56f6b6566ee15f2acc75c",
+    "commit": "840263d0c819ae038b3c79c862a8bf4d80389cd4"
+  },
+  {
+    "name": "strip-5797.png",
+    "bytes": 73872,
+    "sha256": "992ea72c871dfc765b46e61da384a90f8483f1be93f6aa873a42e550241dc623",
+    "commit": "840263d0c819ae038b3c79c862a8bf4d80389cd4"
+  }
+]

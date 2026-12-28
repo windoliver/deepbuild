@@ -6,7 +6,7 @@ import { CAP, REPO, node, shown, tempDir } from './helpers.mjs';
 
 const CRATE = 'vendor/symphonia-codec-vorbis';
 const FILE = `${CRATE}/src/lib.rs`;
-const TABLE = 'vendor/gpui-pre-apple/upstream/README.md';
+const TABLE = 'vendor/README.md';
 const SCRIPT = join(REPO, 'scripts/vendor-rebase.mjs');
 
 test('#3673.4f9efc43 a planted unmarked hunk in a vendored file fails vendor-rebase check, naming the file and the line', { timeout: CAP }, async () => {

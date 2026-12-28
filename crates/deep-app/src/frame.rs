@@ -20,7 +20,7 @@ pub struct Kept {
     /// The frame, `[x, y, w, h]` in that display's points from its top left.
     #[serde(default)]
     pub frame: Option<[f32; 4]>,
-    /// The list's width as you left it.
+    /// The list's width as you left it, at 100% (#1651).
     #[serde(default)]
     pub list: Option<f32>,
     /// A narrow window shows the page, not the list; nothing kept shows the page, where the window opens.

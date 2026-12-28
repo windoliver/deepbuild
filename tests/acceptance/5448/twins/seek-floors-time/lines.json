@@ -1,0 +1,12 @@
+{
+  "crates/deep-player/web/element.js": [
+    {
+      "find": [
+        "    const t = Math.min(Math.max(0, Number.isFinite(seconds) ? seconds : 0), this.#duration);"
+      ],
+      "wrong": [
+        "    const t = Math.min(Math.max(0, Number.isFinite(seconds) ? Math.floor(seconds) : 0), this.#duration);"
+      ]
+    }
+  ]
+}

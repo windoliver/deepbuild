@@ -3,10 +3,9 @@ import { appendFileSync, closeSync, constants, copyFileSync, existsSync, mkdirSy
 import { open, type FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ulid } from '@deepbuild/record';
-import { hookLine, recorded, send, session, withHub } from './hub.js';
+import { hookLine, readings, recorded, rows, send, session, withHub } from './hub.js';
 
 const FAKE = `#include <libgen.h>
 #include <stdio.h>
@@ -90,14 +89,6 @@ async function answer(dir: string, text: string): Promise<void> {
 
 const holdOf = async (socket: string, line: string): Promise<number | null> => (JSON.parse(await send(socket, line)) as { hold_until_ms: number | null }).hold_until_ms;
 
-function readings(root: string, id: string): string[] {
-  const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-  try {
-    return (db.prepare("SELECT data FROM events WHERE kind = 'session.reading' AND session_id = ? ORDER BY log_pos").all(id) as { data: string }[]).map((r) => String((JSON.parse(r.data) as { reading: unknown }).reading));
-  } finally {
-    db.close();
-  }
-}
 
 function claudeSession(home: string, id: string) {
   const s = session(home, id);
@@ -226,6 +217,59 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
         expect(codex.probes(), 'asked once').toBe(1);
       } finally {
         await hanging.close();
+      }
+    });
+  }, 120_000);
+
+  it(`records a drifted payload sent while the process's version read is pending as drift of ${CODEX_HEAD}: unverified, watch-only, a reading naming tool_input`, async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const id = 'x47-pending';
+      const s = codexSession(home, id, codex.pid);
+      await send(socket, s.hook('SessionStart'));
+      const pending = await probeOpens(codex.dir);
+      const drifted = s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-drifted' }, ['authority-push']);
+      try {
+        expect(await holdOf(socket, drifted), 'a push whose tool_input is renamed, sent while the version read is pending, is watch-only, not held for the gate').toBeNull();
+      } finally {
+        await pending.writeFile(`codex-cli ${CODEX_HEAD}\n`);
+        await pending.close();
+      }
+      const named = await readingWith(root, id, 'tool_input');
+      expect(named.some((r) => r.includes(CODEX_HEAD)), `a reading names tool_input and ${CODEX_HEAD}: ${JSON.stringify(readings(root, id))}`).toBe(true);
+      for (let i = 0; i < 3; i++) expect(await holdOf(socket, s.push()), `well-formed push ${i + 1}, the version read as ${CODEX_HEAD}, is watch-only`).toBeNull();
+      await recorded(root, id, 'tool.before', 4);
+      expect(rows<{ unverified: number }>(root, "SELECT unverified FROM events WHERE kind = 'tool.before' AND session_id = ? ORDER BY log_pos", id).map((r) => r.unverified), 'every call of the session is recorded unverified').toEqual([1, 1, 1, 1]);
+    });
+  }, 120_000);
+
+  it(`files only a hook that lacks a field under the rollout's ${CODEX_HEAD} while the process's read of ${CODEX_COVERED} is pending, and holds a well-formed push`, async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const id = 'x47-window';
+      const s = codexSession(home, id, codex.pid);
+      await send(socket, s.hook('SessionStart'));
+      const pending = await probeOpens(codex.dir);
+      const watches = () => rows<{ on: number; version: string | null }>(root, "SELECT json_extract(data, '$.on') AS [on], json_extract(data, '$.version') AS version FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id);
+      try {
+        const other = codexSession(home, 'x47-window-other', process.pid);
+        await send(socket, other.hook('SessionStart'));
+        expect(await holdOf(socket, other.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-other' }, ['authority-push'])), `another session drifts on ${CODEX_HEAD} inside the window`).toBeNull();
+        expect(await holdOf(socket, s.push()), 'a well-formed push in the window is held for the gate, not watch-only').not.toBeNull();
+        await recorded(root, id, 'tool.before', 1);
+        expect(watches(), 'the well-formed push writes no payload watch, on or off').toEqual([]);
+        expect(await holdOf(socket, s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-drifted' }, ['authority-push'])), 'a push that lacks tool_input in the window is watch-only').toBeNull();
+        const named = await readingWith(root, id, 'tool_input');
+        expect(named.some((r) => r.includes(CODEX_HEAD)), `its reading names ${CODEX_HEAD}: ${JSON.stringify(readings(root, id))}`).toBe(true);
+        await recorded(root, id, 'holds.watch', 1);
+        expect(watches(), `its payload watch is filed under ${CODEX_HEAD}`).toEqual([{ on: 1, version: CODEX_HEAD }]);
+      } finally {
+        await pending.writeFile(`codex-cli ${CODEX_COVERED}\n`);
+        await pending.close();
       }
     });
   }, 120_000);

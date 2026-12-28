@@ -2,10 +2,11 @@
 //! a completed level and a lost one do to which screen and level are active, `opened_by`, what is unlocked and the
 //! settings. Nothing here reads which device wrote an entry, focus or a prompt's glyph.
 
+use deep_canvas::canon::sha256_hex;
+use deep_canvas_input::keys::{FIRST_PAD_CODE, PAD_BUTTONS};
 use serde_json::{json, Value};
-use sha2::Digest as _;
 
-use super::{Does, Kind, Shell, DEPTH, GAME_OVER, IN_LEVEL, LEVELS, PAUSE, TITLE};
+use super::{Does, Kind, Shell, DEPTH, GAME_OVER, IN_LEVEL, LAYERS, LEVELS, PAUSE, TITLE};
 
 /// The shown screen while a level plays, and after quit.
 pub const PLAYING: i32 = -1;
@@ -26,14 +27,19 @@ pub struct State {
     pub toggle: Vec<bool>,
     pub done: Vec<bool>,
     pub custom: Vec<f64>,
+    pub focus_stack: Vec<i32>,
+    pub replay: Option<i32>,
 }
 
-/// What a rule asks of the run beyond the arrays: a level to load or to leave.
 #[derive(Debug, PartialEq)]
 pub enum Then {
     Nothing,
     Load(usize),
     Leave,
+    Opened,
+    Closed(usize),
+    Refused(usize),
+    Skipped,
 }
 
 /// A key's or a pad button's code in `bindings`: its place in this list, pad buttons from 1000.
@@ -53,21 +59,35 @@ const KEYS: [&str; 14] = [
     "KeyJ",
     "KeyK",
 ];
-const PADS: [&str; 16] = [
-    "south", "east", "west", "north", "l1", "r1", "l2", "r2", "select", "start", "l3", "r3", "up",
-    "down", "left", "right",
-];
 
 fn code(name: &str) -> i32 {
     KEYS.iter()
         .position(|k| *k == name)
         .map(|i| i as i32)
         .or_else(|| {
-            PADS.iter()
+            PAD_BUTTONS
+                .iter()
                 .position(|p| *p == name)
-                .map(|i| 1000 + i as i32)
+                .map(|i| FIRST_PAD_CODE + i as i32)
         })
         .unwrap_or(-1)
+}
+
+/// SHA-256 over the arrays and, while a level is loaded, the level's full-state hash.
+pub fn hash(arrays: &[(&'static str, Value)], level: Option<&str>) -> String {
+    let mut b = Vec::new();
+    let no_replay = ("replay", json!([-1]));
+    for (name, v) in arrays.iter().filter(|a| **a != no_replay) {
+        b.extend(name.as_bytes());
+        b.push(b'=');
+        b.extend(v.to_string().as_bytes());
+        b.push(b'\n');
+    }
+    if let Some(l) = level {
+        b.extend(b"level=");
+        b.extend(l.as_bytes());
+    }
+    sha256_hex(&b)
 }
 
 impl State {
@@ -93,12 +113,68 @@ impl State {
             toggle: vec![false; shell.settings.toggle.len()],
             done: vec![false; n],
             custom: shell.settings.custom.iter().map(|c| c.default).collect(),
+            focus_stack: vec![-1; LAYERS * 2],
+            replay: (!shell.replays.is_empty()).then_some(-1),
+        }
+    }
+
+    pub fn depth(&self) -> usize {
+        self.focus_stack
+            .chunks(2)
+            .take_while(|p| p[0] != -1)
+            .count()
+    }
+
+    pub fn layers(&self) -> Vec<i32> {
+        let mut out: Vec<i32> = self.focus_stack[..self.depth() * 2]
+            .iter()
+            .step_by(2)
+            .copied()
+            .collect();
+        out.push(self.screen);
+        out
+    }
+
+    fn open(&mut self, to: usize, control: usize) -> Then {
+        let d = self.depth();
+        if d * 2 == self.focus_stack.len() {
+            return Then::Refused(to);
+        }
+        self.focus_stack[d * 2] = self.screen;
+        self.focus_stack[d * 2 + 1] = control as i32;
+        self.screen = to as i32;
+        Then::Opened
+    }
+
+    fn close(&mut self) -> Then {
+        let d = self.depth();
+        let (screen, control) = (self.focus_stack[d * 2 - 2], self.focus_stack[d * 2 - 1]);
+        self.focus_stack[d * 2 - 2] = -1;
+        self.focus_stack[d * 2 - 1] = -1;
+        self.screen = screen;
+        Then::Closed(control.max(0) as usize)
+    }
+
+    pub fn start_replay(&mut self, replay: usize, screen: usize) {
+        self.replay = Some(replay as i32);
+        self.screen = screen as i32;
+    }
+
+    pub fn end_replay(&mut self) {
+        self.replay = Some(-1);
+        self.screen = PLAYING;
+    }
+
+    fn close_all(&mut self) {
+        if self.depth() > 0 {
+            self.screen = self.focus_stack[0];
+            self.focus_stack = vec![-1; LAYERS * 2];
         }
     }
 
     /// The arrays by name, as a logic item's read (`<shell ID>.<name>`).
     pub fn arrays(&self) -> Vec<(&'static str, Value)> {
-        vec![
+        let mut arrays = vec![
             ("screen", json!([self.screen])),
             ("level", json!([self.level])),
             ("selected", json!([self.selected])),
@@ -112,26 +188,10 @@ impl State {
             ("toggle", json!(self.toggle)),
             ("done", json!(self.done)),
             ("custom", json!(self.custom)),
-        ]
-    }
-
-    /// SHA-256 over the arrays and, while a level is loaded, the level's full-state hash.
-    pub fn hash(&self, level: Option<&str>) -> String {
-        let mut b = Vec::new();
-        for (name, v) in self.arrays() {
-            b.extend(name.as_bytes());
-            b.push(b'=');
-            b.extend(v.to_string().as_bytes());
-            b.push(b'\n');
-        }
-        if let Some(l) = level {
-            b.extend(b"level=");
-            b.extend(l.as_bytes());
-        }
-        sha2::Sha256::digest(&b)
-            .iter()
-            .map(|x| format!("{x:02x}"))
-            .collect()
+            ("focus_stack", json!(self.focus_stack)),
+        ];
+        arrays.extend(self.replay.map(|r| ("replay", json!([r]))));
+        arrays
     }
 
     fn push(&mut self, s: i32) {
@@ -169,6 +229,12 @@ impl State {
     /// it was entered from; elsewhere it returns through `opened_by`, unless the screen's own `back` says otherwise;
     /// on the title it does nothing.
     pub fn back(&mut self, shell: &Shell) -> Then {
+        if self.depth() > 0 && self.screen >= 0 {
+            return match shell.screens[self.screen as usize].back {
+                super::Back::Nothing => Then::Nothing,
+                _ => self.close(),
+            };
+        }
         match self.screen {
             PLAYING => {
                 self.pause();
@@ -222,6 +288,7 @@ impl State {
         if self.level < 0 {
             return;
         }
+        self.close_all();
         while let Some(s) = self.pop() {
             if s == IN_LEVEL {
                 break;
@@ -236,13 +303,16 @@ impl State {
         &mut self,
         shell: &Shell,
         control: &super::Control,
+        number: usize,
         value: Option<f64>,
     ) -> Then {
         let Some(does) = &control.does else {
             return Then::Nothing;
         };
         match does {
+            Does::Go(s) if shell.screens[*s].modal => self.open(*s, number),
             Does::Go(s) => {
+                self.close_all();
                 self.go(*s as i32);
                 Then::Nothing
             }
@@ -251,6 +321,7 @@ impl State {
                 if !self.unlocked.get(l).copied().unwrap_or(false) {
                     return Then::Nothing;
                 }
+                self.close_all();
                 if self.level >= 0 {
                     // Starting again from pause leaves the level that was playing first.
                     self.screen = self.leave_level();
@@ -277,6 +348,7 @@ impl State {
                 self.level = -1;
                 self.paused = false;
                 self.opened_by = [-1; DEPTH];
+                self.focus_stack = vec![-1; LAYERS * 2];
                 self.screen = QUIT;
                 if leaving {
                     Then::Leave

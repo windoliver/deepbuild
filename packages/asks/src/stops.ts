@@ -5,7 +5,8 @@ import type { AdapterRegistry } from '@deepbuild/adapters';
 import { sha256Hex } from '@deepbuild/contracts';
 import type { RecordStore } from '@deepbuild/record';
 import { isObj } from './model.js';
-import type { Ask, HeldWindows, Obj, WindowReading, WindowReadings } from './model.js';
+import { spentWindows } from './windows.js';
+import type { Ask, HeldWindows, Obj } from './model.js';
 
 /** How old a stop may be, by deep-hook's stamp, when the core sees it, for an automatic continue (design: 10 minutes). */
 export const CONTINUE_WINDOW = 10 * 60_000;
@@ -67,7 +68,7 @@ export function blockText(stop: Stop, agent?: string): { question: string; steps
     token_refresh_failed: ['Sign in again? Your sign-in lapsed. The work waits, and nothing is lost.', "Sign in again in the agent's own window or browser page", "the agent's own window or browser page"],
     rate_limited: ['Raise the spend limit the sessions ran into?', 'Raise the limit, or wait it out, at the service', 'the service account'],
     timed_out: ['Reconnect the network the sessions reach the service through?', 'Reconnect the network (a VPN, a proxy) the sessions need', 'your machine'],
-    plan_window_spent: [`Your plan's limit is reached. The work waits for it to reset${stop.resets === null ? '' : ` at ${new Date(stop.resets).toISOString()}`}, and nothing is lost.`, 'Nothing: the task closes by itself at the reset', 'nowhere'],
+    plan_window_spent: [`Your plan's limit is reached. The work waits for it to reset${stop.resets === null ? '' : ` ${new Date(stop.resets).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`}, and nothing is lost.`, 'Nothing: the task closes by itself at the reset', 'nowhere'],
   };
   const [question, step, where] = WORDS[stop.cause] ?? [`Clear the block that stopped session ${stop.session} (${stop.cause})?`, `Clear the block (${stop.cause})`, 'outside DeepBuild'];
   const why = stop.cause === 'plan_window_spent'
@@ -107,9 +108,6 @@ export function signInText(agent: string, lapsed: boolean): { question: string; 
   };
 }
 
-export const planWindowSignature = (account: string): string => `sig:${sha256Hex(new TextEncoder().encode(`plan-window:${account}`)).slice(0, 16)}`;
-export const spentWindows = (windows: WindowReadings, now: number, share: number): [string, WindowReading][] =>
-  [...windows].filter(([, w]) => w.resets !== null && w.resets > now && w.used >= share).sort(([, a], [, b]) => a.resets! - b.resets!);
 export const windowHasRoomSince = (held: HeldWindows | undefined, since: number, now: number): boolean => {
   const read = [...(held?.readings ?? [])];
   return read.some(([, w]) => w.at > since) && spentWindows(read, now, held!.share).length === 0;

@@ -1,0 +1,34 @@
+#1446 part J (tests/acceptance/1446/jobs) at the base commit fe5c2e690bedc82f8401154dbf9e04985882cbdb.
+
+Command:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1446/jobs --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Run 1 (got its grant, 10.4 s): Test Files 7 failed (7), Tests 14 failed (14). No test passed.
+  - The three planted tests failed for the expected reason: each world's hub refused to start,
+    "Error: DEEP_HUB_PLANT=<plant> names no planted program" (images-placeholder-on-down, images-stores-any,
+    images-unbounded), so no judge found the failure its twin must cause.
+  - The eleven other tests failed BLOCKED before reaching what #1446 adds: "BLOCKED: the hub didn't start: deep hub:
+    the core stopped: Error: no deep-hook is built under <checkout>/target; run cargo build -p deep-hook first".
+    This tree had no deep-hook binary; the README's run steps now build it.
+
+  × AC7 #1446.9d9f919d a drawing on a served model records GPU-hours under the local GPU lease, in its job.ended and its made_by
+  × AC7 #1446.9d9f919d a paid drawing on a hosted model is held on an ask with no call made, and once allowed records USD per picture
+  × AC2 #1446.3ae33311 the drawing on an https model with a secret ends done by hash with made_by filled, the key only in its Authorization header and in no form in the replies, record, hub output, home files or call bodies
+  × AC2 #1446.3ae33311 an answer that redirects to another host ends the drawing BLOCKED naming the model and that host, and the other host gets no call
+  × AC5 #1446.7e42fa94 a second request with a running drawing's key, from another deep mcp, makes no call of its own and gets the same picture
+  × AC5 #1446.7e42fa94 with concurrent: 1, two drawings with different keys started at once never overlap at the fixture
+  × AC5 #1446.7e42fa94 the planted images-unbounded, which starts every call at once, fails it with two calls open at once at the fixture
+  × AC6 #1446.1c6e523a a model answering one fixed picture for every prompt fails qualification at install naming images@1 and fixed, is never listed, and no drawing runs on it
+  × AC6 #1446.1c6e523a a model answering only after its 2 s timeout fails qualification at install naming images@1 and timeout, is never listed, and no drawing runs on it
+  × AC4 #1446.f493dc9e each of not_png, wrong_size, over_max_bytes and flat is refused with its reason starting with the case, and nothing is kept
+  × AC4 #1446.f493dc9e the planted images-stores-any, which keeps any answer unchecked, fails it naming each case
+  × AC3 #1446.a201e11e with its endpoint down the drawing ends BLOCKED, its cause naming the model, and no picture is kept
+  × AC3 #1446.a201e11e the planted images-placeholder-on-down, which keeps a placeholder picture and ends done, fails it
+  × AC8 #1446.5e2d2824 a model registered at http://192.0.2.10:8000/v1 is refused at install naming 192.0.2.10, before any call, and never listed, while plain http on 127.0.0.1 installs
+
+Run 2, after `scripts/lease cargo build --locked -p deep-hook` (this tree's own target/): not run.
+  "INCONCLUSIVE no grant: no test grant came within 60 min". The hour for testing was spent, so no third try.
+
+Not seen: the eleven right-program tests reaching an assertion on what #1446 adds with a hub that starts. What they
+read first at the base is in README.md: meshgen installs, then the image-model package's install must be open
+(the base's manifest has no images@1 provider), so each is expected to fail at that first assertion.

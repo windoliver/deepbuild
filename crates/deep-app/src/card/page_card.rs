@@ -2,12 +2,11 @@ use deep_shell::ui::prelude::FluentBuilder as _;
 use deep_shell::ui::*;
 
 use super::{look, Card, BOX_TALL, CARD_ID, LET_GO};
-use crate::chrome::{sizes, Chrome, Typed as _};
+use crate::chrome::{sizes, Chrome};
 use crate::question::{self, Controller};
 
 const CARD_HEADER_ID: &str = "card-header";
 const CARD_BODY_ID: &str = "card-body";
-const HEADER_ROWS: usize = 2;
 
 impl Card {
     pub(super) fn page_card(&mut self, chrome: &Chrome, cx: &mut Context<Self>) -> AnyElement {
@@ -25,20 +24,19 @@ impl Card {
             .map(|(index, row)| self.row(index, row, chrome, cx))
             .collect();
         let after = above.len();
-        let header: Vec<AnyElement> = above.drain(..HEADER_ROWS.min(after)).collect();
+        let header_rows = self.controller.as_ref().map_or(0, Controller::header_rows);
+        let header: Vec<AnyElement> = above.drain(..header_rows.min(after)).collect();
         let mut last: Vec<AnyElement> = last
             .iter()
             .enumerate()
             .map(|(index, row)| self.row(after + index, row, chrome, cx))
             .collect();
-        last.extend(self.failed.clone().map(|line| {
-            crate::views::observed("card-failed")
-                .role(Role::Label)
-                .aria_label(line.clone())
-                .typed(sizes().small)
-                .child(line)
-                .into_any_element()
-        }));
+        last.extend(
+            self.failed
+                .as_deref()
+                .map(|failed| super::refusal::drawn(failed, chrome))
+                .unwrap_or_default(),
+        );
         let card = cx.entity().downgrade();
         let (rows, held) = (self.rows.clone(), self.last.clone());
         let measure = canvas(

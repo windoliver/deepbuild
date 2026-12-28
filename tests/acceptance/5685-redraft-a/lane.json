@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: web-export.test.ts builds deep-show with cargo and draws and exports three 3D scenes on this Mac's GPU through it", "timed": [], "slow": ["web-export.test.ts"] }

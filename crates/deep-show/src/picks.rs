@@ -10,16 +10,19 @@
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use deep_canvas::document::Issue;
 use deep_canvas::scope::{Event, Hit};
 use deep_canvas_input::rows::{self, Move, Row};
 use deep_logic::piece::Piece;
+use deep_logic::shell::run::{inputs_of, Inputs};
 use deep_logic::world::step_blocks::{host_as, Host};
 use deep_logic::world::{track_of, Entry, Record, World};
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
+use crate::spatial::RowBox;
 
 /// #3236: a reading focus on a set no pick control names, beside the pick control's focus.
 mod reading;
@@ -147,8 +150,8 @@ pub(crate) struct Viewer {
     /// #298: the pointer's place over each item a driver's `hover_at` names, 0 to 1 on each axis
     /// of its bounds, while the pointer is over it.
     hover_at: BTreeMap<String, [f64; 2]>,
-    /// The press: the control and value its row picks, its time, and the camera then.
-    pressed: Option<(String, Value, i64, Value)>,
+    /// The press: the control and value its row picks, its time, and where you had steered to.
+    pressed: Option<(String, Value, i64, Option<Value>)>,
     down: bool,
     /// The planted `pick_resolves_on_replay`: each pick's panel point, by control and stamp.
     points: Vec<(String, i64, [f64; 2])>,
@@ -183,8 +186,11 @@ pub struct LogicCall {
     /// viewer opens (physics/saves.rs).
     pub saves_dir: Option<std::path::PathBuf>,
     pub open: Option<i64>,
+    pub bodies: std::collections::BTreeSet<String>,
     /// #277: logic.determinism's `compare: "web"`, with the web player's run's golden (`web`).
     pub web: Option<Option<Value>>,
+    pub inputs: Inputs,
+    pub size: Option<[f64; 2]>,
     pub prompts: Map<String, Value>,
     pub timings: bool,
     pub corpus: Option<(Option<String>, Value)>,
@@ -192,10 +198,7 @@ pub struct LogicCall {
 }
 
 fn corpus_call(c: &Map<String, Value>) -> Option<LogicCall> {
-    let tree = match c.get("tree") {
-        None => None,
-        Some(tree) => Some(tree.as_str()?.to_string()),
-    };
+    let tree = crate::optional(c.get("tree"), |tree| Some(tree.as_str()?.to_string()))?;
     Some(LogicCall {
         doc: String::new(),
         steps: 1,
@@ -206,7 +209,10 @@ fn corpus_call(c: &Map<String, Value>) -> Option<LogicCall> {
         track: None,
         saves_dir: None,
         open: None,
+        bodies: Default::default(),
         web: None,
+        inputs: Inputs::new(),
+        size: None,
         prompts: Map::new(),
         timings: false,
         corpus: Some((tree, c.get("web").cloned().unwrap_or(Value::Null))),
@@ -228,45 +234,28 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
     if c.get("call").and_then(Value::as_str) == Some("corpus_run") {
         return corpus_call(c);
     }
-    let check = match c.get("check") {
-        None => None,
-        Some(v) => Some(
-            [
-                "logic.determinism",
-                "logic.budget",
-                "logic.tuning",
-                "prompt.agree",
-                "input.replay",
-            ]
-            .into_iter()
-            .find(|k| v.as_str() == Some(*k))?,
-        ),
-    };
+    let check = crate::optional(c.get("check"), |v| {
+        [
+            "logic.determinism",
+            "logic.budget",
+            "logic.tuning",
+            "prompt.agree",
+            "input.replay",
+        ]
+        .into_iter()
+        .find(|k| v.as_str() == Some(*k))
+    })?;
     let steps = c
         .get("steps")?
         .as_i64()
         .filter(|n| (1..=100_000).contains(n))?;
-    let seeks = match c.get("seeks") {
-        None => Vec::new(),
-        Some(v) => v
-            .as_array()?
-            .iter()
-            .map(|s| s.get("to")?.as_i64().filter(|k| (0..steps).contains(k)))
-            .collect::<Option<_>>()?,
-    };
-    let at_times = match c.get("at_times") {
-        None => None,
-        Some(v) => Some(
-            v.as_array()?
-                .iter()
-                .map(Value::as_f64)
-                .collect::<Option<_>>()?,
-        ),
-    };
-    let track = match c.get("track") {
-        None => None,
-        Some(t) => Some(t.as_array()?.clone()),
-    };
+    let seeks = crate::listed(c.get("seeks"), |s| {
+        s.get("to")?.as_i64().filter(|k| (0..steps).contains(k))
+    })?;
+    let at_times = crate::optional(c.get("at_times"), |v| {
+        v.as_array()?.iter().map(Value::as_f64).collect()
+    })?;
+    let track = crate::optional(c.get("track"), |t| Some(t.as_array()?.clone()))?;
     let web = match c.get("compare") {
         None => None,
         Some(v) if v.as_str() == Some("web") => Some(c.get("web").cloned()),
@@ -289,7 +278,18 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
             Some("open_save") => Some(c.get("slot")?.as_i64()?),
             _ => None,
         },
+        bodies: match c.get("bodies") {
+            None => Default::default(),
+            Some(b) if c.get("call")? == "open_save" => {
+                crate::query::names(b)?.into_iter().collect()
+            }
+            Some(_) => return None,
+        },
         web,
+        inputs: crate::optional(c.get("inputs"), inputs_of)?.unwrap_or_default(),
+        size: crate::optional(c.get("size"), |s| {
+            Some([s.get(0)?.as_f64()?, s.get(1)?.as_f64()?])
+        })?,
         prompts: crate::optional(c.get("prompts"), |p| p.as_object().cloned())?.unwrap_or_default(),
         timings: crate::optional(c.get("timings"), Value::as_bool)?.unwrap_or(false),
         corpus: None,
@@ -301,19 +301,19 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
 /// `{step_hashes: {<item>: [hash | null]}}`) against the app's bake, step by step: PASS only when
 /// every step of the bake has the web run's same hash; a failure names each item's first step that
 /// differs or that the web run lacks. With no web run it stays BLOCKED.
-pub(crate) fn against_web(steps: &[Value], web: Option<&Value>, piece: &Piece) -> Value {
+pub(crate) fn against_web(steps: &[Value], web: Option<&Value>, items: &[&str]) -> Value {
     let Some(golden) = web.and_then(|w| w.get("step_hashes")) else {
         let why = json!({"kind": "logic.determinism", "compare": "web",
                          "what": "no web run: the web player's golden of the piece's steps is needed"});
         return json!({"kind": "logic.determinism", "verdict": "BLOCKED", "failures": [why]});
     };
-    let failures: Vec<Value> = piece
-        .items
+    let failures: Vec<Value> = items
         .iter()
-        .filter_map(|i| {
-            let theirs = golden.get(&i.id).and_then(Value::as_array);
+        .copied()
+        .filter_map(|id| {
+            let theirs = golden.get(id).and_then(Value::as_array);
             let k = steps.iter().position(|s| {
-                let mine = &s["hash"][&i.id];
+                let mine = &s["hash"][id];
                 let k = s["step"].as_u64().unwrap_or(0) as usize;
                 theirs.and_then(|t| t.get(k)).filter(|h| !h.is_null()) != Some(mine)
             })?;
@@ -323,15 +323,14 @@ pub(crate) fn against_web(steps: &[Value], web: Option<&Value>, piece: &Piece) -
                 .cloned()
                 .unwrap_or(Value::Null);
             let what = match theirs.is_null() {
-                true => format!("the web run lacks step {step} of {}", i.id),
-                false => format!(
-                    "the web run's step hash at step {step} of {} differs from the app's",
-                    i.id
-                ),
+                true => format!("the web run lacks step {step} of {id}"),
+                false => {
+                    format!("the web run's step hash at step {step} of {id} differs from the app's")
+                }
             };
             Some(
-                json!({"kind": "logic.determinism", "compare": "web", "item": i.id, "step": step,
-                        "app": steps[k]["hash"][&i.id], "web": theirs, "what": what}),
+                json!({"kind": "logic.determinism", "compare": "web", "item": id, "step": step,
+                        "app": steps[k]["hash"][id], "web": theirs, "what": what}),
             )
         })
         .collect();
@@ -531,9 +530,9 @@ impl Hub<'_> {
         self.scenario.module_planted.as_deref() == Some(name)
     }
 
-    /// Every mark set row the panel's document draws now, as its session holds it; with `dead`,
-    /// from it with each set's `alive` left out.
-    fn rows_now(&mut self, panel: &str, dead: bool) -> Vec<(String, [f64; 4], Option<Value>)> {
+    /// Every mark set row the panel's document draws on `frame`, else now, as its session holds
+    /// it; with `dead`, from it with each set's `alive` left out.
+    fn rows_now(&mut self, panel: &str, dead: bool, frame: Option<i64>) -> Vec<RowBox> {
         let Some(mut doc) = self
             .panel_doc(panel)
             .and_then(|d| self.sessions.get(&d)?.document().cloned())
@@ -544,17 +543,10 @@ impl Hub<'_> {
             .scopes
             .get(panel)
             .and_then(|s| s.scope.time())
+            .or(frame)
             .unwrap_or(self.now);
         if dead {
-            for item in doc["items"]
-                .as_object_mut()
-                .into_iter()
-                .flat_map(|i| i.values_mut())
-            {
-                if let Some(p) = item.get_mut("params").and_then(Value::as_object_mut) {
-                    p.remove("alive");
-                }
-            }
+            crate::spatial::drop_alive(&mut doc);
         }
         self.row_boxes(&doc, t)
     }
@@ -591,15 +583,16 @@ impl Hub<'_> {
     }
 
     /// A pointer event on a panel with pick controls, before its scope takes it: a press notes
-    /// the row it lands on; a release on that row with the camera where it was appends the pick,
-    /// stamped at the press; a move with no press sets each control's hovered cell. One gesture
-    /// picks for one control: of those whose rows hold the topmost row, the last in the
+    /// the row it lands on; a release on that row with your view where you had steered it appends
+    /// the pick, stamped at the press; a move with no press sets each control's hovered cell. One
+    /// gesture picks for one control: of those whose rows hold the topmost row, the last in the
     /// document's order. The entries appended.
     pub(crate) fn pick_pointer(
         &mut self,
         panel: &str,
         doc: &Value,
         event: &Event,
+        frame: Option<i64>,
         serial: u64,
     ) -> Result<Vec<Value>, Value> {
         if let Event::Down { pos, .. } | Event::Move(pos) | Event::Up(pos) = event {
@@ -612,7 +605,7 @@ impl Hub<'_> {
             }
             _ => return Ok(Vec::new()),
         };
-        let all = self.rows_now(panel, self.planted_is("hit_ignores_alive"));
+        let all = self.rows_now(panel, self.planted_is("hit_ignores_alive"), frame);
         let started = std::time::Instant::now();
         let at = self.scopes.get(panel).and_then(|s| s.scope.page_point(pos));
         let under = at.map(|at| rows_holding(&all, at));
@@ -627,10 +620,7 @@ impl Hub<'_> {
             .zip(&hits)
             .rev()
             .find_map(|(p, h)| Some((p.id.clone(), h.as_ref()?.value())));
-        let camera = self
-            .scopes
-            .get(panel)
-            .map_or(Value::Null, |s| s.scope.pose().to_json());
+        let steered = self.scopes.get(panel).and_then(|s| s.scope.seen());
         let (now, planted) = (self.now, self.planted_is("pick_resolves_on_replay"));
         let Some(v) = self.scopes.get_mut(panel).map(|s| &mut s.picks) else {
             return Ok(Vec::new());
@@ -638,17 +628,17 @@ impl Hub<'_> {
         match event {
             Event::Down { .. } => {
                 v.down = true;
-                v.pressed = hit.map(|(c, value)| (c, value, now, camera));
+                v.pressed = hit.map(|(c, value)| (c, value, now, steered));
             }
             Event::Up(_) => {
                 v.down = false;
-                if let (Some((c, value, t, at)), Some(h)) = (v.pressed.take(), hit) {
-                    if h == (c.clone(), value.clone()) && at == camera {
+                if let (Some((c, value, t, from)), Some(h)) = (v.pressed.take(), hit) {
+                    if h == (c.clone(), value.clone()) && from == steered {
                         if planted {
                             v.points.push((c.clone(), t, pos));
                         }
                         let doc = self.panel_doc(panel).unwrap_or_default();
-                        return self.pick(&doc, &c, value, t, serial);
+                        return self.pick(&doc, &c, value, self.page_time(&doc, t), serial);
                     }
                 }
             }
@@ -696,14 +686,15 @@ impl Hub<'_> {
     /// The document's logic baked again on its track, as an export bakes it, so the live
     /// session draws what its rules make of the track; then shown at `t`.
     pub(crate) fn rebake(&mut self, doc: &str, t: i64) -> bool {
-        let Some(mut form) = self.forms.get(doc).cloned() else {
+        let Some(stored) = self.forms.get(doc) else {
             return false;
         };
+        let mut form = (**stored).clone();
         let track = self.track_json(doc);
         let baked = self.inline_occurrences(&mut form, &track).is_ok();
         if baked {
             let _ = self.column_view(&mut form, 0);
-            self.put_form(doc, form);
+            self.put_form(doc, Arc::new(form));
             self.replay(doc, t);
         }
         baked
@@ -734,7 +725,7 @@ impl Hub<'_> {
         };
         let rows = of(
             &p,
-            &self.rows_now(panel, self.planted_is("focus_stops_on_hidden_rows")),
+            &self.rows_now(panel, self.planted_is("focus_stops_on_hidden_rows"), None),
         );
         let list: Vec<Row> = rows.iter().map(|d| d.row.clone()).collect();
         let held = self
@@ -792,7 +783,8 @@ impl Hub<'_> {
         };
         if matches!(key, "Enter" | "Return" | " " | "Space") {
             let doc = self.panel_doc(panel).unwrap_or_default();
-            return self.pick(&doc, &control, here.value(), self.now, serial);
+            let at = self.page_time(&doc, self.now);
+            return self.pick(&doc, &control, here.value(), at, serial);
         }
         let (Some(m), Some((doc, _))) = (Move::of(key), self.panel_document(panel)) else {
             return Ok(Vec::new());
@@ -802,7 +794,7 @@ impl Hub<'_> {
         };
         let rows = of(
             &p,
-            &self.rows_now(panel, self.planted_is("focus_stops_on_hidden_rows")),
+            &self.rows_now(panel, self.planted_is("focus_stops_on_hidden_rows"), None),
         );
         let list: Vec<Row> = rows.iter().map(|d| d.row.clone()).collect();
         if let Some(at) = rows.iter().position(|r| r.id == here.id) {
@@ -821,7 +813,6 @@ impl Hub<'_> {
     pub(crate) fn viewer_into(&self, panel: &str, form: &mut Value) {
         // #542: its text fields.
         self.fields_into(panel, form);
-        self.camera_into(panel, form);
         self.devices_into(panel, form);
         // #298: the pointer's place over each item a driver's `hover_at` names.
         self.hover_at_into(panel, form);
@@ -923,6 +914,19 @@ impl Hub<'_> {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn window_form(&mut self, doc: &str, panel: &str, t: i64) -> Option<(Value, bool)> {
+        self.settle_camera(panel, t, Some(t));
+        let mut form = self.played_form(doc)?;
+        let before = form.clone();
+        self.viewer_into(panel, &mut form);
+        self.lens_into(panel, &mut form, t);
+        // #548: the live frame's logic previews, of the state at `t`.
+        self.preview_into(doc, panel, t, &mut form);
+        let viewed = form != before;
+        Some((form, viewed))
+    }
+
     /// A 2D frame of `doc` for the window at `t`: its session's, with the panel's viewer state.
     #[cfg(target_os = "macos")]
     pub(crate) fn window_drawn(
@@ -931,25 +935,21 @@ impl Hub<'_> {
         panel: &str,
         t: i64,
     ) -> Option<crate::snapshot::Drawn> {
-        self.settle_camera(panel, t);
-        let mut form = self.played_form(doc)?;
-        let before = form.clone();
-        self.viewer_into(panel, &mut form);
-        self.lens_into(panel, &mut form, t);
-        // #548: the live frame's logic previews, of the state at `t`.
-        self.preview_into(doc, panel, t, &mut form);
-        if form == before {
-            return self.live_drawn(doc, t);
-        }
+        let (form, viewed) = self.window_form(doc, panel, t)?;
         let held = self.sessions.get(doc)?.document().cloned();
-        if let Some(s) = self.sessions.get_mut(doc) {
+        let held = held.filter(|_| viewed);
+        if let (Some(_), Some(s)) = (&held, self.sessions.get_mut(doc)) {
             s.load(&mut self.sched, &form);
         }
         let drawn = self.live_drawn(doc, t);
         if let (Some(held), Some(s)) = (held, self.sessions.get_mut(doc)) {
             s.load(&mut self.sched, &held);
         }
-        drawn
+        let mut drawn = drawn?;
+        let own = (self.scopes.get(panel)).filter(|_| self.placed(panel).is_none());
+        let rect = own.map(|s| s.scope.rect()).or_else(|| self.slot(panel))?;
+        let seen = self.seen_in_panel(doc, (&form, t), [rect[2], rect[3]], &mut drawn);
+        seen.ok().map(|()| drawn)
     }
 
     /// The hub's track of `doc` as a read takes it. The planted `pick_resolves_on_replay`
@@ -967,7 +967,7 @@ impl Hub<'_> {
         let Some((shown, _)) = self.panel_document(&panel).filter(|_| !points.is_empty()) else {
             return track;
         };
-        let all = self.rows_now(&panel, false);
+        let all = self.rows_now(&panel, false, None);
         for e in &mut track {
             let at = points
                 .iter()
@@ -997,11 +997,17 @@ impl Hub<'_> {
         let Some(form) = self.forms.get(&l.doc).cloned() else {
             return json!({"code": "no_revision"});
         };
+        if let (Some("logic.determinism"), Some(web)) = (l.check, &l.web) {
+            if let Some(answer) = self.shell_against_web(&form, l, web.as_ref()) {
+                return answer;
+            }
+        }
         let held = l.track.clone().unwrap_or_else(|| self.track_json(&l.doc));
         let read = l.track.clone().unwrap_or_else(|| self.track_read(&l.doc));
-        let derives = l.track.is_some() && crate::physics::derives_inputs(&form);
+        let derives = l.track.is_some()
+            && (crate::physics::derives_inputs(&form) || deep_play::slowed::any(&form));
         let form = match derives.then(|| self.baked_on(&form, &read)).flatten() {
-            Some(baked) => baked,
+            Some(baked) => Arc::new(baked),
             None => form,
         };
         let piece = match self.logic_piece(&form, &read) {
@@ -1015,9 +1021,12 @@ impl Hub<'_> {
             Ok(x) => x,
             Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
         };
-        entries.extend(readings.iter().filter_map(Entry::parse));
-        let rows = deep_play::worlds::rows_read_by_logic(&form);
-        entries.extend(rows.iter().filter_map(Entry::parse));
+        let given = deep_logic::track::entries_read_by_logic(&form);
+        let given = given.iter().filter_map(deep_logic::track::entries);
+        entries.extend(given.flatten());
+        if let Some(why) = l.check.and_then(|_| piece.holds_clock(&entries, 0).err()) {
+            return why;
+        }
         let planted = deep_logic::Planted {
             services_after_checkpoint: self.planted(crate::hub::Planted::Physics(
                 crate::physics::Planted::ResultsAfterCheckpoint,
@@ -1071,8 +1080,15 @@ impl Hub<'_> {
         let replay = self.against_record(&l.doc, &held, &hashes, &piece, len);
         let mut checkpoints = rec.checkpoints.clone();
         checkpoints.extend(crate::physics::saves::world_checkpoints(&baked, l.steps));
+        let mut handles = deep_physics_rapier::cast::handles(&self.sourced(&form));
+        if let (Some(h), Value::Object(more)) = (
+            handles.as_object_mut(),
+            deep_canvas_scene3d::shade::Handles::of(&form).to_json(),
+        ) {
+            h.extend(more);
+        }
         let mut out = json!({"steps": steps, "track": held, "trap": trap, "traps": rec.traps, "checkpoints": checkpoints,
-                             "handles": deep_physics_rapier::cast::handles(&form)});
+                             "handles": handles});
         if let Some(dir) = &l.saves_dir {
             let kept = world.held.take().unwrap_or_default();
             out["saves"] = self.write_saves(dir, &l.doc, &piece, kept, &baked, &readings, &read);
@@ -1095,6 +1111,7 @@ impl Hub<'_> {
         // record compares with the match.
         if let Some(cfg) = deep_net::Config::of(&form) {
             let doc = self.presented_doc(&l.doc).unwrap_or_default();
+            let doc = self.sourced(&doc);
             let h = crate::matched::replay_hashes(piece.clone(), (&doc, &read), &cfg, l.steps);
             out["hashes"] = h.map_or_else(|e| e, |h| json!(h));
         }
@@ -1108,7 +1125,8 @@ impl Hub<'_> {
             out["check"] = self.budget_check(&l.doc, &piece, &rec, planted);
         }
         if let (Some("logic.determinism"), Some(web)) = (l.check, &l.web) {
-            out["check"] = against_web(&steps, web.as_ref(), &piece);
+            let items: Vec<&str> = piece.items.iter().map(|i| i.id.as_str()).collect();
+            out["check"] = against_web(&steps, web.as_ref(), &items);
             return out;
         }
         if l.check == Some("logic.determinism") {
@@ -1182,8 +1200,7 @@ impl Hub<'_> {
         len: i64,
     ) -> Vec<Value> {
         let key = Value::Array(held.to_vec()).to_string();
-        let panel = self.scenario.docs.get(doc).cloned().unwrap_or_default();
-        let Some(v) = self.scopes.get_mut(&panel).map(|s| &mut s.picks) else {
+        let Some(v) = self.scope_of_mut(doc).map(|s| &mut s.picks) else {
             return Vec::new();
         };
         let Some((_, first)) = v.runs.iter().find(|(k, _)| *k == key) else {

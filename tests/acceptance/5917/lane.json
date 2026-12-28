@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file brings the release deep-physics build up to date with cargo (#191's prebuild) and runs it from a copy out of target/; no file times anything, and each bake is 0.5 s of world or less beside a few runs of the behavior kit", "timed": [], "slow": [] }

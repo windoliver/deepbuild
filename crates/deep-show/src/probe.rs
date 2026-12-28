@@ -6,12 +6,14 @@
 //! (`hit::through`), never a depth reading. A hit on another writer's layer answers
 //! `ref_unresolved` and no position. Like all of render-back, display only, never evidence.
 
+use deep_canvas::document::Notice;
 use deep_canvas::show::{Writer, WriterKind};
 use deep_canvas_scene3d::hit::{self, Hit};
 use deep_canvas_scene3d::scene::Camera;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted};
+use crate::over3d::Class;
 use crate::refused;
 use crate::scene3d::Targets;
 
@@ -77,10 +79,39 @@ pub fn draws_3d(doc: &Value) -> bool {
     deep_canvas_scene3d::scene::has_3d(doc) || doc.pointer("/requires/modules/scene3d").is_some()
 }
 
+pub fn notices_less_drawn(doc: &Value, notices: &[Notice]) -> Vec<Notice> {
+    let three = draws_3d(doc);
+    let drawn = |n: &Notice| three && n.code == "unknown_kind" && n.actual == "particles@1";
+    notices.iter().filter(|n| !drawn(n)).cloned().collect()
+}
+
+impl Hub<'_> {
+    pub fn drawn_notices(
+        &mut self,
+        doc: &Value,
+        id: &str,
+        notices: &[Notice],
+    ) -> (Vec<Value>, Vec<String>) {
+        let kept = notices_less_drawn(doc, notices);
+        let skipped = crate::verdict::unknown_items(&kept);
+        (
+            self.with_script(doc, self.notices_reply(id, &kept)),
+            skipped,
+        )
+    }
+}
+
 /// The reply to a revision that can't be drawn as it says: what it names, and that as an issue.
-fn undrawn(u: &crate::snapshot::Unfit) -> Value {
-    json!({"code": u.code, "path": u.path, "outcome": "not_presented", "reason": u.code,
-           "snapshots": [], "issues": [crate::snapshot::issue(u)]})
+fn undrawn(issue: Value) -> Value {
+    json!({"code": issue["code"], "path": issue["path"], "outcome": "not_presented",
+           "reason": issue["code"], "snapshots": [], "issues": [issue]})
+}
+
+fn not_kept(u: &crate::snapshot::Unfit) -> Value {
+    match u.code {
+        crate::snapshot::GPU_FAILED => undrawn(crate::snapshot::issue(u)),
+        _ => refused("not_written"),
+    }
 }
 
 impl Hub<'_> {
@@ -117,6 +148,9 @@ impl Hub<'_> {
         size: Option<[u16; 2]>,
         probes: &Probes,
     ) -> Value {
+        if let Some(issue) = self.unresolved_look(shown) {
+            return undrawn(issue.to_json());
+        }
         if !probes.views.is_empty() {
             // A sheet of views draws through its own cameras: a camera or probes beside it ask
             // about one frame it doesn't draw.
@@ -126,7 +160,7 @@ impl Hub<'_> {
             return self.view_sheet(rev, shown, t, size, &probes.views);
         }
         // Its recipe instances as their derived items, which its probes' hits name (#306).
-        let mut doc = self.expanded3d(shown).unwrap_or_else(|| shown.clone());
+        let mut doc = self.expanded(shown);
         if let Some(cam) = &probes.camera {
             let kind = doc
                 .get("items")
@@ -135,7 +169,11 @@ impl Hub<'_> {
             if kind != Some(&json!("camera@1")) {
                 return json!({"code": "ref_unresolved", "path": "camera"});
             }
-            doc["camera"] = json!(cam);
+            let posed = doc.to_mut();
+            posed["camera"] = json!(cam);
+            if let Some(shots) = posed.get_mut("shots").and_then(Value::as_object_mut) {
+                shots.retain(|_, s| s.get("camera").and_then(Value::as_str) == Some(cam));
+            }
         }
         let size = size.unwrap_or_else(|| {
             crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)))
@@ -156,7 +194,7 @@ impl Hub<'_> {
         // their rows in that table.
         let (mut rgba, mut shown, scene) = match self.shown3d(&doc, t, size) {
             Ok(s) => s,
-            Err(u) => return undrawn(&u),
+            Err(u) => return undrawn(crate::snapshot::issue(&u)),
         };
         let finite = match self.take_settled() {
             Some(Err(issue)) => {
@@ -168,20 +206,28 @@ impl Hub<'_> {
             Some(Ok(f)) => Some(f),
             None => None,
         };
+        self.renderer.videos = self.videos_at(&doc, t, true).1;
         match self.items2d(&doc, t) {
-            Ok(Some(d)) => {
-                let over = self.renderer.raster(&d, size, None);
-                crate::snapshot::over(&mut rgba, &over);
+            Ok(Some(mut d)) => {
+                crate::over3d::unpin(Some(&mut d), &doc);
+                d.view = None;
+                if !crate::over3d::clear(&d) {
+                    let over = self.renderer.raster(&d, size, None);
+                    crate::snapshot::over(&mut rgba, &over);
+                }
                 shown.over(d.boxes(), d.scale(size), size);
             }
             Ok(None) => {}
             Err(u) => return json!({"code": u.code, "path": u.path}),
         }
-        let light = self.light3d(&doc, t);
+        if let Err(u) = self.overlaid3d(&doc, t, size, &scene, &mut rgba, Class::Back) {
+            return json!({"code": u.code, "path": u.path});
+        }
+        let light = self.light3d(&doc, t, Some(size));
         let blank = crate::snapshot::blank(&rgba);
-        let png = crate::snapshot::png(rgba, size);
-        let Ok(sha) = crate::evidence::put(&self.scenario.evidence, &png) else {
-            return refused("not_written");
+        let sha = match self.put_png(rgba, size) {
+            Ok(sha) => sha,
+            Err(u) => return not_kept(&u),
         };
         let mut snapshot = json!({"sha256": sha, "w": size[0], "h": size[1]});
         if let Some(l) = light {
@@ -207,7 +253,11 @@ impl Hub<'_> {
         }
         let frame = size.map(u32::from);
         let depth = planted == Some(Planted::ProbeFromDepth);
-        let Some(targets) = self.gpu3().and_then(|g| g.targets(frame, depth)) else {
+        let targets = self.gpu3().and_then(|g| g.targets(frame, depth));
+        if let Err(u) = self.work_unfailed() {
+            return not_kept(&u);
+        }
+        let Some(targets) = targets else {
             return refused("unsupported_platform");
         };
         let centre = |p: [u32; 2]| p.map(|v| f64::from(v) + 0.5);
@@ -266,12 +316,11 @@ impl Hub<'_> {
         if self.gpu3().is_none() {
             return refused("unsupported_platform");
         }
-        let expanded = self.expanded3d(shown);
-        let shown = expanded.as_ref().unwrap_or(shown);
+        let shown = &*self.expanded(shown);
         // The scene's world bounds, from what it draws through its own camera.
         let scene = match self.evaluate3d(shown, t, size) {
             Ok(f) => f.staged.scene,
-            Err(u) => return undrawn(&u),
+            Err(u) => return undrawn(crate::snapshot::issue(&u)),
         };
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for p in scene
@@ -323,9 +372,9 @@ impl Hub<'_> {
                 return refused("unsupported_platform");
             };
             let blank = crate::snapshot::blank(&rgba);
-            let png = crate::snapshot::png(rgba, size);
-            let Ok(sha) = crate::evidence::put(&self.scenario.evidence, &png) else {
-                return refused("not_written");
+            let sha = match self.put_png(rgba, size) {
+                Ok(sha) => sha,
+                Err(u) => return not_kept(&u),
             };
             // #3017: each view's table from its own frame's object-ID pass.
             let mut entry = json!({"view": view, "sha256": sha, "w": size[0], "h": size[1]});

@@ -4,7 +4,7 @@ Status: accepted (#1184).
 
 ## What it governs
 
-`crates/deep-canvas-scene3d/src/reading.rs` (`texts`, `Text`, `Viewer`, `open`, `Open`, `Lens`), `crates/deep-canvas-marks/src/lines.rs` (`line_boxes`), `crates/deep-canvas-motion/src/view.rs` (`rewrite_blocks`, `block`, `defaults`), `crates/deep-scene3d-render/src/targets/lens.rs` (`Stage`, `jobs`, `LENS_PASS`) with `src/lens.wgsl`, `crates/deep-show/src/input/lens.rs`, `crates/deep-show/src/film_audit/lens.rs`, `crates/deep-gpu-layer/src/view3d/views.rs` (`lensed`) and `benchmarks/reading-lens.mjs`.
+`crates/deep-canvas-scene3d/src/reading.rs` (`texts`, `Text`, `Viewer`, `open`, `Open`, `Lens`), `crates/deep-canvas-marks/src/lines.rs` (`line_boxes`), `crates/deep-canvas-motion/src/view.rs` (`rewrite_blocks`, `block`, `defaults`), `crates/deep-scene3d-render/src/targets/lens.rs` (`Stage`, `jobs`, `LENS_PASS`) with `crates/deep-scene3d-render/src/lens.wgsl`, `crates/deep-show/src/input/lens.rs`, `crates/deep-show/src/film_audit/lens.rs`, `crates/deep-gpu-layer/src/view3d/views.rs` (`lensed`) and `benchmarks/reading-lens.mjs`.
 
 ## Decisions
 

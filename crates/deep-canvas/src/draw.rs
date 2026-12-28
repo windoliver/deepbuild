@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value};
 
 use crate::camera::{Refused, Rig, Spec, Vec3};
-use crate::document::{check, member};
+use crate::document::{check, elements_in, member};
 use crate::kinds::with_defaults;
 
 /// A drawn item's shape, in the document's units.
@@ -180,15 +180,10 @@ fn controls_of(doc: &Value) -> Result<BTreeMap<String, Control>, Refused> {
                 ))
             }
         };
-        let binds = member(control, "binds")
-            .and_then(Value::as_array)
-            .map(|b| {
-                b.iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let binds = elements_in(member(control, "binds"))
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
         let default = member(control, "default").cloned().unwrap_or(Value::Null);
         let verb = match member(control, "verb") {
             None | Some(Value::Null) => None,
