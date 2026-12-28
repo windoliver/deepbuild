@@ -117,6 +117,12 @@ async function readingWith(root: string, id: string, text: string): Promise<stri
   return readings(root, id).filter((r) => r.includes(text));
 }
 
+async function probeEnded(dir: string): Promise<boolean> {
+  const running = () => execFileSync('ps', ['-axo', 'args'], { encoding: 'utf8' }).split('\n').some((line) => line.trim() === `${join(dir, 'codex')} --version`);
+  for (const end = Date.now() + 10_000; Date.now() < end && running(); await new Promise((r) => setTimeout(r, 50))); // deadline: paces a poll the 10 s bound ends
+  return !running();
+}
+
 async function heldUntilUnheld(socket: string, push: () => string): Promise<number> {
   for (let tries = 1; tries <= 500; tries++) if ((await holdOf(socket, push())) === null) return tries;
   return 0;
@@ -285,6 +291,30 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
         await pending.writeFile(`codex-cli ${CODEX_HEAD}\n`);
         await pending.close();
       }
+    });
+  }, 120_000);
+
+  it(`keeps a session watch-only once its own push drifts while the read is pending, though the process then answers ${CODEX_COVERED}`, async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const id = 'x47-read-later';
+      const s = codexSession(home, id, codex.pid);
+      const watches = () => rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS [on] FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id).map((r) => r.on);
+      await send(socket, s.hook('SessionStart'));
+      const pending = await probeOpens(codex.dir);
+      try {
+        expect(await holdOf(socket, s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-drifted' }, ['authority-push'])), 'a push that lacks tool_input while the read is pending is watch-only').toBeNull();
+      } finally {
+        await pending.writeFile(`codex-cli ${CODEX_COVERED}\n`);
+        await pending.close();
+      }
+      expect(await probeEnded(codex.dir), `the version probe answers ${CODEX_COVERED} and ends`).toBe(true);
+      await recorded(root, id, 'holds.watch', 1);
+      expect(await holdOf(socket, s.push()), `the session's next well-formed push, its process read as ${CODEX_COVERED}, is watch-only`).toBeNull();
+      await recorded(root, id, 'tool.before', 2);
+      expect(watches().at(-1), `its newest payload watch stays on: ${JSON.stringify(watches())}`).toBe(1);
     });
   }, 120_000);
 
