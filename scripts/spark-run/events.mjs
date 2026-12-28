@@ -11,7 +11,6 @@ export function failureOf(...errors) {
   const chain = [];
   for (const error of errors) for (let at = error, deep = 0; at && deep < 8; at = at.cause, deep++) chain.push(typeof at.message === 'string' ? at : printed(typeof at === 'string' ? at : inspect(at)));
   const said = (some) => some.map(({ message }) => message).join('\n'), asserting = chain.filter(asserts), stated = statedIn(chain[0]?.message);
-  if (stated) return { stated };
   return asserting.length ? { asserted: said(asserting) } : { threw: said(chain) };
 }
 
