@@ -757,7 +757,7 @@ export class AskTasks {
       }
     }
     for (const task_ref of await this.unlockedIn(session)) {
-      const newest = touching(task_ref).shift();
+      const newest = touching(task_ref).pop();
       if (!newest) continue;
       const claims = stops.flatMap((stop, i) => (onTask[i] === task_ref && stop.early ? [stop.standing] : []));
       if (!ownClaim(newest, task_ref)) claims.push(undefined);
@@ -773,7 +773,7 @@ export class AskTasks {
   }
   async remember(session: string, cwd: string, task_ref: string, claim: string): Promise<void> {
     const [row] = (await this.o.raw(`SELECT requirements, deliverables FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
-    if (row) this.seen.set(claim, await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row));
+    if (row) this.lastClaimed.set(task_ref, { claim, files: await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row) });
   }
   private async digestsOf(session: string, home: string, row: Obj): Promise<Map<string, string | null | undefined>> {
     const files = new Map<string, string | null | undefined>();
