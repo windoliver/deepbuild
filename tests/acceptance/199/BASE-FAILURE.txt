@@ -1,0 +1,42 @@
+Base c48d119468004d08eaaf6735a57409d79c4c85b2. Every line is read from the base's code; none was observed, since no build or test ran here.
+
+ac1-selection.test.ts
+  five poses: read: view3d has no chunked mesh item, so the reply is refused or carries no chunks rows; fails at framesOf/chunkRow's assertion
+  flight and seek: read: the same
+  planted keep-previous: read: deep-gpu refuses the unknown --planted name; fails at runGpu's exit assertion
+
+ac2-flyover.test.ts (all four)
+  read: deep_job lists no chunks.build tool, so the fixture never builds; fails at useBuilt's assertion "the heightmap fixture builds into a chunk tree"
+
+ac4-probe.test.ts
+  chunks.order, chunks.bounds: read: the probe reads the tree as a glTF and refuses it with its own code and no chunk; fails at refusedWith's assertion
+  65,537 rows: read: the same refusal names no chunk; fails at the chunk assertion
+  chunks.error at the root: read: the same; fails at refusedWith's assertion
+  planted probe: read: deep-gpu refuses the unknown --planted name; fails at runGpu's exit assertion
+  chain: read: as chunks.order; fails at refusedWith's assertion
+
+ac5-points.test.ts
+  read: no chunks.build tool; fails at useBuilt's assertion
+
+ac6-terrain.test.ts (all four)
+  read: no chunks.build tool; fails at useBuilt's assertion
+
+ac8-point-files.test.ts (all five)
+  read: no chunks.build tool; fails at the assertion "the hub lists chunks.build"
+
+ac9-tiles3d.test.ts (all five)
+  read: packages/jobs/import registers no tiles3d tool; fails at the assertion "the hub lists a tiles3d import tool"
+
+ac10-budgets.test.ts (not to be run outside the reference Mac's preflight)
+  selection: read: view3d refuses the chunked mesh item; fails at framesOf's assertion
+  flyover at 64 MB and 512 MB: read: no chunks.build tool; fails at useBuilt's assertion
+
+ac12-stub-simplifier.test.ts
+  read: no chunks.build tool; fails at the assertion "the hub lists chunks.build"
+
+ac13-flight.test.ts
+  flight: read: view3d refuses the chunked mesh item; fails at framesOf's assertion
+  planted loader: read: deep-gpu refuses the unknown --planted name; fails at runGpu's exit assertion
+
+ac14-taste.test.ts
+  read: no chunks.build tool; fails at useBuilt's assertion
