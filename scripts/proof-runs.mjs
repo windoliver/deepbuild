@@ -161,7 +161,7 @@ function copyChange(root, prefix, modules = root) {
  * the workspaces' builds. Every side gets the same, so a test can't tell them apart by either.
  * Returns why the build failed, or null.
  */
-function prepare(root, change, directory) {
+function prepare(root, change, directory, run = build) {
   const common = resolve(root, git(root, ['rev-parse', '--git-common-dir']).trim());
   git(directory, ['init', '-q', '--template=', directory]);
   writeFileSync(join(directory, '.git/objects/info/alternates'), `${join(common, 'objects')}\n`);
@@ -169,7 +169,7 @@ function prepare(root, change, directory) {
   git(directory, ['update-ref', '--stdin'], { input: `${refs.join('\n')}\n`, stdio: ['pipe', 'pipe', 'pipe'] });
   git(directory, ['update-ref', '--no-deref', 'HEAD', change.head]);
   git(directory, ['read-tree', 'HEAD']);
-  return build(directory);
+  return run(directory);
 }
 
 const workspaces = (directory) => existsSync(join(directory, 'package.json')) && Boolean(JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')).workspaces);
@@ -297,7 +297,7 @@ export function baseCheckout(root, change, use = 'base', overlay = new Map()) {
  * lock asks and built: the base's as the merge base holds it, the change's with what the build did undone. `overlay`,
  * path to source, is what the caller lays over the copy, laid here before the build when `early`, as a twin is.
  */
-function inBay(root, role, use, overlay, early = false) {
+function inBay(root, role, use, overlay, early = false, run = build) {
   if (pair.blocked) return { directory: null, modules: null, blocked: pair.blocked };
   let bay, failed;
   try {
@@ -313,7 +313,7 @@ function inBay(root, role, use, overlay, early = false) {
     }
   }
   // A build of the same key kept from an earlier use is laid back instead (#3019).
-  const blocked = failed ?? pair.build(role, () => build(bay));
+  const blocked = failed ?? pair.build(role, () => run(bay));
   if (role === 'change') undoBuild(root, bay, early ? [...overlay.keys()] : [], bay);
   if (early) lay(bay, overlay);
   return { directory: bay, modules: bay, blocked };
@@ -329,11 +329,65 @@ function install(directory) {
 }
 
 /** Builds the workspaces of the checkout in `directory`; returns why it failed, or null. */
-function build(directory) {
+function build(directory, only = null) {
   if (!workspaces(directory)) return null;
-  const args = ['run', 'build', '--workspaces', '--if-present'];
-  const result = spawnIn(directory, 'npm', args, { cwd: directory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
-  return result.status === 0 ? null : `npm ${args.join(' ')} failed: ${firstLine(result.stderr || result.error?.message || result.stdout)}`;
+  for (const args of only ? only.map((folder) => ['run', 'build', '--if-present', `--workspace=packages/${folder}`]) : [['run', 'build', '--workspaces', '--if-present']]) {
+    const result = spawnIn(directory, 'npm', args, { cwd: directory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
+    if (result.status !== 0) return `npm ${args.join(' ')} failed: ${firstLine(result.stderr || result.error?.message || result.stdout)}`;
+  }
+  return null;
+}
+
+function keepOutput(root, directory) {
+  const held = new Set(listFiles(root)), kept = temporary('deep-proof-output-'), paths = [];
+  const walk = (folder) => {
+    for (const entry of readdirSync(join(directory, folder), { withFileTypes: true })) {
+      const path = folder ? `${folder}/${entry.name}` : entry.name;
+      if (entry.name === 'node_modules' || (!folder && ['.git', 'target'].includes(entry.name))) continue;
+      if (entry.isDirectory()) walk(path);
+      else if (!held.has(path)) {
+        put(join(directory, path), kept, path);
+        paths.push(path);
+      }
+    }
+  };
+  walk('');
+  const caches = join(directory, 'node_modules');
+  const elsewhere = !isBay(directory) && (existsSync(join(directory, 'target')) || (existsSync(caches) && readdirSync(caches, { withFileTypes: true }).some((entry) => entry.isDirectory() && entry.name.startsWith('.') && entry.name !== '.bin' && readdirSync(join(caches, entry.name)).length)));
+  return elsewhere ? null : { kept, paths };
+}
+
+function keptStamp(directory) {
+  const hash = createHash('sha256');
+  const walk = (folder) => {
+    for (const entry of readdirSync(join(directory, folder), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const path = `${folder}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else {
+        const { size, mtimeMs } = lstatSync(join(directory, path));
+        hash.update(`${path}\0${size}\0${mtimeMs}\0`);
+      }
+    }
+  };
+  try {
+    for (const kept of ['target', 'node_modules']) if (existsSync(join(directory, kept))) walk(kept);
+  } catch {
+    return null;
+  }
+  return hash.digest('hex');
+}
+
+function twinScope(root, paths) {
+  if (!existsSync(join(root, 'packages')) || String(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).workspaces) !== 'packages/*') return null;
+  const scope = mutantScope(root, paths);
+  return paths.every((path) => path.startsWith('packages/') && scope.includes(path.split('/')[1]) && !/(?:^|\/)(?:package|package-lock|npm-shrinkwrap)\.json$/i.test(path)) ? scope : null;
+}
+
+function buildScope(output, scope) {
+  return (directory) => {
+    for (const path of output.paths) if (!scope.some((folder) => path.startsWith(`packages/${folder}/`))) put(join(output.kept, path), directory, path);
+    return build(directory, scope) && build(directory);
+  };
 }
 
 /** The paths of a stack's frames outside the runtime and the installed packages, innermost first; a
@@ -732,6 +786,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
   // The change runs in a copy prepared as the merge base's checkout is, so a test can't pass on the
   // change and fail on the base by telling the two places apart.
   const head = changeCopy(root, change, 'before');
+  const output = !head.blocked && workspaces(head.directory) && files.some((path) => Object.keys(twinsOf(root, path).twins).length) ? keepOutput(root, head.directory) : null;
   runs.directory = head.directory;
   runs.modules = head.modules;
   runs.bay = Boolean(pair);
@@ -837,6 +892,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
     applying.push({ folder, twinFiles, overlay, planted });
   }
   runs.unbuilt = [];
+  let spoiled = false;
   for (const { folder, twinFiles, overlay, planted } of applying) {
     if (needs.get(folder).every((test) => wrongProgram(runs, test))) {
       runs.unbuilt.push(folder);
@@ -844,7 +900,17 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
     }
     // In the change bay, the twin is a use of its own, laid before the build as in a temporary copy.
     let directory, failed, refused;
-    if (runs.bay) ({ directory, blocked: failed, refused } = inBay(root, 'change', `twin ${folder}`, overlay, true));
+    const scope = output && !spoiled && twinScope(root, [...overlay.keys()]);
+    const builds = scope ? buildScope(output, scope) : build;
+    let stamped = !(runs.bay && output) || spoiled;
+    const run = stamped ? builds : (bay) => {
+      stamped = true;
+      const kept = keptStamp(bay);
+      const blocked = builds(bay);
+      spoiled = kept === null || keptStamp(bay) !== kept;
+      return blocked;
+    };
+    if (runs.bay) ({ directory, blocked: failed, refused } = inBay(root, 'change', `twin ${folder}`, overlay, true, run));
     else {
       directory = copyChange(root, 'deep-proof-checkout-', runs.modules);
       try {
@@ -853,11 +919,12 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
         refused = `cannot be laid over the change: ${firstLine(error.message)}`;
       }
       if (!refused) {
-        failed = prepare(root, change, directory);
+        failed = prepare(root, change, directory, run);
         undoBuild(root, directory, [], runs.modules);
         lay(directory, overlay);
       }
     }
+    spoiled ||= !stamped;
     if (refused) {
       runs.twins.set(folder, { refused, ...empty() });
       continue;
