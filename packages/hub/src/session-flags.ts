@@ -150,6 +150,11 @@ export class SessionFlags {
     await this.options.events.append(this.options.events.connection('core', session ? { session, agent } : {}), { v: cause === 'payload' ? 2 : 1, id: ulid(ts), kind: 'holds.watch', ts, ...(session ? { subject: `session:${letters(session)}` } : {}), data: { cause, on, ...(version ? { version } : {}), ...(field ? { field } : {}) } });
   }
 
+  private readonly payloadHeld = new Map<string, boolean>();
+  private async payloadOn(session: string): Promise<boolean> {
+    if (!this.payloadHeld.has(session)) this.payloadHeld.set(session, await this.held(session, 'payload'));
+    return this.payloadHeld.get(session)!;
+  }
   private async held(session: string, cause: WatchCause): Promise<boolean> {
     const [held] = (await this.options.services.record.raw("SELECT json_extract(data, '$.on') AS on_ FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = ? ORDER BY log_pos DESC LIMIT 1", [session, cause])) as { on_: number | boolean }[];
     return held?.on_ === 1 || held?.on_ === true;
@@ -161,7 +166,7 @@ export class SessionFlags {
    */
   async versionRead(meta: HookMeta, unread: boolean, drifted: boolean, verified: boolean, replayed: boolean): Promise<void> {
     const d = meta.drift, on = d?.watched === true, decided = !replayed && Boolean(meta.session) && (on || (d?.watched === false && verified));
-    if (decided && (await this.held(meta.session, 'payload')) !== on) await this.watchOnly(meta.session, meta.agent, 'payload', on, on ? d!.version : undefined, on ? d!.field : undefined).catch(() => undefined);
+    if (decided && (await this.payloadOn(meta.session)) !== on) await this.watchOnly(meta.session, meta.agent, 'payload', on, on ? d!.version : undefined, on ? d!.field : undefined).then(() => void this.payloadHeld.set(meta.session, on), () => undefined);
     if (drifted) return;
     if (meta.watchOnly && meta.session && (unread || meta.event === 'SessionStart')) await this.watchOnly(meta.session, meta.agent, 'version', true, meta.version).catch(() => undefined);
     else if (meta.event === 'SessionStart' && meta.session && meta.version && !meta.watchOnly) {
