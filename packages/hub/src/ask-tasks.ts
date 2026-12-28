@@ -175,6 +175,11 @@ const gitOut = (cwd: string, ...args: string[]): Promise<Uint8Array | undefined>
   new Promise((done) => execFile('git', ['-C', cwd, ...args], { env: gitEnv(), encoding: 'buffer', maxBuffer: 64 << 20 }, (error, out) => done(error ? undefined : new Uint8Array(out))));
 /** Where each definition's drafted checks are kept, behind the `.deepbuild/` guard. */
 const DRAFTED = '.deepbuild/';
+const namedFiles = (row: Obj): string[] => {
+  const requirements = JSON.parse(String(row.requirements ?? '[]')) as Requirement[];
+  const checked = requirements.flatMap((r) => [...(r.check ? [r.check] : []), ...(r.references ?? []).map((x) => x.path), ...(r.targets ?? []).map((t) => t.split('#')[0]!)]);
+  return [...new Set([...JSON.parse(String(row.deliverables ?? '[]')) as string[], ...checked])];
+};
 /** A declared surface: #31's shape, without the check, which is the requirement's own; only the fields the lock records. */
 function surfaceOf(v: unknown): Surface | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v) || typeof (v as Obj).kind !== 'string' || !(v as Obj).kind) return null;
@@ -228,6 +233,7 @@ interface AskTaskOptions {
    * before its definition locked, and these join them.
    */
   run(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: Score }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin }): Promise<void>;
+  begins(claim: string): boolean;
   /** Records the core's INVALID verdict on a claim, naming why: the floor, before any check counts. */
   invalid(claim: string, commit: string, reason: string): Promise<void>;
   /** The folder of a session on a host (#999), read there: its HEAD, and a file it holds. Undefined for a session here. */
@@ -247,6 +253,7 @@ export class AskTasks {
   private readonly waiting = new Map<string, { opening: Opening; why: string }>();
   /** Claims made before their task's definition locked, by task: the newest, judged against the definition at its lock. */
   private readonly early = new Map<string, Early>();
+  private readonly lastClaimed = new Map<string, { claim: string; files: Map<string, string | null> }>();
   constructor(private readonly o: AskTaskOptions) {}
 
   private async json<T>(file: string | undefined, field: string): Promise<T[]> {
@@ -703,28 +710,36 @@ export class AskTasks {
     return rows.map((r) => String(r.task_ref));
   }
   /**
-   * A stop the stop rule reads as a claim: a claim for each open task of the session's thread. One with a locked
-   * definition carries the hash recomputed from the stored definition and the checks' bytes now; a check whose bytes
-   * differ from the approved ones is a proposal naming its file, and the claim's checks run the approved bytes, read
-   * from the evidence store by digest, never the file in the folder the agent works in. One whose definition hasn't
-   * locked (#322) is judged on the repo's spec meanwhile and waits for the lock: the turn's own task only (`task`),
-   * never another the thread opened. Answers the claims it made, in order; one task's failure is reported and the
-   * others still claimed.
+   * A stop the stop rule reads as a claim (#29): a claim for each open task of the session's thread its turn touched,
+   * the turn's own (`task`, and `earlier` stops' a watch held) and each whose definition's files changed since its last
+   * claim. One locked carries the hash recomputed from the stored definition and the checks' bytes now; a check whose
+   * bytes differ from the approved ones is a proposal naming its file, and the claim's checks run the approved bytes,
+   * from the evidence store by digest, never the agent's folder. One whose definition hasn't locked (#322) is judged on
+   * the repo's spec meanwhile and waits for the lock: the turn's own task only, never another the thread opened.
+   * Answers the claims it made, in order; one task's failure is reported and the others still claimed.
    */
-  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; standing?: string | undefined } = {}): Promise<string[]> {
+  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; earlier?: string[]; standing?: string | undefined } = {}): Promise<string[]> {
     await this.locking.get(session);
     const made: string[] = [];
+    // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
+    const [stands] = (o.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [o.standing.slice('claim:'.length)]) : []) as { task: string }[];
     for (const row of await this.lockedIn(session)) {
       const task_ref = String(row.task_ref);
       if (o.task && task_ref !== o.task && await this.standsInWorkspace(task_ref)) continue;
       try {
+        const files = await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row);
+        if (task_ref === stands?.task) {
+          made.push(await this.judgeMade(session, agent, cwd, task_ref, o.standing!));
+          this.lastClaimed.set(task_ref, { claim: o.standing!, files });
+          continue;
+        }
+        if (task_ref !== o.task && !o.earlier?.includes(task_ref) && !(await this.changedSince(task_ref, files))) continue;
         made.push(await this.judge(session, agent, cwd, task_ref));
+        this.lastClaimed.set(task_ref, { claim: made[made.length - 1]!, files });
       } catch (error) {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
-    // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
-    const [stands] = (o.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [o.standing.slice('claim:'.length)]) : []) as { task: string }[];
     for (const task_ref of o.early === false ? [] : (await this.unlockedIn(session)).filter((t) => t === (stands?.task ?? o.task))) {
       try {
         made.push(await this.claimEarly(session, agent, cwd, task_ref, o.standing));
@@ -733,6 +748,20 @@ export class AskTasks {
       }
     }
     return made;
+  }
+  private async digestsOf(session: string, home: string, row: Obj): Promise<Map<string, string | null>> {
+    const files = new Map<string, string | null>();
+    for (const file of namedFiles(row)) {
+      const bytes = await this.bytesOf(session, home, file);
+      files.set(file, bytes ? sha256Hex(bytes) : null);
+    }
+    return files;
+  }
+  private async changedSince(task_ref: string, files: Map<string, string | null>): Promise<boolean> {
+    const last = this.lastClaimed.get(task_ref);
+    const [newest] = (await this.o.raw(`SELECT id FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ? ORDER BY log_pos DESC LIMIT 1`, [task_ref])) as { id: string }[];
+    if (!last || last.claim !== `claim:${newest?.id}`) return true;
+    return [...files].some(([file, digest]) => digest === null || last.files.get(file) !== digest);
   }
   /**
    * A change's claim on its merge with the default branch's head (#1331): the issue's task, opened once from its
@@ -796,6 +825,7 @@ export class AskTasks {
     return this.judge(session, agent, from, task_ref, claim, false);
   }
   private async judge(session: string, agent: string, from: string, task_ref: string, existing?: string, joins = existing !== undefined): Promise<string> {
+    if (existing && !joins && !this.o.begins(existing)) return existing;
     const cwd = await this.homeOf(task_ref, from);
     const [row] = (await this.o.raw(`SELECT task_ref, requirements, deliverables, issue_rev, base_commit, budget, hash FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
     if (!row) throw Error('its definition is not locked');

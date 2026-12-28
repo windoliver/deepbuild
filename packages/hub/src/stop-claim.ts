@@ -1,0 +1,22 @@
+import type { AskTasks } from './ask-tasks.js';
+import type { StopJudgingPort } from './hub-ports.js';
+import type { Live } from './session-types.js';
+import type { HookMeta } from './wire.js';
+
+export function claimAtStop(o: { meta: HookMeta; live: Live; settled: Promise<unknown>; watched: boolean; judging: Pick<StopJudgingPort, 'lanes' | 'turnTaskOf'>; tasks: Pick<AskTasks, 'claim'> }): void {
+  const { meta, live } = o;
+  const standing = live.claim && live.claimTurn === live.turn && !live.workedSinceClaim ? live.claim : undefined;
+  const early = !standing || !o.judging.lanes.has(standing);
+  const task = o.judging.turnTaskOf(meta.session, live);
+  const earlier = live.deferred?.tasks ?? [];
+  const claim = async () => o.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task, earlier: await Promise.all(earlier), standing });
+  if (o.watched) {
+    live.deferred = { claim, tasks: [...earlier, task] };
+    return;
+  }
+  live.deferred = undefined;
+  live.claiming = o.settled.then(claim).catch((error: unknown): string[] => {
+    process.stderr.write(`deep hub: the claim at ${meta.id} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`);
+    return [];
+  });
+}

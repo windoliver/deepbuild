@@ -26,6 +26,7 @@ import { approvedChecks } from './spec-checks.js';
 import { priceIn } from './price-table.js';
 import { plantedKeeps, plantedStatusVerdict } from './plant.js';
 import { isAnswer, stopRule } from './stop-rule.js';
+import { specRan } from './spec-ran.js';
 import { checksIn, docChecksIn, kindChecksIn, outsideOf } from './spec-entries.js';
 import { ApprovedRepos, approveChange, approvedSpec, SPEC, specDrift } from './approved-spec.js';
 import { projectTrusted } from './project-trust.js';
@@ -874,26 +875,27 @@ export class StopJudging {
     return live;
   }
 
+  begins(claim: string): boolean {
+    if (this.lanes.has(claim) || this.ranClaims.has(claim)) return false;
+    this.ranClaims.add(claim);
+    return true;
+  }
+
   async ranFor(session: string, claim: string): Promise<void> {
     if (this.lanes.has(claim) || this.kept.has(claim) || this.ranClaims.has(claim)) return;
     const [row] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.task_ref') AS task FROM events WHERE id = ? AND kind = 'claim.made'`, [claim.slice('claim:'.length)])) as { task: string | null }[];
     const s = this.options.state().sessions.get(session);
     if (!row?.task || !s) return;
     const [locked] = await this.options.services.record.raw(`SELECT 1 FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [row.task]);
-    if (!locked && !(await this.specRan(s.cwd, claim))) return;
+    if (!locked && !(await specRan(s.cwd, claim, this.options.services.record))) return;
     if (this.ranClaims.has(claim)) return;
-    this.ranClaims.add(claim);
     if (locked) await this.options.services.tasks.judgeMade(session, s.agent, s.cwd, row.task, claim);
-    else await this.specClaim({ session, cwd: s.cwd, agent: s.agent } as HookMeta, claim, false);
+    else {
+      this.ranClaims.add(claim);
+      await this.specClaim({ session, cwd: s.cwd, agent: s.agent } as HookMeta, claim, false);
+    }
     await this.lanes.get(claim)?.catch(() => undefined);
     await this.options.services.gate.turnEnded(claim, [], this.options.services.now(), { session, origin: 'person', due: null, starter: 'claim' });
-  }
-
-  private async specRan(cwd: string, claim: string): Promise<boolean> {
-    const base = (await baseOf(cwd)) ?? '0'.repeat(40);
-    const checks = approvedChecks(await approvedSpec(cwd, base, this.options.services.record)).map((c) => c.check);
-    const ran = new Set(((await this.options.services.record.raw(`SELECT check_id FROM runs WHERE claim_id = ? AND ended IS NOT NULL`, [claim.slice('claim:'.length)])) as { check_id: string | null }[]).map((r) => r.check_id));
-    return checks.length > 0 && checks.every((c) => ran.has(c));
   }
 
   /** A deep_claim with no locked definition, of a session paseo's plugin gates or one deep_run ran every spec check for, judged on the repo's spec against where the folder's HEAD left the default branch (#5369), never a commit the agent named (#1864). */
@@ -948,7 +950,7 @@ export class StopJudging {
   async judgeEnded(session: string): Promise<void> {
     const live = this.options.state().live.get(session);
     if (!live?.judged || live.state === 'working' || watching(live).length) return;
-    live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd)))().catch((): string[] => []);
+    live.claiming ??= (live.deferred?.claim ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd, { task: await this.turnTaskOf(session, live) })))().catch((): string[] => []);
     live.deferred = undefined;
     const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd, agent: live.agent } as HookMeta)).catch(() => undefined);
     // Judged here once: a later wake's stop with no work in it doesn't judge it again.
