@@ -3321,6 +3321,12 @@
           "why": "Issue #4155: a logic step's CPU time, the thread's CPU clock on each platform, read through one crate with deep-physics-rapier and deep-show."
         }
       },
+      "target.'cfg(unix)'.dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #833: localtime_r gives the viewer's UTC offset, which a live session records beside the wall clock's seconds; already in the tree."
+        }
+      },
       "dev-dependencies": {
         "libc": {
           "spec": "^0.2",
