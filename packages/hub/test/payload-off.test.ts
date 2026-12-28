@@ -37,6 +37,12 @@ function claude(home: string, id: string) {
     call: () => hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' }, tool_use_id: `toolu_${id}_${++n}` }),
     drifted: () => hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'ls' }, tool_use_id: `toolu_${id}_${++n}` }),
     limited: () => hook('StopFailure', { error: 'rate_limit' }),
+    elsewhere: () => {
+      const transcript = join(home, 'elsewhere', `${id}.jsonl`);
+      mkdirSync(join(home, 'elsewhere'), { recursive: true });
+      copyFileSync(s.transcript, transcript);
+      return hookLine(ulid(Date.now() + ++n), 'PreToolUse', { ...s.payload('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' }, tool_use_id: `toolu_${id}_${++n}` }), transcript_path: transcript });
+    },
   };
 }
 
@@ -89,6 +95,7 @@ describe('the payload cause of a Claude Code session, once its agent and version
 
       await send(socket, b.drifted());
       await send(socket, b.call());
+      await until(() => rows(root, "SELECT 1 FROM events WHERE kind = 'tool.before' AND session_id = ?", 'p47-off-b').length === 3);
       await until(() => payloads('p47-off-b').length > 1);
       expect(payloads('p47-off-b'), 'a session whose first hook after the restart drifts gets no off').not.toContain(0);
 
@@ -128,4 +135,29 @@ describe('the payload cause of a Claude Code session, once its agent and version
       expect(flag?.code, `its row reads watch-only: ${JSON.stringify(flag)}`).toBe('watch-only');
     });
   }, 120_000); // deadline: two hub starts, a replayed spool and two hooks; turns a hang into a failure
+
+  it('is not written off by an unverified hook whose payload reads clean, and is by the session\'s next verified one', async () => {
+    await withHub(async (root, home, hub) => {
+      const socket = join(root, 'hub.sock');
+      const id = 'p47-off-unverified';
+      const e = claude(home, id);
+      const payloads = () => rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS [on] FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id).map((r) => r.on);
+      const calls = () => rows<{ unverified: number }>(root, "SELECT unverified FROM events WHERE kind = 'tool.before' AND session_id = ? ORDER BY log_pos", id).map((r) => r.unverified);
+      await send(socket, e.start());
+      await send(socket, e.prompt());
+      await send(socket, e.drifted());
+      await until(() => payloads().length === 1);
+      expect(payloads(), 'the drifted call turns its payload cause on').toEqual([1]);
+
+      await hub.restart();
+      await send(socket, e.elsewhere());
+      await until(() => calls().length === 2);
+      expect(calls().at(-1), 'a call naming a transcript outside the agent\'s own folder is recorded unverified').toBe(1);
+      await until(() => payloads().length > 1);
+      expect(payloads(), 'an unverified hook writes no off, though its payload reads clean').toEqual([1]);
+      await send(socket, e.call());
+      await until(() => payloads().length === 2);
+      expect(payloads(), 'the session\'s next verified hook writes the off').toEqual([1, 0]);
+    });
+  }, 120_000); // deadline: two hub starts and five hooks; turns a hang into a failure
 });
