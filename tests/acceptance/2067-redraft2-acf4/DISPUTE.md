@@ -17,7 +17,7 @@ fixture opens its PR without claiming closure: DeepBuild blocked this: the pull 
 
 The design maps a claim to "Part of" with what's left (Done gate; `partOfGate`, #82). The rule was already in the hub at that test's base `1c4d1f0e2a`.
 
-The fixture checks only that its stop was allowed, then opens `gh pr create … --body "Part of #9"` at once. At its base, R1's PASS verdict existed by then. On main, the stop returns before its verdict is written, so R1 is still unproven when the PR opens, and the bare `Part of #9` is refused.
+The fixture checks only that its stop was allowed, then opens `gh pr create … --body "Part of #9"` at once; it never waits for R1's PASS verdict. On main, R1 is still unproven when the PR opens, so the bare `Part of #9` is refused. The likely cause is that the stop now returns before its verdict is written, while at the test's base the verdict existed by then. That reading comes from the code; no run record traces it, and no commit is named for the change.
 
 This folder waits for R1's PASS before it opens the PR (`scenarios.ts`), and its PR says `Part of #n. Open items: R1`. So R1 is proven on main, and nothing the hub should do goes unchecked.
 
@@ -28,6 +28,6 @@ Under the design's Dogfooding rule, two redrafts that pass decide against the te
 - `../2067-redraft-6214/release.test.ts`, the trunk/develop and remote-main/remote-master cases. Run i6380e: `proof before`, each caught by its twin at the assertion.
 - `trunk.test.ts` here. Run i2067ac1a: 4 of 4 at base, and `local-refs-only-drops-release` caught at its assertion.
 
-The owner also chose to land this folder rather than route the test to `2067-redraft-6214`, answering "Keep redraft2" (2026-12-28).
+The owner also chose to land this folder rather than route the test to `2067-redraft-6214`, answering "Keep redraft2" (2026-12-28 UTC).
 
 `scripts/lanes.mjs` runs the old file by hand only, `redrafted` to this folder. The old file is kept as written.
