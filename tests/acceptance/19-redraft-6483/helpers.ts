@@ -160,6 +160,10 @@ export class ClaudeSession {
     const body = { session_id: this.id, transcript_path: this.transcript, cwd: this.w.repo, hook_event_name: event, permission_mode: 'default', ...extra };
     return run(DEEP_HOOK, ['claude-code', event], { cwd: this.w.repo, env: childEnv(this.w.home), input: JSON.stringify(body), timeoutMs: 60_000 });
   }
+  async start(): Promise<void> {
+    const r = await this.hook('SessionStart', { source: 'startup' });
+    must(r.code === 0, `BLOCKED: Claude Code's SessionStart hook must end with exit 0: ${shown(r)}`);
+  }
   call(tool_name: string, tool_input: Line): Promise<Ran> {
     return this.hook('PreToolUse', { tool_name, tool_input, tool_use_id: `toolu_${randomBytes(12).toString('hex')}` });
   }
@@ -178,9 +182,16 @@ export class CodexSession {
     this.transcript = join(dir, `rollout-2026-12-28T12-00-00-${this.id}.jsonl`);
     writeFileSync(this.transcript, `${JSON.stringify({ timestamp: new Date().toISOString(), type: 'session_meta', payload: { id: this.id, timestamp: new Date().toISOString(), cwd: w.repo, originator: 'codex_cli_rs', source: 'cli', model_provider: 'openai' } })}\n`);
   }
+  hook(event: string, extra: Line): Promise<Ran> {
+    const body = { session_id: this.id, transcript_path: this.transcript, cwd: this.w.repo, hook_event_name: event, model: 'gpt-reserve', permission_mode: 'default', ...extra };
+    return run(DEEP_HOOK, ['codex', event], { cwd: this.w.repo, env: childEnv(this.w.home), input: JSON.stringify(body), timeoutMs: 60_000 });
+  }
+  async start(): Promise<void> {
+    const r = await this.hook('SessionStart', { source: 'startup' });
+    must(r.code === 0, `BLOCKED: Codex's SessionStart hook must end with exit 0: ${shown(r)}`);
+  }
   call(tool_name: string, tool_input: Line): Promise<Ran> {
-    const body = { session_id: this.id, transcript_path: this.transcript, cwd: this.w.repo, hook_event_name: 'PreToolUse', model: 'gpt-reserve', permission_mode: 'default', turn_id: this.turn, tool_name, tool_input, tool_use_id: `call_${randomBytes(12).toString('hex')}` };
-    return run(DEEP_HOOK, ['codex', 'PreToolUse'], { cwd: this.w.repo, env: childEnv(this.w.home), input: JSON.stringify(body), timeoutMs: 60_000 });
+    return this.hook('PreToolUse', { turn_id: this.turn, tool_name, tool_input, tool_use_id: `call_${randomBytes(12).toString('hex')}` });
   }
 }
 
@@ -191,7 +202,7 @@ export function decision(r: Ran): 'deny' | 'allow' | 'other' {
   if (r.code === 0 && (said === undefined || said === 'allow')) return 'allow';
   return 'other';
 }
-export const guardsNamed = (r: Ran): string[] => [...`${r.stdout}\n${r.stderr}`.matchAll(/\(guard ([A-Za-z0-9_.:-]+)\)/g)].map((m) => m[1]!);
+export const guardsNamed = (r: Ran): string[] => [...`${r.stdout}\n${r.stderr}`.matchAll(/\(guard ([A-Za-z0-9_.:-]+)[),]/g)].map((m) => m[1]!);
 export const stopHeld = (r: Ran): boolean => parseObject(r.stdout.trim())?.decision === 'block' || r.code === 2;
 
 export const OWN_GUARD = 'shop-no-wrangler-deploy';

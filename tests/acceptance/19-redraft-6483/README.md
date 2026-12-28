@@ -13,7 +13,9 @@ base `9790f17e535cea803461def8c986ea7a7558d89b` (main). No earlier test of these
 Both start the real hub (`node packages/cli/dist/main.js hub run`) on a fresh HOME under `/tmp/dh6483-`, with the
 shipped `crates/deep-hook/default-rules.json` as `rules.json`, `setup-finished.json` so `deep off` runs no setup, and
 `DEEP_HUB_TEST_CONFIRM` naming a file that says `confirmed`, standing for the OS confirming you. Hooks go through
-`target/debug/deep-hook` with Claude Code's and Codex's hook JSON on stdin.
+`target/debug/deep-hook` with Claude Code's and Codex's hook JSON on stdin. Each session opens with its SessionStart
+hook, as a real session does, before any call is read. A guard counts as named in either form deep-hook and the hub
+write: `(guard <name>)` from the hub, or `(guard <name>, which holds while the hub ...)` when the hub doesn't answer in time.
 
 - `off.test.ts`: `deep guard add` installs a non-fail-closed block entry for `wrangler deploy`; a PreToolUse must be
   denied naming it (else BLOCKED). Then `deep off` must exit 0, and the next PreToolUse must be allowed, name no

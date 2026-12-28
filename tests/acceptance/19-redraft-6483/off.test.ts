@@ -9,6 +9,7 @@ it(`${AC1}: a guard that blocks with DeepBuild on lets the first call after a co
   const added = await deep(w, ['guard', 'add', writeOwnGuard(w)]);
   must(added.code === 0, `BLOCKED: deep guard add of ${OWN_GUARD} must succeed: ${shown(added)}`);
   const session = new ClaudeSession(w);
+  await session.start();
 
   const on = await session.call('Bash', { command: 'wrangler deploy' });
   must(decision(on) === 'deny' && guardsNamed(on).includes(OWN_GUARD), `BLOCKED: with DeepBuild on, \`wrangler deploy\` must be denied by ${OWN_GUARD}: ${shown(on)}`);

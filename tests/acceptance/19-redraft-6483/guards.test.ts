@@ -14,6 +14,8 @@ it(`${AC24}: after a confirmed deep off the next stop isn't held while pkill -f 
   await startHub(w);
   const claude = new ClaudeSession(w);
   const codex = new CodexSession(w);
+  await claude.start();
+  await codex.start();
 
   const off = await deep(w, ['off']);
   expect(off.code, `deep off, with the OS confirming you, must exit 0: ${shown(off)}`).toBe(0);
