@@ -209,9 +209,8 @@ export class StopReply {
     this.claimed.set(meta.session, meta.id);
   }
   async unheld(meta: HookMeta, stepped: () => number): Promise<void> {
-    const newest = this.claimed.get(meta.session);
-    if (newest !== undefined && newest > meta.id) return;
-    const judged = await this.options.schedule.queue(() => this.options.judging().judging(meta)).catch(() => undefined);
+    const newer = () => (this.claimed.get(meta.session) ?? '') > meta.id;
+    const judged = await this.options.schedule.queue(async () => (newer() ? undefined : this.options.judging().judging(meta))).catch(() => undefined);
     if (judged?.claim) await this.turnEnd(meta, judged, ulidTime(meta.id) + stepped());
   }
   private async olderFailures(meta: HookMeta, claims: readonly string[], until: number, told: Set<string>): Promise<string | undefined> {
