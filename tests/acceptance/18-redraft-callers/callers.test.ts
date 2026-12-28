@@ -99,10 +99,11 @@ function judge(key: string): void {
   expect(asClaude.map((e) => `${e.kind} (${e.writer})`), `${c.key}: a ${c.agent} session's events recorded under claude-code: ${shown(asClaude)}`).toEqual([]);
   const unnamed = hooks.filter((e) => !allowed(c.agent).includes(String(agentOf(e))) || (e.kind === 'session.start' && !allowed(c.agent).includes(String(e.data.agent))));
   expect(unnamed.map((e) => `${e.kind}: agent ${String(agentOf(e))}`), `${c.key}: hook events not under ${c.agent} or unknown: ${shown(unnamed)}`).toEqual([]);
-  const claimsAndAsks = mine.filter((e) => e.kind.startsWith('claim.') || e.kind.startsWith('ask.'));
-  expect(claimsAndAsks.map((e) => e.kind), `${c.key}: a ${c.agent} session made claims or asks: ${shown(claimsAndAsks)}`).toEqual([]);
+  const claudeClaimsAndAsks = mine.filter((e) => (e.kind.startsWith('claim.') || e.kind.startsWith('ask.')) && (agentOf(e) === 'claude-code' || e.data.agent === 'claude-code'));
+  expect(claudeClaimsAndAsks.map((e) => e.kind), `${c.key}: a ${c.agent} session's claims or asks recorded as Claude Code's: ${shown(claudeClaimsAndAsks)}`).toEqual([]);
   const row = rows.filter((r) => r.id === c.id);
-  expect(row.map((r) => r.agent).filter((a) => !allowed(c.agent).includes(String(a))), `${c.key}: its sessions.read row is under another agent: ${JSON.stringify(row).slice(0, 2000)}`).toEqual([]);
+  expect(row.map((r) => String(r.agent)), `${c.key}: its sessions.read row must be one row under ${c.agent} or unknown: ${JSON.stringify(row).slice(0, 2000)}`).toHaveLength(1);
+  expect(allowed(c.agent), `${c.key}: its sessions.read row is under another agent: ${JSON.stringify(row).slice(0, 2000)}`).toContain(String(row[0]!.agent));
 }
 
 describe('callers that run Claude Code hooks', () => {

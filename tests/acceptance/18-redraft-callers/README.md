@@ -43,7 +43,9 @@ End to end, through the real programs:
 - **The agents are stand-ins** (`fixtures/agent.mjs`): a long-lived process per session that reads the hooks from the
   user settings file and runs each one with the event's payload on stdin and the environment the agent sets, so
   deep-hook's parent is the agent process, as with the real agents. It also appends transcript lines. The agents are
-  boundaries the repo doesn't own.
+  boundaries the repo doesn't own. Every stand-in starts with `CURSOR_VERSION`, `CURSOR_PROJECT_DIR`, `GROK_HOOK_EVENT`
+  and `GROK_SESSION_ID` cleared, so a run from inside a Cursor or Grok session can't name the control or the
+  payload-only sessions through the environment. Only the environment cases set them again.
 - **What is read**: every event through `events.read` (kind, writer, `agent`, data), and the session rows through
   `sessions.read` (`agent`, `status`).
 
@@ -83,6 +85,11 @@ Claude Code's hooks page, read 2026-12-27:
   "about 60 seconds after Claude finishes responding", which a turn left mid-way hasn't done. So the session plays the
   corpus `tools` set's first turn up to its PostToolUse, with the transcript's prompt, tool use and tool result, then
   nothing: no Stop, no Notification, no new transcript line.
+- **The picker opened by `/model`**: the same turn, then the transcript entries a local command writes, the
+  corpus's own `<local-command-caveat>` entry and its `<command-name>` entry with `/exit` changed to `/model`, and no
+  `<local-command-stdout>` entry, since the picker hasn't closed. In the corpus all three entries carry one timestamp,
+  so Claude Code may write them only when the command ends. Whether the first two show while the picker is open is my
+  modeling, not a recording. The case covers a hub that reads a local command's entry as the end of the turn.
 - **The trust prompt**: "Frontmatter hooks in a project subagent run only after you accept the workspace trust dialog
   for the folder the agent file came from", and "Claude Code holds back hooks from every settings file, including your
   own `~/.claude/settings.json`, until you accept the workspace trust dialog". A trust dialog at a session's start fires
@@ -92,7 +99,9 @@ Claude Code's hooks page, read 2026-12-27:
   before the dialog is my reading, not a recorded session.
 
 Both turns must read `unknown`: the newest `session.attention` for the session is `unknown`, none reads `finished`,
-there is no `agent.stop`, and its `sessions.read` row's status is `unknown`.
+there is no `agent.stop`, and its `sessions.read` row's status is `unknown`. No twin plants "a local command's entry
+ends the turn". I found no code at the base that reads those entries for a turn's end, so I had no lines to write the
+twin against.
 
 ## Timing
 
@@ -120,12 +129,13 @@ with no entry for an event and a deep-hook that exits other than 0 or 2. `lane.j
 
 | Test | What it reads | Twins that fail it |
 | --- | --- | --- |
-| `callers.test.ts`: Cursor CLI named by its hook environment | its events (writer `hook`, `agent`, `session.start`'s `data.agent`), no `claim.*` or `ask.*` event, its `sessions.read` row's `agent` | hook-names-no-caller, hub-every-caller-claude |
+| `callers.test.ts`: Cursor CLI named by its hook environment | its events (writer `hook`, `agent`, `session.start`'s `data.agent`), no `claim.*` or `ask.*` event under `claude-code`, exactly one `sessions.read` row, under its own agent or `unknown` | hook-names-no-caller, hub-every-caller-claude |
 | `callers.test.ts`: Cursor CLI named only by its payload's `cursor_version` | the same | hub-payload-says-claude, hub-every-caller-claude |
 | `callers.test.ts`: Grok named by its hook environment | the same | hook-names-no-caller, hub-every-caller-claude |
 | `callers.test.ts`: Grok named only by its transcript under `~/.grok` | the same | hub-payload-says-claude, hub-every-caller-claude |
 | `callers.test.ts`: the Claude Code control | its hook events and row under `claude-code` | none: it guards against a hub that names every caller unknown |
-| `waiting.test.ts`: a turn left on the model picker | `session.attention` states, no `agent.stop`, row `status` | quiet-turn-finished, row-unknown-finished |
+| `waiting.test.ts`: a turn left on the model picker opened by its key | `session.attention` states, no `agent.stop`, row `status` | quiet-turn-finished, row-unknown-finished |
+| `waiting.test.ts`: a turn left on the picker `/model` opened, its command entry written | the same | quiet-turn-finished, row-unknown-finished |
 | `waiting.test.ts`: a turn left on the trust dialog for its subagent's folder | the same | quiet-turn-finished, row-unknown-finished |
 
 ## Wrong programs
@@ -148,6 +158,17 @@ lines, never a test file.
 I could not run the twins or the tests on this machine. Whether each twin makes its test fail is my reading of the
 code, not a run.
 
+## Revised after a fresh read
+
+1. **The test environment leaked into the stand-ins.** Agreed. Every stand-in now starts with the four caller
+   variables cleared (`CALLER_VARIABLES_CLEARED` in `helpers.ts`).
+2. **"No ask or claim" was stricter than the criterion.** Agreed. Only claims and asks recorded under `claude-code` fail.
+3. **The picker was only a generic stall.** Partly agreed. The key-opened picker stays: the hooks page says nothing is
+   written while it shows. A `/model` case is added with the local-command entries in the transcript. No recorded
+   session shows what Claude Code writes while that picker is open, so the case is modeled as said above.
+4. **The row check passed with no row.** Agreed. Each other-tool session now needs exactly one row, under its own agent
+   or `unknown`.
+
 ## What I ran
 
 On this shared measuring Mac I ran only static checks, never a test, a hub, cargo or a build:
@@ -168,5 +189,8 @@ On this shared measuring Mac I ran only static checks, never a test, a hub, carg
   under `adapters/corpus/` should replace the stand-ins' shapes.
 - That Claude Code fires no hook while its picker or trust dialog shows, beyond what its hooks page says. A recorded
   session with the picker open would settle it.
-- "Never as claims or asks" is read as no `claim.*` and no `ask.*` event naming the session. An ask filed elsewhere with
-  no reference to the session would go unseen.
+- "Never as claims or asks" is read as no `claim.*` and no `ask.*` event naming the session under `claude-code`, by the
+  event's `agent` or its `data.agent`. A claim or ask under the session's own agent is allowed. An ask filed elsewhere
+  with no reference to the session would go unseen.
+- Each other-tool session must have exactly one `sessions.read` row. A hub that recorded its events but listed no
+  session for it fails. I read "recorded under their own agent" as a session listed under that agent.

@@ -13,6 +13,7 @@ let hub: Hub | undefined;
 let conn: Conn | undefined;
 const agents: StandIn[] = [];
 let picker: Rebased | undefined;
+let pickerCommand: Rebased | undefined;
 let trust: Rebased | undefined;
 let events: Ev[] = [];
 let rows: Line[] = [];
@@ -25,6 +26,15 @@ function toReviewer(value: unknown): void {
     if (o.subagent_type === 'general-purpose') o.subagent_type = 'reviewer';
     for (const v of Object.values(o)) toReviewer(v);
   }
+}
+
+function modelCommandLines(set: Rebased): string[] {
+  const caveat = set.lines.find((l) => l.includes('<local-command-caveat>'));
+  const named = set.lines.find((l) => l.includes('<command-name>/exit</command-name>'));
+  if (!caveat || !named) throw Error('BLOCKED: the corpus set tools no longer holds a local command\'s caveat and command-name entries');
+  const entry = JSON.parse(named) as Line;
+  entry.message.content = String(entry.message.content).replace('<command-name>/exit</command-name>', '<command-name>/model</command-name>').replace('<command-message>exit</command-message>', '<command-message>model</command-message>');
+  return [caveat, JSON.stringify(entry)];
 }
 
 const attentions = (all: readonly Ev[], id: string): string[] => eventsOf(all, id).filter((e) => e.kind === 'session.attention').map((e) => String(e.data.state));
@@ -47,6 +57,16 @@ beforeAll(async () => {
     await p.hook(String(picker.payloads[i]!.hook_event_name), picker.payloads[i]!);
   }
 
+  pickerCommand = rebase(corpusSet('tools'), home, freshCwd('picker-command'));
+  const pc = StandIn.start(home, pickerCommand.cwd, 'picker-command');
+  agents.push(pc);
+  for (let i = 0; i <= 3; i++) {
+    const lines = (pickerLines[i] ?? []).map((at) => pickerCommand!.lines[at]!);
+    if (lines.length) await pc.append(pickerCommand.transcript, lines);
+    await pc.hook(String(pickerCommand.payloads[i]!.hook_event_name), pickerCommand.payloads[i]!);
+  }
+  await pc.append(pickerCommand.transcript, modelCommandLines(pickerCommand));
+
   trust = rebase(corpusSet('subagent'), home, freshCwd('trust'));
   for (const payload of trust.payloads) toReviewer(payload);
   trust.lines = trust.lines.map((l) => { const entry = JSON.parse(l) as Line; toReviewer(entry); return JSON.stringify(entry); });
@@ -62,7 +82,7 @@ beforeAll(async () => {
 
   const settled = async (): Promise<boolean> => {
     events = await allEvents(conn!);
-    return readsUnknown(events, picker!.id) && readsUnknown(events, trust!.id);
+    return readsUnknown(events, picker!.id) && readsUnknown(events, pickerCommand!.id) && readsUnknown(events, trust!.id);
   };
   for (stepped = 0; stepped < BOUND_MS && !(await settled()); stepped += STEP_MS) {
     result(await conn.call('test.clock', { advance_ms: STEP_MS }));
@@ -97,10 +117,13 @@ function judge(name: string, s: Rebased, agent: StandIn): void {
 }
 
 describe('a turn left waiting on a prompt no hook reports', () => {
-  test('#18.e660707f: a turn left on Claude Code\'s model picker reads attention unknown, never finished', () => {
+  test('#18.e660707f: a turn left on Claude Code\'s model picker opened by its key, which writes nothing, reads attention unknown, never finished', () => {
     judge('picker', picker!, agents[0]!);
   });
+  test('#18.e660707f: a turn left on the model picker that /model opened, its command entry in the transcript with no output yet, reads attention unknown, never finished', () => {
+    judge('picker-command', pickerCommand!, agents[1]!);
+  });
   test('#18.e660707f: a turn left on the workspace trust dialog for its subagent\'s folder reads attention unknown, never finished', () => {
-    judge('trust', trust!, agents[1]!);
+    judge('trust', trust!, agents[2]!);
   });
 });

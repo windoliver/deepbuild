@@ -14,6 +14,8 @@ export const HERE = fileURLToPath(new URL('./', import.meta.url));
 export const CORPUS = join(REPO, 'adapters/corpus/claude-code/2.1.332');
 export const SETTINGS_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd', 'Notification'] as const;
 
+export const CALLER_VARIABLES_CLEARED: Record<string, undefined> = { CURSOR_VERSION: undefined, CURSOR_PROJECT_DIR: undefined, GROK_HOOK_EVENT: undefined, GROK_SESSION_ID: undefined };
+
 export const blocked = (why: string): never => { throw Error(`BLOCKED: ${why}`); };
 export const cleanup = async (): Promise<void> => { await cleanup16(); };
 
@@ -63,7 +65,7 @@ export class StandIn {
   get pid(): number { return this.child.pid!; }
   get alive(): boolean { return this.gone === undefined; }
   static start(home: string, cwd: string, name: string, env: Record<string, string | undefined> = {}): StandIn {
-    const child = spawn(NODE, [join(HERE, 'fixtures/agent.mjs')], { cwd, env: childEnv(home, env), stdio: ['pipe', 'pipe', 'inherit'] });
+    const child = spawn(NODE, [join(HERE, 'fixtures/agent.mjs')], { cwd, env: childEnv(home, { ...CALLER_VARIABLES_CLEARED, ...env }), stdio: ['pipe', 'pipe', 'inherit'] });
     own(child.pid);
     return new StandIn(child, cwd, name);
   }
