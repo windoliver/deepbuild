@@ -1,4 +1,6 @@
 // Hook replies formatted for the agent: the hub's settled reply, with the core's or an extension's words.
+import { accessSync, constants, existsSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import type { Part } from './context-fit.js';
 import { heavyDenial } from './heavy.js';
@@ -9,6 +11,16 @@ import { line, type ExtensionReply, type HookMeta, type Plant } from './wire.js'
 type Obj = Record<string, unknown>;
 
 export const EMPTY_REPLY = line({ exit: 0, stdout: '', stderr: '' });
+function leaseScriptOf(cwd: string): string | undefined {
+  for (let dir = cwd; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.git'))) {
+      try { accessSync(join(dir, 'scripts', 'lease'), constants.X_OK); } catch { return undefined; }
+      const script = relative(cwd, join(dir, 'scripts', 'lease'));
+      return /^[\w./-]+$/.test(script) ? script : `'${script.replaceAll("'", "'\\''")}'`;
+    }
+    if (dirname(dir) === dir) return undefined;
+  }
+}
 /** A matched heavy call's rewrite, or its one denial when the adapter cannot rewrite input (#1015). */
 export function heavyReply(meta: HookMeta, ruled: string, rewrites: boolean, plant: Plant | undefined): string {
   const command = typeof meta.call?.input.command === 'string' ? meta.call.input.command : undefined;
@@ -17,7 +29,8 @@ export function heavyReply(meta: HookMeta, ruled: string, rewrites: boolean, pla
   if ((!meta.heavy && !retried) || command === undefined || plant === 'runs-matched-as-written') return ruled;
   const reply = ruled === EMPTY_REPLY ? { exit: 0, stdout: '', stderr: '' } : JSON.parse(ruled) as { exit: number; stdout: string; stderr: string };
   if (reply.exit !== 0) return ruled;
-  const form = retried ? command : meta.heavy!.form;
+  const script = retried ? undefined : leaseScriptOf(meta.cwd);
+  const form = retried ? command : script ? `${script} ${meta.heavy!.form.slice(meta.heavy!.form.indexOf('-- ') + 3)}` : meta.heavy!.form;
   if (!rewrites) {
     return line({ exit: 2, stdout: '', stderr: `${heavyDenial(command, form, meta.heavy?.name ?? 'deep lease')}\n` });
   }
