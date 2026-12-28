@@ -736,7 +736,7 @@ export class AskTasks {
     for (const row of await this.lockedIn(session)) {
       const task_ref = String(row.task_ref);
       try {
-        for (const standing of new Set(stops.flatMap((stop, i) => (onTask[i] === task_ref ? [stop.standing!] : [])))) {
+        for (const standing of new Set(stops.flatMap((stop, i) => (onTask[i] === task_ref && i === stops.length - 1 ? [stop.standing!] : [])))) {
           made.push(await this.judgeMade(session, agent, cwd, task_ref, standing));
           this.lastClaimed.set(task_ref, { claim: standing, files: this.seen.get(standing) ?? new Map() });
         }
