@@ -162,14 +162,15 @@ export class StopReply {
     // looping session's wait in their places for the loop to pause, or for a claim or your words (#965), and work in
     // the background holds them until it ends, at most 30 minutes (#907). Decided before the line, which names them.
     const live = this.options.state().live.get(meta.session);
-    if (judged?.claim) for (const claim of [judged.claim, ...judged.olderClaims ?? []]) this.options.services.gate.replied(claim, Boolean(block) || proceeded);
+    const replied = (kept: boolean): void => { for (const claim of judged?.claim ? [judged.claim, ...judged.olderClaims ?? []] : []) this.options.services.gate.replied(claim, kept); };
     // A stop let through with its claim pending or INCONCLUSIVE: the claim stays open, and an open item names each run
     // or answer still needed (#82).
     if (!block && judged?.claim) await this.options.judging().stillNeeded(meta, judged.claim).catch(() => undefined);
     if (!block && !proceeded) {
+      replied(false);
       await turnEnds();
       if (live) live.words = undefined;
-    }
+    } else replied(true);
     // The verdict in the chat: one line at every judged stop, as the verdict stands once the hold is over, first in a send-back's reason too (#83).
     if (judged?.claim) await this.options.judging().verdictWrites.get(judged.claim)?.catch(() => undefined);
     if (judged?.claim && lane?.sendBack) this.options.judging().late.delete(judged.claim);
