@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: real deep hub processes and Claude Code sessions driven through the built deep-hook binary — every test of floor.test.ts starts its own `deep hub run` (two with --safe) with a socket under /tmp and HOME in a temp folder, runs the hub's sandboxed check runs, and stops each hub and session process by PID", "slow": ["floor.test.ts"] }
