@@ -250,8 +250,13 @@ export function keyedStrings(source, keys) {
 
 const wholeTextTags = (root, rev, path) => [...new Set([...testImports(root, rev, path).values()].flatMap(tagsIn))];
 
+const ASSIGNS = new Set([ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken]);
 const runsCode = (node) => ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isTaggedTemplateExpression(node) || ts.isAwaitExpression(node) || ts.isDecorator(node)
+  || ts.isDeleteExpression(node) || ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) && ASSIGNS.has(node.operator))
+  || (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment)
   || (!ts.isFunctionLike(node) && Boolean(ts.forEachChild(node, runsCode)));
+const declaresOnly = (statement) => ts.isFunctionDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)
+  || ((ts.isVariableStatement(statement) || ts.isExportAssignment(statement) || ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement)) && !runsCode(statement));
 const identifiersIn = (node, into = new Set()) => {
   if (ts.isIdentifier(node)) into.add(node.text);
   ts.forEachChild(node, (child) => void identifiersIn(child, into));
@@ -261,10 +266,11 @@ const boundNames = (name) => (ts.isIdentifier(name) ? [name.text] : ts.isObjectB
 const parsedModules = new Map();
 
 function moduleOf(path, source) {
-  const key = `${path}\0${source}`;
+  const key = `${path}\0${createHash('sha256').update(source).digest('hex')}`;
   if (parsedModules.has(key)) return parsedModules.get(key);
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const target = (specifier) => (/^\.{0,2}\//.test(specifier) ? posix.normalize(specifier.startsWith('/') ? specifier.slice(1) : posix.join(posix.dirname(path), specifier)) : null);
+  const read = (node) => ({ tags: tagsIn(node.getText(file)), names: [...identifiersIn(node)] });
   const declared = new Map(), whole = new Set(), roots = [], linked = new Set();
   const declare = (name, entry) => declared.set(name, [...(declared.get(name) ?? []), entry]);
   const link = (specifier, name, local) => {
@@ -273,10 +279,8 @@ function moduleOf(path, source) {
     declare(local, { from, name });
   };
   const loads = (node) => {
-    if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) {
-      const [first] = node.arguments;
-      if (first && ts.isStringLiteralLike(first) && target(first.text)) whole.add(target(first.text));
-    }
+    const named = ts.isCallExpression(node) || ts.isNewExpression(node) ? node.arguments ?? [] : ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) ? [node.moduleReference.expression] : [];
+    for (const argument of named) if (ts.isStringLiteralLike(argument) && target(argument.text)) whole.add(target(argument.text));
     ts.forEachChild(node, loads);
   };
   loads(file);
@@ -294,15 +298,18 @@ function moduleOf(path, source) {
         else declare(element.name.text, { from: path, name });
       }
     } else {
-      if (runsCode(statement)) roots.push(statement);
+      if (!declaresOnly(statement)) roots.push(read(statement));
       const names = ts.isVariableStatement(statement) ? statement.declarationList.declarations.flatMap((declaration) => boundNames(declaration.name))
         : ts.isExportAssignment(statement) ? ['default'] : statement.name && ts.isIdentifier(statement.name) ? [statement.name.text] : [];
       if (statement.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.DefaultKeyword)) names.push('default');
-      for (const name of names) declare(name, { node: statement });
+      if (names.length) {
+        const entry = read(statement);
+        for (const name of names) declare(name, entry);
+      }
     }
   }
   for (const from of relativeImports(path, source)) if (!linked.has(from)) whole.add(from);
-  const found = { declared, whole: [...whole], roots, text: (node) => node.getText(file) };
+  const found = { declared, whole: [...whole], roots };
   parsedModules.set(key, found);
   return found;
 }
@@ -315,9 +322,9 @@ export function tagsWithImports(root, rev, path) {
     const file = fileOf(from);
     if (file && !seen.has(`${file}\0*`) && seen.add(`${file}\0*`)) for (const tag of wholeTextTags(root, rev, file)) tags.add(tag);
   };
-  const follow = (file, module, node) => {
-    for (const tag of tagsIn(module.text(node))) tags.add(tag);
-    for (const name of identifiersIn(node)) if (module.declared.has(name)) take(file, name);
+  const follow = (file, module, { tags: held, names }) => {
+    for (const tag of held) tags.add(tag);
+    for (const name of names) if (module.declared.has(name)) take(file, name);
   };
   const take = (file, name) => {
     const source = file && !seen.has(`${file}\0${name}`) && seen.add(`${file}\0${name}`) ? show(root, rev, file) : null;
@@ -325,7 +332,7 @@ export function tagsWithImports(root, rev, path) {
     const module = moduleOf(file, source);
     if (!module.declared.has(name)) return countWhole(file);
     for (const entry of module.declared.get(name)) {
-      if (entry.node) follow(file, module, entry.node);
+      if (entry.tags) follow(file, module, entry);
       else if (entry.from === file) take(file, entry.name);
       else take(fileOf(entry.from), entry.name);
     }
@@ -334,7 +341,7 @@ export function tagsWithImports(root, rev, path) {
     const module = moduleOf(file, source);
     module.whole.forEach(countWhole);
     if (file === path) {
-      for (const entries of module.declared.values()) for (const entry of entries) if (!entry.node && entry.from !== file) take(fileOf(entry.from), entry.name);
+      for (const entries of module.declared.values()) for (const entry of entries) if (!entry.tags && entry.from !== file) take(fileOf(entry.from), entry.name);
       continue;
     }
     for (const node of module.roots) follow(file, module, node);
