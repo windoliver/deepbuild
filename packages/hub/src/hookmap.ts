@@ -392,7 +392,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
       };
       if (callKind === 'mcp') {
         const server = str(call.server) || 'unknown';
-        // The tool's own name: Codex's call has it as `name` beside the payload's full `tool`, Claude Code's as `tool`.
+        // The tool's own name: paseo's call has it as `name` beside the payload's full `tool`, the other agents' as `tool`.
         const named = str(call.name) || str(call.tool) || tool || 'unknown';
         const source = kind === 'tool.before' && typeof call.source === 'string' && call.source ? call.source.slice(0, 8192) : undefined;
         Object.assign(data, { server, tool: named, ...(source === undefined ? {} : { source }) });
