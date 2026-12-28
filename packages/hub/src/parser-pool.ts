@@ -1,5 +1,6 @@
 // The hub's parsers (#16, #2043): the pool of parser workers that parse and scrub each line the hub reads, and the
 // parse-on-event-loop plant.
+import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { scopedAt } from './rules.js';
 import { YOUNG } from './settle.js';
@@ -14,15 +15,19 @@ const BIG = 1 << 20;
  */
 export interface Parsers { parse(chunks: Buffer[], first: boolean): Promise<Parsed>; scrub(values: string[]): void; count(): number; close(): Promise<void> }
 
-export function parserPool(given: readonly string[], plant: Plant | undefined, dir: string): Parsers {
+const leftLive = (cursors: string): boolean => {
+  try { return Object.values(JSON.parse(readFileSync(cursors, 'utf8')) as Record<string, { ended?: unknown } | null>).some((cursor) => !cursor?.ended); } catch { return false; }
+};
+
+export function parserPool(given: readonly string[], plant: Plant | undefined, dir: string, cursors: string): Parsers {
   // The pool's own list: each scrub's values join it, so a parser started later begins with all its elder was sent.
   const held = [...given];
   // Each line a parser holds, until that parser answers it or ends.
   const pending = new Map<number, { resolve: (parsed: Parsed) => void; worker: Worker }>();
   let n = 0;
   let closing = false;
-  const make = (): Worker => {
-    const worker = new Worker(new URL('./parser.js', import.meta.url), { workerData: { held, dir, ...(plant ? { plant } : {}) }, resourceLimits: YOUNG });
+  const make = (scrubNow = false): Worker => {
+    const worker = new Worker(new URL('./parser.js', import.meta.url), { workerData: { held, dir, ...(plant ? { plant } : {}), ...(scrubNow ? { scrubNow } : {}) }, resourceLimits: YOUNG });
     worker.on('message', ({ n: id, parsed }: { n: number; parsed: Parsed }) => {
       pending.get(id)?.resolve(parsed);
       pending.delete(id);
@@ -44,7 +49,7 @@ export function parserPool(given: readonly string[], plant: Plant | undefined, d
     return worker;
   };
   // One parser for small lines, and one for large ones, started at the first: an idle hub holds one thread fewer.
-  let small = make();
+  let small = make(leftLive(cursors));
   let big: Worker | undefined;
   return {
     parse(chunks, first) {
