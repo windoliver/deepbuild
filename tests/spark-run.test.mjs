@@ -519,7 +519,7 @@ test('a run builds in the folder an ended run built in, and each keeps its own t
     const child = await runThrough(box, run, steps);
     assert.deepEqual(states(box, run, steps), { builds: 'PASS', where: 'PASS' }, shown(box, child));
     assert.ok(existsSync(join(box.runs, run, 'trees/head/tests/where.test.mjs')), `the tree of ${run} is not in its run folder${shown(box, child)}`);
-    assert.match(ownLines(box, run).at(-1).text, /its trees beside it in trees: head clean/);
+    assert.match(ownLines(box, run).at(-1).text, new RegExp(`its trees beside it in trees: head at ${box.head.slice(0, 10)} clean`));
   }
   const [first, second] = whereOf(box);
   assert.equal(second, first, 'the second run built at another path than the first');

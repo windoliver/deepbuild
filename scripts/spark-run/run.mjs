@@ -435,7 +435,7 @@ export class Run {
     ].filter(Boolean).join('; '));
     if (this.env && existsSync(this.env.SCCACHE_SERVER_UDS)) spawnSync(SCCACHE, ['--stop-server'], { env: this.env, stdio: 'ignore', timeout: 20_000 });
     const place = this.leaveSlot();
-    const standing = Object.keys(trees).filter((at) => existsSync(this.folderAt(at))).map((at) => `${basename(this.folderAt(at))} ${orElse(() => this.dirty(at).length ? 'changed' : 'clean', 'unread')}`);
+    const standing = Object.keys(trees).filter((at) => existsSync(this.folderAt(at))).map((at) => `${basename(this.folderAt(at))} at ${short(trees[at])} ${orElse(() => this.dirty(at).length ? 'changed' : 'clean', 'unread')}`);
     const raw = entries(this.out).filter((file) => file.endsWith('.log') && !orElse(() => lstatSync(file).isFile() && (writeFileSync(file, redact(readFileSync(file, 'utf8'))), true), false));
     const ended = this.told('END', `exit ${told ? code : 1}; ${this.made ? `clone kept at ${this.repo}, its trees ${place}: ${standing.join(', ') || 'none'}` : 'no clone made'}${this.kept.length ? `; kept in it: ${this.kept.join(' ')}` : ''}${raw.length ? `; logs not rewritten, so they may hold the home folder: ${raw.map((file) => basename(file)).join(' ')}` : ''}; nothing deleted, nothing pushed; free ${orElse(freeGB, '?')}G`);
     if (told && ended) this.code = code;
