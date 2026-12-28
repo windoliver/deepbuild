@@ -283,4 +283,27 @@ describe('which open tasks a stop claims', () => {
     await host.record.close();
     expect(claimed, `the turn worked after deep_claim on ${host.first}`).toContain(host.first);
   });
+
+  it("a stop with no work since deep_claim makes a new claim on its task when a file its definition names changed after that claim's checks began", async () => {
+    let began = '';
+    const host = await twoTasks({ begins: (claim) => claim !== began });
+    await host.stop({ task: host.first });
+    const standing = await deepClaim(host);
+    await host.tasks.judgeMade(host.session, AGENT, host.repo, host.first, standing);
+    began = standing;
+    write(host.repo, 'src/receipt.ts', 'two\n');
+    const { claimed } = await host.stop({ task: host.first, standing });
+    await host.record.close();
+    expect(claimed, `src/receipt.ts changed after ${standing}'s checks began`).toEqual([host.first]);
+  });
+
+  it("a stop with no work since deep_claim makes no second claim on its task when a file its definition names changed before that claim's checks began", async () => {
+    const host = await twoTasks();
+    await host.stop({ task: host.first });
+    const standing = await deepClaim(host);
+    write(host.repo, 'src/receipt.ts', 'two\n');
+    const { claimed } = await host.stop({ task: host.first, standing });
+    await host.record.close();
+    expect(claimed, `${standing}'s checks begin at this stop, on src/receipt.ts as it is now`).toEqual([]);
+  });
 });
