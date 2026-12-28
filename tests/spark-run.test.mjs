@@ -30,6 +30,8 @@ const expected = [
   ['passed tests beside a nonzero exit', 'cargo', 1, passed, 'INCONCLUSIVE'],
   ['a compile error', 'build', 101, 'error: could not compile `x`\n', 'FAIL'],
   ['a crate that was never fetched', 'build', 101, 'error: failed to get `x`\n --offline was specified\n', 'BLOCKED'],
+  ['a registry that npm cannot find', 'build', 1, 'npm error code ENOTFOUND\nnpm error network request failed\n', 'BLOCKED'],
+  ['a registry that refuses npm', 'build', 1, 'npm error code ECONNREFUSED\n', 'BLOCKED'],
   ['a check\'s findings', 'script', 1, 'FAIL size: x.rs: 1503 lines\n', 'FAIL'],
   ['a script that throws', 'script', 1, 'Error: no list\n    at file:///x.mjs:3:7\n', 'BLOCKED'],
   ['a nonzero exit that says nothing', 'script', 1, 'something\n', 'INCONCLUSIVE'],
