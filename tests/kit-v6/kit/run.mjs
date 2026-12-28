@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statfsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statfsSync, writeFileSync } from 'node:fs';
 import { loadavg, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { LIMITS, isProof, pathsOf } from './plan.mjs';
@@ -9,7 +9,6 @@ import { judge, worst } from './verdict.mjs';
 export const KIT = import.meta.dirname;
 export const VERSION = basename(KIT);
 export const QUEUE = '/var/tmp/prq/queue.txt';
-const SLOTS = join(KIT, '../at');
 const URL_OF_REPO = 'https://github.com/windoliver/deepbuild';
 const HOME = userInfo().homedir;
 const { username } = userInfo();
@@ -205,7 +204,7 @@ export class Run {
       CARGO_BUILD_JOBS: String(LIMITS.jobs), CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0',
       TMPDIR: scratch, RUSTC_WRAPPER: SCCACHE, SCCACHE_SERVER_UDS: join(this.out, '_sccache.sock'), SCCACHE_IDLE_TIMEOUT: '0', VK_ICD_FILENAMES: ADAPTER,
     };
-    const config = ['runs', 'runs/kit', 'runs/kit/at', `runs/${this.name}`].flatMap((folder) => ['config', 'config.toml'].map((file) => join(folder, '.cargo', file))).find((file) => existsSync(join(HOME, file)));
+    const config = ['runs', `runs/${this.name}`].flatMap((folder) => ['config', 'config.toml'].map((file) => join(folder, '.cargo', file))).find((file) => existsSync(join(HOME, file)));
     if (config) return `~/${config} would change every cargo build here`;
     const moved = ['config', 'config.toml'].map((file) => join(HOME, '.cargo', file)).find((file) => existsSync(file) && /target-dir/.test(readFileSync(file, 'utf8')));
     if (moved) return '~/.cargo holds a config that moves the target folder';
@@ -248,37 +247,7 @@ export class Run {
         this.trees[at] = at;
       }
     }
-    this.take();
     return null;
-  }
-
-  /** Takes the lowest free slot to build in. A crate's path is part of what sccache knows it by, so a run finds what earlier runs compiled only at a path they had. Making the folder takes the slot: no other run gets it until this one has moved its trees out. */
-  take() {
-    mkdirSync(SLOTS, { recursive: true });
-    for (let number = 1; !this.slot; number++) {
-      const slot = join(SLOTS, String(number));
-      try {
-        mkdirSync(slot);
-        this.slot = slot;
-      } catch (error) {
-        if (error.code !== 'EEXIST') throw error;
-      }
-    }
-  }
-
-  /** Moves the trees from their slot to the run's own folder, which frees the slot, and says where they are. */
-  leave() {
-    const { slot } = this, stays = (why) => `still at ${slot}, which stays taken, since ${why}`;
-    if (!slot) return 'beside it in trees';
-    if (this.child) return stays('a step was still running');
-    try {
-      renameSync(slot, this.treesFolder);
-    } catch (error) {
-      return stays(`they could not be moved (${error.code})`);
-    }
-    this.slot = null;
-    const trees = readdirSync(this.treesFolder).map((tree) => join(this.treesFolder, tree));
-    return `beside it in trees${trees.length && !this.git(['worktree', 'repair', ...trees]).ok ? ', which git could not be told (_setup.log)' : ''}`;
   }
 
   /** What this run's own sccache server did, or that it never started. */
@@ -303,10 +272,8 @@ export class Run {
     return join(this.folder, 'issues', `${this.plan.issue}.md`);
   }
 
-  /** Where a tree is. One at a commit is named by its place among the plan's commits, so its path is no other than an earlier run's. */
   folderAt(at) {
-    const place = Object.keys(this.trees).filter((tree) => /^[0-9a-f]{40}$/.test(tree)).indexOf(at);
-    return join(this.slot ?? this.treesFolder, place < 0 ? at : `at-${place + 1}`);
+    return join(this.treesFolder, at.slice(0, 10));
   }
 
   dirty(at) {
@@ -446,7 +413,7 @@ export class Run {
       const refused = await this.prepare();
       if (refused) return this.finish(this.halted ? 'INCONCLUSIVE' : 'BLOCKED', `${refused}; no step ran`);
       const { head, main, base, trial } = this.trees;
-      this.ids = [`head ${head.slice(0, 10)}`, `main ${main.slice(0, 10)}${main === this.plan.main ? '' : ` (moved from the plan's ${this.plan.main.slice(0, 10)})`}`, `merge base ${base.slice(0, 10)}`, ...trial ? [`trial tree ${this.git(['rev-parse', `${trial}^{tree}`]).text.slice(0, 10)}`] : [], this.toolchain(), basename(ADAPTER), `built in slot ${basename(this.slot)}`].join(', ');
+      this.ids = [`head ${head.slice(0, 10)}`, `main ${main.slice(0, 10)}${main === this.plan.main ? '' : ` (moved from the plan's ${this.plan.main.slice(0, 10)})`}`, `merge base ${base.slice(0, 10)}`, ...trial ? [`trial tree ${this.git(['rev-parse', `${trial}^{tree}`]).text.slice(0, 10)}`] : [], this.toolchain(), basename(ADAPTER)].join(', ');
       let over = null;
       for (const step of this.plan.steps) {
         const at = step.at ?? 'head';
@@ -483,12 +450,11 @@ export class Run {
     ].filter(Boolean);
     const code = overall === 'PASS' ? 0 : this.halted ? 143 : 1;
     const told = this.told('RESULT', parts.join('; '));
-    const place = this.leave();
     const standing = Object.keys(this.trees ?? {}).filter((at) => existsSync(this.folderAt(at))).map((at) => orElse(() => {
       const changed = this.dirty(at).length;
-      return `${basename(this.folderAt(at))} at ${this.git(['rev-parse', '--short=10', 'HEAD'], this.folderAt(at)).text || 'no readable HEAD'} ${changed ? `with ${changed} paths changed` : 'clean'}`;
+      return `${at.slice(0, 10)} at ${this.git(['rev-parse', '--short=10', 'HEAD'], this.folderAt(at)).text || 'no readable HEAD'} ${changed ? `with ${changed} paths changed` : 'clean'}`;
     }, `${at.slice(0, 10)} unread`));
-    const clone = this.made ? `clone kept at ~/runs/${this.name}/repo, its trees ${place}: ${standing.join(', ') || 'none'}` : 'no clone made';
+    const clone = this.made ? `clone kept at ~/runs/${this.name}/repo, its trees beside it in trees: ${standing.join(', ') || 'none'}` : 'no clone made';
     const ended = this.told('END', `exit ${told ? code : 1}; ${clone}${this.kept.length ? `; kept in it: ${this.kept.join(' ')}` : ''}; nothing deleted, nothing pushed; free ${orElse(freeGB, '?')}G`);
     if (told && ended) this.code = code;
     if (this.env) for (const name of ['_setup', '_left-running']) if (existsSync(join(this.out, `${name}.log`))) writeFileSync(join(this.out, `${name}.redacted.log`), redact(readFileSync(join(this.out, `${name}.log`), 'utf8')));
