@@ -1,0 +1,108 @@
+# Blind redraft of #18's budget criterion: mapping and backfill timings
+
+Written blind at base `c48d119468` (main) for one criterion of issue #18 ("Map Claude Code's hooks onto core events").
+The implementing agent doesn't edit these files (AGENTS.md, Proof); a dispute goes to a blind redraft of this job.
+
+The criterion, `#18.42323f56`:
+
+> Budgets, on the reference Mac in the local preflight, compared with the merge base: mapping a hook payload to events
+> adds under 1 ms at p95 in the hub; backfilling 30 days of transcripts for 100 sessions takes under 2 minutes
+
+## What was read
+
+- Issue #18's body (not its comments). `AGENTS.md`. `docs/technical-design.md`: "Numbers version 0 has to hold",
+  "How we know version 0 works" (every task carries its own budgets, the reference Macs, the loaded run, wrong
+  programs) and "Dogfooding".
+- `scripts/benchmark.mjs` (`measureOnce`, `judgeLimit`, `fingerprint`, `references`, `idleMark`/`idleSince`,
+  `compare`, `validateBudgets`, `approvedItems`), `scripts/budget-tasks.mjs`, `scripts/perf.mjs` (how it finds the
+  merge base), `benchmarks/budgets.json`, `benchmarks/tasks/0064-claude-code-map.json`,
+  `benchmarks/tasks/0065-claude-code-backfill.json` and the bench `benchmarks/claude-code.mjs`.
+- The lane-file rules in `scripts/lanes-lists.mjs`; the headers of `scripts/loads-lint.mjs`,
+  `scripts/wait-ratchet.mjs`, `scripts/comment-ratchet.mjs`, `scripts/alone-lint.mjs`, `scripts/twins-lint.mjs`;
+  `tests/acceptance/1832/README.md` (the line form of twins).
+- For form only: `../15-redraft-budget/` (its test, twins and README) and `../1018-redraft-4688/` (`lane.json`,
+  `twins.json`, `tsconfig.json`).
+- The surface: `../18/kit/README.md`, its section "The surface under test" only.
+- To place the twins' lines, and nothing else: `packages/hub/src/hookmap.ts` (`parseLine`, `mapRequest`, and its
+  imports), `packages/hub/src/transcripts.ts` (`backfill`), `packages/hub/src/hub-readings.ts` (`testLoad`),
+  `sha256Hex`'s signature in `packages/contracts/src/canonical.ts`, and the hook counts of the Claude Code corpus
+  under `adapters/corpus/claude-code/2.1.332/` (each of the nine hooks is in it).
+- Nothing else under `tests/acceptance/18/` was read: no test, helper or fixture of the first draft. A directory
+  listing of `tests/acceptance/18/` and `18/kit/` showed file names only.
+
+## The surface
+
+From `../18/kit/README.md`, "The benches (`benchmarks/claude-code.mjs`) and the perf lane":
+
+| task id | command | its last stdout line, one JSON object |
+|---|---|---|
+| `claude-code-map` | `node benchmarks/claude-code.mjs map` | `{"p95Ms", "hooks" (≥ 1,000), "byHook": {"<hook>": <events mapped>}}` |
+| `claude-code-backfill` | `node benchmarks/claude-code.mjs backfill` | `{"elapsedMs", "sessions": 100, "days": 30, "lines", "events"}` |
+
+Both tasks sit in the composed `benchmarks/budgets.json` (`benchmarks/tasks/`), valid against the merge base's by
+`validateBudgets`. The tests read the bench only through the task's command and its report line, and the perf lane's
+judges only through `scripts/benchmark.mjs`'s exports. Nothing of the hub or the adapters is imported.
+
+## Criterion to tests
+
+All three tests are in `budgets.test.ts`, each titled with `#18.42323f56`.
+
+| Part of the criterion | Test | How |
+|---|---|---|
+| compared with the merge base, in the local preflight | `the map and backfill timings each have a perf-lane task …` | The design puts the merge-base comparison in the perf lane: 20 samples a side, a regression is a p50 more than 50% above the merge base's. The composed budgets must hold `claude-code-map` and `claude-code-backfill` with the surface's commands and a margin of at most 0.5, and `validateBudgets` must not throw against the merge base's budgets (`git merge-base HEAD origin/main`, as `perf.mjs` finds it) with the approvals on the commits between. No merge base fails `BLOCKED:`. |
+| mapping a hook payload adds under 1 ms at p95 in the hub | `mapping a hook payload to events adds under 1 ms at p95 …` | One warm-up run, then five runs of the task's command through `measureOnce` (no instruction counter), each read from its report: `p95Ms` is the run's reading. Checked on every run, before any judging: `hooks` ≥ 1,000, and each of the nine hooks the issue maps (SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse, PostToolUseFailure, Stop, StopFailure, SessionEnd) mapped to at least one event in `byHook`. Limit 1 ms. |
+| backfilling 30 days of transcripts for 100 sessions under 2 minutes | `backfilling 30 days of transcripts for 100 sessions takes under 2 minutes …` | The same run shape over the backfill task: `elapsedMs` is the reading. Checked on every run: `sessions` is 100, `days` is 30, `lines` ≥ 200,000 (2,000 a session), and `events` ≥ 100, at least one a session. Limit 120,000 ms. |
+
+## Timing
+
+- Each timed test is one warm-up run and five runs, each run's `idle` read by `measureOnce` over the run
+  (`idleMark()` before, `idleSince()` after) and its one-minute load beside it as a reading. `judgeLimit` gets
+  `limit`, `runs`, `fingerprint()`, `loads` and `idle`.
+- PASS passes, FAIL fails, BLOCKED fails with `BLOCKED:`. INCONCLUSIVE (off the four reference Macs, on battery, Low
+  Power Mode, a thermal state other than nominal, a run with under one core idle, the cores unread, or five runs that
+  straddle the limit) skips with a note starting `INCONCLUSIVE:`, never a pass.
+- A bench that exits non-zero, as one with no build does, fails with `BLOCKED:`; a run with no JSON report fails.
+- "Compared with the merge base" is not timed here: the base side is the perf lane's run of the two tasks in the local
+  preflight, which the first test holds to existing, to its commands and to the design's margin.
+
+## Wrong programs (twins, `twins.json` under `#18.42323f56`)
+
+Each is a line twin (`twins/<name>/lines.json`, the form in `../1832/README.md`) over product code, never a test file.
+
+| Twin | File | What it breaks | Fails at |
+|---|---|---|---|
+| `map-spins-per-payload` | `packages/hub/src/hookmap.ts` | After the request's schema check, hashes the payload's JSON over and over for 3 ms, on every hook mapped | the map test's `judgeLimit` FAIL: every run's p95 ≥ 3 ms against 1 ms (on a reference Mac; off one it reads INCONCLUSIVE) |
+| `map-drops-events` | `packages/hub/src/hookmap.ts` | Maps every hook but SessionStart to no event, a fast mapping that does nothing | the map test's per-run check: eight hooks with no event in `byHook`, on any machine |
+| `backfill-rereads-input` | `packages/hub/src/transcripts.ts` | Rereads each session's transcript from disk for 1.5 s before backfilling it: about 150 s more a run | the backfill test's `judgeLimit` FAIL: every run over 120 s by more than the margin (on a reference Mac) |
+| `backfill-reads-nothing` | `packages/hub/src/transcripts.ts` | Reads each transcript as empty, so nothing is backfilled | the backfill test's per-run check: `events` under 100, on any machine |
+| `budget-claude-code-tasks-dropped` | `scripts/budget-tasks.mjs` | Leaves every `-claude-code-` task out of the composed budgets, on both sides | the first test: both timings have no perf-lane task |
+| `budget-map-margin-widened` | `benchmarks/tasks/0064-claude-code-map.json` | Widens the map task's margin from 0.5 to 1 against the merge base, with no approval | the first test: `validateBudgets` throws (a widened margin) inside its `expect(…).not.toThrow()`; where the approvers are `merge`, so every item reads approved, the margin check (≤ 0.5) fails instead |
+
+Each `find` matches once at the base. The hub twins were typechecked with `packages/hub/tsconfig.json` (see What was
+run). The two timing twins fail only on a reference Mac with a core idle, as every timing check here does; elsewhere
+they read INCONCLUSIVE, never PASS.
+
+## Run it
+
+From the checkout root, on a reference Mac, alone (`lane.json`):
+
+```sh
+npm ci --no-audit --no-fund
+npm run build
+NO_COLOR=1 npx vitest run tests/acceptance/18-redraft-budget --no-file-parallelism --disable-console-intercept
+node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/18-redraft-budget/tsconfig.json
+```
+
+The benches need the built `packages/*/dist`. The backfill bench writes about 240 MB of transcripts a run under
+`/tmp` and starts a hub on a temp home, which it stops by PID; six runs take a few minutes at the base's speed.
+
+## What was run
+
+Only static checks, on a Mac that is not in the measuring line, with this worktree's `node_modules` linked to the
+main checkout's for the run and removed after: `tsc --noEmit` on this folder (exit 0); the comment ratchet, wait
+ratchet and alone lint (each PASS, exit 0); the loads lint (exit 1, its one finding `tests/acceptance/284/helpers.ts`,
+none here); the twins lint (exit 1 on 728 whole-file twins elsewhere, none here; `--listed` PASS, exit 0); each twin's
+`find` matched once by a script; and `tsc --noEmit -p packages/hub/tsconfig.json` with each hub twin laid, compared
+with the same run on the unchanged base: the base run has errors of its own (dependencies resolved to the main
+checkout's builds), and the four twins add none in `hookmap.ts` or `transcripts.ts`. The tests themselves have not
+been run on any machine, and no twin has been run against them.
