@@ -9,7 +9,7 @@ import { StopJudging, type StopJudgingOptions } from '../src/stop-judging.js';
 const COMMIT = 'a'.repeat(40);
 const FLOOR_REASON = "the definition's hash differs from the one locked for task:item42; changed: .deepbuild/checks/total.sh";
 
-interface World { dir: string; claim: string; judging: () => StopJudging; settling: { run: () => Promise<void> }; readingTold: Promise<void>; outcomes: () => Promise<string[]>; reasons: () => Promise<string[]> }
+interface World { dir: string; claim: string; judging: () => StopJudging; settling: { run: () => Promise<void> }; readingTold: Promise<void>; appends: { after: Promise<void> }; outcomes: () => Promise<string[]>; reasons: () => Promise<string[]> }
 
 async function recorded(body: (w: World) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), 'floor-holds-'));
@@ -25,6 +25,7 @@ async function recorded(body: (w: World) => Promise<void>) {
       key: { commit: COMMIT, doc_revisions: [], check_digests: [], state_digests: [], environment: 'test', tools: [] },
     };
     const settling = { run: async () => undefined };
+    const appends = { after: Promise.resolve() };
     let told: () => void = () => undefined;
     const readingTold = new Promise<void>((resolve) => { told = resolve; });
     const judging = () => new StopJudging({
@@ -37,10 +38,10 @@ async function recorded(body: (w: World) => Promise<void>) {
         canvasSide: { letGo: () => undefined, revisionsOf: () => undefined },
         checkKinds: async () => { throw Error('no checkout'); },
       },
-      events: { append: async (c: typeof core, e: EventInput) => { await record.append(c, e); }, connection: () => core, appendReading: async () => told() },
+      events: { append: async (c: typeof core, e: EventInput) => { await appends.after; await record.append(c, e); }, connection: () => core, appendReading: async () => told() },
     } as unknown as StopJudgingOptions);
     const verdicts = async () => (await record.read({ after: 0, kinds: ['verdict.made'] })).map((e) => e.data as { outcome: string; reasons: string[] });
-    await body({ dir, claim, judging, settling, readingTold, outcomes: async () => (await verdicts()).map((v) => v.outcome), reasons: async () => (await verdicts()).flatMap((v) => v.reasons) });
+    await body({ dir, claim, judging, settling, readingTold, appends, outcomes: async () => (await verdicts()).map((v) => v.outcome), reasons: async () => (await verdicts()).flatMap((v) => v.reasons) });
   } finally {
     await record.close();
     rmSync(dir, { recursive: true, force: true });
@@ -86,5 +87,18 @@ it('a claim INVALID at the floor whose checks fail to start records no BLOCKED v
   await judging.invalid(w.claim, COMMIT, FLOOR_REASON);
   await judging.runClaim({ claim: w.claim, session: 'S1', task: 'task:item42', commit: COMMIT, base: 'b'.repeat(40), cwd: w.dir, deliverables: [], requirements: [], checks: [], definition: 'none', joins: true });
   await w.readingTold;
+  expect(await w.outcomes()).toEqual(['INVALID']);
+}));
+
+it('a verdict written while the floor INVALID is still being appended is not recorded after it', () => recorded(async (w) => {
+  const judging = w.judging();
+  let release: () => void = () => undefined;
+  w.appends.after = new Promise<void>((resolve) => { release = resolve; });
+  judging.kept.set(w.claim, { session: 'S1', turn: 1, laned: false });
+  const floor = judging.invalid(w.claim, COMMIT, FLOOR_REASON);
+  const judged = judging.judged(w.claim);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  release();
+  await Promise.all([floor, judged]);
   expect(await w.outcomes()).toEqual(['INVALID']);
 }));
