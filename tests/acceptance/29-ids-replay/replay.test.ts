@@ -1,7 +1,7 @@
 import { availableParallelism, loadavg } from 'node:os';
 import { afterAll, describe, expect, it } from 'vitest';
 import { cleanup, sleep } from '../29/h-d.ts';
-import { HOLD_MS, INPUT, KINDS, checkPath, STOP_TIMEOUT_MS, claimStops, kindOf, replay, replyText, runsIn, type Replay, type RunRow } from './replay.ts';
+import { HOLD_MS, INPUT, KINDS, RECORD_KINDS, checkPath, STOP_TIMEOUT_MS, claimStops, kindOf, recordLine, replay, replyText, runsIn, type Replay, type RunRow } from './replay.ts';
 
 const SEED = Number(process.env.AC29_REPLAY_SEED ?? 2924);
 const SCALE = 20;
@@ -70,6 +70,11 @@ describe('#29.0ce6a434 in the replay of 30 recorded sessions, no run in flight i
     if (r.fired.length !== 30 * 6) throw Error(`BLOCKED: ${r.fired.length} of the 180 stops were fired`);
     if (!runs.some((x) => x.lane === 'slow')) throw Error('BLOCKED: the replay started no slow run, so it proves nothing of the queue');
     const bad: string[] = [];
+    for (const uuid of new Set(r.fired.map((f) => f.uuid))) {
+      const turns = r.events.filter((e) => e.kind === 'agent.stop' && e.session === uuid).length;
+      const own = r.fired.filter((f) => f.uuid === uuid);
+      if (turns !== own.length) bad.push(`${own[0]!.session}: the record holds ${turns} agent.stop events for its ${own.length} stops, so its claims cannot be placed on their stops`);
+    }
     for (const x of runs) {
       if (x.outcome === null) bad.push(`${x.run} (${x.check} on ${x.commit.slice(0, 7)}) never ended`);
       else if (x.outcome === 'stopped') bad.push(`${x.run} (${x.check} on ${x.commit.slice(0, 7)}) was stopped`);
@@ -95,13 +100,14 @@ describe('#29.0ce6a434 in the replay of 30 recorded sessions, no run in flight i
     for (const x of runs.filter((y) => y.lane === 'slow' && onSnapshot(r, y)).sort((a, b) => a.started - b.started)) {
       const own = stops.get(x.claim);
       const k = kindOf(x.check);
-      if (!own || !k) { bad.push(`${x.run}: its claim ${x.claim} or check ${x.check} is no stop's of the replay`); continue; }
-      const name = `${x.run} (${k.kind} of ${own.fired.session} on stop ${own.fired.n}'s snapshot ${x.commit.slice(0, 7)})`;
+      if (!own || !k) { bad.push(`${x.run}: its claim ${x.claim} or check ${x.check} is no stop's of the replay; record: ${r.events.filter((e) => (e.kind === 'claim.made' && `claim:${e.id}` === x.claim) || (e.kind === 'run.started' && e.data.run === x.run)).map(recordLine).join(' | ')}`); continue; }
+      const name = `${x.run} (${k.kind} of ${own.fired.session} on stop ${own.fired.n}'s snapshot ${x.commit.slice(0, 7)}, placed by ${own.by})`;
       if (fastFailed.has(x.claim)) bad.push(`${name}: a slow run started on a snapshot whose fast-lane checks failed`);
       if (own.fired.kept) bad.push(`${name}: a slow run started on a snapshot whose stop's reply kept the agent working${own.fired.shape.proceed ? ' (answered "proceed")' : ''}`);
       const newer = [...stops.values()].find((s) => s.fired.session === own.fired.session && s.fired.n > own.fired.n && s.replyAt <= x.started && s.fired.shape.changed.includes(INPUT[k.kind]));
-      if (newer) bad.push(`${name}: a slow run started after stop ${newer.fired.n}'s claim ${newer.claim} changed its input ${INPUT[k.kind]}`);
+      if (newer) bad.push(`${name}: a slow run started after stop ${newer.fired.n}'s claim ${newer.claim} changed its input ${INPUT[k.kind]}; record: ${[...r.events.filter((e) => e.kind === 'run.started' && e.data.run === x.run), newer.made, ...newer.held ? [newer.held] : []].map(recordLine).join(' | ')}`);
     }
+    if (bad.length) console.log(`#29.0ce6a434 the replay's record:\n${r.events.filter((e) => RECORD_KINDS.includes(e.kind)).map(recordLine).join('\n')}`);
     expect(bad, `first: ${bad[0] ?? ''}`).toEqual([]);
   }, 40 * 60_000);
 });
