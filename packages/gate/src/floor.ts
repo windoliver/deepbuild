@@ -61,7 +61,7 @@ type FloorPlant = 'run-happened-only' | 'leaves-to-done-gate' | 'no-deliverable-
 function typed(command: string): string {
   const scripted = /^(?:[\w./-]*\/)?scripts\/lease (.*)$/s.exec(command);
   const rest = scripted ? scripted[1]! : command;
-  const leased = /^deep lease (?:[\w:-]+ )*-- (.*)$/s.exec(rest);
+  const leased = /^deep lease (?:[\w.:-]+ )*-- (.*)$/s.exec(rest);
   if (!leased && !scripted) return command;
   const inner = leased ? leased[1]! : rest;
   const sh = /^\/bin\/sh -c '((?:[^']|'\\'')*)'$/s.exec(inner);
