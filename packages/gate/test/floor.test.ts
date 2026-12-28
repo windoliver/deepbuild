@@ -33,6 +33,15 @@ describe('a claim citing a run deep-hook leased', () => {
   it('counts `npm test`, leased with a dotted kind as `deep lease gpu.render:shared -- npm test`, as made', () => {
     expect(runFindings('Fixed: `npm test` passes 3 of 3.', ran('deep lease gpu.render:shared -- npm test'))).toEqual([]);
   });
+  it('counts `cargo test -- --nocapture`, run as `deep lease -- cargo test -- --nocapture`, as made: the lease line ends at its first `--`', () => {
+    expect(runFindings('`cargo test -- --nocapture` passes.', ran('deep lease -- cargo test -- --nocapture'))).toEqual([]);
+  });
+  it('still finds `npm test` beside `deep lease -- x.sh -- npm test`, whose command is `x.sh -- npm test`', () => {
+    expect(runFindings('Fixed: `npm test` passes 3 of 3.', ran('deep lease -- x.sh -- npm test'))).toEqual(['npm test']);
+  });
+  it('still finds `npm test` beside `/tmp/x/scripts/lease npm test`, which is no lease script the hub writes', () => {
+    expect(runFindings('Fixed: `npm test` passes 3 of 3.', ran('/tmp/x/scripts/lease npm test'))).toEqual(['npm test']);
+  });
   it('still finds `npm run lint`, which the session never ran, beside a leased run it did', () => {
     expect(runFindings('`npm test` passes and `npm run lint` is clean.', ran('deep lease -- npm test'))).toEqual(['npm run lint']);
   });
