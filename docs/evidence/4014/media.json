@@ -1,0 +1,32 @@
+[
+  {
+    "name": "castle-before-after.png",
+    "bytes": 1863299,
+    "sha256": "08fd70a1806fa0afa2f0f844f6b3e06f36b06b7f12145f2b489a32d9327350d2",
+    "commit": "d0ed4abcf0d8a0a9219495c8214b464f92ca9933"
+  },
+  {
+    "name": "castle-plaza-before-after-final.png",
+    "bytes": 886065,
+    "sha256": "e36d4364e2f7dd7accdecc18b1e57d3b2757fdc8df805bc61a030ccaea178dfc",
+    "commit": "d0ed4abcf0d8a0a9219495c8214b464f92ca9933"
+  },
+  {
+    "name": "moving-lamp-before-after.mp4",
+    "bytes": 769188,
+    "sha256": "3053420d6fb8999d5984b3ce407435b25f0058ad600bed41bed94edd826b8dfc",
+    "commit": "d0ed4abcf0d8a0a9219495c8214b464f92ca9933"
+  },
+  {
+    "name": "room-before-after-final-0.png",
+    "bytes": 1253554,
+    "sha256": "32d365afb3559fe5516e860dcac1a4f8008134fb13b277ef3b39fdb149b7a36a",
+    "commit": "d0ed4abcf0d8a0a9219495c8214b464f92ca9933"
+  },
+  {
+    "name": "room-before-after-final-10.png",
+    "bytes": 1166286,
+    "sha256": "6ed3549d041dd50f1f59f282e4e156f4923a29f9740213c5135f96a7d45b6429",
+    "commit": "d0ed4abcf0d8a0a9219495c8214b464f92ca9933"
+  }
+]

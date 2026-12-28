@@ -1,0 +1,86 @@
+[
+  {
+    "name": "caustic-pane.png",
+    "bytes": 17868,
+    "sha256": "48086836851345124ba1eff13f53b7c699d14e26a21afc3f200e824bc785ab31",
+    "commit": "8669e1e413944adb400cdb10d844101574b43104"
+  },
+  {
+    "name": "cel-mirror.png",
+    "bytes": 63970,
+    "sha256": "0bc3dad773d03f2643dd705b8813e2bad405a6cb42a3df242820595d1a86ccd0",
+    "commit": "74f968c82e9b3c847f0753ca03128fc9711eb3be"
+  },
+  {
+    "name": "colored-panes.png",
+    "bytes": 14387,
+    "sha256": "f72c82cf7f9449dd1cc571ebb6cc2a522a6b25509fd74314fe37d7d994140908",
+    "commit": "8669e1e413944adb400cdb10d844101574b43104"
+  },
+  {
+    "name": "glass-maps.png",
+    "bytes": 87223,
+    "sha256": "588c69e8c3e921a6c56cec68afbdaa29edfe4275d85278d4126d2874de25e02a",
+    "commit": "8669e1e413944adb400cdb10d844101574b43104"
+  },
+  {
+    "name": "glass-rays-after.png",
+    "bytes": 114083,
+    "sha256": "a0368a587428b017d11d84ecf8f39e65fcd61e62b0ada9feace6414baf835c0f",
+    "commit": "8669e1e413944adb400cdb10d844101574b43104"
+  },
+  {
+    "name": "glass-rays-before.png",
+    "bytes": 114721,
+    "sha256": "c380dd5bc8e73479aee9a5a2ba027e4eefb70f509ff8c2d6101e05dfec5d5f30",
+    "commit": "8669e1e413944adb400cdb10d844101574b43104"
+  },
+  {
+    "name": "hair-daylight-after.png",
+    "bytes": 301949,
+    "sha256": "7acf91b597307f4dcf60cea81bf90cd1f42f97f471f2f76434db9c7d2e9a86d1",
+    "commit": "943ec1631a31ba35a33338a695a593acb2578a72"
+  },
+  {
+    "name": "hair-daylight-before.png",
+    "bytes": 301871,
+    "sha256": "4893e24b2620de0995995c1ca364a78636f5bb69ca65dfef451e10308a1a1ecc",
+    "commit": "943ec1631a31ba35a33338a695a593acb2578a72"
+  },
+  {
+    "name": "hair-glossy-after.png",
+    "bytes": 398000,
+    "sha256": "812efa7351d3c70e9ae9be3ea94bd6d2a6a2194a14fa85fc6426f0e4c8ba2967",
+    "commit": "943ec1631a31ba35a33338a695a593acb2578a72"
+  },
+  {
+    "name": "hair-glossy-before.png",
+    "bytes": 398879,
+    "sha256": "d7319b39bb32f96d680f5f2bd5edd24ae4a501c2d43cc34e1493f1ebf56aa53d",
+    "commit": "943ec1631a31ba35a33338a695a593acb2578a72"
+  },
+  {
+    "name": "hair-two-lamps-after.png",
+    "bytes": 439457,
+    "sha256": "71881bb71fdffa5cc44983fc8d697daacf4146485560f5bc99d99fb1fb895116",
+    "commit": "943ec1631a31ba35a33338a695a593acb2578a72"
+  },
+  {
+    "name": "hair-two-lamps-before.png",
+    "bytes": 439421,
+    "sha256": "39a7f35bc98ddf8e4c522f102f0ff5db684c4076e84a78a0fc3c0fa87301ed70",
+    "commit": "943ec1631a31ba35a33338a695a593acb2578a72"
+  },
+  {
+    "name": "smoothed-light-after.png",
+    "bytes": 230706,
+    "sha256": "1637036d4c15afb6a9a8e0b97ca4e752e53eafdabd0dacc3996152491df9014b",
+    "commit": "943ec1631a31ba35a33338a695a593acb2578a72"
+  },
+  {
+    "name": "smoothed-light-before.png",
+    "bytes": 229020,
+    "sha256": "5a9ecad141efd9ce4409f96adf2f016d530c3b11ca68997a1184dad8ff164230",
+    "commit": "943ec1631a31ba35a33338a695a593acb2578a72"
+  }
+]

@@ -1,23 +1,13 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
-fn shipped_entry(name: &str) -> String {
-    let rules = include_str!("../default-rules.json");
-    let at = rules
-        .find(&format!("\"{name}\": {{"))
-        .unwrap_or_else(|| panic!("default-rules.json ships no {name} entry"));
-    let start = at + rules[at..].find('{').unwrap();
-    let end = start + rules[start..].find('}').unwrap();
-    rules[start..=end].to_string()
-}
+mod common;
+use common::*;
 
 fn home_with(name: &str, entries: &[&str]) -> PathBuf {
-    let home = PathBuf::from(format!("/tmp/dh3920-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(home.join(".deepbuild")).unwrap();
+    let home = fresh_home(format!("/tmp/dh3920-{name}-{}", std::process::id()).into());
     let entries = entries
         .iter()
         .map(|e| format!("\"{e}\":{}", shipped_entry(e)))
@@ -79,21 +69,11 @@ fn hub_that_acknowledges_a_hold_then_hangs_up(home: &Path) -> std::thread::JoinH
 }
 
 fn pre_tool_use(home: &Path, command: &str) -> (Option<i32>, String) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-        .args(["claude-code", "PreToolUse"])
-        .env_clear()
-        .env("HOME", home)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut child = hook(home, "PreToolUse");
     let payload = format!(
         r#"{{"session_id":"s","cwd":"/tmp","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{{"command":"{command}"}}}}"#
     );
-    let mut stdin = child.stdin.take().unwrap();
-    stdin.write_all(payload.as_bytes()).unwrap();
-    drop(stdin);
+    feed(&mut child, payload.as_bytes());
     let out = child.wait_with_output().unwrap();
     (
         out.status.code(),

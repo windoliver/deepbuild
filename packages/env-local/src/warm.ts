@@ -64,6 +64,7 @@ interface Serving {
 type Container = { name: string; binds: string[]; image?: { name: string; built_from: { context: string; digest: string } | null } };
 interface Service { image?: string; build?: { context: string; dockerfile?: string }; environment?: Record<string, string | null>; ports?: { published?: string | number; target?: number; host_ip?: string }[]; volumes?: { type?: string; source?: string; target?: string }[]; labels?: Record<string, string> }
 interface Config { name?: string; services?: Record<string, Service>; volumes?: Record<string, unknown> }
+interface Owned { folder: string; worktree: string; install: string; caches: string[]; compose?: string; others: string[]; volumes: string[]; clone?: string }
 /** A service's named volumes, as `<source>` in its compose file and the Docker volume a phase runs it on. */
 type Volumes = (source: string) => string;
 
@@ -169,7 +170,7 @@ export class WarmStack {
   private db: { service: string; container: string; user: string; port: number; url: string; base: string } | undefined;
   private readonly migrated: string[] = [];
   private readonly seeded: { key: string; name: string; record: Omit<SeedRecord, 'template' | 'cloned_at'> }[] = [];
-  private readonly serving = new Map<string, { folder: string; worktree: string; install: string; caches: string[]; compose?: string; others: string[]; volumes: string[]; clone?: string }>();
+  private readonly serving = new Map<string, Owned>();
   private installed: { key: string; names: { name: string; path: string; key: string }[] } | undefined;
   private images: string[] = [];
   /** The keys of the last run's steps, which say what the next run will have to run. */
@@ -531,7 +532,7 @@ export class WarmStack {
     } else steps.push({ step: 'install', status: 'reused', key: keys.install, ms: 0 });
 
     // Migrate, seed, and what is the run's own: its clone, and its other services on copies of the template's volumes.
-    const own = { folder: r.folder, worktree: r.worktree, install: installKey, caches: env.caches, others: [] as string[], volumes: [] as string[] } as { folder: string; worktree: string; install: string; caches: string[]; compose?: string; others: string[]; volumes: string[]; clone?: string };
+    const own: Owned = { folder: r.folder, worktree: r.worktree, install: installKey, caches: env.caches, others: [], volumes: [] };
     this.serving.set(r.run, own);
     const facts: RunFacts = { services: [], ...(placed ? { install: { key: keys.install, placed } } : {}) };
     const database: Record<string, string> = {};

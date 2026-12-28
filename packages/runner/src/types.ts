@@ -8,9 +8,10 @@ import type { Grant, Launch, Supervisor } from '@deepbuild/supervisor';
 export type Agent = 'claude-code' | 'codex' | 'pi';
 /** draft: the drafting job; review: the review check's second model; read: wiki reads and reading by reference;
  *  smoke: an agent release's live smoke test, the one kind that may run a version its facts don't cover yet;
- *  acceptance: the blind acceptance job (#1328), which writes only its issue's test folder;
- *  work: a model turn of a job that repeats (#1527), run in that job's workspace, the one folder it writes. */
-export type JobKind = 'draft' | 'review' | 'read' | 'smoke' | 'acceptance' | 'eval' | 'work';
+ *  acceptance: the blind acceptance job (#1328), which writes only its issue's test folder; work: a model turn of a job
+ *  that repeats (#1527), in that job's workspace, the one folder it writes; difference: names requests to compare (#5165). */
+export const JOB_KINDS = ['draft', 'review', 'read', 'smoke', 'acceptance', 'eval', 'work', 'difference'] as const;
+export type JobKind = (typeof JOB_KINDS)[number];
 /** A trusted eval orchestrates sandboxed replays, not an agent asked to judge itself. Never accepted over RPC. */
 export type EvaluationWork = (context: {
   job: string; folder: string; env: Record<string, string>; signal: AbortSignal;
@@ -21,8 +22,9 @@ export type EvaluationWork = (context: {
   /** Probe/judge on the agent's ordinary isolated read-only launch, within this eval (no extra job). */
   read(agent: Agent, model: string, prompt: string, deadline: number): Promise<unknown[]>;
 }) => Promise<string>;
-/** One thing a blind job reads, by handle: an issue's body, a design document or a criterion by its SHA-256, or the base commit. */
-export interface JobInput { kind: 'issue' | 'design' | 'base' | 'criterion'; ref: string; sha256?: string }
+export const INPUT_KINDS = ['issue', 'design', 'base', 'criterion'] as const;
+/** One thing a blind job reads, by handle: an issue's body, a design document or a criterion by its SHA-256, or the base commit; or a difference job's result and reference. */
+export interface JobInput { kind: (typeof INPUT_KINDS)[number] | 'result' | 'reference'; ref: string; sha256?: string }
 /** A stdio MCP server, as Claude Code's mcpServers entries take it. */
 export interface McpServer { command: string; args?: string[]; env?: Record<string, string> }
 /** A sub-agent, as Claude Code's `--agents` entries take it. */
@@ -179,6 +181,7 @@ export interface Runner {
   takesSubagents(agent: Agent): boolean;
   /** The most used of the live plan windows of the account `agent` signs into when started with `env`, in percent, or undefined with no reading (#1330's plan share). */
   windowUsed(agent: Agent, env: Record<string, string | undefined>): number | undefined;
+  windowFreeAt(agent: Agent, env: Record<string, string | undefined>, share: number): number | null;
   utility(job: UtilityJob): Promise<UtilityResult>;
   /** Re-reads the clock, windows, answers and budgets, and starts what may start. */
   tick(): Promise<void>;

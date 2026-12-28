@@ -258,6 +258,7 @@ function listOf(config: Obj, cwd: string): Promise<Read> {
     };
     const probe = setTimeout(handshake, PROBE_MS);
     child.on('error', end);
+    child.on('close', (code, signal) => end(Error(`it ended with ${code === null ? signal : `exit ${code}`} before it listed its tools`)));
     child.stdin.on('error', () => undefined);
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
       buffer += chunk;

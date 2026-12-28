@@ -31,8 +31,8 @@
   },
   {
     "name": "swaying-grass.png",
-    "bytes": 328857,
-    "sha256": "8b8dc4e69588ac3e097b581857c8453d38fec3fcc1d995509edc312459beb965",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 326828,
+    "sha256": "9d8a4aa5311da66d5e0b1671be86fcdca49665eecaa70610d788e81e9f9cbcc8",
+    "commit": "182a344c5435061f53c3fbd270d2821ba1ecfdf8"
   }
 ]

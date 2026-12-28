@@ -14,17 +14,16 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use deep_canvas::base64;
-use deep_canvas_physics::check::check;
+use deep_canvas::document::elements_in;
 use deep_canvas_physics::golden;
 use deep_canvas_physics::occurrence::step_flicks;
-use deep_logic::piece::Piece;
+use deep_logic::piece::{Piece, Read};
 use deep_logic::saves::{host, open_held, Held};
-use deep_logic::world::{track_of, Entry, Record, World};
-use deep_physics_rapier::runner::Run;
+use deep_logic::world::{track_of, Entry, Given, Record, World};
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 
-use super::{derive, refused, Planted, RAPIER3D};
+use super::{checked, derive, refused, runner, Planted};
+use crate::evidence::sha256_hex as sha;
 use crate::hub::Hub;
 use crate::picks::LogicCall;
 
@@ -44,13 +43,6 @@ impl Baked {
     }
 }
 
-fn sha(b: &[u8]) -> String {
-    Sha256::digest(b)
-        .iter()
-        .map(|x| format!("{x:02x}"))
-        .collect()
-}
-
 fn bad(what: &str) -> Value {
     json!({"ok": false, "code": "bad_input", "what": what})
 }
@@ -61,7 +53,7 @@ fn world_names(piece: &Piece) -> Vec<String> {
         .items
         .iter()
         .flat_map(|i| i.layout.entries.iter())
-        .filter(|e| e.read == deep_logic::piece::Read::World)
+        .filter(|e| matches!(e.read, Read::World | Read::Number | Read::Centre))
         .map(|e| e.name.clone())
         .collect();
     names.sort();
@@ -198,7 +190,7 @@ fn made(
     piece: &Piece,
     held: &Held,
     baked: &[Baked],
-    read: &[Value],
+    read: &[Entry],
     track_hash: &str,
     binds: Option<&Value>,
 ) -> Result<Made, String> {
@@ -222,16 +214,9 @@ fn made(
         // The value of each of the world's readings the logic had read by the save's step.
         let prefix = format!("{}.", b.id);
         let mut reads = Map::new();
-        for e in read.iter().filter(|e| {
-            e["control"]
-                .as_str()
-                .is_some_and(|c| c.starts_with(&prefix))
-                && e["t"].as_i64().is_some_and(|t| t < k * b.step)
-        }) {
-            reads.insert(
-                e["control"].as_str().unwrap_or_default().into(),
-                e["value"].clone(),
-            );
+        let taken = |e: &&Entry| e.control.starts_with(&prefix) && e.t < k * b.step;
+        for e in read.iter().filter(taken) {
+            reads.insert(e.control.clone(), e.value.to_json());
         }
         worlds.insert(
             b.id.clone(),
@@ -302,7 +287,7 @@ impl Hub<'_> {
         form: &Value,
         core: &[Value],
         piece: &Piece,
-    ) -> Result<(Vec<Value>, Vec<Baked>), Box<deep_canvas::document::Issue>> {
+    ) -> Result<(Vec<Entry>, Vec<Baked>), Box<deep_canvas::document::Issue>> {
         let names = world_names(piece);
         if names.is_empty() {
             return Ok((Vec::new(), Vec::new()));
@@ -320,7 +305,7 @@ impl Hub<'_> {
         piece: &Piece,
         held: Vec<Held>,
         baked: &[Baked],
-        read: &[Value],
+        read: &[Entry],
         core: &[Value],
     ) -> Value {
         let len = piece.items.first().map_or(1, |i| i.step);
@@ -514,7 +499,7 @@ fn rederive(
         Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
     };
     let mut entries: Vec<Entry> = core.iter().filter_map(Entry::parse).collect();
-    entries.extend(read.iter().filter_map(Entry::parse));
+    entries.extend(read.iter().cloned());
     let mut rec = Record::default();
     let mut w = match World::new(
         piece.clone(),
@@ -633,10 +618,8 @@ fn opened(
     let planted = hub.physics_planted();
     let sourced = hub.sourced(baked.as_ref().unwrap_or(form));
     let scene = &*sourced;
-    let run = Run::new(None)
-        .expect("the unplanted runner")
-        .planting(planted);
-    let mut read: Vec<Value> = Vec::new();
+    let run = runner(planted);
+    let mut read: Vec<Entry> = Vec::new();
     let mut worlds_out = Map::new();
     let mut checkpoints = Map::new();
     let mut deep = Map::new();
@@ -651,9 +634,7 @@ fn opened(
         let Some(wdoc) = scene.pointer(&format!("/worlds/{id}")) else {
             return json!({"ok": false, "code": "save_refused", "save": save.hash, "differs": [{"what": "content", "world": id}]});
         };
-        let w = match deep_physics_rapier::bound::expand(Some(scene), wdoc)
-            .and_then(|d| check(&d, &RAPIER3D, &deep_canvas_physics::roles::TABLE))
-        {
+        let w = match checked(scene, wdoc) {
             Ok(w) => w,
             Err(e) => {
                 return refused(
@@ -691,7 +672,8 @@ fn opened(
         let reply = since.unwrap_or(reply);
         // The readings the logic had read by the save's step, then each from the restored world.
         for (name, v) in wh["reads"].as_object().into_iter().flatten() {
-            read.push(json!({"t": (k - 1) * step, "seq": 0, "control": name, "value": v, "writer": "physics", "player": 0}));
+            let values = Given::reading(v).into_iter().collect();
+            read.extend(deep_logic::track::readings(name, step, k - 1, values));
         }
         let reads: Vec<(&str, &str, &str)> = names
             .iter()
@@ -701,7 +683,10 @@ fn opened(
                 (wid == id).then_some((n.as_str(), b, r))
             })
             .collect();
-        super::character_reads(&reply, &reads, step, k, &mut read);
+        for (name, body, r) in reads {
+            let values = deep_play::worlds::values_read(&reply, body, r);
+            read.extend(deep_logic::track::readings(name, step, k, values));
+        }
         let poses: Map<String, Value> = w
             .bodies
             .keys()
@@ -715,10 +700,7 @@ fn opened(
         deep.insert(id.clone(), json!(deep_at));
         let mut list = vec![json!({"step": taken, "deep_hash": deep_at})];
         list.extend(
-            reply["checkpoints"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            elements_in(reply.get("checkpoints"))
                 .filter(|c| c["step"].as_i64().is_some_and(|s| s > taken && s <= steps))
                 .map(|c| json!({"step": c["step"], "deep_hash": c["deep_hash"]})),
         );
@@ -732,7 +714,7 @@ fn opened(
     }
     // The logic items restored from their own save and played on, reading those readings.
     let mut entries: Vec<Entry> = viewer.iter().filter_map(Entry::parse).collect();
-    entries.extend(read.iter().filter_map(Entry::parse));
+    entries.extend(read.iter().cloned());
     let mut rec = Record::default();
     let (mut w, _) = match open_held(piece, &sha(logic), logic, &entries, "", &mut rec) {
         Ok(x) => x,

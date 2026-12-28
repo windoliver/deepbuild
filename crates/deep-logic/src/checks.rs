@@ -16,7 +16,7 @@ use serde_json::{json, Map, Value};
 use crate::bake::{self, Player};
 use crate::piece::{h64, Piece, Read};
 use crate::point::Point;
-use crate::world::{track_of, Entry, Given, Record, StepRow, World, REWIND};
+use crate::world::{Entry, Given, Record, StepRow, World, REWIND};
 use crate::Planted;
 
 pub mod layout;
@@ -76,16 +76,7 @@ fn probe_entries(piece: &Piece, s: i64) -> Vec<(String, Vec<Entry>)> {
                 },
                 _ => Given::Number(((h >> 11) as f64 + 1.0) / (1u64 << 53) as f64),
             };
-            let entry = Entry {
-                t: s * len,
-                seq: 0,
-                control: control.clone(),
-                value,
-                writer: "you".into(),
-                player: 1,
-                as_of: None,
-                arrived: 0,
-            };
+            let entry = Entry::by("you", s * len, &control, value);
             (control, vec![entry])
         })
         .collect()
@@ -233,14 +224,7 @@ pub fn determinism(
         stops: Some(Vec::new()),
         ..Record::default()
     };
-    let mut straight = World::new(
-        piece.clone(),
-        track_of(entries),
-        true,
-        planted,
-        &mut a,
-        None,
-    )?;
+    let mut straight = World::fresh(piece, entries, true, planted, &mut a)?;
     let mut probes: BTreeMap<(i64, String), Probed> = BTreeMap::new();
     let mut failed: Option<Value> = None;
     straight.run(steps, &mut a, &mut |w, k| {
@@ -281,14 +265,7 @@ pub fn determinism(
         .iter()
         .map(|c| (c.stop, c.rewind))
         .collect();
-    World::new(
-        piece.clone(),
-        track_of(entries),
-        true,
-        planted,
-        &mut b,
-        None,
-    )?
+    World::fresh(piece, entries, true, planted, &mut b)?
     .run(steps, &mut b, &mut |w, k| {
         if over.iter().any(|(s, r)| (*s..*r).contains(&(k - 1))) {
             return;
@@ -413,14 +390,7 @@ fn branches(
             stops: Some(Vec::new()),
             ..Record::default()
         };
-        let mut fresh = World::new(
-            piece.clone(),
-            track_of(&kept),
-            false,
-            planted,
-            &mut fresh_rec,
-            None,
-        )?;
+        let mut fresh = World::fresh(piece, &kept, false, planted, &mut fresh_rec)?;
         fresh.branches.carry = carry.clone();
         fresh.run(steps, &mut fresh_rec, &mut |_, _| {});
         let theirs: BTreeMap<i64, &Map<String, Value>> = fresh_rec
@@ -454,16 +424,7 @@ pub fn orders(
 ) -> Result<Vec<Value>, Value> {
     let mut walks = Vec::new();
     for order in orders {
-        let mut rec = Record::default();
-        let mut w = World::new(
-            piece.clone(),
-            track_of(order),
-            false,
-            planted,
-            &mut rec,
-            None,
-        )?;
-        w.run(steps, &mut rec, &mut |_, _| {});
+        let (mut w, rec) = World::ran(piece, order, steps, false, planted)?;
         let generated: Vec<_> = (0..piece.items.len()).map(|i| w.generated(i)).collect();
         walks.push((generated, rec.traps));
     }

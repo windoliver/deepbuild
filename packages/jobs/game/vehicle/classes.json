@@ -1,0 +1,6 @@
+{
+  "vehicle": {
+    "lods": 4, "triangles": [30000, 12000, 4000, 1000], "texture": 2048, "materials_max": 8, "texel": [64, 1024], "uv_fill_min": 0.2, "hidden_max": 0.1, "islands_max": 64,
+    "density": 150, "suspension": { "rest": 0.3, "travel": 0.2, "hz": 2, "damping_ratio": 0.3 }
+  }
+}

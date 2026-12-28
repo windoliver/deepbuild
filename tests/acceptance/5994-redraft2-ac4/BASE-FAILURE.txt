@@ -1,0 +1,21 @@
+How this folder's test fails at the base, 0f880034dde5799cedc673ab1dfee9606e8ee294.
+
+The vitest run itself was not run: building the debug deep-gpu needs a build grant this job did not have.
+
+What was run instead: the base's own deep-gpu, a release build, was given the document ac4-taste.test.ts writes
+(knockScene in scene.ts, with standingPerson's and carBody's files) and the call it makes:
+
+  deep-gpu run < {"out": "<tmp>/out", "calls": [{"call": "view3d", "doc": "<tmp>/out/doc.json", "size": [1280, 540],
+    "fps": 30, "from": 0, "frames": 120, "capture": "every", "targets": ["final"], "tracks": {"lab": [{"step": 136,
+    "kind": "brake", "target": "kart", "data": {"force": 9000}}]}, "assets": ..., "evaluate": ..., "look": ...}]}
+
+It exited 0 and refused the call, word for word:
+
+{"code":"physics_refused","reason":"worlds/lab","issues":[{"code":"unknown_field","path":"bodies/walker/character/knock","what":"bodies/walker/character/knock is not a field here; the fields are slope_limit, step, snap, offset, jump, crouch, platform, board, rate"}]}
+
+So the test stops at "the check run draws the knock", before any picture is written and before the taste call.
+
+With `knock` taken out, the base draws the scene as it meets a person today: the car stops against the person. The
+test's own check, run on those 120 frames' values, finds:
+
+the person is never moved from where they stand: no knock is shown

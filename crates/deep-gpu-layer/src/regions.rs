@@ -15,10 +15,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use deep_canvas_motion::program::Program;
-use deep_canvas_motion::shots::{Edge, Region, Transition};
+pub use deep_canvas_motion::looks::{Side, Timeline};
+use deep_canvas_motion::shots::Edge;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Camera, Shape};
+use deep_canvas_scene3d::strokes::inverse;
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::{Queue, Wgpu};
 use deep_gpu::stamps::resolve_after_passes;
@@ -64,284 +65,75 @@ pub fn looks_of(call: &Value, theme: Option<&str>) -> Result<BTreeMap<String, Na
     Ok(out)
 }
 
-/// A shot's looks: its own (`None`, the document's) and its regions.
-struct ShotLooks {
-    id: String,
-    start: i64,
-    end: i64,
-    look: Option<String>,
-    regions: Vec<Region>,
-}
-
-/// The document's shots and transition windows, as the motion program compiles them.
-pub struct Timeline {
-    shots: Vec<ShotLooks>,
-    windows: Vec<Transition>,
-    /// Each region's edge where it names none: the incoming look's own.
-    edges: BTreeMap<String, Edge>,
-    /// The document's frame rate, the frames the check reads.
-    rate: (u32, u32),
-}
-
-/// One side of a frame: a shot's looks and its share of the frame.
-pub struct Side<'a> {
-    pub weight: f64,
-    /// Its shot's ID; empty outside every shot.
-    pub shot: &'a str,
-    pub look: Option<&'a str>,
-    pub regions: &'a [Region],
-}
-
 /// A mask's volume: its shape and world matrix (its size applied).
 pub type Volume = (Shape, [[f64; 4]; 3]);
 
-/// A look's own edge, from its definition: the edge it names (#463: an art@1 look's edge style),
-/// else a pixel look's steps, a stroke look's brush, a physical look's straight line, and a
-/// drawing's torn paper.
-fn own_edge(def: &Value) -> Edge {
-    if let Some(e) = def
-        .get("edge")
-        .and_then(Value::as_str)
-        .and_then(Edge::named)
-    {
-        return e;
-    }
-    match def.get("basis").and_then(Value::as_str) {
-        Some("indexed") => Edge::Pixel,
-        _ if def.get("strokes").is_some_and(|s| !s.is_null()) => Edge::Brush,
-        Some("physical") => Edge::Straight,
-        _ => Edge::Torn,
-    }
+pub fn timeline_of<'a>(
+    doc: &Value,
+    def: impl Fn(&str) -> Option<&'a Value>,
+) -> Result<Option<Timeline>, Value> {
+    Timeline::of(doc, def).map_err(|r| {
+        let unknown = r.detail.filter(|_| r.code == "look_unknown");
+        match unknown.as_deref().and_then(Value::as_str) {
+            Some(look) => refused(r.code, format!("{}: {look}", r.path)),
+            None => refused(r.code, r.path),
+        }
+    })
 }
 
-/// The document with each look's signature transition (`transition: {kind, span}`, Look
-/// `look@1`) joining two shots where one ends as the next starts and they change look, no
-/// transition of the document's joins them, and the incoming look names one that isn't a cut; or
-/// `None` when no pair takes one.
-fn signature_transitions<'a>(
-    doc: &Map<String, Value>,
-    def: &impl Fn(&str) -> Option<&'a Value>,
-) -> Option<Map<String, Value>> {
-    let shots = doc.get("shots")?.as_object()?;
-    let joined = |a: &str, b: &str| {
-        doc.get("transitions")
-            .and_then(Value::as_object)
-            .is_some_and(|t| t.values().any(|t| t["from"] == a && t["to"] == b))
-    };
-    let mut added = Map::new();
-    for (a, sa) in shots {
-        for (b, sb) in shots {
-            let (Some(la), Some(lb)) = (sa["look"].as_str(), sb["look"].as_str()) else {
-                continue;
-            };
-            if a == b || la == lb || sa["end"] != sb["start"] || joined(a, b) {
-                continue;
+/// The check: at each frame of each shot outside every transition window, at the document's
+/// frame rate, the looks that draw (the shot's and each region's whose mask is in view) are
+/// at most two; a third is refused, naming the shot and the time. `at` evaluates how the
+/// frame sees and the volumes at a time.
+pub fn check(
+    timeline: &Timeline,
+    mut at: impl FnMut(i64) -> Result<(Seen, BTreeMap<String, Volume>), Value>,
+) -> Result<(), Value> {
+    let rate = timeline.rate();
+    for s in timeline.shots() {
+        if s.regions.is_empty() {
+            continue;
+        }
+        let mut k: i64 = 0;
+        loop {
+            let t = s.start
+                + (i128::from(k) * i128::from(FLICKS_PER_SECOND) * i128::from(rate.1)
+                    / i128::from(rate.0.max(1))) as i64;
+            if t >= s.end {
+                break;
             }
-            let Some(tr) = def(lb).map(|d| &d["transition"]).filter(|t| t.is_object()) else {
-                continue;
-            };
-            if tr["kind"] == "cut" {
+            k += 1;
+            if timeline.window_at(t).is_some() {
                 continue;
             }
-            added.insert(
-                format!("look_{a}_{b}"),
-                json!({"from": a, "to": b, "kind": tr["kind"], "span": tr["span"]}),
-            );
-        }
-    }
-    if added.is_empty() {
-        return None;
-    }
-    let mut out = doc.clone();
-    let all = out
-        .entry("transitions")
-        .or_insert_with(|| Value::Object(Map::new()));
-    all.as_object_mut()?.extend(added);
-    Some(out)
-}
-
-impl Timeline {
-    /// The document's timeline, or `None` when no shot names a look or a region. `def` gives a
-    /// named look's definition; a look it doesn't know is refused, naming where.
-    pub fn of<'a>(
-        doc: &Value,
-        def: impl Fn(&str) -> Option<&'a Value>,
-    ) -> Result<Option<Timeline>, Value> {
-        let names = |s: &Value| s.get("look").is_some() || s.get("regions").is_some();
-        if !doc["shots"]
-            .as_object()
-            .is_some_and(|shots| shots.values().any(names))
-        {
-            return Ok(None);
-        }
-        let map = doc.as_object().expect("an object: it has shots");
-        // #463: a look's signature transition joins two shots that meet and change look where no
-        // transition of the document's does; one that doesn't fit its shots leaves the cut.
-        let signed = signature_transitions(map, &def);
-        let program = match signed.as_ref().map(Program::compile) {
-            Some(Ok(p)) => p,
-            _ => Program::compile(map).map_err(|r| refused(r.code, r.path))?,
-        };
-        let Some(plan) = program.shots.as_ref() else {
-            return Ok(None);
-        };
-        let mut edges = BTreeMap::new();
-        let mut shots = Vec::new();
-        for s in &plan.shots {
-            let known = |name: &str, path: String| -> Result<&Value, Value> {
-                def(name).ok_or_else(|| refused("look_unknown", format!("{path}: {name}")))
-            };
-            if let Some(l) = &s.look {
-                known(l, format!("shots/{}/look", s.id))?;
-            }
-            for (k, r) in s.regions.iter().enumerate() {
-                let d = known(&r.look, format!("shots/{}/regions/{k}/look", s.id))?;
-                edges.insert(r.look.clone(), own_edge(d));
-            }
-            shots.push(ShotLooks {
-                id: s.id.clone(),
-                start: s.start,
-                end: s.end,
-                look: s.look.clone(),
-                regions: s.regions.clone(),
-            });
-        }
-        Ok(Some(Timeline {
-            shots,
-            windows: plan
-                .transitions
-                .iter()
-                .filter(|w| w.end > w.start)
-                .cloned()
-                .collect(),
-            edges,
-            rate: program.motion.frame_rate,
-        }))
-    }
-
-    /// #466: the transition windows, in the plan's order.
-    pub fn windows(&self) -> &[Transition] {
-        &self.windows
-    }
-
-    /// The document's frame rate.
-    pub fn rate(&self) -> (u32, u32) {
-        self.rate
-    }
-
-    /// #466: window `i` placed so the frame `reveal` flicks into it lands on its cut.
-    pub fn place(&mut self, i: usize, reveal: i64) {
-        deep_canvas_motion::shots::placed(&mut self.windows[i], reveal);
-    }
-
-    /// #466: the operator transition whose window holds `t`, and its progress.
-    pub fn operator_at(&self, t: i64) -> Option<(&Transition, f64)> {
-        self.windows
-            .iter()
-            .find(|w| w.start <= t && t < w.end)
-            .filter(|w| matches!(w.kind, deep_canvas_motion::shots::Kind::Operator(_)))
-            .map(|w| (w, w.progress(t).clamp(0.0, 1.0)))
-    }
-
-    fn shot(&self, i: usize) -> Side<'_> {
-        let s = &self.shots[i];
-        Side {
-            weight: 1.0,
-            shot: &s.id,
-            look: s.look.as_deref(),
-            regions: &s.regions,
-        }
-    }
-
-    /// What the frame at `t` draws: inside a transition window both its shots, by the
-    /// transition's progress; else the shot whose span holds `t`; else the document's look.
-    pub fn sides(&self, t: i64) -> Vec<Side<'_>> {
-        if let Some(w) = self.windows.iter().find(|w| w.start <= t && t < w.end) {
-            let p = w.progress(t).clamp(0.0, 1.0);
-            let (mut a, mut b) = (self.shot(w.from), self.shot(w.to));
-            a.weight = 1.0 - p;
-            b.weight = p;
-            return vec![a, b];
-        }
-        match self.shots.iter().rposition(|s| s.start <= t && t < s.end) {
-            Some(i) => vec![self.shot(i)],
-            None => vec![Side {
-                weight: 1.0,
-                shot: "",
-                look: None,
-                regions: &[],
-            }],
-        }
-    }
-
-    /// Whether a shot or a region names the look `name`.
-    pub fn names(&self, name: &str) -> bool {
-        self.shots
-            .iter()
-            .any(|s| s.look.as_deref() == Some(name) || s.regions.iter().any(|r| r.look == name))
-    }
-
-    /// The edge a region draws.
-    pub fn edge(&self, r: &Region) -> Edge {
-        r.edge
-            .or_else(|| self.edges.get(&r.look).copied())
-            .unwrap_or(Edge::Straight)
-    }
-
-    /// The check: at each frame of each shot outside every transition window, at the document's
-    /// frame rate, the looks that draw (the shot's and each region's whose mask is in view) are
-    /// at most two; a third is refused, naming the shot and the time. `at` evaluates how the
-    /// frame sees and the volumes at a time.
-    pub fn check(
-        &self,
-        mut at: impl FnMut(i64) -> Result<(Seen, BTreeMap<String, Volume>), Value>,
-    ) -> Result<(), Value> {
-        let rate = self.rate;
-        for s in &self.shots {
-            if s.regions.is_empty() {
-                continue;
-            }
-            let mut k: i64 = 0;
-            loop {
-                let t = s.start
-                    + (i128::from(k) * i128::from(FLICKS_PER_SECOND) * i128::from(rate.1)
-                        / i128::from(rate.0.max(1))) as i64;
-                if t >= s.end {
-                    break;
-                }
-                k += 1;
-                if self.windows.iter().any(|w| w.start <= t && t < w.end) {
-                    continue;
-                }
-                let (seen, volumes) = at(t)?;
-                let mut drawing: BTreeSet<Option<&str>> = BTreeSet::from([s.look.as_deref()]);
-                for r in &s.regions {
-                    let v = volume(&volumes, &r.mask, &s.id)?;
-                    if in_view(&seen, &v) {
-                        drawing.insert(Some(r.look.as_str()));
-                    }
-                }
-                if drawing.len() > 2 {
-                    let names: Vec<String> = drawing
-                        .iter()
-                        .map(|l| l.map_or_else(|| "document".to_string(), str::to_string))
-                        .collect();
-                    return Err(json!({
-                        "code": "too_many_looks",
-                        "issues": [{
-                            "code": "look.three_in_frame",
-                            "path": format!("shots/{}/regions", s.id),
-                            "shot": s.id,
-                            "t": t,
-                            "looks": names,
-                            "why": "at most two looks draw in one frame outside a transition window",
-                        }],
-                    }));
+            let (seen, volumes) = at(t)?;
+            let mut drawing: BTreeSet<Option<&str>> = BTreeSet::from([s.look.as_deref()]);
+            for r in &s.regions {
+                let v = volume(&volumes, &r.mask, &s.id)?;
+                if in_view(&seen, &v) {
+                    drawing.insert(Some(r.look.as_str()));
                 }
             }
+            if drawing.len() > 2 {
+                let names: Vec<String> = drawing
+                    .iter()
+                    .map(|l| l.map_or_else(|| "document".to_string(), str::to_string))
+                    .collect();
+                return Err(json!({
+                    "code": "too_many_looks",
+                    "issues": [{
+                        "code": "look.three_in_frame",
+                        "path": format!("shots/{}/regions", s.id),
+                        "shot": s.id,
+                        "t": t,
+                        "looks": names,
+                        "why": "at most two looks draw in one frame outside a transition window",
+                    }],
+                }));
+            }
         }
-        Ok(())
     }
+    Ok(())
 }
 
 /// A region's mask volume, refused when it names no box, cylinder or sphere (in 2D, no rect or
@@ -448,29 +240,6 @@ pub fn volumes_2d(items: &Map<String, Value>) -> BTreeMap<String, Volume> {
         out.insert(id.clone(), (shape, m));
     }
     out
-}
-
-fn inverse(m: &[[f64; 4]; 3]) -> Option<[[f64; 4]; 3]> {
-    let a = |r: usize, c: usize| m[r][c];
-    let det = a(0, 0) * (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1))
-        - a(0, 1) * (a(1, 0) * a(2, 2) - a(1, 2) * a(2, 0))
-        + a(0, 2) * (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0));
-    if det.abs() < 1e-18 {
-        return None;
-    }
-    let inv = |r: usize, c: usize| {
-        let (r1, r2) = ((c + 1) % 3, (c + 2) % 3);
-        let (c1, c2) = ((r + 1) % 3, (r + 2) % 3);
-        (a(r1, c1) * a(r2, c2) - a(r1, c2) * a(r2, c1)) / det
-    };
-    let mut out = [[0.0; 4]; 3];
-    for (r, row) in out.iter_mut().enumerate() {
-        for (c, x) in row.iter_mut().take(3).enumerate() {
-            *x = inv(r, c);
-        }
-        row[3] = -(0..3).map(|c| row[c] * m[c][3]).sum::<f64>();
-    }
-    Some(out)
 }
 
 fn apply(m: &[[f64; 4]; 3], p: [f64; 3]) -> [f64; 3] {
@@ -712,7 +481,8 @@ pub fn mix(
             frame.eye = v4(c.eye, if c.perspective { 1.0 } else { 0.0 });
             frame.right = v4(c.right, c.scale);
             frame.up = v4(c.up, c.near);
-            frame.forward = v4(c.forward, c.far);
+            let mapping = f64::from(c.mapping as u8);
+            frame.forward = v4(c.forward, if c.perspective { mapping } else { c.far });
             frame.view = [f(c.centre[0]), f(c.centre[1]), f(c.roll[0]), f(c.roll[1])];
         }
         Seen::Page { k, offset, .. } => {
@@ -827,7 +597,7 @@ pub(crate) fn source(raw: bool) -> String {
     } else {
         "texture_2d<f32>;\nfn view_z(at: vec2<i32>) -> f32 { return textureLoad(depth, at, 0).r; }"
     };
-    SOURCE.replace("DEPTH;", depth)
+    SOURCE.replace("DEPTH;", depth) + deep_canvas::lens::WGSL
 }
 
 fn pipeline(device: &Wgpu, raw: bool) -> (wgpu::BindGroupLayout, wgpu::RenderPipeline) {
@@ -976,28 +746,8 @@ impl Composite {
                     .counted_view(&Default::default())
             })
             .clone();
-        let init = |label, contents: &[u8], usage| {
-            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(label),
-                contents,
-                usage,
-            })
-        };
-        let uniform = init(
-            "look.regions frame",
-            bytemuck::bytes_of(&frame),
-            wgpu::BufferUsages::UNIFORM,
-        );
-        let none = [<RegionU as bytemuck::Zeroable>::zeroed()];
-        let regions = init(
-            "look.regions regions",
-            bytemuck::cast_slice(if mix.regions.is_empty() {
-                &none
-            } else {
-                &mix.regions
-            }),
-            wgpu::BufferUsages::STORAGE,
-        );
+        let labels = ["look.regions frame", "look.regions regions"];
+        let [uniform, regions] = uploaded(device, labels, &frame, mix);
         let look = |j: usize| renders.get(j).unwrap_or(&renders[0]);
         let depth_view = view.unwrap_or(&blank);
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -1082,6 +832,34 @@ pub fn scratch(device: &Wgpu, size: [u32; 2], label: &'static str) -> wgpu::Text
     })
 }
 
+fn uploaded(device: &Wgpu, labels: [&str; 2], frame: &FrameU, mix: &Mix) -> [wgpu::Buffer; 2] {
+    let init = |label, contents: &[u8], usage| {
+        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some(label),
+            contents,
+            usage,
+        })
+    };
+    let none = [<RegionU as bytemuck::Zeroable>::zeroed()];
+    let regions = if mix.regions.is_empty() {
+        &none[..]
+    } else {
+        &mix.regions[..]
+    };
+    [
+        init(
+            labels[0],
+            bytemuck::bytes_of(frame),
+            wgpu::BufferUsages::UNIFORM,
+        ),
+        init(
+            labels[1],
+            bytemuck::cast_slice(regions),
+            wgpu::BufferUsages::STORAGE,
+        ),
+    ]
+}
+
 /// View depths read back (f32 a pixel, `size`) as the texture the composite reads: nothing drew
 /// where the depth is infinite, 0, which the pass reads as open ground.
 fn view_z_texture(device: &Wgpu, queue: &Queue, z: &[u8], size: [u32; 2]) -> wgpu::TextureView {
@@ -1142,36 +920,16 @@ pub fn bounds_read_back(
     let mut frame = mix.frame;
     frame.size[2] = 1.0;
     frame.size[3] = 1.0;
-    let init = |label, contents: &[u8], usage| {
-        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some(label),
-            contents,
-            usage,
-        })
-    };
-    let uniform = init(
-        "look.regions bounds frame",
-        bytemuck::bytes_of(&frame),
-        wgpu::BufferUsages::UNIFORM,
-    );
-    let none = [<RegionU as bytemuck::Zeroable>::zeroed()];
-    let regions = init(
-        "look.regions bounds regions",
-        bytemuck::cast_slice(if mix.regions.is_empty() {
-            &none
-        } else {
-            &mix.regions
-        }),
-        wgpu::BufferUsages::STORAGE,
-    );
+    let labels = ["look.regions bounds frame", "look.regions bounds regions"];
+    let [uniform, regions] = uploaded(device, labels, &frame, mix);
     let start: Vec<u32> = (0..MOST_LOOKS)
         .flat_map(|_| [u32::MAX, u32::MAX, 0, 0])
         .collect();
-    let found = init(
-        "look.regions bounds",
-        bytemuck::cast_slice(&start),
-        wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-    );
+    let found = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("look.regions bounds"),
+        contents: bytemuck::cast_slice(&start),
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+    });
     let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("look.regions bounds"),
         layout: &layout,
@@ -1212,11 +970,7 @@ pub fn bounds_read_back(
         pass.dispatch_workgroups(size[0].div_ceil(8), size[1].div_ceil(8), 1);
     }
     encoder.copy_buffer_to_buffer(&found, 0, &read, 0, bytes);
-    queue.submit(
-        [encoder.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(device)),
-    );
+    deep_gpu::readback::submit(device, queue, encoder);
     let words: Vec<u32> =
         crate::print2d::map_rows(device, &read, bytes as usize, bytes as usize, 1)?
             .as_chunks::<4>()
@@ -1392,11 +1146,7 @@ pub fn mix_read_back(
         },
         extent,
     );
-    queue.submit(
-        [encoder.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(device)),
-    );
+    deep_gpu::readback::submit(device, queue, encoder);
     let bytes = crate::print2d::map_rows(
         device,
         &buffer,
@@ -1441,39 +1191,5 @@ mod tests {
         let inv = inverse(&m).unwrap();
         assert!((signed_distance(&v, &inv, [-1.0, 0.5, 0.0]) - 1.0).abs() < 1e-12);
         assert!((signed_distance(&v, &inv, [0.5, 0.5, 0.0]) + 0.5).abs() < 1e-12);
-    }
-
-    #[test]
-    fn a_look_names_its_own_edge_before_one_is_derived() {
-        assert_eq!(
-            own_edge(&json!({"basis": "drawing", "edge": "pixel"})),
-            Edge::Pixel
-        );
-        assert_eq!(own_edge(&json!({"basis": "drawing"})), Edge::Torn);
-    }
-
-    #[test]
-    fn a_look_change_between_meeting_shots_takes_the_incoming_looks_transition() {
-        let looks = json!({
-            "a": {"transition": {"kind": "wipe", "span": "0.5s"}},
-            "b": {"transition": {"kind": "cross_fade", "span": "0.8s"}},
-        });
-        let def = |n: &str| looks.get(n);
-        let doc = json!({"shots": {
-            "one": {"start": "0s", "end": "2s", "look": "a"},
-            "two": {"start": "2s", "end": "4s", "look": "b"},
-            "three": {"start": "5s", "end": "6s", "look": "a"},
-        }});
-        let signed = signature_transitions(doc.as_object().unwrap(), &def).expect("one pair meets");
-        let added = signed["transitions"].as_object().unwrap();
-        assert_eq!(added.len(), 1, "only the shots that meet and change look");
-        assert_eq!(
-            added["look_one_two"],
-            json!({"from": "one", "to": "two", "kind": "cross_fade", "span": "0.8s"})
-        );
-        // A transition of the document's own between them keeps its place.
-        let mut own = doc.clone();
-        own["transitions"] = json!({"t": {"from": "one", "to": "two", "kind": "cut"}});
-        assert!(signature_transitions(own.as_object().unwrap(), &def).is_none());
     }
 }

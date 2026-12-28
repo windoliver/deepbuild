@@ -39,6 +39,7 @@ struct OutlineOut {
     @location(3) @interpolate(flat) alpha: vec2<f32>,
     @location(4) @interpolate(flat) color: u32,
     @location(5) @interpolate(flat) flags: u32,
+    @location(6) @interpolate(flat) depths: vec2<f32>,
 };
 
 fn line_px(c: vec4<f32>) -> vec2<f32> {
@@ -53,7 +54,59 @@ fn line_clip(p: vec2<f32>, c: vec4<f32>) -> vec4<f32> {
     return vec4<f32>(ndc * c.w, c.z, c.w);
 }
 
+fn line_onto_frame(p: vec2<f32>) -> vec2<f32> {
+    if line_frame.right.w < 0.5 {
+        return p;
+    }
+    return lens_onto(p, line_frame.viewport.xy, line_frame.viewport.z, line_frame.right.w);
+}
+
+const WIDEST_SLOPE: f32 = 2.5;
+const ARC_STEPS: i32 = 8;
+
+fn arc_corner(a: vec2<f32>, b: vec2<f32>, reach: f32, k: vec2<f32>) -> vec4<f32> {
+    let centre = line_frame.viewport.xy * 0.5;
+    let widest = WIDEST_SLOPE * line_frame.viewport.z;
+    let away = a - centre;
+    let d = b - a;
+    let q = vec3<f32>(dot(d, d), dot(away, d), dot(away, away) - widest * widest);
+    var span = vec2<f32>(0.0, 1.0);
+    if q.x > 1e-12 {
+        let root = q.y * q.y - q.x * q.z;
+        if root < 0.0 {
+            return vec4<f32>(0.0);
+        }
+        span = vec2<f32>(max((-q.y - sqrt(root)) / q.x, 0.0), min((-q.y + sqrt(root)) / q.x, 1.0));
+    } else if q.z > 0.0 {
+        return vec4<f32>(0.0);
+    }
+    if span.x > span.y {
+        return vec4<f32>(0.0);
+    }
+    let first = line_onto_frame(a + d * span.x);
+    let chord = line_onto_frame(a + d * span.y) - first;
+    let long = length(chord);
+    let dir = select(vec2<f32>(1.0, 0.0), chord / max(long, 1e-6), long > 1e-6);
+    let nrm = vec2<f32>(-dir.y, dir.x);
+    var lo = vec2<f32>(0.0);
+    var hi = vec2<f32>(long, 0.0);
+    for (var i = 1; i < ARC_STEPS; i++) {
+        let t = mix(span.x, span.y, f32(i) / f32(ARC_STEPS));
+        let off = line_onto_frame(a + d * t) - first;
+        let at = vec2<f32>(dot(off, dir), dot(off, nrm));
+        lo = min(lo, at);
+        hi = max(hi, at);
+    }
+    let bulge = 0.1 * (hi.y - lo.y);
+    let grown = mix(lo - reach - bulge, hi + reach + bulge, k);
+    return vec4<f32>(first + dir * grown.x + nrm * grown.y, 1.0, 0.0);
+}
+
 fn line_px_per_m(c: vec4<f32>) -> f32 {
+    if line_frame.right.w > 0.5 {
+        let slope = (line_px(c) - line_frame.viewport.xy * 0.5) / line_frame.viewport.z;
+        return line_frame.viewport.z / c.w / lens_stretch(slope, line_frame.right.w).y;
+    }
     return select(line_frame.viewport.z, line_frame.viewport.z / c.w, line_frame.viewport.w > 0.5);
 }
 
@@ -105,6 +158,12 @@ fn outline_vs(
         vec2<f32>(0.0, 1.0), vec2<f32>(1.0, 0.0), vec2<f32>(1.0, 1.0),
     );
     let k = corners[vi];
+    out.depths = vec2<f32>(ca.z / ca.w, cb.z / cb.w);
+    if line_frame.right.w > 0.5 {
+        let corner = arc_corner(pa, pb, reach, k);
+        out.pos = select(AWAY, line_clip(corner.xy, vec4<f32>(0.0, 0.0, 0.5, 1.0)), corner.z > 0.5);
+        return out;
+    }
     let end = select(pa - dir * reach, pb + dir * reach, k.x > 0.5);
     let side = select(-reach, reach, k.y > 0.5);
     out.pos = line_clip(end + nrm * side, select(ca, cb, k.x > 0.5));
@@ -154,12 +213,20 @@ fn outline_fs(in: OutlineOut) -> @location(0) vec4<f32> {
     if l2 > 1e-12 {
         t = clamp(dot(p - in.a, d) / l2, 0.0, 1.0);
     }
-    let dist = length(p - (in.a + d * t));
+    var dist = length(p - (in.a + d * t));
+    var depth = in.pos.z;
+    if line_frame.right.w > 0.5 {
+        let v = line_frame.viewport;
+        let nearest = lens_nearest(lens_off(p, v.xy, v.z, line_frame.right.w), in.a, in.b, v.xy, v.z, line_frame.right.w);
+        t = nearest.x;
+        dist = nearest.y;
+        depth = mix(in.depths.x, in.depths.y, t);
+    }
     let cov = clamp(mix(in.r.x, in.r.y, t) + 0.5 - dist, 0.0, 1.0);
     if cov <= 0.0 {
         discard;
     }
-    if (in.flags & UNTESTED) == 0u && hidden(p, in.pos.z) {
+    if (in.flags & UNTESTED) == 0u && hidden(p, depth) {
         discard;
     }
     let alpha = cov * mix(in.alpha.x, in.alpha.y, t);

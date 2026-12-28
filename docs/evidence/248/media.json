@@ -31,9 +31,9 @@
   },
   {
     "name": "street-reference.png",
-    "bytes": 53664,
-    "sha256": "4039d7a2d9b21de97d0010641f5710f7c7dd0bb044bd522936e3242ded1df7f5",
-    "commit": "b42b46abc981845a4b3de01ad00e0c81b11b4a61"
+    "bytes": 53666,
+    "sha256": "5781484973646a148d45e141662173ac37f1e7b3bb84745be12986415d69ac67",
+    "commit": "dae6dd933a184cd5d1b1da240e83851ba7769793"
   },
   {
     "name": "strip-before-after.png",

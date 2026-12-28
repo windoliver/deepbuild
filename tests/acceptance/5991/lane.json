@@ -1,0 +1,5 @@
+{
+  "alone": true,
+  "why": "binary: every file builds deep-show with cargo into this checkout's target/ and copies it out; ac5 builds deep-physics the same way, and ac8 builds deep-logic, deep-gpu and a deep-drive replica",
+  "slow": ["ac2-cut-and-fill.test.ts", "ac7-segments.test.ts", "ac8-taste.test.ts"]
+}

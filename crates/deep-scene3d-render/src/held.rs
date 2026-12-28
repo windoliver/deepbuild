@@ -4,23 +4,83 @@
 
 use std::collections::BTreeSet;
 
-use deep_canvas_scene3d::label::{PAGE, PAGES};
+use deep_canvas_scene3d::label::PAGE;
 use deep_canvas_scene3d::scene::Scene;
+use deep_gpu::device::Device;
 
 use crate::mesh::FLOATS;
+use crate::skins::strands;
 use crate::{
-    env, local, shadow, PassSet, Planted, SolidRecord, CULLED_ITEMS, DEPTH, IDS, IDS_MS, LINEAR,
-    MSAA,
+    air, ao, atlas, env, local, oit, rays, shadow, spreads, sss, volumes, PassSet, Planted,
+    Renderer, SolidRecord, CULLED_ITEMS, DEPTH, IDS, IDS_MS, LINEAR, MSAA,
 };
 
 /// wgpu's two buffers that validate indirect draws, made at a device's first: 1 MiB each.
 const INDIRECT_VALIDATION: u64 = 2 << 20;
+const TRACED_TRIANGLE: u64 = 150;
 
 /// A renderer's bytes: `per_px` for each pixel of its internal size, `fixed` whatever that size.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Held {
     pub per_px: f64,
     pub fixed: u64,
+}
+
+impl Renderer {
+    pub fn free_targets(&mut self, device: &Device) {
+        self.targets = None;
+        self.lens.rest();
+        self.pre_tone = None;
+        self.post_bind = None;
+        self.output_written = None;
+        self.oit = oit::Oit::new(&device.device);
+        (self.resolved, self.toned_bind, self.print_source) = (None, None, None);
+        self.glass = None;
+        self.in_hand.rest();
+        self.op_binds.clear();
+        self.outlines.binds = None;
+        self.subsurface = None;
+        self.pyramid = None;
+        self.ao.free_targets();
+        self.rays.frame = None;
+        self.hidden.iter_mut().for_each(|h| h.rest());
+        self.flarer.iter_mut().for_each(|f| f.rest());
+        self.shafter.iter_mut().for_each(|s| s.rest());
+        self.volumer.iter_mut().for_each(|v| v.rest());
+        self.data_volumer.iter_mut().for_each(|v| v.rest());
+        self.doffer.iter_mut().for_each(|d| d.rest());
+        self.toner.iter_mut().for_each(|t| t.rest());
+        if let Some(printer) = &self.printer {
+            printer.lock().unwrap_or_else(|e| e.into_inner()).rest();
+        }
+        self.maps.set_views(Default::default());
+        let sets = self.batches.values_mut().flat_map(|b| &mut b.solids);
+        for cull in sets.filter_map(|(_, s)| s.cull.as_mut()) {
+            cull.ao_shaded = None;
+        }
+        (self.emission_frame, self.normal_frame) = (None, None);
+        let core = &mut self.core;
+        (core.velocity, core.emission, core.normal) = (None, None, None);
+        if let Some(hdr) = &mut self.hdr_pass {
+            hdr.binds.clear();
+        }
+        self.shadow.view = None;
+        (self.cascaded.texture, self.cascaded.keys) = (None, [None; 4]);
+        self.locals.rest();
+        self.colored.ensure(device, false, 0, 0);
+        self.forget_encodings();
+        self.rebind_lights(device);
+        if let Some(mirror) = &mut self.mirrorer {
+            mirror.free_targets(device);
+        }
+        if let Some(water) = &mut self.waterer {
+            water.free_targets();
+        }
+        for view in self.views.values_mut() {
+            view.free_targets(device);
+        }
+        self.reflections.free_targets(device);
+    }
 }
 
 fn texel(f: wgpu::TextureFormat) -> u64 {
@@ -43,8 +103,76 @@ pub fn of(scene: &Scene) -> Held {
     of_planted(scene, &Planted::default())
 }
 
-pub fn recorded(scene: &Scene, recorded: PassSet) -> Held {
-    held(scene, &Planted::default(), recorded)
+pub(crate) fn reads_samples(scene: &Scene, recorded: PassSet) -> bool {
+    scene.water.is_some() && recorded.has(PassSet::WATER)
+        || scene.mirror.is_some() && recorded.has(PassSet::MIRROR)
+}
+
+pub fn live(scene: &Scene, recorded: PassSet, scale: f64, rays: bool, history: bool) -> Held {
+    let mut held = held(scene, &Planted::default(), recorded);
+    let below = scale < 1.0 && !recorded.has(PassSet::READ_BACK);
+    if below && scene.held.is_empty() && !reads_samples(scene, recorded) {
+        held.per_px -= (u64::from(MSAA) * texel(LINEAR)) as f64;
+    }
+    let solids = || scene.layers.iter().flat_map(|l| &l.solids);
+    let shares = recorded.has(PassSet::SUBSURFACE) && solids().any(spreads);
+    if shares {
+        held.per_px += (sss::PER_PX) as f64;
+    }
+    let asked = scene.shadowing.rays;
+    let traces = rays && asked.asked();
+    if traces {
+        let lent = shares && !recorded.has(PassSet::READ_BACK);
+        let normal = u64::from(!lent) * texel(ao::NORMAL);
+        let lit = u64::from(asked.reflections || asked.gi)
+            * (2 + u64::from(history && !lent))
+            * texel(rays::light::FORMAT);
+        let targets = texel(DEPTH) + texel(ao::VISIBILITY) + texel(rays::shadows_format(scene));
+        held.per_px += (normal + lit + targets) as f64;
+    }
+    if let Some(grid) = scene.fog_grid() {
+        held.fixed += volumes::grid_bytes(grid.froxels);
+        held.fixed += air::bytes(volumes::layout(grid.froxels).0);
+    }
+    let alone = !(scene.mirror.is_some() && recorded.has(PassSet::MIRROR))
+        && !(!scene.views.is_empty() && recorded.has(PassSet::VIEWS));
+    for s in solids() {
+        let (mut vertices, mut triangles) =
+            (s.mesh.as_ref()).map_or((0, 0), |m| (m.positions.len(), m.indices.len() / 3));
+        if let Some(st) = &s.strands {
+            let for_each = match below && alone {
+                true => strands::strands_a_ribbon_stands_for(&scene.camera, s, st, scale),
+                false => 1,
+            };
+            let drawn = strands::Size::of(st, for_each);
+            held.fixed += drawn.bytes();
+            let traced = match strands::traced_apart(st, for_each) {
+                Some(fewer) if traces => {
+                    let fewer = strands::Size::of(st, fewer);
+                    held.fixed += fewer.bytes();
+                    fewer
+                }
+                _ => drawn,
+            };
+            (vertices, triangles) = (traced.vertices(), traced.triangles());
+        }
+        if traces {
+            held.fixed += (vertices * FLOATS * 4) as u64 + triangles as u64 * TRACED_TRIANGLE;
+        }
+    }
+    held
+}
+
+pub fn draws_after_resolve(scene: &Scene) -> bool {
+    let layers = || scene.layers.iter();
+    layers().any(|l| {
+        !l.lines.is_empty()
+            || l.labels.iter().any(|t| !(t.world || t.fog))
+            || l.solids.iter().any(|s| s.stroke.is_some())
+    }) || scene
+        .held
+        .iter()
+        .any(|h| h.layer.solids.iter().any(|s| s.stroke.is_some()))
 }
 
 /// [`of`] under `planted`'s wrong estimate, if any.
@@ -78,23 +206,25 @@ fn view(scene: &Scene, planted: &Planted, recorded: PassSet) -> Held {
             per_px += (samples * texel(DEPTH)) as f64;
         }
     }
-    let solids = scene
-        .layers
-        .iter()
-        .map(|l| l.solids.len() as u64)
-        .sum::<u64>();
+    per_px *= scene.camera.flat_px();
+    if scene.camera.mapping.bends() {
+        per_px += (texel(LINEAR) + texel(IDS) + texel(DEPTH)) as f64;
+    }
+    let solids = scene.every_solid().count() as u64;
     let records = solids * std::mem::size_of::<SolidRecord>() as u64;
     let map = u64::from(shadow::SIZE).pow(2) * texel(shadow::FORMAT);
     let shadows = if scene.cascaded() {
-        4 * map
+        u64::from(shadow::cascade_layers(scene, &mut Default::default())) * map
     } else if scene.sun.as_ref().is_some_and(|s| s.shadow) {
         map
     } else {
         0
     };
-    let labelled = scene.layers.iter().any(|l| !l.labels.is_empty());
+    let labelled = scene.every_layer().any(|l| !l.labels.is_empty());
     let atlas = u64::from(labelled)
-        * (u64::from(PAGE).pow(2) * PAGES as u64 * texel(wgpu::TextureFormat::R8Unorm));
+        * (u64::from(PAGE).pow(2)
+            * atlas::pages(scene, recorded) as u64
+            * texel(wgpu::TextureFormat::R8Unorm));
     let mut fixed = records + atlas + shadows + local::bytes(scene);
     let again = |s: &Scene| u64::from(planted.estimate_maps_per_view) * assets(s).1;
     if let Some(m) = scene
@@ -124,7 +254,7 @@ fn assets(scene: &Scene) -> (u64, u64) {
     let (mut meshes, mut maps) = (BTreeSet::new(), BTreeSet::new());
     let (mut mesh_bytes, mut map_bytes) = (0, 0);
     let layers = scene.sources.as_deref().into_iter().flatten();
-    for s in scene.layers.iter().chain(layers).flat_map(|l| &l.solids) {
+    for s in scene.every_layer().chain(layers).flat_map(|l| &l.solids) {
         if meshes.insert(s.shape) {
             mesh_bytes += match &s.mesh {
                 Some(m) => (m.positions.len() * FLOATS * 4 + m.indices.len() * 4) as u64,

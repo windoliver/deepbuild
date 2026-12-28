@@ -4,25 +4,15 @@
 //! at 0.20 ms of CPU a frame through the registrar's per-kind CPU, so a pack kind that expands
 //! into it has an estimate its kind kit compares with its declaration.
 
-use deep_canvas::kinds::{Param, ParamType};
+use deep_canvas::kinds::Param;
 use deep_canvas::registry::{Module, Registrar};
 use serde_json::{json, Value};
 
-use super::{kind, manifest};
+use super::{kind, test_module};
 
 /// `box`, `[x, y, w, h]` in u, 8 × 8 unless set.
 fn eight_by_eight() -> Param {
-    Param {
-        name: "box",
-        ty: ParamType::Json("[x, y, w, h]"),
-        unit: "",
-        default: json!([0, 0, 8, 8]),
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    }
+    Param::json("box", "[x, y, w, h]", json!([0, 0, 8, 8]))
 }
 
 fn draw(params: &Value) -> Value {
@@ -47,8 +37,5 @@ fn register(r: &mut Registrar) {
 
 /// `test-weight`: `test.weight@1`, 0.20 ms of CPU an item.
 pub fn module() -> Module {
-    Module {
-        manifest: manifest("test.weight", &[]),
-        register,
-    }
+    test_module("test.weight", &[], register)
 }

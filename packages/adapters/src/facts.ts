@@ -2,7 +2,7 @@
 // adapters loaded one at a time. Nothing here checks a registration, so nothing here loads a validator: index.ts
 // registers in a registry that holds each adapter to the published shapes, unchecked.ts in one that checks nothing.
 import { readdirSync, readFileSync } from 'node:fs';
-import type { JsonValue } from '@deepbuild/contracts';
+import { isObject, type JsonValue } from '@deepbuild/contracts/json';
 import { mapHook as mapByFacts } from '../../../adapters/index.mjs';
 import { claudeParts, codexParts, paseoParts, piParts } from './shipped.js';
 import type { Adapter, AdapterParts, AdapterRegistry, JsonObject } from './types.js';
@@ -16,7 +16,6 @@ export const ADAPTERS: Readonly<Record<string, string>> = { 'claude-code': 'clau
 export const FOREIGN: ReadonlySet<string> = new Set(['cursor', 'grok']);
 
 export const OPERATIONS = ['readUsage', 'classifyStop', 'skills'] as const;
-export const isObject = (v: unknown): v is JsonObject => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** An adapter driven by its facts: the facts decide every event; no rule in it reads the agent's name. */
 export function factsAdapter(facts: JsonValue, parts: AdapterParts): Adapter {

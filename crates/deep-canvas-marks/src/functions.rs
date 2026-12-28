@@ -8,7 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use deep_canvas::document::Issue;
+use deep_canvas::columns::f64_column;
+use deep_canvas::document::{elements_in, entries_in, Issue};
 use deep_canvas::interval::Iv;
 use serde_json::{json, Map, Value};
 
@@ -237,21 +238,11 @@ fn binds(
     items: &mut Map<String, Value>,
     value: &dyn Fn(&str) -> Option<f64>,
 ) {
-    for (cid, control) in doc
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (cid, control) in entries_in(doc.get("controls")) {
         let Some(v) = value(&format!("controls/{cid}/value")) else {
             continue;
         };
-        for bind in control
-            .get("binds")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for bind in elements_in(control.get("binds")) {
             let Some((id, field)) = bind
                 .as_str()
                 .and_then(|b| b.strip_prefix("items/"))
@@ -305,12 +296,7 @@ fn plot(
     let f = &params["fn"];
     let bad = |field: &str, why: String| (format!("fn/{field}"), why);
     let mut fixed: BTreeMap<String, f64> = BTreeMap::new();
-    for (name, path) in f
-        .get("vars")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, path) in entries_in(f.get("vars")) {
         let v = read(path, items, value)
             .ok_or_else(|| bad("vars", format!("`{name}` reads nothing at t: {path}")))?;
         fixed.insert(name.clone(), v);
@@ -340,12 +326,7 @@ fn plot(
         .draw(&axes, f.get("samples"), planted)
         .map_err(|r| bad(r.field, r.why))?;
     let mut probes = BTreeMap::new();
-    for (name, p) in params
-        .get("probes")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, p) in entries_in(params.get("probes")) {
         let at = p
             .get("at")
             .and_then(|a| read(a, items, value))
@@ -383,16 +364,10 @@ fn plot(
                 Some("x") => false,
                 _ => return Err(("color/by".into(), "color is by x or y".into())),
             };
-            let roles: Vec<String> = c
-                .get("ramp")
-                .and_then(Value::as_array)
-                .map(|r| {
-                    r.iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_string)
-                        .collect()
-                })
-                .unwrap_or_default();
+            let roles: Vec<String> = elements_in(c.get("ramp"))
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect();
             if roles.is_empty() || roles.len() > 8 {
                 return Err(("color/ramp".into(), "a ramp is 1 to 8 roles".into()));
             }
@@ -551,15 +526,7 @@ fn lowered(items: &mut Map<String, Value>, id: &str, p: &Plot) {
     };
     if let (Some(c), Some(Value::Object(stroke))) = (&p.color, paint.get_mut("stroke")) {
         let all: Vec<[f64; 2]> = p.drawn.subpaths.concat();
-        let (lo, hi) = all.iter().fold(
-            ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]),
-            |(lo, hi), q| {
-                (
-                    [lo[0].min(q[0]), lo[1].min(q[1])],
-                    [hi[0].max(q[0]), hi[1].max(q[1])],
-                )
-            },
-        );
+        let [lo, hi] = deep_canvas::geometry_shape::bounds(&all);
         let axis = usize::from(c.by_y);
         let map = if c.by_y { p.axes.y } else { p.axes.x };
         let span = (hi[axis] - lo[axis]).max(1e-9);
@@ -748,12 +715,7 @@ fn columns(
                 let c = &cols[name];
                 let text = c["expr"].as_str().unwrap_or("");
                 let mut fixed: BTreeMap<String, f64> = BTreeMap::new();
-                for (v, p) in c
-                    .get("vars")
-                    .and_then(Value::as_object)
-                    .into_iter()
-                    .flatten()
-                {
+                for (v, p) in entries_in(c.get("vars")) {
                     if let Some(x) = read(p, &snapshot, value) {
                         fixed.insert(v.clone(), x);
                     }
@@ -832,11 +794,7 @@ fn columns(
         for (name, vals) in done {
             out.sums
                 .insert((id.clone(), name.clone()), vals.iter().sum());
-            let bytes: Vec<u8> = vals.iter().flat_map(|v| v.to_le_bytes()).collect();
-            c.insert(
-                name,
-                json!({"dtype": "f64", "len": n, "data": deep_canvas::base64::encode(&bytes)}),
-            );
+            c.insert(name, f64_column(&vals));
         }
     }
 }

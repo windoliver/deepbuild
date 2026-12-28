@@ -1,0 +1,11 @@
+Base: 708434bda8710fb3ffb4e7a5db777e3471e406ca
+
+NOT RUN. The suite's one run on the base got no test grant, so no test here has been seen to fail or pass on it.
+
+$ node scripts/throttle.mjs test --wait 15 -- npx vitest run tests/acceptance/4241 --testTimeout=600000
+INCONCLUSIVE no grant: no test grant came within 15 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Read from the source, not run: the base has no packages/jobs/fit, and every test calls openHub, whose first expect is
+"the job kind fit.world is a first-party job package at packages/jobs/fit".

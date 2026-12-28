@@ -24,6 +24,15 @@ pub(crate) fn reported(
             draws.push(json!({"pass": "hidden_depth", "of": item}));
             draws.push(json!({"pass": "hidden_view", "of": item}));
         }
+        for item in &counts.held_clears {
+            draws.push(json!({"pass": "held_clear", "of": item}));
+        }
+        for d in &counts.held {
+            draws.push(json!({
+                "pass": "held", "of": d.of, "mesh": d.mesh, "material": d.material,
+                "instances": d.instances, "triangles": d.triangles,
+            }));
+        }
     }
     if targets.contains("shadow") && app.backend != Backend::Noop {
         let texels = session3::shadows(app)?;

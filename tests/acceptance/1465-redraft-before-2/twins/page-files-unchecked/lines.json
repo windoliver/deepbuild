@@ -1,0 +1,8 @@
+{
+  "scripts/app-inventory.mjs": [
+    {
+      "find": ["  const fileFindings = sources.map(({ path }) => pageOf(path)).filter((name) => name && !names.includes(name))"],
+      "wrong": ["  const fileFindings = pageRows(table).map(({ page }) => page).filter((name) => name && !names.includes(name))"]
+    }
+  ]
+}

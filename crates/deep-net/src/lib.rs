@@ -11,6 +11,7 @@ pub mod copy;
 pub mod draw;
 pub mod feel;
 pub mod kind;
+pub mod link;
 pub mod locate;
 mod message;
 pub mod play;

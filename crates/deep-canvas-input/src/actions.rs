@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use deep_canvas::columns::{element_at, source};
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Map, Value};
 
@@ -17,7 +17,7 @@ pub const SLOTS: usize = 4;
 pub const MOST_ACTIONS: usize = 256;
 pub const MOST_CONTEXTS: usize = 32;
 const MOST_REPEATS: u32 = u16::MAX as u32;
-pub const PLANTED: [&str; 8] = [
+pub const PLANTED: [&str; 9] = [
     "actions_writes_no_release",
     "actions_releases_in_current_context",
     "actions_repeat_for_holds",
@@ -26,6 +26,7 @@ pub const PLANTED: [&str; 8] = [
     "stick_radial_zeroes_each_axis",
     "stick_fine_writes_each_frame",
     "look_backend_marks_accelerated_raw",
+    "router_logs_every_key",
 ];
 const COARSE_TO_FINE: i32 = 512;
 const FLICKS: f64 = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
@@ -371,20 +372,22 @@ pub fn label(
     spec.prompt(index, doc, t, layout, &devices(&spec.id))
 }
 
-pub fn prompted(doc: &Value, t: i64, layout: &Layout, devices: Devices) -> Option<Value> {
-    let items = doc.get("items")?.as_object()?;
-    let drawn: Vec<(&String, String)> = items
-        .iter()
-        .filter_map(|(id, item)| Some((id, label(doc, prompt_of(item)?, t, layout, devices)?)))
-        .collect();
-    if drawn.is_empty() {
-        return None;
+pub fn prompts_at(doc: &Value, t: i64, layout: &Layout, devices: Devices) -> Vec<(String, String)> {
+    let items = doc.get("items").and_then(Value::as_object);
+    items
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, item)| {
+            let text = label(doc, prompt_of(item)?, t, layout, devices)?;
+            Some((id.clone(), text))
+        })
+        .collect()
+}
+
+pub fn write_prompts(doc: &mut Value, prompts: &[(String, String)]) {
+    for (id, text) in prompts {
+        doc["items"][id]["params"]["text"] = json!(text);
     }
-    let mut out = doc.clone();
-    for (id, text) in drawn {
-        out["items"][id]["params"]["text"] = json!(text);
-    }
-    Some(out)
 }
 
 pub type Drawn<'a> = &'a mut dyn FnMut(i64) -> Map<String, Value>;
@@ -503,6 +506,9 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
     for spec in &specs {
         let control = &doc["controls"][&spec.id];
         let at = |field: &str| format!("controls/{}/{field}", spec.id);
+        let refused = |code, field: &str, actual: Value, what: &str| {
+            Issue::error(code, &spec.id, at(field), actual, what)
+        };
         for (context, held) in &spec.contexts {
             for (n, first) in held.iter().enumerate() {
                 for second in &held[n + 1..] {
@@ -514,13 +520,7 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
                             a.name, b.name
                         );
                         let actual = json!({"context": context, "chord": chord, "actions": [a.name, b.name]});
-                        out.push(Issue::error(
-                            SHARED_CHORD,
-                            &spec.id,
-                            at("contexts"),
-                            actual,
-                            &what,
-                        ));
+                        out.push(refused(SHARED_CHORD, "contexts", actual, &what));
                     }
                 }
             }
@@ -538,24 +538,12 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
             let what = format!(
                 "the context {context} holds {action}, which is none of the control's actions"
             );
-            out.push(Issue::error(
-                "ref_unresolved",
-                &spec.id,
-                at("contexts"),
-                json!(action),
-                &what,
-            ));
+            out.push(refused("ref_unresolved", "contexts", json!(action), &what));
         }
         if spec.actions.len() > MOST_ACTIONS || spec.contexts.len() > MOST_CONTEXTS {
             let what = format!("an actions control takes at most {MOST_ACTIONS} actions and {MOST_CONTEXTS} contexts");
             let actual = json!({"actions": spec.actions.len(), "contexts": spec.contexts.len()});
-            out.push(Issue::error(
-                "out_of_range",
-                &spec.id,
-                at("actions"),
-                actual,
-                &what,
-            ));
+            out.push(refused("out_of_range", "actions", actual, &what));
         }
         let shaped = named("sticks").into_iter().flatten().all(|(_, s)| {
             let dead_zone = s.get("dead_zone").and_then(Value::as_f64).unwrap_or(0.2);
@@ -573,13 +561,7 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
         });
         if !shaped || !repeated || !pull_fits {
             let what = "a stick takes a dead_zone from 0 to 1, an outer past it up to 1, a curve of 1 or more, a shape of axis or radial and a precision of coarse or fine; a trigger a dead_zone from 0 to 1; key_repeat a delay of 0 or more and a rate over 0";
-            out.push(Issue::error(
-                "out_of_range",
-                &spec.id,
-                at("sticks"),
-                control.clone(),
-                what,
-            ));
+            out.push(refused("out_of_range", "sticks", control.clone(), what));
         }
         let read = [
             ("context", spec.context.as_ref(), 1),
@@ -598,22 +580,11 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
                 out.push(*lacking);
             } else if path.is_some_and(|path| !written_as(doc, path, count)) {
                 let what = format!("{field} names an i32 array of count {count} that a logic item of the document writes, as <logic>.<name>");
-                out.push(Issue::error(
-                    "ref_unresolved",
-                    &spec.id,
-                    at(field),
-                    json!(path),
-                    &what,
-                ));
+                out.push(refused("ref_unresolved", field, json!(path), &what));
             }
         }
     }
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         if let Some(action) = prompt_of(item).filter(|a| holder(&specs, a).is_none()) {
             let what = format!(
                 "the prompt names {action}, an action no actions control of the document holds"
@@ -637,6 +608,19 @@ pub struct Wrote {
     pub control: String,
     pub value: Value,
     pub serial: u32,
+    pub player: Option<u8>,
+}
+
+impl Wrote {
+    pub(crate) fn new(t: i64, control: &str, value: Value, serial: u32) -> Wrote {
+        Wrote {
+            t,
+            control: control.to_string(),
+            value,
+            serial,
+            player: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -682,6 +666,11 @@ impl<T: Copy + PartialEq> Axis<T> {
         self.closed(|at| at <= t)
     }
 
+    fn centre(&mut self, rest: T, t: i64, step: Option<i64>, serial: u32) -> Option<(i64, T, u32)> {
+        let moved = self.written != rest || self.open.is_some();
+        moved.then(|| self.read(rest, t, step, serial)).flatten()
+    }
+
     fn due(&mut self, t: i64, step: Option<i64>) -> Option<(i64, T, u32)> {
         step?;
         self.closed(|at| at < t)
@@ -711,12 +700,8 @@ fn repeats(spec: &Spec, held: &mut Held, before: i64) -> Vec<Wrote> {
     while held.next <= MOST_REPEATS && repeat.time(held.pressed, held.next) < before {
         let time = repeat.time(held.pressed, held.next);
         let stamp = spec.step.map_or(time, |step| step_at_or_after(time, step));
-        out.push(Wrote {
-            t: stamp,
-            control: spec.id.clone(),
-            value: json!({"action": held.action, "repeat": held.next}),
-            serial: held.serial,
-        });
+        let value = json!({"action": held.action, "repeat": held.next});
+        out.push(Wrote::new(stamp, &spec.id, value, held.serial));
         held.next += 1;
     }
     out
@@ -808,12 +793,7 @@ impl Live {
         }
         let mut out = self.due(t);
         let ends = self.specs.iter().filter(|s| s.look.is_some() && s.lock_end);
-        out.extend(ends.map(|spec| Wrote {
-            t,
-            control: spec.id.clone(),
-            value: json!({"lock_end": "esc"}),
-            serial,
-        }));
+        out.extend(ends.map(|spec| Wrote::new(t, &spec.id, json!({"lock_end": "esc"}), serial)));
         Some(out)
     }
 
@@ -827,11 +807,9 @@ impl Live {
         }
         let specs = &self.specs;
         out.into_iter()
-            .map(|down| Wrote {
-                t,
-                control: specs[down.control].id.clone(),
-                value: json!({"release": down.action}),
-                serial,
+            .map(|down| {
+                let value = json!({"release": down.action});
+                Wrote::new(t, &specs[down.control].id, value, serial)
             })
             .collect()
     }
@@ -922,22 +900,12 @@ impl Live {
         for (c, spec) in specs.iter().enumerate() {
             for (stick, axis) in sticks[c].iter_mut().enumerate() {
                 if let Some((at, pair, serial)) = axis.due(t, stick_steps[c][stick]) {
-                    pending.push(Wrote {
-                        t: at,
-                        control: spec.id.clone(),
-                        value: tilted(stick, pair),
-                        serial,
-                    });
+                    pending.push(Wrote::new(at, &spec.id, tilted(stick, pair), serial));
                 }
             }
             for (trigger, axis) in triggers[c].iter_mut().enumerate() {
                 if let Some((at, value, serial)) = axis.due(t, spec.step) {
-                    pending.push(Wrote {
-                        t: at,
-                        control: spec.id.clone(),
-                        value: pull(trigger, value),
-                        serial,
-                    });
+                    pending.push(Wrote::new(at, &spec.id, pull(trigger, value), serial));
                 }
             }
         }
@@ -964,12 +932,7 @@ impl Live {
             let spec = &self.specs[control];
             if let Some(at) = self.latched.iter().position(|l| *l == (control, action)) {
                 self.latched.remove(at);
-                out.push(Wrote {
-                    t,
-                    control: spec.id.clone(),
-                    value: json!({"release": action}),
-                    serial,
-                });
+                out.push(Wrote::new(t, &spec.id, json!({"release": action}), serial));
                 continue;
             }
             out.push(Wrote {
@@ -977,6 +940,7 @@ impl Live {
                 control: spec.id.clone(),
                 value: json!({"action": action, "repeat": 0}),
                 serial,
+                player: None,
             });
             let toggled = spec.toggled(doc, action, t);
             if toggled {
@@ -1053,7 +1017,16 @@ impl Live {
                     .max_by_key(|(_, by)| keys(by))?;
                 Some((control, action, by))
             })
-            .collect();
+            .collect::<Vec<_>>();
+        if pressed.is_empty() && self.planted == Some(PLANTED[8]) {
+            out.extend(self.specs.first().map(|spec| Wrote {
+                t,
+                control: spec.id.clone(),
+                value: json!({"key": code}),
+                serial,
+                player: None,
+            }));
+        }
         out.extend(self.press(doc, pressed, 0, t, serial));
         out
     }
@@ -1074,6 +1047,39 @@ impl Live {
             .shaped(raw),
             _ => shape.shaped(raw),
         }
+    }
+
+    pub fn forget(&mut self) {
+        self.held.clear();
+        self.downs.clear();
+        self.latched.clear();
+        self.pending.clear();
+    }
+
+    pub fn dropped(&mut self, slot: Option<u32>, t: i64, serial: u32) -> Vec<Wrote> {
+        let mut out = self.due(t);
+        let lost =
+            |by: &Bound, of: u32| matches!(by, Bound::Pad(_)) && slot.is_none_or(|slot| of == slot);
+        self.held.retain(|held| !lost(&held.by, held.slot));
+        out.extend(self.releases(lost, t, serial));
+        for (c, spec) in self.specs.iter().enumerate() {
+            let centred = |(t, value, serial)| Wrote {
+                t,
+                control: spec.id.clone(),
+                value,
+                serial,
+                player: None,
+            };
+            for (trigger, axis) in self.triggers[c].iter_mut().enumerate() {
+                let rest = axis.centre(0, t, spec.step, serial);
+                out.extend(rest.map(|(at, v, serial)| centred((at, pull(trigger, v), serial))));
+            }
+            for (stick, axis) in self.sticks[c].iter_mut().enumerate() {
+                let rest = axis.centre([0, 0], t, spec.step, serial);
+                out.extend(rest.map(|(at, v, serial)| centred((at, tilted(stick, v), serial))));
+            }
+        }
+        out
     }
 
     pub fn pad(&mut self, doc: &Value, reading: &Reading, t: i64, serial: u32) -> Vec<Wrote> {
@@ -1124,12 +1130,7 @@ impl Live {
                     if let Some((at, pair, serial)) =
                         self.sticks[c][stick].read(pair, t, step, serial)
                     {
-                        out.push(Wrote {
-                            t: at,
-                            control: spec.id.clone(),
-                            value: tilted(stick, pair),
-                            serial,
-                        });
+                        out.push(Wrote::new(at, &spec.id, tilted(stick, pair), serial));
                     }
                 }
             }
@@ -1143,12 +1144,7 @@ impl Live {
                     if let Some((at, value, serial)) =
                         self.triggers[c][trigger].read(value, t, spec.step, serial)
                     {
-                        out.push(Wrote {
-                            t: at,
-                            control: spec.id.clone(),
-                            value: pull(trigger, value),
-                            serial,
-                        });
+                        out.push(Wrote::new(at, &spec.id, pull(trigger, value), serial));
                     }
                 }
             }

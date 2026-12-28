@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test exports the lab's web player through deep-show from target/debug and plays it live in headless Chrome on WebGPU", "slow": ["stopped.test.ts"] }

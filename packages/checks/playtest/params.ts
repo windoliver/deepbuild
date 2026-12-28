@@ -21,6 +21,8 @@ export const PARAMS = {
     },
     driver: { line: { type: 'curve@1', required: true }, look_ahead: n(6, 'm'), grip_use: { type: 'number', default: 0.8, range: [0, 1] }, wander: n(0, 'm') },
     pilot: { line: { type: 'curve@1', required: true }, look_ahead: n(12, 'm'), turn_use: { type: 'number', default: 0.8, range: [0, 1] }, wander: n(0, 'm') },
+    playmaker: { side: { type: 'integer', required: true }, reaction: n(0.25, 's'), pass_error: n(3, '°'), shot_range: n(25, 'm'), max_turn: n(30, '°') },
+    model: { provider: { type: 'name@version', required: true }, every: { ...steps, default: 15 }, sees: { type: 'string', enum: ['values', 'frame'], default: 'values' }, 'budget.calls': { type: 'integer' }, 'budget.tokens': { type: 'integer' } },
   },
   goals: { gates: { gates: regions, laps: { type: 'integer', default: 1 }, unit: { type: 'integer', default: 'self' } } },
   bands: { laps: { type: '{goal: {best: [s, s], share: [min, max]}}' }, 'race.field': { type: '{laps: integer = 1, spread: [s, s], share: [min, max]}' } },
@@ -47,6 +49,13 @@ export const PARAMS = {
       'units.alive': { type: 'name' }, 'units.self': { type: 'integer', default: 0 }, regions: { type: '{name: {min: vec3, max: vec3}}' },
       throttle: { type: 'action', required: true }, brake: { type: 'action' }, yaw: axis, pitch: axis, roll: axis,
       turn_accel: { ...n(undefined, 'm/s²'), required: true },
+    },
+    team: {
+      'units.pos': { type: 'name', required: true }, 'units.side': { type: 'name', required: true }, 'units.alive': { type: 'name', required: true },
+      controlled: { type: 'name', required: true }, 'ball.pos': { type: 'name', required: true }, 'ball.vel': { type: 'name', required: true },
+      'ball.holder': { type: 'name', required: true }, pitch: { type: '{min: vec3, max: vec3}', required: true }, goals: { type: '{side: {min: vec3, max: vec3}}', required: true },
+      score: { type: 'name', required: true }, call: { type: 'name', required: true }, move: { type: 'action', required: true }, pass: { type: 'action', required: true },
+      shoot: { type: 'action', required: true }, tackle: { type: 'action', required: true }, switch: { type: 'action', required: true },
     },
   },
 };

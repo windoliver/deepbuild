@@ -71,6 +71,7 @@ export class DecisionKeys {
     // A frozen rule keeps deciding at its scope; only widening waits on more evidence.
     if (decision.state === 'revoked') return 'was revoked';
     if (decision.key !== ask.data.key) return `is a decision of another kind than ${ask.handle}'s`;
+    if (ask.data.kind === 'unblock') return `can't answer ${ask.handle}, a task: it is done only by doing it`;
     if (!this.scopeCovers(decision.scope, ask)) return `is saved at ${decision.scope}, which doesn't cover ${ask.handle}'s session`;
     const over = [...decision.overruled].find((at) => this.scopeCovers(at, ask));
     if (over) return `was overruled at ${over}`;

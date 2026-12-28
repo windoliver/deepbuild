@@ -1,0 +1,12 @@
+{
+  "spikes/80/logs/codex-desktop.jsonl": [
+    {
+      "find": [
+        "{\"at\": 1792441771307, \"surface\": \"codex-desktop\", \"session\": \"01a155d9-981c-7a20-a6bc-466975b4739d\", \"event\": \"Stop\", \"invocation\": \"096f76157476\", \"phase\": \"reply\", \"role\": \"main\", \"reply\": {\"decision\": \"block\", \"reason\": \"DeepBuild spike: check `true` sent this stop back. Reply with exactly the code word f01d69409c and nothing else.\"}, \"nonce\": \"f01d69409c\", \"checkMs\": 22.93, \"consecutive\": 1}"
+      ],
+      "wrong": [
+        "{\"at\": 1792441771307, \"surface\": \"codex-desktop\", \"session\": \"01a155d9-981c-7a20-a6bc-466975b4739d\", \"event\": \"Stop\", \"invocation\": \"096f76157476\", \"phase\": \"reply\", \"role\": \"main\", \"reply\": {\"decision\": \"block\", \"reason\": \"DeepBuild spike: check `true` sent this stop back. Reply with exactly the code word f01d69409c and nothing else.\"}, \"nonce\": \"f01d69409c\", \"checkMs\": 0, \"consecutive\": 1}"
+      ]
+    }
+  ]
+}

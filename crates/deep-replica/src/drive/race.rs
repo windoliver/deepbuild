@@ -1,4 +1,5 @@
 use deep_canvas_physics::backend::BodyState;
+use deep_canvas_physics::doc::{bounds, World};
 use deep_canvas_physics::occurrence::{Payload, Raw};
 use deep_logic::race::Race;
 use serde_json::{json, Value};
@@ -7,7 +8,9 @@ use super::Plant;
 
 const STILL: f64 = 1.0;
 
+#[derive(Clone)]
 struct Seen {
+    half_width: f64,
     s: f64,
     gone: f64,
     speed: f64,
@@ -16,6 +19,7 @@ struct Seen {
     ram: Value,
 }
 
+#[derive(Clone)]
 pub struct Judge {
     race: Race,
     cars: Vec<Seen>,
@@ -26,11 +30,14 @@ fn speed(b: &BodyState) -> f64 {
 }
 
 impl Judge {
-    pub fn of(race: Race, bodies: &[BodyState]) -> Judge {
+    pub fn of(race: Race, bodies: &[BodyState], world: &World) -> Judge {
         let cars = (race.cars.iter())
             .map(|c| {
                 let body = bodies.iter().find(|b| b.id == c.body);
+                let shapes = world.bodies.get(&c.body).map(|b| &b.shapes[..]);
+                let box_of = shapes.and_then(|s| bounds(&world.shapes, s));
                 Seen {
+                    half_width: box_of.map_or(0.0, |(lo, hi)| lo[0].abs().max(hi[0].abs())),
                     s: body.map_or(0.0, |b| race.nearest([b.pos[0], b.pos[2]]).1),
                     gone: 0.0,
                     speed: body.map_or(0.0, speed),
@@ -72,7 +79,7 @@ impl Judge {
             if seen.gone >= self.race.length * (seen.laps.len() + 1) as f64 {
                 seen.laps.push(k);
             }
-            let most = 0.5 * self.race.width - car.half_width;
+            let most = 0.5 * self.race.width - seen.half_width;
             if off > most && seen.off.is_null() {
                 seen.off = json!({"step": k, "by": off, "most": most});
             }

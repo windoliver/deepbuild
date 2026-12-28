@@ -12,6 +12,7 @@ use serde_json::{json, Map, Value};
 /// control's ID can be.
 pub const REWIND: &str = ":rewind";
 pub const PROFILE: &str = ":profile";
+pub const SEAT: &str = ":seat";
 
 /// Who wrote an entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +69,26 @@ pub struct Device {
 }
 
 impl Entry {
+    pub fn new(
+        t: i64,
+        control: impl Into<String>,
+        value: Value,
+        writer: Writer,
+        serial: Option<u32>,
+    ) -> Entry {
+        Entry {
+            t,
+            seq: 0,
+            control: control.into(),
+            value,
+            samples: None,
+            writer,
+            serial,
+            player: None,
+            device: None,
+        }
+    }
+
     /// The value a read at `t` takes from this entry: its own, but for a tour's linear key
     /// (#903), whose value moves along its polyline from the entry's flick to the segment's end.
     pub(crate) fn value_at(&self, t: i64) -> Value {
@@ -95,6 +116,8 @@ impl Entry {
         } else if self.control == PROFILE {
             o.insert("profile".into(), self.value["profile"].clone());
             o.insert("arrays".into(), self.value["arrays"].clone());
+        } else if self.control == SEAT {
+            o.insert("seat".into(), self.value.clone());
         } else {
             o.insert("control".into(), json!(self.control));
             o.insert("value".into(), self.value.clone());

@@ -148,11 +148,7 @@ pub fn read(
         },
         tex.size(),
     );
-    device.queue.submit(
-        [enc.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(&device.device)),
-    );
+    deep_gpu::readback::submit(&device.device, &device.queue, enc);
     let slice = buf.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
     let _ = deep_gpu::wait::poll(&device.device, "reference::read");
@@ -360,6 +356,7 @@ pub struct Camera {
     pub near: f64,
     pub t: f64,
     pub seed: u32,
+    pub lens: [f32; 3],
 }
 
 impl Camera {
@@ -376,6 +373,7 @@ impl Camera {
             ],
             t: self.t as f32,
             seed: self.seed,
+            lens: self.lens,
             window: None,
         }
     }

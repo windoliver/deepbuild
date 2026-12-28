@@ -13,8 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail, Finding } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { fail, Finding, fixturesOf, plant, rulesOf } from '../slot-types.js';
+import type { PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { object, text, word } from './shared.js';
 
 const ENVIRONMENT = 'environment@1';
@@ -41,7 +41,6 @@ const RULES = {
   down: { id: 'down-stops-process', rule: 'After down, the environment\'s process is gone, nothing listens on the leased port, and no process carries the run token.', message: 'left its process running after down' },
   checkout: { id: 'starts-in-checkout', rule: 'Every process of the environment runs in the checkout it was given, never in the session\'s worktree.', message: 'started its stack in the session\'s worktree instead of the checkout it was given' },
 };
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 // ---- Processes and ports, synchronously -------------------------------------------------------------
 
@@ -70,6 +69,7 @@ function tool(command: string, args: string[]): SpawnSyncReturns<string> {
   return result;
 }
 const ps = (args: string[]): SpawnSyncReturns<string> => tool('ps', args);
+const unanswered = (read: SpawnSyncReturns<string>): boolean => !!read.error || read.status === null || (read.status !== 0 && (read.status !== 1 || read.stderr.trim() !== ''));
 const PS_DOWN = (): Finding => new Finding('BLOCKED', `the process table can't be read (ps failed${lastFailure ? `: ${lastFailure}` : ''}), so the state of the environment's processes is unknown`, ['ps_unavailable']);
 /**
  * Whether the process still runs; an exited child not yet reaped (a zombie) counts as gone. Null when the process
@@ -120,7 +120,7 @@ const shown = (l: Listener): string => `${l.address}:${l.port}`;
  */
 function listeners(pids: number[]): Listener[] | null {
   const read = tool('lsof', ['-w', '-nP', '-a', '-iTCP', '-sTCP:LISTEN', '-p', pids.join(','), '-Fn']);
-  if (read.error || read.status === null || (read.status !== 0 && (read.status !== 1 || read.stderr.trim() !== ''))) return null;
+  if (unanswered(read)) return null;
   const seen = new Map<string, Listener>();
   for (const line of read.stdout.split('\n')) {
     if (!line.startsWith('n')) continue;
@@ -133,7 +133,7 @@ function listeners(pids: number[]): Listener[] | null {
 /** The working folder of each given process, from the open files table (lsof); null when it can't be read. */
 function folders(pids: number[]): Map<number, string> | null {
   const read = tool('lsof', ['-w', '-a', '-p', pids.join(','), '-d', 'cwd', '-Fpn']);
-  if (read.error || read.status === null || (read.status !== 0 && (read.status !== 1 || read.stderr.trim() !== ''))) return null;
+  if (unanswered(read)) return null;
   const found = new Map<number, string>();
   let pid = -1;
   for (const line of read.stdout.split('\n')) {
@@ -197,7 +197,7 @@ const scanned = (run: string): Carrier[] => {
 function stop(pid: number, run: string): 'signalled' | 'other' | 'unreadable' {
   const at = own.get(pid);
   const read = ps(['-o', 'lstart=,command=', '-p', String(pid)]);
-  if (read.error || read.status === null || (read.status !== 0 && (read.status !== 1 || read.stderr.trim() !== ''))) return 'unreadable';
+  if (unanswered(read)) return 'unreadable';
   if (at === undefined || read.status !== 0) return 'other';
   const words = read.stdout.trim().split(/\s+/);
   const start = Date.parse(words.slice(0, 5).join(' '));
@@ -333,19 +333,18 @@ const worktree = (): string => {
   return session;
 };
 
-const plant = (name: string, breaks: keyof typeof RULES, codes: string[], fill: EnvironmentFill): PlantedFill<EnvironmentFill> => ({ name, message: RULES[breaks].message, codes, breaks: RULES[breaks].id, fill });
 const plantedFills = (): PlantedFill<EnvironmentFill>[] => [
-  plant('ready-before-health', 'health', ['ready_before_health'], reference('early')),
-  plant('unleased-port', 'port', ['unleased_port'], reference('own-port')),
-  plant('leaves-grandchild', 'down', ['process_left'], reference('leaves')),
-  plant('starts-in-worktree', 'checkout', ['outside_checkout'], reference('worktree')),
+  plant('ready-before-health', RULES.health, ['ready_before_health'], reference('early')),
+  plant('unleased-port', RULES.port, ['unleased_port'], reference('own-port')),
+  plant('leaves-grandchild', RULES.down, ['process_left'], reference('leaves')),
+  plant('starts-in-worktree', RULES.checkout, ['outside_checkout'], reference('worktree')),
 ];
 
 const toCase = (id: string, part: 'fixed' | 'seeded', spec: EnvSpec): SlotCase => ({ id, part, input: spec as unknown as JsonValue, expected: { status: 200, token: spec.token } });
-const fixtures: Fixture[] = [
+const fixtures = fixturesOf([
   toCase('health-route', 'fixed', { health: '/health', token: 'fixture-token-a', warmup: 40 }),
   toCase('status-route', 'fixed', { health: '/status/ready', token: 'fixture-token-b', warmup: 30 }),
-].map(({ id, input, expected }) => ({ id, input, expected }));
+]);
 
 /** Two environments from the draw, each with its own health route, token and warm-up. */
 const generate = (random: Random): SlotCase[] => [0, 1].map((i) => toCase(`seeded-${i + 1}`, 'seeded', { health: `/health-${word(random, 6)}`, token: word(random, 12), warmup: random.int(40, 80) }));
@@ -568,6 +567,6 @@ function* judge(fill: EnvironmentFill, c: SlotCase): Generator<() => unknown, vo
 }
 
 export const environmentKit = (): SlotKitImpl<EnvironmentFill> => ({
-  slot: ENVIRONMENT, fills: 'one', revision: 1, rules, fixtures, planted: plantedFills(),
+  slot: ENVIRONMENT, fills: 'one', revision: 1, rules: rulesOf(RULES), fixtures, planted: plantedFills(),
   clean: () => [reference()], generate, judge,
 });

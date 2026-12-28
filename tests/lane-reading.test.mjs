@@ -2,12 +2,13 @@
 // stops. The lanes run for real, in a scratch repository with a sandboxed HOME.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cargoResults, exactTree, readRun, readSkips, reportResults, testsOf } from '../scripts/lanes.mjs';
+import { scratch } from './scratch.mjs';
 
 const CHECKOUT = fileURLToPath(new URL('../', import.meta.url));
 const VITEST = join(CHECKOUT, 'node_modules/vitest/vitest.mjs');
@@ -15,14 +16,9 @@ const git = (root, ...args) => execFileSync('git', args, { cwd: root, encoding: 
 
 /** A scratch repository holding the files, committed, that resolves vitest; removed after the test. */
 function repository(t, files) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'deep-results-')));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = realpathSync(scratch(t, 'deep-results-', { '.gitignore': 'node_modules\nhome\n', ...files }));
   mkdirSync(join(root, 'node_modules'));
   symlinkSync(join(CHECKOUT, 'node_modules/vitest'), join(root, 'node_modules/vitest'));
-  for (const [path, text] of Object.entries({ '.gitignore': 'node_modules\nhome\n', ...files })) {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), text);
-  }
   git(root, 'init', '-q');
   git(root, 'add', '-A');
   git(root, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'files');
@@ -76,9 +72,7 @@ test('absent here', (t) => { t.skip('INCONCLUSIVE: macOS only'); });` });
 });
 
 test('outside git a lane writes no record: one with no tree could only be found by nothing', (t) => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'deep-results-plain-')));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  writeFileSync(join(root, 'gap.test.mjs'), `import { test } from 'node:test';\ntest('runs', () => {});`);
+  const root = realpathSync(scratch(t, 'deep-results-plain-', { 'gap.test.mjs': `import { test } from 'node:test';\ntest('runs', () => {});` }));
   const output = lane(root, [[process.execPath, '--test', 'gap.test.mjs']]);
   assert.match(output, /^PASS gap\b/m);
   assert.doesNotMatch(output, /no evidence record/);
@@ -86,9 +80,7 @@ test('outside git a lane writes no record: one with no tree could only be found 
 });
 
 test('a repository nothing was added to yet still has a tree: git init writes no index, and its lane gets a record, not a block', (t) => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'deep-results-new-')));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  writeFileSync(join(root, 'gap.test.mjs'), `import { test } from 'node:test';\ntest('runs', () => {});`);
+  const root = realpathSync(scratch(t, 'deep-results-new-', { 'gap.test.mjs': `import { test } from 'node:test';\ntest('runs', () => {});` }));
   git(root, 'init', '-q');
   // The lane's home is outside its tree, as the other fixtures' .gitignore keeps it, without adding a file.
   writeFileSync(join(root, '.git/info/exclude'), 'home\n');

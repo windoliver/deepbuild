@@ -1,30 +1,18 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { channel, json, openPack, REPO } from './pack-build.mjs';
 
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/geo-pack.mjs <assembler>');
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'geo-1.0.0');
+const { OUT, assets, fixture: kept, put, write } = openPack('geo-1.0.0', []);
 const WORK = join(REPO, 'target', 'geo-pack');
 mkdirSync(WORK, { recursive: true });
 
 const read = (path) => readFileSync(join(REPO, path), 'utf8');
-const channel = /channel\s*=\s*"([^"]+)"/.exec(read('rust-toolchain.toml'))[1];
 const libm = /name = "libm"\nversion = "([^"]+)"/.exec(read('Cargo.lock'))[1];
 
-const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  assets.push({ path, sha256: sha, size: bytes.length });
-  return sha;
-}
 function run(command, args, what) {
   const done = spawnSync(command, args, { encoding: 'utf8', env: { ...process.env, RUSTUP_TOOLCHAIN: channel } });
   if (done.status !== 0) throw Error(`${what}: ${done.stderr || done.error}`);
@@ -85,12 +73,11 @@ ${holds('bearing', BEARINGS, WRITES_AT)}
 ${holds('km', DISTANCES, WRITES_AT + 8 * BEARINGS.length)})
   (data (i32.const 8192) "\\00"))
 `;
-writeFileSync(join(OUT, 'src', 'measured.wat'), text);
+write('src/measured.wat', text);
 run(assembler, [WORK, '--program', join(OUT, 'src', 'measured.wat')], 'the fixture program does not assemble');
 const program = put('objects/measured.wasm', readFileSync(join(WORK, 'measured.wasm')));
 const doubles = (rows) => ({ type: 'f64', count: rows.length });
-const fixture = put('fixtures/measured.json', Buffer.from(`${JSON.stringify({
-  name: 'measured',
+const fixture = kept('measured', {
   item: {
     kind: 'logic@1',
     params: { program, step_rate: 1, writes: { bearing: doubles(BEARINGS), km: doubles(DISTANCES) }, links: [{ name: REF, asset }] },
@@ -98,14 +85,14 @@ const fixture = put('fixtures/measured.json', Buffer.from(`${JSON.stringify({
   track: [], steps: 1,
   expect: { arrays: { 0: { bearing: BEARINGS.map(() => 1), km: DISTANCES.map(() => 1) } } },
   answer: 'Each row is 1 where the library is within 1e-9 of its closed form, in km or degrees. On a sphere of radius 6,371.0088 km a quarter of the equator is π/2 radii, half of it π radii, one degree of a meridian π/180 radii, and a place is 0 km from itself. Seen from (0°, 0°), a place due north bears 0°, east 90°, south 180° and west 270°.',
-}, null, 2)}\n`));
+});
 
-writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify({
+write('pack.json', json({
   name: 'geo', version: '1.0.0', license: 'Apache-2.0',
   description: `geo.sphere@1.0.0 (#898): geo_km(lon1, lat1, lon2, lat2), the great-circle distance in km on a sphere of radius 6,371.0088 km, and geo_bearing, its first bearing in degrees clockwise from north. Each computes the closed function of the same name operation for operation over the sin, cos, asin and atan2 of libm ${libm}, the math the expressions are evaluated with, so the two give the same bits for any place; an angle past 90 million degrees gives no number. Written by scripts/geo-pack.mjs from src/sphere.rs; libm is used under the MIT license, its trigonometry from FreeBSD\'s msun.`,
   requires: { core: '>=0.0.0', modules: { logic: '>=0.0.0', sandbox: '>=0.0.0' } },
   interfaces: {},
   libs: { [REF]: { asset, exports: ['geo_km', 'geo_bearing'], fixtures: [fixture] } },
   assets,
-}, null, 2)}\n`);
+}));
 console.log(`wrote ${OUT}: ${assets.length} assets, the library ${library.length} bytes`);

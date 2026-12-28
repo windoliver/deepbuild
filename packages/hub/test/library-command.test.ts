@@ -1,13 +1,13 @@
 // `deep library on | off | rule`: the commands that send library.on, library.off and library.rule, which the hub takes
 // only from your own terminal (#1731). Before them a library could be installed and never turned on, so deep_kinds'
 // asset search had no library to search. #1731's world is reused by path: its fill is installed, and off.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { asks, fetchArgs, LIB, libraryRows, openWorld, refusal, search } from '../../../tests/acceptance/1731/helpers.ts';
 import { fetchUntilDone, job } from '../../../tests/acceptance/1731-redraft-3525/helpers.ts';
 import { deep } from './hub.js';
+import { refusesWithUsage } from './usage.js';
 
 it('deep library on puts an installed library in the search, rule fetches its license with no ask, and off takes it out, naming the command that turns it on', async () => {
   const w = await openWorld();
@@ -41,15 +41,5 @@ it('deep library on puts an installed library in the search, rule fetches its li
   expect(refusal(await job(w, fetchArgs('oak-chair'))), 'the refused fetch names the command that turns it on').toContain(`deep library on ${LIB}`);
 }, 900_000);
 
-it('deep library with arguments it cannot read prints its usage, exits 2 and reaches no hub', async () => {
-  const home = mkdtempSync(join(tmpdir(), 'deep-library-'));
-  try {
-    for (const args of [[], ['on'], ['on', LIB, 'more'], ['on', '--force'], ['rule'], ['sideways', LIB]]) {
-      const ran = await deep(home, home, ['library', ...args]);
-      expect(ran.code, `deep library ${args.join(' ')}: ${ran.stderr}`).toBe(2);
-      expect(ran.stderr).toContain('Usage: deep library on <library>');
-    }
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-}, 120_000);
+it('deep library with arguments it cannot read prints its usage, exits 2 and reaches no hub', () => refusesWithUsage('library', 'Usage: deep library on <library>',
+  [[], ['on'], ['on', LIB, 'more'], ['on', '--force'], ['rule'], ['sideways', LIB]]), 120_000);

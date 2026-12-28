@@ -20,20 +20,23 @@ mod write;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
+use deep_canvas::document::entries_in;
 use deep_canvas_scene3d::gltf::decoded;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::Scene;
+use deep_canvas_scene3d::memo::Files;
+use deep_canvas_scene3d::scene::{Labels, Scene};
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 
-use super::{hex, mesh_files, name_of, temp_of, Guard, Job, Span};
+use super::{mesh_files, name_of, temp_of, Guard, Job, Span};
+use crate::evidence::sha256_hex as sha;
 use crate::hub::Hub;
 use plan::{ClipAsk, ClipOut, Plan, Plants};
 use trs::Rows;
 
-pub(crate) const PLANTS: [&str; 30] = [
+pub(crate) const PLANTS: [&str; 31] = [
     "drops_unlisted_item",
     "meshopt_one_step_off",
     "teeth_without_targets",
@@ -64,6 +67,7 @@ pub(crate) const PLANTS: [&str; 30] = [
     "bakes_before_limit",
     "drops_closing_key",
     "resamples_every_clip",
+    "import_keeps_repeated_joint",
 ];
 
 struct Output {
@@ -163,12 +167,7 @@ fn asked(v: &Value) -> Result<Asked, Value> {
     };
     let mut clips = Vec::new();
     let mut passed = Vec::new();
-    for (name, c) in o
-        .get("clips")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, c) in entries_in(o.get("clips")) {
         if let Some(from) = c.get("from_asset") {
             let word = |k: &str| from.get(k).and_then(Value::as_str).map(str::to_string);
             let (Some(asset), Some(animation)) = (word("asset"), word("animation")) else {
@@ -239,12 +238,7 @@ fn asked(v: &Value) -> Result<Asked, Value> {
         });
     }
     let mut outputs = Vec::new();
-    for (name, out) in o
-        .get("outputs")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, out) in entries_in(o.get("outputs")) {
         let Some(file) = out.get("file").and_then(Value::as_str) else {
             return Err(refused(format!("gltf.outputs.{name} names its file")));
         };
@@ -298,10 +292,6 @@ fn asked(v: &Value) -> Result<Asked, Value> {
 
 fn flicks(seconds: f64) -> i64 {
     (seconds * FLICKS_PER_SECOND as f64).round() as i64
-}
-
-fn sha(bytes: &[u8]) -> String {
-    hex(Sha256::digest(bytes))
 }
 
 fn ids_at<'a>(plan: &'a Plan, json: &'a Value) -> impl Fn(&str) -> Vec<String> + 'a {
@@ -398,7 +388,7 @@ impl Hub<'_> {
             .is_some_and(|p| self.guard_planted(Guard::Gltf(p)))
     }
 
-    fn scene_with_assets(&self, doc: &Value, t: i64) -> Result<Scene, Value> {
+    fn scene_with_assets(&self, doc: &Value, t: i64, files: &Arc<Files>) -> Result<Scene, Value> {
         let evidence = self.scenario.evidence.clone();
         let read = move |sha: &str| crate::evidence::read(&evidence, sha);
         crate::scene3d::scene_with(
@@ -407,7 +397,7 @@ impl Hub<'_> {
             &self.look.light,
             &self.startup.sealed,
             self.scenario.module_planted.as_deref(),
-            &mut deep_canvas_scene3d::scene::Labels::new(),
+            &mut Labels::reading(files.clone()),
             Some(&read),
         )
         .map_err(|u| json!({"code": u.code, "path": u.path}))
@@ -476,8 +466,9 @@ impl Hub<'_> {
             doc_times.push(flicks(ask.to));
         }
         let mut sampled: Vec<BTreeMap<String, Rows>> = Vec::new();
+        let files = Arc::default();
         for t in &doc_times {
-            let scene = self.scene_with_assets(doc, *t)?;
+            let scene = self.scene_with_assets(doc, *t, &files)?;
             sampled.push(plan::node_worlds(doc, &scene));
         }
         let mut channels = Vec::new();
@@ -571,7 +562,7 @@ impl Hub<'_> {
         let (fed, shown) = debris::baked(doc, &reader, t, drawn, self.physics_planted())?;
         let doc = &fed;
         let placing = placement::asked(&job.gltf).map_err(refused)?;
-        let scene = self.scene_with_assets(doc, t)?;
+        let scene = self.scene_with_assets(doc, t, &Arc::default())?;
         let look = Look3::from_roles(self.look.light.clone());
         let evidence = self.scenario.evidence.clone();
         let read = move |sha: &str| crate::evidence::read(&evidence, sha);
@@ -586,6 +577,7 @@ impl Hub<'_> {
             drops_volume: self.gltf_planted("drops_volume"),
             instances_as_meshes: self.gltf_planted("instances_as_meshes"),
             drops_shift: self.guard_planted(Guard::GltfDropsShift),
+            import_keeps_repeated_joint: self.gltf_planted("import_keeps_repeated_joint"),
         };
         let placed = plan::placed_worlds(doc, t);
         let parts = plan::instanced(doc, &scene, &placed);
@@ -818,7 +810,7 @@ impl Hub<'_> {
                     if self.gltf_planted("omi_radius_bottom_top_only") {
                         rule.radius = false;
                     }
-                    let mut p = physics::read(&whole, world, rule);
+                    let mut p = physics::read(&whole, world, rule, &read);
                     if let Some(body) = body {
                         p.bodies.retain(|b| &b.id == body);
                         if p.bodies.is_empty() {
@@ -1198,17 +1190,9 @@ fn contents(doc: &Value, plan: &Plan, asked: &Asked, spans: &Map<String, Value>)
             false => json!({"path": ask.name, "kind": "clip", "state": "listed", "why": "nothing moves in its span, so no channel is written"}),
         });
     }
-    let items = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let items = entries_in(doc.get("items"));
     for (id, item) in items {
-        let attrs = item
-            .pointer("/params/attrs")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten();
+        let attrs = entries_in(item.pointer("/params/attrs"));
         for (name, _) in attrs {
             let path = format!("{id}/{name}");
             let written = plan.attrs_written.contains(&(id.clone(), name.clone()));

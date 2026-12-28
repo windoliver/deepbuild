@@ -1,11 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::camera::normalize;
 use deep_canvas::color::srgb_decode;
-use deep_canvas::ops::atan;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas_scene3d::gltf::decoded::{self, Attribute, Decoded};
 use deep_canvas_scene3d::light::{LightKind, Material};
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::{Camera, Scene, Shape, Solid};
+use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
 use serde_json::{json, Map, Value};
 
 use super::trs::{self, Rows, Trs, M3};
@@ -211,6 +212,7 @@ pub(super) struct Plan {
     by_material: BTreeMap<String, usize>,
 }
 
+#[derive(Default)]
 pub(super) struct Plants {
     pub drops_unlisted_item: bool,
     pub teeth_without_targets: bool,
@@ -218,6 +220,7 @@ pub(super) struct Plants {
     pub drops_volume: bool,
     pub instances_as_meshes: bool,
     pub drops_shift: bool,
+    pub import_keeps_repeated_joint: bool,
 }
 
 pub(super) fn shown(x: f64) -> f64 {
@@ -240,15 +243,11 @@ pub(super) fn pointer_escape(s: &str) -> String {
 
 fn status_bound(doc: &Value, item: &str) -> bool {
     let prefix = format!("items/{item}/");
-    doc.get("status_bindings")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .any(|(_, b)| {
-            b.get("target")
-                .and_then(Value::as_str)
-                .is_some_and(|t| t.trim_start_matches('/').starts_with(&prefix))
-        })
+    entries_in(doc.get("status_bindings")).any(|(_, b)| {
+        b.get("target")
+            .and_then(Value::as_str)
+            .is_some_and(|t| t.trim_start_matches('/').starts_with(&prefix))
+    })
 }
 
 fn unit_shape(shape: Shape) -> Prim {
@@ -261,7 +260,7 @@ fn unit_shape(shape: Shape) -> Prim {
     };
     let mut normals = pick(3, 3);
     for n in normals.chunks_mut(3) {
-        let u = trs::unit([n[0], n[1], n[2]]);
+        let u = normalize([n[0], n[1], n[2]]);
         n.copy_from_slice(&u);
     }
     let mut prim = Prim {
@@ -290,7 +289,7 @@ fn built(m: &deep_canvas_scene3d::geom::Mesh) -> Prim {
         Typed::float(3, m.positions.iter().flatten().copied().collect()),
     );
     if m.normals.len() == n {
-        let normals = m.normals.iter().flat_map(|v| trs::unit(*v)).collect();
+        let normals = m.normals.iter().flat_map(|v| normalize(*v)).collect();
         prim.attributes
             .insert("NORMAL".into(), Typed::float(3, normals));
     }
@@ -312,7 +311,7 @@ fn built(m: &deep_canvas_scene3d::geom::Mesh) -> Prim {
             .tangents
             .iter()
             .flat_map(|t| {
-                let u = trs::unit([t[0], t[1], t[2]]);
+                let u = normalize([t[0], t[1], t[2]]);
                 [u[0], u[1], u[2], t[3]]
             })
             .collect();
@@ -364,8 +363,8 @@ fn bake(prim: &mut Prim, m: &Rows) {
         }
     };
     each("POSITION", 3, &|p| trs::point(m, p));
-    each("NORMAL", 3, &|n| trs::unit(trs::apply(&normal_map, n)));
-    each("TANGENT", 4, &|t| trs::unit(trs::apply(&linear, t)));
+    each("NORMAL", 3, &|n| normalize(trs::apply(&normal_map, n)));
+    each("TANGENT", 4, &|t| normalize(trs::apply(&linear, t)));
     for target in &mut prim.targets {
         if let Some(a) = target.get_mut("POSITION") {
             for v in a.values.chunks_mut(3) {
@@ -376,59 +375,19 @@ fn bake(prim: &mut Prim, m: &Rows) {
     }
 }
 
-fn camera_json(cam: &Camera, id: &str, warnings: &mut Vec<Value>) -> (Value, Rows) {
-    let [w, h] = cam.size;
-    let [c, s] = cam.roll;
-    let along = |a: [f64; 3], k: f64, b: [f64; 3], l: f64| -> [f64; 3] {
-        [
-            a[0] * k + b[0] * l,
-            a[1] * k + b[1] * l,
-            a[2] * k + b[2] * l,
-        ]
-    };
-    let right = along(cam.right, c, cam.up, s);
-    let up = along(cam.right, -s, cam.up, c);
-    let back = cam.forward.map(|x| -x);
-    let world = [
-        [right[0], up[0], back[0], cam.eye[0]],
-        [right[1], up[1], back[1], cam.eye[1]],
-        [right[2], up[2], back[2], cam.eye[2]],
-    ];
-    let gltf = if cam.perspective {
-        json!({"name": id, "type": "perspective", "perspective": {
-            "yfov": 2.0 * atan((h / 2.0) / cam.scale), "aspectRatio": w / h, "znear": cam.near, "zfar": cam.far}})
-    } else {
-        if cam.near < 0.0 {
-            warnings.push(json!({"item": id, "what": format!(
-                "near plane {} m behind the eye dropped: glTF's orthographic znear is 0 or more", shown(-cam.near))}));
-        }
-        json!({"name": id, "type": "orthographic", "orthographic": {
-            "xmag": (w / 2.0) / cam.scale, "ymag": (h / 2.0) / cam.scale, "znear": cam.near.max(0.0), "zfar": cam.far}})
-    };
-    (gltf, world)
-}
-
-fn frame_shift(cam: &Camera) -> [f64; 2] {
-    let [w, h] = cam.size;
-    [
-        shown((cam.centre[0] - w / 2.0) / w),
-        shown((cam.centre[1] - h / 2.0) / h),
-    ]
-}
-
 fn aimed(right: [f64; 3], toward: [f64; 3], at: [f64; 3]) -> Rows {
-    let z = trs::unit(toward.map(|x| -x));
-    let x0 = trs::unit(right);
+    let z = normalize(toward.map(|x| -x));
+    let x0 = normalize(right);
     let d = x0[0] * z[0] + x0[1] * z[1] + x0[2] * z[2];
-    let mut x = trs::unit([x0[0] - d * z[0], x0[1] - d * z[1], x0[2] - d * z[2]]);
+    let mut x = normalize([x0[0] - d * z[0], x0[1] - d * z[1], x0[2] - d * z[2]]);
     if !x.iter().any(|v| v.abs() > 1e-9) {
-        x = trs::unit(if z[0].abs() < 0.9 {
+        x = normalize(if z[0].abs() < 0.9 {
             [1.0, 0.0, 0.0]
         } else {
             [0.0, 1.0, 0.0]
         });
         let d = x[0] * z[0] + x[1] * z[1] + x[2] * z[2];
-        x = trs::unit([x[0] - d * z[0], x[1] - d * z[1], x[2] - d * z[2]]);
+        x = normalize([x[0] - d * z[0], x[1] - d * z[1], x[2] - d * z[2]]);
     }
     let y = [
         z[1] * x[2] - z[2] * x[1],
@@ -919,12 +878,8 @@ fn asset_prims(
             Ok(m)
         };
         prim.attributes = read(p.get("attributes").unwrap_or(&Value::Null))?;
-        for t in p
-            .get("targets")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        conform_influences(&mut prim.attributes, plants);
+        for t in elements_in(p.get("targets")) {
             prim.targets.push(read(t)?);
         }
         let material = p
@@ -950,11 +905,7 @@ pub(super) fn build(inp: &Inputs) -> Result<Plan, String> {
     let cam_id = view_camera(doc);
     if let Some(id) = cam_id {
         let (gltf, world) = camera_json(&scene.camera, id, &mut plan.warnings);
-        let [x, y] = frame_shift(&scene.camera);
-        if [x, y] != [0.0, 0.0] && !inp.plants.drops_shift {
-            plan.warn(id, format!(
-                "lens shift [{x}, {y}] (fractions of the frame) dropped: glTF cameras carry no shift, so the file's camera looks along the unshifted axis"));
-        }
+        dropped::warn(&mut plan, inp, id);
         plan.cameras.push(gltf);
         let n = plan.node(id, id, "camera@1", world);
         n.camera = Some(0);
@@ -1476,12 +1427,7 @@ fn hidden(doc: &Value, id: &str) -> bool {
 }
 
 fn keep_extras(n: &mut NodeOut, node_json: &Value) {
-    for (k, v) in node_json
-        .get("extras")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (k, v) in entries_in(node_json.get("extras")) {
         if k != "id" && k != "kind" {
             n.extras.insert(k.clone(), v.clone());
         }
@@ -1489,4 +1435,7 @@ fn keep_extras(n: &mut NodeOut, node_json: &Value) {
 }
 
 mod asset_skins;
-use asset_skins::{asset_tree, pass_skins};
+mod camera;
+mod dropped;
+use asset_skins::{asset_tree, conform_influences, pass_skins};
+use camera::{camera_json, frame_shift};

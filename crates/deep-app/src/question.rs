@@ -102,6 +102,7 @@ pub struct Input {
 
 /// What the card says when you approve with the ask's own steps switched off.
 pub const SWITCH_FIRST: &str = "question.switch_first";
+const FITS_THE_HEADER: usize = 240;
 
 /// What the card did with an input.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -354,13 +355,6 @@ impl Controller {
             self.lefts(),
             self.default_line(),
         ) != (state, holding, counted, left, default)
-    }
-
-    /// The asks whose pictures the card judges (#3234): its own, then each batched row's.
-    pub fn judged_asks(&self) -> Vec<String> {
-        std::iter::once(self.model.ask.clone())
-            .chain(self.model.calls.iter().map(|call| call.ask.clone()))
-            .collect()
     }
 
     /// Every picture the card's taste calls judge (#3234): its own ask's, then each batched row's, each once.
@@ -954,6 +948,12 @@ impl Controller {
             Row::Text(text) => !last.contains(text),
             _ => true,
         })
+    }
+
+    pub fn header_rows(&self) -> usize {
+        let question = &self.model.question;
+        let fits = question.chars().count() <= FITS_THE_HEADER && !question.contains('\n');
+        1 + usize::from(fits)
     }
 
     /// The box's send control on an ask's page (#1461), saying what the press does: Say no on an approval, whose words

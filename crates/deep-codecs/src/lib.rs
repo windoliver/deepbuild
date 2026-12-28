@@ -51,13 +51,14 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 
 use deep_canvas_cells::recording::Converted;
+use deep_catalog::sha256;
+use deep_hdr::refused;
 pub use helper::{Helper, HELPER_LIMIT};
 pub use live::{serve_live, LIVE_MAGIC};
 pub use meshes::{serve_meshes, MeshProbe};
 pub use pipe::TerminalDecode;
 pub use proxy::proxy_head;
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 
 /// One second in flicks.
 const FLICKS: i64 = 705_600_000;
@@ -117,19 +118,12 @@ impl Planted {
     }
 }
 
-fn refused(code: &str, extra: Value) -> Value {
-    let mut r = json!({"code": code});
-    if let (Value::Object(r), Value::Object(e)) = (&mut r, extra) {
-        r.extend(e);
-    }
-    json!({"refused": r})
+fn unreadable(why: impl ToString) -> Value {
+    refused("unreadable", json!({"why": why.to_string()}))
 }
 
-fn sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+fn over_cap(cap: &str, limit: u64) -> Value {
+    refused("over_cap", json!({"cap": cap, "limit": limit}))
 }
 
 fn reduce(n: i64, d: i64) -> [i64; 2] {
@@ -166,16 +160,11 @@ fn format(data: &[u8]) -> Result<Format<'_>, Value> {
             .map(Format::Wav)
             .ok_or_else(|| match wav::tag(data) {
                 Some(t) if t != 1 && t != 3 => audio::unsupported(&wav::tag_name(t)),
-                _ => refused(
-                    "unreadable",
-                    json!({"why": "a WAVE file without fmt and data"}),
-                ),
+                _ => unreadable("a WAVE file without fmt and data"),
             });
     }
     if data.starts_with(b"fLaC") {
-        return flac::parse(data)
-            .map(Format::Flac)
-            .map_err(|why| refused("unreadable", json!({"why": why})));
+        return flac::parse(data).map(Format::Flac).map_err(unreadable);
     }
     if data.starts_with(b"\x89PNG\r\n\x1a\n") && data.len() >= 24 {
         let srgb = data.windows(4).take(4096).any(|w| w == b"sRGB");
@@ -186,12 +175,9 @@ fn format(data: &[u8]) -> Result<Format<'_>, Value> {
         ));
     }
     if data.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        return still::jpeg(data).map(Format::Jpeg).ok_or_else(|| {
-            refused(
-                "unreadable",
-                json!({"why": "a JPEG whose header doesn't read"}),
-            )
-        });
+        return still::jpeg(data)
+            .map(Format::Jpeg)
+            .ok_or_else(|| unreadable("a JPEG whose header doesn't read"));
     }
     if still::is_other(data) {
         return still::other(data).map(Format::Other);
@@ -209,12 +195,7 @@ fn format(data: &[u8]) -> Result<Format<'_>, Value> {
     if let Some(read) = audio::read(data) {
         return read.map(Format::Audio);
     }
-    let movie = mp4::parse(data).ok_or_else(|| {
-        refused(
-            "unreadable",
-            json!({"why": "not a format the worker reads"}),
-        )
-    })?;
+    let movie = mp4::parse(data).ok_or_else(|| unreadable("not a format the worker reads"))?;
     backed(movie).map(Format::Movie)
 }
 
@@ -253,19 +234,12 @@ struct Opened {
 
 fn open(path: &str, caps: &Caps, planted: &Planted) -> Result<Opened, (Value, Option<String>)> {
     let len = std::fs::metadata(path)
-        .map_err(|e| (refused("unreadable", json!({"why": e.to_string()})), None))?
+        .map_err(|e| (unreadable(e), None))?
         .len();
     if len > caps.max_bytes && !planted.is("skips_caps") {
-        return Err((
-            refused(
-                "over_cap",
-                json!({"cap": "max_bytes", "limit": caps.max_bytes}),
-            ),
-            None,
-        ));
+        return Err((over_cap("max_bytes", caps.max_bytes), None));
     }
-    let data = std::fs::read(path)
-        .map_err(|e| (refused("unreadable", json!({"why": e.to_string()})), None))?;
+    let data = std::fs::read(path).map_err(|e| (unreadable(e), None))?;
     let sha = sha256(&data);
     Ok(Opened { data, sha })
 }
@@ -327,17 +301,9 @@ fn over_caps(f: &Format, caps: &Caps) -> Option<Value> {
         ),
     };
     if duration_over {
-        return Some(refused(
-            "over_cap",
-            json!({"cap": "max_duration", "limit": caps.max_duration}),
-        ));
+        return Some(over_cap("max_duration", caps.max_duration));
     }
-    (pixels > caps.max_pixels).then(|| {
-        refused(
-            "over_cap",
-            json!({"cap": "max_pixels", "limit": caps.max_pixels}),
-        )
-    })
+    (pixels > caps.max_pixels).then(|| over_cap("max_pixels", caps.max_pixels))
 }
 
 /// #518: whether this machine's decode worker decodes `codec`, a video codec by its export name.
@@ -658,8 +624,8 @@ fn decode(
                                 let prores = &t.entry.fourcc == b"ap4h";
                                 let turn = if prores { 0 } else { t.rotation };
                                 let planes = match keep {
-                                    true => turn::i420_16(&p.planes, p.width, p.height, turn),
-                                    false => turn::i420(&p.planes, p.width, p.height, turn),
+                                    true => turn::i420(&p.planes, (p.width, p.height), 2, turn),
+                                    false => turn::i420(&p.planes, (p.width, p.height), 1, turn),
                                 };
                                 let (w, h) = turn::size(p.width, p.height, turn);
                                 size = [w, h];
@@ -1040,10 +1006,7 @@ const OVER_PIXELS: &str = "a decoded picture is over the pixel cap";
 /// past it, else refused as undecodable, naming why.
 fn bad(why: String, caps: &Caps) -> Value {
     match why == OVER_PIXELS {
-        true => refused(
-            "over_cap",
-            json!({"cap": "max_pixels", "limit": caps.max_pixels}),
-        ),
+        true => over_cap("max_pixels", caps.max_pixels),
         false => refused("undecodable", json!({"why": why})),
     }
 }
@@ -1208,6 +1171,43 @@ mod tests {
         rx.recv_timeout(std::time::Duration::from_secs(10)).ok()
     }
 
+    pub(crate) fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("deep-codecs-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    pub(crate) fn path(dir: &std::path::Path, name: &str) -> String {
+        dir.join(name).to_str().unwrap().to_string()
+    }
+
+    fn stereo_pcm_track(fourcc: [u8; 4], frames: u64, edits: Vec<mp4::Edit>) -> mp4::Track {
+        mp4::Track {
+            kind: mp4::Kind::Audio,
+            rotation: 0,
+            timescale: 48_000,
+            duration: frames,
+            edits,
+            entry: mp4::Entry {
+                fourcc,
+                channels: 2,
+                bits: 16,
+                sample_rate: 48_000,
+                ..Default::default()
+            },
+            samples: (0..frames)
+                .map(|k| mp4::Sample {
+                    offset: k,
+                    size: 1,
+                    dts: k as i64,
+                    cts: k as i64,
+                    key: true,
+                })
+                .collect(),
+        }
+    }
+
     /// A track whose one sample ends past the last byte a file can have.
     fn track_past_the_end() -> mp4::Track {
         mp4::Track {
@@ -1247,29 +1247,7 @@ mod tests {
                     }
                 })
                 .collect();
-            let track = mp4::Track {
-                kind: mp4::Kind::Audio,
-                rotation: 0,
-                timescale: 48_000,
-                duration: 3,
-                edits: Vec::new(),
-                entry: mp4::Entry {
-                    fourcc,
-                    channels: 2,
-                    bits: 16,
-                    sample_rate: 48_000,
-                    ..Default::default()
-                },
-                samples: (0..3)
-                    .map(|k| mp4::Sample {
-                        offset: k,
-                        size: 1,
-                        dts: k as i64,
-                        cts: k as i64,
-                        key: true,
-                    })
-                    .collect(),
-            };
+            let track = stereo_pcm_track(fourcc, 3, Vec::new());
             let (got, _, rate, channels) =
                 audio::mp4_track(&track, 48_000, &data, &Planted::default()).unwrap();
             assert_eq!(
@@ -1293,29 +1271,7 @@ mod tests {
             rate: 1 << 16,
         };
         for edits in [vec![edit(0), edit(0)], vec![edit(-1), edit(0)]] {
-            let track = mp4::Track {
-                kind: mp4::Kind::Audio,
-                rotation: 0,
-                timescale: 48_000,
-                duration: 2,
-                edits,
-                entry: mp4::Entry {
-                    fourcc: *b"sowt",
-                    channels: 2,
-                    bits: 16,
-                    sample_rate: 48_000,
-                    ..Default::default()
-                },
-                samples: (0..2)
-                    .map(|k| mp4::Sample {
-                        offset: k,
-                        size: 1,
-                        dts: k as i64,
-                        cts: k as i64,
-                        key: true,
-                    })
-                    .collect(),
-            };
+            let track = stereo_pcm_track(*b"sowt", 2, edits);
             let (got, _, _, _) =
                 audio::mp4_track(&track, 1_000, &data, &Planted::default()).unwrap();
             assert_eq!(got.len(), 4);
@@ -1332,11 +1288,7 @@ mod tests {
             full_box(b"stsc", 0, &be(&[1, 1, 4, 1])),
             full_box(b"stts", 0, &be(&[1, 4, 1])),
         ];
-        let mdhd = full_box(b"mdhd", 0, &[0; 16]);
-        let hdlr = full_box(b"hdlr", 0, b"\0\0\0\0vide");
-        let minf = mp4_box(b"minf", &mp4_box(b"stbl", &stbl.concat()));
-        let trak = mp4_box(b"trak", &mp4_box(b"mdia", &[mdhd, hdlr, minf].concat()));
-        let movie = mp4_box(b"moov", &trak);
+        let movie = mp4::tests::moov(&stbl);
         let path =
             std::env::temp_dir().join(format!("deep-codecs-count-{}.mp4", std::process::id()));
         std::fs::write(&path, &movie).unwrap();

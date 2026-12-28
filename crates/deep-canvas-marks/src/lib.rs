@@ -44,6 +44,7 @@ pub mod in_place;
 // Issue #269: a 2D image drawn from a logic grid.
 pub mod grid_image;
 mod grid_rules;
+pub mod hand;
 pub mod implicit;
 mod inert;
 pub mod key;
@@ -62,6 +63,7 @@ pub mod pathops;
 pub mod pixel;
 mod place;
 mod placed_items;
+pub mod places;
 pub mod plural;
 pub mod print;
 pub mod relations;

@@ -25,6 +25,8 @@ const LANE_PROFILE = 'godot';
 const RUNNER_ASK = 'import:private_runner_missing';
 const TOOL_ASK = 'import:tool_missing';
 const STARTS_WITHIN = 60_000;
+const ANSWERS_WITHIN = 120_000;
+const EXITS_WITHIN = 10_000;
 const UNIT = { m: 1, cm: 100, mm: 1000 };
 const LOOPS = /[-_](loop|cycle)$/i;
 const LEVEL = /^(.+)_LOD(\d+)$/;
@@ -70,30 +72,43 @@ function isExecutable(path) {
   } catch { return false; }
 }
 
+function exited(child, tell) {
+  return new Promise((done) => {
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      for (const pipe of child.stdio) pipe?.destroy();
+    }, EXITS_WITHIN);
+    child.on('close', () => { clearTimeout(timer); done(); });
+    tell();
+  });
+}
+
 function session(path, work) {
   const child = spawn(path, ['--headless', '--script', RUNNER, '--', work], { cwd: work, stdio: ['pipe', 'pipe', 'ignore'] });
   child.stdin.on('error', () => {});
   const waiting = [];
   let ended = false;
+  let silent = null;
+  const settle = (asked, reply) => { clearTimeout(asked.timer); asked.answer(reply); };
   createInterface({ input: child.stdout }).on('line', (line) => {
     let reply = null;
     try { reply = JSON.parse(line); } catch { return; }
-    if (reply && typeof reply === 'object' && !Array.isArray(reply)) waiting.shift()?.(reply);
+    if (reply && typeof reply === 'object' && !Array.isArray(reply) && waiting.length) settle(waiting.shift(), reply);
   });
-  const stop = () => { ended = true; for (const answer of waiting.splice(0)) answer(null); };
+  const stop = () => { ended = true; for (const asked of waiting.splice(0)) settle(asked, silent && { error: silent }); };
   child.on('close', stop);
   child.on('error', stop);
   return {
     ask: (request) => new Promise((answer) => {
-      if (ended) return answer(null);
-      waiting.push(answer);
+      if (ended) return answer(silent && { error: silent });
+      const timer = setTimeout(() => {
+        silent = `${home(path)} didn't answer ${request.op} within ${ANSWERS_WITHIN / 1000} s, so the lane ended it`;
+        child.kill('SIGKILL');
+      }, ANSWERS_WITHIN);
+      waiting.push({ answer, timer });
       child.stdin.write(`${JSON.stringify(request)}\n`);
     }),
-    end: () => new Promise((done) => {
-      if (ended) return done();
-      child.on('close', done);
-      child.stdin.end();
-    }),
+    end: () => (ended ? Promise.resolve() : exited(child, () => child.stdin.end())),
   };
 }
 
@@ -623,11 +638,7 @@ async function privateRunner() {
     return { blocked: 'private_runner_missing', ask: { id: RUNNER_ASK, tool: 'import', what: `Install the private runner at ${home(folder)} (its serve.mjs), or point ${runnerEnv} at one; the lane never bundles or downloads it.` } };
   }
   const child = spawn(process.execPath, [join(folder, 'serve.mjs')], { cwd: folder, stdio: ['ignore', 'pipe', 'ignore'] });
-  const end = () => new Promise((done) => {
-    if (child.exitCode !== null || child.signalCode !== null) return done();
-    child.on('close', done);
-    child.kill();
-  });
+  const end = () => (child.exitCode !== null || child.signalCode !== null ? Promise.resolve() : exited(child, () => child.kill()));
   const url = await new Promise((found) => {
     const timer = setTimeout(() => found(null), STARTS_WITHIN);
     const settle = (value) => { clearTimeout(timer); found(value); };

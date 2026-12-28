@@ -31,8 +31,8 @@
   },
   {
     "name": "zoom-3000m-to-50m.apng",
-    "bytes": 1607014,
-    "sha256": "20bde8ecee47723511f2a00182174b798337bc703996ac77d1d3f37f9b7e1944",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 1606106,
+    "sha256": "398f2175369aa0bdaf321bba4124c4088d26103eb2b8a2971487ce79c8a19e9e",
+    "commit": "6da06477ac25b8f7f6876112f1c46a892a292301"
   }
 ]

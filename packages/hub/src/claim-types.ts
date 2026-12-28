@@ -1,5 +1,5 @@
-import type { Added, ClaimRequirement, StandIn, TempCheckout } from '@deepbuild/gate';
-import type { Waiver } from '@deepbuild/verdicts';
+import type { Added, ClaimRequirement, RecordedRun, Silenced, StandIn, TempCheckout } from '@deepbuild/gate';
+import type { Result, Waiver } from '@deepbuild/verdicts';
 import type { Changes } from './claim-changes.js';
 import type { Surface } from './gate-options.js';
 import type { Group, Source } from './shared-runs.js';
@@ -25,7 +25,10 @@ export interface ClaimCheck {
 export interface StatePin { digests: string[]; files: Record<string, string>; pinned: Record<string, string> }
 export type DefinitionState = 'locked' | 'waiting' | 'pending' | 'none' | { blocked: string };
 
-export interface Bare { run: string; mine: Added[]; dir: string }
+export interface Standing { check: string; lane: 'fast' | 'slow'; result: Result; stale: boolean; holds: boolean; inherited: boolean; covers: string[]; why: string | null }
+export const toolMissing = (c: Pick<Standing, 'result' | 'why'>): string | undefined => (c.result === 'BLOCKED' ? /missing (\S+) isn't on the run's PATH/.exec(c.why ?? '')?.[1] : undefined);
+
+export interface Bare { run: string; mine: Added[]; dir: string; found?: { directives: Silenced[]; texts: string[]; failures: RecordedRun['failures'] } }
 export interface Entry {
   check: ClaimCheck; claim: string; commit: string; lane: 'fast' | 'slow'; runs: string[]; base: string | null; standIn?: StandIn; outcome: string | null; running: boolean; stale: boolean; ends?: number;
   group?: string; baseFrom?: Source; variants?: string[]; waiting?: boolean; newer?: string; audit?: Group & { digest: string };
@@ -64,6 +67,7 @@ export interface StopRequest {
   task: string;
   cwd: string;
   base: string;
+  changedSince?: string;
   requirements: ClaimRequirement[];
   checks: ClaimCheck[];
   stopAt: number;

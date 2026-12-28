@@ -5,9 +5,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::schedule::Session as DocSession;
+use deep_canvas_marks::fields::original;
+use deep_canvas_marks::scene::{Layer, Palette};
 use serde_json::{json, Value};
 
-use crate::evidence;
+use crate::frames::drawn2d::paper_of;
 use crate::hub::{Hub, Show};
 use crate::snapshot::{self, Drawn, Renderer, Unfit};
 
@@ -88,6 +91,19 @@ fn marks_where(drawn: &Drawn, keep: impl Fn(usize) -> bool) -> Drawn {
     out
 }
 
+fn unavailable() -> Unfit {
+    Unfit {
+        code: "print_unavailable",
+        path: "look/finish".into(),
+    }
+}
+
+fn paper_under(def: &Value, roles: &Palette, drawn: &Drawn) -> Option<Layer> {
+    let look = deep_canvas_marks::drawn::read_look(def, drawn.frame.size).ok()??;
+    let camera = drawn.camera();
+    paper_of(&look, roles, camera.as_ref(), drawn.frame.size).ok()?
+}
+
 impl Hub<'_> {
     /// `drawn` at `size` and time `t` through `def`'s print finish: the items no separation inks
     /// drawn over the ground, each separation's items less what unseparated ones over them cover, and the GPU's pass
@@ -101,9 +117,9 @@ impl Hub<'_> {
         size: [u16; 2],
         t: i64,
         instanced: &BTreeMap<String, (String, String)>,
-    ) -> Result<Option<Vec<u8>>, ()> {
-        let Ok(print) = deep_canvas_marks::print::read(def, &self.look.light, f64::from(size[0]))
-        else {
+    ) -> Result<Option<Vec<u8>>, Unfit> {
+        let roles = self.look.palette_of(doc).into_owned();
+        let Ok(print) = deep_canvas_marks::print::read(def, &roles, f64::from(size[0])) else {
             return Ok(None);
         };
         if print.is_identity() {
@@ -120,26 +136,31 @@ impl Hub<'_> {
                 .and_then(Value::as_str)
                 .map(str::to_string)
         };
+        let marks = drawn.frame.layers.iter().flat_map(|l| &l.marks);
+        let ids = (items.keys().map(String::as_str)).chain(marks.map(|m| m.mark.item()));
         let inks: Vec<BTreeSet<String>> = print
             .separations
             .iter()
             .map(|s| {
-                items
-                    .iter()
-                    .filter(|(_, i)| role(i).as_deref() == Some(s.role.as_str()))
-                    .map(|(id, _)| id.clone())
+                let role = |id: &str| items.get(original(id)).and_then(role);
+                ids.clone()
+                    .filter(|id| role(id).as_deref() == Some(s.role.as_str()))
+                    .map(str::to_owned)
                     .collect()
             })
             .collect();
         let inked: BTreeSet<&String> = inks.iter().flatten().collect();
-        let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = self.look.ground_of(doc);
         let hidden = self.planted_as(PRINTS_HIDDEN_COVERAGE);
-        let drawn_inks = (self
-            .drawn_inks(def, doc, t, size, (&inks, !hidden))
-            .transpose())
-        .map_err(|_| ())?;
+        let drawn_inks = self.drawn_inks(def, doc, t, size, (&inks, !hidden));
+        self.work_unfailed()?;
+        let drawn_inks = drawn_inks.transpose().map_err(|_| unavailable())?;
         let cpu = drawn_inks.is_none();
         let base = drawn.only(|i| cpu && !inked.iter().any(|k| k.as_str() == i));
+        let base = match paper_under(def, &roles, drawn).filter(|_| cpu) {
+            Some(paper) => base.over(paper),
+            None => base,
+        };
         let (base, _) = self
             .renderer
             .raster_batched(&base, size, Some(ground), instanced);
@@ -169,8 +190,10 @@ impl Hub<'_> {
             false,
             Default::default(),
         );
-        let gpu = self.gpu3().ok_or(())?;
-        gpu.print(&params, &base, &covs, px).ok_or(()).map(Some)
+        let gpu = self.gpu3().ok_or_else(unavailable)?;
+        let printed = gpu.print(&params, &base, &covs, px);
+        self.work_unfailed()?;
+        printed.ok_or_else(unavailable).map(Some)
     }
 
     /// #157: the look an exported frame prints through: `look` (a look asset the document names)
@@ -180,8 +203,12 @@ impl Hub<'_> {
             Some(name) => self.look_named(doc, name),
             None => self.look_def_of(doc),
         }?;
-        let print = deep_canvas_marks::print::read(&def, &self.look.light, 1.0).ok()?;
-        (!print.is_identity()).then_some(def)
+        self.prints(&def).then_some(def)
+    }
+
+    fn prints(&self, def: &Value) -> bool {
+        let print = deep_canvas_marks::print::read(def, &self.look.light, 1.0);
+        print.is_ok_and(|print| !print.is_identity())
     }
 
     /// #157: an exported 2D frame's items through `def`'s print finish at `t`. A look that
@@ -196,17 +223,6 @@ impl Hub<'_> {
         t: i64,
     ) -> Result<Option<Vec<u8>>, Unfit> {
         self.printed(def, doc, drawn, size, t, &BTreeMap::new())
-            .map_err(|()| Unfit {
-                code: "print_unavailable",
-                path: "look/finish".into(),
-            })
-    }
-
-    /// A look@1 the document names by asset, read from the evidence store (#1162's way).
-    pub(crate) fn look_named(&self, doc: &Value, name: &str) -> Option<Value> {
-        let sha = doc.pointer(&format!("/assets/{name}/sha256"))?.as_str()?;
-        let bytes = self.stored(sha).ok()?;
-        serde_json::from_slice(&bytes).ok()
     }
 
     /// #464: a 2D frame under a print look through the look's finish on this machine's GPU (the
@@ -218,13 +234,20 @@ impl Hub<'_> {
         drawn: &Drawn,
         size: [u16; 2],
         instanced: &BTreeMap<String, (String, String)>,
-    ) -> Option<Value> {
-        let def = self.look_def.clone()?;
-        let rgba = self
-            .printed(&def, &show.document, drawn, size, show.t, instanced)
-            .ok()??;
-        let sha = evidence::put(&self.scenario.evidence, &snapshot::png(rgba, size)).ok()?;
-        self.display_only.insert(sha.clone());
-        Some(json!({"sha256": sha, "w": size[0], "h": size[1], "display_only": true}))
+    ) -> Result<Option<Value>, Unfit> {
+        let Some(def) = self.look_def.clone().filter(|def| self.prints(def)) else {
+            return Ok(None);
+        };
+        let session = self.sessions.get(&show.doc);
+        let Some(document) = session.and_then(DocSession::document_held) else {
+            return Ok(None);
+        };
+        let printed = self.printed(&def, &document, drawn, size, show.t, instanced);
+        let sha = match printed.and_then(|p| p.map(|rgba| self.put_png(rgba, size)).transpose()) {
+            Err(u) if u.code == snapshot::GPU_FAILED => return Err(u),
+            kept => kept.ok().flatten(),
+        };
+        self.display_only.extend(sha.clone());
+        Ok(sha.map(|sha| json!({"sha256": sha, "w": size[0], "h": size[1], "display_only": true})))
     }
 }

@@ -1,5 +1,6 @@
 use super::*;
 use deep_canvas::columns::baked::Arrays;
+use deep_canvas::document::entries_in;
 
 /// #2013: every `rest_on` of `which` that names `on`, solved from where the items stand and
 /// written into `items`, a rest whose `on` another rest's owner is among after that one. What
@@ -583,15 +584,11 @@ pub(super) fn strokes(
     });
     let at = format!("items/{id}/at");
     let moving = ["channels", "drivers"].iter().any(|section| {
-        map.get(*section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .any(|(_, c)| {
-                c.get("target")
-                    .and_then(Value::as_str)
-                    .is_some_and(|t| t.starts_with(&at))
-            })
+        entries_in(map.get(*section)).any(|(_, c)| {
+            c.get("target")
+                .and_then(Value::as_str)
+                .is_some_and(|t| t.starts_with(&at))
+        })
     });
     let mut under = Vec::new();
     for (k, m) in list.iter().enumerate() {
@@ -799,7 +796,7 @@ pub(super) fn edge_line(
     look: &Look3,
     seconds: f64,
     outlines: Outlines<'_>,
-    assets: Option<Assets<'_>>,
+    assets: Option<Stored<'_>>,
     memo: &crate::memo::Memo,
 ) -> Result<Line, Refused> {
     let path = format!("items/{id}/params");
@@ -840,7 +837,7 @@ pub(super) fn edge_line(
         // A glTF asset's mesh, read as its solid is (#1640).
         (Some("mesh.asset@1"), Some(read)) => {
             let params = item.get("params").unwrap_or(&Value::Null);
-            asset_mesh(read, target, params, item)?.0
+            Arc::unwrap_or_clone(asset_mesh(read, target, params, item)?.0)
         }
         _ => mesh_of(doc, target, item, seconds, outlines)?,
     };

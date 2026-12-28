@@ -1,0 +1,8 @@
+{
+  "scripts/app-inventory.mjs": [
+    {
+      "find": ["    ...(Number.isInteger(page.issue) && page.issue > 0 ? [] : [`FAIL pages: ${page.name} has a row in ${PAGES} that no issue requires`]),"],
+      "wrong": ["    ...(!(page.issue <= 0) ? [] : [`FAIL pages: ${page.name} has a row in ${PAGES} that no issue requires`]),"]
+    }
+  ]
+}

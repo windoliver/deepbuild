@@ -177,19 +177,13 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<AudioCall> {
     let s = |k: &str| Some(c.get(k)?.as_str()?.to_string());
     Some(match name {
         "audio_device" => AudioCall::Device {
-            add: match c.get("add") {
-                None => None,
-                Some(d) => Some(Spec::parse(d)?),
-            },
+            add: crate::optional(c.get("add"), Spec::parse)?,
             default: match c.get("default") {
                 None => None,
                 Some(Value::Null) => Some(None),
                 Some(d) => Some(Some(d.as_str()?.to_string())),
             },
-            remove: match c.get("remove") {
-                None => None,
-                Some(_) => Some(s("remove")?),
-            },
+            remove: crate::optional(c.get("remove"), |_| s("remove"))?,
         },
         "transport" => AudioCall::Transport {
             panel: s("panel")?,
@@ -651,18 +645,7 @@ impl Hub<'_> {
         doc: Option<Value>,
     ) -> Result<AudioPlay, Value> {
         let grid = self
-            .placement
-            .pacing(panel)
-            .map(|(_, d)| d.grid())
-            .or_else(|| {
-                self.scenario
-                    .clock
-                    .and_then(|c| c.refresh_hz)
-                    .map(|hz| Grid {
-                        next_vsync: FLICKS / hz,
-                        period: FLICKS / hz,
-                    })
-            })
+            .display_grid(panel)
             .ok_or_else(|| refused("no_display"))?;
         let piece = match piece {
             Some(p) => {
@@ -901,11 +884,7 @@ impl Hub<'_> {
             return Some(json!({"code": "not_handed", "handed": [d0, d0 + rendered]}));
         }
         let pcm = &p.handed[2 * (first - d0) as usize..2 * (last - d0) as usize];
-        let sha = crate::evidence::sha256_hex(
-            &pcm.iter()
-                .flat_map(|x| x.to_le_bytes())
-                .collect::<Vec<u8>>(),
-        );
+        let sha = evidence::sha256_hex(&crate::mixdown::pcm_bytes(pcm));
         let rate = p.rate;
         let wav = float_wav(pcm, 2, rate);
         Some(match evidence::put(&self.scenario.evidence, &wav) {

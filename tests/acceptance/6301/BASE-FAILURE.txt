@@ -1,0 +1,56 @@
+INCONCLUSIVE: no test of this suite ran at the base, or anywhere. This file holds no failing test, because none was
+started: neither a build grant nor a test grant came within the job's 30 minutes, so deep-show and deep-gpu were never
+built.
+
+Base commit 0f03ae920f68d5e3a0c2de2ceb5d355d9043df9e, macOS 27.2, 18 cores, December 22, 2026, load average 164.
+
+Asked for, and never granted:
+
+$ DEEP_LEASE_WAIT=25 scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-gpu-layer --bin deep-gpu` runs under the throttle's grant with no lease
+INCONCLUSIVE no grant: no build grant came within 25 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+$ node scripts/throttle.mjs test --wait 20 -- npx vitest run --root tests/acceptance/6301 \
+    --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 20 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The build of deep-show (`-p deep-show --bin deep-show`) was asked for next and stopped at once, the 30 minutes being over.
+
+What did run at the base:
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/6301/tsconfig.json
+(no output, exit 0)
+
+$ gltf-validator@2.0.0-dev.3.10, from node_modules, on the bytes fixtures.ts builds, in plain Node
+the post                              228 ACCESSOR_JOINTS_INDEX_DUPLICATE at /meshes/0/primitives/0/attributes/JOINTS_0
+                                      228 ACCESSOR_WEIGHTS_NON_NORMALIZED at /meshes/0/primitives/0/attributes/WEIGHTS_0
+the post without its second namings   no error
+five slots, the repeat in JOINTS_1    228 ACCESSOR_JOINTS_INDEX_DUPLICATE at /meshes/0/primitives/0/attributes/JOINTS_1
+                                      228 ACCESSOR_WEIGHTS_NON_NORMALIZED at each of WEIGHTS_0 and WEIGHTS_1
+five slots, the repeat in JOINTS_0    228 ACCESSOR_JOINTS_INDEX_DUPLICATE at /meshes/0/primitives/0/attributes/JOINTS_0
+                                      228 ACCESSOR_WEIGHTS_NON_NORMALIZED at each of WEIGHTS_0 and WEIGHTS_1
+
+What the base's source says each test would meet, read and not observed:
+
+- AC1, the export: `influences` in crates/deep-canvas-scene3d/src/gltf/skinned.rs keeps each slot whose weight isn't 0,
+  and the export stops at the validator (crates/deep-show/src/export/gltf.rs), so the reply should be `failed`,
+  `asset.validate`, with ACCESSOR_JOINTS_INDEX_DUPLICATE. The issue saw this on another model.
+- AC1, the twin: `import_keeps_repeated_joint` is no name the base's `deep-show` knows, so the scenario should be refused
+  before anything is presented.
+- AC2: the merge base of the base commit is that commit, so it compares the base with itself and should pass. Only its
+  control can fail there.
+- AC3: the probe counts nonzero weights (crates/deep-canvas-scene3d/src/gltf/probe.rs), so both posts should be refused
+  `skin_influences` with `count: 5`.
+
+Not seen yet, and a first run settles it; where one is wrong the fixture is to blame, not the implementation:
+
+- That `deep show` presents the post and `view3d` draws it, in the light and camera of ../526/gpu's document.
+- That the post without its second namings draws another `final` in each of the 10 frames.
+- That `deep-gpu` draws one build's frames alike from run to run, which AC2's comparison rests on.
+- That the merge base's `deep-gpu` builds under target/acceptance-526-gpu-main/.
+- Whether adding a repeated joint's weights at import changes a frame's bytes. In a copy of the base's skinning sum in
+  32-bit floats it moves 2,172 of the 6,840 skinned coordinates of AC2's frames, by at most 1.2e-7 m.

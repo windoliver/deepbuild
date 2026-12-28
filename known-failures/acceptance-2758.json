@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/2758/ac10-taste.test.ts › AC10 #2758.268cc622 the screenshots and the one taste call on them › AC10 #2758.268cc622 the run writes a walker's shadow on the ground ahead of it and its shape in a pond, through its own camera and through a second one, from the renderer's own output, and the recorded call on exactly those says they look right",
+      "note": "",
+      "reason": "retired by #2758's blind redraft of AC10, tests/acceptance/2758-redraft-ac10/: the first draft's figure can't walk like a person, whatever draws it. Both its arms are held out sideways and neither swings with a leg, its feet stand 0.42 m apart from side to side, and its body is four bent tubes and a ball. The redraft draws the person of #526's redraft in mid-stride and holds that moment to a measured walk.",
+      "approval": "#2758, the owner's words on these pictures (2026-12-22): \"The walk looks unnautal , pelse ifx\"; the PR's merge gives the owner's approval (#3850).",
+      "retired": true,
+      "redraft": "tests/acceptance/2758-redraft-ac10/ac10-taste.test.ts"
+    }
+  ]
+}

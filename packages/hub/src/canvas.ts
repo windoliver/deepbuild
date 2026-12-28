@@ -7,11 +7,12 @@
 // revision it makes as doc.patched@2 with the canonical document in evidence, and hands each presented revision to
 // the app over its socket. With no app connected, the reply is the headless worker's all the same.
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { shippedOrBuilt } from './canvas-binary.js';
 import { refuse, ulid } from './wire.js';
 import { callAsYou } from './client.js';
 import { agentWords } from './socket-adapters.js';
@@ -28,13 +29,9 @@ const PRESENT_MS = 2000;
  * reaches a checkout.
  */
 function canvasCore(): string {
-  const core = process.platform === 'win32' ? 'deep-show.exe' : 'deep-show';
-  const shipped = fileURLToPath(new URL(`./${core}`, import.meta.url));
-  if (existsSync(shipped)) return shipped;
-  const repo = fileURLToPath(new URL('../../../', import.meta.url));
-  const built = ['release', 'debug'].map((p) => join(repo, 'target', p, core)).filter((p) => existsSync(p));
-  if (!built.length) throw refuse('unavailable', '', `No canvas core is built under ${join(repo, 'target')}; run cargo build --bin deep-show first.`, 'deep-show', true);
-  return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
+  const core = shippedOrBuilt('deep-show');
+  if (!core) throw refuse('unavailable', '', `No canvas core is built under ${fileURLToPath(new URL('../../../target', import.meta.url))}; run cargo build --bin deep-show first.`, 'deep-show', true);
+  return core;
 }
 
 const DECODE_MS = 300_000;
@@ -376,6 +373,7 @@ export class Canvas {
     });
     this.sending = sent.catch(() => undefined);
     const answer = await (await sent).answer;
+    if (answer.code === 'bad_input') throw refuse('pattern', '/params/arguments', `The canvas core can't read a value of this ${String(call.call)} call. Give t and span as times such as 4.2s, size as [width, height] of whole numbers from 1 to 8192, and cursor as an earlier reply's next.`, String(call.call));
     if (answer.ok !== true || !isObj(answer.reply)) throw refuse('unavailable', '', `The canvas core gave no reply to ${String(call.call)}: ${why(answer)}`, String(call.call), true);
     return { reply: answer.reply, ...(isObj(answer.presented) ? { presented: this.everyLayer(answer.presented, String(call.call)) } : {}) };
   }
@@ -501,7 +499,7 @@ export function showCall(args: Obj): Obj {
   const parse = (key: string): unknown => {
     const v = args[key];
     if (typeof v !== 'string') return v;
-    try { return JSON.parse(v) as unknown; } catch { throw refuse('type', `/params/arguments/${key}`, `Give ${key} as one JSON object's text.`, v.slice(0, 200)); }
+    try { return JSON.parse(v) as unknown; } catch (error) { throw refuse('type', `/params/arguments/${key}`, `Give ${key} as one JSON object's text: ${(error as Error).message}.`, v.slice(0, 200)); }
   };
   const out: Obj = { doc: args.doc };
   for (const key of ['removes', 't', 'size', 'include', 'check', 'claim', ...MODE_FIELDS] as const) if (args[key] !== null && args[key] !== undefined) out[key] = args[key];

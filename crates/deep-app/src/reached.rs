@@ -48,16 +48,15 @@ pub fn answered_by(events: &[Value], handle: &str) -> Option<String> {
     if end["kind"] != "decision.applied" {
         return answer(handle);
     }
-    let decision = end["data"]["decision"].as_str()?;
-    let saved = events.iter().find(|event| {
-        event["kind"] == "decision.created"
-            && event["id"]
-                .as_str()
-                .map(|id| format!("decision:{id}"))
-                .as_deref()
-                == Some(decision)
-    })?;
+    let saved = saved(events, end["data"]["decision"].as_str()?)?;
     answer(saved["data"]["ask"].as_str()?)
+}
+
+pub(crate) fn saved<'a>(events: &'a [Value], decision: &str) -> Option<&'a Value> {
+    let id = decision.strip_prefix("decision:")?;
+    events
+        .iter()
+        .find(|event| event["kind"] == "decision.created" && event["id"] == id)
 }
 
 #[cfg(test)]

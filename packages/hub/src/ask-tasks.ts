@@ -43,14 +43,15 @@ import { docCheckIn } from './doc-checks.js';
 import type { ClaimCheck, DefinitionState, StatePin, Surface } from './gate-runner.js';
 import { approvedSpec } from './approved-spec.js';
 import { ISSUE_LINK, readIssue, recordedFetch, type Fetch } from './issue-source.js';
+import { baseOf } from './dependencies.js';
+import { letters, sql, threadSql } from './hub-shared.js';
 import { headOf } from './session-facts.js';
 import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
 import { derivedId, type Plant } from './wire.js';
+import { goalCheckOf, goalHolds, goalRequirement } from './goal.js';
 
 type Obj = Record<string, unknown>;
-const sql = (s: string) => s.replace(/'/g, "''");
-const letters = (s: string) => s.replace(/[^0-9A-Za-z]/g, '');
 /** One read, including credentials and every page, fits inside the prompt's 2 s context hold. */
 const ITEM_READ_MS = 1000;
 
@@ -164,7 +165,7 @@ const trusted = (a: Author): boolean => TRUSTED.has(a.role) && a.automated !== t
 const BUDGET_WINDOW = 'budget-window';
 /** The kinds of spend a check can cost (#325). */
 const PAID = new Set<string>(['live call', 'hosted browser run', 'model job']);
-export interface Score { unit: string; better: 'lower' | 'higher'; honest_bound: number | null }
+interface Score { unit: string; better: 'lower' | 'higher'; honest_bound: number | null }
 function scoreIn(v: unknown, id: string): Score {
   const bound = isObj(v) ? v.honest_bound ?? null : undefined;
   if (!isObj(v) || typeof v.unit !== 'string' || !v.unit || (v.better !== 'lower' && v.better !== 'higher') || (bound !== null && !(typeof bound === 'number' && Number.isFinite(bound)))) throw Error(`${id}'s score names no unit, no better of lower or higher, or an honest bound that is no number`);
@@ -397,8 +398,9 @@ export class AskTasks {
 
   /** Locks the definition handed for a task, without what outside text added, or asks you first about a formless surface; with none handed it waits. */
   private async lock(t: Opening): Promise<void> {
-    let handed = (await this.json<Handed>(this.o.drafts, 'drafts')).find((d) => (t.item ? d.issue === t.item.source_id : d.ask === t.text));
-    const drafted = handed !== undefined;
+    const goal = t.item && await goalCheckOf(this.o.raw, t.item.source_id);
+    let handed: Handed | undefined = goal ? { requirements: [goalRequirement(goal)] } : (await this.json<Handed>(this.o.drafts, 'drafts')).find((d) => (t.item ? d.issue === t.item.source_id : d.ask === t.text));
+    const drafted = !goal && handed !== undefined;
     if (!handed && t.item) handed = await this.fromCriteria({ ...t, item: t.item });
     if (!handed) return;
     // While the account's window is at your reserve the drafting job waits, and so does the lock (design: Timing and cost).
@@ -439,11 +441,11 @@ export class AskTasks {
       const references: { path: string; sha256: string }[] = [];
       for (const path of Array.isArray(r.references) ? r.references.filter((p): p is string => typeof p === 'string' && p !== '') : []) references.push({ path, sha256: await this.approve(t.session, t.cwd, path, t.onto) });
       const targets = Array.isArray(r.targets) ? r.targets.filter((p): p is string => typeof p === 'string' && p !== '') : [];
-      const bytes = check && !reused.has(check) ? await this.held(t.session, t.cwd, check, t.onto) : undefined;
+      const bytes = check && !goal && !reused.has(check) ? await this.held(t.session, t.cwd, check, t.onto) : undefined;
       const document = check ? reused.get(check) ?? (bytes !== undefined && docCheckIn(bytes) !== undefined) : false;
       requirements.push({
         id: String(r.id), text: String(r.text), source_line: String(r.source_line), refuted_by: String(r.refuted_by), check,
-        check_sha256: check && bytes ? await this.o.keep(bytes, check) : null, on_base: String(r.on_base ?? (document ? 'passes' : 'fails')),
+        check_sha256: goal?.sha256 ?? (check && bytes ? await this.o.keep(bytes, check) : null), on_base: String(r.on_base ?? (document ? 'passes' : 'fails')),
         asserts: (r.asserts as string[] | undefined) ?? [], depth: String(r.depth), oracle: String(r.oracle), near_misses: (r.near_misses as string[] | undefined) ?? [],
         author: authorOf(String(r.source_line)), surface: surfaceOf(r.surface),
         ...(typeof r.expected_ms === 'number' ? { expected_ms: r.expected_ms } : {}), ...(typeof r.deadline_ms === 'number' ? { deadline_ms: r.deadline_ms } : {}),
@@ -689,18 +691,14 @@ export class AskTasks {
     }
   }
 
-  /** The thread a session's start recorded, as SQL. */
-  private threadSql(session: string, thread?: string): string {
-    return thread === undefined ? `(SELECT json_extract(data, '$.thread') FROM events WHERE session_id = '${sql(session)}' AND kind = 'session.start' ORDER BY log_pos DESC LIMIT 1)` : `'${sql(thread)}'`;
-  }
   /** The open tasks of a session's thread with their locked definitions, as the store holds them. */
   private async lockedIn(session: string, thread?: string): Promise<Obj[]> {
     return this.o.raw(`SELECT d.task_ref, d.requirements, d.deliverables, d.issue_rev, d.base_commit, d.budget, d.hash FROM definitions d JOIN tasks t ON t.task_ref = d.task_ref
-      WHERE d.state = 'locked' AND t.state != 'closed' AND t.thread = ${this.threadSql(session, thread)} ORDER BY t.created`) as Promise<Obj[]>;
+      WHERE d.state = 'locked' AND t.state != 'closed' AND t.thread = ${thread === undefined ? threadSql(session) : `'${sql(thread)}'`} ORDER BY t.created`) as Promise<Obj[]>;
   }
   /** The open tasks of a session's thread whose definition hasn't locked (#322). */
   private async unlockedIn(session: string): Promise<string[]> {
-    const rows = (await this.o.raw(`SELECT t.task_ref FROM tasks t WHERE t.state != 'closed' AND t.thread = ${this.threadSql(session)}
+    const rows = (await this.o.raw(`SELECT t.task_ref FROM tasks t WHERE t.state != 'closed' AND t.thread = ${threadSql(session)}
       AND NOT EXISTS (SELECT 1 FROM definitions d WHERE d.task_ref = t.task_ref AND d.state IN ('locked', 'revised')) ORDER BY t.created`)) as { task_ref: string }[];
     return rows.map((r) => String(r.task_ref));
   }
@@ -713,7 +711,7 @@ export class AskTasks {
    * never another the thread opened. Answers the claims it made, in order; one task's failure is reported and the
    * others still claimed.
    */
-  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string } = {}): Promise<string[]> {
+  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; standing?: string | undefined } = {}): Promise<string[]> {
     await this.locking.get(session);
     const made: string[] = [];
     for (const row of await this.lockedIn(session)) {
@@ -725,10 +723,11 @@ export class AskTasks {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
-    // A turn whose claim already stands (a deep_claim with no work since) claims no early task anew.
-    for (const task_ref of o.early === false ? [] : (await this.unlockedIn(session)).filter((t) => t === o.task)) {
+    // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
+    const [stands] = (o.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [o.standing.slice('claim:'.length)]) : []) as { task: string }[];
+    for (const task_ref of o.early === false ? [] : (await this.unlockedIn(session)).filter((t) => t === (stands?.task ?? o.task))) {
       try {
-        made.push(await this.claimEarly(session, agent, cwd, task_ref));
+        made.push(await this.claimEarly(session, agent, cwd, task_ref, o.standing));
       } catch (error) {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
@@ -767,22 +766,26 @@ export class AskTasks {
     return newest?.outcome === 'PASS' && !newest.stale;
   }
   /** A claim on a task whose definition hasn't locked: judged on the repo's spec, its definition pending, or held by the plan window. */
-  private async claimEarly(session: string, agent: string, from: string, task_ref: string): Promise<string> {
+  private async claimEarly(session: string, agent: string, from: string, task_ref: string, standing?: string): Promise<string> {
     const cwd = await this.homeOf(task_ref, from);
-    const head = await (this.o.far?.(session)?.head(cwd) ?? headOf(cwd)).catch(() => undefined);
+    const far = this.o.far?.(session);
+    const head = await (far?.head(cwd) ?? headOf(cwd)).catch(() => undefined);
     const commit = head?.sha ?? '0'.repeat(40);
-    const [{ n } = { n: 0 }] = await this.o.raw(`SELECT COUNT(*) AS n FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ?`, [task_ref]) as { n: number }[];
+    const base = far ? commit : (await baseOf(cwd)) ?? commit;
     const ts = this.o.now();
     const id = ulid(ts);
-    await this.o.append(this.o.connection(session, agent), { v: 2, id, kind: 'claim.made', ts, data: { task_ref, attempt: Number(n) + 1, commit, scope: 'session', predictions: [] } });
-    const claim = `claim:${id}`;
+    if (!standing) {
+      const [{ n } = { n: 0 }] = await this.o.raw(`SELECT COUNT(*) AS n FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ?`, [task_ref]) as { n: number }[];
+      await this.o.append(this.o.connection(session, agent), { v: 2, id, kind: 'claim.made', ts, data: { task_ref, attempt: Number(n) + 1, commit, scope: 'session', predictions: [] } });
+    }
+    const claim = standing ?? `claim:${id}`;
     const why = helperBuilt() ? this.waitingWhy(task_ref) : "deep-evidence isn't built, so this task's prompt couldn't be scrubbed and its definition can't be drafted; run cargo build -p deep-evidence";
     // A lock is on its way when your answer about the definition is still open or its lock is still being made.
     const expected = [...this.pending.values()].some((p) => p.definition.task_ref === task_ref) || this.locking.has(session);
     // The planted wrong program judges the claim on the spec alone, as if its definition were locked with nothing in it.
     const definition: DefinitionState = this.o.plant === 'spec-only-judges-early-claim' ? 'locked' : why ? { blocked: why } : expected ? 'waiting' : 'pending';
     this.early.set(task_ref, { claim, session, agent, cwd });
-    await this.o.run({ claim, session, task: task_ref, commit, base: commit, cwd, deliverables: [], requirements: [], checks: [], definition });
+    await this.o.run({ claim, session, task: task_ref, commit, base, cwd, deliverables: [], requirements: [], checks: [], definition });
     return claim;
   }
   /**
@@ -803,7 +806,7 @@ export class AskTasks {
     // A stand-in recorded since the lock is the base run's finding, not the definition: the hash leaves it out.
     for (const { stand_in: _found, ...r } of stored) {
       const bytes = r.check ? await this.bytesOf(session, cwd, r.check) : undefined;
-      const now = bytes ? sha256Hex(bytes) : null;
+      const now = bytes ? sha256Hex(bytes) : r.check && await goalHolds(this.o.raw, r.check, r.check_sha256) ? r.check_sha256 : null;
       if (r.check && now !== r.check_sha256) changed.push({ check: r.check, approved: r.check_sha256, now });
       const references: { path: string; sha256: string }[] = [];
       for (const ref of r.references ?? []) {
@@ -915,7 +918,7 @@ export class AskTasks {
    * of the session's thread is the issue's.
    */
   async unproven(session: string, issue: number): Promise<{ task_ref: string; left: { id: string; text: string }[]; locked: boolean } | undefined> {
-    const rows = (await this.o.raw(`SELECT t.task_ref FROM tasks t WHERE t.state != 'closed' AND t.thread = ${this.threadSql(session)} ORDER BY t.created`)) as { task_ref: string }[];
+    const rows = (await this.o.raw(`SELECT t.task_ref FROM tasks t WHERE t.state != 'closed' AND t.thread = ${threadSql(session)} ORDER BY t.created`)) as { task_ref: string }[];
     const task = rows.map((r) => String(r.task_ref)).find((ref) => !ref.startsWith('session:') && issueNumber(ref) === issue);
     if (!task) return undefined;
     const left = await this.leftOf(task);

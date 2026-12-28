@@ -11,7 +11,7 @@
 
 use std::{cell::Cell, cell::RefCell, collections::HashMap, sync::Arc, time::Duration};
 
-use deep_shell::ui::dock::{register_panel, Panel, PanelEvent};
+use deep_shell::ui::dock::{register_panel, Panel, PanelRegistry};
 use deep_shell::ui::ObservedElement;
 use deep_shell::ui::{prelude::FluentBuilder as _, *};
 
@@ -43,7 +43,7 @@ mod regions;
 #[path = "pages/wiki.rs"]
 mod rules_page;
 #[path = "pages/session.rs"]
-mod session_page;
+pub(crate) mod session_page;
 type Drawn = fn(
     Stateful<Div>,
     u64,
@@ -1114,15 +1114,6 @@ impl Shipped {
     }
 }
 
-/// The count as the window says it: the menu bar's line, in words.
-pub fn count_line() -> String {
-    let reach = crate::notify::reach();
-    if crate::setup::count().is_some() || !(reach.hub_down || crate::record::connected()) {
-        return crate::menu_bar_line();
-    }
-    reach.count(asks_need_you(count()))
-}
-
 /// The one count sentence, which Home, the list and the menu bar say (#1455), in words that agree with the number
 /// (#2026).
 pub fn asks_need_you(count: usize) -> String {
@@ -1132,11 +1123,11 @@ pub fn asks_need_you(count: usize) -> String {
 /// Teaches the panel registry every shipped view, so a layout can name them.
 pub fn register_views(cx: &mut App) {
     for kind in Kind::every() {
-        register_panel(cx, kind.name(), move |_, _, cx| {
+        register_panel(cx, kind.name(), move |_, cx| {
             Arc::new(cx.new(|cx| Shipped::new(kind, cx)))
         });
     }
-    register_panel(cx, EXTENSION, |_, _, cx| {
+    register_panel(cx, EXTENSION, |_, cx| {
         let view = crate::open::take_pending(cx);
         Arc::new(Slot::new(view, false, cx))
     });
@@ -1199,8 +1190,6 @@ impl Panel for Slot {
     }
 }
 
-impl EventEmitter<PanelEvent> for Slot {}
-
 impl Focusable for Slot {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
@@ -1250,25 +1239,15 @@ pub(crate) fn page_region(page: Option<crate::open::Page>, drawn: impl IntoEleme
     let Some(page) = page else {
         return drawn.into_any_element();
     };
-    let notice = page.notice.map(|notice| {
-        label("open-notice", notice)
-            .h_auto()
-            .py(sizes().space(0))
-            .px(sizes().space(1))
-    });
-    let claim = page.claim.map(|claim| {
-        label(
-            ElementId::Name(format!("claim:{claim}").into()),
-            copy::fill("views.claim", &[&claim]),
-        )
-        .px(sizes().space(1))
-    });
     let inner = div()
         .size_full()
         .flex()
         .flex_col()
-        .children(notice)
-        .children(crate::open::at_labels(claim, page.message))
+        .child(crate::open::at_labels(
+            page.notice,
+            page.claim,
+            page.message,
+        ))
         .child(div().flex_1().min_h_0().w_full().child(drawn));
     match page.address {
         Some(address) => observed(ElementId::Name(address.into()))
@@ -1279,8 +1258,6 @@ pub(crate) fn page_region(page: Option<crate::open::Page>, drawn: impl IntoEleme
         None => inner.into_any_element(),
     }
 }
-
-impl EventEmitter<PanelEvent> for Shipped {}
 
 impl Focusable for Shipped {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -1595,6 +1572,15 @@ pub(crate) fn label(
         .flex()
         .items_center()
         .child(text)
+}
+
+pub(crate) fn whole(id: impl Into<ElementId>, text: String) -> ObservedElement<Stateful<Div>> {
+    observed(id)
+        .role(Role::Label)
+        .aria_label(text.clone())
+        .typed(sizes().body)
+        .flex()
+        .child(div().flex_1().min_w_0().child(text))
 }
 
 /// A page's title: the title role, so a page has one voice (#1458). A title longer than its row wraps, whole, and the
@@ -1946,16 +1932,11 @@ impl Render for Shipped {
                                     );
                                 }
                                 // An older hub gets the one screen naming it and its fix (#41), in place of rows.
-                                drawn.extend(crate::record::older().map(|screen| {
+                                drawn.extend(crate::record::older_side().map(|side| {
                                     div()
                                         .id("hub-older")
-                                        .flex()
-                                        .flex_col()
-                                        .gap(s.space(1))
                                         .px(s.space(1))
-                                        .children(
-                                            screen.lines().map(|line| div().child(line.to_owned())),
-                                        )
+                                        .child(crate::hub::older_says(side))
                                         .into_any_element()
                                 }));
                                 // A view that replaces Needs you draws the section under its heading (#1461).
@@ -2060,16 +2041,15 @@ impl Render for Shipped {
                     }
                 }
                 // Notifications off is its own line at the list's foot, never part of the count (#1455).
-                let notice = (unfinished.is_none() && !reach.hub_down)
-                    .then(|| reach.notice())
-                    .flatten()
-                    .map(|notice| {
-                        label("sidebar-notice", notice)
-                            .block()
-                            .h_auto()
-                            .py(s.space(0))
-                            .px(s.space(1))
-                    });
+                let notified = unfinished.is_none() && !reach.hub_down;
+                let notice = reach.notice().filter(|_| notified).map(|notice| {
+                    control("sidebar-notice", Control::Plain, notice, chrome)
+                        .block()
+                        .h_auto()
+                        .py(s.space(0))
+                        .px(s.space(1))
+                        .on_click(|_, _, cx| crate::opened::settings(cx, "notifications"))
+                });
                 // The list's edge is the one line the window has at rest (#1461): drawn on the list's frame, outside the
                 // list, so the list is as wide as its rows and its inset.
                 page.bg(chrome.ground)
@@ -2321,7 +2301,7 @@ impl Shell {
         crate::open::set_shell(&regions, window.window_handle(), cx);
         // A view that replaces Needs you fills the list's first section (#1461).
         let replaced = (layout.needs_you != NEEDS_YOU)
-            .then(|| regions::build(&layout.needs_you, window, cx))
+            .then(|| PanelRegistry::build_panel(&layout.needs_you, window, cx))
             .flatten()
             .map(|panel| panel.view());
         NEEDS_YOU_VIEW.with(|view| *view.borrow_mut() = replaced);
@@ -2524,7 +2504,7 @@ impl Render for Shell {
                                 }),
                             )
                             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
-                                if event.click_count() == 2 {
+                                if event.click_count == 2 {
                                     this.list_width = chrome::at_actual(sizes().sidebar);
                                     this.resizing = false;
                                     let width = f32::from(this.list_width);

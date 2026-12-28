@@ -121,9 +121,16 @@ pub fn problem(table: &Table, session: &str) -> Option<(String, String)> {
         }
         State::NeedsYou => crate::copy::text("plain.waits_for_answer").to_owned(),
         State::Blocked => crate::copy::text("plain.waits_unblocked").to_owned(),
+        _ if stopped(table, session) => crate::copy::text("plain.stopped_there").to_owned(),
         _ => crate::copy::text("plain.agent_looks_next").to_owned(),
     };
     Some((happened.to_owned(), next))
+}
+
+fn stopped(table: &Table, session: &str) -> bool {
+    table
+        .row_of(&format!("session:{session}"))
+        .is_some_and(|row| row["waits_on"] == "you" || row["word"] == "quiet")
 }
 
 /// Whether the test build was asked to plant `name` (`DEEP_HUB_PLANT`); never in a build without `env-plants`. The
@@ -164,6 +171,29 @@ mod tests {
         assert!(listed("a print preview of the repository").contains(&("repository", "project")));
         assert_eq!(listed("a print preview, approved"), []);
         assert_eq!(listed("Cart totals · needs you"), []);
+    }
+
+    #[test]
+    fn a_failed_check_says_an_agent_looks_next_only_while_one_is_at_work() {
+        let next = |row: serde_json::Value| {
+            let mut table = Table::default();
+            for (at, event) in [
+                serde_json::json!({"kind": "session.start", "writer": "hook", "session": "s1", "data": {}}),
+                serde_json::json!({"kind": "run.finished", "writer": "core", "session": "s1", "data": {"run": "run:1", "outcome": "failed", "check": "unit"}}),
+                serde_json::json!({"kind": "row.set", "writer": "core", "data": row}),
+            ]
+            .iter_mut()
+            .enumerate()
+            {
+                event["log_pos"] = (at + 1).into();
+                event["ts"] = 1.into();
+                table.apply(event);
+            }
+            problem(&table, "s1").expect("the failed check").1
+        };
+        let row = |word: &str| serde_json::json!({"id": "session:s1", "listed": true, "order": "a", "session": "s1", "word": word});
+        assert_eq!(next(row("working")), "The agent looks at it next.");
+        assert_ne!(next(row("quiet")), next(row("working")));
     }
 
     #[test]

@@ -9,11 +9,12 @@ use std::sync::Arc;
 use deep_canvas::document::Issue;
 use deep_canvas_effects::interp::Image;
 use deep_canvas_marks::look::{self, Look, Refusal};
+use deep_canvas_motion::looks;
 use deep_canvas_scene3d::data_roles::used_roles;
 use deep_canvas_scene3d::dress::{self, binds_status};
 use deep_canvas_scene3d::look::Look3;
 use deep_effects_render::look_ops::{self, Finish};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::hub::Hub;
 use crate::snapshot::Unfit;
@@ -58,30 +59,42 @@ impl Hub<'_> {
         self.look_in(doc, &self.look_def_of(doc)?).ok()
     }
 
+    pub(crate) fn drawn_in(&self, doc: &Value) -> Look {
+        self.look_of(doc).unwrap_or_else(|| self.look.clone())
+    }
+
     fn look_in(&self, doc: &Value, def: &Value) -> Result<Look, Refusal> {
         resolved(doc, def).or_else(|refusal| {
             if binds_status(doc) || !self.draws_3d(doc) {
                 return Err(refusal);
             }
-            look::unguarded(def, &bundled())
+            look::unguarded(def, &look::bundled())
         })
     }
 
     pub(crate) fn unresolved_look(&self, doc: &Value) -> Option<Issue> {
-        let named = doc.pointer("/look/asset")?;
         if self.scenario.module_planted.as_deref() == Some(KEEPS_LOOK) {
             return None;
         }
-        let (code, actual) = match self.look_file(doc) {
-            None => ("asset_missing", named.clone()),
-            Some((_, bytes)) => {
-                let def = serde_json::from_slice(&bytes).unwrap_or_default();
-                let refusal = self.look_in(doc, &def).err()?;
-                (refusal.code(), refusal.to_json())
-            }
-        };
-        let path = "look/asset".to_string();
-        Some(Issue::envelope(code, path, actual, UNRESOLVED))
+        let own = doc.pointer("/look/asset");
+        let own = own.map(|name| (name.clone(), "look/asset".to_string()));
+        let shots = looks::named(doc).into_iter();
+        let shots = shots.filter(|_| crate::geometry::popup::draws_3d(doc));
+        let shots = shots.map(|(name, path)| (json!(name), path));
+        own.into_iter().chain(shots).find_map(|(name, path)| {
+            let file = name
+                .as_str()
+                .and_then(|name| self.look_file_named(doc, name));
+            let (code, actual) = match file {
+                None => ("asset_missing", name),
+                Some((_, bytes)) => {
+                    let def = serde_json::from_slice(&bytes).unwrap_or_default();
+                    let refusal = self.look_in(doc, &def).err()?;
+                    (refusal.code(), refusal.to_json())
+                }
+            };
+            Some(Issue::envelope(code, path, actual, UNRESOLVED))
+        })
     }
 
     /// The look `doc` names, where the evidence store holds it.
@@ -115,7 +128,14 @@ impl Hub<'_> {
 
     /// The hash and the bytes of the look a document names by asset, where the store holds it.
     fn look_file(&self, doc: &Value) -> Option<(String, Vec<u8>)> {
-        let name = doc.pointer("/look/asset")?.as_str()?;
+        self.look_file_named(doc, doc.pointer("/look/asset")?.as_str()?)
+    }
+
+    pub(crate) fn look_named(&self, doc: &Value, name: &str) -> Option<Value> {
+        serde_json::from_slice(&self.look_file_named(doc, name)?.1).ok()
+    }
+
+    fn look_file_named(&self, doc: &Value, name: &str) -> Option<(String, Vec<u8>)> {
         let id = name.split('@').next()?;
         let sha = doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()?;
         let bytes = self
@@ -129,7 +149,7 @@ impl Hub<'_> {
         let named = doc.pointer("/look/asset").is_some();
         if !named || self.scenario.module_planted.as_deref() == Some(DROPS_LOOK) {
             return Ok(Dressed {
-                look: Look3::from_roles(self.look.light.clone()),
+                look: Look3::of_session(&self.look),
                 json: Value::Null,
                 finish: Finish::default(),
                 dirt: None,
@@ -153,7 +173,7 @@ impl Hub<'_> {
         let root = &self.scenario.evidence;
         let read = |sha: &str| std::fs::read(crate::evidence::file_of(root, sha)).ok();
         let dress::Dressed { look, json, .. } =
-            dress::dress(doc, json, &bundled(), read).map_err(unfit)?;
+            dress::dress(doc, json, &look::bundled(), read).map_err(unfit)?;
         let colors: BTreeMap<String, [f64; 3]> = (look.roles.iter())
             .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
             .collect();
@@ -190,11 +210,6 @@ impl Hub<'_> {
     }
 }
 
-/// The font files the build ships.
-fn bundled() -> Vec<&'static str> {
-    deep_text::FACES.iter().map(|f| f.file).collect()
-}
-
 /// `def` resolved over the bundled faces for `doc`: the status distance holds wherever status can
 /// show; any other document may use any palette (#464).
 pub(crate) fn resolved(doc: &Value, def: &Value) -> Result<Look, Refusal> {
@@ -203,5 +218,5 @@ pub(crate) fn resolved(doc: &Value, def: &Value) -> Result<Look, Refusal> {
     } else {
         look::Distance::WhereStatusShows
     };
-    look::resolve_in(def, &bundled(), at)
+    look::resolve_in(def, &look::bundled(), at)
 }

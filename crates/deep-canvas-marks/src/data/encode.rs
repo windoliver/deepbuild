@@ -3,8 +3,8 @@ use std::sync::Arc;
 use deep_canvas_geo::Atlas;
 use serde_json::{Map, Value};
 
-use super::{object_or_empty, refuse, scale_named, Scale};
-use crate::scene::Refused;
+use super::{object_or_empty, refuse, role, scale_named, Scale};
+use crate::scene::{Palette, Refused};
 use crate::story::Rows;
 
 pub(super) enum Encoded {
@@ -137,4 +137,23 @@ pub(super) fn lon_lat(encoded: &Encoded, rows: &Rows, i: usize) -> Option<[f64; 
         rows.columns.get(lon)?.number(i)?,
         rows.columns.get(lat)?.number(i)?,
     ])
+}
+
+pub(super) fn scaled_color(
+    scale: &Scale,
+    number: Option<f64>,
+    text: Option<&str>,
+    palette: &Palette,
+    path: &str,
+) -> Result<[u8; 3], Refused> {
+    if scale.ramp() {
+        return match number {
+            Some(v) => Ok(crate::paint::rgb_of(scale.lab(v, palette, path)?)),
+            None => refuse("bad_encode", path),
+        };
+    }
+    match scale.role(number, text) {
+        Some(r) => role(palette, r, path),
+        None => refuse("bad_encode", path),
+    }
 }

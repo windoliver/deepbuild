@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use crate::camera::{cross, dot, length as len, sub};
 use crate::ops::sqrt;
 
 mod relative;
@@ -38,6 +39,10 @@ pub enum Shape {
     Plate {
         corners: Arc<[V3]>,
         half: f64,
+    },
+    Prism {
+        top: Arc<[V3]>,
+        drop: V3,
     },
 }
 
@@ -174,23 +179,7 @@ const NEAR: f64 = 0.01;
 /// degrees, is on it: what f64 arithmetic on a placed transform leaves.
 const ON_GRID: f64 = 1e-6;
 
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn len(a: V3) -> f64 {
-    sqrt(dot(a, a))
-}
-fn lerp(a: V3, b: V3, t: f64) -> V3 {
+pub(crate) fn lerp(a: V3, b: V3, t: f64) -> V3 {
     [
         a[0] + (b[0] - a[0]) * t,
         a[1] + (b[1] - a[1]) * t,
@@ -217,6 +206,16 @@ impl Shape {
             }
             Shape::Heights(h) => h.aabb(),
             Shape::Plate { corners, half } => crate::plate::bounds(corners, *half),
+            Shape::Prism { top, drop } => crate::plate::prism_bounds(top, *drop),
+        }
+    }
+
+    pub(crate) fn hull(&self) -> Option<crate::plate::Hull> {
+        match self {
+            Shape::Obb { c, axes, half } => Some(crate::plate::of_box(*c, axes, *half)),
+            Shape::Plate { corners, half } => Some(crate::plate::of_plate(corners, *half)),
+            Shape::Prism { top, drop } => Some(crate::plate::of_prism(top, *drop)),
+            Shape::Ball { .. } | Shape::Capsule { .. } | Shape::Heights(_) => None,
         }
     }
 }
@@ -294,7 +293,7 @@ fn seg_box(a: V3, b: V3, c: V3, axes: &[V3; 3], half: V3) -> f64 {
     least_along(|t| box_sdf(lerp(a, b, t), c, axes, half))
 }
 
-fn least_along(f: impl Fn(f64) -> f64) -> f64 {
+pub(crate) fn least_along(f: impl Fn(f64) -> f64) -> f64 {
     let (mut lo, mut hi) = (0.0f64, 1.0f64);
     for _ in 0..80 {
         let m1 = lo + (hi - lo) * 0.381_966_011_250_105;
@@ -382,6 +381,18 @@ pub fn depth(x: &Shape, y: &Shape) -> f64 {
         (Plate { corners, half }, Capsule { a, b, r })
         | (Capsule { a, b, r }, Plate { corners, half }) => {
             r - least_along(|t| crate::plate::signed_distance(lerp(*a, *b, t), corners, *half))
+        }
+        (Prism { top, drop }, Ball { c, r }) | (Ball { c, r }, Prism { top, drop }) => {
+            r - crate::plate::prism_distance(*c, top, *drop)
+        }
+        (Prism { top, drop }, Capsule { a, b, r }) | (Capsule { a, b, r }, Prism { top, drop }) => {
+            r - least_along(|t| crate::plate::prism_distance(lerp(*a, *b, t), top, *drop))
+        }
+        (Prism { .. }, _) | (_, Prism { .. }) => {
+            let hulls = x.hull().zip(y.hull());
+            hulls.map_or(f64::NEG_INFINITY, |(a, b)| {
+                crate::plate::least_overlap(&a, &b)
+            })
         }
     }
 }

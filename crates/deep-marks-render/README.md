@@ -10,6 +10,7 @@ The [strip renderer](src/gpu.rs) also runs as a library. It cuts marks into stri
 
 - `src/main.rs`: subcommands, request parsing and the `planted` values.
 - `src/macos.rs`: the deep-shell view and its session caches (macOS only).
+- `src/gpu.rs`, `src/strips.rs` and `src/strips.wgsl`: the strip renderer. `Vello2d::draw_parts` draws marks that stay apart in one pass and touches only the tiles they cover. `src/grid_gpu.rs`: a regular grid of cells as one instanced draw.
 - `src/raster.rs`: `raster` and `geometry` through deep-marks-vello. `src/status.rs`: where status marks and the legend go, shared by both renderers. `src/asset.rs`: assets read from the content-addressed store by sha256.
 - Tests: `tests/*.rs` drive the built binary; the offscreen window tests are macOS only.
 - Vello drawing both CPU renderers share goes in deep-marks-vello; mark logic in deep-canvas-marks.

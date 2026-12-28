@@ -7,6 +7,7 @@
 //! draws once. A revision the view can't evaluate or draw gives its reason, which the panel shows in the layer's place.
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -16,13 +17,15 @@ use std::time::{Duration, Instant};
 use deep_canvas::camera::{Offsets, NO_TURN};
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas_effects::particles::spec::Refusal;
+use deep_canvas_marks::boil::Boil;
+use deep_canvas_marks::hand;
 use deep_canvas_marks::scene::Record;
 use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::{Program, State};
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::dress::Dressed;
 use deep_canvas_scene3d::light::Texels;
-use deep_canvas_scene3d::scene::{Assets, Labels, Scene};
+use deep_canvas_scene3d::scene::{Assets, Camera, Labels, Scene};
 use deep_effects_render::drawn::{frame3, Frame3, Post3};
 use deep_effects_render::frame::{Effects, Shared as Post};
 use deep_effects_render::scene::{staged, Staged};
@@ -32,7 +35,7 @@ use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::{Module3, Shared};
 use deep_shell::ui::{
-    px, size, App, AsyncWindowContext, Bounds, Pixels, RenderImage, Task, Window,
+    px, size, App, AsyncWindowContext, Bounds, ImageFrame, Pixels, RenderImage, Task, Window,
 };
 use serde_json::{json, Map, Value};
 
@@ -43,6 +46,8 @@ const FLICKS: u128 = 705_600_000;
 pub(crate) const PATH: Path = Path::ZeroCopy;
 
 const ASSET: &str = "/look/asset";
+
+const QUIET: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reason {
@@ -92,6 +97,30 @@ impl Session {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Played {
+    pub form: String,
+    pub look: Option<String>,
+    pub flat: bool,
+    pub from: i64,
+    pub readings: BTreeMap<String, Value>,
+}
+
+impl Played {
+    pub fn of(layer: &Value) -> Option<Played> {
+        let text = |key: &str| layer[key].as_str().map(str::to_owned);
+        let scene = text("scene");
+        let readings = layer["readings"].as_object().into_iter().flatten();
+        Some(Played {
+            flat: scene.is_none(),
+            form: scene.or_else(|| text("page"))?,
+            look: text("look"),
+            from: layer["from"].as_i64().unwrap_or(0),
+            readings: readings.map(|(k, v)| (k.clone(), v.clone())).collect(),
+        })
+    }
+}
+
 fn held() -> Result<&'static Sealed, Reason> {
     // fixed: the sealed module registry, built on first use
     static HELD: OnceLock<Result<Sealed, String>> = OnceLock::new();
@@ -124,11 +153,13 @@ pub(crate) fn readback_buffers() -> u64 {
 
 enum Ask {
     /// A revision's canonical document, by its hash in the evidence store.
-    Scene(String, Option<String>),
+    Scene(Played),
+    Rate(f64),
     Frame {
         t: i64,
         room: [u32; 2],
         offsets: Offsets,
+        still: bool,
     },
     /// #2494's fixture: the bytes of the slot that holds a frame, and its size.
     #[cfg(feature = "canvas-fixture")]
@@ -150,7 +181,8 @@ struct Told {
     took: Duration,
     /// Why the view draws nothing.
     reason: Option<Reason>,
-    items: Option<Arc<RenderImage>>,
+    camera: Option<Camera>,
+    items: Option<painter::Overlay>,
     views: Vec<hosted::Laid>,
     #[cfg(feature = "canvas-fixture")]
     times: Vec<(u64, i64, Value)>,
@@ -169,9 +201,10 @@ pub struct SceneView {
     /// was asked for yet.
     asked: Rc<Cell<u64>>,
     room: [u32; 2],
+    still: bool,
     fresh: bool,
+    steered: u64,
     pub(crate) caught_up: bool,
-    items: Vec<Arc<RenderImage>>,
     wake_at: Option<(i64, Task<()>)>,
     /// #2494's fixture: the frame the last paint latched.
     #[cfg(feature = "canvas-fixture")]
@@ -182,25 +215,35 @@ pub struct SceneView {
 
 impl SceneView {
     /// A view whose documents and assets are read from `evidence`; its render thread ends with it.
-    pub fn new(evidence: PathBuf) -> SceneView {
-        SceneView::on(evidence, None)
+    pub fn new(evidence: PathBuf, flat: bool) -> SceneView {
+        match flat {
+            true => SceneView::with(move |asked, told| page::render(evidence, asked, told)),
+            false => SceneView::on(evidence, None),
+        }
     }
 
     fn on(evidence: PathBuf, gpu: Option<Arc<Gpu>>) -> SceneView {
+        SceneView::with(move |asked, told| render(evidence, gpu, asked, told))
+    }
+
+    fn with(
+        render: impl FnOnce(mpsc::Receiver<Ask>, Arc<Mutex<Told>>) + Send + 'static,
+    ) -> SceneView {
         let (asks, asked) = mpsc::channel();
         let told = Arc::new(Mutex::new(Told::default()));
         let theirs = told.clone();
         SceneView {
             asks,
             told,
-            render: std::thread::spawn(move || render(evidence, gpu, asked, theirs)),
+            render: std::thread::spawn(move || render(asked, theirs)),
             clock: (Instant::now(), 0),
             session: Session::default(),
             asked: Rc::default(),
             room: [0, 0],
+            still: false,
             fresh: false,
+            steered: 0,
             caught_up: true,
-            items: Vec::new(),
             wake_at: None,
             #[cfg(feature = "canvas-fixture")]
             latched: None,
@@ -210,10 +253,11 @@ impl SceneView {
     }
 
     /// Takes a revision: its canonical document, by its hash.
-    pub fn show(&mut self, scene: &str, look: Option<&str>) {
-        let _ = self
-            .asks
-            .send(Ask::Scene(scene.to_owned(), look.map(str::to_owned)));
+    pub fn show(&mut self, played: &Played) {
+        if self.session.playhead.is_none() && played.from > self.now() {
+            self.clock = (Instant::now(), played.from);
+        }
+        let _ = self.asks.send(Ask::Scene(played.clone()));
         self.fresh = true;
     }
 
@@ -234,6 +278,7 @@ impl SceneView {
             self.clock = (Instant::now(), self.now());
         }
         self.session = session;
+        let _ = self.asks.send(Ask::Rate(self.rate()));
         (self.fresh, self.caught_up) = (true, false);
         if self.room != [0, 0] && self.asked.get() == lock(&self.told).answered {
             self.ask(self.now(), self.room);
@@ -241,10 +286,19 @@ impl SceneView {
     }
 
     fn ask(&mut self, t: i64, room: [u32; 2]) {
-        (self.fresh, self.room) = (false, room);
         self.asked.set(self.asked.get() + 1);
+        if self.fresh {
+            self.steered = self.asked.get();
+        }
+        (self.fresh, self.room) = (false, room);
+        let still = self.still && self.session.playhead.is_none();
         let offsets = self.session.offsets;
-        let _ = self.asks.send(Ask::Frame { t, room, offsets });
+        let _ = self.asks.send(Ask::Frame {
+            t,
+            room,
+            offsets,
+            still,
+        });
     }
 
     pub fn now(&self) -> i64 {
@@ -272,9 +326,19 @@ impl SceneView {
         lock(&self.told).t
     }
 
+    pub fn camera(&self) -> Option<Camera> {
+        lock(&self.told).camera.clone()
+    }
+
+    pub fn page(&self) -> Option<Arc<RenderImage>> {
+        let told = lock(&self.told);
+        let items = (told.items.as_ref()).filter(|_| told.ui.is_none() && told.reason.is_none());
+        items.map(|items| items.image.clone())
+    }
+
     pub fn draws_items(&self) -> bool {
         let told = lock(&self.told);
-        told.items.is_some() && told.reason.is_none()
+        told.drawn > 0 && told.reason.is_none()
     }
 
     /// Paints the newest ready slot in `bounds`, from its top left at the size its frame fits there, and returns
@@ -287,28 +351,21 @@ impl SceneView {
             origin: bounds.origin,
             size: size(side(0), side(1)),
         };
-        let shown = (told.ui.as_ref()).and_then(|ui| crate::gpu_view::paint(ui, fitted, window));
+        let shown = match &told.ui {
+            Some(ui) => crate::gpu_view::paint(ui, fitted, window),
+            None => Some(told.drawn).filter(|drawn| *drawn > 0),
+        };
         let scale = window.scale_factor();
         let laid = told.views.iter().filter(|_| told.reason.is_none());
         let laid = laid.map(|l| (l, hosted::bounds(fitted, l.rect, scale)));
-        let mut painted: Vec<Arc<RenderImage>> = Vec::new();
         if let Some(items) = told.items.as_ref().filter(|_| told.reason.is_none()) {
-            let _ = window.paint_image(fitted, fitted, Default::default(), items.clone(), 0, false);
-            painted.push(items.clone());
+            items.paint(fitted, window);
         }
         for (view, at) in laid {
             crate::gpu_view::paint(&view.ui, at, window);
             if let Some(items) = &view.items {
-                let _ = window.paint_image(at, at, Default::default(), items.clone(), 0, false);
-                painted.push(items.clone());
+                items.paint(at, window);
             }
-        }
-        let gone = std::mem::replace(&mut self.items, painted);
-        for gone in gone
-            .into_iter()
-            .filter(|g| self.items.iter().all(|i| i.id != g.id))
-        {
-            let _ = window.drop_image(gone);
         }
         #[cfg(feature = "canvas-fixture")]
         {
@@ -328,8 +385,11 @@ impl SceneView {
             true => told.valid_until.is_some_and(|v| v <= t),
             false => told.asked_t != Some(t),
         };
-        let due = self.fresh || room != self.room || stale;
-        self.caught_up |= !due && !under_way && shown == Some(told.drawn);
+        let still = cx.reduce_motion();
+        let due = self.fresh || room != self.room || stale || still != self.still;
+        self.still = still;
+        let steered = !self.fresh && told.answered >= self.steered;
+        self.caught_up |= steered && shown >= Some(told.drawn);
         if due && !under_way {
             self.ask(t, room);
         }
@@ -353,8 +413,7 @@ impl SceneView {
         if self.wake_at.as_ref().is_some_and(|(at, _)| *at == until) {
             return;
         }
-        let flicks = ((until - t).max(0) as f64 / self.rate()).ceil() as u128;
-        let wake = Duration::from_nanos((flicks * 1_000_000_000).div_ceil(FLICKS) as u64);
+        let wake = wall_time(until - t, self.rate());
         #[cfg(feature = "canvas-fixture")]
         let wake = match crate::canvas_fixture::view_plant() {
             Some("sleeps_past_valid_until") => wake + Duration::from_millis(250),
@@ -365,11 +424,12 @@ impl SceneView {
                 .refresh_interval(cx)
                 .unwrap_or(Duration::from_millis(17));
         let ask = wake.saturating_sub(lead);
-        let (asks, asked, room, offsets) = (
+        let (asks, asked, room, offsets, still) = (
             self.asks.clone(),
             self.asked.clone(),
             self.room,
             self.session.offsets,
+            self.still,
         );
         let view = window.current_view();
         let now = Instant::now();
@@ -380,6 +440,7 @@ impl SceneView {
                 t: until,
                 room,
                 offsets,
+                still,
             });
             until_instant(cx, now + wake).await;
             if let Some(view) = view {
@@ -408,6 +469,11 @@ impl SceneView {
         self.asks.send(Ask::Read(frame, to)).ok()?;
         from.recv().ok()?
     }
+}
+
+fn wall_time(flicks: i64, rate: f64) -> Duration {
+    let nanos = flicks.max(0) as f64 * 1e9 / (FLICKS as f64 * rate);
+    Duration::from_nanos(nanos.ceil() as u64)
 }
 
 async fn until_instant(cx: &AsyncWindowContext, at: Instant) {
@@ -470,10 +536,7 @@ fn lacks(doc: &Value, held: &Sealed) -> Option<Reason> {
 
 /// The reason for a canvas module the view doesn't hold.
 fn missing(module: &str) -> Reason {
-    Reason {
-        recorded: crate::copy::english("views.module_missing", &[&module]),
-        shown: crate::copy::fill("views.module_missing", &[&module]),
-    }
+    refused("views.module_missing", module)
 }
 
 /// The reason for a part of the frame the view doesn't draw.
@@ -483,7 +546,7 @@ fn absent(what: &str) -> Reason {
 
 fn refused(key: &'static str, at: &str) -> Reason {
     Reason {
-        recorded: crate::copy::english(key, &[&at]),
+        recorded: format!("{}: {at}", key.trim_start_matches("views.")),
         shown: crate::copy::fill(key, &[&at]),
     }
 }
@@ -495,11 +558,33 @@ fn fitted(doc: &Value, room: [u32; 2]) -> [u32; 2] {
     [0, 1].map(|i| ((side(i) * scale).round() as u32).clamp(1, room[i]))
 }
 
+type Hand = (Arc<hand::Look>, u64);
+
+fn hand_of(def: &Value, doc: &Value) -> Option<Hand> {
+    let page = [0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(0.0));
+    let look = deep_canvas_marks::drawn::read_look(def, page).ok()??;
+    Some((look, deep_canvas::document::seed(doc)))
+}
+
+fn drawing_at(hand: Option<&Hand>, (t, still): (i64, bool)) -> Option<(Boil, u32)> {
+    let boil = hand.and_then(|(look, seed)| hand::boil_of(look, *seed))?;
+    Some((boil, boil.drawing(t, still)))
+}
+
+fn boiling(hand: Option<&Hand>, (t, still): (i64, bool), until: i64) -> i64 {
+    let boil = drawing_at(hand.filter(|_| !still), (t, still));
+    let next = boil.and_then(|(boil, _)| boil.next(t));
+    next.map_or(until, |next| next.min(until))
+}
+
 struct Held {
     doc: Value,
     program: Program,
+    sized: deep_play::scene::SizedProgram,
     look: Dressed,
     dirt: Dirt,
+    hand: Option<Hand>,
+    shots: Shots,
     items: Option<Map<String, Value>>,
     parts: Vec<painter::Part>,
     read_assemblies: std::collections::BTreeSet<String>,
@@ -511,14 +596,19 @@ const OVERLAYS_IN_CLEAN: &str = "overlays_in_the_clean_look";
 const PAINT_ROLES_IN_CLEAN: &str = "paint_roles_in_the_clean_look";
 
 impl Held {
-    fn drawn_in(&self, _plant: &str) -> std::borrow::Cow<'_, Dressed> {
+    fn worn(&self, t: i64) -> (&Dressed, &Dirt) {
+        let own = self.shots.as_ref().and_then(|shots| shots.at(t));
+        own.map_or((&self.look, &self.dirt), |(look, dirt)| (look, dirt))
+    }
+
+    fn drawn_in<'a>(&self, look: &'a Dressed, _plant: &str) -> std::borrow::Cow<'a, Dressed> {
         #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
         if crate::canvas_fixture::draws_clean(_plant) {
             if let Ok((clean, _)) = dressed(&self.doc, None, &|_| None) {
                 return std::borrow::Cow::Owned(clean);
             }
         }
-        std::borrow::Cow::Borrowed(&self.look)
+        std::borrow::Cow::Borrowed(look)
     }
 }
 
@@ -540,7 +630,9 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
     )
     .map_err(|r| format!("{}: {}", r.code, r.path))?;
     let (look, dirt) = dressed(&doc, session, read)?;
+    let shots = of_shots(&doc, read)?;
     let session = session.cloned();
+    let hand = hand_of(&look.json, &doc);
     let items = flat(&doc);
     let parts = painter::parts(&doc);
     let shown = items.iter().chain(parts.iter().map(|(_, part)| part));
@@ -548,8 +640,11 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
     Ok(Held {
         doc,
         program,
+        sized: Default::default(),
         look,
         dirt,
+        hand,
+        shots,
         items,
         parts,
         read_assemblies,
@@ -558,20 +653,30 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
     })
 }
 
-fn within_the_transport(program: &Program, t: i64) -> i64 {
+fn within_the_transport(program: &Program, t: i64, short_of_its_end: i64) -> i64 {
     let transport = program.motion.transport;
     match transport.span {
         Some(span) if span > 0 && !transport.ping_pong => {
-            let last = transport.start + span - 1;
-            t - (program.position(t).0 - last).max(0)
+            let end = transport.start + span;
+            let at = |t: i64| program.position(t).0;
+            match program.options.input.iter().any(|entry| at(entry.t) >= end) {
+                true => t,
+                false => t - (at(t) + short_of_its_end - end).max(0),
+            }
         }
         _ => t,
     }
 }
 
+fn stands(program: &Program, (t, still): (i64, bool), short_of_its_end: i64) -> (i64, bool) {
+    let rests = still && program.motion.transport.holds;
+    let t = if rests { program.rests_at() } else { t };
+    (within_the_transport(program, t, short_of_its_end), rests)
+}
+
 fn evaluated(
     held: &Held,
-    t: i64,
+    (t, still): (i64, bool),
     px: [u16; 2],
     offsets: &Offsets,
     labels: &mut Labels,
@@ -587,17 +692,22 @@ fn evaluated(
     #[cfg(feature = "canvas-fixture")]
     let validity = crate::canvas_fixture::validity(validity);
     held.program.evaluate(t, validity, &mut state);
-    let posed = deep_canvas_motion::shots::posed_at(&held.doc, t, &held.program, &state);
+    let posed = deep_canvas_motion::shots::posed_at(&held.doc, (t, still), &held.program, &state);
     #[cfg(feature = "canvas-fixture")]
     let posed = posed.filter(|_| !crate::canvas_fixture::draws_first_camera());
     let doc = posed.as_ref().unwrap_or(&held.doc);
-    let look = held.drawn_in(PAINT_ROLES_IN_CLEAN);
+    let (look, dirt) = held.worn(t);
+    let look = held.drawn_in(look, PAINT_ROLES_IN_CLEAN);
     let mut frame = staged(doc, t, &look.json, &mut |doc, t| {
-        deep_play::scene::evaluate_in(doc, t, look.look.clone(), px, &mut *labels, read, fills)
+        let own = std::ptr::eq(doc, &held.doc).then(|| held.sized.of(doc, px));
+        let (mut look, program) = (look.look.clone(), own.flatten());
+        look.reduced_motion = still;
+        let program = program.as_deref();
+        deep_play::scene::evaluate_held(doc, t, look, px, &mut *labels, read, fills, program)
             .map_err(|r| Refusal::new(r.code, r.path, ""))
     })
     .map_err(|r| format!("{}: {}", r.code, r.path))?;
-    frame.settings.dirt = held.dirt.clone().or(frame.settings.dirt.take());
+    frame.settings.dirt = dirt.clone().or(frame.settings.dirt.take());
     held.memo.borrow_mut().take_mapped();
     if *offsets != Offsets::default() {
         let shot = doc.as_object().filter(|_| posed.is_some());
@@ -626,6 +736,11 @@ fn evaluated(
     Ok((frame, over, posed.is_some(), state))
 }
 
+fn lit(held: &Held, t: i64, scene: &mut Scene, read: Assets<'_>) -> Result<(), Reason> {
+    deep_effects_render::lamps::shape(scene, &held.doc, t, read)
+        .map_err(|r| format!("{}: {}", r.code, r.path).into())
+}
+
 pub fn undrawn(doc: Value, read: Assets<'_>) -> Option<Reason> {
     let held = match load(doc, None, read) {
         Ok(held) => held,
@@ -634,19 +749,41 @@ pub fn undrawn(doc: Value, read: Assets<'_>) -> Option<Reason> {
     let side = |i: usize| held.doc["size"][i].as_f64().unwrap_or(1.0).max(1.0);
     let px = [side(0), side(1)].map(|s| s.min(f64::from(u16::MAX)) as u16);
     let mut stored = maps::Stored(read);
-    let none = Offsets::default();
-    let drawn = evaluated(&held, 0, px, &none, &mut Labels::new(), read, &mut stored);
+    let (none, mut labels) = (Offsets::default(), Labels::new());
+    let drawn = evaluated(&held, (0, false), px, &none, &mut labels, read, &mut stored);
     let size = px.map(u32::from);
-    drawn.err().or_else(|| hosted::refused(&held, size, read))
+    drawn
+        .err()
+        .or_else(|| hosted::refused(&held, size, &labels, read))
 }
 
 mod dressed;
 mod hosted;
 mod maps;
+mod page;
 mod painter;
 use deep_canvas_marks::look::Look;
-use dressed::{dressed, session_look, Dirt};
+use dressed::{dressed, of_shots, session_look, Dirt, Shots};
 use painter::{assemblies_read, flat, Painter};
+
+fn next(asks: &mpsc::Receiver<Ask>, hold: Duration, quiet: impl FnOnce()) -> Option<Ask> {
+    match asks.recv_timeout(hold + QUIET) {
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            quiet();
+            asks.recv().ok()
+        }
+        ask => ask.ok(),
+    }
+}
+
+fn free_targets(shared: &Mutex<Shared>, view: &mut View) {
+    view.free_unseen_slots();
+    let mut shared = lock(shared);
+    if let Some(renderer) = shared.renderer.as_mut() {
+        renderer.free_targets(view.device());
+    }
+    shared.post.iter_mut().for_each(|post| post.rest());
+}
 
 /// The render thread: the view, its renderer and each frame's evaluation, off the UI thread, until the panel lets
 /// the view go.
@@ -676,9 +813,15 @@ fn render(
     let mut frame = 0;
     #[cfg(feature = "canvas-fixture")]
     let mut slots: Vec<(u64, usize, [u32; 2])> = Vec::new();
-    for ask in asks {
-        let (t, room, offsets) = match ask {
-            Ask::Scene(sha, look) => {
+    let (mut hold, mut rate) = (Duration::ZERO, 1.0);
+    while let Some(ask) = next(&asks, hold, || {
+        free_targets(&shared, &mut view);
+        views.free_targets();
+    }) {
+        let (t, room, offsets, still) = match ask {
+            Ask::Scene(Played {
+                form: sha, look, ..
+            }) => {
                 let doc = read(&sha).and_then(|b| serde_json::from_slice(&b).ok());
                 let session = (look.as_deref())
                     .and_then(|sha| serde_json::from_slice::<Value>(&read(sha)?).ok())
@@ -688,9 +831,9 @@ fn render(
                     drawn_in = session.clone();
                 }
                 scene = match (doc, &session, look) {
-                    (None, ..) => Err(Reason::from("asset_missing: the revision's document")),
+                    (None, ..) => Err(refused("views.asset_missing", "the revision's document")),
                     (Some(_), None, Some(_)) => {
-                        Err(Reason::from("asset_missing: the session's look"))
+                        Err(refused("views.asset_missing", "the session's look"))
                     }
                     (Some(doc), ..) => load(doc, session.as_ref(), &read),
                 };
@@ -701,7 +844,16 @@ fn render(
                 lock(&told).reason = scene.as_ref().err().cloned();
                 continue;
             }
-            Ask::Frame { t, room, offsets } => (t, room, offsets),
+            Ask::Rate(asked) => {
+                rate = asked;
+                continue;
+            }
+            Ask::Frame {
+                t,
+                room,
+                offsets,
+                still,
+            } => (t, room, offsets, still),
             #[cfg(feature = "canvas-fixture")]
             Ask::Read(frame, to) => {
                 let slot = slots.iter().find(|(f, ..)| *f == frame);
@@ -714,20 +866,31 @@ fn render(
         // The frame at `t`: evaluated as render-back evaluates it, drawn into a free slot and waited for here, never
         // on the UI thread. With no free slot the frame is skipped.
         let drawn = scene.as_ref().map_err(Reason::clone).and_then(|held| {
-            let t = within_the_transport(&held.program, t);
+            let (t, rests) = stands(&held.program, (t, still), 1);
             let size = fitted(&held.doc, room);
             view.resize(size);
             let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
-            let (mut frame_at, drawn, posed, state) =
-                evaluated(held, t, px, &offsets, &mut labels, &read, &mut maps)?;
+            let (mut frame_at, drawn, posed, state) = evaluated(
+                held,
+                (t, still),
+                px,
+                &offsets,
+                &mut labels,
+                &read,
+                &mut maps,
+            )?;
             let placed = hosted::placed(held, size)?;
-            let at = (t, size);
+            let at = ((t, still), size);
             #[cfg(feature = "canvas-fixture")]
             let at = (
-                at.0 * i64::from(!crate::canvas_fixture::draws_items_at_zero()),
+                (
+                    at.0 .0 * i64::from(!crate::canvas_fixture::draws_items_at_zero()),
+                    still,
+                ),
                 size,
             );
             let items = painter.paint(held, &mut frame_at.scene, &state, at, &placed, &evidence)?;
+            lit(held, t, &mut frame_at.scene, &read)?;
             let moves = posed || frame_at.moves();
             lock(&fx).stage(&frame_at);
             *lock(&over) = drawn;
@@ -767,23 +930,27 @@ fn render(
                     }
                 }
             }
-            let laid = views.draw(&placed, t, frame, &read)?;
+            let laid = views.draw(&placed, (t, still), frame, &labels, &read)?;
             // A frame whose effects move with t is due again as soon as it shows.
             let until = if moves {
                 Some(t + 1)
             } else {
                 state.valid_until
             };
-            let until = until.filter(|v| within_the_transport(&held.program, *v) == *v);
-            Ok((drawn.map(|d| (d.frame, d.size, t)), until, (items, laid)))
+            let plays = |v: &i64| within_the_transport(&held.program, *v, 1) == *v;
+            let until = until.filter(|v| !rests && plays(v));
+            let until = until.map(|until| boiling(held.hand.as_ref(), (t, still), until));
+            let seen = next.0.camera.clone();
+            let drawn = drawn.map(|d| (d.frame, d.size, t, seen));
+            Ok((drawn, until, (items, laid)))
         });
         let mut told = lock(&told);
         told.answered += 1;
         told.took = started.elapsed();
         match drawn {
             Ok((drawn, valid_until, (items, laid))) => {
-                if let Some((frame, size, drawn_t)) = drawn {
-                    (told.drawn, told.size) = (frame, size);
+                if let Some((frame, size, drawn_t, seen)) = drawn {
+                    (told.drawn, told.size, told.camera) = (frame, size, Some(seen));
                     (told.t, told.asked_t) = (Some(drawn_t), Some(t));
                     (told.items, told.views) = (items, laid);
                 }
@@ -791,6 +958,7 @@ fn render(
             }
             Err(why) => (told.reason, told.valid_until) = (Some(why), None),
         }
+        hold = wall_time(told.valid_until.unwrap_or(t) - t, rate);
     }
     views.close();
     crate::gpu_view::unwatch(&ui);

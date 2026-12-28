@@ -1,3 +1,4 @@
+use deep_canvas::document::elements_in;
 use serde_json::{Map, Value};
 
 pub struct Bake<'a> {
@@ -27,12 +28,7 @@ impl<'a> Bake<'a> {
 
     pub fn changes(&self, path: &str) -> Vec<i64> {
         let (item, array) = path.split_once('.').unwrap_or((path, ""));
-        let mut out: Vec<i64> = self
-            .ranges
-            .get(item)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let mut out: Vec<i64> = elements_in(self.ranges.get(item))
             .filter(|r| r.get("array").and_then(Value::as_str) == Some(array))
             .filter_map(|r| r.get("step").and_then(Value::as_i64))
             .collect();

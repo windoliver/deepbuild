@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and the Metal device; its first test draws three Khronos samples and 49 single spheres and traces them all in the test process", "timed": [], "slow": ["ac1.test.ts"] }

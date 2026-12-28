@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use deep_canvas::interval::{self as iv, Iv};
 use serde_json::{json, Map, Value};
 
-use crate::check::{acc_key, key, CheckOptions, Checked};
+use crate::check::{acc_key, key, CheckOptions};
 use crate::graph::{self, Arg, Body, Count, From, Issue, Operator, Origin, Sc, Step, Tex, Ty};
 
 pub const F32_MAX: f64 = f32::MAX as f64;
@@ -928,7 +928,7 @@ impl Env<'_> {
             let n = lanes_of(&t);
             let l = match sc_of(&t) {
                 Some(Sc::F32) if s.op == "cells@1" => {
-                    let p = args.iter().find(|(q, _)| q == "p").map(|(_, f)| f.hull());
+                    let p = given(args, "p").map(Fact::hull);
                     match (k.ends_with(".center"), p) {
                         (true, Some(p)) if p.finite() => Lane::of(p.iv().add(Iv::new(-2.0, 2.0))),
                         (true, _) => Lane::TOP,
@@ -936,7 +936,7 @@ impl Env<'_> {
                     }
                 }
                 Some(Sc::F32) if s.op == "triplanar_sample@1" => {
-                    let tex = args.iter().find(|(q, _)| q == "tex").map(|(_, f)| f.hull());
+                    let tex = given(args, "tex").map(Fact::hull);
                     match (k.ends_with(".weights"), tex) {
                         (true, _) => Lane::range(0.0, 1.0),
                         (false, Some(t)) if t.finite() => t,
@@ -960,10 +960,8 @@ impl Env<'_> {
         args: &[(String, Fact)],
     ) -> Result<Fact, Why> {
         let get = |p: &str| {
-            args.iter()
-                .find(|(q, _)| q == p)
-                .map(|(_, f)| f.clone())
-                .unwrap_or_else(|| Fact::of(vec![type_range(sc)]))
+            let given = given(args, p).cloned();
+            given.unwrap_or_else(|| Fact::of(vec![type_range(sc)]))
         };
         let whole = type_range(sc);
         let fit = |l: Lane| {
@@ -1035,15 +1033,7 @@ impl Env<'_> {
             }
             "split" => Fact::of(pick(s, &get("x")).lanes.into_iter().map(fit).collect()).splat(n),
             "convert" => Fact::of(get("x").lanes.into_iter().map(fit).collect()).splat(n),
-            "compose" => Fact::of(
-                ["x", "y", "z", "w"]
-                    .iter()
-                    .filter(|p| args.iter().any(|(q, _)| q == *p))
-                    .flat_map(|p| get(p).lanes)
-                    .map(fit)
-                    .collect(),
-            )
-            .splat(n),
+            "compose" => Fact::of(composed(args).map(fit).collect()).splat(n),
             "index" => Fact::of(vec![fit(get("a").hull())]).splat(n),
             "read" => Fact::of(vec![fit(get("buf").hull())]).splat(n),
             "size" => Fact::of(vec![Lane::range(1.0, MAX_SIDE); n]),
@@ -1075,12 +1065,7 @@ impl Env<'_> {
         n: usize,
         args: &[(String, Fact)],
     ) -> Result<Fact, Why> {
-        let get = |p: &str| {
-            args.iter()
-                .find(|(q, _)| q == p)
-                .map(|(_, f)| f.clone())
-                .unwrap_or_else(|| Fact::top(1))
-        };
+        let get = |p: &str| given(args, p).cloned().unwrap_or_else(|| Fact::top(1));
         let finite = |f: &Fact| {
             if f.finite() {
                 Ok(())
@@ -1117,13 +1102,7 @@ impl Env<'_> {
             }
             "convert" => get("x"),
             "split" => pick(s, &get("x")),
-            "compose" => Fact::of(
-                ["x", "y", "z", "w"]
-                    .iter()
-                    .filter(|p| args.iter().any(|(q, _)| q == *p))
-                    .flat_map(|p| get(p).lanes)
-                    .collect(),
-            ),
+            "compose" => Fact::of(composed(args).collect()),
             "index" => Fact::of(vec![get("a").hull()]),
             "with" => {
                 let v = get("v").hull();
@@ -1236,20 +1215,27 @@ impl Env<'_> {
     }
 }
 
+fn given<'a>(args: &'a [(String, Fact)], port: &str) -> Option<&'a Fact> {
+    args.iter().find(|(p, _)| p == port).map(|(_, f)| f)
+}
+
+fn composed(args: &[(String, Fact)]) -> impl Iterator<Item = Lane> + '_ {
+    let ports = ["x", "y", "z", "w"].into_iter();
+    ports
+        .filter_map(move |p| given(args, p))
+        .flat_map(|f| f.lanes.iter().copied())
+}
+
 fn pick(s: &Step, x: &Fact) -> Fact {
     let pick = s.fields.get("pick").and_then(Value::as_str).unwrap_or("x");
     Fact::of(
         pick.chars()
             .map(|c| {
-                let i = "xyzw".find(c).or_else(|| "rgba".find(c)).unwrap_or(0);
+                let i = crate::graph::pick_lane(c).unwrap_or(0);
                 x.lanes.get(i).copied().unwrap_or(Lane::TOP)
             })
             .collect(),
     )
-}
-
-pub fn prove(c: &Checked, options: CheckOptions) -> Verdict {
-    prove_parts(&c.op, &c.order, &c.body_order, &c.types, options)
 }
 
 pub(crate) fn prove_parts(

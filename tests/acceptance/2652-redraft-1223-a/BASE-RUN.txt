@@ -1,0 +1,27 @@
+Base 0f880034dd, 2026-12-23, each file through the shared test line.
+Each test's last result. Vitest printed names for failed tests and counts for passed ones.
+
+retained-output.test.ts, 22:21
+  Test Files  1 failed (1)
+       Tests  2 failed (2)
+    Duration  26.39s
+  FAIL #2652.8e8af2a5 a check that passes and prints 8 MB leaves the hub's retained heap under 64 KB above its value before the run
+    AssertionError: a check that prints 8 MB must leave the hub's retained heap under 64 KB above its value before the run: 5 of them left it 8.05 MB, 8.08 MB, 8.07 MB, 8.07 MB, 8.06 MB above, and 5 that print one line 76.2 KB, 69.0 KB, 106.4 KB, 52.0 KB, 41.9 KB: expected 8077584 to be less than 64000
+  FAIL #2652.8e8af2a5 a check that fails and prints 8 MB leaves the hub's retained heap under 64 KB above its value before the run
+    AssertionError: a check that prints 8 MB must leave the hub's retained heap under 64 KB above its value before the run: 5 of them left it 16.05 MB, 16.08 MB, 16.08 MB, 16.07 MB, 16.05 MB above, and 5 that print one line 81.0 KB, 65.6 KB, 105.1 KB, 54.4 KB, 43.3 KB: expected 16081719 to be less than 64000
+  The world is right and the base fails: see "What the base does" in README.md. The file's two earlier forms took off
+  what a one-line check leaves before they compared. They failed on the base too, with the same 8 MB and 16 MB.
+
+output-tail.test.ts, 22:18
+  Test Files  1 passed (1)
+       Tests  2 passed (2)
+    Duration  14.79s
+  PASS #2652.71abd7a1 (main, and keeps-output-head)
+  Its first run, at 21:52, failed the main test: the printed text ended in a full stop, and so does the send-back, so the
+  world read one line too many. The printed text now ends in a number sign.
+
+kept-runs.test.ts, 21:52
+  Test Files  1 passed (1)
+       Tests  1 passed (1)
+    Duration  17.37s
+  PASS #2652.a3e2a15d

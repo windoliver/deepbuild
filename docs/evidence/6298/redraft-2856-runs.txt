@@ -1,0 +1,22 @@
+The two blind redrafts of #2856's first criterion (#2856.4a55999e), December 25, run. "Main" is main at 82944da9d0, their
+base, in a copy of its own for each draft. "Here" is this change with main at a25c0f3dad merged in, on the web player built
+from it. 18 shared cores. Neither draft was changed after its first run. Both were started from redraft-2856-brief.md.
+
+The test they replace, tests/acceptance/2856/stopped.test.ts, fails 2 of 2 on main and here with "memory access out of
+bounds": its shim calls the built player's player_frame with two arguments, and since #5904 that takes three.
+
+2856-redraft-a/stopped.test.ts, sha256 1a6a49a21a35cfaf33cd09b88aa667f79b02db63dbf5c7151bcc4eab5da6a580
+  main: 2 passed (2), 324 s, load 86 to 98
+  here: 2 passed (2), 283 s, load 71 to 94
+    the lab: paused by the next frame; "The piece stopped at step 300: the test shim failed the frame call"; ended 0 times;
+      0 callbacks asked for in the 5 s after; probe() {"step":300,"message":"the test shim failed the frame call"}
+    planted web_plays_on_failure: not paused, no notice, ended once, 300 callbacks, probe() null: caught, naming step 300
+
+2856-redraft-b/stopped.test.ts, sha256 710b426a711c0e3ee2b7c7c622ae7848bf958f6789bb065bc77c79efefb2f69f
+  main: 2 passed (2), 609 s with building the app, load 87 to 99
+  here: 2 passed (2), 78 s, load 86 to 94
+    the lab: paused by the next frame; "The piece stopped at step 300: the shim refuses this frame"; ended has not fired;
+      0 callbacks asked for in the 5 s after; probe() {"step":300,"message":"the shim refuses this frame"}
+    planted web_plays_on_failure: not paused, no notice, asked for another callback, probe() null: caught, naming step 300
+
+2856/untouched.test.ts loads the same shim without a throw. Here: 2 passed (2). It stays as it is.

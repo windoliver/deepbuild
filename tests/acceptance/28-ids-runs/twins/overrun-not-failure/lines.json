@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/runs.ts": [
+    {"find": ["  const fails = outcomes.filter((o) => o === 'failed' || o === 'overran').length;"], "wrong": ["  const fails = outcomes.filter((o) => o === 'failed').length;"]}
+  ]
+}

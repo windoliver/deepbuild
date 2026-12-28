@@ -1,11 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { loadavg } from 'node:os';
 import { framesHold } from '../packages/jobs/asset-tools/check/pixel.mjs';
 import { encodeRgba } from '../packages/jobs/meshgen/tool/png.mjs';
-import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
+import { fiveMedians, judgeInput, report } from './one-target.mjs';
 
-const RUNS = 5;
-const LIMITS = { blink_ms: 5 };
+const [TASK, TARGET, LIMIT] = ['sprite-blink-reading', 'blink_ms', 5];
 const [SIDE, FRAMES] = [128, 16];
 const PALETTE = JSON.parse(readFileSync(new URL('../packages/jobs/meshgen/tool/pixel.json', import.meta.url), 'utf8')).palettes.dawn16;
 
@@ -23,13 +21,8 @@ function sheet() {
   return encodeRgba(width, SIDE, rgba);
 }
 
-if (process.argv[2] === 'judge') {
-  const { current } = JSON.parse(readFileSync(0, 'utf8'));
-  const read = current?.targets?.blink_ms;
-  const targets = { blink_ms: judgeLimit({ limit: LIMITS.blink_ms, runs: read?.runs, loads: read?.loads, idle: read?.idle, fingerprint: current?.fingerprint }) };
-  const { status, reason } = targets.blink_ms;
-  console.log(JSON.stringify({ task: 'sprite-blink-reading', status, targets, ...(status === 'PASS' ? {} : { reason: `blink_ms ${status}: ${reason}` }) }));
-} else {
+if (process.argv[2] === 'judge') judgeInput(TASK, TARGET, LIMIT);
+else {
   const bytes = sheet();
   const timed = (plant) => {
     if (plant) process.env.DEEP_2425_PLANT = plant;
@@ -42,14 +35,7 @@ if (process.argv[2] === 'judge') {
   };
   timed();
   timed('frames_box_baseline_only');
-  const readings = Array.from({ length: RUNS }, () => {
-    const mark = idleMark();
-    const load = loadavg()[0];
-    const added = [];
-    while (added.length < 5 || performance.now() - mark.at < 150) added.push(timed() - timed('frames_box_baseline_only'));
-    return { ms: Math.max(0, added.sort((a, b) => a - b)[added.length >> 1]), idle: idleSince(mark), load: { start: load, end: loadavg()[0] } };
-  });
+  const readings = fiveMedians(() => timed() - timed('frames_box_baseline_only'));
   delete process.env.DEEP_2425_PLANT;
-  const blink_ms = { runs: readings.map((r) => Math.round(r.ms * 100) / 100), idle: readings.map((r) => r.idle), loads: readings.map((r) => r.load) };
-  console.log(JSON.stringify({ task: 'sprite-blink-reading', fingerprint: fingerprint(), side: SIDE, frames: FRAMES, targets: { blink_ms } }));
+  report(TASK, TARGET, readings, (ms) => Math.round(Math.max(0, ms) * 100) / 100, { side: SIDE, frames: FRAMES });
 }

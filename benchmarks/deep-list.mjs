@@ -2,36 +2,22 @@
 // a temp HOME with 140 sessions in 7 repos, each with five open asks, starts the hub on it, and times five `deep` runs
 // after a warm-up, printing the median as one JSON line. Each run must list the 700 asks with their one count. The
 // issue's 100 ms stays in tests/acceptance/1463/budget.test.ts. It stops only the hub it started, by PID.
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { askSources } from '../packages/asks/dist/index.js';
-import { openRecord } from '../packages/record/dist/index.js';
+import { CLI, envWithout, median, ready, startHub, stop } from './cli-hub.mjs';
+import { tempFolder } from './folders.mjs';
+import { DAY, END, recordIn, ulidAt } from './month-record.mjs';
 
-const CLI = fileURLToPath(new URL('../packages/cli/dist/main.js', import.meta.url));
-const DAY = 86_400_000;
-const END = Date.now() - 60_000;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-let counter = 0n;
-/** A ULID at `ms`, with a counter for its random part: unique and ordered. */
-function ulidAt(ms) {
-  let s = '';
-  let value = (BigInt(ms) << 80n) | counter++;
-  for (let i = 0; i < 26; i++) { s = CROCKFORD[Number(value & 31n)] + s; value >>= 5n; }
-  return s;
-}
-const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const choice = askSources().find((row) => row.kind === 'choice').fixture.ask;
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-list-bench-')));
-const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('DEEP_') && !k.startsWith('CLAUDE'))), HOME: dir, LC_ALL: 'C' };
-mkdirSync(join(dir, '.deepbuild'), { recursive: true, mode: 0o700 });
+const dir = tempFolder('deep-list-bench-');
+const env = { ...envWithout(), HOME: dir, LC_ALL: 'C' };
+const record = await recordIn(dir);
 // Setup finished here, so `deep` lists and sets nothing up.
 writeFileSync(join(dir, '.deepbuild', 'setup-finished.json'), JSON.stringify({ version: JSON.parse(readFileSync(new URL('../packages/cli/package.json', import.meta.url), 'utf8')).version }));
-const record = await openRecord({ path: join(dir, '.deepbuild', 'ledger.db'), now: () => END });
 for (let n = 0; n < 140; n++) {
   const session = `bench-${String(n).padStart(3, '0')}`;
   const project = `repo${n % 7}`;
@@ -46,9 +32,9 @@ for (let n = 0; n < 140; n++) {
 }
 await record.close();
 
-const hub = spawn(process.execPath, [CLI, 'hub', 'run'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+const hub = startHub(env);
 try {
-  await new Promise((resolve, reject) => { hub.stdout.once('data', resolve); hub.once('exit', () => reject(Error('the hub did not start'))); });
+  await ready(hub);
   const runs = [];
   for (let i = 0; i <= 5; i++) {
     const t0 = performance.now();
@@ -60,7 +46,6 @@ try {
   }
   console.log(JSON.stringify({ deepMs: median(runs), rows: 840 }));
 } finally {
-  hub.kill('SIGTERM');
-  await new Promise((resolve) => (hub.exitCode !== null ? resolve() : hub.once('exit', resolve)));
+  await stop(hub);
   rmSync(dir, { recursive: true, force: true });
 }

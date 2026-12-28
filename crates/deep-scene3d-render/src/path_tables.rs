@@ -1,5 +1,7 @@
 use std::f64::consts::PI;
 
+use crate::albedo::{sheen_d, sheen_v};
+
 pub const SIDE: usize = 32;
 pub const DFG: usize = 0;
 pub const DFG_AVG: usize = SIDE * SIDE * 2;
@@ -8,11 +10,16 @@ pub const SHEEN_AVG: usize = SHEEN + SIDE * SIDE;
 pub const ALBEDO_SIDE: usize = 64;
 pub const ALBEDO: usize = SHEEN_AVG + SIDE;
 pub const ALBEDO_AVG: usize = ALBEDO + ALBEDO_SIDE * ALBEDO_SIDE;
-pub const MS: usize = ALBEDO_AVG + ALBEDO_SIDE;
 pub const GLASS_IORS: usize = 17;
-pub const GLASS: usize = MS + ALBEDO_SIDE * ALBEDO_SIDE * 2;
-pub const LEN: usize = GLASS + SIDE * SIDE * GLASS_IORS * 2;
+pub const GLASS_SIDE: usize = 64;
+pub const GLASS: usize = ALBEDO_AVG + ALBEDO_SIDE;
+pub const SLAB_SIDE: usize = 64;
+pub const SLABS: usize = GLASS + GLASS_SIDE * GLASS_SIDE * GLASS_IORS * 2;
+pub const LEN: usize = SLABS + SLAB_SIDE * SLAB_SIDE * 3;
 const GRID: usize = 96;
+const SHEEN_RINGS: usize = 64;
+const SHEEN_SECTORS: usize = 48;
+const GLASS_RINGS: usize = 64;
 
 type V = [f64; 3];
 
@@ -84,35 +91,36 @@ fn dfg(mu: f64, rough: f64) -> [f64; 2] {
     [sa / n, sb / n]
 }
 
-fn sheen(mu: f64, rough: f64) -> f64 {
-    let a = rough.max(0.07);
-    let inv = 1.0 / a;
+fn slab_sheen(mu: f64, rough: f64) -> f64 {
+    let a = rough.max(0.05).powi(2);
+    let wo = [(1.0 - mu * mu).max(0.0).sqrt(), 0.0, mu];
     let mut sum = 0.0;
-    for y in 0..GRID {
-        for x in 0..GRID {
-            let u = [
-                (x as f64 + 0.5) / GRID as f64,
-                (y as f64 + 0.5) / GRID as f64,
-            ];
-            let r = u[0].sqrt();
-            let phi = 2.0 * PI * u[1];
-            let wi = [r * phi.cos(), r * phi.sin(), (1.0 - u[0]).max(0.0).sqrt()];
-            let wo = [(1.0 - mu * mu).max(0.0).sqrt(), 0.0, mu];
-            let h = norm([wo[0] + wi[0], wo[1] + wi[1], wo[2] + wi[2]]);
-            let s2 = (1.0 - h[2] * h[2]).max(0.0);
-            let d = (2.0 + inv) * s2.powf(0.5 * inv) / (2.0 * PI);
-            let v = 1.0 / (4.0 * (wi[2] + mu - wi[2] * mu));
-            sum += d * v * PI;
-        }
+    for y in 0..SHEEN_RINGS {
+        let t = (y as f64 + 0.5) / SHEEN_RINGS as f64;
+        let iz = t * t * t;
+        let r = (1.0 - iz * iz).sqrt();
+        let ring: f64 = (0..SHEEN_SECTORS)
+            .map(|x| {
+                let phi = PI * (x as f64 + 0.5) / SHEEN_SECTORS as f64;
+                sheen_d(norm([wo[0] + r * phi.cos(), r * phi.sin(), mu + iz])[2], a)
+            })
+            .sum();
+        sum += ring * sheen_v(mu, iz, a) * iz * 3.0 * t * t;
     }
-    sum / (GRID * GRID) as f64
+    sum * 2.0 * PI / (SHEEN_RINGS * SHEEN_SECTORS) as f64
+}
+
+fn horizon(wo: V, a: f64, v: V, s: f64, zz: f64) -> [f64; 2] {
+    [
+        wo[2] * zz * zz + 2.0 * a * wo[0] * zz * v[0] - wo[2] * a * a * (s * s + v[0] * v[0]),
+        2.0 * s * (a * wo[0] * zz - wo[2] * a * a * v[0]),
+    ]
 }
 
 fn kept_at_height(wo: V, a: f64, v: V, z: f64) -> f64 {
     let s = (1.0 - z * z).max(0.0).sqrt();
     let zz = z + v[2];
-    let c = wo[2] * zz * zz + 2.0 * a * wo[0] * zz * v[0] - wo[2] * a * a * (s * s + v[0] * v[0]);
-    let b = 2.0 * s * (a * wo[0] * zz - wo[2] * a * a * v[0]);
+    let [c, b] = horizon(wo, a, v, s, zz);
     let (mut from, mut to) = (0.0, PI);
     if b == 0.0 {
         if c <= 0.0 {
@@ -290,47 +298,107 @@ fn legendre(n: usize) -> Vec<(f64, f64)> {
                     break;
                 }
             }
-            (x, 2.0 / ((1.0 - x * x) * slope * slope))
+            ((x + 1.0) * 0.5, 1.0 / ((1.0 - x * x) * slope * slope))
         })
         .collect()
+}
+
+struct Glass {
+    wo: V,
+    a: f64,
+    v: V,
+    eta: f64,
+}
+
+impl Glass {
+    fn ring(&self, u: f64) -> [f64; 2] {
+        let z = (1.0 - u) * (1.0 + self.v[2]) - self.v[2];
+        [(1.0 - z * z).max(0.0).sqrt(), (z + self.v[2]).max(1e-300)]
+    }
+
+    fn arcs(&self, u: f64) -> (Vec<f64>, [bool; 2]) {
+        let Glass { wo, a, v, eta } = *self;
+        let [s, zz] = self.ring(u);
+        let [c, b] = horizon(wo, a, v, s, zz);
+        let (x, y) = (a * wo[0] * s, a * wo[0] * v[0] + wo[2] * zz);
+        let lost = 1.0 - eta * eta;
+        let half = x * y - lost * a * a * s * v[0];
+        let rest = y * y - lost * (a * a * (s * s + v[0] * v[0]) + zz * zz);
+        let root = (half * half - x * x * rest).sqrt();
+        let cosines = [-c / b, (-half - root) / (x * x), (-half + root) / (x * x)];
+        let turns = (cosines.into_iter())
+            .filter(|t| t.abs() < 1.0)
+            .map(f64::acos);
+        let mut arcs: Vec<f64> = [0.0, PI].into_iter().chain(turns).collect();
+        arcs.sort_by(f64::total_cmp);
+        (arcs, [c + b > 0.0, x * x + 2.0 * half + rest > 0.0])
+    }
+
+    fn kept(&self, [s, zz]: [f64; 2], phi: f64) -> f64 {
+        let Glass { wo, a, v, eta } = *self;
+        let h = norm([a * (s * phi.cos() + v[0]), a * s * phi.sin(), zz]);
+        let oh = dot(wo, h);
+        if oh <= 0.0 {
+            return 0.0;
+        }
+        let masked = 1.0 + lambda(wo[2], a);
+        let kept = |iz: f64| masked / (masked + lambda(iz, a));
+        let f = fresnel(oh, eta);
+        let up = 2.0 * oh * h[2] - wo[2];
+        let through = 1.0 - (1.0 - oh * oh) / (eta * eta);
+        let down = wo[2] / eta - (oh / eta - through.max(0.0).sqrt()) * h[2];
+        let reflected = if up > 0.0 { f * kept(up) } else { 0.0 };
+        if through > 0.0 && down > 0.0 {
+            return reflected + (1.0 - f) * kept(down);
+        }
+        reflected
+    }
 }
 
 fn glass_albedo(mu: f64, rough: f64, eta: f64, nodes: &[(f64, f64)]) -> f64 {
     let a = alpha_of(rough);
     let wo = [(1.0 - mu * mu).max(0.0).sqrt(), 0.0, mu];
     let v = norm([a * wo[0], 0.0, wo[2]]);
-    let masked = 1.0 + lambda(mu, a);
-    let kept = |iz: f64| masked / (masked + lambda(iz, a));
+    let glass = Glass { wo, a, v, eta };
+    let shape = |u: f64| {
+        let (arcs, at_front) = glass.arcs(u);
+        (arcs.len(), at_front)
+    };
+    let mut ends = vec![0.0];
+    for i in 0..GLASS_RINGS {
+        let at = |i: usize| (i as f64 / GLASS_RINGS as f64).clamp(1e-9, 1.0 - 1e-9);
+        let (mut from, mut to) = (at(i), at(i + 1));
+        let before = shape(from);
+        if shape(to) == before {
+            continue;
+        }
+        for _ in 0..40 {
+            let c = 0.5 * (from + to);
+            if shape(c) == before {
+                from = c;
+            } else {
+                to = c;
+            }
+        }
+        ends.push(to);
+    }
+    ends.push(1.0);
     let mut sum = 0.0;
-    for &(x, wx) in nodes {
-        let z = (1.0 - x) * 0.5 * (1.0 + v[2]) - v[2];
-        let s = (1.0 - z * z).max(0.0).sqrt();
-        for &(y, wy) in nodes {
-            let phi = PI * (y + 1.0) * 0.5;
-            let h = norm([
-                a * (s * phi.cos() + v[0]),
-                a * s * phi.sin(),
-                (z + v[2]).max(1e-300),
-            ]);
-            let oh = dot(wo, h);
-            if oh <= 0.0 {
-                continue;
+    for part in ends.array_windows::<2>() {
+        let height = part[1] - part[0];
+        for &(t, w) in nodes {
+            let u = part[0] + height * t * t * (3.0 - 2.0 * t);
+            let ring = glass.ring(u);
+            for arc in glass.arcs(u).0.array_windows::<2>() {
+                let width = arc[1] - arc[0];
+                let around: f64 = (nodes.iter())
+                    .map(|&(y, wy)| wy * glass.kept(ring, arc[0] + width * y))
+                    .sum();
+                sum += w * 6.0 * t * (1.0 - t) * height * width * around / PI;
             }
-            let f = fresnel(oh, eta);
-            let iz = 2.0 * oh * h[2] - mu;
-            let mut e = if iz > 0.0 { f * kept(iz) } else { 0.0 };
-            let k = 1.0 - (1.0 - oh * oh) / (eta * eta);
-            if k > 0.0 {
-                let c = oh / eta - k.sqrt();
-                let t = norm([-wo[0] / eta + c * h[0], c * h[1], -wo[2] / eta + c * h[2]]);
-                if t[2] < 0.0 {
-                    e += (1.0 - f) * kept(-t[2]);
-                }
-            }
-            sum += wx * wy * e;
         }
     }
-    sum * 0.25
+    sum
 }
 
 fn in_parallel<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
@@ -364,7 +432,9 @@ pub fn build() -> Vec<f32> {
     let lit = in_parallel(SIDE, |j| {
         let rough = rough_at(j);
         let rows: Vec<[f64; 2]> = (0..SIDE).map(|i| dfg(mu_at(i), rough)).collect();
-        let sheens: Vec<f64> = (0..SIDE).map(|i| sheen(mu_at(i), rough)).collect();
+        let sheens: Vec<f64> = (0..SIDE)
+            .map(|i| crate::albedo::sheen_albedo(mu_at(i), rough).min(1.0))
+            .collect();
         (rows, sheens)
     });
     for (j, (rows, sheens)) in lit.iter().enumerate() {
@@ -388,34 +458,37 @@ pub fn build() -> Vec<f32> {
             .collect::<Vec<f64>>()
     });
     for (j, row) in albedos.iter().enumerate() {
-        let height = |k: usize| (1.0 - row[k]).max(1e-7) * at(k);
-        let mut cumulative = 0.0;
-        for k in 0..ALBEDO_SIDE {
-            if k > 0 {
-                cumulative += (at(k) - at(k - 1)) * 0.5 * (height(k - 1) + height(k));
-            }
-            t[ALBEDO + j * ALBEDO_SIDE + k] = row[k] as f32;
-            t[MS + j * ALBEDO_SIDE * 2 + k] = height(k) as f32;
-            t[MS + j * ALBEDO_SIDE * 2 + ALBEDO_SIDE + k] = cumulative as f32;
+        for (k, e) in row.iter().enumerate() {
+            t[ALBEDO + j * ALBEDO_SIDE + k] = *e as f32;
         }
         t[ALBEDO_AVG + j] = albedo_average(row) as f32;
     }
-    let nodes = legendre(64);
-    let glass = in_parallel(2 * GLASS_IORS * SIDE, |n| {
-        let ior = 1.0 + 2.0 * ((n / SIDE) % GLASS_IORS) as f64 / (GLASS_IORS - 1) as f64;
-        let eta = if n < GLASS_IORS * SIDE {
+    let nodes = legendre(16);
+    let glass = in_parallel(2 * GLASS_IORS * GLASS_SIDE, |n| {
+        let ior = 1.0 + 2.0 * ((n / GLASS_SIDE) % GLASS_IORS) as f64 / (GLASS_IORS - 1) as f64;
+        let eta = if n < GLASS_IORS * GLASS_SIDE {
             ior
         } else {
             1.0 / ior
         };
-        (0..SIDE)
-            .map(|i| glass_albedo(mu_at(i), rough_at(n % SIDE), eta, &nodes))
-            .collect::<Vec<f64>>()
+        let part = |k: usize| k as f64 / (GLASS_SIDE - 1) as f64;
+        (0..GLASS_SIDE)
+            .map(|i| {
+                let mu = (0.5 - 0.5 * (PI * part(i)).cos()).max(1e-5);
+                glass_albedo(mu, part(n % GLASS_SIDE), eta, &nodes) as f32
+            })
+            .collect::<Vec<f32>>()
     });
-    for (n, row) in glass.iter().enumerate() {
-        for (i, e) in row.iter().enumerate() {
-            t[GLASS + n * SIDE + i] = *e as f32;
-        }
-    }
+    t[GLASS..SLABS].copy_from_slice(&glass.concat());
+    let slabs = in_parallel(SLAB_SIDE, |j| {
+        (0..SLAB_SIDE)
+            .flat_map(|i| {
+                let mu = (at(i) * at(i)).max(1e-5);
+                let [a, b] = dfg(mu, at(j));
+                [a, b, slab_sheen(mu, at(j))].map(|e| e as f32)
+            })
+            .collect::<Vec<f32>>()
+    });
+    t[SLABS..].copy_from_slice(&slabs.concat());
     t
 }

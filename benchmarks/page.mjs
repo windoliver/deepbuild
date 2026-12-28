@@ -4,11 +4,11 @@
 // and each edge's clip rendered through the export. It prints the receipt's timing.wall and the bytes written as one
 // JSON line. The criterion's own limits (the 1080p30 walkthrough in under 4 minutes and 250 MB, the player under
 // 100 KB) stay with tests/acceptance/169/budgets.test.ts on a reference Mac.
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { exported } from './show-run.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB169B000000000000000001';
@@ -34,15 +34,8 @@ const document = {
 };
 const evidence = mkdtempSync(join(tmpdir(), 'deep-page-bench-'));
 try {
-  const peer = { pid: 3002, start: 3_000 };
-  const processes = [{ pid: 1, ppid: 0, start: 0 }, { pid: 3000, ppid: 1, start: 100 }, { pid: 3001, ppid: 3000, start: 110 }, { pid: 3002, ppid: 3001, start: 3_000 }];
-  const calls = [{ call: 'deep show', peer, doc: DOC, document }, { call: 'export', doc: DOC, out: join(evidence, 'page'), video: { codec: 'page' }, size: [320, 180], frame_rate: [30, 1] }];
-  const sc = { evidence, sessions: {}, processes, panels: { main: { rect: [0, 0, 1280, 720] } }, docs: { [DOC]: { panel: 'main' } }, calls };
-  const out = spawnSync(join(root, 'target', 'debug', 'deep-show'), ['run'], { input: `${JSON.stringify(sc)}\n`, encoding: 'utf8', maxBuffer: 1 << 30 });
-  if (out.status !== 0) throw Error(`deep-show run exited ${out.status}: ${out.stderr}`);
-  const reply = JSON.parse(out.stdout.trim()).replies?.[1];
-  if (reply?.outcome !== 'exported') throw Error(`the page wasn't exported: ${JSON.stringify(reply).slice(0, 2000)}`);
-  console.log(JSON.stringify({ task: 'page-export', states: reply.receipt.states, edges: reply.receipt.edges, wall_seconds: reply.receipt.timing?.wall, bytes: reply.receipt.bytes }));
+  const receipt = exported(join(root, 'target', 'debug', 'deep-show'), 'page', evidence, DOC, document, { out: join(evidence, 'page'), video: { codec: 'page' }, size: [320, 180], frame_rate: [30, 1] });
+  console.log(JSON.stringify({ task: 'page-export', states: receipt.states, edges: receipt.edges, wall_seconds: receipt.timing?.wall, bytes: receipt.bytes }));
 } finally {
   rmSync(evidence, { recursive: true, force: true });
 }

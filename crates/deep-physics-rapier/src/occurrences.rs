@@ -66,6 +66,17 @@ fn kind(name: &str) -> u8 {
     code(name).expect("a physics kind")
 }
 
+pub(crate) fn row(name: &str, a: impl Into<String>, b: Option<String>, payload: Payload) -> Raw {
+    Raw {
+        kind: kind(name),
+        a: a.into(),
+        a_use: None,
+        b,
+        b_use: None,
+        payload,
+    }
+}
+
 fn arr(v: Vector) -> [f32; 3] {
     [v.x, v.y, v.z]
 }
@@ -133,8 +144,8 @@ impl Rapier {
         (h1, c1): (ColliderHandle, &Collider),
         (h2, c2): (ColliderHandle, &Collider),
     ) -> Vec<Sub> {
-        fn whole(c: &Collider) -> Vec<(u32, bool, Pose, &dyn rapier3d::parry::shape::Shape)> {
-            vec![(0, false, *c.position(), c.shape())]
+        fn whole(c: &Collider) -> Vec<crate::seam::Part<'_>> {
+            vec![(0, None, *c.position(), c.shape())]
         }
         let (a, b) = (
             self.parts_of(h1, c1).unwrap_or_else(|| whole(c1)),
@@ -413,14 +424,7 @@ impl Rapier {
             let was = before.body(*h).is_some_and(|b| b.1);
             if rb.is_dynamic() && was != rb.is_sleeping() {
                 let name = if was { "wake" } else { "rest" };
-                out.push(Raw {
-                    kind: kind(name),
-                    a: id.clone(),
-                    a_use: None,
-                    b: None,
-                    b_use: None,
-                    payload: Payload::None,
-                });
+                out.push(row(name, id, None, Payload::None));
             }
         }
         out
@@ -452,18 +456,10 @@ impl Rapier {
             let Some(j) = self.world.impulse_joints.get_mut(h, false) else {
                 continue;
             };
-            j.data.user_data = joints::packed(next, joints::turns(u));
+            j.data.user_data = joints::packed(u, next, joints::turns(u));
             if next >= b.over_steps {
                 j.data.set_enabled(false);
-                let payload = Payload::Break { force, torque };
-                out.push(Raw {
-                    kind: kind("break"),
-                    a: id,
-                    a_use: None,
-                    b: None,
-                    b_use: None,
-                    payload,
-                });
+                out.push(row("break", id, None, Payload::Break { force, torque }));
             }
         }
         out

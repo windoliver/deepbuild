@@ -2,12 +2,17 @@
   "issue": 487,
   "criterion": "#487.810039ce",
   "verdict": "looks_right",
-  "who": "the implementing agent, on the owner's delegation of taste criteria (AGENTS.md, Delivery)",
-  "when": "2026-12-05T15:20:00-08:00",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-24T21:06:18Z",
   "screenshots": {
     "star-spot-wall.png": "48877a4c763cdd49580c74f25c3fbf312f5af127c4e7803681937189a347e698",
-    "swaying-grass.png": "8b8dc4e69588ac3e097b581857c8453d38fec3fcc1d995509edc312459beb965"
+    "swaying-grass.png": "9d8a4aa5311da66d5e0b1671be86fcdca49665eecaa70610d788e81e9f9cbcc8"
   },
-  "note": "The star spot throws the image's ten rays at about 43% of the cone with a soft cone edge and the wall dark outside it; the stepped ray edges are the test image's own 256-pixel binary star. The grass sways as a wave across the field, tips moving, bases planted, and casts its moved shadow. The owner overrules by reopening.",
-  "maker": { "agent": { "model": null, "session": null } }
+  "note": "Called again for PR #6299, which draws both pictures as main does. The star spot keeps its approved bytes. Main's own changes since the call of December 5 moved 13,814 of the grass's 518,400 pixels, 6,990 of them by more than 4 of 255. Enlarged beside the approved picture, blades, sway and shadows are the same. An agent that saw no captions and no older picture found that the shadows start at the blades' feet and agree in direction. Enlarged it saw dotted lines along some blade edges and stairs in the edges of the shaded patches, both in the approved picture too.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
+    }
+  }
 }

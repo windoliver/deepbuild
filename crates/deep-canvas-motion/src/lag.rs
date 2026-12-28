@@ -5,22 +5,12 @@
 
 use deep_canvas::grammar::{Time, TimeContext, FLICKS_PER_SECOND};
 
+use crate::occurrence::{refuse, Refusal};
+
 /// Furthest a lag reaches either way (Driver: time offsets).
 const REACH: i64 = 10 * FLICKS_PER_SECOND;
 /// Most samples `smooth` takes.
 const SAMPLES: usize = 16;
-
-pub struct Refusal {
-    pub code: &'static str,
-    pub why: String,
-}
-
-fn refuse<T>(code: &'static str, why: impl Into<String>) -> Result<T, Refusal> {
-    Err(Refusal {
-        code,
-        why: why.into(),
-    })
-}
 
 /// One lagged read the rewrite found: the var it stands for, the var read and `dt` in flicks.
 #[derive(Clone, Debug, PartialEq)]

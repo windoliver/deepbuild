@@ -3,7 +3,7 @@ import { fromDriver, type DriverLocator, type Locator } from './journey.js';
 import { describeLocator } from './screens.js';
 
 export interface KeyFact { locator: DriverLocator; line: number | null; stops: number; bound: number | null; reached: boolean; key: 'Enter' | 'Space' | null }
-export type KeysState = 'reached' | 'not reached' | 'reached and nothing happened';
+type KeysState = 'reached' | 'not reached' | 'reached and nothing happened';
 export interface KeysStep { id: string; line: number | null; state: KeysState; stops: number | null; locator: Locator | null; failure: Failure | null }
 interface Ran { id: string; outcome: string; keys: KeyFact[]; target: DriverLocator | null; failure: Failure | null }
 

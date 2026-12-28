@@ -79,16 +79,7 @@ impl Bez {
         if !self.closed || self.v.len() != 4 || !straight {
             return None;
         }
-        let xs: Vec<f64> = self.v.iter().map(|v| v[0]).collect();
-        let ys: Vec<f64> = self.v.iter().map(|v| v[1]).collect();
-        let (x0, x1) = (
-            xs.iter().copied().fold(f64::INFINITY, f64::min),
-            xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-        );
-        let (y0, y1) = (
-            ys.iter().copied().fold(f64::INFINITY, f64::min),
-            ys.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-        );
+        let [[x0, y0], [x1, y1]] = deep_canvas::geometry_shape::bounds(&self.v);
         // Each side runs along one axis: consecutive vertices share an x or a y.
         let sides = (0..4).all(|k| {
             let (a, b) = (self.v[k], self.v[(k + 1) % 4]);
@@ -216,26 +207,21 @@ pub fn star(s: &Star) -> Bez {
         closed: true,
         ..Bez::default()
     };
-    let z = [0.0, 0.0];
-    for k in 0..points {
-        let beta = alpha + k as f64 * theta * 2.0;
-        let v = [s.or * ops::cos(beta), s.or * ops::sin(beta)];
-        let (i, o) = if s.os != 0.0 && s.or != 0.0 {
-            let t = [v[0] * tan_out / s.or, v[1] * tan_out / s.or];
+    let mut point = |angle: f64, radius: f64, roundness: f64, tangent: f64| {
+        let v = [radius * ops::cos(angle), radius * ops::sin(angle)];
+        let (i, o) = if roundness != 0.0 && radius != 0.0 {
+            let t = [v[0] * tangent / radius, v[1] * tangent / radius];
             ([-t[1], t[0]], [t[1], -t[0]])
         } else {
-            (z, z)
+            ([0.0, 0.0], [0.0, 0.0])
         };
         b.add([s.p[0] + v[0], s.p[1] + v[1]], i, o);
+    };
+    for k in 0..points {
+        let beta = alpha + k as f64 * theta * 2.0;
+        point(beta, s.or, s.os, tan_out);
         if s.star {
-            let w = [s.ir * ops::cos(beta + theta), s.ir * ops::sin(beta + theta)];
-            let (i, o) = if s.is != 0.0 && s.ir != 0.0 {
-                let t = [w[0] * tan_in / s.ir, w[1] * tan_in / s.ir];
-                ([-t[1], t[0]], [t[1], -t[0]])
-            } else {
-                (z, z)
-            };
-            b.add([s.p[0] + w[0], s.p[1] + w[1]], i, o);
+            point(beta + theta, s.ir, s.is, tan_in);
         }
     }
     b

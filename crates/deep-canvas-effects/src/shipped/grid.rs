@@ -152,11 +152,7 @@ pub fn grid() -> Value {
     );
     let fade = g.sub(&one, &fading);
     // Hidden behind what's drawn: reversed Z, so a nearer item has the larger depth.
-    let hx3 = g.split(&hit, "x");
-    let hy3 = g.split(&hit, "y");
-    let hz3 = g.split(&hit, "z");
-    let hp = g.s("compose@1", json!({"x": hx3, "y": hy3, "z": hz3, "w": one}));
-    let hc = g.mul(&clip, &hp);
+    let hc = projected(&mut g, &clip, &hit, &one);
     let hcz = g.split(&hc, "z");
     let hcw = g.split(&hc, "w");
     let grid_depth = g.div(&hcz, &hcw);
@@ -214,21 +210,14 @@ pub const SHADOW_TAPS: usize = 8;
 pub fn shadow() -> Value {
     let mut g = G::new();
     let inv = g.s("camera@1", json!({"of": "inverse_clip"}));
-    let pix = g.s("pixel@1", json!({}));
-    let pixf = g.convert(&pix, "vec2<f32>");
-    let half = g.c(json!([0.5, 0.5]));
-    let at = g.add(&pixf, &half);
+    let (pix, at) = centre(&mut g);
     let depth = g.s("load@1", json!({"tex": "depth", "ixy": pix}));
     let ndc = ndc_of(&mut g, &at);
     let world = unproject(&mut g, &ndc, &depth, &inv);
     let drawn = g.s("gt@1", json!({"a": depth, "b": 0.0}));
     // Into the light's clip space (orthographic, depth 0 nearest the light).
     let one = g.c(json!(1.0));
-    let wx = g.split(&world, "x");
-    let wy = g.split(&world, "y");
-    let wz = g.split(&world, "z");
-    let wp = g.s("compose@1", json!({"x": wx, "y": wy, "z": wz, "w": one}));
-    let lp = g.mul("light_clip", &wp);
+    let lp = projected(&mut g, "light_clip", &world, &one);
     let lxy = g.split(&lp, "xy");
     let lz = g.split(&lp, "z");
     let k = g.c(json!([0.5, -0.5]));
@@ -246,7 +235,8 @@ pub fn shadow() -> Value {
     let ang = g.mulk(&r, deep_canvas::ops::TAU);
     let ca = g.s("cos@1", json!({"x": ang}));
     let sa = g.s("sin@1", json!({"x": ang}));
-    let lit_bias = g.sub(&lz, "bias");
+    let near = g.sub(&lz, "bias");
+    let lit_bias = g.s("min@1", json!({"a": near, "b": one}));
     let disk = g.ty(
         json!(vogel(SHADOW_TAPS)),
         &format!("array<vec2<f32>, {SHADOW_TAPS}>"),

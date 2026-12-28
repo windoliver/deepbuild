@@ -8,20 +8,10 @@ use deep_canvas::registry::{Module, Registrar};
 use deep_canvas::streams;
 use serde_json::{json, Value};
 
-use super::{kind, manifest};
+use super::{kind, test_module};
 
 fn step() -> Param {
-    Param {
-        name: "step",
-        ty: ParamType::F32,
-        unit: "",
-        default: json!(0.01),
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    }
+    Param::new("step", ParamType::F32, "", json!(0.01))
 }
 
 /// A filled path of no area, which draws nothing, carrying the table in its params.
@@ -48,8 +38,5 @@ fn register(r: &mut Registrar) {
 
 /// `test-swirl`: `test.swirl@1`, a stream table for (−y, x).
 pub fn module() -> Module {
-    Module {
-        manifest: manifest("test.swirl", &[]),
-        register,
-    }
+    test_module("test.swirl", &[], register)
 }

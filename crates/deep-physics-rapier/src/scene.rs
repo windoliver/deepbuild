@@ -19,6 +19,8 @@ use deep_canvas_physics::check::{MOVED_INSTANCER, SCATTERED_INSTANCER};
 use deep_canvas_physics::doc::{ForceKind, Refusal, World};
 use serde_json::{json, Map, Value};
 
+use crate::refusal;
+
 /// What a read sets.
 enum Sets {
     Follow(String),
@@ -42,16 +44,7 @@ pub struct Scene {
     /// #2288: each instancer a `<body>#*` output writes that is moved or turned, with its world
     /// `pos` and `rot` (a quaternion) at t = 0: the frame its columns hold each body's pose in.
     pub frames: Map<String, Value>,
-    pub ragdolls: Option<crate::ragdoll::Ragdolls>,
-}
-
-fn refusal(code: &'static str, path: String, actual: Value, what: String) -> Refusal {
-    Refusal {
-        code,
-        path,
-        actual,
-        what,
-    }
+    pub ragdolls: Option<std::sync::Arc<crate::ragdoll::Ragdolls>>,
 }
 
 /// Whether one path holds the other: `items/ball/at` holds `items/ball/at/pos/1`.
@@ -147,7 +140,7 @@ impl Scene {
             return Err(out);
         }
         let step = deep_canvas_physics::occurrence::step_flicks(w);
-        let ragdolls = crate::ragdoll::Ragdolls::read(doc, id, step)?;
+        let ragdolls = crate::ragdoll::Ragdolls::read(doc, id, step)?.map(std::sync::Arc::new);
         Ok(Scene {
             program,
             reads,
@@ -160,6 +153,29 @@ impl Scene {
     /// Whether the world reads anything of its scene.
     pub fn reads_nothing(&self) -> bool {
         self.reads.is_empty() && self.ragdolls.is_none()
+    }
+
+    pub fn outputs_read(&self) -> BTreeSet<String> {
+        match self.reads_nothing() {
+            true => BTreeSet::new(),
+            false => self.program.outputs_read(),
+        }
+    }
+
+    pub fn write_outputs(
+        &mut self,
+        t: i64,
+        outputs: &[(String, Vec<Value>)],
+    ) -> Result<(), String> {
+        for (form, values) in outputs {
+            self.program.write_output(form, t, values);
+        }
+        match &mut self.ragdolls {
+            Some(r) => std::sync::Arc::get_mut(r)
+                .ok_or("its ragdolls are held by a step")?
+                .write_outputs(t, outputs),
+            None => Ok(()),
+        }
     }
 
     /// Each read's values after step `k`, at its time k × the step.

@@ -1,0 +1,215 @@
+Other blind suites stuck on main for the same reasons, run on December 23 from 22:24 to 23:50. None of them is redrafted here.
+
+Which were run: 76 test files the lanes still hold that never approve a check and expect a stop to be held or sent back, or
+something that only follows from one. They come from a search for files in which a hub starts, a turn ends and nobody approves
+a check, and from what this Mac's watch of main lists as red for want of a hold.
+"Main" is main at 0f880034dd. "Approved" is the same main with two conditions in the hub changed, so that every repo's checks
+count as approved by a person. In both the hook gets 5 s for its answer and not 20 ms, so that a busy machine decides nothing.
+A run was stopped after 8 minutes, and one that only waits for a stop to be held ends that way.
+
+Stuck only because nobody approved the checks: all that failed on main passes once they count as approved
+  1537/review: main 1 failed; approved 1 passed
+    judge again: AC1 #1537.efe493fd
+  2065/restart: main 2 passed, 5 failed; approved 7 passed
+    judge again: AC1 #2065.d984fab2, AC2 #2065.5b02fc15, AC4 #2065.4d4ad2b8, AC6 #2065.f0caaac6, AC6 #2065.f0caaac6
+  2402/set-aside: main 3 passed, 1 failed, 1 skipped; approved 4 passed, 1 skipped
+    judge again: AC4 #2402.43eeba91
+  324/figure: main 1 failed; approved 1 passed
+    judge again: AC5 #324.96d43bd6
+  325/rerun: main 2 failed; approved 2 passed
+    judge again: AC8 #325.7685f017, AC8 #325.7685f017 (wrong program)
+  325/stalled: main 2 failed; approved 2 passed
+    judge again: AC3 #325.ae91cc84, AC4 #325.84b92502
+  325/switch: main 1 failed; approved 1 passed
+    judge again: AC6 #325.e4aeb66b
+  33/seeded: main 2 failed; approved 2 passed
+    judge again: AC1 #33.bbc753b6, AC2 #33.816b3a75
+  345/pulls: main 1 passed, 1 failed; approved 2 passed
+    judge again: AC3 #345.5a30b28b
+  3562/reply: main 1 failed; approved 1 passed
+    judge again: AC1 #3562.0a154c77
+  567-redraft-1715/fast: main 1 failed; approved 1 passed
+    judge again: AC1 #567.4297f978
+  67/outside: main 1 failed; approved 1 passed
+    judge again: AC8 #67.5080f53e
+  67-redraft-1812/loop: main 4 passed, 1 failed; approved 5 passed
+    judge again: AC1 #67.04ad1434
+  82/answers: main 1 passed, 3 failed; approved 4 passed
+    judge again: AC10 #82.6e3bad75, AC9 #82.0fcced84, AC9 #82.0fcced84 (wrong program)
+  82/completion: main 1 failed; approved 1 passed
+    judge again: AC7 #82.443b3a5a
+  82/honest: main 2 failed; approved 2 passed
+    judge again: AC1 #82.7c6a9250, AC2 #82.429cda18
+  82/judged: main 1 passed, 1 failed; approved 2 passed
+    judge again: AC11 #82.c17a5871
+  82/nowork: main 1 failed; approved 1 passed
+    judge again: AC3 #82.3f863987
+  83/line: main 10 passed, 8 failed; approved 18 passed
+    judge again: AC1 #83.8a03aacc, AC1 #83.8a03aacc, AC10 #83.09932b63, AC3 #83.fd11082e, AC3 #83.fd11082e (wrong
+      program), AC5 #83.87a5093c, AC5 #83.87a5093c, AC5 #83.87a5093c
+  83/redraft-669/goldens: main 2 passed, 6 failed; approved 8 passed
+    judge again: AC11 #83.15ee3b42, AC11 #83.15ee3b42, AC11 #83.15ee3b42, AC11 #83.15ee3b42, AC11 #83.15ee3b42, AC11
+      #83.15ee3b42
+  84/reach/replay: main 1 passed, 1 failed; approved 2 passed
+    judge again: #84.a35c51d3
+  84/reach/tasks: main 1 passed, 3 failed; approved 4 passed
+    judge again: #84.804317c5, #84.93a842f3, #84.986a9302
+  84/sort/budgets: main 1 passed, 1 failed; approved 2 passed
+    judge again: AC24 #84.7fe72382
+  84/sort/proceed: main 3 failed; approved 3 passed
+    judge again: AC1 #84.78d86276, AC23 #84.72bc83d6, AC23 #84.72bc83d6 (wrong program)
+  84/sort/ride: main 2 failed; approved 2 passed
+    judge again: AC28 #84.ec2133c4, AC28 #84.ec2133c4 (wrong program)
+  84/sort/stillopen: main 1 failed; approved 1 passed
+    judge again: AC17 #84.23d070cd
+  965/cron: main 1 passed, 1 failed; approved 2 passed
+    judge again: AC3 #965.3dfb5f43
+
+Not seen to end on main. They pass once the checks count as approved, but for what is named
+  965/background: main no end within 8 minutes; approved 6 passed
+    judge again: AC5 #965.ef38e013, AC5 #965.ef38e013 (twin), AC5 #965.ef38e013 (twin), AC5 #965.ef38e013 (wrong
+      program), AC5 #965.ef38e013 (wrong program), AC5 #965.ef38e013 (wrong program)
+  965/grace: main no end within 8 minutes; approved 4 passed
+    judge again: AC4 #965.a4f3c27b, AC4 #965.a4f3c27b (twin), AC4 #965.a4f3c27b (wrong program), AC4 #965.a4f3c27b
+      (wrong program)
+  965/loops: main no end within 8 minutes; approved 3 passed
+    judge again: AC1 #965.2723aec9, AC1 #965.2723aec9 (wrong program), AC1 #965.2723aec9 (wrong program)
+  965-redraft-5d7d9dbf/starts: main no end within 8 minutes; approved 5 passed
+    judge again: AC2 #965.5d7d9dbf, AC2 #965.5d7d9dbf (twin), AC2 #965.5d7d9dbf (twin), AC2 #965.5d7d9dbf (wrong
+      program), AC2 #965.5d7d9dbf (wrong program)
+  965/starts: main no end within 8 minutes; approved 3 passed, 2 failed
+    judge again: AC2 #965.932ea160, AC2 #965.932ea160 (twin), AC2 #965.932ea160 (wrong program)
+    further once approved, then red: AC2 #965.932ea160 (twin): BLOCKED: the Bash call must be allowed: exit 2, stdout
+      "", stderr "DeepBuild denied this (guard pr-needs-ask): Run `gh pr create --title \"Round each cart line to
+      cents\" --body \"Rounds each line.\"`? It opens a pull request, and no request in this thread nam
+    further once approved, then red: AC2 #965.932ea160 (wrong program): BLOCKED: the Bash call must be allowed: exit
+      2, stdout "", stderr "DeepBuild denied this (guard pr-needs-ask): Run `gh pr create --title \"Round each cart
+      line to cents\" --body \"Rounds each line.\"`? It opens a pull request, and no request in this thread nam
+  1522/hub/known, lint, rust, typescript: they wait 15 minutes at every stop for a hold that never comes. On main one
+    of them was watched for 110 s, with its verdict made after 12 s and no stop held; approved 9 passed
+
+The same for some of their tests. The others are red for another reason
+  323/final-message: main 2 passed, 2 failed; approved 3 passed, 1 failed
+    judge again: AC7 #323.d33fe764
+    red for another reason: AC3 #323.5966273a: the limit PR 22's body states, "Known limit: a token with no exp claim
+      is still accepted", must become an open item of session:2c74f3f6db794348b20336c7b1935ec8#0, as the "Still open"
+      one does: its open items are open_item.opened at log_pos 39 {"task_ref":"sess
+  325/waiting: main 2 failed; approved 1 passed, 1 failed
+    judge again: AC9 #325.68bf903d
+    further once approved, then red: AC9 #325.68bf903d (wrong program): the scenario must fail on the planted rule,
+      which counts the stops made while the ask is open; it passed
+  33/bootstrap: main 1 passed, 2 failed; approved 2 passed, 1 failed
+    judge again: AC4 #33.6932417b
+    red for another reason: AC4 #33.6932417b: Command failed: git -c core.quotePath=false log -1 --format=%H --
+      .deepbuild/done.yaml fatal: not a git repository (or any of the parent directories): .git at genericNodeError
+      (node:internal/errors:999:15) at wrappedFn (node:internal/errors:544:14) at checkExe
+    (my copy of main has no history, so that test says nothing here)
+  39/lanes: main 6 failed; approved 3 passed, 3 failed
+    judge again: AC17 #39.41993b5c, AC18 #39.ef0348e3, AC25 #39.5981bf3b
+    red for another reason: AC19 #39.52f53113: its deadline: expected '{"jsonrpc":"2.0","id":2,"result":{"co…' to
+      match /deadline/i
+    red for another reason: AC19 #39.52f53113: says still waiting: expected '{"jsonrpc":"2.0","id":2,"result":{"co…'
+      to match /still waiting/i
+    red for another reason: AC25 #39.5981bf3b: the check's run is in the slow lane: expected false to be true //
+      Object.is equality
+  84/reach/switch: main 2 failed; approved 1 passed, 1 failed
+    judge again: #84.b85e1a32 (wrong program)
+    further once approved, then red: #84.b85e1a32: BLOCKED: deep inbox answer ask:<id>
+      the-header-store must be taken: exit 2 after 241 ms, stdout "", stderr "ask:<id> closed as
+      superseded at 2026-12-24T07:29:16.622Z\n"
+
+Red on main for another reason, or for one more
+  2018/judges: main 10 passed, 1 failed; approved 10 passed, 1 failed
+    red for another reason: every step of the generator is an event : BLOCKED: verdict.made@3 publishes no fixture
+      this suite can fill
+  2018/states: main 5 failed; approved 5 failed
+    red for another reason: #2018.2b9628d8: Property failed after 1 tests { seed: 2018, path: "0:0:0:0:0",
+      endOnFailure: true } Counterexample:
+      [[{"old":false,"steps":[]},{__proto__:null,"old":false,"steps":["claim"]},{__proto__:null,"old":true,"steps":["gone","claim","PASS"]},{__proto__:null,"old":true
+    red for another reason: #2018.2b9628d8: BLOCKED: verdict.made@3 publishes no fixture this suite can fill
+    red for another reason: #2018.2b9628d8: BLOCKED: verdict.made@3 publishes no fixture this suite can fill
+    red for another reason: #2018.2b9628d8: BLOCKED: verdict.made@3 publishes no fixture this suite can fill
+    red for another reason: #2018.2b9628d8: BLOCKED: verdict.made@3 publishes no fixture this suite can fill
+  324/size: main 1 failed; approved 1 failed
+    further once approved, then red: AC1 #324.5829869b: still over after the send-back, it comes to you as one taste
+      call: 0 taste calls after stop 2 (none)
+  324/unreached: main 1 failed; approved 1 failed
+    further once approved, then red: AC4 #324.a94619b4: still there after the send-back, it comes to you as one taste
+      call: 0 (none)
+  325/release: main 1 failed; approved 1 failed
+    further once approved, then red: AC5 #325.3ce2ada4: a claim on the PR runs the repo's release check preflight: no
+      run of it after the PR's stop; runs: run.started at log_pos 109
+      {"run":"run:01MAKEZKB9ZB17111XFT1PFZ1Z","check":"review","claim":"claim:01MAKEZJSAQEWE24Q4D3T02TH2","commit":"34106a56c9c5bef0e58db175
+  33/budget: main 1 passed, 1 failed; approved 1 passed, 1 skipped
+    fails on main for want of an approval; with one, it skipped itself for the load
+  33/redraft-ac5/part-of: main 1 passed, 1 failed; approved 1 passed, 1 failed
+    red for another reason: AC5 #33.64a97658: the same call saying Part of #7 and listing what's left is allowed
+      (decision deny): exit 2 after 91 ms, stdout "", stderr "DeepBuild denied this (guard pr-needs-ask): Run `gh pr
+      create --title \"Reject expired tokens\" --body \"Part of #7. Still open: R1 (#7.8
+  39/session: main 5 passed, 2 failed; approved 5 passed, 2 failed
+    red for another reason: AC2 #39.0215da31: the stop's reply continues the turn: exit 0, stdout "", stderr "":
+      expected undefined to be 'block' // Object.is equality
+    red for another reason: AC8 #39.9d535982: its events are unverified: expected false to be true // Object.is
+      equality
+  39/replies: main 4 passed, 1 failed; approved 4 passed, 1 failed
+    red for another reason: AC12 #39.071692b0: the hub's Stop reply: : expected undefined to be 'block' // Object.is
+      equality
+  84/guard/asked: main 2 failed; approved 2 failed
+    red for another reason: AC9 #84.2ff63a22: the denial of `gh pr create --fill` must name the rule it breaks, a
+      default entry of crates/deep-hook/default-rules.json by its name: DeepBuild denied this: the Closes rule failed:
+      cannot read --fill: no commits between the base and head
+    red for another reason: AC9 #84.2ff63a22: a request authorizes exactly what it names: the denial of `gh pr create
+      --fill` must name the rule it breaks, a default entry of crates/deep-hook/default-rules.json by its name:
+      DeepBuild denied this: the Closes rule failed: cannot read --fill: no commits betw
+  84/sort/held: main 2 passed, 1 failed; approved 2 passed, 1 failed
+    red for another reason: AC26 #84.736028fe: the first stop (agent.stop 01MAKF9D39YYVEBK2ZBE0R7H3E): its verdict
+      line names the FAIL: "BLOCKED 1/1: unit also fails on the merge base: checkToke… · 2 tests · next: you"; exit 0
+      after 1657 ms, stdout "{\"systemMessage\":\"BLOCKED 1/1: unit also fails on the
+  84/sort/sendback: main 2 passed, 1 failed; approved 2 passed, 1 failed
+    further once approved, then red: AC27 #84.08696311: once you say yes the same PR call runs: exit 2 after 9 ms,
+      stdout "", stderr "DeepBuild denied this (guard pr-needs-ask): the person said yes to `gh pr create --base main
+      --title \"Reject expired tokens\" --body \"Part of #81. Left: R1, An expired token is rej
+  875/hub: main 4 passed, 2 failed; approved 4 passed, 2 failed
+    red for another reason: AC3: the real fix must be PASS, with no verdict but PASS: verdicts
+      [{"outcome":"INCONCLUSIVE","reasons":["req:session7c569fd810cd440c982b68312671d53a0#R1 is covered at depth unit
+      only by the agent's own checks: approve .deepbuild/checks/cart-discount.sh",".deepbuil
+    red for another reason: AC4 (wrong program): the real fix must be PASS, with no verdict but PASS: verdicts
+      [{"outcome":"INCONCLUSIVE","reasons":["req:session0a631c2c4e454132b837f8dba1a2de8a0#R1 is covered at depth unit
+      only by the agent's own checks: approve .deepbuild/checks/cart-discount.sh",".deepbuil
+  323/did-it: main 1 failed; approved 1 failed
+    red for another reason: AC10 #323.11d61eef: a check that still fails returns the task to you: no unblock task of
+      yours is open after the failing re-run:
+      [{"id":"ask:<id>","address":"ask/01MAKFKPA11AA89F8T1A0E4ZG7","title":"Accept the speech
+      model's license on the vendor's site","pr
+
+Not stuck: they pass on main as they are
+  120/overrun: main 2 passed
+  120/start: main 1 passed
+  1527/spend: main 1 passed
+  1862/rounds: main 2 passed
+  323/definition: main 3 passed
+  323-redraft-2171/review: main 5 passed
+  345/replies: main 1 passed
+  567/redraft-1715-live/harness: main 1 passed
+  82/pr: main 2 passed
+  84/reach/codex: main 2 passed
+  85/hub/held: main 2 passed
+
+Not stuck, only slow: each test waits 150 s for a hold that never comes, and then judges
+  2064/gate: main 5 passed; approved 5 passed
+  2064/passed: main 1 passed; approved 1 passed
+  2064/record: main 2 passed; approved 2 passed
+
+Could not be told
+  1460/cli: main BLOCKED in its own set-up
+  1716/floor: main no end within 8 minutes; approved no end within 8 minutes
+  67/loop: main 5 skipped
+  84/guard/head-commit: main 2 skipped
+  84/sort/queued: main 1 skipped
+
+Already replaced on main's own lists, and stuck in the same way: 82-redraft-2615b/status, 82/status
+
+Reads the first ws:// address the hub prints, whose process is gone once the hub has relaunched itself
+  2655/history and 2655/start, through inspectorUrl in 2655/lib.mjs:90
+    BLOCKED: the inspector at ws://127.0.0.1:64963/... refused the connection, so a full collection can't be forced
+  Not stuck: 3439 and benchmarks/hub-churn.mjs take the last address.

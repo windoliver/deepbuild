@@ -1,0 +1,12 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "      if (!r.kept || !sameMap(r.environment, c.environment) || !sameMap(r.tools, c.tools)) continue;"
+      ],
+      "wrong": [
+        "      if (!r.kept || !sameMap(r.environment, r.environment) || !sameMap(r.tools, r.tools)) continue;"
+      ]
+    }
+  ]
+}

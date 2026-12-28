@@ -78,10 +78,7 @@ pub(super) fn read(
     items: &Map<String, Value>,
     path: &str,
 ) -> Result<Scale, Refused> {
-    let bad = |k: &str| Refused {
-        code: "bad_scale",
-        path: format!("{path}/{k}"),
-    };
+    let bad = |k: &str| Refused::new("bad_scale", format!("{path}/{k}"));
     let missing = object_or_empty(p.get("missing"));
     let text = |k: &str| {
         missing

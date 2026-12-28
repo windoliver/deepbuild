@@ -5,7 +5,7 @@ use zune_core::colorspace::ColorSpace;
 use zune_core::options::DecoderOptions;
 use zune_jpeg::JpegDecoder;
 
-use crate::{over_cap, refused, srgb_to_linear, Image, Kind, Limits};
+use crate::{fits, refused, srgb_to_linear, Image, Kind, Limits};
 
 const URN: &[u8] = b"urn:iso:std:iso:ts:21496:-1\0";
 
@@ -204,13 +204,20 @@ impl Be<'_> {
             .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
     }
 
-    fn i32(&mut self) -> Option<i64> {
-        self.u32().map(|v| i64::from(v as i32))
+    fn over(&mut self, n: f64, shared: Option<u32>) -> Option<f64> {
+        let d = shared.or_else(|| self.u32())?;
+        (d != 0).then(|| n / f64::from(d))
     }
-}
 
-fn frac(n: i64, d: u32) -> Option<f64> {
-    (d != 0).then(|| n as f64 / f64::from(d))
+    fn unsigned(&mut self, shared: Option<u32>) -> Option<f64> {
+        let n = self.u32()?;
+        self.over(f64::from(n), shared)
+    }
+
+    fn signed(&mut self, shared: Option<u32>) -> Option<f64> {
+        let n = self.u32()? as i32;
+        self.over(f64::from(n), shared)
+    }
 }
 
 fn metadata(p: &[u8]) -> Option<Metadata> {
@@ -221,41 +228,22 @@ fn metadata(p: &[u8]) -> Option<Metadata> {
     r.u16()?;
     let flags = *r.bytes(1)?.first()?;
     let count = if flags & 0x80 != 0 { 3 } else { 1 };
-    let (base_headroom, alternate_headroom, mut channels) = if flags & 0x08 != 0 {
-        let d = r.u32()?;
-        let bh = frac(i64::from(r.u32()?), d)?;
-        let ah = frac(i64::from(r.u32()?), d)?;
-        let mut cs = vec![];
-        for _ in 0..count {
-            cs.push(Channel {
-                min: frac(r.i32()?, d)?,
-                max: frac(r.i32()?, d)?,
-                gamma: frac(i64::from(r.u32()?), d)?,
-                base_offset: frac(r.i32()?, d)?,
-                alternate_offset: frac(r.i32()?, d)?,
-            });
-        }
-        (bh, ah, cs)
-    } else {
-        let bh = frac(i64::from(r.u32()?), r.u32()?)?;
-        let ah = frac(i64::from(r.u32()?), r.u32()?)?;
-        let mut cs = vec![];
-        for _ in 0..count {
-            let min = frac(r.i32()?, r.u32()?)?;
-            let max = frac(r.i32()?, r.u32()?)?;
-            let gamma = frac(i64::from(r.u32()?), r.u32()?)?;
-            let base_offset = frac(r.i32()?, r.u32()?)?;
-            let alternate_offset = frac(r.i32()?, r.u32()?)?;
-            cs.push(Channel {
-                min,
-                max,
-                gamma,
-                base_offset,
-                alternate_offset,
-            });
-        }
-        (bh, ah, cs)
+    let shared = match flags & 0x08 != 0 {
+        true => Some(r.u32()?),
+        false => None,
     };
+    let base_headroom = r.unsigned(shared)?;
+    let alternate_headroom = r.unsigned(shared)?;
+    let mut channels = vec![];
+    for _ in 0..count {
+        channels.push(Channel {
+            min: r.signed(shared)?,
+            max: r.signed(shared)?,
+            gamma: r.unsigned(shared)?,
+            base_offset: r.signed(shared)?,
+            alternate_offset: r.signed(shared)?,
+        });
+    }
     channels.retain(|c| c.min.is_finite() && c.max.is_finite() && c.gamma > 0.0);
     (channels.len() == count).then_some(Metadata {
         base_headroom,
@@ -287,13 +275,7 @@ fn decoded(bytes: &[u8], what: &str, limits: &Limits) -> Result<Rgb8, Value> {
     head.decode_headers().map_err(|e| fail(format!("{e:?}")))?;
     let (w, h) = head.dimensions().ok_or_else(|| fail("no size".into()))?;
     let size = [w as u32, h as u32];
-    if let Some(r) = over_cap(
-        size,
-        crate::store::bytes_per_texel(&limits.planted) as f64,
-        limits,
-    ) {
-        return Err(r);
-    }
+    fits(size, limits)?;
     let luma = matches!(
         head.input_colorspace(),
         Some(ColorSpace::Luma | ColorSpace::LumaA)

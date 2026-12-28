@@ -3,6 +3,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use deep_canvas::canon::sha256_hex;
+use deep_canvas::document::elements_in;
 use deep_canvas::registry::Sealed;
 use deep_net::card::Card;
 use deep_net::server::Server;
@@ -91,11 +92,7 @@ pub fn load(dir: &Path) -> Result<Bundle, String> {
     let index = std::fs::read(dir.join("index.html")).map_err(|e| format!("index.html: {e}"))?;
     let hash = sha256_hex(&index);
     let m = manifest(&String::from_utf8_lossy(&index))?;
-    let named = m["files"]
-        .as_array()
-        .into_iter()
-        .chain(m["fallback"]["files"].as_array())
-        .flatten();
+    let named = elements_in(m.get("files")).chain(elements_in(m["fallback"].get("files")));
     let mut files = BTreeMap::new();
     for f in named {
         let (sha, bytes) = checked(dir, f)?;
@@ -131,10 +128,7 @@ pub fn load(dir: &Path) -> Result<Bundle, String> {
     };
     let (document, doc) = text("document")?;
     let (recorded, track) = text("track")?;
-    let logic = m["logic"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let logic = elements_in(m.get("logic"))
         .map(|l| {
             let at = |k: &str| l[k].as_str().unwrap_or_default().to_string();
             (at("item"), at("sha256"))
@@ -174,7 +168,8 @@ impl Bundle {
         }
         let mut logic =
             Logic::new(Rc::new(piece), &self.track, false).map_err(|e| e.to_string())?;
-        logic.worlds(&self.doc).map_err(|e| e.to_string())?;
+        let form = deep_play::net_worlds::sourced(&form, &read);
+        logic.worlds(&form).map_err(|e| e.to_string())?;
         let card = Card::of(
             sealed,
             &self.doc,
@@ -186,5 +181,40 @@ impl Bundle {
             logic,
             runtime: card.runtime,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const BLOCK: &[u8] = include_bytes!("../../../packages/jobs/game/fixtures/block.glb");
+    const VAULT: &str = include_str!("../../deep-show/gallery/net_04_vault.json");
+    const PROGRAM: &[u8] = include_bytes!("../../deep-show/gallery/net_04_vault.wasm");
+
+    #[test]
+    fn a_hosted_match_steps_a_world_shaped_by_a_stored_mesh() {
+        let mut doc: Value = serde_json::from_str(VAULT).expect("the vault");
+        doc["requires"]["modules"]["physics"] = json!("^1");
+        doc["worlds"] = json!({"yard": {
+            "kind": "physics.world@1", "dimensions": 3, "step_rate": 60, "gravity": [0, -9.81, 0],
+            "backend": {"name": "rapier3d", "version": "=0.36.1"}, "checkpoint": {"every": 60},
+            "capacity": {"bodies": 1, "shapes": 1, "joints": 0, "contacts": 8, "particles": 0},
+            "contact_materials": {"m": {"density": 1000}},
+            "shapes": {"block": {"kind": "convex", "from": {"asset": sha256_hex(BLOCK)}}},
+            "bodies": {"block": {"kind": "dynamic", "shapes": [{"shape": "block", "contact_material": "m"}]}},
+        }});
+        let bundle = Bundle {
+            hash: String::new(),
+            track: Vec::new(),
+            doc,
+            files: BTreeMap::from([BLOCK, PROGRAM].map(|b| (sha256_hex(b), b.to_vec()))),
+            logic: Vec::new(),
+            document: String::new(),
+            recorded: String::new(),
+        };
+        let sealed = crate::seal::sealed().expect("the sealed set");
+        assert_eq!(bundle.piece(&sealed).map(|_| ()), Ok(()));
     }
 }

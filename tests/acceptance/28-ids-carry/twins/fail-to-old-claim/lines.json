@@ -1,0 +1,12 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "    claim: claim.claim, commit: claim.commit, outcome,"
+      ],
+      "wrong": [
+        "    claim: claim.runs.find((r) => r.commit !== claim.commit)?.claim ?? claim.claim, commit: claim.commit, outcome,"
+      ]
+    }
+  ]
+}

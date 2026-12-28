@@ -9,10 +9,10 @@
 use deep_canvas::ops::{cos, pow, rad, sin};
 use serde_json::{json, Value};
 
-use crate::builders::Fault;
+use crate::builders::{mix64, Fault};
 use crate::curve::transport;
 use crate::geom::{add, cross, dot, length, scale, sub, unit, Mesh, V3};
-use crate::stack::mix;
+use crate::params::{bad, count, number};
 
 /// The most vertices a tree may build (Builder: "at most 262,144 vertices per build").
 pub const BOUND: u64 = 262_144;
@@ -87,31 +87,13 @@ pub struct Spec {
     pub rings: usize,
 }
 
-fn bad(name: &str) -> Fault {
-    format!("params/{name}")
-}
-
 fn num(p: &Value, name: &str, default: f64, lo: f64, hi: f64) -> Result<f64, Fault> {
-    let x = match p.get(name) {
-        None => default,
-        Some(v) => v.as_f64().ok_or_else(|| bad(name))?,
-    };
-    (x.is_finite() && (lo..=hi).contains(&x))
-        .then_some(x)
-        .ok_or_else(|| bad(name))
-}
-
-fn whole(p: &Value, name: &str, default: u64, lo: u64, hi: u64) -> Result<u64, Fault> {
-    let n = match p.get(name) {
-        None => default,
-        Some(v) => v.as_u64().ok_or_else(|| bad(name))?,
-    };
-    (lo..=hi).contains(&n).then_some(n).ok_or_else(|| bad(name))
+    number(p, name, default, |x| (lo..=hi).contains(&x))
 }
 
 impl Spec {
     pub fn read(p: &Value) -> Result<Spec, Fault> {
-        let levels = whole(p, "levels", 4, 1, 5)? as usize;
+        let levels = count(p, "levels", 4, 1, 5)? as usize;
         let l0 = num(p, "length", 4.0, 1e-3, 1e3)?;
         let lengths = (0..levels).map(|k| l0 * pow(FALLOFF, k as f64)).collect();
         let leaves = match p.get("leaves") {
@@ -120,23 +102,23 @@ impl Spec {
                 size: 0.1,
             },
             Some(l) => Leaves {
-                per_twig: whole(l, "per_twig", 0, 0, 64).map_err(|_| bad("leaves/per_twig"))?,
+                per_twig: count(l, "per_twig", 0, 0, 64).map_err(|_| bad("leaves/per_twig"))?,
                 size: num(l, "size", 0.1, 1e-4, 10.0).map_err(|_| bad("leaves/size"))?,
             },
         };
         Ok(Spec {
-            seed: whole(p, "seed", 0, 0, u64::from(u32::MAX))?,
+            seed: count(p, "seed", 0, 0, u64::from(u32::MAX))?,
             levels,
             lengths,
             radius: num(p, "radius", 0.15, 1e-4, 100.0)?,
             exponent: num(p, "exponent", 2.0, 1.0, 4.0)?,
-            split: whole(p, "split", 3, 1, 8)? as usize,
+            split: count(p, "split", 3, 1, 8)? as usize,
             angle: num(p, "angle", 40.0, 0.0, 90.0)?,
             roll: num(p, "roll", 137.5, -360.0, 360.0)?,
             gravity: num(p, "gravity", 0.0, -4.0, 4.0)?,
             leaves,
-            segments: whole(p, "segments", 8, 3, 64)? as usize,
-            rings: whole(p, "rings", 8, 2, 64)? as usize,
+            segments: count(p, "segments", 8, 3, 64)? as usize,
+            rings: count(p, "rings", 8, 2, 64)? as usize,
         })
     }
 
@@ -184,7 +166,7 @@ pub fn counts(p: &Value) -> Result<(u64, u64), Fault> {
 
 /// A number in [0, 1) from the seed, a branch and a salt.
 fn draw(seed: u64, branch: usize, salt: u64) -> f64 {
-    (mix(seed ^ mix((branch as u64) << 8 ^ salt)) >> 11) as f64 / (1u64 << 53) as f64
+    (mix64(seed ^ mix64((branch as u64) << 8 ^ salt)) >> 11) as f64 / (1u64 << 53) as f64
 }
 
 /// One branch of the grown tree: its level (0 the trunk), its parent and place among its

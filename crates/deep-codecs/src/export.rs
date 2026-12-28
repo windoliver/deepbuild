@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 #[cfg(target_os = "macos")]
 use std::rc::Rc;
 
+use deep_canvas::canon::hex;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -470,11 +471,7 @@ pub(crate) fn hash_file(path: &Path) -> std::io::Result<String> {
         &mut File::open(path)?,
         &mut BufWriter::with_capacity(1 << 20, &mut sha),
     )?;
-    Ok(hex(sha.1))
-}
-
-fn hex(sha: Sha256) -> String {
-    sha.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    Ok(hex(&sha.1.finalize()))
 }
 
 /// A writer that hashes what passes through it.
@@ -906,7 +903,7 @@ fn join(job: &Job, planted: &Planted) -> Result<Value, Value> {
                 .map_err(error)?;
         }
         let hashed = w.into_inner().map_err(|e| error(e.error()))?;
-        sha = hex(hashed.1);
+        sha = hex(&hashed.1.finalize());
         Ok(())
     })?;
     let mut reply = json!({"frames": video.sizes.len(), "sha256": sha});
@@ -1028,16 +1025,8 @@ fn without_sei(sample: &[u8], length: usize) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::{folder, path};
     use crate::Caps;
-    use std::path::PathBuf;
-
-    /// A fresh folder for one test's files.
-    fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("deep-codecs-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
 
     fn ask(job: Value, planted: &str) -> Value {
         crate::run(
@@ -1046,10 +1035,6 @@ mod tests {
             &Planted::one(planted),
         )
         .0
-    }
-
-    fn path(dir: &Path, name: &str) -> String {
-        dir.join(name).to_str().unwrap().to_string()
     }
 
     #[test]
@@ -1153,17 +1138,39 @@ mod tests {
             .collect()
     }
 
+    #[cfg(target_os = "macos")]
+    fn drawn_files(dir: &Path, n: u8) -> Vec<String> {
+        (0..n)
+            .map(|k| {
+                std::fs::write(dir.join(format!("{k}.bgra")), drawn(k)).unwrap();
+                path(dir, &format!("{k}.bgra"))
+            })
+            .collect()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn at_once<T: Send>(sessions: usize, run: impl Fn(usize) -> T + Sync) -> Vec<T> {
+        let gate = std::sync::Barrier::new(sessions);
+        std::thread::scope(|s| {
+            let runs: Vec<_> = (0..sessions)
+                .map(|k| {
+                    let (gate, run) = (&gate, &run);
+                    s.spawn(move || {
+                        gate.wait();
+                        run(k)
+                    })
+                })
+                .collect();
+            runs.into_iter().map(|run| run.join().unwrap()).collect()
+        })
+    }
+
     /// #501: the same frames give the same H.264 part, byte for byte, in two encoder sessions.
     #[cfg(target_os = "macos")]
     #[test]
     fn the_same_frames_give_the_same_h264_part() {
         let dir = folder("same");
-        let frames: Vec<String> = (0..4u8)
-            .map(|k| {
-                std::fs::write(dir.join(format!("{k}.bgra")), drawn(k)).unwrap();
-                path(&dir, &format!("{k}.bgra"))
-            })
-            .collect();
+        let frames = drawn_files(&dir, 4);
         let part = |name: &str| {
             let out = path(&dir, name);
             let job = json!({"op": "export.part", "codec": "h264", "frames": frames, "size": [64, 64],
@@ -1201,21 +1208,10 @@ mod tests {
             std::fs::read(&out).unwrap()
         };
         let alone = part("alone.mp4", &same);
-        let sessions = 48;
         for round in 0..2 {
-            let gate = std::sync::Barrier::new(sessions);
-            let parts: Vec<Vec<u8>> = std::thread::scope(|s| {
-                let runs: Vec<_> = (0..sessions)
-                    .map(|k| {
-                        let (gate, part) = (&gate, &part);
-                        let frames = if k % 2 == 0 { &same } else { &other };
-                        s.spawn(move || {
-                            gate.wait();
-                            part(&format!("{round}-{k}.mp4"), frames)
-                        })
-                    })
-                    .collect();
-                runs.into_iter().map(|run| run.join().unwrap()).collect()
+            let parts = at_once(48, |k| {
+                let frames = if k % 2 == 0 { &same } else { &other };
+                part(&format!("{round}-{k}.mp4"), frames)
             });
             for (k, bytes) in parts.iter().enumerate().step_by(2) {
                 assert!(
@@ -1231,30 +1227,12 @@ mod tests {
     #[test]
     fn hevc_parts_at_a_quality_encode_beside_more_sessions_than_the_hardware_holds() {
         let dir = folder("hevc-beside");
-        let frames: Vec<String> = (0..4u8)
-            .map(|k| {
-                std::fs::write(dir.join(format!("{k}.bgra")), drawn(k)).unwrap();
-                path(&dir, &format!("{k}.bgra"))
-            })
-            .collect();
-        let sessions = 48;
-        let gate = std::sync::Barrier::new(sessions);
-        let replies: Vec<Value> = std::thread::scope(|s| {
-            let runs: Vec<_> = (0..sessions)
-                .map(|k| {
-                    let (gate, frames, out) = (&gate, &frames, path(&dir, &format!("{k}.mp4")));
-                    s.spawn(move || {
-                        gate.wait();
-                        ask(
-                            json!({"op": "export.part", "codec": "hevc", "frames": frames,
-                                "size": [64, 64], "rate": [24, 1], "out": out,
-                                "quality": "standard"}),
-                            "none",
-                        )
-                    })
-                })
-                .collect();
-            runs.into_iter().map(|run| run.join().unwrap()).collect()
+        let frames = drawn_files(&dir, 4);
+        let replies = at_once(48, |k| {
+            let job = json!({"op": "export.part", "codec": "hevc", "frames": frames,
+                "size": [64, 64], "rate": [24, 1], "out": path(&dir, &format!("{k}.mp4")),
+                "quality": "standard"});
+            ask(job, "none")
         });
         for (k, reply) in replies.iter().enumerate() {
             assert_eq!(reply["frames"], 4, "session {k}: {reply}");
@@ -1267,12 +1245,7 @@ mod tests {
     #[test]
     fn two_shards_join_into_a_movie_with_sound_and_timecode() {
         let dir = folder("shards");
-        let frames: Vec<String> = (0..8u8)
-            .map(|k| {
-                std::fs::write(dir.join(format!("{k}.bgra")), drawn(k)).unwrap();
-                path(&dir, &format!("{k}.bgra"))
-            })
-            .collect();
+        let frames = drawn_files(&dir, 8);
         let pcm: Vec<u8> = (0..48_000 * 2)
             .flat_map(|i| (i as f32 / 96_000.0).to_le_bytes())
             .collect();
@@ -1316,12 +1289,7 @@ mod tests {
     #[test]
     fn a_join_encodes_its_pcm_to_aac() {
         let dir = folder("aac");
-        let frames: Vec<String> = (0..4u8)
-            .map(|k| {
-                std::fs::write(dir.join(format!("{k}.bgra")), drawn(k)).unwrap();
-                path(&dir, &format!("{k}.bgra"))
-            })
-            .collect();
+        let frames = drawn_files(&dir, 4);
         let part = path(&dir, "part");
         let job = json!({"op": "export.part", "codec": "h264", "frames": frames,
             "size": [64, 64], "rate": [24, 1], "out": part});
@@ -1442,12 +1410,7 @@ mod tests {
     fn piped_frames_give_the_part_file_frames_give() {
         use crate::pipe::tests::piped;
         let dir = folder("piped");
-        let files: Vec<String> = (0..4u8)
-            .map(|k| {
-                std::fs::write(dir.join(format!("{k}.bgra")), drawn(k)).unwrap();
-                path(&dir, &format!("{k}.bgra"))
-            })
-            .collect();
+        let files = drawn_files(&dir, 4);
         let out = path(&dir, "files.mp4");
         let job = json!({"op": "export.part", "codec": "h264", "frames": files, "size": [64, 64],
             "rate": [24, 1], "out": out, "quality": "standard"});
