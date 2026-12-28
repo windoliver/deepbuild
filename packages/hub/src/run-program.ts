@@ -22,7 +22,7 @@ const ended = (child: ChildProcess): boolean => child.exitCode !== null || child
 export async function endRunning(): Promise<void> {
   ending = true;
   const children = [...running];
-  const exits = children.map((child) => new Promise<void>((done) => { if (ended(child)) done(); else child.once('exit', () => done()); }));
+  const exits = children.map((child) => new Promise<void>((done) => { if (ended(child)) return done(); child.once('exit', () => done()); child.once('close', () => done()); }));
   for (const child of children) child.kill('SIGTERM');
   let timer: NodeJS.Timeout | undefined;
   await Promise.race([Promise.all(exits), new Promise<void>((done) => { timer = setTimeout(done, END_MS); })]);

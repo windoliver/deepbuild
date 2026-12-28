@@ -20,7 +20,9 @@ it('a hub stopped while its doctor waits on claude leaves no claude it started r
   const { hub, call } = await ownHub(root, home!, { PATH: `${bin}:/usr/bin:/bin` });
   try {
     const appeared = new Promise<void>((done) => {
-      const watcher = watch(bin!, () => { if (started(pids).length) { watcher.close(); done(); } });
+      const seen = () => { if (started(pids).length) { watcher.close(); done(); } };
+      const watcher = watch(bin!, seen);
+      seen();
     });
     await call('hub.health', {});
     await appeared;
