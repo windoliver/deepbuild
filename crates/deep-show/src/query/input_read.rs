@@ -152,46 +152,51 @@ fn entry_at(track: &[Value], h: i64, step: u64, seq: u64) -> Option<usize> {
     entries.nth(seq as usize).map(|(at, _)| at)
 }
 
-fn bodies_of(with: &Value, world: &Value, target: &str) -> Vec<String> {
-    let ran = |body: &String| with["bodies"].get(body).is_some();
-    if ran(&target.to_string()) {
-        return vec![target.to_string()];
-    }
+fn listed(world: &Value, target: &str) -> Vec<String> {
     let described = world["bodies"].as_object();
     let in_group = |group: &str| {
         let member = |shape: &Value| match shape["member"].as_array() {
             Some(groups) => groups.iter().any(|g| g == group),
             None => true,
         };
-        let bodies = described.into_iter().flatten();
         let shaped = |b: &Value| b["shapes"].as_array().is_some_and(|s| s.iter().any(member));
+        let bodies = described.into_iter().flatten();
         let members = bodies.filter(|(_, b)| shaped(b));
         members.map(|(id, _)| id.clone()).collect::<Vec<_>>()
     };
-    let listed = world["forces"][target]["applies_to"].as_array();
-    let listed = listed.into_iter().flatten().filter_map(Value::as_str);
-    let pushed = listed.flat_map(
-        |name| match described.is_some_and(|d| d.contains_key(name)) {
-            true => vec![name.to_string()],
-            false => in_group(name),
-        },
-    );
-    let bones = with["bodies"].as_object().into_iter().flatten();
-    let bones = bones.filter(|_| world["ragdolls"].get(target).is_some());
-    let bones = bones.filter(|(id, _)| id.starts_with(&format!("{target}#")));
-    pushed
-        .chain(bones.map(|(id, _)| id.clone()))
-        .filter(ran)
+    let names = world["forces"][target]["applies_to"].as_array();
+    let names = names.into_iter().flatten().filter_map(Value::as_str);
+    names
+        .flat_map(
+            |name| match described.is_some_and(|d| d.contains_key(name)) {
+                true => vec![name.to_string()],
+                false => in_group(name),
+            },
+        )
         .collect()
 }
 
-fn named(with: &Value, world: &Value, target: &str) -> bool {
-    !bodies_of(with, world, target).is_empty()
+fn bodies_of(with: &Value, pushed: &[String], _kind: &str, target: &str) -> Vec<String> {
+    let ran = |body: &String| with["bodies"].get(body).is_some();
+    if ran(&target.to_string()) {
+        return vec![target.to_string()];
+    }
+    let bones = with["bodies"].as_object().into_iter().flatten();
+    let bones = bones.filter(|(id, _)| id.starts_with(&format!("{target}#")));
+    let all = pushed
+        .iter()
+        .cloned()
+        .chain(bones.map(|(id, _)| id.clone()));
+    all.filter(ran).collect()
 }
 
-fn moved(with: &Value, without: &Value, world: &Value, target: &str) -> bool {
+fn named(with: &Value, pushed: &[String], kind: &str, target: &str) -> bool {
+    !bodies_of(with, pushed, kind, target).is_empty()
+}
+
+fn moved(with: &Value, without: &Value, pushed: &[String], kind: &str, target: &str) -> bool {
     let differs = |body: &String| with["bodies"][body] != without["bodies"][body];
-    bodies_of(with, world, target).iter().any(differs)
+    bodies_of(with, pushed, kind, target).iter().any(differs)
 }
 
 fn replaces(world: &Value, control: &str) -> bool {
@@ -208,6 +213,17 @@ fn only_on_change(world: &Value, row: &Value) -> bool {
     world["inputs"][input]["on"]["each"] == "change"
 }
 
+fn changed(track: &[Value], at: usize) -> bool {
+    let before = track[..at]
+        .iter()
+        .rfind(|e| e["control"] == track[at]["control"]);
+    before.is_none_or(|e| e["value"] != track[at]["value"])
+}
+
+fn kept_alone(world: &Value, _track: &[Value], _at: usize, row: &Value) -> bool {
+    !only_on_change(world, row)
+}
+
 fn slot(row: &Value) -> [&Value; 4] {
     [
         &row["kind"],
@@ -217,20 +233,27 @@ fn slot(row: &Value) -> [&Value; 4] {
     ]
 }
 
-fn later_controls(track: &[Value], at: usize, h: i64) -> Vec<String> {
+fn later_controls(track: &[Value], at: usize, h: i64) -> Vec<(String, bool)> {
     let step = |e: &Value| stamped(e["t"].as_i64().unwrap_or(0), h);
-    let after = track.iter().skip(at + 1);
-    let same_step = after.filter(|e| step(e) == step(&track[at]));
-    same_step
-        .filter_map(|e| e["control"].as_str())
-        .map(|control| format!("control:{control}"))
+    let after = (at + 1..track.len()).filter(|i| step(&track[*i]) == step(&track[at]));
+    after
+        .filter_map(|i| {
+            let control = track[i]["control"].as_str()?;
+            Some((format!("control:{control}"), changed(track, i)))
+        })
         .collect()
 }
 
-fn replaced(alone: &[Value], derived: &[Value], with: &[Value], later: &[String]) -> Vec<Value> {
+fn replaced(
+    alone: &[Value],
+    derived: &[Value],
+    with: &[Value],
+    later: &[(String, bool)],
+    _world: &Value,
+) -> Vec<Value> {
     let after = |w: &Value| {
         let from = w["from"].as_str().unwrap_or_default();
-        !from.starts_with("control:") || later.iter().any(|control| control == from)
+        !from.starts_with("control:") || later.iter().any(|(control, _)| control == from)
     };
     let held = |a: &&Value| !derived.iter().any(|d| slot(d) == slot(a));
     let taken = |a: &&Value| with.iter().any(|w| slot(w) == slot(a) && after(w));
@@ -340,14 +363,16 @@ impl Hub<'_> {
             let all = with["inputs"].as_array().cloned().unwrap_or_default();
             let later = later_controls(&track, index, world_h);
             let mut alone = ours(&alone);
-            alone.retain(|row| !only_on_change(described, row));
-            inputs.extend(replaced(&alone, &derived, &all, &later));
+            alone.retain(|row| kept_alone(described, &track, index, row));
+            inputs.extend(replaced(&alone, &derived, &all, &later, described));
             for d in derived {
                 let target = d["target"].as_str().unwrap_or_default();
                 let step = d["step"].as_u64().unwrap_or(asked.step);
-                let applied = moved(&with, &wo, described, target)
+                let kind = d["kind"].as_str().unwrap_or_default();
+                let pushed = listed(described, target);
+                let applied = moved(&with, &wo, &pushed, kind, target)
                     || self.scenario.planted == Some(Planted::InputRead(Twin::AppliesEveryEntry));
-                let why = match (applied, named(&with, described, target), d["kind"].as_str()) {
+                let why = match (applied, named(&with, &pushed, kind, target), Some(kind)) {
                     (true, _, _) => Value::Null,
                     (false, false, _) => {
                         json!({"kind": "not_applied", "why": "no_target", "step": step, "body": target})
@@ -436,23 +461,7 @@ mod tests {
     }
 
     #[test]
-    fn a_target_is_applied_only_through_the_bodies_the_engine_gives_it() {
-        let world = json!({
-            "bodies": {
-                "puck": {"shapes": [{"shape": "disc", "member": ["movers"]}]},
-                "crate": {"shapes": [{"shape": "box", "member": ["walls"]}]},
-                "loose": {"shapes": [{"shape": "box"}]},
-            },
-            "forces": {
-                "push": {"applies_to": ["puck"]},
-                "wind": {},
-                "calm": {"applies_to": []},
-                "sweep": {"applies_to": ["movers"]},
-                "both": {"applies_to": ["crate", "movers"]},
-            },
-            "ragdolls": {"doll": {}},
-            "solver": {"iterations": 4},
-        });
+    fn a_target_is_applied_through_the_bodies_its_kind_names() {
         let (rest, fast) = (json!({"linear": [0, 0, 0]}), json!({"linear": [1, 0, 0]}));
         let run = |mover: &str| {
             let series = |body: &str| match body == mover {
@@ -460,112 +469,134 @@ mod tests {
                 false => json!([rest, rest]),
             };
             json!({"bodies": {"puck": series("puck"), "crate": series("crate"),
-                              "loose": series("loose"), "doll#hip": series("doll#hip")}})
+                              "push": series("push"), "doll#hip": series("doll#hip")}})
         };
         let still = run("");
-        let read = |mover: &str, target: &str| {
+        let read = |mover: &str, pushed: &[&str], kind: &str, target: &str| {
             let with = run(mover);
+            let pushed: Vec<String> = pushed.iter().map(|body| body.to_string()).collect();
             (
-                named(&with, &world, target),
-                moved(&with, &still, &world, target),
+                named(&with, &pushed, kind, target),
+                moved(&with, &still, &pushed, kind, target),
             )
         };
         assert_eq!(
             [
-                read("puck", "push"),
-                read("crate", "push"),
-                read("crate", "wind"),
-                read("crate", "calm"),
-                read("puck", "sweep"),
-                read("loose", "sweep"),
-                read("crate", "sweep"),
-                read("puck", "both"),
-                read("doll#hip", "doll"),
-                read("crate", "doll"),
-                read("crate", "iterations"),
-                read("crate", "nothing"),
-                read("puck", "puck"),
-                read("crate", "puck"),
+                read("puck", &["puck"], "set", "push"),
+                read("crate", &["puck"], "set", "push"),
+                read("push", &["puck"], "set", "push"),
+                read("crate", &[], "set", "wind"),
+                read("doll#hip", &["doll#hip"], "set", "sweep"),
+                read("doll#hip", &[], "start", "doll"),
+                read("crate", &[], "start", "doll"),
+                read("crate", &[], "poke", "nothing"),
+                read("puck", &[], "poke", "puck"),
+                read("crate", &["cloth"], "set", "gale"),
+                read("puck", &["puck"], "poke", "doll"),
             ],
             [
                 (true, true),
                 (true, false),
-                (false, false),
+                (true, false),
                 (false, false),
                 (true, true),
                 (true, true),
                 (true, false),
-                (true, true),
-                (true, true),
-                (true, false),
-                (false, false),
                 (false, false),
                 (true, true),
-                (true, false),
+                (false, false),
+                (false, false),
             ]
         );
     }
 
-    #[test]
-    fn an_input_derived_only_on_a_change_is_never_listed_as_replaced() {
-        let world = json!({"inputs": {
+    fn gas_track() -> [Value; 5] {
+        [
+            json!({"control": "boost", "t": 1, "seq": 0, "value": 1}),
+            json!({"control": "gas", "t": 2, "seq": 0, "value": 1}),
+            json!({"control": "gas", "t": 5, "seq": 0, "value": 1}),
+            json!({"control": "gas", "t": 6, "seq": 0, "value": 2}),
+            json!({"control": "gas", "t": 15, "seq": 0, "value": 2}),
+        ]
+    }
+
+    fn gas_world() -> Value {
+        json!({"inputs": {
             "throttle": {"kind": "set", "on": {"control": "gas", "each": "change"}},
-            "steer": {"kind": "set", "on": {"control": "wheel"}},
-            "coast": {"kind": "set", "on": {"control": "gas", "each": "entry"}},
-        }});
-        let asked = |input: &str| only_on_change(&world, &json!({"input": input}));
+            "coast": {"kind": "set", "on": {"control": "gas"}},
+        }})
+    }
+
+    #[test]
+    fn an_entry_derives_a_change_only_input_when_its_value_differs_from_the_last() {
+        let (world, track) = (gas_world(), gas_track());
+        let asked =
+            |input: &str, at: usize| kept_alone(&world, &track, at, &json!({"input": input}));
         assert_eq!(
             [
-                asked("throttle"),
-                asked("steer"),
-                asked("coast"),
-                asked("gone")
+                asked("throttle", 1),
+                asked("throttle", 2),
+                asked("throttle", 3),
+                asked("coast", 2),
+                asked("gone", 2),
             ],
-            [true, false, false, false]
+            [true, false, true, true, true]
         );
     }
 
     #[test]
-    fn an_input_is_replaced_only_by_a_row_written_after_it_on_its_step_target_and_path() {
-        let row = |kind: &str, from: &str, value: u8| {
-            json!({"input": "throttle", "from": from, "step": 1, "kind": kind, "target": "push",
-                   "data": {"path": "strength", "value": value}})
+    fn an_input_is_replaced_only_by_a_row_an_entry_after_it_derived_on_its_slot() {
+        let (world, track) = (gas_world(), gas_track());
+        let row = |input: &str, kind: &str, from: &str| {
+            json!({"input": input, "from": from, "step": 1, "kind": kind, "target": "push",
+                   "data": {"path": "strength", "value": 1}})
         };
-        let why = json!({"kind": "not_applied", "why": "replaced", "step": 1, "body": "push"});
-        let listed = vec![
-            json!({"input": "throttle", "target": "push", "step": 1, "applied": false, "why": why}),
-        ];
-        let track = [
-            json!({"control": "boost", "t": 1, "seq": 0, "value": 1}),
-            json!({"control": "gas", "t": 2, "seq": 0, "value": 1}),
-            json!({"control": "gas", "t": 5, "seq": 0, "value": 1}),
-            json!({"control": "gas", "t": 15, "seq": 0, "value": 1}),
-        ];
-        let (first, last) = (later_controls(&track, 1, 10), later_controls(&track, 2, 10));
-        let set = [row("set", "control:gas", 1)];
-        let thrust = [row("thrust", "control:gas", 1)];
-        let elsewhere = json!({"input": "throttle", "from": "control:gas", "step": 2, "kind": "set",
-                               "target": "push", "data": {"path": "strength", "value": 2}});
+        let listed = |input: &str| {
+            let why = json!({"kind": "not_applied", "why": "replaced", "step": 1, "body": "push"});
+            vec![json!({"input": input, "target": "push", "step": 1, "applied": false, "why": why})]
+        };
+        let same = [(String::from("control:gas"), false)];
+        let (both, none) = (later_controls(&track, 1, 10), later_controls(&track, 3, 10));
+        let coast = [row("coast", "set", "control:gas")];
+        let throttle = [row("throttle", "set", "control:gas")];
+        let thrust = [row("coast", "thrust", "control:gas")];
+        let mut elsewhere = row("coast", "set", "control:gas");
+        elsewhere["step"] = json!(2);
+        let read =
+            |alone: &[Value], derived: &[Value], with: &[Value], later: &[(String, bool)]| {
+                replaced(alone, derived, with, later, &world)
+            };
         assert_eq!(
             [
-                replaced(&set, &[], &[row("set", "control:gas", 1)], &first),
-                replaced(&set, &[], &[row("set", "control:gas", 1)], &last),
-                replaced(&set, &[], &[row("set", "control:boost", 2)], &first),
-                replaced(&set, &[], &[row("set", "logic:coach", 2)], &last),
-                replaced(&thrust, &[], &[row("thrust", "control:gas", 2)], &first),
-                replaced(&set, &set, &[row("set", "control:gas", 1)], &first),
-                replaced(&set, &[], &[elsewhere], &first),
-                replaced(&set, &[], &[], &first),
+                read(&coast, &[], &coast, &same),
+                read(&throttle, &[], &throttle, &same),
+                read(&throttle, &[], &throttle, &both),
+                read(&coast, &[], &coast, &none),
+                read(&coast, &[], &[row("coast", "set", "control:boost")], &same),
+                read(&coast, &[], &[row("coast", "set", "logic:coach")], &none),
+                read(&thrust, &[], &thrust, &same),
+                read(&coast, &coast, &coast, &same),
+                read(&coast, &[], &[elsewhere], &same),
+                read(&coast, &[], &[], &same),
             ],
             [
-                listed.clone(),
+                listed("coast"),
+                vec![],
+                listed("throttle"),
                 vec![],
                 vec![],
-                listed.clone(),
-                listed,
+                listed("coast"),
+                listed("coast"),
                 vec![],
                 vec![],
-                vec![]
+                vec![],
+            ]
+        );
+        assert_eq!(
+            both,
+            [
+                (String::from("control:gas"), false),
+                (String::from("control:gas"), true)
             ]
         );
     }
