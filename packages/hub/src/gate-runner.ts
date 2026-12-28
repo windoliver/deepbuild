@@ -35,6 +35,7 @@ import { admitOn, CLASS_MB, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } 
 import { digestsOf, type Spent, type Variant } from './variants.js';
 import { afterSleep, sleptReason, type GateOptions, type RunKey } from './gate-options.js';
 import { SlowQueue } from './slow-queue.js';
+import { recordHeld } from './stop-held.js';
 import { bareOf, foundIn, knownFailures, listed, unsilence } from './unsilenced.js';
 
 export type { ClaimCheck, DefinitionState, StatePin } from './claim-types.js';
@@ -1480,21 +1481,7 @@ export class GateRunner {
     this.letGo(session);
   }
 
-  /**
-   * Records a stop's held time and its split: each moment goes to the first reason that applies. No stop here is held
-   * for its slow checks (#965: a loop's stop is held for its quick checks alone), so the fast lane runs to the reply,
-   * reading its results included, and the split counts no slow hold. A question's wait comes first.
-   */
-  async held(r: { session: string; stop: string; claim: string | null; stopAt: number; readyAt: number; replyAt: number; questionMs: number; codeChanging: boolean; budgetCost: string[] }): Promise<void> {
-    const total = Math.max(0, r.replyAt - r.stopAt);
-    const question = Math.min(r.questionMs, total);
-    const ready = Math.min(r.replyAt - question, r.readyAt);
-    const split = { question, slow: 0, fast: Math.max(0, r.replyAt - question - ready), snapshot_start: Math.max(0, ready - r.stopAt), queue_wait: 0 };
-    // Stamped at the reply: a lane that outran its hold records this later, past whatever came after the reply.
-    const ts = r.replyAt;
-    await this.o.append(this.o.core, {
-      v: 1, id: ulid(this.o.now()), kind: 'stop.held', ts,
-      data: { session: sessionOf(r.session), stop: r.stop, claim: r.claim, total, ...split, code_changing: r.codeChanging, budget_cost: r.budgetCost },
-    });
+  async held(r: Parameters<typeof recordHeld>[1]): Promise<void> {
+    return recordHeld(this.o, { ...r, session: sessionOf(r.session) });
   }
 }
