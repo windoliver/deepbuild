@@ -74,7 +74,7 @@ function cargoErrors(args) {
   return errors;
 }
 
-const WHOLE = 'throttle|bays|proof-bin-build|budget-window|affected|train|release|preflight|main-watch|lane-remote|evidence-media|known-failures-record|racelib-pack|spine|taste', NOT_THIS_RUNS = 'the runner takes the grants, and whole suites, other machines and changes on GitHub are not this run\'s';
+const WHOLE = 'throttle|bays|proof-bin-build|proof-refuse-compile|rustc-pinned-metadata|spark-run|budget-window|affected|train|release|preflight|main-watch|lane-remote|evidence-media|known-failures-record|spine|taste', NOT_THIS_RUNS = 'the runner takes the grants, and whole suites, other machines, changes on GitHub and a program handed to a script are not this run\'s';
 const NPM_OPTION = /^(-w|--(no-audit|no-fund|workspaces|if-present))$/;
 function npmErrors([command, ...rest]) {
   const script = command === 'run' ? rest.shift() : undefined;
@@ -84,6 +84,7 @@ function npmErrors([command, ...rest]) {
   return refused ? [`npm ${refused} is refused`] : [];
 }
 
+const SHELL = /(^|[=/])((ba|da|z|k|c|tc|fi|a)?sh|busybox|env)$|\.sh$/;
 const nodeProgram = (args) => args.find((arg) => !arg.startsWith('-'));
 const VITEST_FLAG = /^--(reporter=verbose|no-file-parallelism|(root|config|project)=.+|pool=(forks|threads|vmForks|vmThreads)|(maxWorkers|testTimeout|hookTimeout)=\d+)$/;
 function nodeErrors(args) {
@@ -103,9 +104,10 @@ function nodeErrors(args) {
     return errors;
   }
   if (program === TSC) return rest.includes('--noEmit') ? [] : ['tsc runs with --noEmit'];
-  if (new RegExp(`^scripts/(${WHOLE})\\.mjs$`).test(program)) return [`${program} is not a step: ${NOT_THIS_RUNS}`];
+  if (new RegExp(`^scripts/(${WHOLE})(\\.mjs$|/)`).test(program)) return [`${program} is not a step: ${NOT_THIS_RUNS}`];
   if (!/^scripts\/.+\.mjs$/.test(program) || /\.test\./.test(program)) return [`node ${program} is not one of the checkout's scripts/*.mjs; a test file runs with node --test or vitest, in a test step`];
-  return [];
+  const shell = rest.find((arg) => SHELL.test(arg));
+  return shell ? [`${program} is handed ${shell}; a step runs cargo, npm or node, never a shell`] : [];
 }
 
 export function pathsOf({ run: [program, ...args] }) {
