@@ -9,7 +9,7 @@ import { scrubText } from '@deepbuild/evidence';
 import type { LeaseTable } from '@deepbuild/leases';
 import type { Serving, Stack, Take, Up, WarmStack, StackEnvironment } from './environment-port.js';
 import { attributeStack, environmentFindings, type RunFacts, type StackRecords } from '@deepbuild/gate';
-import { alive, listening as listeners, workingFolder, type Supervisor } from '@deepbuild/supervisor';
+import { alive, listening as listeners, workingFolders, type Supervisor } from '@deepbuild/supervisor';
 import { downLeaving } from './leftover.js';
 import { refusal, Refused, type Plant } from './wire.js';
 
@@ -196,11 +196,13 @@ export class Stacks {
       const { containers } = await w.stack.containers();
       const processes: StackRecords['processes'] = [];
       if (serving.app) {
-        const rows = await this.o.raw(`SELECT kind, json_extract(data, '$.pid') AS pid, json_extract(data, '$.cwd') AS cwd FROM events WHERE kind IN ('process.starting', 'process.tracked') AND json_extract(data, '$.run') = ?`, [serving.app]) as { kind: string; pid: number | null; cwd: string | null }[];
-        const started = rows.find((x) => x.cwd)?.cwd ?? trees.checkout;
-        const pids = [...new Set(rows.flatMap((x) => (x.pid ? [x.pid] : [])))];
-        for (const pid of pids) processes.push({ name: 'app', pid, cwd: (await workingFolder(pid)) ?? started, reads: [] });
-        if (!pids.length) processes.push({ name: 'app', pid: 0, cwd: started, reads: [] });
+        const rows = await this.o.raw(`SELECT json_extract(data, '$.pid') AS pid, json_extract(data, '$.start') AS start FROM events WHERE kind = 'process.tracked' AND json_extract(data, '$.run') = ? ORDER BY log_pos`, [serving.app]) as { pid: number; start: string }[];
+        const tracked = new Map(rows.map((x) => [x.pid, x.start]));
+        const folders = await workingFolders([...tracked].map(([pid, start]) => ({ pid, start })));
+        const unread = [...tracked.keys()].filter((pid) => !folders.has(pid));
+        if (!tracked.size) named.push('the supervisor tracked no process of the app, so the tree it served is unknown');
+        if (unread.length) named.push(`process app (pid ${unread.join(', ')}): its working folder can't be read, or it is gone or no longer the process tracked, so the tree it served is unknown`);
+        for (const [pid, cwd] of folders) processes.push({ name: 'app', pid, cwd, reads: [] });
       }
       const served = attributeStack({ processes, containers }, { ...trees, others: w.folders, digests: serving.digests });
       if (served.served !== 'checkout') named.push(served.named);
