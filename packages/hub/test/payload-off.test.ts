@@ -106,4 +106,26 @@ describe('the payload cause of a Claude Code session, once its agent and version
       expect((await flagOf('p47-off-a'))?.code, 'its row no longer reads watch-only').not.toBe('watch-only');
     });
   }, 180_000); // deadline: three hub starts and a dozen hooks; turns a hang into a failure
+
+  it('stays on for a session whose first hook, replayed from the spool, drifts, though a clean hook replays after it', async () => {
+    await withHub(async (root, home, hub) => {
+      const socket = join(root, 'hub.sock');
+      const id = 'p47-off-spool';
+      const d = claude(home, id);
+      const payloads = () => rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS on FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id).map((r) => r.on);
+      await hub.restart({}, () => {
+        mkdirSync(join(root, 'spool'), { recursive: true });
+        writeFileSync(join(root, 'spool', 'spool.jsonl'), d.drifted() + d.call());
+      });
+      await until(() => rows(root, "SELECT 1 FROM events WHERE kind = 'tool.before' AND session_id = ?", id).length === 2);
+      await send(socket, d.prompt());
+      await send(socket, d.drifted());
+      await until(() => rows(root, "SELECT 1 FROM events WHERE kind = 'tool.before' AND session_id = ?", id).length === 3);
+      expect(payloads().at(-1), `the newest payload watch stays on while the session drifts: ${JSON.stringify(payloads())}`).toBe(1);
+      const call = await client(socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
+      await until(async () => ((await call('rows.read', {})).rows as { session: string; flag?: Flag }[]).find((r) => r.session === id)?.flag?.code === 'watch-only');
+      const flag = ((await call('rows.read', {})).rows as { session: string; flag?: Flag }[]).find((r) => r.session === id)?.flag;
+      expect(flag?.code, `its row reads watch-only: ${JSON.stringify(flag)}`).toBe('watch-only');
+    });
+  }, 120_000); // deadline: two hub starts, a replayed spool and two hooks; turns a hang into a failure
 });
