@@ -7,8 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Added, RecordedRun } from '@deepbuild/gate';
-import type { Connection, EventInput } from '@deepbuild/record';
+import { openLeases, SLOW_SLOT } from '@deepbuild/leases';
+import { openRecord, type Connection, type EventInput } from '@deepbuild/record';
 import { GateRunner, type GateOptions, type RunKey } from '../src/gate-runner.js';
+import { HeavyQueue } from '../src/heavy.js';
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -241,5 +243,31 @@ describe("the hub's timing rerun sets a run aside by the gate package's rule, se
     expect(timed()?.counted, 'the failed run under load counts').toEqual(['run1']);
     expect(timed()?.outcome, 'and decides the check with no run alone').toBe('FAIL');
     expect(ends.has('run2')).toBe(false);
+  }, 30_000);
+});
+
+describe("an agent's heavy command on its last claim's unchanged tree (#29)", () => {
+  it("is answered with the carried verdict and its last run's own exit code, 3, and never takes a place in the queue or a lease", async () => {
+    const { ends, gate, stop, dir } = gateOn([{ ...check, command: 'npm test' }], { raw: async (sql) => (sql.includes('FROM verdicts') ? [{ handle: 'verdict:V', outcome: 'FAIL' }] : [{ ms: 60_000 }]) });
+    await stop('claim:A');
+    gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    gate.recorded('run1', {
+      run: 'run1', outcome: 'failed', testsRun: 1, failures: [], evidence: [], read: [], mask: null, exit: { code: 3, signal: null, cause: 'exit' },
+      output: { stdout: '', stderr: '', sha256: { stdout: '', stderr: '' } }, attempts: [], seeded: [], contract: null,
+    } as unknown as RecordedRun);
+    ends.get('run1')!('failed');
+    await until(() => gate.verdictOf('claim:A')?.outcome !== 'pending');
+    const held = mkdtempSync(join(tmpdir(), 'heavy-reuse-'));
+    dirs.push(held);
+    const now = () => Date.now();
+    const table = await openLeases({ record: await openRecord({ path: join(held, 'record.db'), now }), now, cores: 4 });
+    const q = new HeavyQueue({ table, now, slow: SLOW_SLOT, worktreeOf: () => undefined, agentOf: () => undefined, append: async () => 'e', reused: (session, command, cwd) => gate.reusedBy(session, command, cwd) });
+    const reply = await q.wait({ command: 'npm test', cwd: dir, jobs: 'none' }, { pid: process.pid, start: '' }, async () => 'S');
+    expect(reply.status, JSON.stringify(reply)).toBe('reused');
+    expect(reply.exit, "the last run's own exit code, not one made from the verdict's outcome").toBe(3);
+    expect(String(reply.line)).toContain('verdict:V');
+    expect(q.waits('S')).toBe(false);
+    expect(await table.leases()).toEqual([]);
   }, 30_000);
 });
