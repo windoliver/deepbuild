@@ -162,7 +162,7 @@ function ownFile(path: string): { fd: number; size: number } | undefined {
   closeSync(fd);
   return undefined;
 }
-interface Held { folder: string; paths: Record<string, string> }
+interface Held { folder: string; paths: Record<string, string>; made: { dev: bigint; ino: bigint }; left?: string }
 function movedOut(fd: number, size: number, from: string, to: string): boolean {
   const checked = fstatSync(fd, { bigint: true });
   renameSync(from, to);
@@ -171,6 +171,11 @@ function movedOut(fd: number, size: number, from: string, to: string): boolean {
 }
 function filesOf(tool: string, folder: string, files: unknown, cap: number, held?: Held): Record<string, Uint8Array> {
   if (!Array.isArray(files) || !files.every((n) => typeof n === 'string')) throw Error(`${tool} named its {files} as no list of names`);
+  if (held && files.length) {
+    if (held.left !== undefined) throw Error(`${tool}'s run wasn't cleaned up (${held.left}), so a process of it may still write its files`);
+    const now = lstatSync(folder, { bigint: true });
+    if (!now.isDirectory() || now.dev !== held.made.dev || now.ino !== held.made.ino) throw Error(`${tool} replaced its outputs' folder`);
+  }
   const left = new Set(readdirSync(folder));
   const written: [string, Uint8Array][] = [];
   let size = 0;
@@ -402,6 +407,7 @@ export class JobTools {
     const held = join(this.options.home, 'jobs', 'held', run.slice('run:'.length));
     const remove = (): void => { for (const f of [files, held]) rmSync(f, { recursive: true, force: true }); };
     mkdirSync(files, { recursive: true });
+    const made = lstatSync(files, { bigint: true });
     if (stored) mkdirSync(held, { recursive: true });
     let stays = false;
     const decoding = tool.decodes && this.options.decode ? await (await import('./job-decode.js')).decodeService(files, this.options.decode) : undefined;
@@ -446,8 +452,7 @@ export class JobTools {
       let answer: unknown;
       try { answer = JSON.parse(Buffer.concat(out).toString('utf8')); } catch { answer = undefined; }
       const paths: Record<string, string> = {};
-      const wrote = outputsOf(tool.tool, answer, plant === 'host_reads_stdout_only' ? undefined : files, tool.out_mb === undefined ? JOB_FILES : tool.out_mb * 1024 * 1024, stored && { folder: held, paths });
-      if (Object.keys(paths).length && cleaned?.outcome !== 'clean') throw Error(`${tool.tool}'s run wasn't cleaned up (${cleaned ? cleaned.left.join(', ') || cleaned.outcome : 'its cleanup failed'}), so a process of it may still write its files`);
+      const wrote = outputsOf(tool.tool, answer, plant === 'host_reads_stdout_only' ? undefined : files, tool.out_mb === undefined ? JOB_FILES : tool.out_mb * 1024 * 1024, stored && { folder: held, paths, made, ...(cleaned?.outcome !== 'clean' && { left: cleaned ? cleaned.left.join(', ') || cleaned.outcome : 'its cleanup failed' }) });
       stays = stored !== undefined;
       stored?.(paths, remove);
       return wrote;
