@@ -76,7 +76,7 @@ import type { ForgeObserver } from './forge-port.js';
 
 import { ISSUE_LINK, ISSUE_UNREAD, readIssue, recordedFetch, recordedGraphql } from './issue-source.js';
 import { OpenItems } from './open-items.js';
-import { isStatusQuestion, newestClaim, statusAnswer } from './verdict-chat.js';
+import { isNextQuestion, isStatusQuestion, newestClaim, statusAnswer } from './verdict-chat.js';
 import { apiHost, networkCheck, reachable, slackThreads } from './reach.js';
 import { serverErrorStop } from './server-error.js';
 import { signInCheck } from './sign-in.js';
@@ -124,6 +124,7 @@ import { HubCanvas } from './hub-canvas.js';
 import { FOREIGN, LiveTranscriptReader, transcriptReaders } from '@deepbuild/adapters';
 import { AnswerDelivery, carryUnshown } from './answer-delivery.js';
 import { StopJudging } from './stop-judging.js';
+import { claimAtStop } from './stop-claim.js';
 import { SessionMemory } from './session-memory.js';
 import { Transcripts } from './transcripts.js';
 import { SessionState } from './session-state.js';
@@ -1537,13 +1538,7 @@ export class Core {
     // reads them now, and its row reads waiting on the watch at every stop, held or not, since its events are the
     // session's next turns.
     if (meta.event === 'Stop' && verified && watching(live).length) void settled.then(() => this.appendReading(meta.session, meta.agent, waitingOn(watching(live)), undefined, 'monitor_waiting')).catch(() => undefined);
-    if (claimed) {
-      const standing = live.claim && live.claimTurn === live.turn && !live.workedSinceClaim ? live.claim : undefined, early = !standing || !this.judging.lanes.has(standing);
-      const task = this.judging.turnTaskOf(meta.session, live);
-      const claim = async () => this.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task, standing });
-      if (watching(live).length) live.deferred = claim;
-      else live.claiming = settled.then(claim).catch((error: unknown): string[] => { process.stderr.write(`deep hub: the claim at ${meta.id} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); return []; });
-    }
+    if (claimed) claimAtStop({ meta, live, settled, watched: watching(live).length > 0, judging: this.judging, tasks: this.tasks });
     // A call reaches the hub once its hook's event is durable, never before: a restart trusts the cursors kept.
     // Its turn is judged once the append settles, however long past the grace that is.
     if (session && call) {
@@ -2381,7 +2376,7 @@ export class Core {
     // as open too.
     const defaulted = this.options.plant === 'needs-you-counts-defaulted' ? Number(((await this.record.raw(`SELECT COUNT(*) AS n FROM asks WHERE status = 'defaulted'`)) as { n: number }[])[0]?.n ?? 0) : 0;
     const needsYou = (await this.asks.inbox()).filter((a) => a.status === 'shown' || a.status === 'later').length + defaulted;
-    return statusAnswer(state, { session: meta.session, agent: live?.agent ?? meta.agent, worktree: live?.cwd || meta.cwd, needsYou, now: this.now(), lastStop: stop?.at ?? null, state: claim ? undefined : live?.state });
+    return (isNextQuestion(prompt) ? await this.control.whatsNext(meta.session, live?.cwd || meta.cwd) : undefined) ?? statusAnswer(state, { session: meta.session, agent: live?.agent ?? meta.agent, worktree: live?.cwd || meta.cwd, needsYou, now: this.now(), lastStop: stop?.at ?? null, state: claim ? undefined : live?.state });
   }
 
   /**

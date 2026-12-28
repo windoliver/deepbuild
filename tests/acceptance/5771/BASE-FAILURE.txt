@@ -1,0 +1,68 @@
+Issue #5771's blind suite at the base b46c5d447e0ad02fe29c1e92ca28882592890ce3, on the Spark (Linux, 20 cores, the
+test grant's 12 of them), Dec 21, 2026, run b5771a. Loads are the 1-, 5- and 15-minute load (/proc/loadavg). Other
+builds and test runs shared the machine. The Spark is not a reference Mac, so chains.rs can only read INCONCLUSIVE
+here; its FAIL or PASS at the base is the Mac's to read.
+
+The base lacks the two [[test]] entries (README: Wiring). For these runs two untracked one-line files in
+crates/deep-logic/tests/ include!-d chains.rs and unchanged.rs; they were deleted afterwards.
+
+Build: node scripts/throttle.mjs build --stall 720 -- cargo test --locked -j 1 -p deep-logic --test acceptance_5771_chains --test acceptance_5771_unchanged --no-run
+(CARGO_BUILD_JOBS=1, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0, the worktree's own cold target/, CPUs 0-3, a
+systemd user unit capped at 24G). Started 10:00:56Z (load 13.97 17.20 16.58), ended 11:15:48Z (load 29.83 29.14
+28.23), exit 0, the cargo step itself "Finished `test` profile [unoptimized] target(s) in 21m 16s" after the wait
+for its grant. Both files compiled with no warning.
+
+1. DEEP_5771_RECORD=1 node scripts/throttle.mjs test --wait 60 -- cargo test --locked -j 1 -p deep-logic --test acceptance_5771_unchanged -- --nocapture
+   11:15:48Z (load 29.83 29.14 28.23). BLOCKED, as it must be with no recording yet, after it printed the recording:
+
+    BLOCKED: #5771.1032d01f: the merge base's recording ~/…/tests/acceptance/5771/base.json reads: No such file or directory (os error 2)
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.01s
+
+   base.json is that RECORDING line, with "commit": "b46c5d447e0ad02fe29c1e92ca28882592890ce3" added, one program a
+   line: 300 programs, with provider fuel from 63 to 379,154 a run.
+
+2. node scripts/throttle.mjs test --wait 60 -- cargo test --locked -j 1 -p deep-logic --test acceptance_5771_unchanged
+   11:15:50Z (load 29.83 29.14 28.23). PASS at the base against base.json, as it must be:
+
+    test criterion_1032d01f_every_seeded_program_without_a_load_or_store_rewrites_to_the_merge_bases_bytes_and_is_charged_its_fuel ... ok
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+3. node scripts/throttle.mjs test --wait 60 -- cargo test --locked -j 1 -p deep-logic --test acceptance_5771_chains -- --nocapture
+   11:15:51Z, 1-minute load 29.1 to 28.2 through the run. INCONCLUSIVE, as it must be off a reference Mac (the record
+   rests on Mac18,1, 0.197 ns a fuel unit in the app), after it printed every chain's reading. The slower depth's ns
+   a fuel unit, over one 65,536-byte page:
+
+    i32.load 1.053           i32.load8_u 0.434        i32.load8_s 0.434        i32.load16_u 1.054
+    i32.load16_s 0.437       i64.load 0.721           i64.load8_u 0.399        i64.load8_s 0.325
+    i64.load16_u 0.526       i64.load16_s 0.328       i64.load32_u 0.529       i64.load32_s 0.529
+    f32.load 0.278           f64.load 0.247           v128.load 0.318          v128.load8x8_u 0.364
+    v128.load8x8_s 0.360     v128.load16x4_u 0.440    v128.load16x4_s 0.361    v128.load32x2_u 0.440
+    v128.load32x2_s 0.440    v128.load8_splat 0.327   v128.load16_splat 0.383  v128.load32_splat 0.383
+    v128.load64_splat 0.387  v128.load32_zero 0.388   v128.load64_zero 0.387   v128.load8_lane 0.350
+    v128.load16_lane 0.405   v128.load32_lane 0.406   v128.load64_lane 0.405
+    i32.store read back by i32.load 0.099
+    v128.store32_lane read back by v128.load32_lane 0.321
+
+    INCONCLUSIVE: #5771.4461eecb: read on a linux machine, not a Mac, which is not a reference Mac the record holds a reading of (Mac18,1); this is not a pass:
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
+
+   On this machine 32 of the 33 chains read above the record at the base's charge of 1 unit a load and store, which
+   is what the twin loads-one-unit plants; the twin's field isn't on the base, so it wasn't laid. One chain reads
+   within it here: i32.store read back by i32.load, at 0.099 (0.596 ns and 6 fuel a level). Its level holds a
+   local.set, a local.get and the store's own page marking besides the store and the load, and at 0.6 ns a level the
+   compiler may forward the stored value to the load; on a Mac it may likewise read within the record whatever loads
+   are charged, so that row alone does not tell the twin from a fix. The lane store row (0.321) and every chase do.
+
+Twin integer-add-two-units (criterion 2): its line laid after rewrite_as's signature in a temporary edit of
+crates/deep-canvas-sandbox/src/rewrite.rs (restored afterwards with git checkout), rebuilt the same way (11:16:07Z
+to 11:47:32Z, load 28.17 28.79 28.13 to 27.75 26.47 27.27, no warning), then one test grant:
+
+    node scripts/throttle.mjs test --wait 60 -- cargo test --locked -j 1 -p deep-logic --test acceptance_5771_unchanged
+    #5771.1032d01f: 300 of 300 programs without a load or store rewrite to other bytes or are charged other fuel than on the merge base ("b46c5d447e0ad02fe29c1e92ca28882592890ce3"):
+      seeded program 0: the merge base {… "provider":{"rewritten":"c350209b…","fuel":327},"logic":{"rewritten":"774db435…","fuel":328}}, now {…}
+      …
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.85s
+
+   FAIL, as it must, on every seed: every program's loop counts down with i32.sub.
+
+Run b5771a ended 11:47:36Z (load 27.75 26.47 27.27). The worktree's target/ was removed afterwards.
