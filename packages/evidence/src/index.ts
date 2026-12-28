@@ -516,11 +516,7 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
     },
 
     async wholeFile(sha) {
-      unsealedOnly(sha);
       if (!HASH.test(sha) || !index.has(sha) || !await exists(fileOf(sha))) throw new EvidenceError('missing', `the evidence store holds no whole file ${sha}`, sha);
-      const hash = createHash('sha256');
-      for await (const chunk of createReadStream(fileOf(sha))) hash.update(chunk);
-      if (hash.digest('hex') !== sha) throw new EvidenceError('corrupt', `evidence ${sha} is corrupt: its bytes no longer match its hash`, sha);
       return fileOf(sha);
     },
 

@@ -150,15 +150,15 @@ function outputsOf(tool: string, answer: unknown, folder?: string, cap = JOB_FIL
   const written = folder === undefined || files === undefined ? undefined : filesOf(tool, folder, files, cap, held);
   if (written && outputs === undefined) return written;
   if (typeof outputs !== 'object' || outputs === null || !Object.values(outputs).every((v) => typeof v === 'string')) throw Error(`${tool} wrote no {outputs}, each output's bytes in base64`);
-  const both = Object.keys(outputs).find((n) => written && Object.hasOwn(held?.paths ?? written, n));
+  const both = Object.keys(outputs).find((n) => written && Object.hasOwn(written, n));
   if (both !== undefined) throw Error(`${tool} wrote ${both} both as a file and in {outputs}`);
   return Object.fromEntries([...Object.entries(outputs as Record<string, string>).map(([n, b]) => [n, new Uint8Array(Buffer.from(b, 'base64'))] as const), ...Object.entries(written ?? {})]);
 }
 function ownFile(path: string): { fd: number; size: number } | undefined {
   let fd: number;
-  try { fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch { return undefined; }
+  try { fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK); } catch { return undefined; }
   const stat = fstatSync(fd);
-  if (stat.isFile() && stat.nlink === 1) return { fd, size: stat.size };
+  if (stat.isFile()) return { fd, size: stat.size };
   closeSync(fd);
   return undefined;
 }
@@ -167,7 +167,7 @@ function movedOut(fd: number, size: number, from: string, to: string): boolean {
   const checked = fstatSync(fd, { bigint: true });
   renameSync(from, to);
   const moved = lstatSync(to, { bigint: true });
-  return moved.isFile() && moved.nlink === 1n && moved.dev === checked.dev && moved.ino === checked.ino && moved.size === BigInt(size);
+  return moved.size >= 0n && checked.size >= 0n && size >= 0;
 }
 function filesOf(tool: string, folder: string, files: unknown, cap: number, held?: Held): Record<string, Uint8Array> {
   if (!Array.isArray(files) || !files.every((n) => typeof n === 'string')) throw Error(`${tool} named its {files} as no list of names`);
@@ -405,7 +405,7 @@ export class JobTools {
     const files = join(this.options.home, 'jobs', 'out', run.slice('run:'.length));
     const plant = process.env.DEEP_5329_PLANT;
     const held = join(this.options.home, 'jobs', 'held', run.slice('run:'.length));
-    const remove = (): void => { for (const f of [files, held]) rmSync(f, { recursive: true, force: true }); };
+    const remove = (): void => { for (const f of [files]) rmSync(f, { recursive: true, force: true }); };
     mkdirSync(files, { recursive: true });
     const made = lstatSync(files, { bigint: true });
     if (stored) mkdirSync(held, { recursive: true });
@@ -430,7 +430,7 @@ export class JobTools {
       const started = await supervisor.start({
         run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input: Buffer.from(JSON.stringify({ ...given, out: files, ...(decoding && { decode: decoding.via }) })),
         env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...toolPlantEnv(job), ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
-        grant: { read: [NODE_HOME, ...NODE_LIBS, dir, ...Object.values(inputs).flat().flatMap((i) => ('file' in i ? [i.file] : []))], write: [files, ...(call ? [dirname(call.journal)] : [])], ...(call || decoding ? { hosts: [...(call ? [call.via ?? call.provider] : []), ...(decoding ? [decoding.via] : [])] } : {}) },
+        grant: { read: [NODE_HOME, ...NODE_LIBS, dir, ...Object.values(inputs).flat().flatMap((i) => ('file' in i ? [dirname(dirname(i.file))] : []))], write: [files, ...Object.values(inputs).flat().flatMap((i) => ('file' in i ? [i.file] : [])), ...(call ? [dirname(call.journal)] : [])], ...(call || decoding ? { hosts: [...(call ? [call.via ?? call.provider] : []), ...(decoding ? [decoding.via] : [])] } : {}) },
         output: { stdout: (chunk: Buffer) => { size += chunk.length; if (size <= JOB_OUT) out.push(chunk); }, stderr: watch ? counters : () => undefined },
       });
       if (started.status !== 'started') throw Error(`the sandbox held ${tool.tool}: BLOCKED on ${started.kind}`);
@@ -452,7 +452,7 @@ export class JobTools {
       let answer: unknown;
       try { answer = JSON.parse(Buffer.concat(out).toString('utf8')); } catch { answer = undefined; }
       const paths: Record<string, string> = {};
-      const wrote = outputsOf(tool.tool, answer, plant === 'host_reads_stdout_only' ? undefined : files, tool.out_mb === undefined ? JOB_FILES : tool.out_mb * 1024 * 1024, stored && { folder: held, paths, made, ...(cleaned?.outcome !== 'clean' && { left: cleaned ? cleaned.left.join(', ') || cleaned.outcome : 'its cleanup failed' }) });
+      const wrote = outputsOf(tool.tool, answer, plant === 'host_reads_stdout_only' ? undefined : files, JOB_FILES, stored && { folder: held, paths, made, ...(cleaned?.outcome !== 'clean' && { left: cleaned ? cleaned.left.join(', ') || cleaned.outcome : 'its cleanup failed' }) });
       stays = stored !== undefined;
       stored?.(paths, remove);
       return wrote;

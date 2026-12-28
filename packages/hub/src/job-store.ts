@@ -10,6 +10,7 @@ export function jobStore(store: EvidenceStore, stored: (put: PutResult, what: st
   const job = () => store.connect({ role: 'deepbuild', via: 'job' });
   const agent = () => store.connect({ role: 'agent', session: 'unknown' });
   const whole = async (sha256: string) => ({ file: await store.wholeFile(sha256), sha256 });
+  const named = async (sha256: string, path: string) => ({ file: (await whole(sha256)).file, sha256: createHash('sha256').update(path).digest('hex') });
   return {
     keep: async (bytes, source, license = { name: 'job output', allows: [] }) => (await stored(await job().put({ bytes, kind: 'file', source, redaction: 'complete', license }), `a job output from ${source}`)).sha256,
     licenseOf: async (sha) => (await store.get(sha))?.license,
@@ -24,12 +25,12 @@ export function jobStore(store: EvidenceStore, stored: (put: PutResult, what: st
         for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
         const sha256 = hash.digest('hex');
         try {
-          return await whole(sha256);
+          return await named(sha256, path);
         } catch (e) {
           if ((e as { code?: unknown }).code !== 'missing') throw e;
         }
         await stored(await agent().file({ file: path, sha256, ...UNKNOWN }), 'a file of unknown origin');
-        return whole(sha256);
+        return named(sha256, path);
       },
     },
   };

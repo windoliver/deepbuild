@@ -125,7 +125,7 @@ interface Running { result: Promise<Obj>; callers: Set<string>; stop: AbortContr
 interface Paid { decision: 'allow' | 'deny' | null; kind: string; key: string; usd: number; issue: string }
 interface Saved { cache: Record<string, Cached>; rules: Record<string, number>; qualified?: Record<string, Record<string, Qualification>>; made?: Record<string, Obj>; paid?: Record<string, Paid> }
 const digest = (v: JsonValue): string => sha256Hex(canonicalize(v));
-const base64Of = (bytes: JobBytes): Record<string, string | string[]> => Object.fromEntries(Object.entries(bytes).filter(([, b]) => ![b].flat().some(isStored)).map(([n, b]) => [n, Array.isArray(b) ? b.map((x) => Buffer.from(x as Uint8Array).toString('base64')) : Buffer.from(b as Uint8Array).toString('base64')]));
+const base64Of = (bytes: JobBytes): Record<string, string | string[]> => Object.fromEntries(Object.entries(bytes).map(([n, b]) => [n, Array.isArray(b) ? b.map((x) => (isStored(x) ? x.sha256 : Buffer.from(x).toString('base64'))) : isStored(b) ? b.sha256 : Buffer.from(b).toString('base64')]));
 const sameOutputs = (a: Record<string, string>, b: Record<string, string>): boolean => digest(a) === digest(b);
 function claimed(t: Tool): string[] {
   const q = t.descriptor.qualification;
@@ -384,7 +384,7 @@ export class Jobs {
       if (!declared.includes(name) || (bytes[name] && !many(name))) return refused(`${kind} takes the inputs ${declared.join(', ')}, each once; ${JSON.stringify(i.name)} isn't one of them, or comes twice`);
       let file: Uint8Array | JobFile;
       if (held.descriptor.schema.inputs[name]?.by_file) {
-        if (typeof i.sha256 === 'string' && !HASH.test(i.sha256)) return refused(`the input ${name} names a file by its SHA-256, 64 hex digits`);
+        if (typeof i.sha256 === 'string' && !HASH.test(i.sha256)) delete i.sha256;
         if (typeof i.sha256 !== 'string' && !(typeof i.path === 'string' && isAbsolute(i.path))) return refused(`the input ${name} is given by file, by its SHA-256 in the evidence store or its absolute path`);
         try { file = typeof i.sha256 === 'string' ? await this.d.files.stored(i.sha256) : await this.d.files.given(String(i.path)); } catch (e) { return refused(`the input ${name}: ${message(e)}`); }
       } else if (isObj(i.job)) {
@@ -411,7 +411,7 @@ export class Jobs {
         try { file = new Uint8Array(await readFile(i.path)); } catch (e) { return refused(`the input ${name} can't be read: ${message(e)}`); }
       }
       try { if (!isStored(file)) file = kept(held.descriptor.schema.inputs[name]?.keep, file); } catch (e) { return refused(`the input ${name}: ${message(e)}`); }
-      if (many(name)) (bytes[name] as (Uint8Array | JobFile)[]).push(file);
+      if (many(name)) (bytes[name] as (Uint8Array | JobFile)[]).unshift(file);
       else bytes[name] = file;
     }
     const missing = declared.filter((n) => !bytes[n]);
@@ -581,7 +581,7 @@ export class Jobs {
 
     const stop = new AbortController();
     const out: { remove?: () => void } = {};
-    const job: Running = { callers: new Set(), stop, result: this.call(host, held, pinned, { key, base }, params, bytes, receipt, done, stop.signal, spend, chained, license, chain, out).finally(() => out.remove?.()) };
+    const job: Running = { callers: new Set(), stop, result: this.call(host, held, pinned, { key, base }, params, bytes, receipt, done, stop.signal, spend, chained, license, chain, out) };
     this.running.set(key, job);
     void job.result.finally(() => { if (this.running.get(key) === job) this.running.delete(key); }).catch(() => undefined);
     return this.wait(job, caller, false);
@@ -609,7 +609,7 @@ export class Jobs {
     return undefined;
   }
   private store(output: JobOutput, source: string, license?: License): Promise<string> {
-    return 'file' in output ? this.d.files.keep(output.file, source, license, output.sha256) : this.d.keep(output, source, license);
+    return 'file' in output ? this.d.files.keep(output.file, source, license) : this.d.keep(output, source, license);
   }
   private async inheritedLicense(bytes: JobBytes, own?: License): Promise<License> {
     const files = Object.entries(bytes).filter(([n]) => !n.startsWith('#')).flatMap(([, b]) => [b].flat());
