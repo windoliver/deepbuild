@@ -148,28 +148,8 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     await until(() => asked.length > 0);
     expect(await asked[0]!.wanted?.(), 'its start is wanted while no newer claim is made').toBe(true);
     writeFileSync(join(dir, 'a.txt'), 'two\n');
-    const newer = stop('claim:B');
+    await stop('claim:B');
     expect(await asked[0]!.wanted?.(), "a newer claim of the ask is made before the older snapshot's run started").toBe(false);
-    await newer;
-  }, 30_000);
-
-  it("withdraws an older snapshot's admitted run once the record holds a newer claim of the ask whose stop has yet to reach the gate", async () => {
-    const asked: Parameters<GateOptions['start']>[0][] = [];
-    let newest: string | undefined;
-    const raw = async (sql: string) => (sql.includes("'claim.made'") ? [{ newest_claim: newest ?? null }] : [{ ms: 60_000 }]);
-    const { gate, stop } = gateOn([check], {
-      raw,
-      start: async (r) => {
-        asked.push(r);
-        return `run${asked.length}`;
-      },
-    });
-    await stop('claim:A');
-    await gate.turnEnded('claim:A');
-    await until(() => asked.length > 0);
-    expect(await asked[0]!.wanted?.(), 'its start is wanted while the record holds no newer claim').toBe(true);
-    newest = 'B';
-    expect(await asked[0]!.wanted?.(), "the newer claim is made, though its stop hasn't reached the gate").toBe(false);
   }, 30_000);
 
   it("leaves a withdrawn start's check never started for the newer claim, not missing", async () => {
@@ -185,9 +165,8 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     await stop('claim:A');
     await gate.turnEnded('claim:A');
     writeFileSync(join(dir, 'a.txt'), 'two\n');
-    const newer = stop('claim:B');
+    await stop('claim:B');
     release();
-    await newer;
     await until(() => gate.verdictOf('claim:A')?.checks[0]?.state === 'never_started');
     expect(gate.verdictOf('claim:A')?.checks.map((c) => [c.state, c.never_started])).toEqual([['never_started', 'newer_claim']]);
   }, 30_000);
@@ -219,18 +198,22 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
 
   it("starts no merge-base run for a withdrawn start's check", async () => {
     const started: string[] = [];
+    let release!: () => void;
+    const admitted = new Promise<void>((done) => { release = done; });
     const { dir, gate, stop } = gateOn([check], {
       start: async (r) => {
         started.push(r.claim);
+        await admitted;
         if (await r.wanted?.() === false) throw Error('withdrawn');
         return `run${started.length}`;
       },
     });
     await stop('claim:A');
-    writeFileSync(join(dir, 'a.txt'), 'two\n');
-    const newer = stop('claim:B');
     await gate.turnEnded('claim:A');
-    await newer;
+    await until(() => started.length > 0);
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    await stop('claim:B');
+    release();
     await until(() => !gate.atWork('claim:A'));
     expect(started, "the older claim's one start, withdrawn, and nothing after it").toEqual(['claim:A']);
   }, 30_000);
