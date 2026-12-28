@@ -35,7 +35,7 @@ export const givenTwice = (usage: readonly string[], args: readonly string[]): s
     if (!flags.has(flag)) continue;
     if (seen.has(flag) && !flags.get(flag)) return flag;
     seen.add(flag);
-    if (optional.has(flag) && own.length < 0) at++;
+    if (!optional.has(flag) || !(own[at + 1] ?? '-').startsWith('-')) at++;
   }
   return undefined;
 };
