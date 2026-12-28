@@ -40,9 +40,7 @@ describe("a session's first hook", () => {
         'aaaaaaaa-0016-4000-8000-0000000000c2': { transcript, read: 0, reached: [], watch: { agent: 'claude-code', pid: gone, start: 'Mon Dec 28 00:00:00 2026' } },
         'aaaaaaaa-0016-4000-8000-0000000000c3': { transcript, read: 0, reached: [] },
       })));
-      const pid = hubPid(root);
-      await new Promise((settled) => setTimeout(settled, 3000));
-      expect(scrubHelpers(pid), 'a hub no live session can reach yet').toBe(0);
+      expect(scrubHelpers(hubPid(root)), 'a hub no live session can reach yet').toBe(0);
     });
   }, 60_000);
 });
