@@ -81,7 +81,7 @@ function counted(step, code, seen) {
     if (tests.lost || beside) return ['INCONCLUSIVE', `UNEXPECTED: ${tests.says}, beside ${tests.lost || beside}`];
     if (tests.stated.length) return ['INCONCLUSIVE', `UNEXPECTED: ${tests.says}, beside a failure that says it is ${worst(tests.stated)}${namesOf(tests)}`];
     if (code === 0 || !tests.failed) return ['FAIL', `UNEXPECTED: it passes where it was to fail; ${tests.says}`];
-    if (![1, 101].includes(code) || !tests.asserted.some((message) => message.includes(step.fails))) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}${namesOf(tests)}`];
+    if (![1, 101].includes(code) || !seen.text.includes(step.fails)) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}${namesOf(tests)}`];
     return ['RED', `fails as the plan expects; ${tests.says}${tests.failed > 1 ? namesOf(tests) : ''}`];
   }
   const shown = `${tests.says}${namesOf(tests)}${lost}`;
@@ -130,6 +130,6 @@ export function judge(step, record, output, report = '') {
   if ([126, 127].includes(code)) return ['BLOCKED', `exit ${code}: a command inside it could not be run`];
   const compiled = step.kind === 'build' || counterOf(step) === 'proof' ? [] : [...new Set([...text.matchAll(/^ *Compiling ([\w-]+)/gm)].map(([, name]) => name))];
   if (compiled.length) return ['INVALID', `exit ${code}, compiled outside a build step: ${compiled.slice(0, 5).join(' ')}`];
-  const [state, says] = step.kind === 'test' && step.fails === undefined && code === 0 ? ['PASS', 'it exited 0'] : COUNTERS[counterOf(step)] ? counted(step, code, { text, report }) : exited(step, code, text);
+  const [state, says] = COUNTERS[counterOf(step)] ? counted(step, code, { text, report }) : exited(step, code, text);
   return [state, [`exit ${code}`, says].filter(Boolean).join(', ')];
 }
