@@ -88,6 +88,9 @@ async function answer(dir: string, text: string): Promise<void> {
 }
 
 const holdOf = async (socket: string, line: string): Promise<number | null> => (JSON.parse(await send(socket, line)) as { hold_until_ms: number | null }).hold_until_ms;
+const payloadOn = (root: string, id: string): boolean => rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS [on] FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos DESC LIMIT 1", id)[0]?.on === 1;
+const payloadRows = (root: string, id: string): number => rows(root, "SELECT 1 FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload'", id).length;
+const drifting = (s: ReturnType<typeof codexSession>, use: string) => s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: use }, ['authority-push']);
 
 
 function claudeSession(home: string, id: string) {
@@ -362,6 +365,82 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
         expect(watches.at(-1), `its newest payload watch is written off: ${JSON.stringify(watches)}`).toBe(0);
       } finally {
         await hanging.close();
+      }
+    });
+  }, 120_000);
+
+  it(`keeps a session watch-only for its pending read once its start was watched through another session's drift on ${CODEX_HEAD}, its row and its holds agreeing`, async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const other = codexSession(home, 'x47-m1-other', process.pid);
+      await send(socket, other.hook('SessionStart'));
+      expect(await holdOf(socket, drifting(other, 'push-other')), `another session drifts on ${CODEX_HEAD}`).toBeNull();
+      const codex = codexProcess(home, 'fifo');
+      const id = 'x47-m1';
+      const t = codexSession(home, id, codex.pid);
+      await send(socket, t.hook('SessionStart'));
+      const pending = await probeOpens(codex.dir);
+      try {
+        await recorded(root, id, 'holds.watch', 1);
+        expect(payloadOn(root, id), `the start, on the ${CODEX_HEAD} another session drifted on, turns its payload watch on`).toBe(true);
+        const hold = await holdOf(socket, t.push());
+        expect(payloadOn(root, id), `the payload watch reads on while the well-formed push in the pending read is ${hold === null ? 'watch-only' : 'held'}`).toBe(hold === null);
+      } finally {
+        await pending.writeFile(`codex-cli ${CODEX_HEAD}\n`);
+        await pending.close();
+      }
+    });
+  }, 120_000);
+
+  it(`keeps a drifted session watch-only once it resumes into a new process whose read is pending, with one payload row, its row and its holds agreeing`, async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const id = 'x47-m2';
+      const first = codexProcess(home, 'fifo');
+      const s = codexSession(home, id, first.pid);
+      await send(socket, s.hook('SessionStart'));
+      const firstRead = await probeOpens(first.dir);
+      const second = codexProcess(join(home, 'second'), 'fifo');
+      try {
+        expect(await holdOf(socket, drifting(s, 'push-drifted')), 'a push that lacks tool_input while the first process\'s read is pending is watch-only').toBeNull();
+        await recorded(root, id, 'holds.watch', 1);
+        const resumed = codexSession(home, id, second.pid);
+        await send(socket, resumed.hook('SessionStart'));
+        const secondRead = await probeOpens(second.dir);
+        try {
+          const hold = await holdOf(socket, resumed.push());
+          expect(payloadRows(root, id), 'the resume writes no second payload row').toBe(1);
+          expect(payloadOn(root, id), `the payload watch reads on while the well-formed push after the resume is ${hold === null ? 'watch-only' : 'held'}`).toBe(hold === null);
+        } finally {
+          await secondRead.writeFile(`codex-cli ${CODEX_HEAD}\n`);
+          await secondRead.close();
+        }
+      } finally {
+        await firstRead.writeFile(`codex-cli ${CODEX_HEAD}\n`);
+        await firstRead.close();
+      }
+    });
+  }, 120_000);
+
+  it(`keeps a session watch-only for its pending read once its first hook drifted before the hub knew its process, its row and its holds agreeing`, async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const id = 'x47-m3';
+      const s = codexSession(home, id, codex.pid);
+      expect(await holdOf(socket, drifting(s, 'push-drifted')), 'a first hook that lacks tool_input, its process not yet known, is watch-only').toBeNull();
+      const pending = await probeOpens(codex.dir);
+      try {
+        await recorded(root, id, 'holds.watch', 1);
+        expect(payloadOn(root, id), 'the drifted first hook turns its payload watch on').toBe(true);
+        const hold = await holdOf(socket, s.push());
+        expect(payloadOn(root, id), `the payload watch reads on while the well-formed push in the pending read is ${hold === null ? 'watch-only' : 'held'}`).toBe(hold === null);
+      } finally {
+        await pending.writeFile(`codex-cli ${CODEX_HEAD}\n`);
+        await pending.close();
       }
     });
   }, 120_000);
