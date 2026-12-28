@@ -74,7 +74,7 @@ function cargoErrors(args) {
   return errors;
 }
 
-const WHOLE = 'throttle|bays|proof-bin-build|proof-refuse-compile|rustc-pinned-metadata|spark-run|budget-window|affected|train|release|preflight|main-watch|lane-remote|evidence-media|known-failures-record|racelib-pack|spine|taste', NOT_THIS_RUNS = 'the runner takes the grants, and whole suites, other machines, changes on GitHub and a program handed to a script are not this run\'s';
+const WHOLE = 'throttle|bays|proof-bin-build|proof-refuse-compile|rustc-pinned-metadata|spark-run|budget-window|affected|train|release|preflight|main-watch|lane-remote|evidence-media|known-failures-record|(racelib|geo|circuit|behave|lanes)-pack|spine|taste', NOT_THIS_RUNS = 'the runner takes the grants, and whole suites, other machines, changes on GitHub and a program handed to a script are not this run\'s';
 const NPM_OPTION = /^(-w|--(no-audit|no-fund|workspaces|if-present))$/;
 function npmErrors([command, ...rest]) {
   const script = command === 'run' ? rest.shift() : undefined;
