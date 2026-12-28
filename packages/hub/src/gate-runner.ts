@@ -1027,11 +1027,8 @@ export class GateRunner {
   }
 
   replied(claim: string, kept: boolean): void {
-    const c = this.claimOf(claim);
-    if (!c) return;
-    const key = `${c.session}\0${c.snapshot}`;
-    if (kept) this.keptOn.add(key);
-    else this.keptOn.delete(key);
+    if (kept) this.keptOn.add(claim);
+    else this.keptOn.delete(claim);
   }
   /**
    * A stop's reply let the turn end: once its fast lane has ended with none FAIL or INVALID, its slow checks take
@@ -1055,7 +1052,7 @@ export class GateRunner {
     if (claim) {
       // The definition placeholder is not a running check: spec checks still run while it drafts.
       if (!c?.ready || [...c.entries.values()].some((e) => e.check.check !== DEFINITION && e.lane === 'fast' && (e.running || e.waiting))) return;
-      if (this.keptOn.has(`${c.session}\0${c.snapshot}`)) { this.turnEnds.delete(claim); return; }
+      if (this.keptOn.has(claim)) { this.turnEnds.delete(claim); return; }
       const fast = this.standing(claim).filter((e) => e.check !== DEFINITION && e.lane === 'fast');
       if (fast.some((e) => e.result === 'pending')) return;
       if (fast.some((e) => e.result === 'FAIL' || e.result === 'INVALID')) { this.turnEnds.delete(claim); return; }
@@ -1471,7 +1468,7 @@ export class GateRunner {
   /** The core forgot the session (#1866), or its landing ended: its claims go, each once it can't change. */
   forget(session: string): void {
     this.caps.delete(session);
-    for (const key of this.keptOn) if (key.startsWith(`${session}\0`)) this.keptOn.delete(key);
+    for (const claim of this.keptOn) if (this.claimOf(claim)?.session === session) this.keptOn.delete(claim);
     this.graces.delete(session);
     // A turn's end still waiting on a fast lane that has ended places nothing any more.
     for (const [claim, end] of this.turnEnds) if (end.session === session && (this.awaitsLock(claim) || ![...this.claimOf(claim)?.entries.values() ?? []].some((e) => e.running || e.waiting))) this.turnEnds.delete(claim);
