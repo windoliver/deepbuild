@@ -21,6 +21,7 @@ function boxSay(h: Home, params: Line, timeoutMs: number): Promise<Line> {
     let buffer = '';
     let greeted = false;
     const finish = (error: Error | undefined, result?: Line) => { clearTimeout(timer); sock.destroy(); if (error) reject(error); else resolve(result!); };
+    // deadline: box.say gets timeoutMs to reply, so a hub that never answers fails the test instead of hanging it
     const timer = setTimeout(() => finish(Error(`no reply to box.say within ${timeoutMs} ms`)), timeoutMs);
     sock.setEncoding('utf8');
     sock.on('error', (error) => finish(error));
