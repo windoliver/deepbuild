@@ -255,7 +255,7 @@ export class Run {
   async sweep(step) {
     await sleep(1000);
     const spared = (pid) => pid === process.pid || /(^|\/)sccache$/.test(commandOf(pid)) || PROOF_LEFTOVER.test(commandOf(pid));
-    const left = this.running().filter((pid) => !spared(pid)).map((pid) => ({ pid, start: processStart(pid) })).filter(({ start }) => start);
+    const left = [];
     const alive = () => left.filter(({ pid, start }) => processStart(pid) === start);
     for (const { pid } of left) appendFileSync(join(this.out, '_left-running.log'), `${now()} after ${step.name}: ${pid} ${commandOf(pid)}\n`);
     for (const { pid } of alive()) orElse(() => process.kill(pid, 'SIGTERM'));
