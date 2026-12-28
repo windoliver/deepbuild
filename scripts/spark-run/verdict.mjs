@@ -78,7 +78,7 @@ function counted(step, code, seen) {
     if (tests.lost || beside) return ['INCONCLUSIVE', `UNEXPECTED: ${tests.says}, beside ${tests.lost || beside}`];
     if (tests.stated.length) return ['INCONCLUSIVE', `UNEXPECTED: ${tests.says}, beside a failure that says it is ${worst(tests.stated)}${namesOf(tests)}`];
     if (code === 0 || !tests.failed) return ['FAIL', `UNEXPECTED: it passes where it was to fail; ${tests.says}`];
-    if (![1, 101].includes(code) || !seen.text.includes(step.fails)) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}${namesOf(tests)}`];
+    if (![1, 101].includes(code) || !tests.asserted.some((message) => message.includes(step.fails))) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}${namesOf(tests)}`];
     return ['RED', `fails as the plan expects; ${tests.says}${tests.failed > 1 ? namesOf(tests) : ''}`];
   }
   const shown = `${tests.says}${namesOf(tests)}${lost}`;
