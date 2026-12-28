@@ -1,7 +1,7 @@
 import { authorityAsk } from './authority-ask.js';
 import { StopReply } from './stop-reply.js';
 import { LateFailures } from './late-failures.js';
-import { recordRefusal } from './claim-refusal.js';
+import { hashInvalid, recordRefusal } from './claim-refusal.js';
 import { plantedVerdict } from './planted-verdict.js';
 import { backgrounded, CHILD_PROMPT_AGENTS, waitsFor } from './hub-shared.js';
 import { STOP_HOLD_MS } from './claude-settings.js';
@@ -130,7 +130,6 @@ export class StopJudging {
    */
   readonly kept = new Map<string, { session: string; turn: number | undefined; laned: boolean }>();
   private readonly ranClaims = new Set<string>();
-  private readonly floorInvalid = new Map<string, string>();
 
   /** Each checkout's outside build, run once, as you, outside the sandbox; one that fails keeps its checks from starting, naming it. */
   private readonly outsideBuilds = new Map<string, Promise<void>>();
@@ -147,7 +146,7 @@ export class StopJudging {
       const task = this.claimScopes.get(claim)?.task;
       this.kept.delete(claim);
       plantedKeeps(this.options.settings.plant, 'churn-keeps-claim-lane', claim, this.lanes.get(claim));
-      for (const of of [this.told, this.lanes, this.claimRequirements, this.claimScopes, this.paidChecks, this.unresolvedTargets, this.floorInvalid, this.kindChecks, this.verdictsMade, this.late]) of.delete(claim);
+      for (const of of [this.told, this.lanes, this.claimRequirements, this.claimScopes, this.paidChecks, this.unresolvedTargets, this.kindChecks, this.verdictsMade, this.late]) of.delete(claim);
       this.watchOnlyClaims.delete(claim);
       this.options.services.canvasSide.letGo(claim);
       if (task !== undefined) this.options.services.openItems.letGo(task);
@@ -1171,7 +1170,7 @@ export class StopJudging {
       const reason = `its checks did not start: ${why}; owner: you`;
       const session = { session: r.session, agent: this.options.state().live.get(r.session)?.agent ?? 'claude-code', task: r.task, cwd: r.cwd };
       await this.options.services.openItems.stillNeeded(session, [`BLOCKED: ${reason}. Resolve the cause and run the checks again.`]);
-      if (!this.floorInvalid.has(r.claim)) await recordRefusal(this.options.events, this.options.services.now(), r.claim, r.commit, reason, 'BLOCKED', 'checks_not_started');
+      if (!(await hashInvalid(this.options.services.record, r.claim))) await recordRefusal(this.options.events, this.options.services.now(), r.claim, r.commit, reason, 'BLOCKED', 'checks_not_started');
       await this.options.events.appendReading(session.session, session.agent, `${r.claim} BLOCKED: ${reason}. Resolve the cause and run the checks again.`);
       return { fast: [], slow: [], snapshot: r.commit, readyAt: this.options.services.now(), budgetCost: [], changed: false, findings: [] };
     });
@@ -1289,9 +1288,9 @@ export class StopJudging {
     // A claim let go keeps the verdict the record holds (#1866), which only what comes of its session and its task moves.
     const held = this.kept.has(claim);
     const turn = this.options.services.gate.writing(claim);
+    if (await hashInvalid(this.options.services.record, claim)) { this.options.services.gate.written(claim, turn); return; }
     let v = held ? this.options.services.gate.verdictOf(claim) : await this.passedBefore(claim);
     if (!v || v.outcome === 'pending') { this.options.services.gate.written(claim, turn); return; }
-    if (this.floorInvalid.has(claim)) v = { ...v, outcome: 'INVALID', reasons: [this.floorInvalid.get(claim)!, ...v.reasons] };
     // The planted engine reads a run cut short, or one missing what lies outside the code, as a failure.
     if (this.options.settings.plant === 'failures-as-fail' && (v.outcome === 'BLOCKED' || v.outcome === 'INCONCLUSIVE')) v = { ...v, outcome: 'FAIL' };
     // An untrusted repo's spec commands never ran, so its claim is watch-only: it never passes (#322). Each reason the
@@ -1447,8 +1446,7 @@ export class StopJudging {
 
   /** The validity floor's INVALID and snapshot budget's INCONCLUSIVE, recorded before checks count. */
   async invalid(claim: string, commit: string, reason: string, outcome: 'INVALID' | 'INCONCLUSIVE' = 'INVALID', code?: string): Promise<void> {
-    if (this.floorInvalid.has(claim)) return;
-    if (outcome === 'INVALID') this.floorInvalid.set(claim, reason);
+    if (await hashInvalid(this.options.services.record, claim)) return;
     await recordRefusal(this.options.events, this.options.services.now(), claim, commit, reason, outcome, code);
   }
 

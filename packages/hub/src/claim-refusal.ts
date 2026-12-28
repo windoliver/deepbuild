@@ -2,6 +2,13 @@
 import type { HubEvents } from './hub-capabilities.js';
 import { ulid } from './wire.js';
 
+export const HASH_CHANGED = "the definition's hash differs from the one locked for ";
+
+export async function hashInvalid(record: { raw(sql: string, params?: readonly (string | number | null)[]): Promise<unknown[]> }, claim: string): Promise<boolean> {
+  const rows = await record.raw(`SELECT 1 FROM verdicts WHERE claim_id = ? AND outcome = 'INVALID' AND substr(json_extract(reasons, '$[0]'), 1, ?) = ? LIMIT 1`, [claim.slice('claim:'.length), HASH_CHANGED.length, HASH_CHANGED]);
+  return rows.length > 0;
+}
+
 export async function recordRefusal(events: Pick<HubEvents, 'append' | 'connection'>, ts: number, claim: string, commit: string, reason: string, outcome: 'INVALID' | 'INCONCLUSIVE' | 'BLOCKED', code?: string): Promise<void> {
   const id = ulid(ts);
   await events.append(events.connection('core'), {
