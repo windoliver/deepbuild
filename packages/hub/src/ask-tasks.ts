@@ -32,7 +32,7 @@
 //   leaves out. A surface with no fixed form goes to the early question before the definition locks.
 import { execFile } from 'node:child_process';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
-import { basename, isAbsolute, join, normalize, posix, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize, posix, resolve, sep } from 'node:path';
 import type { Asks, Delivery } from '@deepbuild/asks';
 import { helperBuilt } from '@deepbuild/evidence';
 import type { PaidKind } from '@deepbuild/gate';
@@ -44,7 +44,7 @@ import type { ClaimCheck, DefinitionState, StatePin, Surface } from './gate-runn
 import { approvedSpec } from './approved-spec.js';
 import { ISSUE_LINK, readIssue, recordedFetch, type Fetch } from './issue-source.js';
 import { baseOf } from './dependencies.js';
-import { letters, sql, threadSql } from './hub-shared.js';
+import { letters, READS, sql, threadSql } from './hub-shared.js';
 import { headOf } from './session-facts.js';
 import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
@@ -178,7 +178,8 @@ const DRAFTED = '.deepbuild/';
 const namedFiles = (row: Obj): string[] => [
   ...JSON.parse(String(row.deliverables ?? '[]')) as string[],
   ...(JSON.parse(String(row.requirements ?? '[]')) as Requirement[]).flatMap((r) => [...(r.check ? [r.check] : []), ...(r.references ?? []).map((x) => x.path), ...(r.targets ?? []).map((t) => t.split('#')[0]!)]),
-].map((f) => normalize(f));
+];
+const real = (path: string): Promise<string> => realpath(path).catch(() => realpath(dirname(path)).then((folder) => join(folder, basename(path)), () => path));
 /** A declared surface: #31's shape, without the check, which is the requirement's own; only the fields the lock records. */
 function surfaceOf(v: unknown): Surface | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v) || typeof (v as Obj).kind !== 'string' || !(v as Obj).kind) return null;
@@ -231,7 +232,7 @@ interface AskTaskOptions {
    * `definition` says whether the task's definition is locked; `joins` that the claim's checks already started once,
    * before its definition locked, and these join them.
    */
-  run(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: Score }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin }): Promise<void>;
+  run(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: Score }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin; invalid?: string }): Promise<void>;
   /** Records the core's INVALID verdict on a claim, naming why: the floor, before any check counts. */
   invalid(claim: string, commit: string, reason: string): Promise<void>;
   /** The folder of a session on a host (#999), read there: its HEAD, and a file it holds. Undefined for a session here. */
@@ -706,12 +707,26 @@ export class AskTasks {
       AND NOT EXISTS (SELECT 1 FROM definitions d WHERE d.task_ref = t.task_ref AND d.state IN ('locked', 'revised')) ORDER BY t.created`)) as { task_ref: string }[];
     return rows.map((r) => String(r.task_ref));
   }
-  private async editedInTurn(session: string, cwd: string): Promise<Set<string>> {
-    const rows = (await this.o.raw(`SELECT DISTINCT p.value AS path FROM events e, json_each(e.data, '$.paths') p WHERE e.session_id = ? AND e.kind = 'tool.after'
-      AND json_extract(e.data, '$.kind') IN ('edit', 'write') AND COALESCE(json_extract(e.data, '$.outcome'), '') != 'failed'
-      AND e.log_pos > COALESCE((SELECT MAX(s.log_pos) FROM events s WHERE s.session_id = ? AND s.kind = 'agent.stop' AND json_extract(s.data, '$.child') IS NULL
-        AND s.log_pos < (SELECT MAX(n.log_pos) FROM events n WHERE n.session_id = ? AND n.kind = 'agent.stop' AND json_extract(n.data, '$.child') IS NULL)), 0)`, [session, session, session])) as { path: string }[];
-    return new Set(rows.map((r) => normalize(isAbsolute(r.path) ? relative(cwd, r.path) : r.path)));
+  private async editedBy(session: string, cwd: string, stop: string | undefined): Promise<Set<string> | 'unknown'> {
+    const [at] = (stop ? await this.o.raw(`SELECT log_pos FROM events WHERE id = ? AND session_id = ? AND kind = 'agent.stop'`, [stop, session]) : []) as { log_pos: number }[];
+    if (!at) return 'unknown';
+    const calls = (await this.o.raw(`SELECT json_extract(e.data, '$.kind') AS kind, json_extract(e.data, '$.server') AS server, json_extract(e.data, '$.paths') AS paths FROM events e
+      WHERE e.session_id = ? AND e.kind = 'tool.after' AND COALESCE(json_extract(e.data, '$.outcome'), '') != 'failed' AND e.log_pos < ?
+      AND e.log_pos > COALESCE((SELECT MAX(s.log_pos) FROM events s WHERE s.session_id = ? AND s.kind = 'agent.stop' AND json_extract(s.data, '$.child') IS NULL AND s.log_pos < ?), 0)`, [session, at.log_pos, session, at.log_pos])) as { kind: string | null; server: string | null; paths: string | null }[];
+    const files = new Set<string>();
+    for (const c of calls) {
+      if (READS.has(String(c.kind)) || (c.kind === 'mcp' && c.server === 'deep')) continue;
+      const paths = strings(JSON.parse(c.paths ?? '[]'));
+      if ((c.kind !== 'edit' && c.kind !== 'write') || !paths.length) return 'unknown';
+      for (const p of paths) files.add(await real(resolve(cwd, p)));
+    }
+    return files;
+  }
+  private async touches(task_ref: string, row: Obj, cwd: string, edited: Set<string> | 'unknown'): Promise<boolean> {
+    if (edited === 'unknown') return true;
+    const home = this.o.spaces.folderOf(task_ref) ?? cwd;
+    for (const f of namedFiles(row)) if (edited.has(await real(resolve(home, f)))) return true;
+    return false;
   }
   /**
    * A stop the stop rule reads as a claim: a claim for each open task of the session's thread its turn touched, its own
@@ -722,19 +737,21 @@ export class AskTasks {
    * never another the thread opened. Answers the claims it made, in order; one task's failure is reported and the
    * others still claimed.
    */
-  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; standing?: string | undefined } = {}): Promise<string[]> {
+  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; stop?: string | undefined; standing?: string | undefined } = {}): Promise<string[]> {
     await this.locking.get(session);
     const made: string[] = [];
     // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
     const [stands] = (o.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [o.standing.slice('claim:'.length)]) : []) as { task: string }[];
-    const edited = await this.editedInTurn(session, cwd);
+    const edited = o.task ? await this.editedBy(session, cwd, o.stop) : 'unknown';
     for (const row of await this.lockedIn(session)) {
       const task_ref = String(row.task_ref);
-      if (o.task && task_ref !== o.task && task_ref !== stands?.task && !namedFiles(row).some((f) => edited.has(f))) continue;
-      if (o.task && task_ref !== o.task && await this.standsInWorkspace(task_ref)) continue;
-      if (task_ref === stands?.task && o.early === false) continue;
       try {
-        made.push(task_ref === stands?.task ? await this.judge(session, agent, cwd, task_ref, o.standing, false) : await this.judge(session, agent, cwd, task_ref));
+        if (task_ref === stands?.task) {
+          if (o.early !== false) made.push(await this.judge(session, agent, cwd, task_ref, o.standing, false));
+          continue;
+        }
+        if (o.task && task_ref !== o.task && (!(await this.touches(task_ref, row, cwd, edited)) || await this.standsInWorkspace(task_ref))) continue;
+        made.push(await this.judge(session, agent, cwd, task_ref));
       } catch (error) {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
@@ -851,10 +868,8 @@ export class AskTasks {
     }
     // The core's floor (#29): a recomputed hash that differs from the locked one makes the claim INVALID, naming what
     // changed, whatever done gate is installed and in safe mode.
-    if (hash !== String(row.hash)) {
-      const what = changed.length ? changed.map((c) => c.check) : ['the definition'];
-      await this.o.invalid(`claim:${id}`, commit, `the definition's hash differs from the one locked for ${task_ref}; changed: ${what.join(', ')}`);
-    }
+    const floor = hash === String(row.hash) ? undefined : `the definition's hash differs from the one locked for ${task_ref}; changed: ${(changed.length ? changed.map((c) => c.check) : ['the definition']).join(', ')}`;
+    if (floor) await this.o.invalid(`claim:${id}`, commit, floor);
     for (const c of changed) {
       const diff = `${c.check}: approved sha256 ${c.approved ?? 'none'}, now ${c.now ?? 'deleted'}`;
       const known = await this.o.raw(`SELECT 1 FROM events WHERE kind = 'learn.proposed' AND json_extract(data, '$.diff') = ? LIMIT 1`, [diff]);
@@ -906,7 +921,7 @@ export class AskTasks {
     }] : []));
     // Each requirement by its handle (req:<task>#R<n>, as verdict.made names them), with the check that covers it.
     const handles = stored.map((r, i) => ({ req: `req:${letters(task_ref)}#${/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`}`, id: r.id, text: r.criterion ? `${r.criterion}, ${r.text}` : r.text, depth: r.depth, oracle: r.oracle, on_base: onBase(r), check: r.check, ...(r.score ? { score: r.score } : {}) }));
-    await this.o.run({ claim: `claim:${id}`, session, task: task_ref, commit, base: definition.base_commit, cwd, deliverables: definition.deliverables, requirements: handles, checks, definition: 'locked', ...(joins ? { joins: true } : {}), ...(state ? { state } : {}) });
+    await this.o.run({ claim: `claim:${id}`, session, task: task_ref, commit, base: definition.base_commit, cwd, deliverables: definition.deliverables, requirements: handles, checks, definition: 'locked', ...(joins ? { joins: true } : {}), ...(state ? { state } : {}), ...(floor ? { invalid: floor } : {}) });
     return `claim:${id}`;
   }
 

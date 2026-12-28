@@ -108,7 +108,7 @@ export class StopJudging {
 
   /** Claims a target of whose requirements no longer resolves (#323): each verdict on them is INVALID, naming it. */
   readonly unresolvedTargets = new Map<string, { req: string; reason: string }[]>();
-  readonly floorInvalid = new Map<string, string>();
+  private readonly floorInvalid = new Map<string, string>();
 
   /** Sessions told once that their repo's spec checks are watch-only until the project is trusted. */
   private readonly toldUntrusted = new Set<string>();
@@ -875,6 +875,16 @@ export class StopJudging {
     return live;
   }
 
+  judgesOnce(claim: string): boolean {
+    if (this.lanes.has(claim) || this.ranClaims.has(claim)) return false;
+    this.ranClaims.add(claim);
+    return true;
+  }
+  private async newestStop(session: string): Promise<string | undefined> {
+    const [stop] = (await this.options.services.record.raw(`SELECT id FROM events WHERE session_id = ? AND kind = 'agent.stop' AND json_extract(data, '$.child') IS NULL ORDER BY log_pos DESC LIMIT 1`, [session])) as { id: string }[];
+    return stop?.id;
+  }
+
   async ranFor(session: string, claim: string): Promise<void> {
     if (this.lanes.has(claim) || this.kept.has(claim) || this.ranClaims.has(claim)) return;
     const [row] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.task_ref') AS task FROM events WHERE id = ? AND kind = 'claim.made'`, [claim.slice('claim:'.length)])) as { task: string | null }[];
@@ -949,7 +959,7 @@ export class StopJudging {
   async judgeEnded(session: string): Promise<void> {
     const live = this.options.state().live.get(session);
     if (!live?.judged || live.state === 'working' || watching(live).length) return;
-    live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd, { early: false, task: await this.turnTaskOf(session, live) })))().catch((): string[] => []);
+    live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd, { early: false, task: await this.turnTaskOf(session, live), stop: await this.newestStop(session) })))().catch((): string[] => []);
     live.deferred = undefined;
     const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd, agent: live.agent } as HookMeta)).catch(() => undefined);
     // Judged here once: a later wake's stop with no work in it doesn't judge it again.
@@ -1037,9 +1047,10 @@ export class StopJudging {
     return plantedVerdict({ raw: (q, p) => this.options.services.record.raw(q, p), agentOf: (session) => this.options.state().live.get(session)?.agent ?? this.options.state().sessions.get(session)?.agent, connection: (writer, extra) => this.options.events.connection(writer, extra), append: (connection, input) => this.options.events.append(connection, input), now: () => this.options.services.now(), expected: this.expected }, params);
   }
 
-  async runClaim(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: ClaimRequirement['score'] }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin }): Promise<void> {
+  async runClaim(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: ClaimRequirement['score'] }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin; invalid?: string }): Promise<void> {
     const at = this.options.services.now();
     this.letGo(r.session);
+    if (r.invalid) this.floorInvalid.set(r.claim, r.invalid);
     const kept = { session: r.session, turn: this.options.state().live.get(r.session)?.turn, laned: false };
     this.kept.set(r.claim, kept);
     this.claimRequirements.set(r.claim, new Map(r.requirements.map((q) => [q.req, { id: q.id, text: q.text }])));
