@@ -7,6 +7,7 @@ export interface CarriedVerdict { verdict: string; outcome: string; exit: number
 export interface HeavyCarry {
   claims: readonly Claim[];
   ended(e: Entry): boolean;
+  onStack(e: Entry): boolean;
   record(run: string): RecordedRun | undefined;
   kept(runs: string[]): Promise<boolean>;
   o: Pick<GateOptions, 'checkouts' | 'raw' | 'packageScript'>;
@@ -16,7 +17,7 @@ export async function carriedVerdict(g: HeavyCarry, command: string, cwd: string
   const words = command.trim().split(/\s+/);
   const bare = words.length === (words[1] === 'test' || words[1] === 't' ? 2 : 3);
   const script = bare ? await g.o.packageScript?.(command, cwd) : null;
-  const runs = (x: Entry): boolean => g.ended(x) && (x.check.command === command || (script?.lines.length === 1 && script.lines[0] === x.check.command));
+  const runs = (x: Entry): boolean => g.ended(x) && !x.check.timing && !g.onStack(x) && (x.check.command === command || (script?.lines.length === 1 && script.lines[0] === x.check.command));
   const c = [...g.claims].reverse().find((x) => [...x.entries.values()].some(runs));
   const e = c && [...c.entries.values()].find(runs);
   if (!c || !e || c.cwd !== cwd || c.tree === undefined || c.state !== undefined || !(await g.kept(e.runs))) return undefined;

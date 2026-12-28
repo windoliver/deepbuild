@@ -622,7 +622,11 @@ export class GateRunner {
   /** The commit a claim's checks run on: its snapshot, once taken (#1537: what its review reads the diff to). */
   snapshotOf(claim: string): string | undefined { return this.claimOf(claim)?.snapshot; }
   reusedBy(session: string, command: string, cwd: string): Promise<CarriedVerdict | undefined> {
-    return carriedVerdict({ claims: this.claims.get(session) ?? [], ended, record: (run) => this.records.get(run), kept: (runs) => this.keptAll(runs.map((run) => ({ run }))), o: this.o }, command, cwd);
+    const carry = {
+      claims: this.claims.get(session) ?? [], ended, onStack: (e: Entry) => this.onStack(e, cwd), record: (run: string) => this.records.get(run),
+      kept: (runs: string[]) => this.keptAll(runs.map((run) => ({ run }))), o: this.o,
+    };
+    return carriedVerdict(carry, command, cwd);
   }
   /**
    * The call that asks you a requirement whose oracle is you (#1345), and once it closes your answer, or `unanswered`
