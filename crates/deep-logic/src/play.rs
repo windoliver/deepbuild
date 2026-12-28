@@ -791,6 +791,14 @@ pub fn play_bound(
             json!("a play needs the piece's items at one step rate"),
         ));
     }
+    let off_rate =
+        |i: usize| piece.items[i].step != step && crate::clock::reads(&piece.items[i].reads);
+    if bot_i.is_some_and(off_rate) {
+        return Err(refused(
+            "bad_input",
+            json!("a logic bot reads the clock only at the piece's step rate"),
+        ));
+    }
     let steps = match call.get("span") {
         None => 120 * F / step,
         Some(Value::Number(s)) => {

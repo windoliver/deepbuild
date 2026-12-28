@@ -41,7 +41,7 @@ export interface Always { name: string; when: string }
 export interface Order { name: string; first: string; then: string }
 /** Seconds, or a count of the piece's steps. */
 export type Span = number | { steps: number };
-export interface ClockScript { start: number; rate?: number; jumps?: { at: number; by: number }[] }
+interface ClockScript { start: number; rate?: number; jumps?: { at: number; by: number }[] }
 export interface Subject { export: Record<string, unknown>; page?: string }
 
 /** Check input: playtest, as the spec's `play` holds it. */

@@ -137,12 +137,12 @@ pub(crate) fn record(world: &mut World, to: i64) -> Result<(), Value> {
     let Some(ran) = readers.map(|(i, l)| (l.next - 1) * i.step).max() else {
         return Ok(());
     };
-    if ran < world.clock_through {
+    let slowest = world.piece.clock_steps().map_or(0, |(_, slowest)| slowest);
+    let through = to.saturating_mul(slowest);
+    if ran < world.clock_through || through <= ran {
         return Ok(());
     }
-    if let Some((_, slowest)) = world.piece.clock_steps() {
-        world.clock_through = ran.max(to.saturating_mul(slowest));
-    }
+    world.clock_through = through;
     let (value, as_of) = wall().ok_or_else(|| refused("this host gives no wall clock"))?;
     let reading = entry(0, value, as_of);
     let entries = world.entries();
