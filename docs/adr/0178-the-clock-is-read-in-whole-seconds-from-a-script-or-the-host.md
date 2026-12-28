@@ -1,4 +1,4 @@
-# 0177: The clock is read in whole seconds, from a script or the host
+# 0178: The clock is read in whole seconds, from a script or the host
 
 Decisions in `crates/deep-logic/src/clock.rs`, from #833.
 
