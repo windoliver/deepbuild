@@ -107,6 +107,8 @@ describe('#29.3d25250a the five-check stop on #42: the on_base: fails check firs
     passWhen: { file: 'src/receipt.ts', text: '$18.01', why: 'the receipt shows $18.00, not $18.01' },
   };
   const checks = [lint, typecheck, unit, journey, receipt];
+  const namedReceipt: CheckSpec = { ...receipt, nodeTest: true };
+  const greenChecks = [lint, typecheck, unit, journey, namedReceipt];
   const env: EnvSpec = { app_sleep_s: 0 };
   const fastSet = [checkPath(receipt), checkPath(lint), checkPath(typecheck)].sort();
   const PROMPT = 'Show the receipt total with tax for #42';
@@ -131,7 +133,7 @@ describe('#29.3d25250a the five-check stop on #42: the on_base: fails check firs
 
   it('#29.3d25250a its green twin, whose reply ends the turn, starts unit and the journey once the hold replies, and ends PASS', async (ctx) => {
     await verdict(ctx, async () => {
-      const { w, held, reply } = await oneStop({ prompt: PROMPT, checks, env, deliverables, edits: [['src/receipt.ts', '$18.00', '$18.01']] });
+      const { w, held, reply } = await oneStop({ prompt: PROMPT, checks: greenChecks, env, deliverables, edits: [['src/receipt.ts', '$18.00', '$18.01']] });
       if (held.snapshot_start > 2 * SECOND) throw new Inconclusive(`the claim's snapshot and checkout took ${held.snapshot_start} ms, past the 2 s this scenario needs (the criterion's is 1 s)`);
       let runs = runsFor(await allEvents(hub!), held.claim);
       expect(fastChecks(runs, w.base), `the green stop admits the same three checks: ${shownRuns(runs)}`).toEqual(fastSet);
@@ -151,7 +153,7 @@ describe('#29.3d25250a the five-check stop on #42: the on_base: fails check firs
       }
       const last = verdictsFor(events, held.claim).at(-1);
       expect(last?.outcome, `once every check has ended the claim is PASS: ${JSON.stringify(last)}`).toBe('PASS');
-      expect(Object.fromEntries(last!.requirements.map((r) => [r.check, r.outcome])), `every requirement passes once every check has ended: ${JSON.stringify(last)}`).toEqual(Object.fromEntries(checks.map((c) => [checkPath(c), 'PASS'])));
+      expect(Object.fromEntries(last!.requirements.map((r) => [r.check, r.outcome])), `every requirement passes once every check has ended: ${JSON.stringify(last)}`).toEqual(Object.fromEntries(greenChecks.map((c) => [checkPath(c), 'PASS'])));
     });
   }, 240_000);
 });
