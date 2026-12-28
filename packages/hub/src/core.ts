@@ -1426,7 +1426,7 @@ export class Core {
       this.state.versioned.add(meta.session);
       await this.appendReading(meta.session, meta.agent, meta.paseo?.lacks ?? `This session runs ${meta.agent} ${meta.version}, not a version its facts cover (${coverage(meta.agent).join(', ')}): it is recorded unverified, and its holds and every block but the floor are watch-only until the live smoke test adds ${meta.version} to its facts. The floor still holds: its fail_closed guard entries deny as they do with the hub stopped.`, undefined, 'watch_only').catch(() => undefined);
     }
-    await this.flags.versionRead(meta, unread, drifted);
+    await this.flags.versionRead(meta, unread, drifted, verified);
     const session = this.state.sessions.get(meta.session);
     if (session && (verified || this.options.plant === 'ends-binding')) {
       // Only an event checked against its session acts on it: an unverified SessionEnd ends nothing.

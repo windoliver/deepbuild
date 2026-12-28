@@ -382,11 +382,12 @@ export class PayloadDrifts {
     return { version: meta.drift.version, ...(this.named.has(at) ? { field: this.named.get(at)! } : {}) };
   }
 
-  verified(meta: HookMeta): boolean {
+  verified(meta: HookMeta, verified: boolean): boolean {
     if (!meta.session || !meta.drift || this.judged.has(meta.session)) return false;
-    if (meta.drift.watched === undefined && !Object.keys(meta.drift.lacks).length) return false;
+    const drifts = meta.drift.watched === true || Object.keys(meta.drift.lacks).length > 0;
+    if (!drifts && (!verified || meta.drift.watched === undefined)) return false;
     this.judged.add(meta.session);
-    return meta.drift.watched === false && !Object.keys(meta.drift.lacks).length;
+    return !drifts;
   }
 
   readings(meta: HookMeta): (readonly [text: string, hook: string | undefined, code: ReadingCode])[] {
