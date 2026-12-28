@@ -73,28 +73,57 @@ the worktree is recorded in the checkout, the hub counts the run, and the journe
 failure. The issue asks the core to read "each host process's working folder and the files it read"; the entry
 handles both (`served.test.ts`), but no record feeds them. (a) and `served.test.ts` are expected to pass on the base.
 
-## Round 2 (Spark i29t)
+## The hub's stop hold (round 3)
 
-On Linux, all three hub tests stopped with no `stack.served` within 120 s of the green stop, and the hub's stderr was
-empty. I read the path again statically: stop reply → `turnEnded` → `queueSlow` → `pump` → `runOwn` → `Runs.start`
-(`run.stack`, and only when `stacks.wanted(checkout)`) → `Stacks.serve` → env-local's `WarmStack.open`/`serve`. That
-reading names no single cause, and I found no Linux-only refusal on the path. So this round changes only the
-reporting:
+The hub is started by this folder's own starter in `journey.test.ts`. It sets what `tests/acceptance/29/h-d.ts`'s
+`startHub` sets, plus `DEEP_HUB_TEST_SORTER={"rule":"answers-nothing","proceed":[]}`.
 
-- "The stop starts a slow journey on a stack" is now an `expect`, the criterion's own value, not a setup `must`.
-- It waits up to 240 s, and stops waiting early on the journey's `run.finished` or a `verdict.made`.
-- Its message prints the stop's reply, the count of each event kind written after the stop, and the claim, lane,
-  run, stack, process, verdict and refusal events. It also prints the hub's stderr.
+Without that switch, `holdFor` in `packages/hub/src/server.ts` (around line 906) may leave a Claude Code stop unheld.
+It holds a stop only when one of these is true: the session has an open ask, the core marked the session as worked,
+or the last message may break form. An unheld stop of a session whose repo has an approved spec gets neither the
+`coreReply` route nor the `unheld` route (server.ts:709). In that case `StopReply.turnEnd` never runs, and no slow
+check is queued. That likely explains round 2's "no stack.served": this repo holds a `.deepbuild/done.yaml`.
 
-From that message a next run can tell which case it was:
+With the switch set, the code changes in exactly two places:
 
-- the reply sent the agent back, so the turn never ended;
-- no claim, or no journey check, was made;
-- the run ended `missing` with "its stack never came up: …" (env-local or the sandbox refused it);
-- no event of the run was written at all.
+1. `holdFor` holds every Claude Code stop, while the stop-hold relation holds and the session isn't watch-only. The
+   stop then takes the production route: `coreReply` → `core.ts:2297` → `StopReply.stopReply`. That function's
+   `turnEnds()` calls `GateRunner.turnEnded`, which queues the slow journey.
+2. `Holds.planted` (`packages/hub/src/holds.ts:186`, read at `stop-reply.ts:63`) answers "proceed" only to a question
+   in `proceed` or to every question when `answer` is `"proceed"`. This JSON names neither, so it answers no stop. The
+   stop's message is sorted by `questions.atStop`, as it is without the switch. `Holds.sorted` is the only other
+   reader of the switch, and it returns nothing for an inline JSON with an empty `proceed`.
 
-This draft has not shown that a warm stack can start on Linux, and has not shown that it can't. If the message shows
-a stack refused for the platform, run this file on the Mac line.
+## Setup that can't be made is BLOCKED (round 3)
+
+Each of these throws `BLOCKED: …`, never an assertion:
+
+- the hub doesn't start;
+- `deep env up` doesn't come up;
+- the definition doesn't lock;
+- no stack starts after the green stop.
+
+The last one's message prints the stop's reply, the count of each event kind written after the stop, and the claim,
+lane, run, stack, process, verdict and refusal events. It also prints the hub's stderr, so a next run shows why no
+stack started. The criterion's own values (the runs' outcomes, what they name, the served checkout and the verdict)
+are the assertions.
+
+## Waiting on events, not time (round 3)
+
+The journey no longer sleeps. Its script (`.deepbuild/checks/cart-journey.mjs`, run by `cart-journey.sh`) polls the
+stack app's `/ready` and reads `/total` once the app says `go`, within 90 s. The test POSTs `/go` to each stack named
+by a `stack.served` after the stop, at the port that event records. It does this only after the next turn's edit to
+`$18.01`, and after the worktree's dev server has shown the new total. So each journey run reads its stack after the
+worktree has changed.
+
+The test's waits are bounded polls, each marked `// deadline:`. `node scripts/wait-ratchet.mjs` and
+`node scripts/comment-ratchet.mjs` pass. What the deleted header comments said is in this README.
+
+## Before round 3 (Spark i29t, round 2)
+
+All three hub tests stopped with no `stack.served` within 120 s of the green stop, and the hub's stderr was empty.
+The stop hold above is the likely cause. This draft has still not shown that a warm stack starts on Linux. If the
+BLOCKED message shows a stack refused for the platform, run `journey.test.ts` on the Mac line.
 
 ## Not proven
 
@@ -103,5 +132,5 @@ a stack refused for the platform, run this file on the Mac line.
 - The hub tests need Node 24, the built CLI (`packages/cli/dist`) and `target/debug/deep-hook`; none was run here.
   Only `tsc --noEmit` on this folder was run (no errors in these files; the packages resolved through the parent
   checkout's `node_modules` showed unrelated errors of their own).
-- Timing: the journey sleeps 15 s before it reads, so the next turn's edit lands while it runs; a first run that
-  ended before the edit is BLOCKED, not judged.
+- A journey's first run that ended before the edit is BLOCKED, not judged. With the `/go` release, this should not
+  happen.
