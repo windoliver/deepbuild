@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/runs.ts": [
+    {
+      "find": [
+        "    const leases = run.host ? [] : await admit(this.o.leases(), holder, run.run, run.lane === 'fast' ? 'fast' : 'slow', memory && {"
+      ],
+      "wrong": [
+        "    const leases = run.host || true ? [] : await admit(this.o.leases(), holder, run.run, run.lane === 'fast' ? 'fast' : 'slow', memory && {"
+      ]
+    }
+  ]
+}
