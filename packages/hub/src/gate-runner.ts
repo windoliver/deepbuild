@@ -832,6 +832,7 @@ export class GateRunner {
         if (!e.runs.length) this.cantStart(e, error);
       } finally {
         e.running = false;
+        this.pump();
       }
       // A result carried from another session's failed run fails as the check's own would.
       if (e.outcome === 'failed' || e.outcome === 'overran' || this.carriedFailure(e) || (bareOf(this.records, claim, e, this.o.now())?.counts ?? null) !== null) unlocked?.();
