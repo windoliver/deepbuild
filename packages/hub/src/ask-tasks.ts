@@ -742,12 +742,9 @@ export class AskTasks {
           made.push(await this.judgeMade(session, agent, cwd, task_ref, stop.standing!));
           this.lastClaimed.set(task_ref, { claim: stop.standing!, files: this.seen.get(stop.standing!) ?? new Map() });
         }
-        const newest = (await this.changedSince(task_ref, files)) ? stops[stops.length - 1] : touching(task_ref).pop();
-        if (!newest) continue;
-        const standing = ownClaim(newest, task_ref);
-        if (standing) {
-          this.lastClaimed.set(task_ref, { claim: standing, files });
-          continue;
+        if (!(await this.changedSince(task_ref, files))) {
+          const newest = touching(task_ref).pop();
+          if (!newest || ownClaim(newest, task_ref)) continue;
         }
         made.push(await this.judge(session, agent, cwd, task_ref));
         this.lastClaimed.set(task_ref, { claim: made[made.length - 1]!, files });
@@ -856,6 +853,7 @@ export class AskTasks {
     const cwd = await this.homeOf(task_ref, from);
     const [row] = (await this.o.raw(`SELECT task_ref, requirements, deliverables, issue_rev, base_commit, budget, hash FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
     if (!row) throw Error('its definition is not locked');
+    if (existing && !joins) this.seen.set(existing, await this.digestsOf(session, cwd, row));
     const head = await (this.o.far?.(session)?.head(cwd) ?? headOf(cwd)).catch(() => undefined);
     const stored = JSON.parse(String(row.requirements)) as Requirement[];
     const requirements: Requirement[] = [];
