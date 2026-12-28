@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { ulid } from '@deepbuild/record';
 import { StopJudging, type StopJudgingOptions } from '../src/stop-judging.js';
 import type { Live } from '../src/session-types.js';
+import type { StopJudgingPort } from '../src/hub-ports.js';
 import { claimAtStop } from '../src/stop-claim.js';
 import type { HookMeta } from '../src/wire.js';
 import { ASK, askTasks, git, type AskTasksOptions } from './ask-tasks-host.js';
@@ -45,7 +46,7 @@ const endedTurn = (repo: string, task: string): Live => ({
   agent: AGENT, cwd: repo, state: 'finished', last: 0, calls: new Map(), wakeups: [], crons: new Map(), background: new Map(), looping: false,
   turn: 1, turnTask: task, judged: true,
 });
-function stopsOf(host: Awaited<ReturnType<typeof twoTasks>>, live: Live, lanes = new Map<string, unknown>()) {
+function stopsOf(host: Awaited<ReturnType<typeof twoTasks>>, live: Live, lanes: StopJudgingPort['lanes'] = new Map()) {
   const judging = { lanes, turnTaskOf: async (_session: string, l: Live) => l.turnTask! };
   return (turnTask: string, watched: boolean) => {
     live.turnTask = turnTask;
