@@ -1,0 +1,20 @@
+{
+  "#47.1597fbec": [
+    "replay-never-fails",
+    "defaults-reader"
+  ],
+  "#47.59eef887": [
+    "defaults-reader",
+    "type-blind",
+    "unknown-event-quiet",
+    "unknown-field-strict"
+  ],
+  "#47.13b96768": [
+    "first-session-only",
+    "unclean-widens"
+  ],
+  "#47.e19749bc": [
+    "missing-set-skipped",
+    "defaults-reader"
+  ]
+}

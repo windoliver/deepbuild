@@ -1,0 +1,16 @@
+{
+  "adapters/index.mjs": [
+    {
+      "find": [
+        "  const unverified = readings.length > 0;",
+        "  const known = new Set(Object.keys(fields).map((path) => path.split('.')[0]));",
+        "  for (const key of Object.keys(payload)) if (!known.has(key)) readings.push({ code: 'unknown_field', field: key, version });"
+      ],
+      "wrong": [
+        "  const known = new Set(Object.keys(fields).map((path) => path.split('.')[0]));",
+        "  for (const key of Object.keys(payload)) if (!known.has(key)) readings.push({ code: 'unknown_field', field: key, version });",
+        "  const unverified = readings.length > 0;"
+      ]
+    }
+  ]
+}
