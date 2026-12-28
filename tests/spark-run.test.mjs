@@ -47,7 +47,7 @@ for (const [what, step, code, text, state] of expected) {
 
 const block = (name, ...lines) => `---- ${name} stdout ----\n${lines.join('\n')}\n\n`;
 const panics = (message, thread = 'adds') => `\nthread '${thread}' (12) panicked at tests/adds.rs:3:5:\n${message}`;
-const returns = (message) => `Error: "${message}"\nnote: the test returned a termination value with a non-zero status code (1) which indicates a failure`;
+const noted = '\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace', returns = (message) => `Error: "${message}"`;
 const failing = (blocks, names) => `\nfailures:\n\n${blocks.join('')}\nfailures:\n${names.map((name) => `    ${name}\n`).join('')}\n${cargoLine('FAILED', `0 passed; ${names.length} failed; 0 ignored`)}`;
 const asked = 'one is not two', others = 'assertion `left == right` failed: others\n  left: 1\n right: 2', cannot = 'BLOCKED: no GPU here';
 for (const [what, state, fails, name, ...lines] of [
@@ -55,6 +55,8 @@ for (const [what, state, fails, name, ...lines] of [
   ['of a doc test, with the words the plan names,', 'RED', asked, 'src/lib.rs - adds (line 3)', 'stderr:', panics(asked, 'main')],
   ['with other words, after it caught a panic with those,', 'FAIL', asked, 'adds', panics(asked), panics(others)],
   ['by what it returns, after it caught a panic with those,', 'FAIL', asked, 'adds', panics(asked), returns('others')],
+  ['by what it returns, after it caught the first panic of its binary, with those,', 'FAIL', asked, 'adds', panics(asked) + noted, returns('others')],
+  ['with the words the plan names, over a line that begins as a returned error does,', 'RED', asked, 'adds', panics(`${asked}\n${returns('others')}`) + noted],
   ['by what it returns, after it caught two panics and printed the words,', 'FAIL', asked, 'adds', panics('one'), panics('two'), asked, returns('others')],
   ['since it did not panic, after it caught a panic with those words,', 'FAIL', asked, 'adds', panics(asked), 'note: test did not panic as expected at tests/adds.rs:2:4'],
   ['since it did not panic, after it caught a panic with those words and printed without a line end,', 'FAIL', asked, 'adds', panics(asked), 'printed note: test did not panic as expected at tests/adds.rs:2:4'],
