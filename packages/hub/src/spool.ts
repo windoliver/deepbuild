@@ -57,7 +57,7 @@ export class Spool {
     for (const copy of taken) this.unspooled.splice(this.unspooled.indexOf(copy), 1);
     for (const { drafts, meta } of taken) {
       if (await this.recorded(meta.id)) continue;
-      await this.o.earlierLiveFirst(meta);
+      if (meta.session) await this.o.earlierLiveFirst(meta);
       await this.o.replay(drafts, meta);
     }
   }

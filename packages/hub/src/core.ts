@@ -1273,9 +1273,10 @@ export class Core {
     return chained;
   }
   private waitLive(meta: HookMeta): { released: Promise<void>; queued: () => void } {
-    let release!: () => void, queued!: () => void;
+    let release!: () => void, joined!: () => void;
     const released = new Promise<void>((resolve) => { release = resolve; });
-    const entry = { id: meta.id, release, queued: new Promise<void>((resolve) => { queued = resolve; }) };
+    const entry = { id: meta.id, release, queued: new Promise<void>((resolve) => { joined = resolve; }) };
+    const queued = () => { release(); joined(); };
     const waiting = this.waitingLive.get(meta.session) ?? [];
     this.waitingLive.set(meta.session, [...waiting, entry]);
     void entry.queued.then(() => {
