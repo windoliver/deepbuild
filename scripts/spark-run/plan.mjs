@@ -89,8 +89,8 @@ const nodeProgram = (args) => args.find((arg) => !arg.startsWith('-'));
 const VITEST_FLAG = /^--(reporter=verbose|no-file-parallelism|(root|config|project)=.+|pool=(forks|threads|vmForks|vmThreads)|(maxWorkers|testTimeout|hookTimeout)=\d+)$/;
 function nodeErrors(args) {
   const at = args.findIndex((arg) => !arg.startsWith('-')), flags = at < 0 ? args : args.slice(0, at);
-  if (/^(-e|--eval|-p|--print)/.test(args[0])) return [`node ${args[0]} is refused: a step runs a file of the checkout`];
-  if (flags.includes('-e')) return [];
+  const refused = flags.find((flag) => !/^(--test|--test-reporter=spec|--test-(concurrency|timeout|name-pattern)=.+|--experimental-transform-types|--no-warnings)$/.test(flag));
+  if (refused) return [`node ${refused} is refused: a step runs a file of the checkout`];
   if (at < 0) return ['node names no file'];
   if (flags.includes('--test')) return args.slice(at).every((file) => /\.test\.[mc]?[jt]s$/.test(file)) ? [] : ['node --test names files or a glob ending in .test. and their extension, never a folder or a script'];
   const program = args[at], rest = args.slice(at + 1);
@@ -170,7 +170,7 @@ function orderErrors(steps) {
   const trees = new Map();
   for (const step of steps) {
     const at = step.at ?? 'head', where = `step ${step.name}`;
-    const earlier = trees.get(at) ?? trees.set(at, []).get(at);
+    const earlier = trees.get('any') ?? trees.set('any', []).get('any');
     const needed = (step.needs ?? []).map((name) => earlier.find((other) => other.name === name && other.kind === 'build'));
     if (needed.includes(undefined)) errors.push(`${where} needs a step that is not a build before it at the same tree`);
     const builds = needed.filter(Boolean), counter = counterOf(step);
