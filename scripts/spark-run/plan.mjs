@@ -11,7 +11,7 @@ export const LIMITS = {
   diskGuardGB: 40,
   proofFloorGB: 70,
 };
-export const TREES = ['head', 'trial', 'main', 'base'];
+const TREES = ['head', 'trial', 'main', 'base'];
 export const RUN_NAME = /^[a-z][a-z0-9]{2,19}$/;
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -74,7 +74,7 @@ function cargoErrors(args) {
   return errors;
 }
 
-const WHOLE = 'throttle|budget-window|affected|train|release|preflight|main-watch|lane-remote|evidence-media|known-failures-record|racelib-pack|spine|taste', NOT_THIS_RUNS = 'the runner takes the grants, and whole suites, other machines and changes on GitHub are not this run\'s';
+const WHOLE = 'throttle|bays|proof-bin-build|budget-window|affected|train|release|preflight|main-watch|lane-remote|evidence-media|known-failures-record|racelib-pack|spine|taste', NOT_THIS_RUNS = 'the runner takes the grants, and whole suites, other machines and changes on GitHub are not this run\'s';
 const NPM_OPTION = /^(-w|--(no-audit|no-fund|workspaces|if-present))$/;
 function npmErrors([command, ...rest]) {
   const script = command === 'run' ? rest.shift() : undefined;
@@ -116,7 +116,7 @@ export function pathsOf({ run: [program, ...args] }) {
   const root = valuesOf(args, '--root')[0] ?? '.';
   return [[VITEST], ...args.slice(at + 2).filter((arg) => !arg.startsWith('-')).map((path) => [path, join(root, path)])];
 }
-export const proofLanes = (step) => (step.run[0] === 'node' && nodeProgram(step.run.slice(1)) === 'scripts/proof.mjs' ? step.run.slice(step.run.indexOf('scripts/proof.mjs') + 1) : null);
+const proofLanes = (step) => (step.run[0] === 'node' && nodeProgram(step.run.slice(1)) === 'scripts/proof.mjs' ? step.run.slice(step.run.indexOf('scripts/proof.mjs') + 1) : null);
 export const isProof = (step) => (proofLanes(step) ?? []).some((lane) => lane !== 'guard');
 export function counterOf({ run: [program, ...args] }) {
   if (program === 'cargo') return args[0] === 'test' && !beforeDashes(args).includes('--no-run') ? 'cargo' : 'exit';

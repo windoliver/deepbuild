@@ -10,7 +10,10 @@ const LOAD_ERROR = /Failed to load|failed to load config|Cannot find (module|pac
 const SCRIPT_LOAD_ERROR = /ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|^SyntaxError.*/m;
 const ENVIRONMENT = /could not execute process|--offline was specified|in the offline mode|ENOSPC|No space left on device|ETIMEDOUT|ECONNRESET|EAI_AGAIN|Could not resolve host|failed to (download|get successful HTTP response)|npm (error|ERR!) code (ENOTFOUND|ECONNREFUSED)/;
 const STATE_LINE = /^(PASS|FAIL|BLOCKED|INVALID|INCONCLUSIVE)\b.*$/gm;
-const brief = (line) => line.trim().replace(/\s+/g, ' ').slice(0, 180);
+const brief = (line) => {
+  const said = line.trim().replace(/\s+/g, ' ');
+  return said.length > 180 ? said.slice(0, 181).replace(/\S*$/, '').trimEnd() : said;
+};
 
 const REPORTER = { node: join(import.meta.dirname, 'events.mjs'), vitest: join(import.meta.dirname, 'vitest-events.mjs') };
 export function reporting(step, report) {
@@ -30,6 +33,15 @@ function reported({ report, step }) {
 }
 const linesOf = (text, pattern) => text.match(pattern) ?? [], resultsOf = (text) => linesOf(text, /^test result: .*$/gm);
 const countOf = (line, what) => Number(line.match(new RegExp(`(\\d+) ${what}`))?.[1] ?? 0);
+function panicsIn(text) {
+  const parts = text.split(/^thread '(.+)'(?: \(\d+\))? panicked at .*$/m).slice(1);
+  return parts.flatMap((thread, at) => (at % 2 ? [] : [{ thread, message: parts[at + 1].split(/^note: /m)[0] }]));
+}
+function ownPanic({ name, block }) {
+  if (/^note: (the test returned a termination value|test did not panic as expected)/m.test(block)) return [];
+  const last = panicsIn(block).findLast(({ thread }) => thread === name || (thread === 'main' && / \(line \d+\)$/.test(name)));
+  return last ? [last.message] : [];
+}
 function cargoCount({ text, step }) {
   const [before, ...parts] = text.split(/^ +(Running .+\(.+\)|Doc-tests .+)$/m), targets = parts.filter((_, at) => at % 2 === 0), printed = parts.filter((_, at) => at % 2);
   const binaries = [...resultsOf(before).length ? [before] : [], ...printed], lines = binaries.flatMap(resultsOf);
@@ -40,12 +52,10 @@ function cargoCount({ text, step }) {
   const unheld = lines.some((line) => countOf(line, 'failed') && !/ \d+ measured; /.test(line));
   const listed = [...text.matchAll(/^failures:\n((?: {4}.+\n)+)/gm)].flatMap(([, names]) => names.trim().split(/\n */));
   const names = [...new Set([...listed, ...[...text.matchAll(/^test (.+?)(?: - should panic)? \.\.\. FAILED$/gm)].map(([, name]) => name)])];
-  const blocks = text.split(/^---- (.+) stdout ----$/m), held = blocks.slice(1).filter((_, at) => at % 2 && names.includes(blocks[at])).map((block) => block.split(/^failures:$/m)[0]);
-  const own = blocks.length > 1 || step.fails !== undefined ? held : [text];
-  const said = own.map((block) => block.split(/^thread .* panicked at .*$/m).slice(1).map((message) => message.split(/^note: /m)[0])), panics = own === held ? said : said.flat().map((message) => [message]);
-  const stated = panics.flatMap((messages) => messages.map(statedIn).find(Boolean) ?? []);
+  const blocks = text.split(/^---- (.+) stdout ----$/m), held = blocks.flatMap((name, at) => (at % 2 && names.includes(name) ? [{ name, block: blocks[at + 1].split(/^failures:$/m)[0] }] : []));
+  const loose = blocks.length === 1 && step.fails === undefined, said = loose ? panicsIn(text).map(({ message }) => message) : held.flatMap(ownPanic);
   return {
-    passed, failed, unrun: ignored, names, threw: own.join('\n'), stated, asserted: panics.filter((messages) => !messages.some(statedIn)).flat(),
+    passed, failed, unrun: ignored, names, threw: loose ? text : held.map(({ block }) => block).join('\n'), stated: said.flatMap((message) => statedIn(message) ?? []), asserted: said.filter((message) => !statedIn(message)),
     lost: [uncounted && `${uncounted} of ${binaries.length} test binaries gave no count of all their tests`, unheld && 'a test binary with no harness failed, and cargo holds no output of its tests', absent.length && `${absent.join(' ')} has no test on this machine`].filter(Boolean).join(', '),
     says: `${passed} passed, ${failed} failed, ${ignored} ignored${filtered ? `, ${filtered} filtered out` : ''}`,
   };
@@ -69,7 +79,7 @@ function counted(step, code, seen) {
     if (tests.stated.length) return ['INCONCLUSIVE', `UNEXPECTED: ${tests.says}, beside a failure that says it is ${worst(tests.stated)}${namesOf(tests)}`];
     if (code === 0 || !tests.failed) return ['FAIL', `UNEXPECTED: it passes where it was to fail; ${tests.says}`];
     if (![1, 101].includes(code) || !tests.asserted.some((message) => message.includes(step.fails))) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}${namesOf(tests)}`];
-    return ['RED', `fails as the plan expects; ${tests.says}`];
+    return ['RED', `fails as the plan expects; ${tests.says}${tests.failed > 1 ? namesOf(tests) : ''}`];
   }
   const shown = `${tests.says}${namesOf(tests)}${lost}`;
   if (tests.failed && tests.stated.length >= tests.failed && !tests.asserted.length) return [worst(tests.stated), `each failure says so itself; ${shown}`];

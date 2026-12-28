@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, globSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, rmdirSync, statSync, statfsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, globSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import { homedir, loadavg, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { unanswered } from './bays.mjs';
@@ -10,7 +10,6 @@ import { judge, reporting, worst } from './verdict.mjs';
 export const CHECKOUT = join(import.meta.dirname, '../..');
 const HOME = homedir(), { username, uid, homedir: LOGIN_HOME } = userInfo();
 const SCCACHE = join(HOME, '.cargo/bin/sccache');
-const SLOTS = join(HOME, 'runs/kit/at');
 const ADAPTER = '/usr/share/vulkan/icd.d/nvidia_icd.json';
 const GIT = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false'];
 const PLAIN_GIT = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_NO_REPLACE_OBJECTS: '1' };
@@ -34,10 +33,6 @@ const orElse = (read, other) => {
     return other;
   }
 };
-const cacheLimit = () => {
-  const text = orElse(() => readFileSync(join(HOME, '.config/sccache/config'), 'utf8'), '');
-  return text.replace(/^ *#.*$/gm, '').replace(/\n+/g, '\n').trim().match(/^\[cache\.disk\]\nsize = (\d+)$/)?.[1];
-};
 const entries = (folder) => orElse(() => readdirSync(folder).map((name) => join(folder, name)), []);
 const compiledIn = (tree, since) => {
   const inTarget = entries(join(tree, 'target')), prints = [...inTarget, ...inTarget.flatMap(entries)].flatMap((folder) => entries(join(folder, '.fingerprint')));
@@ -50,9 +45,7 @@ const processStart = (pid) => orElse(() => {
 }, null);
 const commandOf = (pid) => orElse(() => readFileSync(`/proc/${pid}/cmdline`, 'utf8').replaceAll('\0', ' ').trim(), '');
 
-const spared = (pid) => pid === process.pid || /(^|\/)sccache$/.test(commandOf(pid)) || PROOF_LEFTOVER.test(commandOf(pid));
-
-export function gitIn(cwd, args, env = process.env) {
+function gitIn(cwd, args, env = process.env) {
   const { status, stdout, stderr } = spawnSync('git', [...GIT, ...args], { cwd, env, encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 28 });
   return { ok: status === 0, status, text: (stdout ?? '').trimEnd(), says: (stderr ?? '').trim() };
 }
@@ -73,10 +66,10 @@ export const redact = (text) => {
 
 export function ordersOf(name, text) {
   const lines = text.split('\n'), asked = lines.findLastIndex((line) => line.startsWith(`ASK ${name} `));
-  if (asked < 0) return { ask: null, order: null, go: null, spent: false };
+  if (asked < 0) return { ask: null, go: null, spent: false };
   const given = new RegExp(`^GO ${name} \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ coord-test-runs(?![\\w-])`);
   const order = lines.slice(asked + 1).findLast((line) => /^(GO|HOLD|DEFER|WITHDRAW|WITHDRAWN|STOP) /.test(line) && line.split(' ')[1].split('+').includes(name)) ?? null;
-  return { ask: lines[asked], order, go: order && given.test(order) ? order : null, spent: lines.slice(0, asked).some((line) => given.test(line)) };
+  return { ask: lines[asked], go: order && given.test(order) ? order : null, spent: lines.slice(0, asked).some((line) => given.test(line)) };
 }
 
 export const issueless = (folder, plan) => (plan.steps.some(isProof) && !existsSync(join(folder, 'issues', `${plan.issue}.md`)) ? `issues/${plan.issue}.md is missing from the run folder, and the proof reads the issue from it` : null);
@@ -159,14 +152,13 @@ export class Run {
   environment() {
     const scratch = join(this.out, '_tmp');
     mkdirSync(scratch, { recursive: true });
-    this.cacheLimit = cacheLimit();
     const throttle = ['DEEP_THROTTLE', 'DEEP_THROTTLE_TABLE'].filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]]);
     this.env = {
       HOME, USER: username, LOGNAME: username, SHELL: '/bin/bash', LANG: 'C.UTF-8', TERM: 'dumb', NO_COLOR: '1', TMPDIR: scratch,
       PATH: [dirname(process.execPath), dirname(SCCACHE), join(HOME, '.local/bin'), '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'),
       XDG_RUNTIME_DIR: `/run/user/${uid}`, DBUS_SESSION_BUS_ADDRESS: `unix:path=/run/user/${uid}/bus`,
       CARGO_BUILD_JOBS: String(LIMITS.jobs), CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', VK_ICD_FILENAMES: ADAPTER,
-      RUSTC_WRAPPER: SCCACHE, SCCACHE_SERVER_UDS: join(this.out, '_sccache.sock'), SCCACHE_IDLE_TIMEOUT: '0', ...this.cacheLimit && { SCCACHE_DIRECT: 'false', SCCACHE_CACHE_SIZE: this.cacheLimit }, ...Object.fromEntries(throttle),
+      RUSTC_WRAPPER: SCCACHE, SCCACHE_SERVER_UDS: join(this.out, '_sccache.sock'), SCCACHE_IDLE_TIMEOUT: '0', ...Object.fromEntries(throttle),
     };
   }
 
@@ -175,14 +167,11 @@ export class Run {
     if (free < floor) return `free ${free}G is under the ${floor}G this run needs (${plan.diskGB}G to write above the ${LIMITS.diskGuardGB}G guard)`;
     if (lacking) return lacking;
     if (!plan.steps.some(({ run }) => run[0] === 'cargo')) return null;
-    for (const folder of [this.folder, SLOTS]) {
-      for (let at = folder; at !== HOME && at !== dirname(at); at = dirname(at)) {
-        const config = CARGO_CONFIGS.map((file) => join(at, file)).find(existsSync);
-        if (config) return `${config} would change every cargo build here`;
-      }
+    for (let at = this.folder; at !== HOME && at !== dirname(at); at = dirname(at)) {
+      const config = CARGO_CONFIGS.map((file) => join(at, file)).find(existsSync);
+      if (config) return `${config} would change every cargo build here`;
     }
     if (CARGO_CONFIGS.map((file) => join(HOME, file)).some((file) => existsSync(file) && /target-dir/.test(readFileSync(file, 'utf8')))) return '~/.cargo holds a config that moves the target folder';
-    if (!this.cacheLimit) return '~/.config/sccache/config is not just a cache limit in bytes, and the run would hide the rest of it';
     return existsSync(SCCACHE) ? null : `${SCCACHE} is missing`;
   }
 
@@ -214,45 +203,11 @@ export class Run {
         this.trees[at] = at;
       }
     }
-    this.takeSlot();
     return null;
   }
 
-  takeSlot() {
-    mkdirSync(SLOTS, { recursive: true });
-    for (let number = 1; !this.slot; number++) {
-      const slot = join(SLOTS, String(number));
-      try {
-        mkdirSync(slot);
-        this.slot = slot;
-      } catch (error) {
-        if (error.code !== 'EEXIST') throw error;
-      }
-    }
-    writeFileSync(join(this.out, '_slot'), basename(this.slot));
-  }
-
-  leaveSlot() {
-    const { slot } = this;
-    if (!slot) return 'beside it in trees';
-    try {
-      if (this.child) throw Error('a step was still running');
-      const [alive] = this.strays();
-      if (alive) throw Error(`process ${alive} of this run was still alive`);
-      mkdirSync(this.treesFolder);
-      for (const tree of readdirSync(slot)) if (!this.git(['worktree', 'move', join(slot, tree), join(this.treesFolder, tree)]).ok) throw Error(`git could not move ${tree} (_setup.log)`);
-      rmdirSync(slot);
-      this.slot = null;
-      return 'beside it in trees';
-    } catch (error) {
-      const moved = orElse(() => readdirSync(this.treesFolder), []);
-      return `${moved.length ? `beside it in trees (${moved.join(', ')}) and ` : ''}still at ${slot}, which stays taken, since ${error.message}`;
-    }
-  }
-
   folderAt(at) {
-    const place = Object.keys(this.trees).filter((tree) => /^[0-9a-f]{40}$/.test(tree)).indexOf(at);
-    return join(this.slot ?? this.treesFolder, place < 0 ? at : `at-${place + 1}`);
+    return join(this.treesFolder, short(at));
   }
 
   dirty(at) {
@@ -296,12 +251,9 @@ export class Run {
     return [...new Set([...held, ...readdirSync('/proc').filter((name) => /^\d+$/.test(name) && ours(name))])].map(Number);
   }
 
-  strays() {
-    return this.running().filter((pid) => !spared(pid) && processStart(pid));
-  }
-
   async sweep(step) {
     await sleep(1000);
+    const spared = (pid) => pid === process.pid || /(^|\/)sccache$/.test(commandOf(pid)) || PROOF_LEFTOVER.test(commandOf(pid));
     const left = this.running().filter((pid) => !spared(pid)).map((pid) => ({ pid, start: processStart(pid) })).filter(({ start }) => start);
     const alive = () => left.filter(({ pid, start }) => processStart(pid) === start);
     for (const { pid } of left) appendFileSync(join(this.out, '_left-running.log'), `${now()} after ${step.name}: ${pid} ${commandOf(pid)}\n`);
@@ -428,16 +380,15 @@ export class Run {
     const code = overall === 'PASS' ? 0 : this.exit ?? 1;
     const told = this.told('RESULT', [
       `${overall}, PR ${plan.pr ?? 'not open'} for issue ${plan.issue}, ${plan.landing ? 'the landing run' : 'not a landing run, so no before or trace'}`, this.caveats(), why, moved,
-      ...Object.entries(trees).map(([at, sha]) => `${at === sha ? 'commit' : at} ${short(sha)}${at === 'main' && sha !== plan.main ? ` (moved from the plan's ${short(plan.main)})` : ''}`), this.slot && `built in slot ${basename(this.slot)}`,
+      ...Object.entries(trees).map(([at, sha]) => `${at === sha ? 'commit' : at} ${short(sha)}${at === 'main' && sha !== plan.main ? ` (moved from the plan's ${short(plan.main)})` : ''}`),
       ...readings.map(({ name, at, state: read, says, waited, ran: seconds }) => `${name} ${read}${at === 'head' ? '' : ` at ${short(at)}`} (${says}; waited ${waited} s, ran ${seconds} s)`),
       unsaid.length && `${this.halted ? 'INCONCLUSIVE' : 'BLOCKED'}, not run: ${unsaid.join(' ')}`, this.made && !this.halted && this.cached(),
       `builds ran ${ran(true)} s, tests and lanes ${ran(false)} s, ${Math.round(this.testing)} s of the testing hour used with waits; logs ${this.out}`,
     ].filter(Boolean).join('; '));
     if (this.env && existsSync(this.env.SCCACHE_SERVER_UDS)) spawnSync(SCCACHE, ['--stop-server'], { env: this.env, stdio: 'ignore', timeout: 20_000 });
-    const place = this.leaveSlot();
     const standing = Object.keys(trees).filter((at) => existsSync(this.folderAt(at))).map((at) => `${basename(this.folderAt(at))} at ${short(trees[at])} ${orElse(() => this.dirty(at).length ? 'changed' : 'clean', 'unread')}`);
     const raw = entries(this.out).filter((file) => file.endsWith('.log') && !orElse(() => lstatSync(file).isFile() && (writeFileSync(file, redact(readFileSync(file, 'utf8'))), true), false));
-    const ended = this.told('END', `exit ${told ? code : 1}; ${this.made ? `clone kept at ${this.repo}, its trees ${place}: ${standing.join(', ') || 'none'}` : 'no clone made'}${this.kept.length ? `; kept in it: ${this.kept.join(' ')}` : ''}${raw.length ? `; logs not rewritten, so they may hold the home folder: ${raw.map((file) => basename(file)).join(' ')}` : ''}; nothing deleted, nothing pushed; free ${orElse(freeGB, '?')}G`);
+    const ended = this.told('END', `exit ${told ? code : 1}; ${this.made ? `clone kept at ${this.repo}, its trees beside it in trees: ${standing.join(', ') || 'none'}` : 'no clone made'}${this.kept.length ? `; kept in it: ${this.kept.join(' ')}` : ''}${raw.length ? `; logs not rewritten, so they may hold the home folder: ${raw.map((file) => basename(file)).join(' ')}` : ''}; nothing deleted, nothing pushed; free ${orElse(freeGB, '?')}G`);
     if (told && ended) this.code = code;
   }
 }
