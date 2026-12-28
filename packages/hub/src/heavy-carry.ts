@@ -8,6 +8,7 @@ import { installsOf } from './shared-runs.js';
 
 const topOf = async (dir: string): Promise<string | undefined> => (await promisify(execFile)('git', ['rev-parse', '--show-toplevel'], { cwd: dir }).catch(() => undefined))?.stdout.trim();
 export const rootInstallsOf = async (cwd: string): Promise<string> => installsOf((await topOf(cwd)) ?? cwd);
+export const carriesOn = (e: Entry | undefined, commit: string | undefined): boolean => e?.check.commit === commit && e?.check.prerequisite === undefined;
 
 export interface CarriedVerdict { verdict: string; outcome: string; exit: number }
 export interface HeavyCarry {
@@ -24,7 +25,9 @@ export async function carriedVerdict(g: HeavyCarry, command: string, cwd: string
   const assigns = words.some((w) => /^[A-Za-z_]\w*=/.test(w));
   const bare = !assigns && words.length === (words[1] === 'test' || words[1] === 't' ? 2 : 3);
   const script = bare ? await g.o.packageScript?.(command, cwd) : null;
-  const runs = (x: Entry): boolean => g.ended(x) && !x.check.timing && !g.onStack(x) && (x.check.command === command || (script?.lines.length === 1 && script.lines[0] === x.check.command));
+  const imposed = (x: Entry): boolean => x.outcome === 'overran' || x.runs.some((run) => ['memory', 'deadline'].includes(g.record(run)?.cause?.cause ?? ''));
+  const own = (x: Entry): boolean => carriesOn(x, undefined) && !x.check.fresh && !x.check.timing && !g.onStack(x) && !imposed(x);
+  const runs = (x: Entry): boolean => g.ended(x) && own(x) && (x.check.command === command || (script?.lines.length === 1 && script.lines[0] === x.check.command));
   const c = [...g.claims].reverse().find((x) => [...x.entries.values()].some(runs));
   const e = c && [...c.entries.values()].find(runs);
   if (!c || !e || c.tree === undefined || c.state !== undefined) return undefined;

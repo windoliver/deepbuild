@@ -35,7 +35,7 @@ import { admitOn, CLASS_MB, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } 
 import { digestsOf, type Spent, type Variant } from './variants.js';
 import { afterSleep, sleptReason, type GateOptions, type RunKey } from './gate-options.js';
 import { SlowQueue } from './slow-queue.js';
-import { carriedVerdict, rootInstallsOf, type CarriedVerdict } from './heavy-carry.js';
+import { carriedVerdict, carriesOn, rootInstallsOf, type CarriedVerdict } from './heavy-carry.js';
 import { bareOf, foundIn, knownFailures, listed, unsilence } from './unsilenced.js';
 
 export type { ClaimCheck, DefinitionState, StatePin } from './claim-types.js';
@@ -622,11 +622,10 @@ export class GateRunner {
   /** The commit a claim's checks run on: its snapshot, once taken (#1537: what its review reads the diff to). */
   snapshotOf(claim: string): string | undefined { return this.claimOf(claim)?.snapshot; }
   reusedBy(session: string, command: string, cwd: string): Promise<CarriedVerdict | undefined> {
-    const carry = {
+    return carriedVerdict({
       claims: this.claims.get(session) ?? [], ended, onStack: (e: Entry) => this.onStack(e, cwd), record: (run: string) => this.records.get(run),
       kept: (runs: string[]) => this.keptAll(runs.map((run) => ({ run }))), o: this.o,
-    };
-    return carriedVerdict(carry, command, cwd);
+    }, command, cwd);
   }
   /**
    * The call that asks you a requirement whose oracle is you (#1345), and once it closes your answer, or `unanswered`
@@ -678,7 +677,7 @@ export class GateRunner {
     // commit, and not a prerequisite's. Asked before the checkout and again by the carry itself.
     const pruned = new Set<Entry>();
     const carriedFrom = (from: Claim[], t: string | undefined, c: ClaimCheck): Entry | undefined => t === undefined || c.fresh || this.o.plant === 'empty-commit-run-alone' ? undefined
-      : from.filter((o) => o.tree === t).reverse().map((o) => o.entries.get(c.check)).find((e) => ended(e) && !pruned.has(e!) && e?.check.commit === c.commit && e?.check.prerequisite === undefined);
+      : from.filter((o) => o.tree === t).reverse().map((o) => o.entries.get(c.check)).find((e) => ended(e) && !pruned.has(e!) && carriesOn(e, c.commit));
     // What a workspace's checks read is one of their inputs: another reading on the same tree is new work (#67).
     const stated = (t: string | undefined): string | undefined => (t !== undefined && r.state?.digests.length ? sha256Hex(new TextEncoder().encode(`${t}\n${r.state.digests.join('\n')}`)) : t);
     // A claim with no check to run yet, its definition still to come, takes no snapshot: nothing would run on it.
@@ -690,7 +689,8 @@ export class GateRunner {
         const [taken] = await Promise.all([this.o.checkouts().snapshot(r.cwd, budget), installs, rootInstalls]);
         ({ commit: snapshot, tree } = taken);
         tree = stated(tree);
-        for (const o of (this.claims.get(r.session) ?? []).filter((x) => x.claim !== r.claim && x.tree === tree)) for (const e of o.entries.values()) if (ended(e) && !(await this.keptAll(e.runs.map((run) => ({ run }))))) pruned.add(e);
+        const sameTree = (this.claims.get(r.session) ?? []).filter((x) => x.claim !== r.claim && x.tree === tree).flatMap((o) => [...o.entries.values()]).filter(ended);
+        for (const e of sameTree) if (!(await this.keptAll(e.runs.map((run) => ({ run }))))) pruned.add(e);
         // The snapshot's deterministic commit pins both tree and HEAD; tree alone would reuse the wrong parent.
         const others = () => (this.claims.get(r.session) ?? []).filter((c) => c.claim !== r.claim);
         // Whatever tool calls the turn made, no checkout is made when the carry below would run nothing (#2699): the last
