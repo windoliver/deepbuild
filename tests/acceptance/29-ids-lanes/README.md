@@ -1,0 +1,94 @@
+# #29: the fast lane inside the per-stop budget, and the slow lane
+
+Blind acceptance tests for five of #29's criteria, written from the issue, the design and the base commit only.
+
+- **Base:** `c48d119468004d08eaaf6735a57409d79c4c85b2`.
+- **Read:** the issue's text as saved for this job; `AGENTS.md`; `docs/technical-design.md` (Fast and slow lanes, Slow
+  runs start when the turn ends, start steps and expected time, Held time is counted, the verdict in the chat);
+  `tests/acceptance/28-ids-runs/` for the folder shape and `tests/acceptance/1832/README.md` for the twin format. As
+  harness only: `tests/acceptance/29/h-d.ts` (imported: the world's guards and settings, `Session`, the hub's socket,
+  cleanup), `h-a.ts`, `h-c.ts`, `helpers.ts`, `fixtures/agent.mjs`. Product code, to find the surface and the lines a
+  twin replaces: `packages/hub/src/gate-runner.ts`, `core.ts` (the gate runner's construction), `stop-judging.ts`,
+  `stop-reply.ts`, `hook-replies.ts`, `verdict-chat.ts`, `expected-ms.ts`, `stacks.ts`, `runs.ts`, `ask-tasks.ts`,
+  `late-failures.ts`, `hub-shared.ts`, `server.ts`, `packages/verdicts/src/line.ts` and `record.ts`,
+  `packages/env-local/src/stack.ts` and `warm.ts`, `packages/checks-command/src/index.ts`. No test of another folder,
+  no PR, branch, issue comment or git log message was read. No test was run on this machine (brief); `tsc --noEmit`
+  on this folder (with the main checkout's `node_modules`, this worktree having none) reports no error in its files.
+
+## The surface under test
+
+A running hub, end to end. Each test makes a world (h-d's home, guards and ask settings; a repo with the sample cart,
+the check scripts under `.deepbuild/checks/` and, for journeys, an `environment:` in `.deepbuild/done.yaml`), starts
+`deep hub run` with `DEEP_HUB_TEST_DRAFTS` (the definition the kernel locks for the prompt: one requirement per check,
+with its `on_base`, depth and, where given, `expected_ms`, the time it took when drafted) and `DEEP_HUB_TEST_CORES=4`,
+and plays Claude Code: a typed prompt, an Edit, and a Stop, each hook fired through the real deep-hook binary.
+
+The production caller is the hub's own: `Stop` → `StopReply.stopReply` → `StopJudging` → `GateRunner.stop`
+(`packages/hub/src/gate-runner.ts`), which `core.ts` constructs with `budget_ms: 10_000`, `hold_ms: STOP_HOLD_MS` (60 s),
+check slots of half the cores, and `stackStart` from the hub's `Stacks.expectedStart`. No `@deepbuild/gate` scheduler
+entry (`simulate` and the like) is used. The clock is the hub's real one: these criteria give times in seconds, so the
+check scripts sleep those seconds; no controlled clock is needed, and none is used.
+
+What is read: deep-hook's reply to the Stop (its `systemMessage` line, a block's reason, any context), and the
+hub's record through `events.read`: `run.started` (each run's `lane`, check, claim, commit), `run.finished`,
+`stop.held` (the hold's total from deep-hook's stamp to the reply, its `snapshot_start` and `budget_cost`),
+`verdict.made`, `stack.served`.
+
+## Criteria
+
+| Criterion | Tests | Twins and what each breaks |
+|---|---|---|
+| `#29.15a8ada5` (AC2) a slow check leaves the claim pending and delivers its verdict when done | `lanes.test.ts`: lint (1 s) and a 15 s failing check; the reply comes before 10 s, says "says done", sends nothing back, and the slow check has no fast run and hadn't ended; then the slow run fails, the claim's FAIL verdict is made after it ended, counting that requirement FAIL, and the session's next prompt carries it, naming the check | `slow-check-in-fast-lane`: a check is admitted when it would start within the budget, whatever its time, so the stop waits 15 s for it; `slow-never-queued`: a turn end never queues the slow lane, so the slow check never runs and no verdict lands |
+| `#29.4cf8cbdb` (AC20) one hold reply after both fast checks end, with the verdict as it stands then | `lanes.test.ts`: a 2 s failing and an 8 s passing check, both in the fast lane; one `stop.held`; the hold replies at 8 s or later, after the 8 s run ended; the newest verdict by the reply counts both (FAIL and PASS); the reply sends back naming the failing check, with no check counted as running | `replies-at-first-verdict`: the hold replies when the first admitted check ends, at about 2 s |
+| `#29.56a1a6f6` (AC25) a 70 s check in the slow lane from the start | `lanes.test.ts`: lint (1 s) and a 70 s check; no fast run of it, the reply before 10 s, its line holding "1 check running · about 1 min" | `slow-check-in-fast-lane`: the 70 s check runs in the fast lane and the stop holds to 60 s |
+| `#29.3d25250a` (AC26) the five-check stop on #42 | `lanes.test.ts`, two tests on 2 check slots: the red stop's fast lane is exactly the `on_base: fails` check, lint and typecheck, unit and the journey run no fast run and are the stop's `budget_cost`, the hold replies between 7 s and 12 s with the FAIL naming the check; the green twin admits the same three, starts unit and the journey in the slow lane at or after the hold's reply, and ends PASS on every requirement | `own-time-hold`: each check admitted on its own time against the 60 s hold (all five fast, the stop held to about 17 s, unit named); `definition-order`: the definition's order, so lint, typecheck and unit fill the budget and the `on_base: fails` check is left out (no FAIL); `serial-sum`: the checks' times added as on one slot, so typecheck is left out |
+| `#29.49f59aaa` (AC34) a journey's lane sized with its stack's start | `stack.test.ts`: a warm-up claim starts the stack (install, migrate and seed of 30 s each, an app that takes about 2 s to its health check) and runs the 4 s journey; then a claim changing only `src/cart.ts` runs the journey in the fast lane with its verdict made by the reply and no check left running, and a green claim also changing `package-lock.json` runs it in no fast run, replies before 10 s, its line holding "1 check running · about 2 min" | `lane-without-stack-start`: the journey sized by its own runs alone, so the lockfile claim runs it in the fast lane and holds to 60 s; `every-start-step`: every start step counted whatever the keys, so the `src/cart.ts` claim's journey goes to the slow lane |
+
+Every `find` in `twins/*/lines.json` occurs exactly once at the base (checked with `node -e`), and each twin keeps
+the file type-correct under `noUnusedLocals`.
+
+## Readings where the criterion leaves a choice
+
+- **Expected time.** The design's expected time is "the median of its last clean runs or, before it has run, the time
+  it took when drafted". A fresh hub has no runs, so for the checks of AC2, AC20, AC25 and AC26 the time is given as the
+  drafted time, the requirement's `expected_ms`, which the hub carries to the gate runner. "A check whose last clean
+  runs took 70 s" (AC25) is read so: its time is 70 s and its script sleeps 70 s. AC34's journey has no drafted time:
+  its expected time is its own recorded run's, as the criterion says ("whose last clean runs took 4 s from its
+  stack's health check to its end"). Note: `gate-runner.ts` prefers a check's `expected_ms` over its recorded runs
+  (`c.expected_ms ?? expectedMs(...)`), the reverse of the design's order once a check has run; no test here depends
+  on that, and it is reported, not tested.
+- **"Checkout ready at 1 s".** The hub has no knob for the checkout's time. The scenarios hold for a snapshot and
+  checkout ready anywhere in (0 s, 2 s]: each test reads `stop.held.snapshot_start` and skips as INCONCLUSIVE past 2 s,
+  never passes.
+- **"2 check slots"** is `DEEP_HUB_TEST_CORES=4`: the hub's slots are half the cores. AC20, AC25 and AC2 run with the
+  same 2 slots, which their checks fit.
+- **"At 8 s" / "holds to 17 s".** Real runs add the sandbox's overhead to each script's sleep, so AC26's red reply is
+  held to [7 s, 12 s): after the 7 s check, and well short of the 17 s the `own-time-hold` twin takes.
+- **"A stop on #42"** is a typed prompt naming #42 whose handed definition lists the five checks in the criterion's
+  order; the definition is the same one #42's would be, without a work-item reading.
+- **"Both checks counted in its line"** (AC20). A FAIL's line reads "sent back 1/3", with no count of checks. The test
+  reads it as: the verdict the reply carries, the newest `verdict.made` by the reply, counts both checks' requirements
+  (FAIL and PASS), the reply names the failing check, and no check is counted as still running.
+- **"Delivers its verdict when done"** (AC2) is read as both the record (the claim's FAIL made after the slow run
+  ended) and the session (its next prompt's reply carries the FAIL, naming the check), since Claude Code gets a late
+  verdict at its next prompt.
+- **The green twin's "every order gives the same verdict"** (AC26) is asserted as its fixed value: once every check has
+  ended, PASS on all five requirements.
+- **AC34's sessions.** The warm-up and the two claims are three sessions in the same worktree, one stop each, so each
+  claim is the only one on its ask and the warm stack is the worktree's.
+
+## What is not proven
+
+- No test was run here. They need the built CLI (`packages/cli/dist/main.js`) and `target/debug/deep-hook`; the
+  parent's run decides. Each twin is a source edit of `packages/hub/src` (or `stacks.ts`), so the hub's build must be
+  remade with it laid.
+- AC34 depends on env-local starting the sample app in the platform sandbox (an app run by `node` from its absolute
+  path, a file database for the seed) and takes about two and a half minutes for the warm-up's 90 s of start steps.
+  AC26's journey runs on the same environment with no start steps.
+- Product readings, unverified until the run: the reply's line for a slow check is read from the record at the reply
+  (`verdict-chat.ts`), where a check still to start may count as running with no expected time, or as queued; and
+  the slow lane's expected time for the line (`runs.ts` `needs.expected_ms`, from the pump) carries no stack start.
+  If either holds, AC25's or AC34's "1 check running · about N min" fails on the base: that is a product gap to
+  report, and the tests keep the issue's values.
+- The median-of-runs path for a check that also has a drafted time, and the Scope's clause "when check slots run
+  short, `on_base: fails` checks take slots first" beyond the fast lane's admission order, are not tested here.
