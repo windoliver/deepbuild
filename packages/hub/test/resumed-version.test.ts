@@ -470,6 +470,29 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
     });
   }, 120_000);
 
+  it(`reads a drifted session's process answering ${CODEX_PAST} as a version past its facts, watch-only, its payload watch still on`, async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const id = 'x47-drift-past';
+      const s = codexSession(home, id, codex.pid);
+      await send(socket, s.hook('SessionStart'));
+      const pending = await probeOpens(codex.dir);
+      try {
+        expect(await holdOf(socket, drifting(s, 'push-drifted')), 'a push that lacks tool_input while the read is pending is watch-only').toBeNull();
+      } finally {
+        await pending.writeFile(`codex-cli ${CODEX_PAST}\n`);
+        await pending.close();
+      }
+      expect(await probeEnded(codex.dir), `the version probe answers ${CODEX_PAST} and ends`).toBe(true);
+      await recorded(root, id, 'holds.watch', 1);
+      expect(await holdOf(socket, s.push()), `a well-formed push on ${CODEX_PAST} is watch-only`).toBeNull();
+      expect(await readingWith(root, id, CODEX_PAST), `one reading names ${CODEX_PAST}, a version past its facts: ${JSON.stringify(readings(root, id))}`).toHaveLength(1);
+      expect(payloadOn(root, id), 'its payload watch is still on').toBe(true);
+    });
+  }, 120_000);
+
   it(`files only a hook that lacks a field under the rollout's ${CODEX_HEAD} while the process's read of ${CODEX_COVERED} is pending, and holds a well-formed push`, async () => {
     await withHub(async (root, home) => {
       writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
