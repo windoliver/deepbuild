@@ -447,7 +447,7 @@ impl Hub<'_> {
             let slowed =
                 deep_play::slowed::Slowed::of(form, id, &w, step, steps, self.physics_planted());
             let mut call = json!({"call": "bake", "scene": form, "world": id, "steps": steps, "read": bodies,
-                              "track": derive::track_of(&kept), "checkpoints": slowed.is_none()});
+                              "track": derive::track_of(&kept), "checkpoints": true});
             if let Some(s) = &slowed {
                 s.clocked(&mut call, &kept);
             }
@@ -455,7 +455,8 @@ impl Hub<'_> {
             if reply["ok"] != json!(true) {
                 return Err(Box::new(refused(id, reply)));
             }
-            let reply = slowed.map_or(reply.clone(), |s| s.by_document(&reply));
+            let by_document = slowed.as_ref().map(|s| s.by_document(&reply));
+            let reply = by_document.unwrap_or(reply);
             for (name, body, read) in reads {
                 let values = deep_play::worlds::values_read(&reply, body, read);
                 out.extend(deep_logic::track::readings(name, step, 0, values));
@@ -464,6 +465,7 @@ impl Hub<'_> {
                 id: id.to_string(),
                 step,
                 checkpoints: reply["checkpoints"].as_array().cloned().unwrap_or_default(),
+                runs: slowed.map(|s| s.runs),
             });
         }
         Ok((out, baked))
