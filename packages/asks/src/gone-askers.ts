@@ -25,7 +25,7 @@ export class GoneAskers {
     if ([...this.sessions].some(([other, info]) => other !== session && info.thread === thread && !this.endOrder.has(other))) return;
     for (const a of this.openIn(thread)) {
       const gone = this.goneEnds.get(a.session);
-      if (gone && !a.pending.unanswerable && !a.block && !a.signIn && !a.theirs && !a.request && a.data.kind !== 'unblock' && !await this.inWorkRun(a.session)) a.pending.unanswerable = gone;
+      if (gone && a.data.kind === 'authority' && !a.pending.unanswerable && !a.block && !a.signIn && !a.theirs && !a.request && !await this.inWorkRun(a.session)) a.pending.unanswerable = gone;
     }
   }
 
