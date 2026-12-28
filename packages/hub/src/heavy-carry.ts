@@ -20,7 +20,8 @@ export interface HeavyCarry {
 
 export async function carriedVerdict(g: HeavyCarry, command: string, cwd: string): Promise<CarriedVerdict | undefined> {
   const words = command.trim().split(/\s+/);
-  const bare = words.length === (words[1] === 'test' || words[1] === 't' ? 2 : 3);
+  const assigns = words.some((w) => /^[A-Za-z_]\w*=/.test(w));
+  const bare = !assigns && words.length === (words[1] === 'test' || words[1] === 't' ? 2 : 3);
   const script = bare ? await g.o.packageScript?.(command, cwd) : null;
   const runs = (x: Entry): boolean => g.ended(x) && !x.check.timing && !g.onStack(x) && (x.check.command === command || (script?.lines.length === 1 && script.lines[0] === x.check.command));
   const c = [...g.claims].reverse().find((x) => [...x.entries.values()].some(runs));
