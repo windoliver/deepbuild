@@ -1,7 +1,7 @@
 // The hub's parser threads: one for small lines from the start, and the one for lines over 1 MB started at the first
 // such line, so an idle hub holds one thread fewer (design: Memory, the hub under 150 MB idle). A parser started late
 // scrubs by every value the hub holds, as the first does.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -29,6 +29,20 @@ describe("a session's first hook", () => {
       expect(scrubHelpers(hub), 'a hub no hook has reached').toBe(0);
       expect(await send(join(root, 'hub.sock'), first)).toContain('"ack"');
       await expect.poll(() => scrubHelpers(hub), { timeout: 10_000 }).toBe(1);
+    });
+  }, 60_000);
+
+  it('is the first a hub restarted over sessions whose agents are gone is waiting for, so it starts no scrubber before that hook', async () => {
+    const gone = spawnSync(process.execPath, ['-e', '']).pid;
+    await withHub(async (root, home, hub) => {
+      const { transcript } = session(home, 'aaaaaaaa-0016-4000-8000-0000000000c2');
+      await hub.restart({}, () => writeFileSync(join(root, 'transcripts.json'), JSON.stringify({
+        'aaaaaaaa-0016-4000-8000-0000000000c2': { transcript, read: 0, reached: [], watch: { agent: 'claude-code', pid: gone, start: 'Mon Dec 28 00:00:00 2026' } },
+        'aaaaaaaa-0016-4000-8000-0000000000c3': { transcript, read: 0, reached: [] },
+      })));
+      const pid = hubPid(root);
+      await new Promise((settled) => setTimeout(settled, 3000));
+      expect(scrubHelpers(pid), 'a hub no live session can reach yet').toBe(0);
     });
   }, 60_000);
 });
