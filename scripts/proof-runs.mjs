@@ -352,13 +352,35 @@ function keepOutput(root, directory) {
     }
   };
   walk('');
-  return { kept, paths };
+  const caches = join(directory, 'node_modules');
+  const elsewhere = !isBay(directory) && (existsSync(join(directory, 'target')) || (existsSync(caches) && readdirSync(caches, { withFileTypes: true }).some((entry) => entry.isDirectory() && entry.name.startsWith('.') && entry.name !== '.bin' && readdirSync(join(caches, entry.name)).length)));
+  return elsewhere ? null : { kept, paths };
+}
+
+function keptStamp(directory) {
+  const hash = createHash('sha256');
+  const walk = (folder) => {
+    for (const entry of readdirSync(join(directory, folder), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const path = `${folder}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else {
+        const { size, mtimeMs } = lstatSync(join(directory, path));
+        hash.update(`${path}\0${size}\0${mtimeMs}\0`);
+      }
+    }
+  };
+  try {
+    for (const kept of ['target', 'node_modules']) if (existsSync(join(directory, kept))) walk(kept);
+  } catch {
+    return null;
+  }
+  return hash.digest('hex');
 }
 
 function twinScope(root, paths) {
   if (!existsSync(join(root, 'packages')) || String(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).workspaces) !== 'packages/*') return null;
   const scope = mutantScope(root, paths);
-  return paths.every((path) => path.startsWith('packages/') && scope.includes(path.split('/')[1]) && !/(?:^|\/)(?:package|package-lock|npm-shrinkwrap)\.json$/.test(path)) ? scope : null;
+  return paths.every((path) => path.startsWith('packages/') && scope.includes(path.split('/')[1]) && !/(?:^|\/)(?:package|package-lock|npm-shrinkwrap)\.json$/i.test(path)) ? scope : null;
 }
 
 function buildScope(output, scope) {
@@ -870,6 +892,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
     applying.push({ folder, twinFiles, overlay, planted });
   }
   runs.unbuilt = [];
+  let spoiled = false;
   for (const { folder, twinFiles, overlay, planted } of applying) {
     if (needs.get(folder).every((test) => wrongProgram(runs, test))) {
       runs.unbuilt.push(folder);
@@ -877,8 +900,14 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
     }
     // In the change bay, the twin is a use of its own, laid before the build as in a temporary copy.
     let directory, failed, refused;
-    const scope = output && twinScope(root, [...overlay.keys()]);
-    const run = scope ? buildScope(output, scope) : build;
+    const scope = output && !spoiled && twinScope(root, [...overlay.keys()]);
+    const builds = scope ? buildScope(output, scope) : build;
+    const run = runs.bay ? (bay) => {
+      const before = keptStamp(bay);
+      const blocked = builds(bay);
+      spoiled ||= before === null || keptStamp(bay) !== before;
+      return blocked;
+    } : builds;
     if (runs.bay) ({ directory, blocked: failed, refused } = inBay(root, 'change', `twin ${folder}`, overlay, true, run));
     else {
       directory = copyChange(root, 'deep-proof-checkout-', runs.modules);
