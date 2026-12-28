@@ -1,0 +1,12 @@
+{
+ "packages/hub/src/gate-runner.ts": [
+  {
+   "find": [
+    "      if (unforeseen && plant !== 'no-grace-window' && [...this.heldOf(session)].some((h) => h.why === 'grace')) this.graces.set(session, repliedAt + GRACE_MS);"
+   ],
+   "wrong": [
+    "      if (unforeseen && plant !== 'no-grace-window' && [...this.heldOf(session)].some((h) => h.why === 'grace')) this.graces.delete(session);"
+   ]
+  }
+ ]
+}

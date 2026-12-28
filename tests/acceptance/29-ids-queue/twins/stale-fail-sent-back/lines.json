@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/stop-judging.ts": [
+    {
+      "find": [
+        "    const sendBack = findings.length ? `DeepBuild sent this claim back before any check ran:\\n${findings.map((f) => `- ${f}`).join('\\n')}\\nWhat stands in backticks is read as evidence: read the file, run the command as written, or quote the one you ran.` : ran.findings.length ? undefined : this.sentBackFor(claim, (c) => (c.lane === 'fast' || (slowToo && !c.stale)) && unsaid(c.check));"
+      ],
+      "wrong": [
+        "    const sendBack = findings.length ? `DeepBuild sent this claim back before any check ran:\\n${findings.map((f) => `- ${f}`).join('\\n')}\\nWhat stands in backticks is read as evidence: read the file, run the command as written, or quote the one you ran.` : ran.findings.length ? undefined : this.sentBackFor(claim, (c) => (c.lane === 'fast' || slowToo) && unsaid(c.check));"
+      ]
+    }
+  ]
+}

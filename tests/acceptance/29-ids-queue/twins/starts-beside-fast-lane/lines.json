@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "    for (const c of slow) claim.entries.set(c.check, { check: c, claim: r.claim, commit: c.commit ?? snapshot, lane: 'slow', runs: [], base: null, outcome: null, running: false, stale: superseded.has(c.check) });"
+      ],
+      "wrong": [
+        "    for (const c of slow) { const e: Entry = { check: c, claim: r.claim, commit: c.commit ?? snapshot, lane: 'slow', runs: [], base: null, outcome: null, running: false, stale: superseded.has(c.check) }; claim.entries.set(c.check, e); this.place(r.session, e, 'claim', []); this.pump(); }"
+      ]
+    }
+  ]
+}
