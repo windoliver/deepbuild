@@ -425,7 +425,7 @@ export function classify(failures, findings, baseline, idle = null) {
   for (const { state, key } of findings) {
     if (state !== 'FAIL') { unsure.push({ id: key, state, message: '' }); continue; }
     counts.set(key, (counts.get(key) ?? 0) + 1);
-    (counts.get(key) < (baseline.lint[key] ?? 0) ? known : fresh).push({ id: key, state, message: 'lint' });
+    (counts.get(key) <= (baseline.lint[key] ?? 0) ? known : fresh).push({ id: key, state, message: 'lint' });
   }
   return { known, fresh, unsure };
 }

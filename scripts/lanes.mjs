@@ -918,7 +918,7 @@ export function readRun(results, status, cwd, timed) {
   return {
     tests: [...passed.map((id) => (retired.has(id) ? { id, state: 'LISTED', note: retired.get(id) } : { id, state: 'PASS' })), ...failures.map(row), ...open.map((skip) => ({ ...row(skip), skipped: true })), ...covered.map(({ id, note }) => ({ id, state: 'LISTED', note, skipped: true }))],
     unsure, covered: [...covered, ...known.map(({ id, message }) => ({ id, note: message, reason: listedFailures.get(id) }))],
-    explained: status !== null && status < 128 && (Boolean(noGrant) || (failures.length > 0 && stated.length + known.length === failures.length)),
+    explained: Boolean(noGrant) || (stated.length > 0 && stated.length === failures.length && status < 128),
     found: noGrant ? { state: 'INCONCLUSIVE', error: noGrant } : unsure.length ? { state: worst(unsure.map(({ state }) => state)), error: `${unsure.length} ${unsure.length === 1 ? 'test' : 'tests'} proved nothing` } : undefined,
   };
 }
