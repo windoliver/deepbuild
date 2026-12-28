@@ -118,6 +118,7 @@ for (const [what, taken, refused] of [
   ['a shell behind the supervisor of a proof\'s builds', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/proof-bin-build.mjs', '--worker', 'sh', '-c', 'echo hi')],
   ['a shell behind the runner\'s own launcher', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/spark-run/inside.mjs', 'target/mark', '60', 'sh', '-c', 'echo hi')],
   ['a run inside the run', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/spark-run.mjs', 'wait', 'folder', 'queue')],
+  ['a shell in the place of a pack\'s compiler', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/geo-pack.mjs', 'sh')],
   ['a shell in the place of rustc', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/rustc-pinned-metadata.mjs', 'sh', '-c', 'echo hi')],
   ['a shell in the place of the compiler a proof refuses', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/proof-refuse-compile.mjs', 'sh', '-c', 'echo hi', '___')],
   ['every processor as jobs', compiles('cargo', 'build', '--locked', '-j', '4'), compiles('cargo', 'build', '--locked', '-jdefault')],
