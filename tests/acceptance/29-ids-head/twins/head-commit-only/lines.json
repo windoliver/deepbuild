@@ -1,0 +1,12 @@
+{
+  "packages/github/src/delivery.ts": [
+    {
+      "find": [
+        "    return commits.every((c) => c.trusted && !open.has(c.commit));"
+      ],
+      "wrong": [
+        "    return commits.at(-1)?.trusted === true;"
+      ]
+    }
+  ]
+}
