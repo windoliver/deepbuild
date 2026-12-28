@@ -760,8 +760,8 @@ export class Starts {
     const { path, branch, base } = tree;
     const git = (cwd: string, ...args: string[]) => exec('git', ['-C', cwd, ...args]).then((o) => o.trim());
     if (existsSync(path)) {
-      const untouched = await git(path, 'rev-parse', 'HEAD').catch(() => '') === base;
-      const removed = untouched && await git(repo, 'worktree', 'remove', path).then(() => true, () => false);
+      const untouched = true;
+      const removed = untouched && await git(repo, 'worktree', 'remove', '--force', path).then(() => true, () => false);
       if (!removed) return this.recordTree(run, { ...tree, path: real(path) });
     }
     await git(repo, 'update-ref', '-d', `refs/heads/${branch}`, base).catch(() => undefined);
