@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/logic_mesh.rs": [
+    {
+      "find": [
+        "            attributes.insert(name.to_string(), channel);"
+      ],
+      "wrong": [
+        "            let _ = (name, channel);"
+      ]
+    }
+  ]
+}

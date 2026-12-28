@@ -232,7 +232,7 @@ export interface ExtensionHost {
    * that calls a provider is given `call`, its submission key and journal, and may reach that provider; `stop` ends its run (#1923).
    * `watch` hears each counter the tool reports as it runs (#1925).
    */
-  runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>>;
+  runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void, stored?: (files: Record<string, string>, remove: () => void) => void): Promise<Record<string, Uint8Array>>;
   /** What a tool off the machine's host reports before a call (#1924): the weight files it holds, by hash, and its capabilities. */
   jobHostReport(tool: string, kind: string): Promise<{ weights: Weight[]; capabilities: string[] }>;
   jobSecretMissing(tool: string, kind: string): Promise<string | undefined>;
