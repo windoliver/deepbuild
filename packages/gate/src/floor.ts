@@ -55,14 +55,17 @@ export type FloorResult = { ok: true } | { ok: false; action: 'send_back' | 'INV
 type FloorPlant = 'run-happened-only' | 'leaves-to-done-gate' | 'no-deliverable-check' | 'no-read-check';
 
 /**
- * A run as the agent typed it: deep-hook rewrites a heavy command into `deep lease [kinds] -- <command>`, or through
- * `/bin/sh -c '<command>'` when it isn't one plain command (#1015), and the record keeps the rewritten one.
+ * A run as the agent typed it: deep-hook rewrites a heavy command into `deep lease [kinds] -- <command>`, a repo's
+ * `scripts/lease` before it or in its place, or through `/bin/sh -c '<command>'` when it isn't one plain command (#1015, #29).
  */
 function typed(command: string): string {
-  const leased = /^deep lease (?:[\w-]+ )*-- (.*)$/s.exec(command);
-  if (!leased) return command;
-  const sh = /^\/bin\/sh -c '((?:[^']|'\\'')*)'$/s.exec(leased[1]!);
-  return sh ? sh[1]!.replace(/'\\''/g, "'") : leased[1]!;
+  const scripted = /^(?:[\w./-]*\/)?scripts\/lease (.*)$/s.exec(command);
+  const rest = scripted ? scripted[1]! : command;
+  const leased = /^deep lease (?:[\w:-]+ )*-- (.*)$/s.exec(rest);
+  if (!leased && !scripted) return command;
+  const inner = leased ? leased[1]! : rest;
+  const sh = /^\/bin\/sh -c '((?:[^']|'\\'')*)'$/s.exec(inner);
+  return sh ? sh[1]!.replace(/'\\''/g, "'") : inner;
 }
 
 interface Made { command: string; whole: string }
