@@ -213,8 +213,8 @@ describe('#2075 late fast-lane handoff', () => {
     w.release(); await w.fastDone();
     w.gate.replied(CLAIM, true);
     await w.end([], 'person');
-    await sleep(100);
-    expect(w.slow(), 'the reply kept the agent working, so its snapshot starts no slow run').toEqual([]);
+    expect(w.gate.atWork(CLAIM), 'the reply kept the agent working, so its snapshot places no slow check').toBe(false);
+    expect(w.slow(), 'and starts no slow run').toEqual([]);
     w.gate.replied(CLAIM, false);
     await w.end([], 'person'); await w.passed();
   }, 30_000);
