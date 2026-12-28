@@ -95,6 +95,7 @@ describe('the payload cause of a Claude Code session, once its agent and version
 
       await send(socket, b.drifted());
       await send(socket, b.call());
+      await until(() => rows(root, "SELECT 1 FROM events WHERE kind = 'tool.before' AND session_id = ?", 'p47-off-b').length === 3);
       await until(() => payloads('p47-off-b').length > 1);
       expect(payloads('p47-off-b'), 'a session whose first hook after the restart drifts gets no off').not.toContain(0);
 
