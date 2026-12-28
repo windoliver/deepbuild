@@ -230,7 +230,8 @@ export class Stacks {
     const steps = (['services', 'install', 'migrate', 'seed'] as const).filter((s) => !keys || !last || keys[s] !== last[s]);
     const pool = (await this.o.leases().kinds()).find((k) => k.name === 'stack.slot')?.match ?? '';
     const free = w !== undefined || this.warm.size < Number(/\d+/.exec(pool)?.[0] ?? 0) || this.reclaimable() !== undefined;
-    return steps.filter((s) => !want.base || s !== 'install').reduce((n, s) => n + of(s), 0) + of('clone') + of('app') + (free ? 0 : this.waitMs());
+    const reused = want.base && w !== undefined && keys?.services === w.stack.servicesKey;
+    return steps.filter((s) => !reused || s !== 'install').reduce((n, s) => n + of(s), 0) + of('clone') + of('app') + (free ? 0 : this.waitMs());
   }
 
   /** Sessions retained by the core until their stack's keys have been released. */
