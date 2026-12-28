@@ -67,7 +67,7 @@ The RESULT carries every step's state, its wait and its run time, and one state 
 - Tests, lanes and proof share AGENTS.md's hour, waits included. What does not fit reads INCONCLUSIVE by name.
 - A proof runs whole on CPUs 10-15, its bay builds too: it takes its own grants, and its tests are what is read.
 - Stops itself under 40G free; needs 70G before a proof.
-- A proof may start beside another run's live proof. It does not start while a bay holds a record that no live proof answers for, or one that cannot be read. A live proof holds a bay when the throttle's table has a grant of that bay's number, and the grant's process runs with the start time given there, as `node .../scripts/proof.mjs`, in an active user unit other than this run's.
+- A proof may start beside another run's live proof. It does not start while a bay holds a record that no live proof answers for, or while a bay or a record there cannot be read. A live proof holds a bay when the throttle's table has a grant of that bay's number, and the grant's process runs with the start time given there, as `node .../scripts/proof.mjs`, in an active user unit other than this run's.
 - On TERM, INT or HUP: stops its own processes by PID, writes RESULT and END.
 - What a step writes in the tree is kept as a commit under refs/kept/<run>/<step> in the clone.
 - Temporary files go to ~/runs/<run>/out/_tmp and stay there.

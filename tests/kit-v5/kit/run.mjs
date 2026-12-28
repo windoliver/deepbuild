@@ -58,29 +58,41 @@ const processStart = (pid) => {
     return null;
   }
 };
-/** Whether a bay grant's process is still that proof, of another run: it runs with the start time the grant has, as `node .../scripts/proof.mjs`, in an active user unit that is not this run's. */
-const isLiveProof = ({ pid, start }, own) => {
-  if (!Number.isSafeInteger(pid) || pid < 2) return false;
+/** Whether a process runs now, no zombie, with the start time a grant has. */
+const startedAt = (pid, start) => {
   const [, state, began] = spawnSync('ps', ['-o', 'stat=,lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } }).stdout?.match(/^\s*(\S+)\s+(.+?)\s*$/) ?? [];
-  if (!state || state.startsWith('Z') || began !== start) return false;
+  return Boolean(state) && !state.startsWith('Z') && began === start;
+};
+/** Whether a bay grant's process is still that proof, of another run: it runs as `node .../scripts/proof.mjs` in an active user unit that is not this run's. Its start is read before and after, so what is read between is of that process. */
+const isLiveProof = ({ pid, start }, own) => {
+  if (!Number.isSafeInteger(pid) || pid < 2 || !startedAt(pid, start)) return false;
   const [program, script] = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
   if (basename(program) !== 'node' || !/(^|\/)scripts\/proof\.mjs$/.test(script ?? '')) return false;
   const unit = basename(readFileSync(`/proc/${pid}/cgroup`, 'utf8').match(/^0::(.+)$/m)?.[1] ?? '');
-  return unit !== '' && unit !== own && spawnSync('systemctl', ['--user', 'is-active', '-q', '--', unit], { env: { ...process.env, XDG_RUNTIME_DIR: `/run/user/${userInfo().uid}` } }).status === 0;
+  const active = () => spawnSync('systemctl', ['--user', 'is-active', '-q', '--', unit], { env: { ...process.env, XDG_RUNTIME_DIR: `/run/user/${userInfo().uid}` } }).status === 0;
+  return unit !== '' && unit !== own && active() && startedAt(pid, start);
 };
-/** The bays that live proofs of other runs hold, by number, as the throttle's table gives them out. What cannot be read there holds no bay. */
+/** The bays that live proofs of other runs hold, by folder name, as the throttle's table gives them out. What cannot be read there holds no bay. */
 const heldBays = (table, own) => {
-  const grants = orElse(() => JSON.parse(readFileSync(table, 'utf8')).grants.filter((grant) => grant.class === 'bay-pair'), []);
-  return new Set(grants.filter((grant) => orElse(() => isLiveProof(grant, own), false)).map(({ index }) => index));
+  const grants = orElse(() => JSON.parse(readFileSync(table, 'utf8')).grants.filter(({ class: cls, index }) => cls === 'bay-pair' && Number.isSafeInteger(index)), []);
+  return new Set(grants.filter((grant) => orElse(() => isLiveProof(grant, own), false)).map(({ index }) => String(index)));
 };
-/** Whether a bay's record is there and does not name its processes as bays.mjs writes them. One gone since it was listed is not. */
-const unreadable = (file) => {
+/** What a folder holds: nothing when it is not there, and closed when it cannot be listed. */
+const listed = (folder) => {
+  try {
+    return { names: readdirSync(folder), closed: false };
+  } catch (error) {
+    return { names: [], closed: error.code !== 'ENOENT' };
+  }
+};
+/** A bay's record: absent, whole when it names its processes as bays.mjs writes them, or else unreadable. */
+const recordAt = (file) => {
   const named = (entry) => Number.isSafeInteger(entry?.pid) && entry.pid > 1 && typeof entry.start === 'string' && entry.start.trim() !== '';
   try {
     const record = JSON.parse(readFileSync(file, 'utf8'));
-    return !(basename(file) === 'command.json' ? [record] : [record?.owner, record?.supervisor, record?.group]).every(named);
+    return (basename(file) === 'command.json' ? [record] : [record?.owner, record?.supervisor, record?.group]).every(named) ? 'whole' : 'unreadable';
   } catch (error) {
-    return error.code !== 'ENOENT';
+    return error.code === 'ENOENT' ? 'absent' : 'unreadable';
   }
 };
 const commandOf = (pid) => {
@@ -322,16 +334,21 @@ export class Run {
     return left.length;
   }
 
-  /** The records in the bays that no live proof of another run answers for, and those that cannot be read, in a held bay too. */
+  /** The records in the bays that no live proof of another run answers for, and whatever there cannot be read, in a held bay too. */
   bayRecords(root = join(HOME, 'deepbuild-bays'), table = join(HOME, '.deepbuild/throttle/table.json')) {
-    if (!existsSync(root)) return [];
-    const records = readdirSync(root).filter((name) => /^\d+$/.test(name)).flatMap((bay) => {
-      const builds = ['base', 'change'].map((role) => join(root, bay, role, 'target/.deep-proof-builds')).filter(existsSync);
-      const command = join(root, bay, 'command.json');
-      return [...existsSync(command) ? [{ bay, file: command, says: `bay ${bay} command.json` }] : [], ...builds.flatMap((folder) => readdirSync(folder).filter((name) => name.endsWith('.json')).map((name) => ({ bay, file: join(folder, name), says: `bay ${bay} build record` })))];
-    }).map((record) => ({ ...record, broken: unreadable(record.file) }));
+    const bays = listed(root);
+    if (bays.closed) return ['the bays folder, unreadable'];
+    const records = bays.names.filter((name) => /^\d+$/.test(name)).flatMap((bay) => {
+      const command = { bay, says: `bay ${bay} command.json`, state: recordAt(join(root, bay, 'command.json')) };
+      const builds = ['base', 'change'].flatMap((role) => {
+        const folder = join(root, bay, role, 'target/.deep-proof-builds'), { names, closed } = listed(folder);
+        if (closed) return [{ bay, says: `bay ${bay} ${role} build records`, state: 'unreadable' }];
+        return names.filter((name) => name.endsWith('.json')).map((name) => ({ bay, says: `bay ${bay} build record`, state: recordAt(join(folder, name)) }));
+      });
+      return command.state === 'absent' ? builds : [command, ...builds];
+    });
     const held = records.length ? heldBays(table, `${this.name}.service`) : new Set();
-    return records.filter(({ bay, broken }) => broken || !held.has(Number(bay))).map(({ says, broken }) => `${says}${broken ? ', unreadable' : ''}`);
+    return records.filter(({ bay, state }) => state === 'unreadable' || !held.has(bay)).map(({ says, state }) => `${says}${state === 'unreadable' ? ', unreadable' : ''}`);
   }
 
   async read(step, at) {
