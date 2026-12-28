@@ -1,7 +1,9 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ulid } from '@deepbuild/record';
+import { StopJudging, type StopJudgingOptions } from '../src/stop-judging.js';
+import type { Live } from '../src/session-types.js';
 import { ASK, askTasks, git, type AskTasksOptions } from './ask-tasks-host.js';
 
 const OTHER = 'make the invoice show the tax line';
@@ -16,11 +18,11 @@ const write = (repo: string, file: string, text: string) => {
   writeFileSync(join(repo, file), text);
 };
 
-async function twoTasks(given: Partial<AskTasksOptions> = {}) {
+async function twoTasks(given: Partial<AskTasksOptions> = {}, deliverable = 'src/invoice.ts') {
   const ran: string[] = [];
   const host = await askTasks({ ask: ASK, budget: null }, null, { run: async (r) => { ran.push(r.claim); }, ...given });
   const { repo, tasks, session, now } = host;
-  writeFileSync(join(dirname(repo), 'drafts.json'), JSON.stringify({ drafts: [handed(ASK, 'src/receipt.ts'), handed(OTHER, 'src/invoice.ts')] }));
+  writeFileSync(join(dirname(repo), 'drafts.json'), JSON.stringify({ drafts: [handed(ASK, 'src/receipt.ts'), handed(OTHER, deliverable)] }));
   for (const file of ['src/receipt.ts', 'src/invoice.ts', 'src/notes.ts']) write(repo, file, 'one\n');
   const first = `session:${session}#0`;
   const second = `session:${session}#1`;
@@ -41,6 +43,18 @@ async function deepClaim(host: Awaited<ReturnType<typeof twoTasks>>) {
   const commit = git(host.repo, 'rev-parse', 'HEAD').trim();
   await host.record.append({ writer: `mcp:${host.session}`, actor: 'you', scope: 'you', session: host.session, agent: AGENT }, { v: 2, id, kind: 'claim.made', ts: host.now(), data: { task_ref: host.first, attempt: 1, commit, scope: 'session', predictions: [] } });
   return `claim:${id}`;
+}
+
+const endedTurn = (repo: string, task: string, claim: string): Live => ({
+  agent: AGENT, cwd: repo, state: 'finished', last: 0, calls: new Map(), wakeups: [], crons: new Map(), background: new Map(), looping: false,
+  turn: 1, turnTask: task, judged: true, claim, claimTurn: 1, workedSinceClaim: false,
+});
+function judgingOf(host: Awaited<ReturnType<typeof twoTasks>>, live: Live) {
+  const lives = new Map([[host.session, live]]);
+  return new StopJudging({
+    settings: {}, state: () => ({ live: lives, sessions: new Map() }), schedule: { queue: <T>(job: () => Promise<T>) => job() },
+    services: { record: host.record, now: host.now, tasks: host.tasks, gate: { turnEnded: async () => undefined, standing: () => [] } },
+  } as unknown as StopJudgingOptions);
 }
 
 describe('which open tasks a stop claims', () => {
@@ -79,6 +93,29 @@ describe('which open tasks a stop claims', () => {
     await host.record.close();
     expect(claimed, `no claim.made on ${host.first} beside deep_claim's`).not.toContain(host.first);
     expect(made, "the stop's claims include deep_claim's").toContain(standing);
+    expect(host.ran.filter((c) => c === standing), "deep_claim's claim is judged once").toHaveLength(1);
+  });
+
+  it("a task naming a file that is still missing isn't claimed by another task's stop, and deleting a file it names claims it", async () => {
+    const { first, second, stop, repo, record } = await twoTasks({}, 'src/missing.ts');
+    await stop({ task: first });
+    write(repo, 'src/notes.ts', 'two\n');
+    const missing = await stop({ task: first });
+    rmSync(join(repo, 'src/receipt.ts'));
+    const deleted = await stop({ task: second });
+    await record.close();
+    expect(missing.claimed, `src/missing.ts was missing at ${second}'s last claim and still is`).toEqual([first]);
+    expect(deleted.claimed, `src/receipt.ts, which ${first}'s definition names, was deleted`).toEqual([first, second]);
+  });
+
+  it('a turn that ends with no stop to reply to, after deep_claim with no work since, judges that claim and makes no second one', async () => {
+    const host = await twoTasks();
+    const standing = await deepClaim(host);
+    const pos = Number(((await host.record.raw('SELECT MAX(log_pos) AS pos FROM events')) as { pos: number }[])[0]!.pos);
+    await judgingOf(host, endedTurn(host.repo, host.first, standing)).judgeEnded(host.session);
+    const made = (await host.record.raw("SELECT json_extract(data, '$.task_ref') AS task FROM events WHERE kind = 'claim.made' AND log_pos > ?", [pos])) as { task: string }[];
+    await host.record.close();
+    expect(made.map((m) => m.task), `no claim.made on ${host.first} beside deep_claim's`).not.toContain(host.first);
     expect(host.ran.filter((c) => c === standing), "deep_claim's claim is judged once").toHaveLength(1);
   });
 
