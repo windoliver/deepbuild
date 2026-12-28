@@ -17,6 +17,7 @@ describe('#29.328653c7 a PR from a fork, or from a branch an account you didn\'t
     const l = w.landsOn(f1, { from: { repo: FORK, branch: 'fix' } });
     expect(await w.github.trusted(OWN, repo.dir, f1, { main: repo.base, from: l.from })).toBe(false);
     const why = await refusal(w, l);
+    expect(why, 'the hub refuses the run outside the sandbox').not.toBeNull();
     expect(why).toMatch(UNTRUSTED);
     expect(why).toMatch(SANDBOXED);
     expect(why).toContain(f1.slice(0, 12));
@@ -30,6 +31,7 @@ describe('#29.328653c7 a PR from a fork, or from a branch an account you didn\'t
     const l = w.landsOn(c1);
     expect(await w.github.trusted(OWN, repo.dir, c1, { main: repo.base })).toBe(false);
     const why = await refusal(w, l);
+    expect(why, 'the hub refuses the run outside the sandbox').not.toBeNull();
     expect(why).toMatch(UNTRUSTED);
     expect(why).toMatch(SANDBOXED);
     expect(l.untrusted).toBe('head');
@@ -56,7 +58,9 @@ describe('#29.328653c7 a PR from a fork, or from a branch an account you didn\'t
     });
     const l = w.landsOn(f1, { from: { repo: FORK, branch: 'fix' } });
     expect(await w.github.trusted(OWN, repo.dir, f1, { main: repo.base, from: l.from })).toBe(false);
-    expect(await refusal(w, l)).toMatch(UNTRUSTED);
+    const why = await refusal(w, l);
+    expect(why, 'the hub refuses the run outside the sandbox').not.toBeNull();
+    expect(why).toMatch(UNTRUSTED);
   });
 
   it('every commit since the base counts: your push on top of an unnamed account\'s commit leaves the head untrusted', async () => {
@@ -71,7 +75,9 @@ describe('#29.328653c7 a PR from a fork, or from a branch an account you didn\'t
     });
     const l = w.landsOn(c2);
     expect(await w.github.trusted(OWN, repo.dir, c2, { main: repo.base })).toBe(false);
-    expect(await refusal(w, l)).toMatch(UNTRUSTED);
+    const why = await refusal(w, l);
+    expect(why, 'the hub refuses the run outside the sandbox').not.toBeNull();
+    expect(why).toMatch(UNTRUSTED);
   });
 });
 
@@ -112,6 +118,7 @@ describe('#29.bbce4b03 a commit whose author and committer name your own account
     const l = w.landsOn(y, { from: { repo: FORK, branch: 'fix' } });
     expect(await w.github.trusted(OWN, repo.dir, y, { main: repo.base, from: l.from })).toBe(false);
     const why = await refusal(w, l);
+    expect(why, 'the hub refuses the run outside the sandbox').not.toBeNull();
     expect(why).toMatch(UNTRUSTED);
     expect(why).toMatch(SANDBOXED);
     expect(l.untrusted).toBe('head');
@@ -124,6 +131,7 @@ describe('#29.bbce4b03 a commit whose author and committer name your own account
     const l = w.landsOn(y);
     expect(await w.github.trusted(OWN, repo.dir, y, { main: repo.base })).toBe(false);
     const why = await refusal(w, l);
+    expect(why, 'the hub refuses the run outside the sandbox').not.toBeNull();
     expect(why).toMatch(UNTRUSTED);
     expect(l.untrusted).toBe('head');
   });
@@ -133,7 +141,9 @@ describe('#29.bbce4b03 a commit whose author and committer name your own account
     const y = repo.commit('src/cart.ts', { author: 'dev-x', committer: 'you' });
     const w = await world(repo, { pushes: [{ repo: OWN, ref: 'refs/heads/feature', actor: 'dev-x', after: y, commits: [{ sha: y, author: 'dev-x', committer: 'you' }] }] });
     expect(await w.github.trusted(OWN, repo.dir, y, { main: repo.base })).toBe(false);
-    expect(await refusal(w, w.landsOn(y))).toMatch(UNTRUSTED);
+    const why = await refusal(w, w.landsOn(y));
+    expect(why, 'the hub refuses the run outside the sandbox').not.toBeNull();
+    expect(why).toMatch(UNTRUSTED);
   });
 });
 
@@ -146,6 +156,7 @@ describe('#29.f8ada210 a push whose push.record@1 reading leaves the pusher empt
       const l = w.landsOn(y);
       expect(await w.github.trusted(OWN, repo.dir, y, { main: repo.base })).toBe(false);
       const why = await refusal(w, l);
+      expect(why, 'the hub refuses the run outside the sandbox').not.toBeNull();
       expect(why).toMatch(UNTRUSTED);
       expect(why).toMatch(SANDBOXED);
       expect(l.untrusted).toBe('head');
@@ -159,6 +170,7 @@ describe('#29.f8ada210 a push whose push.record@1 reading leaves the pusher empt
     const l = w.landsOn(y);
     expect(await w.github.trusted(OWN, repo.dir, y, { main: repo.base })).toBe(false);
     const why = await refusal(w, l);
+    expect(why, 'the hub refuses the run outside the sandbox').not.toBeNull();
     expect(why).toMatch(UNTRUSTED);
     expect(l.untrusted).toBe('head');
   });
