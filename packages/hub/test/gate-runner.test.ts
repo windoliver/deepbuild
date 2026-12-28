@@ -171,7 +171,7 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     expect(gate.verdictOf('claim:A')?.checks.map((c) => [c.state, c.never_started])).toEqual([['never_started', 'newer_claim']]);
   }, 30_000);
 
-  it("starts an older snapshot's admitted run when the newer claim kept the tree, and the newer claim carries it", async () => {
+  it("starts an older snapshot's admitted run when the newer claim kept the tree, and the newer claim then runs its own", async () => {
     const started: string[] = [];
     let release!: () => void;
     const admitted = new Promise<void>((done) => { release = done; });
@@ -192,8 +192,10 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     expect(ends.has('run1'), "a newer claim that changed none of the check's inputs leaves the older run to start").toBe(true);
     await gate.turnEnded('claim:B');
     ended('run1', 'passed', '');
+    await until(() => ends.has('run2'));
+    ended('run2', 'passed', '');
     await until(() => gate.verdictOf('claim:B')?.checks.every((c) => c.outcome !== 'pending') ?? false);
-    expect([started, gate.verdictOf('claim:B')?.checks.map((c) => c.outcome)], 'and the newer claim carries its result, starting nothing').toEqual([['claim:A'], ['passed']]);
+    expect([started, gate.verdictOf('claim:B')?.checks.map((c) => c.outcome)], "the newer claim's check gets its own verdict once the older run has ended").toEqual([['claim:A', 'claim:B'], ['passed']]);
   }, 30_000);
 
   it("starts no merge-base run for a withdrawn start's check", async () => {
