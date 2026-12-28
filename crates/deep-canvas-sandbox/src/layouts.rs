@@ -183,6 +183,7 @@ pub fn first_party() -> Vec<Layout> {
             fixtures: || vec![bt_tree_bytes(&bt_tree_fixture())],
             field: bt_tree_field,
         },
+        life_table::layout(),
         story_graph::layout(),
         team_rules::layout(),
         Layout {
