@@ -59,7 +59,7 @@ if (verb === 'wait') {
     run.say('END', `exit ${code}; ${why}; nothing started, nothing ran, nothing written`);
     process.exit(code);
   };
-  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => (started ? run.halt(`${signal}, a stop from outside the run`) : close(`stopped by ${signal} before its GO`, 143)));
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => (started ? run.halt(`${signal}, a stop from outside the run`, 143) : close(`stopped by ${signal} before its GO`, 143)));
   process.on('uncaughtException', (error) => {
     if (!started) close(`the wait for its GO failed: ${error.message}`, 1);
     run.finish('BLOCKED', `the runner itself failed: ${error.message}`);

@@ -108,9 +108,9 @@ export class Run {
     }
   }
 
-  halt(reason) {
+  halt(reason, exit = 1) {
     if (this.halted) return;
-    this.halted = reason;
+    Object.assign(this, { halted: reason, exit });
     this.stopChild(reason);
   }
 
@@ -425,7 +425,7 @@ export class Run {
     const { plan, readings, trees = {} } = this, unsaid = plan.steps.slice(readings.length).map(({ name }) => name);
     const ran = (builds) => readings.filter(({ kind }) => (kind === 'build') === builds).reduce((sum, reading) => sum + reading.ran, 0);
     const found = worst([state, ...readings.map((reading) => reading.state), moved ? 'INVALID' : 'PASS']), overall = found === 'RED' ? 'PASS' : found;
-    const code = overall === 'PASS' ? 0 : this.halted ? 143 : 1;
+    const code = overall === 'PASS' ? 0 : this.exit ?? 1;
     const told = this.told('RESULT', [
       `${overall}, PR ${plan.pr ?? 'not open'} for issue ${plan.issue}, ${plan.landing ? 'the landing run' : 'not a landing run, so no before or trace'}`, this.caveats(), why, moved,
       ...Object.entries(trees).map(([at, sha]) => `${at === sha ? 'commit' : at} ${short(sha)}${at === 'main' && sha !== plan.main ? ` (moved from the plan's ${short(plan.main)})` : ''}`), this.slot && `built in slot ${basename(this.slot)}`,

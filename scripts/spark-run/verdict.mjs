@@ -87,6 +87,7 @@ function exited(step, code, text) {
   const says = [tally, shown].filter(Boolean).join(': ');
   if (code === 0) {
     if (counterOf(step) === 'proof' && !passed) return ['INCONCLUSIVE', 'it printed no PASS line'];
+    if (step.run.includes('--if-present') && !/^> \S+@\S+ \S+$/m.test(text)) return ['INCONCLUSIVE', 'no package has that script, so npm ran nothing'];
     return [worst(bad.map(([, state]) => state)), says];
   }
   if (bad.length) return [worst(bad.map(([, state]) => state)), says];
