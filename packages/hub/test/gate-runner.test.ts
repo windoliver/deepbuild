@@ -31,7 +31,6 @@ function checkoutsOf(dir: string): ReturnType<GateOptions['checkouts']> {
     budget: () => ({ since: Date.now() }),
     snapshot: async () => { git('add', '-A'); return { commit: `snap${++snapshots}`, wrote: true, tree: git('write-tree') }; },
     checkout: async () => ({ dir, commit: 'snap' }),
-    baseCheckout: async () => ({ dir, commit: 'base', standIns: [] }),
     ended: async () => undefined,
   } as unknown as ReturnType<GateOptions['checkouts']>;
 }
@@ -249,7 +248,9 @@ describe('the expected time each run of a check records (#29)', () => {
   it("gives a fix check's run on the merge base the expected time its check declares", async () => {
     const starts: Parameters<GateOptions['start']>[0][] = [];
     const fix = { ...check, on_base: 'fails' as const, expected_ms: 34_000 };
-    const { ends, gate, stop, ended } = gateOn([fix], { raw: async () => [], start: async (r) => { starts.push(r); return `run${starts.length}`; } });
+    let service: ReturnType<GateOptions['checkouts']> | undefined;
+    const { dir, ends, gate, stop, ended } = gateOn([fix], { raw: async () => [], checkouts: () => service!, start: async (r) => { starts.push(r); return `run${starts.length}`; } });
+    service = { ...checkoutsOf(dir), baseCheckout: async () => ({ dir, commit: 'base', standIns: [] }) } as unknown as ReturnType<GateOptions['checkouts']>;
     await stop('claim:A');
     await gate.turnEnded('claim:A');
     await until(() => ends.has('run1'));
