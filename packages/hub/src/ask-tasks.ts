@@ -45,6 +45,7 @@ import { approvedSpec } from './approved-spec.js';
 import { ISSUE_LINK, readIssue, recordedFetch, type Fetch } from './issue-source.js';
 import { baseOf } from './dependencies.js';
 import { letters, sql, threadSql } from './hub-shared.js';
+import { contents, keyId, type KeyFacts } from './shared-runs.js';
 import { headOf } from './session-facts.js';
 import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
@@ -232,7 +233,8 @@ interface AskTaskOptions {
    * before its definition locked, and these join them.
    */
   run(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: Score }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin; invalid?: string }): Promise<void>;
-  snapshot?(cwd: string): Promise<string | undefined>;
+  snapshot(cwd: string): Promise<string | undefined>;
+  begins(claim: string): boolean;
   /** Records the core's INVALID verdict on a claim, naming why: the floor, before any check counts. */
   invalid(claim: string, commit: string, reason: string): Promise<void>;
   /** The folder of a session on a host (#999), read there: its HEAD, and a file it holds. Undefined for a session here. */
@@ -248,7 +250,7 @@ export class AskTasks {
   /** Definitions that wait for your one answer, by the ask's handle. */
   private readonly pending = new Map<string, Pending>();
   private readonly left = new Map<string, { session: string; agent: string; requirements: Requirement[] }>();
-  private readonly lastClaimed = new Map<string, { claim: string; tree: string | undefined; files: Map<string, string | null> }>();
+  private readonly lastClaimed = new Map<string, { claim: string; tree: string | undefined; files: Map<string, string | null>; stands: boolean }>();
   /** Tasks whose drafting waits at your reserve, by task: locked again once the window changes. */
   private readonly waiting = new Map<string, { opening: Opening; why: string }>();
   /** Claims made before their task's definition locked, by task: the newest, judged against the definition at its lock. */
@@ -716,12 +718,25 @@ export class AskTasks {
     }
     return files;
   }
-  private async touched(task_ref: string, files: Map<string, string | null>, tree: () => Promise<string | undefined>): Promise<boolean> {
+  private async touched(task_ref: string, row: Obj, home: string, files: Map<string, string | null>, tree: Promise<string | undefined>, sameClaim: boolean): Promise<boolean> {
     const last = this.lastClaimed.get(task_ref);
     const [newest] = (await this.o.raw(`SELECT id FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ? ORDER BY log_pos DESC LIMIT 1`, [task_ref])) as { id: string }[];
     if (!last || last.claim !== `claim:${newest?.id}`) return true;
-    if (!files.size) return last.tree === undefined || (await tree()) !== last.tree;
-    return [...files].some(([file, digest]) => last.files.get(file) !== digest);
+    if ([...files].some(([file, digest]) => last.files.get(file) !== digest) || (files.size > 0 && [...files.values()].every((digest) => digest === null))) return true;
+    const checks = (JSON.parse(String(row.requirements ?? '[]')) as Requirement[]).filter((r) => r.check);
+    const whole = sameClaim || !files.size || checks.some((r) => !r.references?.length && !r.targets?.length);
+    if (whole && (last.tree === undefined || (await tree) !== last.tree)) return true;
+    return !sameClaim && this.readChanged(last.claim, home, checks.map((r) => r.check!));
+  }
+  private async readChanged(claim: string, home: string, checks: string[]): Promise<boolean> {
+    const runs = (await this.o.raw(`SELECT json_extract(f.data, '$.check') AS checked, json_extract(f.data, '$.key') AS key FROM events s JOIN events f ON f.kind = 'run.finished' AND json_extract(f.data, '$.run') = json_extract(s.data, '$.run')
+      WHERE s.kind = 'run.started' AND json_extract(s.data, '$.claim') = ?`, [claim])) as { checked: string; key: string | null }[];
+    for (const check of checks) {
+      const keys = runs.filter((r) => r.checked === check && r.key).map((r) => JSON.parse(r.key!) as KeyFacts).filter((k) => !k.base && !k.withheld);
+      if (!keys.length) return true;
+      for (const k of keys) if (keyId(k.stem, k.paths, await contents(home, k.paths, check)) !== k.id) return true;
+    }
+    return false;
   }
   /**
    * A stop the stop rule reads as a claim: a claim for each open task of the session's thread its turn touched, its own
@@ -732,7 +747,7 @@ export class AskTasks {
    * never another the thread opened. Answers the claims it made, in order; one task's failure is reported and the
    * others still claimed.
    */
-  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; standing?: string | undefined } = {}): Promise<string[]> {
+  async claim(session: string, agent: string, cwd: string, o: { task?: string; standing?: string | undefined; made?: string[] } = {}): Promise<string[]> {
     await this.locking.get(session);
     const made: string[] = [];
     // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
@@ -743,17 +758,22 @@ export class AskTasks {
       try {
         const home = this.o.spaces.folderOf(task_ref) ?? cwd;
         const files = await this.digestsOf(session, home, row);
-        const tree = () => trees.get(home) ?? trees.set(home, this.o.snapshot?.(home).catch(() => undefined) ?? Promise.resolve(undefined)).get(home)!;
-        const own = task_ref === o.task || task_ref === stands?.task;
-        if (o.task && !own && (!(await this.touched(task_ref, files, tree)) || await this.standsInWorkspace(task_ref))) continue;
-        const claim = task_ref !== stands?.task ? await this.judge(session, agent, cwd, task_ref) : o.early === false ? o.standing! : await this.judge(session, agent, cwd, task_ref, o.standing, false);
+        const tree = trees.get(home) ?? trees.set(home, this.o.snapshot(home).catch(() => undefined)).get(home)!;
+        const last = this.lastClaimed.get(task_ref), held = task_ref === stands?.task;
+        const along = last !== undefined && o.made?.includes(last.claim) === true;
+        if (o.task && !held && (task_ref !== o.task || last?.stands || along) && !(await this.touched(task_ref, row, home, files, tree, task_ref === o.task))) {
+          if (task_ref === o.task && !along) made.push(last!.claim);
+          continue;
+        }
+        if (o.task && task_ref !== o.task && !held && await this.standsInWorkspace(task_ref)) continue;
+        const claim = held ? await this.judge(session, agent, cwd, task_ref, o.standing, false) : await this.judge(session, agent, cwd, task_ref);
         made.push(claim);
-        this.lastClaimed.set(task_ref, { claim, tree: files.size ? undefined : await tree(), files });
+        this.lastClaimed.set(task_ref, { claim, tree: await tree, files, stands: held });
       } catch (error) {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
-    for (const task_ref of o.early === false ? [] : (await this.unlockedIn(session)).filter((t) => t === (stands?.task ?? o.task))) {
+    for (const task_ref of (await this.unlockedIn(session)).filter((t) => t === (stands?.task ?? o.task))) {
       try {
         made.push(await this.claimEarly(session, agent, cwd, task_ref, o.standing));
       } catch (error) {
@@ -824,6 +844,7 @@ export class AskTasks {
     return this.judge(session, agent, from, task_ref, claim, false);
   }
   private async judge(session: string, agent: string, from: string, task_ref: string, existing?: string, joins = existing !== undefined): Promise<string> {
+    if (existing && !joins && !this.o.begins(existing)) return existing;
     const cwd = await this.homeOf(task_ref, from);
     const [row] = (await this.o.raw(`SELECT task_ref, requirements, deliverables, issue_rev, base_commit, budget, hash FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
     if (!row) throw Error('its definition is not locked');

@@ -458,8 +458,9 @@ export class Core {
       reading: (session, agent, text) => this.appendReading(session, agent, text),
       // The window reading of the account the session's agent runs on, in the hub's own home (#322).
       atReserve: (agent) => this.runner.atReserve(adapterNamedBy(agent) as Parameters<typeof this.runner.atReserve>[0], homedir()),
-      pin: (cwd, question) => this.mcp.pinOf(cwd, question), keep: (bytes, source, sealed) => this.control.keep(bytes, source, sealed), keeps: (task, requirements) => this.variants.keeps(task, requirements), run: (r) => this.judging.runClaim(r),
-      snapshot: (cwd) => this.checkouts.snapshot(cwd, this.checkouts.budget()).then((s) => s.tree, () => undefined), invalid: (claim, commit, reason) => this.judging.invalid(claim, commit, reason),
+      pin: (cwd, question) => this.mcp.pinOf(cwd, question), keep: (bytes, source, sealed) => this.control.keep(bytes, source, sealed), keeps: (task, requirements) => this.variants.keeps(task, requirements), run: (r) => this.judging.runClaim(r), begins: (claim) => this.judging.begins(claim),
+      snapshot: (cwd) => this.checkouts.snapshot(cwd, this.checkouts.budget()).then((s) => s.tree, () => undefined),
+      invalid: (claim, commit, reason) => this.judging.invalid(claim, commit, reason),
       // A definition just locked: its paid checks priced (#325), and a plan marked large sized before any code (#324).
       locked: async (d) => {
         await this.judging.priceLocked(d).catch((error: unknown) => process.stderr.write(`deep hub: ${d.task_ref}'s paid checks were not priced: ${error instanceof Error ? error.message : String(error)}\n`));
@@ -1533,16 +1534,15 @@ export class Core {
     if (claimed) this.judging.lastMessage.set(meta.session, meta.fields?.last_assistant_message ?? '');
     if (claimed && replayed) this.lateStops.push(meta.session);
     else if (replayed && verified && meta.event === 'Stop' && unseenTools(meta.agent)) this.lateClaims.push(meta.session);
-    // A stop while a monitor's watch runs isn't final (#997): its claims are made once the watch ends, as this stop
-    // reads them now, and its row reads waiting on the watch at every stop, held or not, since its events are the
-    // session's next turns.
+    // A stop while a monitor's watch runs isn't final (#997): its claims are made once the watch ends, after those of
+    // the stops held before it, and its row reads waiting on the watch at every stop, held or not.
     if (meta.event === 'Stop' && verified && watching(live).length) void settled.then(() => this.appendReading(meta.session, meta.agent, waitingOn(watching(live)), undefined, 'monitor_waiting')).catch(() => undefined);
     if (claimed) {
-      const standing = live.claim && live.claimTurn === live.turn && !live.workedSinceClaim ? live.claim : undefined;
-      const task = this.judging.turnTaskOf(meta.session, live), before = live.deferred;
-      const claim = async () => [...(await before?.() ?? []), ...await this.tasks.claim(meta.session, meta.agent, meta.cwd, { early: !standing || !(this.judging.lanes.has(standing) || this.judging.ranClaims.has(standing)), task: await task, standing })];
+      const task = this.judging.turnTaskOf(meta.session, live), before = live.deferred, standing = live.claim && live.claimTurn === live.turn && !live.workedSinceClaim ? live.claim : undefined;
+      const own = (made: string[]) => (async () => this.tasks.claim(meta.session, meta.agent, meta.cwd, { task: await task, standing, made }))().catch((error: unknown): string[] => { process.stderr.write(`deep hub: the claim at ${meta.id} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); return []; });
+      const claim = async () => { const made = before ? await before() : []; return [...made, ...await own(made)]; };
       live.deferred = watching(live).length ? claim : undefined;
-      if (!live.deferred) live.claiming = settled.then(claim).catch((error: unknown): string[] => { process.stderr.write(`deep hub: the claim at ${meta.id} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); return []; });
+      if (!live.deferred) live.claiming = settled.then(claim, (): string[] => []);
     }
     // A call reaches the hub once its hook's event is durable, never before: a restart trusts the cursors kept.
     // Its turn is judged once the append settles, however long past the grace that is.

@@ -23,6 +23,7 @@ import { reachOf, type Reach, type ReachTool } from './could-do.js';
 import { coveredBy } from './adapter-facts.js';
 import { mergedWithMain, releaseSpec, switchesOff } from './release.js';
 import { approvedChecks } from './spec-checks.js';
+import { specRan } from './spec-ran.js';
 import { priceIn } from './price-table.js';
 import { plantedKeeps, plantedStatusVerdict } from './plant.js';
 import { isAnswer, stopRule } from './stop-rule.js';
@@ -130,7 +131,7 @@ export class StopJudging {
    * ended: it goes once the gate lets go of the claim, and a later read of it is the record's.
    */
   readonly kept = new Map<string, { session: string; turn: number | undefined; laned: boolean }>();
-  readonly ranClaims = new Set<string>();
+  private readonly ranClaims = new Set<string>();
 
   /** Each checkout's outside build, run once, as you, outside the sandbox; one that fails keeps its checks from starting, naming it. */
   private readonly outsideBuilds = new Map<string, Promise<void>>();
@@ -875,25 +876,23 @@ export class StopJudging {
     return live;
   }
 
+  begins(claim: string): boolean {
+    if (this.lanes.has(claim) || this.ranClaims.has(claim)) return false;
+    this.ranClaims.add(claim);
+    return true;
+  }
   async ranFor(session: string, claim: string): Promise<void> {
     if (this.lanes.has(claim) || this.kept.has(claim) || this.ranClaims.has(claim)) return;
-    const [row] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.task_ref') AS task FROM events WHERE id = ? AND kind = 'claim.made'`, [claim.slice('claim:'.length)])) as { task: string | null }[];
+    const [row] = (await this.options.services.record.raw(`SELECT json_extract(e.data, '$.task_ref') AS task, EXISTS (SELECT 1 FROM verdicts v WHERE v.claim_id = e.id) AS judged FROM events e WHERE e.id = ? AND e.kind = 'claim.made'`, [claim.slice('claim:'.length)])) as { task: string | null; judged: number }[];
     const s = this.options.state().sessions.get(session);
-    if (!row?.task || !s) return;
+    if (!row?.task || row.judged || !s) return;
     const [locked] = await this.options.services.record.raw(`SELECT 1 FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [row.task]);
-    if (!locked && !(await this.specRan(s.cwd, claim))) return;
+    if (!locked && !(await specRan(s.cwd, claim, this.options.services.record))) return;
     if (this.ranClaims.has(claim)) return;
     if (locked) await this.options.services.tasks.judgeMade(session, s.agent, s.cwd, row.task, claim);
     else await this.specClaim({ session, cwd: s.cwd, agent: s.agent } as HookMeta, claim, false);
     await this.lanes.get(claim)?.catch(() => undefined);
     await this.options.services.gate.turnEnded(claim, [], this.options.services.now(), { session, origin: 'person', due: null, starter: 'claim' });
-  }
-
-  private async specRan(cwd: string, claim: string): Promise<boolean> {
-    const base = (await baseOf(cwd)) ?? '0'.repeat(40);
-    const checks = approvedChecks(await approvedSpec(cwd, base, this.options.services.record)).map((c) => c.check);
-    const ran = new Set(((await this.options.services.record.raw(`SELECT check_id FROM runs WHERE claim_id = ? AND ended IS NOT NULL`, [claim.slice('claim:'.length)])) as { check_id: string | null }[]).map((r) => r.check_id));
-    return checks.length > 0 && checks.every((c) => ran.has(c));
   }
 
   /** A deep_claim with no locked definition, of a session paseo's plugin gates or one deep_run ran every spec check for, judged on the repo's spec against where the folder's HEAD left the default branch (#5369), never a commit the agent named (#1864). */
@@ -948,7 +947,7 @@ export class StopJudging {
   async judgeEnded(session: string): Promise<void> {
     const live = this.options.state().live.get(session);
     if (!live?.judged || live.state === 'working' || watching(live).length) return;
-    live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd, { early: false, task: await this.turnTaskOf(session, live) })))().catch((): string[] => []);
+    live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd, { task: await this.turnTaskOf(session, live) })))().catch((): string[] => []);
     live.deferred = undefined;
     const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd, agent: live.agent } as HookMeta)).catch(() => undefined);
     // Judged here once: a later wake's stop with no work in it doesn't judge it again.
@@ -1037,8 +1036,7 @@ export class StopJudging {
   }
 
   async runClaim(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: ClaimRequirement['score'] }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin; invalid?: string }): Promise<void> {
-    if (this.ranClaims.has(r.claim) && !r.joins) return;
-    this.ranClaims.add(r.claim);
+    if (this.lanes.has(r.claim) && !r.joins) return;
     const at = this.options.services.now();
     this.letGo(r.session);
     if (r.invalid) this.floorInvalid.set(r.claim, r.invalid);
@@ -1449,7 +1447,7 @@ export class StopJudging {
 
   /** The validity floor's INVALID and snapshot budget's INCONCLUSIVE, recorded before checks count. */
   async invalid(claim: string, commit: string, reason: string, outcome: 'INVALID' | 'INCONCLUSIVE' = 'INVALID', code?: string): Promise<void> {
-    await recordRefusal(this.options.events, this.options.services.now(), claim, commit, reason, outcome, code);
+    if (!this.floorInvalid.has(claim)) await recordRefusal(this.options.events, this.options.services.now(), claim, commit, reason, outcome, code);
   }
 
   /** The denied calls that ran anyway in a claim's session (#1033): as they arrived, and as the record holds them. */
