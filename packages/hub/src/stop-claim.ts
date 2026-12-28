@@ -10,7 +10,7 @@ export function claimAtStop(o: { meta: HookMeta; live: Live; settled: Promise<un
   const earlier = live.deferred?.tasks ?? [];
   const claim = async () => o.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task, earlier: await Promise.all(earlier), standing });
   if (o.watched) {
-    live.deferred = { claim, tasks: [...earlier, task] };
+    live.deferred = { claim, tasks: [task] };
     return;
   }
   live.deferred = undefined;
