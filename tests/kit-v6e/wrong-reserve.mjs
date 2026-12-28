@@ -1,0 +1,16 @@
+export const WRONG = {
+  "not-asked": { test: "a short step starts beside four young builds, where a real build waits", edit: ["run.mjs", "...isShort(step) ? ['--reserve', String(LIMITS.shortGiB)] : [], ", ""] },
+  "needs-a-run": { test: "a short step starts beside four young builds, where a real build waits", edit: ["throttle.mjs", "memory - coming >= need;", "memory - coming >= RUN_MEMORY;"] },
+  "real-is-short": { test: "a short step starts beside four young builds, where a real build waits", edit: ["throttle.mjs", "need = RUN_MEMORY)", "need = 7 * 2 ** 30)"] },
+  "needs-nothing": { test: "a short step needs and counts what it reserves, no more and no less", edit: ["throttle.mjs", "memory - coming >= need;", "memory - coming >= (need < RUN_MEMORY ? 0 : need);"] },
+  "counts-nothing": { test: "a short step needs and counts what it reserves, no more and no less", edit: ["throttle.mjs", "sum + (grant.reserve ?? RUN_MEMORY)", "sum + (grant.reserve ? 0 : RUN_MEMORY)"] },
+  "counts-a-run": { test: "a short step needs and counts what it reserves, no more and no less", edit: ["throttle.mjs", "sum + (grant.reserve ?? RUN_MEMORY)", "sum + RUN_MEMORY"] },
+  "unrecorded": { test: "an older copy on the same table counts a short step as a whole run, and keeps what it reserves", edit: ["throttle.mjs", ", ...pending.reserve !== undefined && { reserve: pending.reserve } };", " };"] },
+  "unnamed-is-free": { test: "an older copy on the same table counts a short step as a whole run, and keeps what it reserves", edit: ["throttle.mjs", "sum + (grant.reserve ?? RUN_MEMORY)", "sum + (grant.reserve ?? 0)"] },
+  "every-build": { test: "the four measured commands are short, word for word, and no other step is", edit: ["plan.mjs", "kind === 'build' && SHORT.includes(JSON.stringify(run))", "kind === 'build'"] },
+  "by-its-start": { test: "the four measured commands are short, word for word, and no other step is", edit: ["plan.mjs", "SHORT.includes(JSON.stringify(run))", "SHORT.some((words) => JSON.stringify(run).startsWith(words.slice(0, 11)))"] },
+  "by-its-line": { test: "the four measured commands are short, word for word, and no other step is", edit: ["plan.mjs", "SHORT.includes(JSON.stringify(run))", "SHORT.some((words) => JSON.parse(words).join(' ') === run.join(' '))"] },
+  "no-grant": { test: "a short step still holds a build grant, of six, and none while a timed request waits", edit: ["run.mjs", "build: [...throttle,", "build: isShort(step) ? inside : [...throttle,"] },
+  "any-class": { test: "a reservation is a build's alone, above nothing and up to a whole run", edit: ["throttle.mjs", "...cls === 'build' ? ['--reserve'] : []", "'--reserve'"] },
+  "any-size": { test: "a reservation is a build's alone, above nothing and up to a whole run", edit: ["throttle.mjs", "reserve > 0 && reserve <= RUN_MEMORY", "reserve >= 0"] },
+};
