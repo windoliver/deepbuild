@@ -1,0 +1,10 @@
+{
+  "scripts/corpus.mjs": [
+    {
+      "find": [
+        "      if (clean.get(`${agent}/${version}`) === false) failures.push([`${agent} ${version}'s set does not replay clean, so its range can't cover it`, 'Run node scripts/corpus.mjs replay and fix the payloads named there.']);"
+      ],
+      "wrong": []
+    }
+  ]
+}
