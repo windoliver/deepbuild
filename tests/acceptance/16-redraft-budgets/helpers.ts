@@ -21,7 +21,8 @@ const scratch = (name: string) => {
   made.push(folder);
   return folder;
 };
-const run = (command: string, args: string[], cwd: string) => execFileSync(command, args, { cwd, encoding: 'utf8', stdio: 'pipe', maxBuffer: 256 * 2 ** 20 });
+const LOGIN_SERVICE_FLAGS = ['--memory-reducer-gc-count=0', '--no-incremental-marking', '--expose-gc'];
+const run = (command: string, args: string[], cwd: string, timeout = 120_000) => execFileSync(command, args, { cwd, encoding: 'utf8', stdio: 'pipe', maxBuffer: 256 * 2 ** 20, timeout, killSignal: 'SIGKILL' });
 
 export function removeScratch(): void {
   for (const folder of made.splice(0)) rmSync(folder, { recursive: true, force: true });
@@ -31,8 +32,8 @@ export function mergeBaseBuilt(): string {
   const commit = run('git', ['merge-base', 'HEAD', 'origin/main'], repo).trim();
   const root = scratch('base');
   run('bash', ['-c', 'set -o pipefail; git archive "$1" | tar -xf - -C "$2"', 'bash', commit, root], repo);
-  run('npm', ['ci', '--no-audit', '--no-fund'], root);
-  run('npm', ['run', 'build', '--workspaces'], root);
+  run('npm', ['ci', '--no-audit', '--no-fund'], root, 30 * 60_000);
+  run('npm', ['run', 'build', '--workspaces'], root, 30 * 60_000);
   return root;
 }
 
@@ -97,7 +98,7 @@ async function startHub(root: string, home: string): Promise<{ hub: ChildProcess
   const socket = join(home, '.deepbuild', 'hub.sock');
   const t0 = performance.now();
   const env = { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: home, TMPDIR: tmpdir(), MallocSpaceEfficient: '1' };
-  const hub = spawn(process.execPath, [join(root, 'packages', 'cli', 'dist', 'main.js'), 'hub', 'run'], { env, stdio: 'ignore' });
+  const hub = spawn(process.execPath, [...LOGIN_SERVICE_FLAGS, join(root, 'packages', 'cli', 'dist', 'main.js'), 'hub', 'run'], { env, stdio: 'ignore' });
   try {
     for (;;) {
       if (hub.exitCode !== null || hub.signalCode !== null) throw Error(`deep hub run in ${root} exited ${hub.exitCode ?? hub.signalCode} before answering a hook`);
@@ -186,7 +187,7 @@ export async function idleRun(root: string, history: string): Promise<{ cpuPerce
   }
 }
 
-export function p50(values: number[]): number {
+export function percentiles(values: number[]): { p50: number; p95: number } {
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)]!;
+  return { p50: sorted[Math.floor(sorted.length * 0.5)]!, p95: sorted[Math.floor(sorted.length * 0.95)]! };
 }
