@@ -121,7 +121,7 @@ impl World {
             cache: None,
             branches: Branches::default(),
             draw: Default::default(),
-            replays_clock: false,
+            clock_through: i64::MIN,
         }
     }
 
@@ -164,11 +164,13 @@ impl World {
     pub fn fork(&mut self, entries: &[Entry]) -> Result<World, Failed> {
         let k = self.at().unwrap_or(0);
         let len = self.piece.items.first().map_or(0, |i| i.step);
+        let clocked = entries.iter().any(|e| e.control == crate::clock::READING);
+        let stays = |e: &Entry| !clocked && e.control == crate::clock::READING;
         let mut kept: Vec<Entry> = self
             .track
             .values()
             .flatten()
-            .filter(|e| k > 0 && e.t <= (k - 1) * len)
+            .filter(|e| (k > 0 && e.t <= (k - 1) * len) || stays(e))
             .cloned()
             .collect();
         kept.extend(entries.iter().cloned());

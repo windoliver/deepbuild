@@ -817,6 +817,13 @@ impl<'a> Run<'a> {
             let read = crate::piece::setting_read(name);
             entries.push(Entry::by("shell", 0, read, *v));
         }
+        piece.holds_clock(&entries, 0).map_err(|e| {
+            super::refused(
+                "refused",
+                format!("{words}: {}", e["what"]),
+                json!({"level": l}),
+            )
+        })?;
         let mut rec = Record::default();
         let world =
             World::fresh(&piece, &entries, false, Planted::default(), &mut rec).map_err(|e| {

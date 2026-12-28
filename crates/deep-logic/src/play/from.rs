@@ -57,7 +57,7 @@ pub(super) fn of(
         own.clone(),
         &mut old_of,
         stored,
-        &json!({"saves": [save]}),
+        &json!({"saves": [save], "clock": call.get("clock")}),
         Planted::default(),
         &crate::adapter(call),
     );

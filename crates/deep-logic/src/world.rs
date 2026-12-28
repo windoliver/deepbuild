@@ -841,7 +841,7 @@ pub struct World {
     pub branches: Branches,
     /// #552: the match whose draws its `net.draws` reads derive, and a planted derivation.
     pub draw: crate::draws::Book,
-    pub(crate) replays_clock: bool,
+    pub(crate) clock_through: i64,
 }
 
 pub type Failed = Value;

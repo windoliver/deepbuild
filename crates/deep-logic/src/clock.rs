@@ -67,6 +67,25 @@ fn last(entries: &[Entry]) -> Option<&Entry> {
     readings.max_by_key(|e| (e.t, e.seq))
 }
 
+impl Piece {
+    fn clock_steps(&self) -> Option<(i64, i64)> {
+        let readers = self.items.iter().filter(|i| reads(&i.reads));
+        let steps: Vec<i64> = readers.map(|i| i.step).collect();
+        Some((*steps.iter().min()?, *steps.iter().max()?))
+    }
+
+    pub fn holds_clock(&self, entries: &[Entry], first: i64) -> Result<(), Value> {
+        let Some((step, _)) = self.clock_steps() else {
+            return Ok(());
+        };
+        let given = |e: &Entry| e.control == READING && e.t <= first * step;
+        match entries.iter().any(given) {
+            true => Ok(()),
+            false => Err(refused("the piece reads reading:clock, and neither a clock script nor the track gives its first step a reading")),
+        }
+    }
+}
+
 pub(crate) fn scripted(
     piece: &Piece,
     script: Option<&Value>,
@@ -74,16 +93,15 @@ pub(crate) fn scripted(
     planted: &Planted,
     entries: &mut Vec<Entry>,
 ) -> Result<(), Value> {
-    let readers = piece.items.iter().filter(|i| reads(&i.reads));
-    let Some(step) = readers.map(|i| i.step).min().filter(|_| first < until) else {
+    let Some((step, slowest)) = piece.clock_steps().filter(|_| first < until) else {
         return Ok(());
     };
+    let shaped = |e: &Entry| matches!(&e.value, Given::Vector(v) if v.len() == 2);
+    if entries.iter().any(|e| e.control == READING && !shaped(e)) {
+        return Err(refused("a clock reading on the track is [seconds, offset]"));
+    }
     let Some(script) = script.filter(|s| !s.is_null()) else {
-        let given = |e: &Entry| e.control == READING && e.t <= first * step;
-        return match entries.iter().any(given) {
-            true => Ok(()),
-            false => Err(refused("the piece reads reading:clock, and neither a clock script nor the track gives its first step a reading")),
-        };
+        return piece.holds_clock(entries, first);
     };
     let script = Script::of(script).ok_or_else(|| {
         refused("clock: {start: Unix seconds, rate: number = 1, jumps: [{at: step, by: seconds}]}")
@@ -91,7 +109,7 @@ pub(crate) fn scripted(
     let held = last(entries);
     let from = held.map_or(first, |e| first.max(e.t.div_euclid(step) + 1));
     let mut now = held.map(|e| e.value.clone());
-    for k in from..until {
+    for k in from..until * slowest / step {
         let seconds = script.seconds(k, step);
         let next = entry(k * step, [seconds, 0.0], (seconds * 1e6) as i64);
         let back = matches!(&now, Some(Given::Vector(v)) if seconds < v[0]);
@@ -113,12 +131,18 @@ pub(crate) fn recorded(entries: &[Entry]) -> bool {
     last(entries).is_some()
 }
 
-pub(crate) fn record(world: &mut World) -> Result<(), Value> {
+pub(crate) fn record(world: &mut World, to: i64) -> Result<(), Value> {
     let lives = world.piece.items.iter().zip(&world.lives);
     let readers = lives.filter(|(i, _)| reads(&i.reads));
     let Some(ran) = readers.map(|(i, l)| (l.next - 1) * i.step).max() else {
         return Ok(());
     };
+    if ran < world.clock_through {
+        return Ok(());
+    }
+    if let Some((_, slowest)) = world.piece.clock_steps() {
+        world.clock_through = ran.max(to.saturating_mul(slowest));
+    }
     let (value, as_of) = wall().ok_or_else(|| refused("this host gives no wall clock"))?;
     let reading = entry(0, value, as_of);
     let entries = world.entries();

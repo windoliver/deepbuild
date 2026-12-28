@@ -627,12 +627,17 @@ impl Logic {
 
     fn baked(&mut self, piece: &Piece, line: &Value) -> Result<(Vec<Entry>, i64), Value> {
         let (mut entries, steps) = self.tracked(piece, line)?;
+        self.fixed(piece, line, &mut entries)?;
+        Ok((entries, steps))
+    }
+
+    fn fixed(&self, piece: &Piece, line: &Value, entries: &mut Vec<Entry>) -> Result<(), Value> {
         // #276: a check's replica starts with zeros unless the call names a fixture record.
-        profile::fixture(piece, line, &self.planted, &mut entries)?;
+        profile::fixture(piece, line, &self.planted, entries)?;
         if !piece.items.windows(2).all(|w| w[0].step == w[1].step) {
             return Err(bad("checks need every item at one step rate"));
         }
-        Ok((entries, steps))
+        Ok(())
     }
 
     /// logic.determinism: sampled times in seconds, each at step ⌊t × step_rate⌋.
@@ -1114,7 +1119,9 @@ impl Logic {
         }
         let mut rec = Record::default();
         let mut world = World::fresh(&piece, &entries, true, self.planted, &mut rec)?;
-        world.replays_clock = clock::recorded(&entries);
+        if clock::recorded(&entries) {
+            world.clock_through = i64::MAX;
+        }
         world.saves_dir = saves_dir(line);
         world.adapter = adapter(line);
         // A recorded match's replay keeps a keyframe every 10 s of play in the cache (#547).
@@ -1145,9 +1152,7 @@ impl Logic {
             .and_then(Value::as_i64)
             .ok_or_else(|| bad("to"))?;
         let w = session(&mut self.sessions, line)?;
-        if !w.replays_clock {
-            clock::record(w)?;
-        }
+        clock::record(w, to)?;
         let mut rec = Record::default();
         pictures::asked(w);
         w.run(to + 1, &mut rec, &mut |_, _| {});
@@ -1287,17 +1292,25 @@ impl Logic {
     /// The viewer opens a slot's save from the app (Logic: saves), never the piece's logic.
     fn open_save(&mut self, line: &Value) -> Result<Value, Value> {
         let piece = Rc::new(self.check(line)?);
-        let (entries, steps) = self.baked(&piece, line)?;
+        let steps = count(line, "steps")?;
+        let mut given = track(&piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
+        self.fixed(&piece, line, &mut given)?;
+        let read_from = |k: i64| -> Result<Vec<Entry>, Value> {
+            let mut entries = given.clone();
+            let script = line.get("clock");
+            clock::scripted(&piece, script, (k, steps), &self.planted, &mut entries)?;
+            Ok(entries)
+        };
         let dir = saves_dir(line).ok_or_else(|| bad("saves_dir"))?;
         let slot = line
             .get("slot")
             .and_then(Value::as_i64)
             .ok_or_else(|| bad("slot"))?;
         saves::open(
-            piece,
+            piece.clone(),
             &dir,
             slot,
-            &entries,
+            &read_from,
             steps,
             self.planted,
             &adapter(line),
