@@ -8,7 +8,7 @@ afterAll(cleanup, 60_000);
 
 const RUNS = 5;
 const BASE_RUNS = 2;
-const BUDGET_TIMEOUT_MS = 5_400_000;
+const BUDGET_TIMEOUT_MS = 3_300_000;
 
 interface Verdict { status: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'BLOCKED'; reason?: string; margin?: number }
 interface Series { warm: Run; runs: Run[]; base: Run[] | string }

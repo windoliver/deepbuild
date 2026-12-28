@@ -1,7 +1,1 @@
-{
-  "alone": true,
-  "why": "binary: each run starts a hub from this checkout's build and from the merge base's, runs deep-hook built by cargo and twenty Claude Code stand-ins, and times held stops, waiters and wakes against #25's budgets on the reference Macs; anything beside it moves the readings",
-  "timed": [
-    "budgets.test.ts"
-  ]
-}
+{"alone":true,"why":"binary: each run starts a hub from this checkout's build and from the merge base's, runs deep-hook built by cargo and twenty Claude Code stand-ins, and times held stops, waiters and wakes against #25's budgets on the reference Macs; anything beside it moves the readings; a series of eight runs, about 2.5 to 3 minutes each, plus building the merge base, needs the slow cap","timed":["budgets.test.ts"],"slow":["budgets.test.ts"]}

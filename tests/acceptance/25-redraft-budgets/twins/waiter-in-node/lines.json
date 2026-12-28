@@ -5,7 +5,7 @@
         "    const waiter = plant() === 'waiter-polls' ? `'${process.execPath}' '${cli}' waiter` : claudeCommand(hook, 'waiter');"
       ],
       "wrong": [
-        "    const waiter = `'${process.execPath}' '${cli}' waiter`;"
+        "    const waiter = plant() === undefined || plant() === 'waiter-polls' ? `'${process.execPath}' '${cli}' waiter` : claudeCommand(hook, 'waiter');"
       ]
     }
   ],

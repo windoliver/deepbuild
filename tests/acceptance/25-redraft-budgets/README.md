@@ -86,7 +86,7 @@ npx tsc --noEmit -p tests/acceptance/25-redraft-budgets
 
 One run takes about two and a half minutes: 40 s for `deep_ask` to say still waiting, the held stops, a 60 s hold for
 the idle sessions, the 30 s window and the wakes. The series is eight runs, plus building the merge base the first
-time. `lane.json` runs the folder alone and lists `budgets.test.ts` as `timed`.
+time. `lane.json` runs the folder alone and lists `budgets.test.ts` as `timed` and as `slow`, since the series (about 22 minutes, plus the merge base's build) is past the before lane's 20-minute cap and within its 60-minute slow cap. Each test's Vitest timeout is 55 minutes, so a series that runs long is named by Vitest before the lane stops the file.
 
 ## The twins
 
@@ -99,7 +99,7 @@ assertion, and nor does the right program.
   its answer instead of being woken by it. Each held stop adds 0 to 250 ms, so p95 is about 240 ms. It should fail the
   held-stop test at its `expect`, on "a held stop beyond the answer it waits for … went over its limit (under 20 ms) by at least …".
 - `waiter-in-node` (`packages/hub/src/setup.ts`, `packages/cli/src/main.ts`): setup writes the waiter as
-  `node deep waiter`, the Node waiter that asks the hub every 50 ms. Its resident memory is tens of MB, and it uses CPU
+  `node deep waiter` whenever no plant is set (its condition gains `plant() === undefined ||`, so `claudeCommand` keeps its one use and the hub still builds under `noUnusedLocals`), the Node waiter that asks the hub every 50 ms. Its resident memory is tens of MB, and it uses CPU
   while it waits. It should fail the memory test at its `expect` ("the background waiter's resident memory … went over
   its limit (under 5 MB) by at least …"), and the CPU test too.
 - `waiter-spins-1ms` (`crates/deep-hook/src/waiter.rs`): the macOS waiter's `kevent` call waits in 1 ms slices instead
