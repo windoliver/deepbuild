@@ -1,5 +1,6 @@
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { readlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Launch } from './types.js';
@@ -186,6 +187,13 @@ export function processAlive(pid: number): boolean | undefined {
   }
 }
 export const alive = (pid: number): boolean => processAlive(pid) !== false;
+
+export async function workingFolder(pid: number): Promise<string | undefined> {
+  if (process.platform === 'linux') return readlink(`/proc/${pid}/cwd`).catch(() => undefined);
+  if (process.platform !== 'darwin') return undefined;
+  const listed = await run('/usr/sbin/lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn']).catch(() => '');
+  return /^n(\/.*)$/m.exec(listed)?.[1];
+}
 
 export async function groupMembers(pgid: number | undefined): Promise<number[] | null> {
   if (!pgid || !alive(-pgid)) return [];

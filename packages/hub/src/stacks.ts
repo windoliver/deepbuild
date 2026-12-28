@@ -9,7 +9,7 @@ import { scrubText } from '@deepbuild/evidence';
 import type { LeaseTable } from '@deepbuild/leases';
 import type { Serving, Stack, Take, Up, WarmStack, StackEnvironment } from './environment-port.js';
 import { attributeStack, environmentFindings, type RunFacts, type StackRecords } from '@deepbuild/gate';
-import { alive, listening as listeners, type Supervisor } from '@deepbuild/supervisor';
+import { alive, listening as listeners, workingFolder, type Supervisor } from '@deepbuild/supervisor';
 import { downLeaving } from './leftover.js';
 import { refusal, Refused, type Plant } from './wire.js';
 
@@ -197,7 +197,10 @@ export class Stacks {
       const processes: StackRecords['processes'] = [];
       if (serving.app) {
         const rows = await this.o.raw(`SELECT kind, json_extract(data, '$.pid') AS pid, json_extract(data, '$.cwd') AS cwd FROM events WHERE kind IN ('process.starting', 'process.tracked') AND json_extract(data, '$.run') = ?`, [serving.app]) as { kind: string; pid: number | null; cwd: string | null }[];
-        processes.push({ name: 'app', pid: rows.find((x) => x.pid)?.pid ?? 0, cwd: rows.find((x) => x.cwd)?.cwd ?? trees.checkout, reads: [] });
+        const started = rows.find((x) => x.cwd)?.cwd ?? trees.checkout;
+        const pids = [...new Set(rows.flatMap((x) => (x.pid ? [x.pid] : [])))];
+        for (const pid of pids) processes.push({ name: 'app', pid, cwd: (await workingFolder(pid)) ?? started, reads: [] });
+        if (!pids.length) processes.push({ name: 'app', pid: 0, cwd: started, reads: [] });
       }
       const served = attributeStack({ processes, containers }, { ...trees, others: w.folders, digests: serving.digests });
       if (served.served !== 'checkout') named.push(served.named);
