@@ -153,6 +153,7 @@ function proofErrors(plan, step) {
   if (!lanes.length || !lanes.every((lane, at) => ['guard', 'before', 'trace'].includes(lane) && lanes.indexOf(lane) === at)) return ['proof.mjs runs guard, before and trace, each at most once'];
   if (!isProof(step)) return [];
   const errors = [];
+  if (!plan.landing) errors.push('before and trace run only in a landing run');
   if (!['head', 'trial'].includes(step.at ?? 'head')) errors.push('before and trace run at the head or the trial merge');
   return errors;
 }
