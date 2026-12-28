@@ -1,0 +1,76 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { LIMITS, RUN_NAME, counterOf, isProof, readPlan, unitSeconds } from './plan.mjs';
+import { KIT, Run, VERSION, folderOf, md5, now, ordersOf, say } from './run.mjs';
+
+const FILES = ['kit.mjs', 'plan.mjs', 'run.mjs', 'inside.mjs', 'verdict.mjs', 'throttle.mjs'];
+const kitMd5 = () => md5(FILES.map((file) => `${md5(readFileSync(join(KIT, file)))}  ${file}\n`).join(''));
+const NODE = 'v24.22.0';
+
+const refuse = (...reasons) => {
+  for (const reason of reasons) console.log(`REFUSED ${reason}`);
+  process.exit(2);
+};
+
+const [verb, name, armedPlan, armedKit] = process.argv.slice(2);
+if (!['check', 'arm', 'gate'].includes(verb) || !RUN_NAME.test(name ?? '')) refuse('usage: kit.mjs check <run> | kit.mjs arm <run>; a run is a short lower-case name, and its plan is ~/runs/<run>/plan');
+if (process.version !== NODE) refuse(`node ${process.version} runs this; the kit was read with ${NODE}`);
+const file = join(folderOf(name), 'plan');
+if (!existsSync(file)) refuse(`~/runs/${name}/plan does not exist`);
+const text = readFileSync(file, 'utf8'), planMd5 = md5(text);
+const { plan, errors } = readPlan(text);
+if (!plan) refuse(...errors);
+
+const properties = () => [
+  'MemoryMax=24G', 'MemoryHigh=22G', 'MemorySwapMax=2G', 'OOMPolicy=continue', 'OOMScoreAdjust=600', 'AllowedCPUs=0-15', 'TasksMax=4096',
+  'KillMode=control-group', 'TimeoutStopSec=90', 'AppArmorProfile=claude-desktop', `RuntimeMaxSec=${unitSeconds(plan)}`,
+];
+const active = () => spawnSync('systemctl', ['--user', 'is-active', '-q', name]).status === 0;
+const usedBefore = () => ['out', 'repo', 'trees'].filter((folder) => existsSync(join(folderOf(name), folder)));
+
+if (verb === 'check') {
+  for (const step of plan.steps) console.log(`${step.name}: ${step.kind} at ${step.at ?? 'head'}, ${step.bound} s, read by ${counterOf(step)}${step.fails ? ', expected to fail' : ''}: ${step.run.join(' ')}`);
+  console.log(`\nRuntimeMaxSec ${unitSeconds(plan)}; start floor ${LIMITS.diskGuardGB + plan.diskGB}G; ${plan.steps.some(isProof) ? 'claims a bay pair' : 'claims no bays'}`);
+  console.log(`ASK ${name} <time> (${plan.session}) to coord-test-runs: kit ${VERSION} ${kitMd5().slice(0, 8)}, plan ${planMd5.slice(0, 8)}; <what it reads and why>`);
+}
+
+if (verb === 'arm') {
+  if (usedBefore().length) refuse(`~/runs/${name} holds ${usedBefore().join(' and ')} of an earlier run; take a new name`);
+  if (active()) refuse(`a unit named ${name} is already active`);
+  const { ask, order, spent } = ordersOf(name);
+  if (spent) refuse(`${name} had a GO before its newest ASK; take a new name`);
+  if (!ask?.includes(planMd5.slice(0, 8)) || !ask.includes(kitMd5().slice(0, 8))) refuse(`the newest ASK ${name} line does not name plan ${planMd5.slice(0, 8)} and kit ${kitMd5().slice(0, 8)}`);
+  if (order && /^(WITHDRAW|STOP)/.test(order)) refuse(`the newest order for ${name} is ${order.slice(0, 60)}`);
+  const unit = spawnSync('systemd-run', ['--user', '--collect', `--unit=${name}`, ...properties().flatMap((property) => ['-p', property]), '/usr/bin/taskset', '-c', '0-15', process.execPath, join(KIT, 'kit.mjs'), 'gate', name, planMd5, kitMd5()], { encoding: 'utf8' });
+  if (unit.status !== 0) refuse(`systemd-run failed: ${unit.stderr.trim()}`);
+  console.log(`ARMED ${name}: it waits for a GO after its newest ASK, at most ${LIMITS.gateSeconds / 3600} h`);
+}
+
+if (verb === 'gate') {
+  const run = new Run(name, plan, planMd5, kitMd5());
+  const closed = (why, code) => {
+    say(`END ${name} ${now()} (${plan.session}): ${why}; nothing started, nothing ran, nothing written`);
+    process.exit(code);
+  };
+  let started = false;
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => (started ? run.halt(`${signal}, a stop from outside the run`) : closed(`stopped at its gate by ${signal}`, 143)));
+  process.on('uncaughtException', (error) => {
+    if (!started) closed(`the gate failed: ${error.message}`, 3);
+    run.finish('BLOCKED', `the kit itself failed: ${error.message}`);
+    process.exit(run.code ?? 1);
+  });
+  if (planMd5 !== armedPlan || kitMd5() !== armedKit) closed('the plan or the kit changed between arming and the gate', 3);
+  const armedAt = Date.now();
+  say(`NOTE ${name} ${now()} (${plan.session}): armed, the unit waits at its gate for a GO, plan ${planMd5.slice(0, 8)}, kit ${VERSION} ${armedKit.slice(0, 8)}, RuntimeMaxSec ${unitSeconds(plan)}`);
+  const look = setInterval(async () => {
+    const { ask, go } = ordersOf(name);
+    if (!ask?.includes(planMd5.slice(0, 8))) closed('the newest ASK names another plan', 3);
+    if (!go) return Date.now() - armedAt > LIMITS.gateSeconds * 1000 && closed(`no GO in ${LIMITS.gateSeconds / 3600} h`, 3);
+    clearInterval(look);
+    if (md5(readFileSync(file)) !== planMd5 || kitMd5() !== armedKit) closed('the plan or the kit changed after the ASK', 3);
+    started = true;
+    await run.work();
+    process.exit(run.code ?? 1);
+  }, 20_000);
+}
