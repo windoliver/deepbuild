@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream, since every test runs the harness's read-only job, which the harness starts through the supervisor's sandbox, and the supervisor reads the system's one log stream; fast.test.mjs runs with node --test, never vitest, and starts only fake agents, so it spends no usage" }
