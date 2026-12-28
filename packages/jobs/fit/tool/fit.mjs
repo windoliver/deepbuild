@@ -1,4 +1,5 @@
 import { fork } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { numberAt } from './path.mjs';
@@ -10,6 +11,8 @@ const targets = given.params.targets.map((t) => ({ weight: 1, ...t }));
 const plant = process.env.DEEP_4241_PLANT;
 const atOnce = Number(process.env.DEEP_4241_TRIALS ?? Math.min(availableParallelism(), BATCH));
 const world = JSON.parse(Buffer.from(given.inputs.world, 'base64').toString('utf8'));
+const shaOf = (file) => createHash('sha256').update(Buffer.from(file, 'base64')).digest('hex');
+const assets = Object.fromEntries((given.inputs.files ?? []).map((file) => [shaOf(file), file]));
 const paths = params.map((p) => p.path);
 const start = paths.map((path) => numberAt(world, path));
 
@@ -85,7 +88,7 @@ let workers = [];
 try {
   refuseParams();
   workers = Array.from({ length: atOnce }, () => fork(new URL('./trial.mjs', import.meta.url), [], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }));
-  workers.forEach((w) => w.send({ world, paths, probes: targets.map((t) => t.probe) }));
+  workers.forEach((w) => w.send({ world, assets, paths, probes: targets.map((t) => t.probe) }));
   answer({ outputs: { fit: Buffer.from(JSON.stringify(answered(await fitted(workers)))).toString('base64') } });
 } catch (e) {
   answer({ [e instanceof Refused ? 'refused' : 'failed']: e.message });

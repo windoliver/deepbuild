@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["  return sha256Hex(canonical({ text: normalize(text), repo: scope.repo, task: scope.task, req: scope.req }));"],"wrong":["  return sha256Hex(canonical({ text, repo: scope.repo, task: scope.task, req: scope.req }));"]}]}

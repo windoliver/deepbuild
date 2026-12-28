@@ -6,10 +6,12 @@
 //! read from that file; a material's map whose image isn't in the store is answered
 //! `asset_missing` at its field.
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use deep_canvas::document::packs::resolve;
+use deep_canvas::document::{entries_in, expands};
 use deep_canvas::schedule::Key;
 use deep_canvas_effects::particles::spec::Refusal;
 use deep_canvas_motion::looks::Timeline;
@@ -17,8 +19,9 @@ use deep_canvas_motion::program::Program;
 use deep_canvas_motion::shots::{posed_in, posed_with};
 use deep_canvas_scene3d::light::{map_field, map_uses, MapUse, Texels, DECODED_CAP};
 use deep_canvas_scene3d::reading;
-use deep_canvas_scene3d::scene::Scene;
+use deep_canvas_scene3d::scene::{program_of, revision_key, Scene};
 use deep_codecs::DECODE_WORKER;
+use deep_effects_render::lamps;
 use deep_effects_render::samples::Shutter;
 use deep_effects_render::scene::{moment, staged, Evaluate, Staged};
 use serde_json::{json, Map, Value};
@@ -56,23 +59,23 @@ fn drawn_refusal(r: Value) -> Unfit {
 }
 
 impl Hub<'_> {
-    /// #1719: `doc` with each recipe instance's derived items in its place (#306), as its 2D frames
-    /// and `deep-gpu`'s view draw it; `None` for one with no instance left to expand.
-    pub(crate) fn expanded3d(&self, doc: &Value) -> Option<Value> {
+    /// #1719: `doc` as its frames and `deep-gpu`'s view draw it, what each recipe instance, cue
+    /// list and animation layer expands to in its place (#306); itself with none left to expand.
+    pub(crate) fn expanded<'d>(&self, doc: &'d Value) -> Cow<'d, Value> {
+        let items = || entries_in(doc.get("items")).map(|(_, item)| item);
+        let kinds: BTreeSet<&str> = items().filter_map(|i| i["kind"].as_str()).collect();
         let resolved = resolve(doc, &self.packs, None, &mut Vec::new());
-        let items = doc.get("items")?.as_object()?;
-        let mut kinds = items.values().filter_map(|i| i["kind"].as_str());
-        let derives = kinds.any(|k| resolved.recipe(k).is_some());
-        let printed = items.values().any(deep_canvas::page::is_page);
-        (derives || printed).then(|| self.drawing_form(doc).0)
+        let sealed = &self.startup.sealed;
+        let expands = |k: &&str| resolved.recipe(k).is_some() || expands::expanded(sealed, k);
+        match kinds.iter().any(expands) || items().any(deep_canvas::page::is_page) {
+            true => Cow::Owned(self.drawing_form(doc).0),
+            false => Cow::Borrowed(doc),
+        }
     }
 
     pub(crate) fn draws_3d(&self, doc: &Value) -> bool {
         let in_3d = crate::geometry::popup::draws_3d;
-        in_3d(doc)
-            || self
-                .expanded3d(doc)
-                .is_some_and(|expanded| in_3d(&expanded))
+        in_3d(doc) || in_3d(&self.expanded(doc))
     }
 
     /// `doc` at `t` on a frame of `size`, evaluated with its assets, its maps' texels and its
@@ -89,7 +92,8 @@ impl Hub<'_> {
     }
 
     pub(crate) fn program3d(&self, doc: &Value, size: [u16; 2]) -> Option<Arc<Program>> {
-        let revision = deep_canvas_scene3d::scene::revision_key(doc.as_object()?);
+        let doc = doc.as_object()?;
+        let revision = revision_key(doc);
         let kept = &mut self.programs.borrow_mut().kept;
         let first = self.planted(crate::hub::Planted::KeepsFirstSizeProgram);
         let same = |(r, s, _): &&(Key, [u16; 2], _)| *r == revision && (first || *s == size);
@@ -97,7 +101,7 @@ impl Hub<'_> {
             return Some(program.clone());
         }
         let wanted = Some(size.map(u32::from));
-        let program = deep_canvas_scene3d::scene::program_any(doc, wanted).ok()?;
+        let program = program_of(doc, revision, wanted).ok()?;
         if kept.len() == PROGRAMS_KEPT {
             kept.remove(0);
         }
@@ -112,7 +116,10 @@ impl Hub<'_> {
         size: [u16; 2],
     ) -> (Option<Value>, Option<Arc<Program>>) {
         match self.program3d(doc, size) {
-            Some(held) => (posed_with(doc, &held, t, at), Some(held)),
+            Some(held) => {
+                let posed = posed_with(doc, &held, (t, at), self.reduced_motion);
+                (posed, Some(held))
+            }
             None => (posed_in(doc, t, at), None),
         }
     }
@@ -123,7 +130,10 @@ impl Hub<'_> {
         let skips = self.scenario.planted == Some(crate::hub::Planted::SkipsMissingMeshAsset);
         let skipped = skips.then(|| skip_missing_meshes(doc, &self.scenario.evidence));
         let doc = skipped.as_ref().unwrap_or(doc);
-        let expanded = self.expanded3d(doc);
+        let expanded = match self.expanded(doc) {
+            Cow::Owned(form) => Some(form),
+            Cow::Borrowed(_) => None,
+        };
         let doc = expanded.as_ref().unwrap_or(doc);
         let unread = deep_canvas_marks::data::geo::unread;
         let mut shaped = (doc.as_object().is_some_and(unread)).then(|| doc.clone());
@@ -141,9 +151,9 @@ impl Hub<'_> {
         held: Option<&Program>,
         run: impl FnOnce(&Dressed, &mut Evaluate<'_>) -> Result<T, Refusal>,
     ) -> Result<(T, Dressed), Unfit> {
-        let evidence = self.scenario.evidence.clone();
-        let read = move |sha: &str| crate::evidence::read(&evidence, sha);
-        let dressed = self.look3(doc)?;
+        let read = self.reader();
+        let mut dressed = self.look3(doc)?;
+        dressed.look.reduced_motion = self.reduced_motion;
         let gpu = self
             .gpu3()
             .ok_or_else(|| unfit("unsupported_platform", ""))?;
@@ -168,12 +178,22 @@ impl Hub<'_> {
         let doc = formed.as_ref().unwrap_or(doc);
         let ((mut scene, look), _) =
             self.evaluating(doc, size, held, |_, evaluate| moment(doc, at, evaluate))?;
-        scene.texels = self.texels(doc, &scene)?;
+        scene.texels = self.texels_at(doc, &scene, at)?;
         if let Some(gpu) = self.gpu3() {
             gpu.painted(&look, &mut scene)?;
         }
-        self.paint_pictures(doc, &mut scene)?;
+        self.with_pictures(doc, at, &mut scene)?;
         Ok(scene)
+    }
+
+    fn with_pictures(&mut self, doc: &Value, t: i64, scene: &mut Scene) -> Result<(), Unfit> {
+        self.paint_pictures(doc, scene)?;
+        lamps::shape(scene, doc, t, &self.reader()).map_err(|r| unfit(r.code, r.path))
+    }
+
+    fn reader(&self) -> impl Fn(&str) -> Option<Vec<u8>> {
+        let evidence = self.scenario.evidence.clone();
+        move |sha| crate::evidence::read(&evidence, sha)
     }
 
     pub(crate) fn evaluate3d_held(
@@ -189,7 +209,7 @@ impl Hub<'_> {
         let (mut staged, dressed) = self.evaluating(doc, size, held, |dressed, evaluate| {
             staged(doc, t, &dressed.json, evaluate)
         })?;
-        staged.scene.texels = self.texels(doc, &staged.scene)?;
+        staged.scene.texels = self.texels_at(doc, &staged.scene, t)?;
         let gpu = self
             .gpu3()
             .ok_or_else(|| unfit("unsupported_platform", ""))?;
@@ -197,7 +217,7 @@ impl Hub<'_> {
         let open = doc.get(reading::MEMBER).and_then(reading::Open::of_row);
         let lens = open.map(|open| open.staged(doc, &staged.look, &mut staged.scene));
         // #2450: and its pictures, so every frame drawn from it shows them.
-        self.paint_pictures(doc, &mut staged.scene)?;
+        self.with_pictures(doc, t, &mut staged.scene)?;
         staged.look.lens = lens.map(|lens| reading::painted(lens, &staged.scene));
         if dressed.dirt.is_some() {
             staged.settings.dirt = dressed.dirt;
@@ -211,6 +231,17 @@ impl Hub<'_> {
             finish: dressed.finish,
             shutter: Shutter::default(),
         })
+    }
+
+    fn texels_at(
+        &mut self,
+        doc: &Value,
+        scene: &Scene,
+        t: i64,
+    ) -> Result<BTreeMap<String, Arc<Texels>>, Unfit> {
+        let mut texels = self.texels(doc, scene)?;
+        texels.extend(self.hdr_sky_at(doc, scene, t)?);
+        Ok(texels)
     }
 
     /// The texels of every map `scene` samples, by the map's key.
@@ -252,7 +283,7 @@ impl Hub<'_> {
             };
         }
         let at = field.unwrap_or_else(|| "maps".into());
-        let path = root.join(&sha[..2]).join(&sha[2..]);
+        let path = crate::evidence::file_of(&root, sha);
         let out = std::env::temp_dir().join(format!(
             "{}-{sha}-{role}",
             crate::evidence::own("deep-show-map")

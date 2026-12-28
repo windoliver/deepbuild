@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::expr::{Expr, Scope};
 use deep_canvas::interval::Iv;
 use serde_json::{json, Map, Value};
@@ -16,7 +17,7 @@ use deep_canvas::schedule::core_ops::Datum;
 use crate::curve::Key;
 use crate::doc::{self, Feel, Motion, Refused, Target};
 use crate::eval::{Local, Validity};
-use crate::input::{Entry, Inputs};
+use crate::input::{entries_of, Entry, Inputs};
 
 /// Slots each item's transform takes: pos, rot and scale, three each.
 pub const TRANSFORM: usize = 9;
@@ -283,6 +284,7 @@ pub struct Program {
     pub(crate) staggered: Vec<Staggered>,
     /// #450: its 2D trails' whole-window bakes, taken once and kept with it.
     pub trails: crate::trail::Bakes,
+    pub(crate) other_times: Option<crate::other_times::OtherTimes>,
     /// #507: the timeline's position on the clock, through the stops' holds and jumps.
     pub path: crate::present::Path,
     /// #903: the tour's linear keys on the inline track, whose controls' values move.
@@ -382,11 +384,7 @@ fn resolve_of(
                 Some((id, part)) => (id, Some(part)),
                 None => (of.as_str(), None),
             };
-            let unresolved = || Refused {
-                code: "ref_unresolved",
-                path: at.clone(),
-                detail: None,
-            };
+            let unresolved = || Refused::new("ref_unresolved", at.clone());
             let item = items.get(id).ok_or_else(unresolved)?;
             let shape = crate::morph::of_item(item, part).ok_or_else(unresolved)?;
             let world = crate::morph::placed(item, &shape);
@@ -428,14 +426,19 @@ fn refuse_unknown_assemblies(
             .strip_prefix("assemblies/")
             .is_some_and(|id| !assemblies.iter().any(|a| a.id == id));
         if unknown {
-            return Err(Refused {
-                code: "ref_unresolved",
-                path,
-                detail: None,
-            });
+            return Err(Refused::new("ref_unresolved", path));
         }
     }
     Ok(())
+}
+
+fn group_of(name: &str) -> Option<usize> {
+    ["pos", "rot", "scale"].iter().position(|n| *n == name)
+}
+
+fn component(group: &str, k: &str) -> Option<usize> {
+    let k = k.parse::<usize>().ok().filter(|k| *k < 3)?;
+    Some(3 * group_of(group)? + k)
 }
 
 /// The authored value at `path` inside `item`, `width` components wide.
@@ -544,6 +547,9 @@ impl Program {
                 run.fill(*fill);
                 if let Some(at) = at {
                     authored(at, &[name], 3, run);
+                    if *name == "rot" && at["rot"].is_number() {
+                        run.rotate_left(1);
+                    }
                 }
             }
         }
@@ -568,13 +574,11 @@ impl Program {
             .collect();
         // The toggles' and stages' entries move #417's follows and stage shots.
         let Some(inputs) = Inputs::new(&motion, Feel::default(), &options.input) else {
-            return Err(Refused {
-                code: "ref_unresolved",
-                path: "track".into(),
-                detail: Some(Box::new(
-                    json!({"why": "an entry's value is none of its control's options"}),
-                )),
-            });
+            return Err(Refused::with(
+                "ref_unresolved",
+                "track",
+                json!({"why": "an entry's value is none of its control's options"}),
+            ));
         };
         let mut program = Program {
             items,
@@ -606,6 +610,7 @@ impl Program {
             members,
             staggered: Vec::new(),
             trails: Default::default(),
+            other_times: crate::other_times::OtherTimes::of(doc, motion.frame_rate)?,
             path: Default::default(),
             ramps: doc::ramps(doc),
         };
@@ -623,13 +628,11 @@ impl Program {
                 .and_then(Value::as_str)
                 == Some("frame@1");
             if !frame || program.options.layout.is_none() {
-                return Err(Refused {
-                    code: "layout_refused",
-                    path: format!("channels/{}/target", c.id),
-                    detail: Some(Box::new(
-                        json!({"why": if frame { "this host has no auto layout solve to glide it" } else { "only a frame@1 is laid out" }, "item": c.target.owner}),
-                    )),
-                });
+                return Err(Refused::with(
+                    "layout_refused",
+                    format!("channels/{}/target", c.id),
+                    json!({"why": if frame { "this host has no auto layout solve to glide it" } else { "only a frame@1 is laid out" }, "item": c.target.owner}),
+                ));
             }
         }
         if let (Some(solve), true) = (program.options.layout, frames) {
@@ -648,11 +651,7 @@ impl Program {
             .chain(motion.clips.iter().flat_map(|c| &c.channels));
         if let Some(c) = rotations.find(|c| on_euler(c) && !c.target.owner.contains('#')) {
             // A transform's rot is three Euler degrees; four numbers there would draw as nonsense.
-            return Err(Refused {
-                code: "bad_type",
-                path: format!("channels/{}/type", c.id),
-                detail: None,
-            });
+            return Err(Refused::new("bad_type", format!("channels/{}/type", c.id)));
         }
         let mut values = 0;
         for channel in &motion.channels {
@@ -747,39 +746,28 @@ impl Program {
                 if let Some(other) = (0..program.drivers.len())
                     .find(|&o| program.drivers[o].0 == s && lags(&program, o))
                 {
-                    return Err(Refused {
-                        code: "lag_cycle",
-                        path: format!("drivers/{}/expr", motion.drivers[d].id),
-                        detail: Some(Box::new(
-                            json!({"driver": motion.drivers[d].id, "why": format!("it lags a slot drivers/{} writes with a lag of its own", motion.drivers[other].id)}),
-                        )),
-                    });
+                    return Err(Refused::with(
+                        "lag_cycle",
+                        format!("drivers/{}/expr", motion.drivers[d].id),
+                        json!({"driver": motion.drivers[d].id, "why": format!("it lags a slot drivers/{} writes with a lag of its own", motion.drivers[other].id)}),
+                    ));
                 }
             }
         }
-        for limit in &motion.limits {
-            let Some(i) = program.items.iter().position(|x| *x == limit.owner) else {
-                return Err(Refused {
-                    code: "ref_unresolved",
-                    path: format!("constraints/{}/owner", limit.id),
-                    detail: None,
-                });
-            };
-            let group = ["pos", "rot", "scale"]
+        let index_of = |items: &[String], id: &str, path: String| {
+            items
                 .iter()
-                .position(|g| *g == limit.group)
-                .unwrap_or(0);
+                .position(|x| x == id)
+                .ok_or(Refused::new("ref_unresolved", path))
+        };
+        for limit in &motion.limits {
+            let owner = format!("constraints/{}/owner", limit.id);
+            let i = index_of(&program.items, &limit.owner, owner)?;
+            let group = group_of(limit.group).unwrap_or(0);
             program
                 .limits
                 .push((i * TRANSFORM + 3 * group, limit.bounds));
         }
-        let index_of = |items: &[String], id: &str, path: String| {
-            items.iter().position(|x| x == id).ok_or(Refused {
-                code: "ref_unresolved",
-                path,
-                detail: None,
-            })
-        };
         for c in &motion.constraints {
             use doc::Kind;
             let path = format!("constraints/{}", c.id);
@@ -804,11 +792,7 @@ impl Program {
             let chain = match &c.kind {
                 Kind::Reach2 { chain, .. } => {
                     if chain[0] != c.owner {
-                        return Err(Refused {
-                            code: "bad_doc",
-                            path: format!("{path}/chain"),
-                            detail: None,
-                        });
+                        return Err(Refused::new("bad_doc", format!("{path}/chain")));
                     }
                     [
                         index_of(&program.items, &chain[1], format!("{path}/chain/1"))?,
@@ -890,6 +874,7 @@ impl Program {
     fn resolve_times(&mut self, doc: &Map<String, Value>) -> Result<(), Refused> {
         use crate::remap::{self, Pending};
         let controls = doc.get("controls").and_then(Value::as_object);
+        let default_of = |id: &str| controls?.get(id)?.get("default");
         let times = |this: &Program,
                      filter: &crate::occurrence::Filter,
                      path: String|
@@ -898,16 +883,9 @@ impl Program {
             let reader = path.splitn(3, '/').take(2).collect::<Vec<_>>().join("/");
             let list = this
                 .occurrences(filter, doc, &reader, &[])?
-                .ok_or_else(|| Refused {
-                    code: "ref_unresolved",
-                    path: path.clone(),
-                    detail: None,
-                })?;
-            crate::occurrence::filtered(filter, list).map_err(|r| Refused {
-                code: r.code,
-                path,
-                detail: Some(Box::new(json!({"why": r.why}))),
-            })
+                .ok_or_else(|| Refused::new("ref_unresolved", path.clone()))?;
+            crate::occurrence::filtered(filter, list)
+                .map_err(|r| Refused::with(r.code, path, json!({"why": r.why})))
         };
         for r in 0..self.motion.remaps.len() {
             let Some(pending) = self.motion.remaps[r].pending.clone() else {
@@ -950,11 +928,7 @@ impl Program {
                     remap::replay(&list, &ends, *before, *after, rate)
                 }
                 Pending::Scrub { control } => {
-                    let default = controls
-                        .and_then(|c| c.get(control))
-                        .and_then(|c| c.get("default"))
-                        .and_then(Value::as_f64)
-                        .unwrap_or(0.0);
+                    let default = default_of(control).and_then(Value::as_f64).unwrap_or(0.0);
                     remap::scrub(&self.control_entries(control), default)
                 }
                 Pending::Logic { rate } => remap::logic_of(doc, rate, path, self.options.planted)?,
@@ -1004,24 +978,13 @@ impl Program {
             let Some(switch) = &self.motion.placements[p].blending.switch else {
                 continue;
             };
-            let default = controls
-                .and_then(|c| c.get(&switch.control))
-                .and_then(|c| c.get("default"))
-                .cloned();
-            let Some(first) = default else {
-                return Err(Refused {
-                    code: "ref_unresolved",
-                    path: format!("placements/{}/switch/control", self.motion.placements[p].id),
-                    detail: None,
-                });
+            let Some(first) = default_of(&switch.control).cloned() else {
+                return Err(Refused::new(
+                    "ref_unresolved",
+                    format!("placements/{}/switch/control", self.motion.placements[p].id),
+                ));
             };
-            let mut entries: Vec<&Entry> = self
-                .options
-                .input
-                .iter()
-                .filter(|e| e.control == switch.control)
-                .collect();
-            entries.sort_by_key(|e| e.key());
+            let entries = entries_of(&self.options.input, &switch.control);
             // A synced change waits for the placement's next pass, or for the change before it.
             let placement = &self.motion.placements[p];
             let pass = placement
@@ -1051,14 +1014,7 @@ impl Program {
 
     /// `control`'s input track entries in time order, with values as numbers.
     fn control_entries(&self, control: &str) -> Vec<(i64, f64)> {
-        let mut entries: Vec<&Entry> = self
-            .options
-            .input
-            .iter()
-            .filter(|e| e.control == control)
-            .collect();
-        entries.sort_by_key(|e| e.key());
-        entries
+        entries_of(&self.options.input, control)
             .into_iter()
             .filter_map(|e| Some((e.t, e.value.as_f64()?)))
             .collect()
@@ -1105,12 +1061,12 @@ impl Program {
     /// A path takes one writer (The order of one evaluation): the placements on it, or one
     /// channel, follow or bound value; then at most one driver. A second is refused, naming both.
     fn refuse_second_writers(&self, doc: &Map<String, Value>) -> Result<(), Refused> {
-        let refused = |a: &str, b: &str, slot: usize| Refused {
-            code: "second_writer",
-            path: format!("{a} and {b}"),
-            detail: Some(Box::new(
+        let refused = |a: &str, b: &str, slot: usize| {
+            Refused::with(
+                "second_writer",
+                format!("{a} and {b}"),
                 json!({"writers": [a, b], "item": self.item_of(slot)}),
-            )),
+            )
         };
         let mut writers: std::collections::BTreeMap<usize, String> = Default::default();
         let mut claim = |slot: usize, entry: String| -> Result<(), Refused> {
@@ -1150,12 +1106,7 @@ impl Program {
             }
         }
         // A status binding owns its paint slot: nothing else writes it.
-        for (id, binding) in doc
-            .get("status_bindings")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, binding) in entries_in(doc.get("status_bindings")) {
             let Some(target) = binding.get("target").and_then(Value::as_str) else {
                 continue;
             };
@@ -1276,11 +1227,11 @@ impl Program {
     fn refuse_look_ahead(&self) -> Result<(), Refused> {
         for r in self.motion.remaps.iter().filter(|r| r.runs_ahead()) {
             if let Some(read) = self.input_read(r) {
-                return Err(Refused {
-                    code: "look_ahead_on_input",
-                    path: format!("time_remaps/{}: {read}", r.id),
-                    detail: Some(Box::new(json!({"remap": r.id, "read": read}))),
-                });
+                return Err(Refused::with(
+                    "look_ahead_on_input",
+                    format!("time_remaps/{}: {read}", r.id),
+                    json!({"remap": r.id, "read": read}),
+                ));
             }
         }
         Ok(())
@@ -1325,10 +1276,8 @@ impl Program {
         first: &doc::First,
     ) -> Result<doc::Marker, Refused> {
         let id = &first.marker.id;
-        let refused = |code: &'static str, why: String| Refused {
-            code,
-            path: first.path.clone(),
-            detail: Some(Box::new(json!({"marker": id, "why": why}))),
+        let refused = |code: &'static str, why: String| {
+            Refused::with(code, first.path.clone(), json!({"marker": id, "why": why}))
         };
         let expr = Expr::compile(&first.expr, &self.options.scope, DRIVER_OPS)
             .map_err(|r| refused("bad_doc", format!("{}: {}", r.call, r.why)))?;
@@ -1351,7 +1300,7 @@ impl Program {
                 continue;
             };
             let at = format!("{}/{}", target.owner, target.field.join("/"));
-            let local = matches!(target.field.as_slice(), [a, g, k] if a == "at" && ["pos", "rot", "scale"].contains(&g.as_str()) && k.parse::<usize>().is_ok_and(|k| k < 3));
+            let local = matches!(target.field.as_slice(), [a, g, k] if a == "at" && component(g, k).is_some());
             if !local || !self.items.contains(&target.owner) {
                 return Err(refused("first_unsettled", format!("`{name}` reads {at}: a first time reads an item's at/pos, at/rot or at/scale component")));
             }
@@ -1480,9 +1429,10 @@ impl Program {
         if w != "world" {
             return None;
         }
-        let g = ["pos", "rot", "scale"].iter().position(|n| n == g)?;
-        let k = k.parse::<usize>().ok().filter(|k| *k < 3)?;
-        Some((self.items.iter().position(|x| x == owner)?, 3 * g + k))
+        Some((
+            self.items.iter().position(|x| x == owner)?,
+            component(g, k)?,
+        ))
     }
 
     /// Each follow channel's segments, over its source's changes: a keyed source's keys, or
@@ -1522,13 +1472,6 @@ impl Program {
                     .iter()
                     .find(|(c, _)| c == id)
                     .map_or(0.0, |c| c.1);
-                let mut entries: Vec<&Entry> = self
-                    .options
-                    .input
-                    .iter()
-                    .filter(|e| e.control == *id)
-                    .collect();
-                entries.sort_by_key(|e| e.key());
                 let value = |e: &Entry| {
                     e.value
                         .as_f64()
@@ -1536,7 +1479,7 @@ impl Program {
                 };
                 (
                     default,
-                    entries
+                    entries_of(&self.options.input, id)
                         .iter()
                         .filter_map(|e| Some((e.t, value(e)?)))
                         .collect(),
@@ -1646,19 +1589,13 @@ impl Program {
         // A vec3 on a whole `at` vector writes the transform's own three slots, so a frame draws
         // it as it draws a component's.
         if let (Some(i), [at, name], 3) = (item, target.field.as_slice(), width) {
-            if let (true, Some(g)) = (
-                at == "at",
-                ["pos", "rot", "scale"].iter().position(|n| n == name),
-            ) {
+            if let (true, Some(g)) = (at == "at", group_of(name)) {
                 return i * TRANSFORM + 3 * g;
             }
         }
-        if let (Some(i), [at, name, k]) = (item, target.field.as_slice()) {
-            let group = ["pos", "rot", "scale"].iter().position(|n| n == name);
-            if let (true, Some(g), Ok(k)) = (at == "at", group, k.parse::<usize>()) {
-                if k < 3 && width == 1 {
-                    return i * TRANSFORM + 3 * g + k;
-                }
+        if let (Some(i), [at, name, k], 1) = (item, target.field.as_slice(), width) {
+            if let (true, Some(k)) = (at == "at", component(name, k)) {
+                return i * TRANSFORM + k;
             }
         }
         let data = owner.strip_prefix("data/").map(str::to_string);
@@ -1966,7 +1903,7 @@ impl Program {
                         }
                     }
                     let slots = &mut state.slots[w.slots()];
-                    let mut land = |local: i64, start: i64| {
+                    let landed = placement.each_run(motion, at, w.delay, |local, start| {
                         channel.read(local, run);
                         let weight = self.weight(p, start, timeline);
                         crate::blend::over(
@@ -1978,22 +1915,9 @@ impl Program {
                             &w.reference[..run.len()],
                             slots,
                         );
-                    };
-                    let mut overlaps = false;
-                    for start in placement.overlapping(motion, at, w.delay) {
-                        land(placement.local_in_run(motion, at, start).local, start);
-                        overlaps = true;
-                    }
-                    if !overlaps {
-                        let Some(l) = placement.local_after(motion, at, w.delay) else {
-                            continue;
-                        };
-                        land(
-                            l.local,
-                            placement
-                                .run_start(at, w.delay)
-                                .unwrap_or(placement.start + w.delay),
-                        );
+                    });
+                    if !landed {
+                        continue;
                     }
                     note(&Event::Placement(p, w.slots()), &[], &state.slots);
                 }
@@ -2009,7 +1933,7 @@ impl Program {
                         let Some(clip) = motion.clip(&placement.clip) else {
                             continue;
                         };
-                        let mut land = |local: i64, start: i64| {
+                        placement.each_run(motion, timeline, w.delay, |local, start| {
                             let weight = self.weight(p, start, timeline);
                             if weight != 0.0 {
                                 let run = &mut scratch[..mix.width];
@@ -2017,22 +1941,7 @@ impl Program {
                                 crate::blend::mix_in(mix.turns, weight, run, base, sum);
                                 moved = true;
                             }
-                        };
-                        let mut overlaps = false;
-                        for start in placement.overlapping(motion, timeline, w.delay) {
-                            land(placement.local_in_run(motion, timeline, start).local, start);
-                            overlaps = true;
-                        }
-                        if !overlaps {
-                            if let Some(l) = placement.local_after(motion, timeline, w.delay) {
-                                land(
-                                    l.local,
-                                    placement
-                                        .run_start(timeline, w.delay)
-                                        .unwrap_or(placement.start + w.delay),
-                                );
-                            }
-                        }
+                        });
                     }
                     if moved && mix.turns {
                         sum.copy_from_slice(&crate::quat::normalized(crate::quat::of(sum)));
@@ -2082,14 +1991,9 @@ impl Program {
         state.valid_until = self.next_change(t, doc_t, validity, Default::default());
     }
 
-    pub(crate) fn valid_until_at(&self, t: i64) -> Option<i64> {
-        let (doc_t, _) = self.position(t);
-        self.next_change(t, doc_t, Validity::Full, Default::default())
-    }
-
     /// The earliest `t` after a frame at `t` (timeline position `doc_t`) at which what `counts`
     /// keeps, or the input track, changes next.
-    pub(crate) fn next_change(
+    pub(crate) fn next_written(
         &self,
         t: i64,
         doc_t: i64,
@@ -2118,7 +2022,7 @@ impl Program {
         let staggered = self
             .staggered
             .iter()
-            .filter_map(|s| s.follow.next_change(t))
+            .filter_map(|s| s.follow.next_seen(t, validity))
             .min();
         // #903: a tour's linear key moves its control at every flick of its segment.
         let ramped = self.ramps.iter().filter(|r| r.end > t);
@@ -2317,13 +2221,14 @@ fn range_check(c: &doc::Channel) -> Result<(), Refused> {
     };
     let keys = &c.curve.keys;
     let out = |v: f64| v < lo || v > hi;
-    let refuse = |key: &str, what: String| Refused {
-        code: "out_of_range",
-        path: format!(
-            "channels/{}/keys/{key}: {what}, outside the range [{lo}, {hi}]",
-            c.id
-        ),
-        detail: None,
+    let refuse = |key: &str, what: String| {
+        Refused::new(
+            "out_of_range",
+            format!(
+                "channels/{}/keys/{key}: {what}, outside the range [{lo}, {hi}]",
+                c.id
+            ),
+        )
     };
     for (i, a) in keys.iter().enumerate() {
         if let Some(v) = a.value.iter().find(|v| out(**v)) {
@@ -2394,10 +2299,12 @@ fn layouts(
     solve: Layout,
 ) -> Result<(Boxes, Glides), Refused> {
     let run = |doc: Value| {
-        solve.0(&doc).map_err(|(code, item)| Refused {
-            code: "layout_refused",
-            path: format!("items/{item}"),
-            detail: Some(Box::new(json!({"why": code, "item": item}))),
+        solve.0(&doc).map_err(|(code, item)| {
+            Refused::with(
+                "layout_refused",
+                format!("items/{item}"),
+                json!({"why": code, "item": item}),
+            )
         })
     };
     let still = run(Value::Object(doc.clone()))?;
@@ -2422,11 +2329,10 @@ fn layouts(
                     params.insert("layout".into(), Value::String(label));
                 }
                 _ => {
-                    return Err(Refused {
-                        code: "ref_unresolved",
-                        path: format!("channels/{}/target", channel.id),
-                        detail: None,
-                    })
+                    return Err(Refused::new(
+                        "ref_unresolved",
+                        format!("channels/{}/target", channel.id),
+                    ))
                 }
             }
             at_keys.push(run(with)?);
@@ -2475,13 +2381,11 @@ fn open_eases(motion: &mut Motion, options: &Options) -> Result<(), Refused> {
                 match options.scope.eases.get(name.as_str()) {
                     Some(t) => *table = Some(Arc::new(t.clone())),
                     None => {
-                        return Err(Refused {
-                            code: "ref_unresolved",
-                            path: format!("channels/{}/keys/{}/interp/ease/table", c.id, k.id),
-                            detail: Some(Box::new(
-                                json!({"table": name, "why": "no pack gives this ease table"}),
-                            )),
-                        })
+                        return Err(Refused::with(
+                            "ref_unresolved",
+                            format!("channels/{}/keys/{}/interp/ease/table", c.id, k.id),
+                            json!({"table": name, "why": "no pack gives this ease table"}),
+                        ))
                     }
                 }
             }
@@ -2543,8 +2447,7 @@ impl Program {
     pub fn slot_of(&self, owner: &str, field: &[String]) -> Option<usize> {
         let i = self.items.iter().position(|x| x == owner)?;
         if let [at, name, k] = field {
-            let group = ["pos", "rot", "scale"].iter().position(|n| n == name);
-            if let (true, Some(g), Ok(k)) = (at == "at", group, k.parse::<usize>()) {
+            if let (true, Some(g), Ok(k)) = (at == "at", group_of(name), k.parse::<usize>()) {
                 return (k < 3).then_some(i * TRANSFORM + 3 * g + k);
             }
         }
@@ -2561,7 +2464,14 @@ impl Program {
         let mut out = Vec::new();
         let (doc_t, _) = self.position(t);
         self.run(t, Validity::Full, &mut state, |event, before, slots| {
-            let traced = match event {
+            let by = |entry: String, reads: Vec<(String, f64)>| Traced {
+                entry,
+                operator: "channels",
+                value: slots[slot],
+                limit: false,
+                reads,
+            };
+            out.push(match event {
                 Event::Channel(c)
                     if (self.channels[*c].0..self.channels[*c].0 + self.channels[*c].1)
                         .contains(&slot) =>
@@ -2587,42 +2497,24 @@ impl Program {
                         reads.push((format!("{path}/keys/{}/value{at}", key.id), v));
                     }
                     let key = &channel.curve.keys[owner];
-                    Traced {
-                        entry: format!("{path}/keys/{}", key.id),
-                        operator: "channels",
-                        value: slots[slot],
-                        limit: false,
-                        reads,
-                    }
+                    by(format!("{path}/keys/{}", key.id), reads)
                 }
-                Event::Follow(f) if self.follows[*f] == slot => Traced {
-                    entry: self.motion.follows[*f].entry(),
-                    operator: "channels",
-                    value: slots[slot],
-                    limit: false,
-                    reads: Vec::new(),
-                },
-                Event::Placement(p, written) if written.contains(&slot) => Traced {
-                    entry: format!("placements/{}", self.motion.placements[*p].id),
-                    operator: "channels",
-                    value: slots[slot],
-                    limit: false,
-                    reads: Vec::new(),
-                },
+                Event::Follow(f) if self.follows[*f] == slot => {
+                    by(self.motion.follows[*f].entry(), Vec::new())
+                }
+                Event::Placement(p, written) if written.contains(&slot) => by(
+                    format!("placements/{}", self.motion.placements[*p].id),
+                    Vec::new(),
+                ),
                 Event::Mix(m)
                     if (self.mixes[*m].slot..self.mixes[*m].slot + self.mixes[*m].width)
                         .contains(&slot) =>
                 {
-                    Traced {
-                        entry: format!(
-                            "placements/{}",
-                            self.motion.placements[self.mixes[*m].members[0].0].id
-                        ),
-                        operator: "channels",
-                        value: slots[slot],
-                        limit: false,
-                        reads: Vec::new(),
-                    }
+                    let first = self.mixes[*m].members[0].0;
+                    by(
+                        format!("placements/{}", self.motion.placements[first].id),
+                        Vec::new(),
+                    )
                 }
                 Event::Driver(d) if self.drivers[*d].0 == slot => {
                     let driver = &self.motion.drivers[*d];
@@ -2635,37 +2527,25 @@ impl Program {
                             Some((path, slots[s]))
                         })
                         .collect();
-                    Traced {
-                        entry: format!("drivers/{}", driver.id),
-                        operator: "channels",
-                        value: slots[slot],
-                        limit: false,
-                        reads,
-                    }
+                    by(format!("drivers/{}", driver.id), reads)
                 }
                 Event::Limit(l, k) if self.limits[*l].0 + k == slot => {
                     let limit = &self.motion.limits[*l];
                     let (lo, hi) = limit.bounds[*k].unwrap_or_default();
-                    let end = if before.first().is_some_and(|v| *v < lo) {
-                        0
+                    let (end, bound) = if before.first().is_some_and(|v| *v < lo) {
+                        (0, lo)
                     } else {
-                        1
+                        (1, hi)
                     };
                     let path = format!("constraints/{}", limit.id);
+                    let reads = vec![(format!("{path}/bounds/{k}/{end}"), bound)];
                     Traced {
-                        entry: path.clone(),
-                        operator: "channels",
-                        value: slots[slot],
                         limit: true,
-                        reads: vec![(
-                            format!("{path}/bounds/{k}/{end}"),
-                            if end == 0 { lo } else { hi },
-                        )],
+                        ..by(path, reads)
                     }
                 }
                 _ => return,
-            };
-            out.push(traced);
+            });
         });
         out
     }
@@ -2711,13 +2591,11 @@ fn undeclared(
 ) -> Result<(), Refused> {
     match deep_canvas::document::undeclared(emits, filter.kinds.as_deref(), fields) {
         None => Ok(()),
-        Some((name, close)) => Err(Refused {
-            code: "occurrence.undeclared",
-            path: reader.to_string(),
-            detail: Some(Box::new(
-                json!({"reader": reader, "list": filter.list, "name": name, "close": close}),
-            )),
-        }),
+        Some((name, close)) => Err(Refused::with(
+            "occurrence.undeclared",
+            reader.to_string(),
+            json!({"reader": reader, "list": filter.list, "name": name, "close": close}),
+        )),
     }
 }
 

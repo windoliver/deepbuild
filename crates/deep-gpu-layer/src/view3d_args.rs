@@ -236,15 +236,8 @@ pub(crate) fn layers_report(doc: &Value, hidden: &BTreeSet<String>) -> Value {
         }
         let text = layer["writer"].as_str().unwrap_or_default();
         let (kind, rest) = text.split_once(':').unwrap_or((text, ""));
-        let kind = match kind {
-            "you" => WriterKind::You,
-            "shell" => WriterKind::Shell,
-            "record" => WriterKind::Record,
-            "plugin" => WriterKind::Plugin,
-            _ => WriterKind::Agent,
-        };
         let band = Writer {
-            kind,
+            kind: WriterKind::named(kind).unwrap_or(WriterKind::Agent),
             id: rest.to_string(),
         }
         .band();
@@ -1027,9 +1020,8 @@ fn points_of(call: &Value, name: &str) -> Result<Option<Points>, Value> {
 }
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match crate::finals::whole(app, out, call, |app, out| run(app, out, call)) {
-        Ok(v) | Err(v) => v,
-    }
+    let drawn = crate::finals::whole(app, out, call, |app, out| run(app, out, call));
+    crate::answered(drawn)
 }
 
 fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
@@ -1091,9 +1083,10 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     }
     deep_canvas_effects::effect::lower(&mut args.doc);
     let evidence = call["evidence"].as_str().map(std::path::Path::new);
-    let breakables =
+    let (breakables, worlds) =
         crate::physics::bake(&mut args.doc, &call["tracks"], &mut args.assets, evidence)?;
-    let (operators, images) = crate::particles::refuse(app, call, &mut args.doc, &args.assets)?;
+    let (operators, images) =
+        crate::particles::refuse(app, call, &mut args.doc, &args.assets, &worlds)?;
     crate::trails::refuse(&args.doc)?;
     let bakes = crate::probes::Bakes::of(app, out, call, &args.assets)?;
     let determinism = args.history.determinism.clone();

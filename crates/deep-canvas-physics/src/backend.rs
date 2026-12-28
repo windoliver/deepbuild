@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::camera::cross;
 use deep_canvas::ops;
 use serde_json::Value;
 
@@ -78,7 +79,15 @@ pub struct State {
     pub bodies: Vec<BodyState>,
     /// Its soft bodies by ID (#524).
     pub soft: Vec<SoftState>,
+    pub panels: Vec<PanelState>,
     pub wings: Vec<WingState>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PanelState {
+    pub id: String,
+    pub offsets: std::sync::Arc<[[f32; 3]]>,
+    pub deepest: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -169,6 +178,7 @@ pub const PLATFORM_FIELDS: [&str; 4] = ["stands_on", "carried.x", "carried.y", "
 
 pub const SEATED_FIELDS: [&str; 1] = ["seated"];
 
+pub const KNOCKED_FIELDS: [&str; 1] = ["knocked"];
 pub const LIFTED_FIELDS: [&str; 1] = ["lift"];
 
 /// #182: one character body's own state as a step left it (Body `body@1`: character: State).
@@ -187,6 +197,7 @@ pub struct CharacterState {
     pub stands_on: Option<String>,
     pub carried: [f32; 3],
     pub seated: Option<String>,
+    pub knocked: Option<u64>,
     pub lift: f32,
 }
 
@@ -218,6 +229,7 @@ pub struct JointState {
     pub turns: i32,
     /// The steps it has spent past `breaks_at`.
     pub past: u32,
+    pub given: bool,
     /// `joint_coordinate`: a hinge's angle between its bodies plus 360° a turn, deg; a slider's
     /// travel, m; none for another kind.
     pub coordinate: Option<f64>,
@@ -246,13 +258,6 @@ pub fn about_x(deg: f64) -> [f64; 4] {
 /// `v` turned by the quaternion `q` (`[x, y, z, w]`).
 pub fn rotate(q: [f64; 4], v: [f64; 3]) -> [f64; 3] {
     let (u, w) = ([q[0], q[1], q[2]], q[3]);
-    let cross = |a: [f64; 3], b: [f64; 3]| {
-        [
-            a[1] * b[2] - a[2] * b[1],
-            a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0],
-        ]
-    };
     let t = cross(u, v).map(|x| 2.0 * x);
     let c = cross(u, t);
     [0, 1, 2].map(|i| v[i] + w * t[i] + c[i])
@@ -305,7 +310,16 @@ pub struct VehicleState {
     pub steer: f64,
     pub brake: f64,
     pub free_speed: Option<f64>,
+    pub balance: Option<BalanceState>,
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BalanceState {
+    pub lean: f64,
+    pub roll_rate: f64,
+}
+
+pub const BALANCE_FIELDS: [&str; 2] = ["lean", "roll_rate"];
 
 /// #251: a vehicle body's own fields in the canonical state, after every body's: the drive, steer
 /// and brake it holds, under the body's ID; then each wheel's, under `<body>#<wheel>`.

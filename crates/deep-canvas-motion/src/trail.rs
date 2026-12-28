@@ -18,11 +18,14 @@ use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
+use deep_canvas::document::entries_in;
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use serde_json::{json, Map, Value};
 
 use crate::doc::Refused;
-use crate::program::{Program, State};
+use crate::occurrence::{matches, Occurrence};
+use crate::other_times::{At, FURTHEST};
+use crate::program::{Program, State, TRANSFORM};
 
 const F: f64 = FLICKS_PER_SECOND as f64;
 /// The most segments a trace takes, and the most traces a `since` window keeps.
@@ -91,12 +94,16 @@ pub struct Traced {
 pub type Places<'a> = dyn Fn(&[i64]) -> Result<Vec<P>, Refused> + 'a;
 
 /// Whole windows' samples by key, as a session keeps them.
-pub type Held = BTreeMap<u64, Arc<Vec<(i64, P)>>>;
+#[derive(Clone, Debug, Default)]
+pub struct Held {
+    samples: BTreeMap<u64, Arc<Vec<(i64, P)>>>,
+    document: Option<u64>,
+}
 
 /// A compiled program's whole-window bakes for its 2D trails, kept with it: it compares equal
 /// to any other and a copy shares it, so it never tells two programs apart.
 #[derive(Clone, Debug, Default)]
-pub struct Bakes(Arc<Mutex<Held>>);
+pub struct Bakes(Arc<Mutex<[Held; 2]>>);
 
 impl PartialEq for Bakes {
     fn eq(&self, _: &Bakes) -> bool {
@@ -105,11 +112,7 @@ impl PartialEq for Bakes {
 }
 
 fn bad<T>(path: &str) -> Result<T, Refused> {
-    Err(Refused {
-        code: "out_of_range",
-        path: path.to_string(),
-        detail: None,
-    })
+    Err(Refused::new("out_of_range", path))
 }
 
 /// The item's trail, or `None` when it has none; a field out of its range is refused, naming it.
@@ -139,7 +142,7 @@ pub fn read(params: &Value, path: &str) -> Result<Option<Trail>, Refused> {
     let Some(of) = t.get("of").and_then(Value::as_str) else {
         return bad(&at("of"));
     };
-    let span = num("span", 0.5)?;
+    let span = num("span", 0.5)?.min(FURTHEST as f64 / F);
     let rate = num("rate", 60.0)?;
     if span <= 0.0 {
         return bad(&at("span"));
@@ -214,11 +217,7 @@ fn transport(program: &Program) -> (i64, Option<i64>) {
 /// `{marker}`, a marker's start.
 fn from_of(program: &Program, from: &Value, path: &str) -> Result<i64, Refused> {
     let markers = &program.motion.markers;
-    let unresolved = || Refused {
-        code: "ref_unresolved",
-        path: path.to_string(),
-        detail: None,
-    };
+    let unresolved = || Refused::new("ref_unresolved", path);
     match from {
         Value::Null => Ok(transport(program).0),
         Value::Object(m) => m
@@ -274,22 +273,22 @@ fn baked(
     held: &mut Held,
     take: impl FnOnce() -> Result<Vec<(i64, P)>, Refused>,
 ) -> Result<Arc<Vec<(i64, P)>>, Refused> {
-    if let Some(s) = held.get(&key) {
+    if let Some(s) = held.samples.get(&key) {
         return Ok(s.clone());
     }
     let samples = Arc::new(take()?);
     // A long session's bakes stay bounded: the oldest are let go together.
-    if held.len() >= 64 {
-        held.clear();
+    if held.samples.len() >= 64 {
+        held.samples.clear();
     }
-    held.insert(key, samples.clone());
+    held.samples.insert(key, samples.clone());
     Ok(samples)
 }
 
 /// The whole window's key: the trail as written, its source chain's items (the source, its
 /// parents, or the world a body belongs to) and everything else the evaluation reads but the
 /// other items and the arrays a frame writes.
-fn key(map: &Map<String, Value>, line: &str, trail: &Value) -> u64 {
+fn key(map: &Map<String, Value>, line: &str, trail: &Value, document: u64) -> u64 {
     let mut h = DefaultHasher::new();
     line.hash(&mut h);
     trail.to_string().hash(&mut h);
@@ -303,6 +302,12 @@ fn key(map: &Map<String, Value>, line: &str, trail: &Value) -> u64 {
         item.map(Value::to_string).hash(&mut h);
         at = item.and_then(|i| i.get("parent")).and_then(Value::as_str);
     }
+    document.hash(&mut h);
+    h.finish()
+}
+
+fn document_key(map: &Map<String, Value>) -> u64 {
+    let mut h = DefaultHasher::new();
     for (k, v) in map {
         if k != "items" && k != "arrays" {
             k.hash(&mut h);
@@ -310,6 +315,35 @@ fn key(map: &Map<String, Value>, line: &str, trail: &Value) -> u64 {
         }
     }
     h.finish()
+}
+
+pub(crate) type Opening = (i64, Option<i64>);
+
+fn openings(
+    (map, program): (&Map<String, Value>, &Program),
+    (on, until): (&Value, Option<&Value>),
+    path: &str,
+) -> Result<Vec<Opening>, Refused> {
+    let path = format!("{path}/trail/window/since");
+    let starts = matches(program, map, on, &format!("{path}/on"))?;
+    let ends = until.map(|until| matches(program, map, until, &format!("{path}/until")));
+    let ends = ends.transpose()?.unwrap_or_default();
+    let opening = |(k, start): (usize, &Occurrence)| {
+        let end = ends.get(ends.partition_point(|end| end.t <= start.t));
+        (start.t, end.or(starts.get(k + 1)).map(|end| end.t))
+    };
+    Ok(starts.iter().enumerate().map(opening).collect())
+}
+
+pub(crate) fn openings_of(
+    from: (&Map<String, Value>, &Program),
+    (id, item): (&str, &Value),
+) -> Vec<Opening> {
+    let Some(Window::Since { on, until, .. }) = flat_of(item).map(|trail| trail.window) else {
+        return Vec::new();
+    };
+    let path = format!("items/{id}/params");
+    openings(from, (&on, until.as_ref()), &path).unwrap_or_default()
 }
 
 /// What `trail` on item `id` (at `path`) draws at `t`, the source read at earlier times through
@@ -342,20 +376,12 @@ pub fn traced(
             vec![trace(t - span, t, times)?]
         }
         Window::Since { on, until, keep } => {
-            let wpath = format!("{path}/trail/window/since");
-            let starts = crate::occurrence::matches(program, map, on, &format!("{wpath}/on"))?;
-            let ends = match until {
-                Some(u) => crate::occurrence::matches(program, map, u, &format!("{wpath}/until"))?,
-                None => Vec::new(),
-            };
-            let shown = starts.partition_point(|o| o.t <= t);
+            let openings = openings((map, program), (on, until.as_ref()), path)?;
+            let shown = openings.partition_point(|(start, _)| *start <= t);
             let mut out = Vec::new();
-            for k in shown.saturating_sub(*keep)..shown {
-                let s = starts[k].t;
-                let next = starts.get(k + 1).map(|o| o.t);
-                let end = ends.iter().map(|o| o.t).find(|&e| e > s).or(next);
-                let last = end.map_or(t, |e| e.min(t));
-                out.push(trace(s, last, spread(s, last, trail.segments))?);
+            for &(start, end) in &openings[shown.saturating_sub(*keep)..shown] {
+                let last = end.map_or(t, |end| end.min(t));
+                out.push(trace(start, last, spread(start, last, trail.segments))?);
             }
             out
         }
@@ -365,7 +391,8 @@ pub fn traced(
                 .and_then(|i| i.pointer(&format!("/{id}/params/trail")));
             let raw = raw.cloned().unwrap_or_default();
             let times = sample_times(trail, program, from, path)?;
-            let all = baked(key(map, id, &raw), held, || {
+            let document = held.document.unwrap_or_else(|| document_key(map));
+            let all = baked(key(map, id, &raw, document), held, || {
                 let places = at(&times)?;
                 Ok(times.iter().copied().zip(places).collect())
             })?;
@@ -455,13 +482,9 @@ fn dragged(doc: &Map<String, Value>, of: &str) -> Option<String> {
 /// span past the logic bake's oldest step, each refused naming the trail or the moved item.
 pub fn rule(doc: &Value, id: &str, item: &Value) -> Vec<deep_canvas::registry::Raised> {
     let path = format!("items/{id}/params");
-    let raised = |r: Refused| deep_canvas::registry::Raised {
-        actual: None,
-        code: r.code,
-        severity: "error",
-        what: format!("{id}'s trail: {}", r.path),
-        path: r.path,
-        fix_ops: None,
+    let raised = |r: Refused| {
+        let what = format!("{id}'s trail: {}", r.path);
+        deep_canvas::registry::Raised::error(r.code, r.path, what)
     };
     let trail = match read(&item["params"], &path) {
         Ok(Some(t)) => t,
@@ -472,11 +495,10 @@ pub fn rule(doc: &Value, id: &str, item: &Value) -> Vec<deep_canvas::registry::R
         return Vec::new();
     };
     if let Some(moved) = dragged(map, &trail.of) {
-        return vec![raised(Refused {
-            code: "out_of_range",
-            path: format!("items/{moved}"),
-            detail: None,
-        })];
+        return vec![raised(Refused::new(
+            "out_of_range",
+            format!("items/{moved}"),
+        ))];
     }
     // #265: read from the document, since a host checks before it bakes the logic arrays the
     // program's drivers read.
@@ -489,13 +511,7 @@ pub fn rule(doc: &Value, id: &str, item: &Value) -> Vec<deep_canvas::registry::R
     let checked = match &trail.window {
         Window::Whole { from } => sample_times(&trail, &program, from, &path).map(|_| ()),
         Window::Since { on, until, .. } => {
-            let wpath = format!("{path}/trail/window/since");
-            crate::occurrence::matches(&program, map, on, &format!("{wpath}/on")).and_then(|_| {
-                until.as_ref().map_or(Ok(()), |u| {
-                    crate::occurrence::matches(&program, map, u, &format!("{wpath}/until"))
-                        .map(|_| ())
-                })
-            })
+            openings((map, &program), (on, until.as_ref()), &path).map(|_| ())
         }
         Window::Span => Ok(()),
     };
@@ -546,15 +562,9 @@ pub fn logic_moved(doc: &Map<String, Value>, of: &str) -> bool {
             .and_then(|o| items.get(o)?.get("kind")?.as_str())
             .is_some_and(|k| k.starts_with("logic"))
     };
-    let drivers = doc.get("drivers").and_then(Value::as_object);
-    drivers.into_iter().flatten().any(|(_, d)| {
+    entries_in(doc.get("drivers")).any(|(_, d)| {
         let target = d.get("target").and_then(Value::as_str).unwrap_or("");
-        let reads = (d
-            .get("vars")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten())
-        .any(|(_, v)| logic(v));
+        let reads = entries_in(d.get("vars")).any(|(_, v)| logic(v));
         reads
             && chain
                 .iter()
@@ -562,111 +572,112 @@ pub fn logic_moved(doc: &Map<String, Value>, of: &str) -> bool {
     })
 }
 
-/// A 2D item's place at its parents' places: each parent's `at` (pos, then a rotation in degrees
-/// and a scale) taken outward in turn.
-fn placed(items: &Map<String, Value>, id: &str) -> P {
-    let pair = |v: Option<&Value>, d: f64| match v {
-        Some(Value::Array(a)) => [
-            a.first().and_then(Value::as_f64).unwrap_or(d),
-            a.get(1).and_then(Value::as_f64).unwrap_or(d),
-        ],
-        Some(v) => [v.as_f64().unwrap_or(d); 2],
-        None => [d; 2],
-    };
-    let mut at = items
-        .get(id)
-        .map_or([0.0; 2], |i| pair(i.pointer("/at/pos"), 0.0));
-    let mut seen = vec![id];
-    let mut parent = items.get(id).and_then(|i| i.get("parent")?.as_str());
-    while let Some(p) = parent.filter(|p| !seen.contains(p)) {
-        seen.push(p);
-        let Some(item) = items.get(p) else { break };
-        let [x, y] = pair(item.pointer("/at/pos"), 0.0);
-        let [sx, sy] = pair(item.pointer("/at/scale"), 1.0);
-        // A 2D turn, in degrees: a number, or the first of an evaluated item's three slots.
-        let rot = item.pointer("/at/rot");
-        let deg = rot.and_then(|r| r.as_f64().or_else(|| r.get(0)?.as_f64()));
-        let r = deep_canvas::ops::rad(deg.unwrap_or(0.0));
-        let (s, c) = (deep_canvas::ops::sin(r), deep_canvas::ops::cos(r));
-        let (u, v) = (at[0] * sx, at[1] * sy);
-        at = [x + c * u - s * v, y + s * u + c * v];
-        parent = item.get("parent").and_then(Value::as_str);
-    }
-    [at[0], at[1], 0.0]
+pub(crate) fn is_flat(item: &Value) -> bool {
+    item["kind"] == "path@1" && !item["params"]["trail"].is_null()
 }
 
-/// #450: each 2D `path@1` in `items` with a `trail` (Marks in 3D: trail, on `path@1` in a 2D
-/// writer layer) drawn as its trail: its path data the traces in its own space, one subpath a
-/// trace, with a per-point `width` (its trail width times its taper share, u) and `opacity`
-/// column (its fade share). The source's place at each earlier time comes from the document
-/// evaluated afresh at that time, its parents included; a trail that can't be read draws
-/// nothing, as the check refuses it.
-pub(crate) fn flat(
-    doc: &Map<String, Value>,
-    program: &Program,
-    state: &State,
-    items: &mut Map<String, Value>,
-) {
-    let trailed: Vec<String> = items
-        .iter()
-        .filter(|(_, i)| i["kind"] == "path@1" && !i["params"]["trail"].is_null())
-        .map(|(id, _)| id.clone())
-        .collect();
-    for id in trailed {
-        let path = format!("items/{id}/params");
-        let Ok(Some(trail)) = read(&items[&id]["params"], &path) else {
-            items[&id]["params"]["d"] = Value::from("");
-            continue;
+/// #450: a 2D `path@1` with a `trail` (Marks in 3D: trail, on `path@1` in a 2D writer layer) drawn
+/// as its trail: its path data the traces in its own space, one subpath a trace, with a per-point
+/// `width` (its trail width times its taper share, u) and `opacity` column (its fade share). The
+/// source's place at each earlier time comes from the document evaluated afresh at that time, its
+/// parents included; a trail that can't be read draws nothing, as the check refuses it.
+pub(crate) fn drawn(at: At<'_>, id: &str, params: &Value) -> Vec<(&'static str, Value)> {
+    let (t, path) = (at.state.t, format!("items/{id}/params"));
+    let now = at.then(t);
+    let traced = || {
+        let trail = read(params, &path).ok()??;
+        let source = trail.of.split('#').next().unwrap_or("");
+        let holder = at.read.parent(source).filter(|_| trail.local);
+        let place = |then: &i64| {
+            let then = at.then(*then);
+            let [x, y, ..] = at.place(&then, source);
+            let within = holder.map(|holder| inside(&at.place(&then, holder), [x, y]));
+            let [x, y] = within.unwrap_or([x, y]);
+            [x, y, 0.0]
         };
-        let source = trail.of.split('#').next().unwrap_or("").to_string();
-        // The source and its parents, the items its place reads.
-        let all = doc.get("items").and_then(Value::as_object);
-        let mut chain = Map::new();
-        let mut at_id = Some(source.as_str());
-        while let Some(i) = at_id.filter(|i| !chain.contains_key(*i)) {
-            let Some(item) = all.and_then(|a| a.get(i)) else {
-                break;
-            };
-            chain.insert(i.to_string(), item.clone());
-            at_id = item.get("parent").and_then(Value::as_str);
+        let places = |times: &[i64]| Ok(times.iter().map(place).collect());
+        let mut held = at
+            .program
+            .trails
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let held = &mut held[usize::from(at.reduced)];
+        held.document.get_or_insert_with(|| document_key(at.doc));
+        let traced = traced(&trail, (at.doc, at.program, t), (id, &path), &places, held);
+        let holder = holder.map(|holder| at.place(&now, holder));
+        Some((traced.ok()?, holder, at.laps(&now, source), trail))
+    };
+    let (mut own, laps) = (at.place(&now, id), at.laps(&now, id));
+    own[0] -= laps[0];
+    own[1] -= laps[1];
+    let unseen = own[6] == 0.0 || own[7] == 0.0;
+    let begun = traced().filter(|(traced, ..)| !unseen && !traced.traces.is_empty());
+    let Some((traced, holder, laps, trail)) = begun else {
+        return vec![("d", Value::from("M 0 0"))];
+    };
+    let onto = |[x, y, _]: P| {
+        let [x, y] = holder.map_or([x, y], |holder| outside(&holder, [x, y]));
+        inside(&own, [x - laps[0], y - laps[1]])
+    };
+    let (mut d, mut width, mut opacity) = (String::new(), Vec::new(), Vec::new());
+    for tr in &traced.traces {
+        for (k, (p, (w, a))) in tr.points.iter().zip(shares(&trail, tr)).enumerate() {
+            let verb = if k == 0 { 'M' } else { 'L' };
+            let [x, y] = onto(*p);
+            d.push_str(&format!("{verb}{x} {y} "));
+            width.push(trail.width * w);
+            opacity.push(a);
         }
-        let at = |times: &[i64]| -> Result<Vec<P>, Refused> {
-            let mut out = Vec::with_capacity(times.len());
-            for &t in times {
-                let mut s = program.state();
-                program.evaluate_local(t, crate::eval::Validity::Full, &mut s);
-                let then = crate::eval::evaluated(chain.clone(), program, &s);
-                out.push(placed(&then, &source));
-            }
-            Ok(out)
-        };
-        let traced = {
-            let mut held = program.trails.0.lock().unwrap_or_else(|e| e.into_inner());
-            traced(
-                &trail,
-                (doc, program, state.t),
-                (&id, &path),
-                &at,
-                &mut held,
-            )
-        };
-        let Ok(traced) = traced else {
-            items[&id]["params"]["d"] = Value::from("");
-            continue;
-        };
-        let own = placed(items, &id);
-        let (mut d, mut width, mut opacity) = (String::new(), Vec::new(), Vec::new());
-        for tr in &traced.traces {
-            for (k, (p, (w, a))) in tr.points.iter().zip(shares(&trail, tr)).enumerate() {
-                let verb = if k == 0 { 'M' } else { 'L' };
-                d.push_str(&format!("{verb}{} {} ", p[0] - own[0], p[1] - own[1]));
-                width.push(trail.width * w);
-                opacity.push(a);
-            }
-        }
-        let params = &mut items[&id]["params"];
-        params["d"] = Value::from(d.trim_end());
-        params["width"] = json!(width);
-        params["opacity"] = json!(opacity);
     }
+    vec![
+        ("d", Value::from(d.trim_end())),
+        ("width", json!(width)),
+        ("opacity", json!(opacity)),
+    ]
+}
+
+pub(crate) type Placed = [f64; TRANSFORM];
+
+pub(crate) fn placed(program: &Program, state: &State, id: &str) -> Placed {
+    let at = program.items.iter().position(|item| item == id);
+    let slots = at.and_then(|i| state.slots[i * TRANSFORM..].first_chunk());
+    *slots.unwrap_or(&[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+}
+
+fn turn(of: &Placed) -> [f64; 2] {
+    let turn = deep_canvas::ops::rad(of[5]);
+    [deep_canvas::ops::sin(turn), deep_canvas::ops::cos(turn)]
+}
+
+fn inside(of: &Placed, p: [f64; 2]) -> [f64; 2] {
+    let ([sin, cos], [x, y]) = (turn(of), [p[0] - of[0], p[1] - of[1]]);
+    let shrunk = |u: f64, scale: f64| if scale == 0.0 { 0.0 } else { u / scale };
+    [
+        shrunk(x * cos + y * sin, of[6]),
+        shrunk(y * cos - x * sin, of[7]),
+    ]
+}
+
+pub(crate) fn turned(of: &Placed, by: [f64; 2]) -> [f64; 2] {
+    let ([sin, cos], [x, y]) = (turn(of), [by[0] * of[6], by[1] * of[7]]);
+    [x * cos - y * sin, x * sin + y * cos]
+}
+
+fn outside(of: &Placed, p: [f64; 2]) -> [f64; 2] {
+    let [x, y] = turned(of, p);
+    [of[0] + x, of[1] + y]
+}
+
+fn flat_of(item: &Value) -> Option<Trail> {
+    is_flat(item).then(|| read(&item["params"], "").ok()?)?
+}
+
+pub(crate) fn reach_of(item: &Value) -> Option<i64> {
+    let trail = flat_of(item).filter(|_| !grows(item));
+    trail.map(|trail| (trail.span * F).round() as i64)
+}
+
+pub(crate) fn grows(item: &Value) -> bool {
+    flat_of(item).is_some_and(|trail| matches!(trail.window, Window::Since { .. }))
 }

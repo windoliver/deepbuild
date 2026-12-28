@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; ac6-taste.test.ts draws the app's window with deep-show screen on the Metal GPU and writes its pictures into docs/evidence/539-redraft-ac6-2/, and it builds deep-show and #544's assembler with cargo into this checkout's target/", "slow": ["ac6-taste.test.ts"] }

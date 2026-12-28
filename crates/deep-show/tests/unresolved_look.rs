@@ -1,40 +1,12 @@
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+mod common;
 
+use std::path::Path;
+
+use common::Store;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 const BEFORE: &str = "01JB5715D00000000000000001";
 const DOC: &str = "01JB5715D00000000000000002";
-
-struct Store(PathBuf);
-
-impl Store {
-    fn new(name: &str) -> Store {
-        let root = std::env::temp_dir().join(format!("deep-5715-{name}-{}", std::process::id()));
-        std::fs::create_dir_all(&root).expect("the evidence store");
-        Store(root)
-    }
-
-    fn keep(&self, look: &Value) -> String {
-        let bytes = look.to_string();
-        let sha: String = Sha256::digest(&bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        let dir = self.0.join(&sha[..2]);
-        std::fs::create_dir_all(&dir).expect("the store's folder");
-        std::fs::write(dir.join(&sha[2..]), bytes).expect("the look is kept");
-        sha
-    }
-}
-
-impl Drop for Store {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 fn look_with_moss() -> Value {
     let mut look = deep_canvas_marks::look::shipped("clean").expect("the clean look");
@@ -101,17 +73,7 @@ fn last_reply(evidence: &Path, docs: Value, calls: &[Value]) -> Value {
         "panels": {"one": {"rect": [0, 0, 160, 90]}, "two": {"rect": [0, 0, 160, 90]}},
         "docs": docs, "calls": calls,
     });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("the scenario is written");
-    let out = child.wait_with_output().expect("deep-show exits");
-    let text = String::from_utf8_lossy(&out.stdout);
-    let answer: Value = serde_json::from_str(text.lines().last().expect("an answer"))
-        .unwrap_or_else(|e| panic!("the answer is JSON ({e}): {text}"));
+    let answer = common::run(&scenario);
     let replies = answer["replies"].as_array();
     replies
         .and_then(|r| r.last())
@@ -128,7 +90,7 @@ fn first_and_after(store: &Store, document: &Value) -> [Value; 2] {
 
 #[test]
 fn a_3d_document_that_binds_no_status_is_evaluated_in_its_own_look_without_a_status_map() {
-    let store = Store::new("palette");
+    let store = Store::new("5715-palette");
     let document = solid(&store.keep(&without_a_status_map()));
     for reply in first_and_after(&store, &document) {
         assert_eq!(reply["outcome"], "presented", "{reply}");
@@ -138,7 +100,7 @@ fn a_3d_document_that_binds_no_status_is_evaluated_in_its_own_look_without_a_sta
 
 #[test]
 fn a_2d_document_whose_look_is_refused_is_answered_at_its_look_whatever_was_shown_before() {
-    let store = Store::new("flat");
+    let store = Store::new("5715-flat");
     let document = flat(&store.keep(&with_an_unbundled_font()));
     for reply in first_and_after(&store, &document) {
         assert_eq!(reply["outcome"], "refused", "{reply}");
@@ -151,7 +113,7 @@ fn a_2d_document_whose_look_is_refused_is_answered_at_its_look_whatever_was_show
 
 #[test]
 fn a_stored_document_whose_look_is_refused_renders_back_the_refusals_own_facts() {
-    let store = Store::new("stored");
+    let store = Store::new("5715-stored");
     let mut stored = solid(&store.keep(&with_an_unbundled_font()));
     stored["id"] = json!(DOC.to_ascii_lowercase());
     stored["layers"] = json!({"main": {"writer": "agent:t", "title": "Main", "order": "a0"}});

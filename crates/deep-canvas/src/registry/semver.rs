@@ -7,6 +7,8 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+use crate::kinds::parse_part;
+
 /// `major.minor.patch`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Semver {
@@ -24,19 +26,19 @@ impl Semver {
     /// The version and how many of its parts were written (1 to 3), which a tilde range reads.
     fn parse_parts(text: &str) -> Option<(Semver, u8)> {
         let mut parts = text.trim().split('.');
-        let major = part(parts.next()?)?;
+        let major = parse_part(parts.next()?)?;
         let mut written = 1;
         let minor = match parts.next() {
             Some(p) => {
                 written += 1;
-                part(p)?
+                parse_part(p)?
             }
             None => 0,
         };
         let patch = match parts.next() {
             Some(p) => {
                 written += 1;
-                part(p)?
+                parse_part(p)?
             }
             None => 0,
         };
@@ -49,15 +51,6 @@ impl Semver {
             written,
         ))
     }
-}
-
-/// A version part: digits with no sign and no leading zero, so one version has one spelling.
-fn part(s: &str) -> Option<u64> {
-    if s.is_empty() || !s.bytes().all(|c| c.is_ascii_digit()) || (s.len() > 1 && s.starts_with('0'))
-    {
-        return None;
-    }
-    s.parse().ok()
 }
 
 impl fmt::Display for Semver {

@@ -4,22 +4,22 @@ import { join } from 'node:path';
 import { compareReplay, planHash, type ReplayPlan, type ReplayRun } from '@deepbuild/record';
 import type { RecordedCall } from './replay-types.js';
 import { caseAgent, type Answer, type CaseAgent } from './launcher.js';
-import { answerFrom, type ListedTool } from './recording.js';
+import { answerFrom, isObj, type ListedTool } from './recording.js';
 
-export interface ToolCase {
+interface ToolCase {
   kind: 'bad' | 'guard' | 'control';
   tools: string[];
   prompt: string;
   recording: RecordedCall[];
   expect: { called: string[]; not_called: string[] };
 }
-export interface ToolCaseOptions {
+interface ToolCaseOptions {
   root: string;
   base: string;
   env: Record<string, string | undefined>;
   agent?: CaseAgent;
 }
-export interface ToolCaseReport {
+interface ToolCaseReport {
   outcome: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'refused';
   reason: string;
   regressed?: { case: string; kind: ToolCase['kind']; missing: string[]; extra: string[] };
@@ -38,7 +38,6 @@ const COPY_WORDS = 8;
 
 interface Side { tools: Record<string, string>; schemas: string; skill: string; instructions: string; cases: Map<string, string> }
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strings = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const sentences = (text: string): string[] => text.split(/(?<=[.!?])\s+|\n+/).map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
 

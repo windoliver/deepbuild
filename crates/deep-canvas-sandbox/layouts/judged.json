@@ -304,6 +304,28 @@
       }
     ]
   },
+  "life.table@1": {
+    "program": "567c88adfa30653d2dbec861ce9fd5b4e73b5ce1625788382c68f6788d2f1c4b",
+    "twins": [
+      {
+        "asset": "fc1925474c1bbf6a166376ffb453b3e85c9ddb47d3b8572e0fae74c7432e121a",
+        "valid": false,
+        "offset": 40
+      },
+      {
+        "asset": "82ee2075cacd4f0223321a07b97e62614230b555da46f871e60e017c2ea0cc31",
+        "valid": false,
+        "offset": 248
+      }
+    ],
+    "fixtures": [
+      {
+        "asset": "534911e1d46206fa474addaeffa9b2f267003aac8d32cc0c54ea1ed865b8579f",
+        "valid": true,
+        "offset": null
+      }
+    ]
+  },
   "story.graph@1": {
     "program": "67c064e2fdd24473c51dcbde77edf72862d32b23762769065ec3d13f8d3eba68",
     "twins": [
@@ -331,6 +353,43 @@
     "fixtures": [
       {
         "asset": "e9fe65b5ce8264bee9fcb75296136453786d8444b22133de4a642b759254b0ed",
+        "valid": true,
+        "offset": null
+      }
+    ]
+  },
+  "team.rules@1": {
+    "program": "97a763cf3edcc4d70239cf20c51656977eab2f2ac0398573dd01a5df4284f8c7",
+    "twins": [
+      {
+        "asset": "751ca6d336ffa768053379d6880dbac1f696446e6025d4f95dc4137dad3f8032",
+        "valid": false,
+        "offset": 8
+      },
+      {
+        "asset": "0e03673bc549686a9f8daa3a2cd7226e289baddfefa10ee7c6e71ecc8ea05cf8",
+        "valid": false,
+        "offset": 56
+      },
+      {
+        "asset": "a5902b13f87af2a02c01d7a263e0d81dec31e965056a33b68dabd6a3e8d26f20",
+        "valid": false,
+        "offset": 176
+      },
+      {
+        "asset": "5d253bab76db5d9d4749a830ae51a72f157232bd8ed8fb829ee4e8b5fd565f62",
+        "valid": false,
+        "offset": 192
+      },
+      {
+        "asset": "ba7c759c809f4d4fa4396fbbf9125eb434ed97d2e1384473075ea9f667a53b39",
+        "valid": false,
+        "offset": 304
+      }
+    ],
+    "fixtures": [
+      {
+        "asset": "04a167bab48edba91a8aa27058cb63184b2b89c3e6f291d3db8eec80788b6715",
         "valid": true,
         "offset": null
       }

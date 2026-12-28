@@ -16,7 +16,7 @@ import { keepRunsAsYouOut } from '@deepbuild/supervisor';
 import { keepResumeId, keptResumeId } from './resume-id.js';
 import { claudeSettings, readJson, relations, HOLD_MARGIN_MS, STOP_HOLD_MS, type Relation } from './claude-settings.js';
 import { keepsCodexSettings, stopTimeoutS } from './codex-settings.js';
-import { Conn, type Role } from './connection.js';
+import { Conn, processNamed, type Peer, type Role } from './connection.js';
 import { contractAdapter, rpcTable, type DeprecatedNotice } from './contracts.js';
 import { coreInline, coreWorker, type CoreLink } from './core-link.js';
 import { prCommands } from './pr-commands.js';
@@ -47,7 +47,7 @@ import { plantedStart } from './plant.js';
 import { toolList } from './tools.js';
 import { gatesOff, setGatesOff } from './watch.js';
 import { HostLinks } from './host-link.js';
-import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, MAX_LINE, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
+import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, MAX_LINE, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, PayloadDrifts, type Plant, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
 import { testHeld } from './test-held.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { noticed, versionRefusal } from './line-replies.js';
@@ -211,7 +211,6 @@ class Hub {
   private watching: FileWatch | undefined;
   /** The hook kinds some extension handles: only such a hook is held for the extensions' reply. */
   private hooks = new Set<string>();
-  /** Whether the core has started: until then a deep mcp's hello is answered at once and bound once it has (#1415). */
   private coreUp = false;
   /** The sessions with an ask still to deliver, as the core last said: only their stops are held (#18, #19). */
   private asking = new Set<string>();
@@ -237,6 +236,7 @@ class Hub {
   private off = false;
   /** The agents whose hook entries run a program that can't run, as the core's last check found (#993): their gates are watch-only. */
   private cantRun = new Set<string>();
+  private readonly drifts = new PayloadDrifts();
   private readonly versions = new ProcessVersions('codex', (session, text) => this.core.post({ op: 'line', session, agent: 'codex', text }));
   /** The published JSON-RPC methods: a deprecated one is served through its replacement, with a notice (#139). */
   private readonly adapter = contractAdapter(rpcTable());
@@ -589,7 +589,9 @@ class Hub {
       conn.role = 'hook';
       conn.name = 'hook';
     }
-    return this.method(conn, value);
+    const answersAnyone = value.method === 'hub.health' || value.method === 'health' || (value.method === 'hub.stop' && !this.installed());
+    if (!answersAnyone) await conn.peered;
+    return this.stopping || conn.done ? undefined : this.method(conn, value);
   }
 
   /**
@@ -623,7 +625,7 @@ class Hub {
       try { execFileSync('git', ['rev-parse', '--show-toplevel'], { stdio: 'ignore' }); } catch { /* the plant only needs the call */ }
     }
     // A deep-hook gone before its acknowledgement spools the request marked late: that copy is the one recorded, or this one where none comes.
-    if (conn.done || !conn.sock.writable) return this.lost || conn.host || conn.remote ? undefined : this.core.post({ op: 'unspooled', drafts: parsed.drafts, meta: parsed.meta });
+    if (conn.done || !conn.sock.writable) return this.lost || conn.host || conn.remote ? undefined : (this.drifts.settle(parsed.meta), this.core.post({ op: 'unspooled', drafts: parsed.drafts, meta: parsed.meta }));
     conn.done = true;
     // With its lock lost the hub acknowledges nothing: closed with no ack, deep-hook fails open and spools the hook.
     if (this.lost) return void conn.sock.end();
@@ -639,8 +641,9 @@ class Hub {
     else delete meta.person;
     if (conn.host) meta.host = conn.host; else delete meta.host;
     if (conn.remote?.key) meta.machine = conn.remote.key; else delete meta.machine;
-    if (adapterOf(meta.agent)?.caps.versionFromProcess === true && meta.session && !meta.host) this.versionHeard(meta);
+    const heard = adapterOf(meta.agent)?.caps.versionFromProcess === true && meta.session && !meta.host ? this.versionHeard(meta) : undefined;
     if (this.cantRun.has(meta.agent)) Object.assign(meta, { watchOnly: true, cantRun: true });
+    this.drifts.settle(meta, heard);
     // The planted wrong program consults your standing rules before the guards: their blocks wait for the gate.
     let ruled = this.plant === 'decision-before-guard' && this.gated(meta, parsed.drafts)?.decided ? EMPTY_REPLY : this.reply(meta);
     // A rule you scoped to paths, at the session's first call inside its scope (#344): its words ride this reply.
@@ -708,11 +711,10 @@ class Hub {
     else if (meta.event === 'Stop' && !blocked && !meta.watchOnly && !this.off && !this.approved.has(meta.session) && adapterOf(meta.agent)?.caps.holdStop) this.core.post({ op: 'unheld', meta });
   }
 
-  private versionHeard(meta: HookMeta): void {
+  private versionHeard(meta: HookMeta): { version?: string; covered?: boolean } | undefined {
     this.versions.heard(meta.ppid, meta.session, meta.event === 'SessionStart');
     const read = this.versions.read(meta.ppid);
-    if (read?.version) Object.assign(meta, { version: read.version, watchOnly: !read.covered });
-    else if (read) Object.assign(meta, { version: undefined, watchOnly: false });
+    return read && Object.assign(meta, read.version ? { version: read.version, watchOnly: !read.covered } : { version: undefined, watchOnly: false }) && read;
   }
 
   /**
@@ -1119,8 +1121,7 @@ class Hub {
       return conn.write({ role: `spool:${holder.person}` });
     }
     if (value.hello === 'mcp') {
-      const parent = value.parent;
-      const claimed = isObj(parent) && Number.isSafeInteger(parent.pid) && typeof parent.start === 'string' ? { pid: parent.pid as number, start: parent.start } : undefined;
+      const claimed = processNamed(value.parent);
       const bound = (await this.core.request({ op: 'mcp-hello', fd: undefined, parent: claimed, person: holder.person }).catch(() => undefined)) as { session: string | null } | undefined;
       conn.role = 'mcp';
       conn.session = bound?.session ?? null;
@@ -1170,14 +1171,13 @@ class Hub {
       }
       conn.role = value.hello;
       conn.name = value.hello;
-      const peer = value.peer;
-      const named = isObj(peer) && Number.isSafeInteger(peer.pid) && typeof peer.start === 'string' ? { pid: peer.pid as number, start: peer.start } : undefined;
-      conn.peer = await conn.lendSocket((fd) => this.core.request({ op: 'cli-peer', fd, named }) as Promise<Conn['peer']>).catch(() => named);
+      const named = processNamed(value.peer);
+      const peered = conn.learnPeer(named, this.core.started, (fd) => this.core.request({ op: 'cli-peer', fd, named }) as Promise<Peer | undefined>);
+      if (this.coreUp) await peered;
       return conn.write({ role: conn.name });
     }
     if (value.hello === 'mcp') {
-      const parent = value.parent;
-      const proved = isObj(parent) && Number.isSafeInteger(parent.pid) && typeof parent.start === 'string' ? { pid: parent.pid as number, start: parent.start } : undefined;
+      const proved = processNamed(value.parent);
       // One paseo's plugin added binds by its token (#55); any other by the socket's peer process, as the OS reports it (#2070).
       const paseo = typeof value.paseo === 'string' && value.paseo ? value.paseo : undefined;
       const asked = conn.lendSocket((fd) => this.core.request({ op: 'mcp-hello', fd, parent: proved, ...(paseo ? { paseo } : {}) })).catch(() => undefined) as Promise<{ session: string | null; parent?: { pid: number; start: string } } | undefined>;

@@ -5,10 +5,8 @@
 // follows; any other reads none, with one cause. It is a reading: nothing here posts, asks or decides a verdict.
 import { execFile } from 'node:child_process';
 import { gitEnv } from '@deepbuild/gate';
-import { defaultBranch, ForgeRefused, restOf, type Rest } from './pushes.js';
+import { defaultBranch, ForgeRefused, isObj, restOf, type Obj, type Rest } from './pushes.js';
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const ZERO = '0'.repeat(40);
 const DAY = 86_400_000;
 /** The reading's span. */
@@ -20,7 +18,7 @@ const READ_MS = 60_000;
 /** What git writes in a revert's message. */
 const REVERTS = /^This reverts commit ([0-9a-f]{40})\b/m;
 /** A session's watch-only causes, in the order a commit's none names them. */
-const WATCH = ['checks', 'version', 'hooks'];
+const WATCH = ['checks', 'version', 'payload', 'hooks'];
 
 interface Commit { commit: string; tree: string; reverts?: string }
 interface Push { id: number; at: number; pusher: string | null; commits: Commit[] | null }

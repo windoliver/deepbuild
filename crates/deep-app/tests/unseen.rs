@@ -46,8 +46,7 @@ struct Unseen {
 impl Unseen {
     /// The window, opened and drawn, then hidden.
     fn open(moves: bool) -> Unseen {
-        let mut cx =
-            HeadlessAppContext::new(deep_shell::ui::platform::current_platform(true).text_system());
+        let mut cx = deep_shell::ui::headless_context_with(|| Ok(None));
         let drawn = Rc::new(Cell::new(0));
         let counted = drawn.clone();
         let window = cx
@@ -112,7 +111,7 @@ fn heard() -> Option<String> {
 #[test]
 fn a_client_is_given_a_hidden_windows_tree_and_each_change_to_it() {
     let mut unseen = Unseen::open(false);
-    assert!(activate_accessibility());
+    activate_accessibility();
     unseen.cx.run_until_parked();
     assert_eq!(heard().as_deref(), Some("opened"), "the tree it asked for");
     unseen.passes(Duration::from_secs(1));
@@ -131,7 +130,7 @@ fn a_client_is_given_a_hidden_windows_tree_and_each_change_to_it() {
 #[test]
 fn a_hidden_window_with_nothing_new_is_not_drawn_for_its_client() {
     let mut unseen = Unseen::open(true);
-    assert!(activate_accessibility());
+    activate_accessibility();
     unseen.passes(Duration::from_secs(1));
     assert_eq!(unseen.draws(), 1, "the tree it asked for");
     // It asked for its next frame as it was drawn, and no display gives it one.
@@ -154,7 +153,7 @@ fn a_hidden_window_is_not_drawn_while_no_client_asked_for_its_tree() {
 #[test]
 fn a_burst_of_changes_to_a_hidden_window_is_drawn_ten_times_a_second_and_ends_on_the_last() {
     let mut unseen = Unseen::open(false);
-    assert!(activate_accessibility());
+    activate_accessibility();
     unseen.passes(Duration::from_secs(1));
     unseen.draws();
     for line in 0..1000 {
@@ -173,7 +172,7 @@ fn a_burst_of_changes_to_a_hidden_window_is_drawn_ten_times_a_second_and_ends_on
 #[test]
 fn a_window_shown_again_is_drawn_anew_and_only_when_its_display_asks() {
     let mut unseen = Unseen::open(false);
-    assert!(activate_accessibility());
+    activate_accessibility();
     unseen.passes(Duration::from_secs(1));
     let visible = WindowVisibility::Visible;
     unseen.cx.simulate_visibility_change(unseen.window, visible);

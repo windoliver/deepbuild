@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::ops;
 use serde_json::{Map, Value};
 
@@ -27,6 +28,9 @@ const TYRE_INERTIA: f64 = 1.0;
 const HANDBRAKE: bool = false;
 const IDLE: f64 = 900.0;
 const ENGINE_INERTIA: f64 = 0.1;
+const BALANCE_SPEED: f64 = 2.0;
+const STAND: bool = true;
+const LEAN_MAX: f64 = 45.0;
 
 /// A default the reader takes, as `deep_kinds` prints it after its field's unit or type.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,7 +43,7 @@ pub enum Taken {
 /// #2717: the fields of `vehicle` as `deep_kinds` lists them, each with its path under
 /// `vehicle`, its unit or type, and the default the reader takes when it is left out; a field
 /// with none is one a wheel must give.
-pub const FIELDS: [(&str, &str, Option<Taken>); 25] = [
+pub const FIELDS: [(&str, &str, Option<Taken>); 28] = [
     ("wheels.<name>.at", "local point, m", None),
     ("wheels.<name>.radius", "m", None),
     ("wheels.<name>.suspension.rest", "m", None),
@@ -85,6 +89,9 @@ pub const FIELDS: [(&str, &str, Option<Taken>); 25] = [
     ("gearbox.reverse", "f32", None),
     ("gearbox.final", "f32", None),
     ("differential", "open | locked", Some(Taken::Word("open"))),
+    ("balance.speed", "m/s", Some(Taken::Num(BALANCE_SPEED))),
+    ("balance.stand", "bool", Some(Taken::Flag(STAND))),
+    ("balance.lean_max", "deg", Some(Taken::Num(LEAN_MAX))),
 ];
 
 /// One wheel: its mount point on the chassis, its radius, its suspension, its grip and whether it
@@ -138,6 +145,13 @@ pub enum Differential {
     Locked,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BikeBalance {
+    pub speed: f64,
+    pub stand: bool,
+    pub lean_max: f64,
+}
+
 /// A vehicle body's `vehicle`: its wheels by name and its steer limit, deg.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Vehicle {
@@ -146,6 +160,7 @@ pub struct Vehicle {
     pub engine: Option<Engine>,
     pub gearbox: Option<Gearbox>,
     pub differential: Differential,
+    pub balance: Option<BikeBalance>,
 }
 
 impl Vehicle {
@@ -248,7 +263,14 @@ impl Reader {
         let m = &self.obj(
             v,
             &p,
-            &["wheels", "steer_max", "engine", "gearbox", "differential"],
+            &[
+                "wheels",
+                "steer_max",
+                "engine",
+                "gearbox",
+                "differential",
+                "balance",
+            ],
         );
         let wp = join(&p, "wheels");
         let wheels = m.get("wheels").and_then(Value::as_object);
@@ -286,15 +308,11 @@ impl Reader {
                     "handbrake",
                 ],
             );
-            let sp = join(&p, "suspension");
-            let s = &self.obj(
-                w.get("suspension").unwrap_or(&Value::Null),
-                &sp,
-                &["rest", "travel", "hz", "damping_ratio"],
-            );
+            let keys = ["rest", "travel", "hz", "damping_ratio"];
+            let (sp, s) = &self.part(w, "suspension", &p, &keys);
             for (m, key, path) in [(w, "at", &p), (w, "radius", &p)]
                 .into_iter()
-                .chain(["rest", "travel", "hz"].map(|k| (s, k, &sp)))
+                .chain(["rest", "travel", "hz"].map(|k| (s, k, sp)))
             {
                 if !m.contains_key(key) {
                     let what = format!("wheel {name} needs {}", join(path, key));
@@ -306,10 +324,10 @@ impl Reader {
                 Wheel {
                     at: self.vec3(w, "at", &p, [0.0; 3]),
                     radius: self.num(w, "radius", &p, 0.1, f64::MIN_POSITIVE, f64::MAX),
-                    rest: self.num(s, "rest", &sp, 0.0, 0.0, f64::MAX),
-                    travel: self.num(s, "travel", &sp, 0.0, 0.0, f64::MAX),
-                    hz: self.num(s, "hz", &sp, 1.0, f64::MIN_POSITIVE, f64::MAX),
-                    damping_ratio: self.num(s, "damping_ratio", &sp, DAMPING_RATIO, 0.0, f64::MAX),
+                    rest: self.num(s, "rest", sp, 0.0, 0.0, f64::MAX),
+                    travel: self.num(s, "travel", sp, 0.0, 0.0, f64::MAX),
+                    hz: self.num(s, "hz", sp, 1.0, f64::MIN_POSITIVE, f64::MAX),
+                    damping_ratio: self.num(s, "damping_ratio", sp, DAMPING_RATIO, 0.0, f64::MAX),
                     grip: self.num(w, "grip", &p, GRIP, 0.0, f64::MAX),
                     steers: self.flag(w, "steers", &p, STEERS),
                     drives: self.flag(w, "drives", &p, DRIVES),
@@ -362,13 +380,48 @@ impl Reader {
                 self.refuse("physics.missing_field", tyre, &Value::Null, what);
             }
         }
+        let balance = m
+            .get("balance")
+            .map(|b| self.balance(b, &join(&p, "balance"), &out));
         Some(Vehicle {
             wheels: out,
             steer_max: self.num(m, "steer_max", &p, STEER_MAX, 0.0, 89.0),
             engine,
             gearbox,
             differential,
+            balance,
         })
+    }
+
+    fn balance(&mut self, v: &Value, p: &str, wheels: &BTreeMap<String, Wheel>) -> BikeBalance {
+        let m = &self.obj(v, p, &["speed", "stand", "lean_max"]);
+        let mut rows: Vec<(&String, &Wheel)> = wheels.iter().collect();
+        rows.sort_by(|a, b| b.1.at[2].total_cmp(&a.1.at[2]));
+        let wrong = match rows[..] {
+            [(front, f), (rear, r)] if f.at[0] != r.at[0] || f.at[2] == r.at[2] => {
+                Some(format!("{front} and {rear} aren't in line"))
+            }
+            [(front, f), _] if !f.steers => {
+                Some(format!("its front wheel, {front}, doesn't steer"))
+            }
+            [_, (rear, r)] if r.steers => Some(format!("its rear wheel, {rear}, steers")),
+            [(front, f), (rear, r)] if f.tyre.is_some() != r.tyre.is_some() => {
+                Some(format!("only one of {front} and {rear} has a tyre"))
+            }
+            [_, _] => None,
+            _ => Some(format!("it has {}", rows.len())),
+        };
+        if let Some(wrong) = wrong {
+            let what = format!(
+                "{p} needs a body of two wheels, one ahead of the other, the front one alone steering, and {wrong}"
+            );
+            self.refuse("out_of_range", p.to_string(), v, what);
+        }
+        BikeBalance {
+            speed: self.num(m, "speed", p, BALANCE_SPEED, f64::MIN_POSITIVE, f64::MAX),
+            stand: self.flag(m, "stand", p, STAND),
+            lean_max: self.num(m, "lean_max", p, LEAN_MAX, 0.0, 89.0),
+        }
     }
 
     fn tyre(&mut self, v: &Value, p: &str) -> Tyre {
@@ -481,11 +534,7 @@ pub fn flat(doc: &Value) -> Vec<Refusal> {
     if d == 3.0 {
         return Vec::new();
     }
-    let bodies = doc
-        .get("bodies")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let bodies = entries_in(doc.get("bodies"));
     bodies
         .filter(|(_, b)| b["kind"] == "vehicle")
         .map(|(id, _)| Refusal {

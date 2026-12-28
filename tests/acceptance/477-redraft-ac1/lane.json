@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; both files build deep-gpu with the test seam through scripts/lease and play the envelope with rays on the Metal GPU, and ac1-totals.timed.test.ts plays five 60 s runs at full screen under a timed grant", "timed": ["ac1-totals.timed.test.ts"], "slow": ["ac1-top-level.test.ts", "ac1-totals.timed.test.ts"] }

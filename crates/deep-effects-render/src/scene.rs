@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use deep_canvas::document::frame_rate_of;
+use deep_canvas::document::{elements_in, frame_rate_of};
 use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::ops;
@@ -14,7 +14,7 @@ use deep_canvas_effects::graph;
 use deep_canvas_effects::interp::{hash1, Image};
 use deep_canvas_effects::particles::spec::Refusal;
 use deep_canvas_effects::particles::stepped;
-use deep_canvas_effects::{effect, module, shipped};
+use deep_canvas_effects::{effect, light_function, module, shipped};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
 use deep_scene3d_render::targets::Want;
@@ -66,7 +66,7 @@ fn followed(doc: &Value, t: i64, evaluate: &mut Evaluate<'_>) -> Result<(Scene, 
 
 fn drawn(doc: &Value, t: i64, evaluate: &mut Evaluate<'_>) -> Result<(Scene, Look3), Refusal> {
     let (scene, look) = followed(doc, t, evaluate)?;
-    match particles::meshes(doc, &scene, t as f64 / FLICKS, Default::default())? {
+    match particles::meshes(doc, doc, &scene, t as f64 / FLICKS, Default::default())? {
         Some(fed) => followed(&fed, t, evaluate),
         None => Ok((scene, look)),
     }
@@ -144,7 +144,10 @@ fn moves(s: &Settings, doc: Option<&Value>) -> bool {
         || operators.any(|o| {
             let timed =
                 |i: &graph::Input| matches!(i.from, graph::From::Time | graph::From::Phase(_));
-            o.stepped.is_some() || o.inputs.values().any(timed) || reads_t(&o.steps)
+            o.stepped.is_some()
+                || o.inputs.values().any(timed)
+                || reads_t(&o.steps)
+                || light_function::moves(&o)
         })
 }
 
@@ -240,9 +243,7 @@ fn over_life(v: Option<&Value>, default: f64) -> [f64; 2] {
 /// #508: a channel over life's keys `[{at, value}]`, up to 12, as the draw reads them when there
 /// are more than two.
 fn life_keys(v: Option<&Value>) -> Vec<(f64, f64)> {
-    v.and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(v)
         .filter(|k| k.is_object())
         .take(12)
         .map(|k| {

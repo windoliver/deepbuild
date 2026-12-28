@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::document::{elements_in, entries_in};
 use serde_json::{Map, Value};
 
 /// One refusal: its code, the path of the field it names, the value there and what it means.
@@ -61,18 +62,14 @@ pub enum BodyKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Body {
     pub kind: BodyKind,
-    /// The channel path a kinematic body follows (Body: `follow`).
     pub follow: Option<String>,
     pub priority: i64,
     pub shapes: Vec<ShapeUse>,
     pub pose: Pose,
     pub linear: [f64; 3],
-    /// deg/s, as written.
     pub angular: [f64; 3],
     pub mass: Option<f64>,
-    /// #2098: kg·m², its moments about its own axes through its centre of mass, when written.
     pub inertia: Option<crate::inertia::Principal>,
-    /// #2240: the local point its weight acts at, m; `None` leaves it where its shapes put it.
     pub centre_of_mass: Option<[f64; 3]>,
     pub linear_damping: f64,
     pub angular_damping: f64,
@@ -83,10 +80,9 @@ pub struct Body {
     pub lock_angular: [bool; 3],
     pub active: bool,
     pub anchors: BTreeMap<String, [f64; 3]>,
-    /// #182: a character body's own fields.
     pub character: Option<Character>,
-    /// #251: a vehicle body's wheels; its kind is then dynamic.
     pub vehicle: Option<Vehicle>,
+    pub dents: Option<Dents>,
 }
 
 /// One end of a joint: a body (and the local point it's held at), or the world.
@@ -108,7 +104,6 @@ pub struct Spring {
 pub struct Motor {
     pub velocity: bool,
     pub target: f64,
-    /// A channel path the target reads at each step's time instead (Joint: motor target).
     pub channel: Option<String>,
     pub max: Option<f64>,
     pub hz: f64,
@@ -123,12 +118,11 @@ pub struct Joint {
     pub kind: JointKind,
     pub a: End,
     pub b: End,
-    /// deg for a hinge, m otherwise, as written.
     pub limits: Option<[f64; 2]>,
     pub spring: Option<Spring>,
     pub motor: Option<Motor>,
-    /// `{force: N, torque: N·m, over_steps}`: past either for that many steps, it breaks.
     pub breaks_at: Option<Breaks>,
+    pub latch: Option<Latch>,
     pub collide_connected: bool,
     pub active: bool,
     pub articulated: bool,
@@ -231,11 +225,13 @@ pub use cone::Cone;
 mod centre;
 mod character;
 pub mod data;
+mod dents;
 mod dims;
 mod edges;
 mod heightfield;
 mod inputs;
 mod joint_kind;
+mod latch;
 mod laws;
 mod line;
 mod materials;
@@ -251,12 +247,14 @@ mod wing;
 pub use buoyancy::{floats, Buoyancy};
 pub use centre::bounds;
 pub(crate) use centre::{apply, matrix, mul};
-pub use character::{Board, Character, OnLeave, EXITS, FIELDS as CHARACTER_FIELDS};
+pub use character::{Board, Character, Knock, OnLeave, EXITS, FIELDS as CHARACTER_FIELDS};
+pub use dents::{deepest, Dent, Dents, Panel};
 pub use dims::Flat;
 pub use edges::{EdgeRule, EDGE_FIELDS};
 pub use heightfield::HEIGHTFIELD_SAMPLES;
 pub use inputs::{addressed, number_fields, resolved, Input, On};
 pub use joint_kind::JointKind;
+pub use latch::Latch;
 pub use laws::{held, Law, LAWS};
 pub use line::Line;
 pub use pairs::{row_naming, Pair};
@@ -266,8 +264,8 @@ pub use region::Region;
 pub use soft::{sides, Pin, Soft, SoftShape, Stiffness, Tear, OPEN_MESH};
 pub use solver::{most_contact_hz, Sleep, Solver};
 pub use vehicle::{
-    flat, Differential, Engine, Gearbox, Taken, Tyre, Vehicle, Wheel, FIELDS as VEHICLE_FIELDS,
-    MOST_WHEELS,
+    flat, BikeBalance, Differential, Engine, Gearbox, Taken, Tyre, Vehicle, Wheel,
+    FIELDS as VEHICLE_FIELDS, MOST_WHEELS,
 };
 pub use wind::{Gust, Velocity, Wind};
 pub use wing::{Wing, FIELDS as WING_FIELDS};
@@ -388,6 +386,18 @@ impl Reader {
             }
         }
         m.clone()
+    }
+
+    fn part(
+        &mut self,
+        m: &Map<String, Value>,
+        key: &str,
+        path: &str,
+        keys: &[&str],
+    ) -> (String, Map<String, Value>) {
+        let at = join(path, key);
+        let part = self.obj(m.get(key).unwrap_or(&Value::Null), &at, keys);
+        (at, part)
     }
 
     fn num(
@@ -559,21 +569,13 @@ impl Reader {
         let most = most_contact_hz(step_rate, substeps);
         let solver = self.solver(m.get("solver").unwrap_or(&Value::Null), most);
         let parallel_islands = self.flag(m, "parallel_islands", "", true);
-        let combine = &self.obj(
-            m.get("combine").unwrap_or(&Value::Null),
-            "combine",
-            &["friction", "restitution"],
-        );
+        let (_, combine) = &self.part(m, "combine", "", &["friction", "restitution"]);
         let friction_rule = self.rule(combine, "friction", "combine", Rule::Geometric);
         let restitution_rule = self.rule(combine, "restitution", "combine", Rule::Max);
         let (defaults, default_damping) = self.defaults(m);
         let materials = self.materials(m, &defaults);
         let (checkpoint_every, checkpoint_budget) = self.checkpoint(m);
-        let budget = &self.obj(
-            m.get("budget").unwrap_or(&Value::Null),
-            "budget",
-            &["step_p95", "memory", "bake_10s"],
-        );
+        let (_, budget) = &self.part(m, "budget", "", &["step_p95", "memory", "bake_10s"]);
         let step_p95 = self.num(
             budget,
             "step_p95",
@@ -956,6 +958,21 @@ impl Reader {
         Pose { pos, rot }
     }
 
+    fn contact_material(
+        &mut self,
+        of: &Map<String, Value>,
+        p: &str,
+        materials: &BTreeMap<String, Material>,
+    ) -> Option<String> {
+        let named = of.get("contact_material")?;
+        let id = named.as_str()?;
+        if !materials.contains_key(id) {
+            let what = format!("{id:?} is not a contact material of this world");
+            self.refuse("ref_unresolved", join(p, "contact_material"), named, what);
+        }
+        Some(id.to_string())
+    }
+
     fn body(
         &mut self,
         v: &Value,
@@ -987,18 +1004,13 @@ impl Reader {
                 "priority",
                 "character",
                 "vehicle",
+                "dents",
             ],
         );
         let (kind, vehicle) = (self.kind(b, p), self.vehicle(b, p, materials));
         let follow = self.follow(b, p, kind);
         let mut uses = Vec::new();
-        for (i, u) in b
-            .get("shapes")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
+        for (i, u) in elements_in(b.get("shapes")).enumerate() {
             let up = format!("{p}/shapes/{i}");
             let m = &self.obj(
                 u,
@@ -1036,20 +1048,7 @@ impl Reader {
                     format!("{shape:?} is not a shape of this world"),
                 );
             }
-            let material = m
-                .get("contact_material")
-                .and_then(Value::as_str)
-                .map(String::from);
-            if let Some(id) = &material {
-                if !materials.contains_key(id) {
-                    self.refuse(
-                        "ref_unresolved",
-                        join(&up, "contact_material"),
-                        &m["contact_material"],
-                        format!("{id:?} is not a contact material of this world"),
-                    );
-                }
-            }
+            let material = self.contact_material(m, &up, materials);
             uses.push(ShapeUse {
                 shape,
                 offset: self.pose(m.get("offset"), &join(&up, "offset")),
@@ -1059,28 +1058,12 @@ impl Reader {
                 sensor: self.flag(m, "sensor", &up, false),
             });
         }
-        let vel = &self.obj(
-            b.get("velocity").unwrap_or(&Value::Null),
-            &join(p, "velocity"),
-            &["linear", "angular"],
-        );
-        let damp = &self.obj(
-            b.get("damping").unwrap_or(&Value::Null),
-            &join(p, "damping"),
-            &["linear", "angular"],
-        );
-        let locks = &self.obj(
-            b.get("locks").unwrap_or(&Value::Null),
-            &join(p, "locks"),
-            &["linear", "angular"],
-        );
+        let ends = ["linear", "angular"];
+        let (vp, vel) = &self.part(b, "velocity", p, &ends);
+        let (dp, damp) = &self.part(b, "damping", p, &ends);
+        let (lp, locks) = &self.part(b, "locks", p, &ends);
         let mut anchors = BTreeMap::new();
-        for (name, a) in b
-            .get("anchors")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (name, a) in entries_in(b.get("anchors")) {
             let one = [(name.clone(), a.clone())]
                 .into_iter()
                 .collect::<Map<_, _>>();
@@ -1112,22 +1095,23 @@ impl Reader {
             ) as i64,
             shapes: uses,
             pose: self.pose(b.get("pose"), &join(p, "pose")),
-            linear: self.vec3(vel, "linear", &join(p, "velocity"), [0.0; 3]),
-            angular: self.spin(vel, &join(p, "velocity")),
+            linear: self.vec3(vel, "linear", vp, [0.0; 3]),
+            angular: self.spin(vel, vp),
             mass,
             inertia: self.inertia(b, p),
             centre_of_mass,
-            linear_damping: self.num(damp, "linear", &join(p, "damping"), damping, 0.0, f64::MAX),
-            angular_damping: self.num(damp, "angular", &join(p, "damping"), damping, 0.0, f64::MAX),
+            linear_damping: self.num(damp, "linear", dp, damping, 0.0, f64::MAX),
+            angular_damping: self.num(damp, "angular", dp, damping, 0.0, f64::MAX),
             gravity_scale: self.num(b, "gravity_scale", p, 1.0, f64::MIN, f64::MAX),
             ccd: self.flag(b, "ccd", p, false),
             sleep: self.flag(b, "sleep", p, true),
-            lock_linear: self.locks(locks, "linear", &join(p, "locks")),
-            lock_angular: self.locks(locks, "angular", &join(p, "locks")),
+            lock_linear: self.locks(locks, "linear", lp),
+            lock_angular: self.locks(locks, "angular", lp),
             active: self.flag(b, "active", p, true),
             anchors,
             character,
             vehicle,
+            dents: self.dents(b, p, kind),
         }
     }
 
@@ -1140,13 +1124,9 @@ impl Reader {
         p: &str,
         bodies: &BTreeMap<String, Body>,
     ) -> End {
-        let f = &self.obj(
-            j.get(frame).unwrap_or(&Value::Null),
-            &join(p, frame),
-            &["anchor", "axis"],
-        );
-        let mut point = self.vec3(f, "anchor", &join(p, frame), [0.0; 3]);
-        let axis = self.vec3(f, "axis", &join(p, frame), [1.0, 0.0, 0.0]);
+        let (fp, f) = &self.part(j, frame, p, &["anchor", "axis"]);
+        let mut point = self.vec3(f, "anchor", fp, [0.0; 3]);
+        let axis = self.vec3(f, "axis", fp, [1.0, 0.0, 0.0]);
         let name = j.get(key).and_then(Value::as_str).unwrap_or("");
         if name == "world" {
             return End {
@@ -1209,6 +1189,7 @@ impl Reader {
                 "spring",
                 "motor",
                 "breaks_at",
+                "latch",
                 "ratio",
                 "of",
                 "pulley",
@@ -1347,6 +1328,7 @@ impl Reader {
             spring,
             motor,
             breaks_at: self.breaks(j, p),
+            latch: self.latch(j, p, kind, kinematic),
             collide_connected: self.flag(j, "collide_connected", p, false),
             active: self.flag(j, "active", p, true),
             articulated: self.flag(j, "articulated", p, false),
@@ -1439,13 +1421,7 @@ impl Reader {
         let region = self.region(f, p);
         let (strength, set_by) = self.strength(f, p);
         let mut applies_to = Vec::new();
-        for (i, t) in f
-            .get("applies_to")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
+        for (i, t) in elements_in(f.get("applies_to")).enumerate() {
             let name = t.as_str().unwrap_or("");
             let blows = matches!(kind, ForceKind::Wind(_));
             if bodies.contains_key(name) || (blows && softs.iter().any(|s| *s == name)) {

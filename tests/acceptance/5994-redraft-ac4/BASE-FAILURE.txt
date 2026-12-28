@@ -1,0 +1,12 @@
+The vitest run itself was not run, for want of a build grant.
+
+What was run at the base, 0f880034dde5799cedc673ab1dfee9606e8ee294, is the base's own debug deep-gpu, built before this
+job, given the document and the call this test writes (`deep-gpu run`, one `view3d`). It exits 0 and refuses the world
+before drawing a frame. Its answer, word for word:
+
+{"ok":true,"replies":[{"code":"physics_refused","reason":"worlds/lab","issues":[{"code":"unknown_field","path":"bodies/walker/character/knock","what":"bodies/walker/character/knock is not a field here; the fields are slope_limit, step, snap, offset, jump, crouch, platform, board, rate"}]}]}
+
+The test's own body was also run on that answer, by a small script in place of vitest and with the build step replaced by
+that program. It fails at `framesOf`, before any picture is written:
+
+the knock was drawn, not refused: {"code":"physics_refused","reason":"worlds/lab","issues":[{"code":"unknown_field","path":"bodies/walker/character/knock","what":"bodies/walker/character/knock is not a field here; the fields are slope_limit, step, snap, offset, jump, crouch, platform, board, rate"}]}

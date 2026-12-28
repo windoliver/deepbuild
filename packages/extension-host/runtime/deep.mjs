@@ -252,19 +252,11 @@ export function extensionSide(call, load, imports = (file) => import(file)) {
         if (!fn) throw Error(`no migration of ${params?.kind} is declared here`);
         return (await fn(params.from, params.value)) ?? null;
       }
-      // A work source's list, item read, delivery or marker search (#66): its context's fetch is the hub's call, named by `call`.
-      if (method === 'work') {
+      if (method === 'work' || method === 'library') {
         const source = sources.get(params?.name);
         const op = params?.op;
-        if (!source || !['list', 'item', 'deliver', 'find'].includes(op) || typeof source[op] !== 'function') throw Error(`no work source ${params?.name} with ${op} is registered here`);
-        const ctx = { fetch: (request) => call('deep.work.fetch', [params.call, request]) };
-        return (await source[op](ctx, params.arg)) ?? null;
-      }
-      // A library source's search or fetch (#1731): its context's fetch is the hub's call to the library's host, as a work source's is.
-      if (method === 'library') {
-        const source = sources.get(params?.name);
-        const op = params?.op;
-        if (!source || !['search', 'fetch'].includes(op) || typeof source[op] !== 'function') throw Error(`no library ${params?.name} with ${op} is registered here`);
+        const [noun, ops] = method === 'work' ? ['work source', ['list', 'item', 'deliver', 'find']] : ['library', ['search', 'fetch']];
+        if (!source || !ops.includes(op) || typeof source[op] !== 'function') throw Error(`no ${noun} ${params?.name} with ${op} is registered here`);
         const ctx = { fetch: (request) => call('deep.work.fetch', [params.call, request]) };
         return (await source[op](ctx, params.arg)) ?? null;
       }

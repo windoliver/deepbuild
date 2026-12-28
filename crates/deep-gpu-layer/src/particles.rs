@@ -9,13 +9,16 @@ use deep_canvas_effects::interp::Image;
 use deep_canvas_effects::particles::draws::{Draws, Ribbon};
 use deep_canvas_effects::particles::eval::{self, Baked};
 use deep_canvas_effects::particles::pack;
+use deep_canvas_effects::particles::surface::scenes;
 use deep_canvas_effects::particles::{
     self as closed, bounds, rule, spec::Refusal, Planted as Plants,
 };
+use deep_canvas_physics::doc::World;
 use deep_canvas_scene3d::label::Labels;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::{evaluate, Other, Scene};
+use deep_canvas_scene3d::scene::{Other, Scene};
 use deep_effects_render::frame::Settings;
+use deep_effects_render::lamps;
 use deep_effects_render::particles::{self as shared, baked, flat, follow_effects, Held, Host};
 use deep_gpu::device::Backend;
 use serde_json::{json, Map, Value};
@@ -24,7 +27,6 @@ use crate::effects::{item_pos, item_seed, Seeding};
 use crate::view3d_reply::write_named;
 use crate::{refused, App, Planted};
 
-pub(crate) mod light_fn;
 pub(crate) mod stepped;
 pub(crate) use stepped::PLANTED;
 
@@ -61,8 +63,7 @@ pub(crate) fn evaluate_sourced(
         crate::trails::kept_tracks().clone_from(&memo.borrow().tracks);
     }
     follow_effects(&mut scene, doc)?;
-    crate::emission::attach(&mut scene, doc, assets, outlines.planted)?;
-    light_fn::attach(&mut scene, doc, t, assets, outlines.planted)?;
+    lamps::attach(&mut scene, doc, t, assets, outlines.planted)?;
     if doc["planted"] == shared::NORMALS_BY_SCALE {
         shared::normals_by_scale(&mut scene, doc);
     }
@@ -70,7 +71,7 @@ pub(crate) fn evaluate_sourced(
 }
 
 pub(crate) fn evaluate_with_meshes(
-    doc: &Value,
+    (doc, written): (&Value, &Value),
     t: i64,
     look: &Look3,
     labels: &mut Labels,
@@ -79,7 +80,7 @@ pub(crate) fn evaluate_with_meshes(
     planted: Option<Planted>,
 ) -> Result<Scene, Value> {
     let scene = evaluate_sourced(doc, t, look, labels, assets, outlines)?;
-    match meshes(doc, &scene, t as f64 / FLICKS, planted)? {
+    match meshes(doc, written, &scene, t as f64 / FLICKS, planted)? {
         Some(fed) => evaluate_sourced(&fed, t, look, labels, assets, outlines),
         None => Ok(scene),
     }
@@ -205,9 +206,10 @@ fn answer(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     if !early.is_empty() {
         return Ok(json!({"outcome": "refused", "issues": issues_json(&early)}));
     }
-    let look = Look3::read(&closed::neutral_look(&doc)).map_err(|e| bad(&format!("look: {e}")))?;
-    let mut scene = evaluate(&doc, 0, &look, &mut Labels::sharing(app.memo.clone()))
-        .map_err(|r| refused(r.code, r.path))?;
+    let look = closed::look_for_places(&doc);
+    let mut labels = Labels::sharing(app.memo.clone());
+    let mut at = scenes(&doc, None, &look, &mut labels).map_err(|r| refused(r.code, r.path))?;
+    let mut scene = at(0, &|_: &str, _: &Value| Some(0)).map_err(|r| refused(r.code, r.path))?;
     if let Err(r) = follow_effects(&mut scene, &doc) {
         return Ok(json!({"outcome": "refused", "issues": r["issues"]}));
     }
@@ -250,8 +252,8 @@ fn answer(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                 Some(sf) if h.0.spec.follow => times
                     .iter()
                     .map(|t| {
-                        evaluate(&doc, *t, &look, &mut Labels::sharing(app.memo.clone()))
-                            .map(|sc| Some(sf.now(&sc)))
+                        at(*t, &|_: &str, _: &Value| Some(*t))
+                            .map(|sc| Some(sf.now(&sc, *t as f64 / FLICKS)))
                             .map_err(|r| refused(r.code, r.path))
                     })
                     .collect::<Result<_, _>>()?,
@@ -540,11 +542,13 @@ pub(crate) fn effects(
 /// #450: the document with its mesh particles as instancers (deep_effects_render::particles::meshes).
 fn meshes(
     doc: &Value,
+    written: &Value,
     scene: &Scene,
     t: f64,
     planted: Option<Planted>,
 ) -> Result<Option<Value>, Value> {
-    let mut fed = shared::meshes(doc, scene, t, plants(planted).0).map_err(|r| refusal(&r))?;
+    let mut fed =
+        shared::meshes(doc, written, scene, t, plants(planted).0).map_err(|r| refusal(&r))?;
     if let (Some(Planted::StretchNormalsByScale), Some(fed)) = (planted, fed.as_mut()) {
         fed["planted"] = json!(shared::NORMALS_BY_SCALE);
     }
@@ -559,6 +563,7 @@ pub(crate) fn refuse(
     call: &Value,
     doc: &mut Value,
     assets: &BTreeMap<String, std::path::PathBuf>,
+    worlds: &BTreeMap<String, World>,
 ) -> Result<(Value, BTreeMap<String, Image>), Value> {
     let hz = call["fps"]
         .as_u64()
@@ -573,7 +578,7 @@ pub(crate) fn refuse(
     if !errors.is_empty() {
         return Err(json!({"code": "refused", "issues": issues_json(&errors)}));
     }
-    let operators = stepped::operators(doc, app.planted)?;
+    let operators = stepped::operators(doc, app.planted, worlds)?;
     let images = crate::effects::operator_images(&operators, assets)?;
     stepped::bake(app, call, doc, &operators, &images)?;
     stepped::publish(app, doc, &operators, &images);
@@ -582,6 +587,8 @@ pub(crate) fn refuse(
 
 #[cfg(test)]
 mod tests {
+    use sha2::{Digest, Sha256};
+
     use super::*;
 
     /// A document with a plume on a throttle that drives its reach, at the throttle's `at`.
@@ -683,5 +690,49 @@ mod tests {
             named,
             "the refusal names no out_of_range airflow.speed: {refusal}"
         );
+    }
+    #[test]
+    fn sparks_leave_a_sheet_logic_lowers_where_it_is_when_each_is_born() {
+        const FOUR_POINTS_5_CM_LOWER_A_STEP: &[u8] =
+            include_bytes!("../../deep-canvas-scene3d/fixtures/four-points-5-cm-lower-a-step.wasm");
+        let program = std::env::temp_dir().join(format!("deep-lowers-{}.wasm", std::process::id()));
+        std::fs::write(&program, FOUR_POINTS_5_CM_LOWER_A_STEP).expect("the program is written");
+        let sha = format!("{:x}", Sha256::digest(FOUR_POINTS_5_CM_LOWER_A_STEP));
+        let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
+        let mut doc = json!({
+            "format": 1, "id": "sparks-off-a-sheet", "profile": "scene", "title": "t", "description": "d",
+            "size": [320, 240], "camera": "cam", "seed": 1, "transport": {"span": "1s"},
+            "requires": {"modules": {"scene3d": "^1", "effects": "^1", "logic": "^1"}},
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "params": {"projection": "perspective",
+                    "position": [0.5, 1, 6], "target": [0.5, 1, 0], "fov": 45}},
+                "weaver": {"id": "weaver", "kind": "logic@1", "params": {"program": sha, "step_rate": 60,
+                    "writes": {"points": {"type": "vec3", "count": 4}}}},
+                "sheet": {"id": "sheet", "kind": "plate@1", "params": {"grid": [1, 1], "size": [1, 1],
+                    "two_sided": true, "paint": {"fill": {"role": "ink"}}}},
+                "drape": {"id": "drape", "kind": "mesh.logic@1",
+                    "params": {"skin": {"logic": "weaver", "positions": "points", "item": "sheet"}}},
+                "sparks": {"id": "sparks", "kind": "particles@1", "params": {"count": 32, "life": 1, "motion": still,
+                    "emit": {"shape": {"surface": {"of": "sheet"}},
+                             "bursts": [{"t": "0f", "count": 16}, {"t": "30f", "count": 16}]}}},
+            },
+        });
+        let assets = [(sha, program.clone())].into();
+        let ran = crate::fed::bake(&mut doc, &assets, (&[30], 60), None);
+        std::fs::remove_file(&program).ok();
+        ran.expect("the program runs");
+        let look = Look3::read(&closed::neutral_look(&doc)).expect("the look reads");
+        let mut labels = Labels::new();
+        let scene = evaluate_sourced(&doc, 0, &look, &mut labels, &|_| None, Default::default())
+            .expect("the scene evaluates");
+        let held = baked(&doc, &scene, "sparks", 1, Plants::default(), &mut vec![])
+            .expect("the sparks bake");
+        let columns = eval::columns(&held.0, 0.5);
+        let mut heights: Vec<f64> = columns
+            .chunks(eval::FLOATS)
+            .map(|spark| (spark[1] * 100.0).round() / 100.0)
+            .collect();
+        heights.dedup();
+        assert_eq!(heights, [1.95, 0.45]);
     }
 }

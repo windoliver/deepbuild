@@ -102,7 +102,7 @@
     },
     {
       "file": "paint-stamp.json",
-      "hash": "1d9a3a5ba4ef9fb4bca4b20614b5492a155103e526632497ba2d25b6936327e4",
+      "hash": "5be3763a92a960affd026777997338a47d5e30ee3f15aa82c0b643ce68561429",
       "title": "Logic: a paint stamp that claims its cells in rings",
       "steps": 120,
       "words": [
@@ -136,6 +136,26 @@
         "game"
       ],
       "source": "arena-match.wat"
+    },
+    {
+      "file": "team_01_match.json",
+      "hash": "43e5ac5a921ba9a9111ad94db7db758ed94f59aed9d7f154249376c5ec03e2d5",
+      "title": "Match: eleven a side round one ball",
+      "steps": 10830,
+      "words": [
+        "team",
+        "sport",
+        "match",
+        "pass",
+        "shot",
+        "offside",
+        "corner",
+        "referee",
+        "formation",
+        "logic",
+        "game"
+      ],
+      "source": "team_01_match.rs"
     },
     {
       "file": "shot-spread.json",

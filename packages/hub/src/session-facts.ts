@@ -134,15 +134,14 @@ export async function headOf(cwd: string): Promise<{ sha: string; branch: string
   const packed = loose || (((await text(join(dirs.common, 'packed-refs'))) ?? '').split('\n').find((l) => l.endsWith(` ${ref}`))?.slice(0, 40) ?? '');
   return /^[0-9a-f]{40}$/.test(packed) ? { sha: packed, branch: ref.replace(/^refs\/heads\//, '') } : undefined;
 }
+const git = (cwd: string, ...args: string[]) => run('git', ['-C', cwd, ...args], { env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), timeout: 10_000 });
 export async function uncommittedIn(cwd: string): Promise<number> {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
-  const r = await run('git', ['-C', cwd, 'status', '--porcelain', '--untracked-files=no', '--ignore-submodules=all'], { env, timeout: 10_000 });
+  const r = await git(cwd, 'status', '--porcelain', '--untracked-files=no', '--ignore-submodules=all');
   return r.error ? 0 : r.stdout.split('\n').filter(Boolean).length;
 }
 /** The commits from `from` (exclusive) to `to`, oldest first; just `to` when `from` isn't one of its ancestors. */
 export async function commitsBetween(cwd: string, from: string, to: string): Promise<string[]> {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
-  const r = await run('git', ['-C', cwd, 'rev-list', '--reverse', '--max-count=100', `${from}..${to}`], { env, timeout: 10_000 });
+  const r = await git(cwd, 'rev-list', '--reverse', '--max-count=100', `${from}..${to}`);
   const list = r.error ? [] : r.stdout.split('\n').filter((l) => /^[0-9a-f]{40}$/.test(l));
   return list.length ? list : [to];
 }
@@ -162,8 +161,7 @@ export async function madeIn(cwd: string, shas: readonly string[]): Promise<stri
  */
 export async function unpushedOf(cwd: string, shas: readonly string[]): Promise<string[] | undefined> {
   if (!shas.length) return [];
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
-  const r = await run('git', ['-C', cwd, 'rev-list', '--ignore-missing', '--max-count=1000', ...shas, '--not', '--remotes'], { env, timeout: 10_000 });
+  const r = await git(cwd, 'rev-list', '--ignore-missing', '--max-count=1000', ...shas, '--not', '--remotes');
   if (r.error) return undefined;
   const out = new Set(r.stdout.split('\n'));
   return shas.filter((s) => out.has(s));

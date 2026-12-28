@@ -6,6 +6,7 @@
 //! also reports a fed instancer's elements and its parts' nodes, the selection less the elements
 //! a slot no longer holds, and a logic line's segments and the array rows it wrote.
 
+use deep_canvas::document::elements_in;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -15,7 +16,8 @@ use std::sync::Arc;
 use deep_canvas::columns::baked::{self, Arrays, BakedStep};
 use deep_canvas_scene3d::contributed::{Fills, Memo};
 use deep_canvas_scene3d::logic_mesh::{self, Bake};
-use deep_canvas_scene3d::scene::{placed_at, Assets, Refused, Scene};
+use deep_canvas_scene3d::memo::Files;
+use deep_canvas_scene3d::scene::{placed_at, Assets, Labels, Refused, Scene};
 use deep_canvas_scene3d::{points, shade, slots};
 use deep_logic::piece::{check_in, History};
 use deep_logic::services::Service;
@@ -116,6 +118,7 @@ fn recorded(doc: &Value, id: &str, item: &Value) -> bool {
 fn shade_service(doc: &Value, assets: &BTreeMap<String, PathBuf>) -> Service {
     let (form, assets) = (doc.clone(), assets.clone());
     let (handles, look) = (shade::Handles::of(doc), shade::colorless(doc));
+    let files = Arc::<Files>::default();
     let seeing = move |t: i64, asked: &[u8], seen: &Arrays| {
         let mut doc = form.clone();
         let written = seen.iter().map(|(name, a)| (name.clone(), a.to_json()));
@@ -125,13 +128,14 @@ fn shade_service(doc: &Value, assets: &BTreeMap<String, PathBuf>) -> Service {
             doc["arrays"] = Value::Object(written.collect());
         }
         deep_canvas_physics::written::write(&mut doc, t, None);
+        logic_mesh::write_skins(&mut doc, None, t);
         let read = |sha: &str| std::fs::read(assets.get(sha)?).ok();
         let sealed = crate::view3d_args::pack_sealed().map_err(|e| e.to_string())?;
         let fills = Fills {
             logic: Some(seen),
             ..Fills::of(sealed, None)
         };
-        let mut labels = deep_canvas_scene3d::scene::Labels::new();
+        let mut labels = Labels::reading(files.clone());
         let scene = crate::particles::evaluate_sourced(&doc, t, &look, &mut labels, &read, fills)
             .map_err(|r| format!("the scene at t {t} is refused: {r}"))?;
         shade::answer(&scene, &handles, asked, shade::Planted::default())
@@ -196,7 +200,8 @@ pub(crate) fn bake(
     });
     let read = |sha: &str| std::fs::read(assets.get(sha)?).ok();
     // #213: physics.cast@1 answers the logic items' requests on the document's worlds.
-    let caster = std::cell::RefCell::new(Caster::new(doc, &[], false));
+    let scene = deep_physics_rapier::source::sourced(doc, &read);
+    let caster = std::cell::RefCell::new(Caster::new(&scene, &[], false));
     let cast = Service {
         name: cast::NAME.into(),
         request: cast::REQUEST as u32,
@@ -343,6 +348,7 @@ impl Baked {
             memo.borrow_mut().logic_bakes.clone_from(&self.meshed);
         }
         if self.arrays.is_empty() {
+            logic_mesh::write_skins(doc, None, t);
             return;
         }
         for (form, array) in self.arrays.iter().filter(|(_, a)| !a.linear) {
@@ -423,7 +429,7 @@ pub(crate) fn values(
             "strands" => deep_canvas_scene3d::strands::reading(
                 scene,
                 id,
-                crate::session3::previous_pose(planted),
+                crate::plants::previous_pose(planted),
             ),
             _ => deep_canvas_scene3d::skinning::reading(scene, id, field),
         }
@@ -542,22 +548,22 @@ pub(crate) fn framed(
 /// Whether `doc` reads an item's place at earlier times than the frame's (#265): a line's trail,
 /// a water material's wake, or a world-space particles item, each through the chain a trail reads.
 fn reads_earlier(doc: &Value) -> bool {
+    let moves = |of: &str| deep_canvas_effects::particles::surface::moves(doc, of);
     (doc["items"].as_object().into_iter().flatten()).any(|(_, i)| {
         let p = &i["params"];
+        let of = p.pointer("/emit/shape/surface/of").and_then(Value::as_str);
         !p["trail"].is_null()
             || p.pointer("/water/wake/item").is_some()
             || (i["kind"] == "particles@1" && p["space"] == "world")
+            || of.is_some_and(moves)
     })
 }
 
 /// The lines of `doc` whose points read a logic array, or (#468) name an item's anchor.
 fn logic_lines(doc: &Value) -> impl Iterator<Item = &String> {
     let anchored = |i: &Value| {
-        (i.pointer("/params/points")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten())
-        .any(|p| p.as_str().is_some_and(|h| h.contains('#')))
+        elements_in(i.pointer("/params/points"))
+            .any(|p| p.as_str().is_some_and(|h| h.contains('#')))
     };
     (doc["items"].as_object().into_iter().flatten())
         .filter(move |(_, i)| {
@@ -649,4 +655,38 @@ pub(crate) fn timed(frame: &mut Map<String, Value>, counts: &Counts) {
     frame.insert("upload_ms".into(), json!(counts.upload_ms));
     let scene = frame.get("chunk_ms").and_then(Value::as_f64).unwrap_or(0.0);
     frame.insert("chunk_ms".into(), json!(scene + counts.chunk_ms));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sparks_read_earlier_times_only_off_a_surface_that_moves_or_changes_shape() {
+        let sparks_off_a_floor = |more: Option<(&str, Value)>| {
+            let mut doc = json!({"items": {
+                "floor": {"kind": "plate@1", "params": {"grid": [1, 1], "size": [1, 1]}},
+                "sparks": {"kind": "particles@1", "params": {
+                    "emit": {"shape": {"surface": {"of": "floor"}}}}}}});
+            if let Some((path, value)) = more {
+                let (at, name) = path.rsplit_once('/').expect("a name");
+                doc.pointer_mut(at).expect("its place")[name] = value;
+            }
+            reads_earlier(&doc)
+        };
+        let key = |t: &str, value: f64| json!({"t": t, "value": value, "interp": "linear"});
+        let lift = json!({"target": "items/floor/at/pos/1", "type": "number",
+            "keys": {"k0": key("0s", 0.0), "k1": key("1s", 1.0)}});
+        let skin = json!({"logic": "weaver", "positions": "points", "item": "floor"});
+        let drape = json!({"kind": "mesh.logic@1", "params": {"skin": skin}});
+        let cloth = json!({"lab.cloth.positions": {"skin": {"item": "floor"}}});
+        assert!(!sparks_off_a_floor(None), "it stands still");
+        for (what, more) in [
+            ("keys lift it", ("/channels", json!({"lift": lift}))),
+            ("a program shapes it", ("/items/drape", drape)),
+            ("a world shapes it", ("/arrays", cloth)),
+        ] {
+            assert!(sparks_off_a_floor(Some(more)), "{what}");
+        }
+    }
 }

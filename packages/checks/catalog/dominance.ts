@@ -174,7 +174,7 @@ export async function runDominance(input: DominanceInput, play: PlayedInput | un
   });
 
   const paths = [...new Set([offered!, taken!, reach.path])];
-  const common = { span: play.span ?? 120, values: paths, frames: [], ...(play.piece_seed ? { piece_seed: play.piece_seed } : {}), ...(iface ? { play: iface } : {}) };
+  const common = { span: play.span ?? 120, values: paths, frames: [], ...(play.piece_seed ? { piece_seed: play.piece_seed } : {}), ...(play.clock ? { clock: play.clock } : {}), ...(iface ? { play: iface } : {}) };
   const seeds = Array.from({ length: n }, (_, i) => runSeed(play.seed, i));
   const reached = (a: Answer): boolean => (a.values[reach.path] ?? []).some((v) => Number(list(v)[reach.row] ?? 0) !== 0);
   const tracks: string[] = [];

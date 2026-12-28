@@ -3,7 +3,16 @@ use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
-use crate::{bind_group, write_texture, Renderer};
+use crate::{bind_group, write_texture, PassSet, Renderer};
+
+const FEWEST_PAGES: usize = 2;
+
+pub(crate) fn pages(scene: &Scene, recorded: PassSet) -> usize {
+    match recorded.has(PassSet::READ_BACK) {
+        true => PAGES,
+        false => scene.pages.len().clamp(FEWEST_PAGES, PAGES),
+    }
+}
 
 pub(crate) struct AtlasTexture {
     pub(crate) texture: wgpu::Texture,
@@ -16,13 +25,14 @@ impl AtlasTexture {
         d: &deep_gpu::counted::Wgpu,
         layout: &wgpu::BindGroupLayout,
         sampler: &wgpu::Sampler,
+        pages: usize,
     ) -> AtlasTexture {
         let texture = d.create_texture(&wgpu::TextureDescriptor {
             label: Some("scene3d glyph atlas"),
             size: wgpu::Extent3d {
                 width: PAGE,
                 height: PAGE,
-                depth_or_array_layers: PAGES as u32,
+                depth_or_array_layers: pages as u32,
             },
             mip_level_count: 1,
             sample_count: 1,
@@ -47,22 +57,26 @@ impl AtlasTexture {
         AtlasTexture {
             texture,
             bind,
-            generations: vec![None; PAGES],
+            generations: vec![None; pages],
         }
     }
 }
 
 impl Renderer {
     pub(crate) fn upload_pages(&mut self, device: &Device, scene: &Scene) {
-        let mut layers = scene.layers.iter().chain(self.in_hand.layers());
-        if layers.all(|l| l.labels.is_empty()) {
+        if (scene.layers.iter().chain(self.in_hand.layers())).all(|l| l.labels.is_empty()) {
             self.atlas = None;
             return;
+        }
+        let pages = pages(scene, self.recorded);
+        if (self.atlas.as_ref()).is_some_and(|a| a.generations.len() < pages) {
+            self.atlas = None;
+            self.forget_encodings();
         }
         let (layout, sampler) = &self.mask;
         let atlas = self
             .atlas
-            .get_or_insert_with(|| AtlasTexture::new(&device.device, layout, sampler));
+            .get_or_insert_with(|| AtlasTexture::new(&device.device, layout, sampler, pages));
         for (i, page) in scene.pages.iter().enumerate().take(PAGES) {
             if atlas.generations[i] == Some(page.generation) {
                 continue;

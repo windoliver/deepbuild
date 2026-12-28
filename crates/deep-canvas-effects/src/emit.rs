@@ -3,6 +3,7 @@
 //! graph is ever written, one `let` per step in evaluation order, so the text a GPU compiles
 //! never comes from a document. A pass is a full-screen triangle whose fragment runs the steps.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use serde_json::Value;
@@ -19,7 +20,7 @@ pub const FRAME: &str = "struct Frame {
     eye: vec4<f32>,
     // The output's width and height in px, and their reciprocals.
     size: vec4<f32>,
-    // x: t in seconds; the rest unused.
+    // x: t in seconds; y: the lens's mapping; zw: half the view over its focal length.
     time: vec4<f32>,
     // x: the item's seed.
     seed: vec4<u32>,
@@ -298,6 +299,13 @@ fn cast(expr: &str, from: &Ty, to: &Ty) -> String {
     }
 }
 
+fn step_named<'a>(steps: &'a BTreeMap<String, Step>, name: &str) -> Option<&'a Step> {
+    steps.get(name).or_else(|| {
+        let bodies = steps.values().filter_map(|s| s.body.as_deref());
+        bodies.filter_map(|b| step_named(&b.steps, name)).next()
+    })
+}
+
 struct W<'a> {
     c: &'a Checked,
     out: String,
@@ -395,6 +403,15 @@ impl W<'_> {
         }
     }
 
+    fn camera_matrix(&self, s: &Step, port: &str) -> Option<&str> {
+        let Some(Arg::Ref(name, None)) = s.args.get(port) else {
+            return None;
+        };
+        let camera = step_named(&self.c.op.steps, name).filter(|s| s.op.starts_with("camera@"))?;
+        let bends = self.c.op.kind == Kind::Pass && matches!(self.arg_ty(s, "b"), Ty::V(_, 4));
+        camera.fields.get("of")?.as_str().filter(|_| bends)
+    }
+
     fn layer(&self, s: &Step) -> String {
         let Some(From::Layers(maps)) = self.input_of(s, "tex").map(|i| &i.from) else {
             return String::new();
@@ -406,6 +423,13 @@ impl W<'_> {
                 ", u32(clamp({}, 0i, {last}i))",
                 self.arg_as(s, "layer", &Ty::I32)
             ),
+        }
+    }
+
+    fn guarded(&mut self, s: &Step, store: &str) {
+        match &s.when {
+            Some(w) => self.line(&format!("if {} {{ {store} }}", ident(w))),
+            None => self.line(store),
         }
     }
 
@@ -433,10 +457,7 @@ impl W<'_> {
                 "atomic{f}(&out_{buf}[min({i}, {}u)], {v});",
                 out.count.max(1) - 1
             );
-            match &s.when {
-                Some(w) => self.line(&format!("if {} {{ {store} }}", ident(w))),
-                None => self.line(&store),
-            }
+            self.guarded(s, &store);
             return;
         }
         if name == "store" {
@@ -458,10 +479,7 @@ impl W<'_> {
             let store = format!(
                 "textureStore(out_{tex}, min({at}, textureDimensions(out_{tex}) - {vt}<u32>(1u)), {v});"
             );
-            match &s.when {
-                Some(w) => self.line(&format!("if {} {{ {store} }}", ident(w))),
-                None => self.line(&store),
-            }
+            self.guarded(s, &store);
             return;
         }
         if name == "write" {
@@ -482,10 +500,7 @@ impl W<'_> {
             } else {
                 format!("out_{buf}[min({i}, {last}u)] = {v};")
             };
-            match &s.when {
-                Some(w) => self.line(&format!("if {} {{ {store} }}", ident(w))),
-                None => self.line(&store),
-            }
+            self.guarded(s, &store);
             return;
         }
         if self.procedural(id, s, name) {
@@ -576,20 +591,8 @@ impl W<'_> {
                 format!("{ow}({})", parts.join(", "))
             }
             "split" => {
-                let pick: String = s
-                    .fields
-                    .get("pick")
-                    .and_then(Value::as_str)
-                    .unwrap_or("x")
-                    .chars()
-                    .map(|c| match c {
-                        'r' => 'x',
-                        'g' => 'y',
-                        'b' => 'z',
-                        'a' => 'w',
-                        c => c,
-                    })
-                    .collect();
+                let pick = s.fields.get("pick").and_then(Value::as_str);
+                let pick = crate::graph::pick_xyzw(pick.unwrap_or("x"));
                 let x = self.raw(s, "x");
                 let xt = self.arg_ty(s, "x");
                 if xt == Ty::Int {
@@ -616,7 +619,23 @@ impl W<'_> {
             "div" => bin(self, "/"),
             "rem" => bin(self, "%"),
             "mul" => match self.arg_ty(s, "a") {
-                Ty::Mat(_) => format!("{} * {}", self.raw(s, "a"), self.raw(s, "b")),
+                Ty::Mat(_) => {
+                    let (a, b) = (self.raw(s, "a"), self.raw(s, "b"));
+                    let through = match self.camera_matrix(s, "a") {
+                        Some("clip") => {
+                            format!("lens_clip({a} * {b}, frame.time.zw, frame.time.y)")
+                        }
+                        Some("inverse_clip") => {
+                            format!("{a} * lens_unclip({b}, frame.time.zw, frame.time.y)")
+                        }
+                        _ => format!("{a} * {b}"),
+                    };
+                    let bends = through.contains("lens_");
+                    if bends && !self.globals.contains(deep_canvas::lens::WGSL) {
+                        self.globals.push_str(deep_canvas::lens::WGSL);
+                    }
+                    through
+                }
                 _ => bin(self, "*"),
             },
             // WGSL's min and max as the spec defines them, "e2 if e2 < e1, else e1" (and the

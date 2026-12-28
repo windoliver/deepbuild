@@ -16,7 +16,7 @@ export default async function (deep: any): Promise<void> {
     qualification: { fixtures: [{ name: 'corridor', params: { play: CORRIDOR_PLAY, reward: 'won', steps: 200, seed: 1 }, inputs: { piece: CORRIDOR }, expect: { policy: CORRIDOR_POLICY } }] },
   });
   await deep.registerJobTool('train', {
-    tool: 'deep-train@1.0.0',
+    tool: 'deep-train@1.1.0',
     params: PARAMS,
     run: { dir: 'tool', entry: 'train.mjs' },
     qualification: { same_bytes: true },

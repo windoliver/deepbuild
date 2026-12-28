@@ -12,6 +12,7 @@ pub mod classes;
 pub mod device;
 pub mod keys;
 pub mod kit;
+pub mod local;
 pub mod look;
 pub mod module;
 pub mod pads;

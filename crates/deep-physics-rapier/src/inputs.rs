@@ -372,7 +372,20 @@ impl Rapier {
                     if self.vehicles.plant != crate::VehiclePlant::PlaceKeepsAngular {
                         rb.set_angvel(Vector::ZERO, true);
                     }
+                    self.vehicles.settle(&i.target, &self.world);
                     self.placed.push(i.target.clone());
+                }
+                "repair" => {
+                    if !self.bodywork.repair(&i.target) {
+                        let what = format!("{} has no dents to repair", i.target);
+                        let r = refusal(
+                            "out_of_range",
+                            "inputs/target".into(),
+                            json!(i.target),
+                            what,
+                        );
+                        return Err(Box::new(r));
+                    }
                 }
                 other => {
                     let what = format!("the input {other} isn't run by this backend interface");
@@ -427,17 +440,14 @@ impl Rapier {
             return Vec::new();
         }
         let body = serde_json::to_vec(&bits).expect("strengths serialize");
-        [STRENGTHS, &(body.len() as u64).to_le_bytes(), &body].concat()
+        crate::frame::tagged(STRENGTHS, &body)
     }
 
     /// Loads the strengths a checkpoint's bytes carry, and returns what follows them.
     pub(crate) fn strengths_of<'a>(&mut self, rest: &'a [u8]) -> &'a [u8] {
-        let Some(after) = rest.strip_prefix(STRENGTHS) else {
+        let Some((body, rest)) = crate::frame::tagged_of(rest, STRENGTHS) else {
             return rest;
         };
-        let (len, after) = after.split_at(8.min(after.len()));
-        let n = u64::from_le_bytes(len.try_into().unwrap_or([0; 8])) as usize;
-        let (body, rest) = after.split_at(n.min(after.len()));
         let bits: BTreeMap<String, u64> = serde_json::from_slice(body).unwrap_or_default();
         for (id, f) in &mut self.forces {
             if let Some(b) = bits.get(id.as_str()) {
@@ -510,7 +520,6 @@ impl Rapier {
 #[cfg(test)]
 mod tests {
     use deep_canvas_physics::backend::{Backend, BodyState, Input, Targets};
-    use deep_canvas_physics::caps::RAPIER3D;
     use serde_json::{json, Value};
 
     use crate::Rapier;
@@ -533,12 +542,7 @@ mod tests {
                        "crate": {"kind": "box", "half": [0.25, 0.25, 0.25]}},
             "bodies": bodies, "forces": forces
         });
-        let table = &deep_canvas_physics::roles::TABLE;
-        let w = deep_canvas_physics::check::check(&doc, &RAPIER3D, table)
-            .unwrap_or_else(|e| panic!("{e:?}"));
-        let mut b = Rapier::default();
-        b.build(&w).unwrap();
-        b
+        crate::tests::built(&doc)
     }
 
     /// `steps` steps, the first with `inputs` as `(kind, target, data)`.

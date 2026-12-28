@@ -16,7 +16,7 @@ pub mod lens;
 /// The emission target's format: linear radiance, half floats.
 pub const EMISSION: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-pub const PLANTED: [&str; 11] = [
+pub const PLANTED: [&str; 18] = [
     "normal_hidden_face_through_bias",
     "emission_hidden_face_through_bias",
     "hair_lobe_over_base",
@@ -28,6 +28,13 @@ pub const PLANTED: [&str; 11] = [
     "emission_dimmed_without_coat",
     "emission_target_undimmed",
     "final_emission_outside_coat",
+    "final_ignores_rotation",
+    "final_stretches_refraction_only",
+    "final_stretches_reflection_only",
+    "final_refracts_round",
+    "published_flakes_and_retroreflection",
+    "softbox_from_its_nearest_point",
+    "softbox_lights_the_base_alone",
 ];
 
 pub(crate) fn planted_source(source: &str, planted: &crate::Planted) -> String {
@@ -46,6 +53,12 @@ pub(crate) fn planted_source(source: &str, planted: &crate::Planted) -> String {
             "GLOW_DIMMED_WITHOUT_COAT",
         ),
         (planted.emission_target_undimmed, "TARGET_GLOW_UNDIMMED"),
+        (planted.flakes_as_published, "FLAKES_AS_PUBLISHED"),
+        (
+            planted.lamp_from_its_nearest_point,
+            "LAMP_FROM_ITS_NEAREST_POINT",
+        ),
+        (planted.lamp_on_the_base_alone, "LAMP_ON_THE_BASE_ALONE"),
     ] {
         if on {
             let off = format!("const {name}: bool = false;");
@@ -135,7 +148,7 @@ pub enum EmissionFrame {
     },
 }
 
-fn made(
+pub(crate) fn made(
     d: &deep_gpu::counted::Wgpu,
     label: &str,
     size: [u32; 2],
@@ -337,21 +350,7 @@ impl Core {
                     module,
                     ("mesh_vs", &crate::mesh_buffers()),
                     Some(("emission_fs", &[target(EMISSION, None)])),
-                    // The frame's resolved depth, read only (#1173: from a pixel's first covered
-                    // sample, not its centre): a few units of bias toward the eye (reversed Z:
-                    // greater is nearer) keep its own surface's ties, while what lies behind it
-                    // fails.
-                    Some(wgpu::DepthStencilState {
-                        format: DEPTH,
-                        depth_write_enabled: Some(false),
-                        depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                        stencil: Default::default(),
-                        bias: wgpu::DepthBiasState {
-                            constant: 64,
-                            slope_scale: 1.0,
-                            clamp: 0.0,
-                        },
-                    }),
+                    Some(own_depth()),
                 )
             })
             .clone();
@@ -361,6 +360,23 @@ impl Core {
             draws,
             shown,
         })
+    }
+}
+
+/// The frame's resolved depth, read only (#1173: from a pixel's first covered sample, not its
+/// centre): a few units of bias toward the eye (reversed Z: greater is nearer) keep its own
+/// surface's ties, while what lies behind it fails.
+pub(crate) fn own_depth() -> wgpu::DepthStencilState {
+    wgpu::DepthStencilState {
+        format: DEPTH,
+        depth_write_enabled: Some(false),
+        depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+        stencil: Default::default(),
+        bias: wgpu::DepthBiasState {
+            constant: 64,
+            slope_scale: 1.0,
+            clamp: 0.0,
+        },
     }
 }
 
@@ -386,16 +402,16 @@ impl Core {
         held: bool,
     ) -> wgpu::RenderPipeline {
         let layout = self.shown_layout(&device.device, groups).1.clone();
-        let (entry, bias) = match held {
-            true => ("held_normal_fs", wgpu::DepthBiasState::default()),
-            false => (
-                "normal_fs",
-                wgpu::DepthBiasState {
-                    constant: 64,
-                    slope_scale: 1.0,
-                    clamp: 0.0,
+        let (entry, depth) = match held {
+            true => (
+                "held_normal_fs",
+                wgpu::DepthStencilState {
+                    depth_write_enabled: Some(true),
+                    bias: Default::default(),
+                    ..own_depth()
                 },
             ),
+            false => ("normal_fs", own_depth()),
         };
         self.normal_pipe[usize::from(held)]
             .get_or_insert_with(|| {
@@ -406,13 +422,7 @@ impl Core {
                     module,
                     ("mesh_vs", &crate::mesh_buffers()),
                     Some((entry, &[target(EMISSION, None)])),
-                    Some(wgpu::DepthStencilState {
-                        format: DEPTH,
-                        depth_write_enabled: Some(held),
-                        depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                        stencil: Default::default(),
-                        bias,
-                    }),
+                    Some(depth),
                 )
             })
             .clone()

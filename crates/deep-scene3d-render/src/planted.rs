@@ -22,6 +22,7 @@ pub struct Planted {
     pub clears_whole_target: bool,
     pub guard_passes_local_tone: bool,
     pub guard_refuses_dof: bool,
+    pub lens: crate::lens_resample::Planted,
     pub motion: motion::Planted,
     /// #431: the emission target is the color target's excess over 1, never the emitted radiance.
     pub emission_thresholds_color: bool,
@@ -36,6 +37,13 @@ pub struct Planted {
     pub emission_dimmed_without_coat: bool,
     pub emission_target_undimmed: bool,
     pub final_emission_outside_coat: bool,
+    pub catch: crate::path::CatchPlanted,
+    pub flakes_as_published: bool,
+    pub lamp_from_its_nearest_point: bool,
+    pub lamp_on_the_base_alone: bool,
+    pub final_ignores_rotation: bool,
+    pub final_reflects_round: bool,
+    pub final_refracts_round: bool,
     pub spread_64: bool,
     /// #458: the core velocity target leaves out an instancer's elements.
     pub instanced_skips_velocity: bool,
@@ -125,6 +133,7 @@ pub struct Planted {
     pub atmosphere_tables_every_frame: bool,
     /// #503: a video background's frame prefiltered into the environment, keyed per frame.
     pub video_background_prefiltered: bool,
+    pub hdr_sky_as_srgb8: bool,
     /// #1174: screen-size labels draw in the geometry pass at the internal size, before the
     /// upscale, as the base drew them.
     pub labels_before_upscale: bool,

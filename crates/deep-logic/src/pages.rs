@@ -20,13 +20,15 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use deep_canvas::canon::hex;
 use deep_canvas_sandbox::layouts;
 use deep_sandbox_wasmtime::layouts::{judge, program, Judged};
 use deep_sandbox_wasmtime::service::{Budget, Sandbox};
+use deep_sandbox_wasmtime::Runner;
 use serde_json::{json, Value};
 use sha2::Digest as _;
 
-use crate::piece::{clash, global_at, refusal};
+use crate::piece::{clash, global_at, refusal, unknown};
 
 pub mod cells;
 
@@ -50,15 +52,7 @@ pub fn sha(bytes: &[u8]) -> Hash {
     sha2::Sha256::digest(bytes).into()
 }
 
-pub fn hex(h: &Hash) -> String {
-    h.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn bytes_hex(b: &[u8]) -> String {
-    b.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn unhex_bytes(s: &str) -> Option<Vec<u8>> {
+pub(crate) fn unhex_bytes(s: &str) -> Option<Vec<u8>> {
     (0..s.len())
         .step_by(2)
         .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
@@ -168,20 +162,17 @@ pub(crate) fn of(
             "pages is {max, slots, moves, lead, init, written_max, web_max}".into(),
         )
     })?;
-    for k in o.keys() {
-        if ![
-            "max",
-            "slots",
-            "moves",
-            "lead",
-            "init",
-            "written_max",
-            "web_max",
-        ]
-        .contains(&k.as_str())
-        {
-            return Err(bad(k, format!("pages has no field {k}")));
-        }
+    let known = [
+        "max",
+        "slots",
+        "moves",
+        "lead",
+        "init",
+        "written_max",
+        "web_max",
+    ];
+    if let Some(k) = unknown(v, &known) {
+        return Err(bad(k, format!("pages has no field {k}")));
     }
     let num = |k: &str, lo: u64, hi: u64, default: Option<u64>| -> Result<u64, Value> {
         match o.get(k) {
@@ -683,11 +674,12 @@ impl State {
     }
 
     /// Writes the slot table into memory.
-    fn table(&self, p: &Pages, memory: &mut [u8]) {
+    fn table(&self, p: &Pages, runner: &mut Runner) {
         let at = p.table_at();
-        for (j, (page, fresh)) in self.slots.iter().enumerate() {
-            memory[at + 8 * j..][..4].copy_from_slice(&page.to_le_bytes());
-            memory[at + 8 * j + 4..][..4].copy_from_slice(&fresh.to_le_bytes());
+        let table = (runner.span_mut("memory", at..at + 8 * self.slots.len())).expect("a memory");
+        for (slot, (page, fresh)) in table.as_chunks_mut::<8>().0.iter_mut().zip(&self.slots) {
+            slot[..4].copy_from_slice(&page.to_le_bytes());
+            slot[4..].copy_from_slice(&fresh.to_le_bytes());
         }
     }
 
@@ -706,7 +698,7 @@ impl State {
         &mut self,
         p: &Pages,
         k: i64,
-        memory: &mut [u8],
+        runner: &mut Runner,
         pagers: Pagers,
     ) -> Vec<u32> {
         self.moved = 0;
@@ -731,6 +723,7 @@ impl State {
             let at = p.slot_at(m.slot);
             let (old, _) = self.slots[m.slot as usize];
             if old != NONE && self.dirty.contains(&m.slot) && !pagers.skips_dirty_writeback {
+                let memory = runner.memory("memory").expect("a memory");
                 let h = self.store.borrow_mut().put(old, &memory[at..at + SIZE]);
                 self.set(
                     old,
@@ -740,15 +733,16 @@ impl State {
                     },
                 );
             }
+            let slot = runner.span_mut("memory", at..at + SIZE).expect("a memory");
             let fresh = match self.map.get(&m.page) {
                 Some(e) => {
                     let (b, was_late) = self.store.borrow_mut().get(&e.hash);
                     self.late += u64::from(was_late);
-                    memory[at..at + SIZE].copy_from_slice(&b);
+                    slot.copy_from_slice(&b);
                     0
                 }
                 None => {
-                    memory[at..at + SIZE].fill(0);
+                    slot.fill(0);
                     self.generated.insert(m.page);
                     1
                 }
@@ -759,7 +753,7 @@ impl State {
             self.moves += 1;
             touched.push((at / SIZE) as u32);
         }
-        self.table(p, memory);
+        self.table(p, runner);
         touched
     }
 
@@ -930,32 +924,25 @@ impl State {
         if drops_map {
             return (0, 0);
         }
-        let mut seen = HashSet::new();
-        let mut entries = 0;
-        for (page, e) in &self.map {
-            if !e.written && p.init_pages.get(page).is_some_and(|(h, _)| *h == e.hash) {
-                continue;
-            }
-            entries += 1;
-            seen.insert(e.hash);
-        }
-        (entries, seen.len() * SIZE)
+        let distinct: HashSet<Hash> = self.to_save(p).map(|(_, h)| h).collect();
+        (self.to_save(p).count(), distinct.len() * SIZE)
+    }
+
+    fn to_save<'a>(&'a self, p: &'a Pages) -> impl Iterator<Item = (u32, Hash)> + 'a {
+        let init = move |page: &u32| p.init_pages.get(page).map(|(h, _)| *h);
+        (self.map.iter())
+            .filter(move |(page, e)| e.written || init(page) != Some(e.hash))
+            .map(|(page, e)| (*page, e.hash))
     }
 
     /// The written entries and their bytes once each, as a save keeps them.
     pub fn saved(&self, p: &Pages) -> Saved {
+        let entries: Vec<(u32, Hash)> = self.to_save(p).collect();
         let mut seen = HashSet::new();
-        let mut bytes = Vec::new();
-        let mut entries = Vec::new();
-        for (page, e) in &self.map {
-            if p.init_pages.get(page).is_some_and(|(h, _)| *h == e.hash) && !e.written {
-                continue;
-            }
-            entries.push((*page, e.hash));
-            if seen.insert(e.hash) {
-                bytes.push((e.hash, self.store.borrow_mut().get(&e.hash).0));
-            }
-        }
+        let bytes = (entries.iter().map(|(_, h)| *h))
+            .filter(|h| seen.insert(*h))
+            .map(|h| (h, self.store.borrow_mut().get(&h).0))
+            .collect();
         (entries, bytes)
     }
 
@@ -963,7 +950,7 @@ impl State {
     pub fn json(&self, p: &Pages) -> Value {
         let (entries, bytes) = self.saved(p);
         json!({"map": entries.iter().map(|(p, h)| json!([p, hex(h)])).collect::<Vec<_>>(),
-               "bytes": bytes.iter().map(|(h, b)| json!([hex(h), bytes_hex(b)])).collect::<Vec<_>>(),
+               "bytes": bytes.iter().map(|(h, b)| json!([hex(h), hex(b)])).collect::<Vec<_>>(),
                "slots": self.slots, "dirty": self.dirty, "queue": self.queue.iter().map(|m| json!([m.step, m.page, m.slot])).collect::<Vec<_>>()})
     }
 
@@ -1088,24 +1075,19 @@ impl State {
 
     /// The state `encode` gave, its versions put in `store`; its entries over init's.
     pub fn decode(p: &Pages, store: Shared, mut b: &[u8]) -> Option<State> {
-        fn take<'a>(b: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
-            let (head, rest) = (b.get(..n)?, b.get(n..)?);
-            *b = rest;
-            Some(head)
-        }
         fn u32_of(b: &mut &[u8]) -> Option<u32> {
-            Some(u32::from_le_bytes(take(b, 4)?.try_into().ok()?))
+            Some(u32::from_le_bytes(b.split_off(..4)?.try_into().ok()?))
         }
         let mut s = State::new(p, store);
         let mut entries = Vec::new();
         for _ in 0..u32_of(&mut b)? {
             let page = u32_of(&mut b)?;
-            let h: Hash = take(&mut b, 32)?.try_into().ok()?;
+            let h: Hash = b.split_off(..32)?.try_into().ok()?;
             entries.push((page, h));
         }
         for _ in 0..u32_of(&mut b)? {
-            let h: Hash = take(&mut b, 32)?.try_into().ok()?;
-            let bytes = take(&mut b, SIZE)?;
+            let h: Hash = b.split_off(..32)?.try_into().ok()?;
+            let bytes = b.split_off(..SIZE)?;
             if sha(bytes) != h {
                 return None;
             }
@@ -1136,7 +1118,7 @@ impl State {
             s.dirty.insert(u32_of(&mut b)?);
         }
         for _ in 0..u32_of(&mut b)? {
-            let step = i64::from_le_bytes(take(&mut b, 8)?.try_into().ok()?);
+            let step = i64::from_le_bytes(b.split_off(..8)?.try_into().ok()?);
             s.queue.push_back(Move {
                 step,
                 page: u32_of(&mut b)?,
@@ -1172,11 +1154,9 @@ pub fn web_refused(
 impl Pages {
     /// What the web runner reads of it (`web_plan`): its fields, and init's pages by number.
     pub fn web(&self) -> Value {
-        use base64::Engine as _;
-        let b64 = base64::engine::general_purpose::STANDARD;
         json!({"max": self.max, "slots": self.slots, "moves": self.moves, "lead": self.lead,
                "written_max": self.written_max, "web_max": self.web_max.unwrap_or(256 * MIB), "at": self.at,
-               "init": self.init_pages.iter().map(|(p, (_, b))| json!([p, b64.encode(b)])).collect::<Vec<_>>()})
+               "init": self.init_pages.iter().map(|(p, (_, b))| json!([p, deep_canvas::base64::encode(b)])).collect::<Vec<_>>()})
     }
 }
 

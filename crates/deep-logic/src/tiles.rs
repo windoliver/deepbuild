@@ -1,8 +1,9 @@
+use deep_canvas::document::elements_in;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::bake;
-use crate::piece::{refusal, Item};
+use crate::piece::{refusal, unknown, Item};
 use crate::world::Record;
 
 const FIELDS: [&str; 6] = ["grid", "rules", "precedence", "seed", "terrains", "tiles"];
@@ -38,7 +39,7 @@ pub fn build(v: &Value) -> Result<Table, Vec<Value>> {
     let decl = v
         .as_object()
         .ok_or_else(|| no("tiles is {grid, rules, precedence?, seed, terrains, tiles}".into()))?;
-    if let Some(k) = decl.keys().find(|k| !FIELDS.contains(&k.as_str())) {
+    if let Some(k) = unknown(v, &FIELDS) {
         return Err(no(format!("tiles has no field {k}")));
     }
     let grid = decl
@@ -49,16 +50,10 @@ pub fn build(v: &Value) -> Result<Table, Vec<Value>> {
         .get("shape")
         .and_then(Value::as_str)
         .unwrap_or("square");
-    let size: Vec<usize> = grid
-        .get("size")
-        .and_then(Value::as_array)
-        .map(|s| {
-            s.iter()
-                .filter_map(Value::as_u64)
-                .map(|n| n as usize)
-                .collect()
-        })
-        .unwrap_or_default();
+    let size: Vec<usize> = elements_in(grid.get("size"))
+        .filter_map(Value::as_u64)
+        .map(|n| n as usize)
+        .collect();
     let [cols, rows] = size[..] else {
         return Err(no(
             "tiles.grid.size is [cols, rows], two whole numbers".into()
@@ -95,16 +90,10 @@ pub fn build(v: &Value) -> Result<Table, Vec<Value>> {
         .get("seed")
         .filter(|s| !s.is_null())
         .ok_or_else(|| no("tiles.seed draws among equal tiles".into()))?;
-    let terrains: Vec<String> = decl
-        .get("terrains")
-        .and_then(Value::as_array)
-        .map(|t| {
-            t.iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
+    let terrains: Vec<String> = elements_in(decl.get("terrains"))
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect();
     let unique = terrains
         .iter()
         .enumerate()

@@ -3,7 +3,8 @@ use deep_canvas_physics::occurrence::{self, Row};
 use deep_canvas_physics::query;
 use serde_json::{json, Value};
 
-use super::{dims, probe, Plan, Run, Stop, Trace, NO_TRACK};
+use super::{dims, probe, refused, Plan, Run, Stop, Trace, NO_TRACK};
+use crate::source::KEPT;
 
 const SPAN_S: i64 = 60;
 
@@ -59,21 +60,15 @@ impl Until {
 impl Run {
     pub(super) fn readings(&self, call: &Value) -> Option<Value> {
         let (world, probes) = (call.get("world")?, call.get("probes")?.as_array()?);
-        let built = self.build(world).and_then(dims::solid("physics.query"));
-        let (w, mut b) = match built {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
+        let held = json!({KEPT: call.get("assets")});
+        let world = &or_answer!(crate::bound::expand(Some(&held), world).map_err(|e| refused(&e)));
+        let (w, mut b) = or_answer!(self.build(world).and_then(dims::solid("physics.query")));
         let h = occurrence::step_flicks(&w);
         let span = world.get("span").and_then(Value::as_i64);
+        let steps = (span.unwrap_or(SPAN_S * FLICKS_PER_SECOND) / h) as u64;
         let plan = Plan {
-            steps: (span.unwrap_or(SPAN_S * FLICKS_PER_SECOND) / h) as u64,
-            scene: None,
             every: u64::MAX,
-            guard: false,
-            ftz_at: None,
-            shift: None,
-            track: &NO_TRACK,
+            ..Plan::of(steps, &NO_TRACK)
         };
         let needs = probes.iter().map(|p| Need::of(p, h as u64)).collect();
         let mut t = Trace {
@@ -85,7 +80,7 @@ impl Run {
         }
         let bake =
             json!({"positions": t.positions, "occurrences": occurrence::listed(&t.occurrences)});
-        let columns = probe::Columns::of(&bake, h, plan.steps);
+        let columns = probe::Columns::of(&bake, h, steps);
         let mut readings = Vec::new();
         for p in probes {
             let (kind, p) = p.as_object()?.iter().next()?;

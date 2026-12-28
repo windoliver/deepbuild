@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use deep_canvas::canon::hex;
 use deep_canvas_sandbox::rewrite::{self, BLOCK, GLOBAL, PAGES, START, WRITE_AT};
 #[cfg(not(target_arch = "wasm32"))]
 use deep_sandbox_wasmtime::Program;
@@ -159,11 +160,7 @@ impl Record {
     }
     /// An item's checkpoints, as `(step, deep hash)`.
     pub fn deep(&self, id: &str) -> Vec<(i64, String)> {
-        self.checkpoints
-            .get(id)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        deep_canvas::document::elements_in(self.checkpoints.get(id))
             .filter_map(|c| {
                 Some((
                     c.get("step")?.as_i64()?,
@@ -192,12 +189,7 @@ impl Record {
             let name = format!("{}.occurrences", item.id);
             let mut list = Vec::new();
             for (k, (_, arrays)) in &self.steps {
-                for row in arrays
-                    .get(&name)
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                {
+                for row in deep_canvas::document::elements_in(arrays.get(&name)) {
                     let offset = row.get("offset").and_then(Value::as_i64).unwrap_or(0);
                     let mut r = json!({"step": k, "t": k * item.step + offset});
                     if let (Some(o), Some(fields)) = (r.as_object_mut(), row.as_object()) {
@@ -328,6 +320,7 @@ pub(crate) struct Live {
     pages_ns: u64,
     dirty: BTreeSet<u32>,
     table: Vec<Page>,
+    untabled: BTreeSet<u32>,
     /// The pages written since the last keyframe stored (crate::keyframes).
     pub(crate) kdirty: BTreeSet<u32>,
     /// #551: the pages written since the rollback ring's last match step.
@@ -515,6 +508,44 @@ pub(crate) fn merge_shared(earlier: Option<Shared>, later: Shared) -> Shared {
 }
 
 impl Live {
+    fn of(runner: Runner, names: Rc<Names>, item: &Item) -> Live {
+        Live {
+            runner,
+            names,
+            failed: false,
+            next: 0,
+            ran: 0,
+            last: -1,
+            arrays: Vec::new(),
+            prev: Vec::new(),
+            cursor: BTreeMap::new(),
+            pending: BTreeMap::new(),
+            asked: None,
+            mirrors: Vec::new(),
+            late: false,
+            filled: None,
+            mirror_ns: 0,
+            read_ns: 0,
+            pages_ns: 0,
+            dirty: BTreeSet::new(),
+            table: Vec::new(),
+            untabled: BTreeSet::new(),
+            kdirty: BTreeSet::new(),
+            rdirty: BTreeSet::new(),
+            stored: Vec::new(),
+            checked: None,
+            spacing: item.every,
+            rerun: false,
+            spare: None,
+            forked: None,
+            previewed: None,
+            preview: preview_region(item),
+            paged: None,
+            stepping: Default::default(),
+            standing: Vec::new(),
+        }
+    }
+
     /// This state as a checkpoint holds it, with `memory`.
     pub(crate) fn stored(&mut self, memory: Shared) -> Stored {
         Stored {
@@ -533,7 +564,7 @@ impl Live {
         }
     }
     pub(crate) fn synced(&mut self, whole: bool, aliases: bool) -> &[Page] {
-        let dirty = std::mem::take(&mut self.dirty);
+        let untabled = std::mem::take(&mut self.untabled);
         let m = self.runner.memory("memory").unwrap_or(&[]);
         if self.table.len() as u64 != m.len() as u64 / PAGE {
             self.table = pages_of(m);
@@ -541,12 +572,12 @@ impl Live {
             if whole {
                 for (p, held) in self.table.iter_mut().enumerate() {
                     let now = &m[p * PAGE as usize..][..PAGE as usize];
-                    if !dirty.contains(&(p as u32)) && held[..] != *now {
+                    if !untabled.contains(&(p as u32)) && held[..] != *now {
                         *held = page_of(m, p as u32);
                     }
                 }
             }
-            for &p in &dirty {
+            for p in untabled {
                 let fresh = page_of(m, p);
                 let old = std::mem::replace(&mut self.table[p as usize], fresh.clone());
                 if aliases {
@@ -562,7 +593,6 @@ impl Live {
                 }
             }
         }
-        self.dirty = dirty;
         &self.table
     }
     pub(crate) fn globals(&mut self) -> Vec<Val> {
@@ -610,6 +640,7 @@ impl Live {
     /// Marks `pages` written, for the checkpoint ring, the keyframes and the rollback ring.
     pub(crate) fn mark(&mut self, pages: impl IntoIterator<Item = u32> + Clone) {
         self.dirty.extend(pages.clone());
+        self.untabled.extend(pages.clone());
         self.kdirty.extend(pages.clone());
         self.stepping.mark(pages.clone());
         self.rdirty.extend(pages);
@@ -677,24 +708,12 @@ fn encode_globals(globals: &[Val]) -> Vec<u8> {
     out
 }
 
-/// Lower-case hex, two digits a byte, written into one buffer (#3056: a string a byte made a
-/// large memory's state cost a step's time many times over).
-fn hex(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(2 * bytes.len());
-    for b in bytes {
-        out.push(char::from(DIGITS[usize::from(b >> 4)]));
-        out.push(char::from(DIGITS[usize::from(b & 15)]));
-    }
-    out
-}
-
 /// One item's state as [`World::saved`] writes it, its memory and arrays still raw bytes, so a
 /// step can carry it and the hex is written only when something reads it (#3056).
 pub struct Snapshot {
     next: i64,
     failed: bool,
-    memory: Vec<u8>,
+    pub(crate) memory: Vec<Page>,
     globals: Vec<Value>,
     arrays: Vec<u8>,
     pending: Map<String, Value>,
@@ -710,9 +729,47 @@ impl std::fmt::Debug for Snapshot {
             "Snapshot {{ next: {}, failed: {}, memory: {} bytes, arrays: {} bytes }}",
             self.next,
             self.failed,
-            self.memory.len(),
+            self.memory.len() * PAGE as usize,
             self.arrays.len()
         )
+    }
+}
+
+fn unhex(v: &Value) -> Option<Vec<u8>> {
+    let s = v.as_str()?.as_bytes();
+    let digit = |c: u8| char::from(c).to_digit(16);
+    (s.len() % 2 == 0).then_some(())?;
+    (s.as_chunks::<2>().0.iter())
+        .map(|p| Some((digit(p[0])? * 16 + digit(p[1])?) as u8))
+        .collect()
+}
+
+impl Snapshot {
+    pub(crate) fn json(&self, memory: &[u8]) -> Value {
+        let mut v = json!({"next": self.next, "failed": self.failed, "memory": hex(memory), "globals": self.globals,
+               "arrays": hex(&self.arrays), "pending": self.pending});
+        if let Some(p) = &self.pages {
+            v["pages"] = p.clone();
+        }
+        if !self.mirrors.is_empty() {
+            v["mirrors"] = json!(self.mirrors);
+        }
+        v
+    }
+
+    fn read(v: &Value) -> Option<Snapshot> {
+        let memory = unhex(&v["memory"])?;
+        let mirrors = v.get("mirrors").map(|m| serde_json::from_value(m.clone()));
+        Some(Snapshot {
+            next: v["next"].as_i64()?,
+            failed: v["failed"].as_bool()?,
+            memory: (memory.len() % PAGE as usize == 0).then(|| pages_of(&memory))?,
+            globals: v["globals"].as_array()?.clone(),
+            arrays: unhex(&v["arrays"])?,
+            pending: v["pending"].as_object().cloned().unwrap_or_default(),
+            pages: v.get("pages").cloned(),
+            mirrors: mirrors.transpose().ok()?.unwrap_or_default(),
+        })
     }
 }
 
@@ -726,7 +783,7 @@ impl World {
             .map(|(l, item)| Snapshot {
                 next: l.next,
                 failed: l.failed,
-                memory: l.memory().to_vec(),
+                memory: l.synced(false, false).to_vec(),
                 globals: l
                     .globals()
                     .iter()
@@ -755,22 +812,7 @@ impl World {
 
     /// `items` as the plain data [`World::saved`] gives.
     pub fn saved_of(items: &[Snapshot]) -> Value {
-        Value::Array(
-            items
-                .iter()
-                .map(|s| {
-                    let mut v = json!({"next": s.next, "failed": s.failed, "memory": hex(&s.memory), "globals": s.globals,
-                           "arrays": hex(&s.arrays), "pending": s.pending});
-                    if let Some(p) = &s.pages {
-                        v["pages"] = p.clone();
-                    }
-                    if !s.mirrors.is_empty() {
-                        v["mirrors"] = json!(s.mirrors);
-                    }
-                    v
-                })
-                .collect(),
-        )
+        Value::Array(items.iter().map(|s| s.json(&flat(&s.memory))).collect())
     }
 }
 
@@ -799,6 +841,7 @@ pub struct World {
     pub branches: Branches,
     /// #552: the match whose draws its `net.draws` reads derive, and a planted derivation.
     pub draw: crate::draws::Book,
+    pub(crate) clock_through: i64,
 }
 
 pub type Failed = Value;

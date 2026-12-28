@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: kit-pixels.test.ts builds deep-show (full) with cargo into this checkout's target and runs it over every document of the canvas kit, the 3D ones on this machine's GPU" }

@@ -49,7 +49,7 @@ fn open(cx: &mut App, ids: Vec<u64>) -> WindowHandle<Sessions> {
         .expect("a window")
 }
 
-fn tree_of(cx: &mut App, handle: WindowHandle<Sessions>) -> accesskit::TreeUpdate {
+fn tree_of<V: 'static>(cx: &mut App, handle: WindowHandle<V>) -> accesskit::TreeUpdate {
     cx.draw_window(handle.window_id());
     cx.update_window(handle.window_id(), |window, _| {
         access_tree(window.title(), window.access_nodes(), 2.)
@@ -171,12 +171,7 @@ fn an_elements_synthetic_text_runs_are_its_children_and_its_caret_points_into_on
     let handle = cx
         .open_window(WindowOptions::default(), |_, cx| cx.new(|_| Terminal))
         .expect("a window");
-    cx.draw_window(handle.window_id());
-    let tree = cx
-        .update_window(handle.window_id(), |window, _| {
-            access_tree(window.title(), window.access_nodes(), 2.)
-        })
-        .expect("the window is open");
+    let tree = tree_of(cx, handle);
 
     let (_, terminal) = find(&tree, "Terminal");
     let runs: Vec<&str> = terminal

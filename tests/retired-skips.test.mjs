@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { copyFileSync, mkdirSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readRun } from '../scripts/lanes.mjs';
+import { scratch } from './scratch.mjs';
 
 const checkout = fileURLToPath(new URL('../', import.meta.url));
 const retiredId = 'tests/old.test.ts › retired by its redraft';
@@ -17,27 +17,24 @@ const skipped = { id: skippedId, note: '', reason: 'gated on the opt-in variable
 const ownerRetiredId = 'tests/old.test.ts › retired by the owner with no redraft';
 const ownerRetired = { id: ownerRetiredId, note: '', reason: 'retired by #9003 on the owner\'s decision: no test replaces it', approval: '#9003', retired: true };
 
-function tree(t, files) {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'deep-retired-')));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(cwd, file)), { recursive: true });
-    writeFileSync(join(cwd, file), text);
-  }
-  return cwd;
-}
+const tree = (t, files) => realpathSync(scratch(t, 'deep-retired-', files));
 const knownFailures = (skips) => JSON.stringify({ failures: {}, lint: {}, timing: [], skips });
 const stateOf = (run, id) => run.tests.find((row) => row.id === id)?.state;
 
-test('a retired test that still runs reads LISTED whether it fails or passes, and its failure explains the run', (t) => {
-  const cwd = tree(t, { 'scripts/known-failures.json': knownFailures([retired, skipped]) });
-  const failed = readRun({ failures: [{ id: retiredId, state: 'FAIL', message: 'timed out in 5000ms' }], passed: [otherId] }, 1, cwd, []);
-  assert.equal(stateOf(failed, retiredId), 'LISTED');
+function listedEitherWay(t, entry, message) {
+  const { id } = entry;
+  const cwd = tree(t, { 'scripts/known-failures.json': knownFailures([entry, skipped]) });
+  const failed = readRun({ failures: [{ id, state: 'FAIL', message }], passed: [otherId] }, 1, cwd, []);
+  assert.equal(stateOf(failed, id), 'LISTED');
   assert.equal(failed.explained, true);
-  const passed = readRun({ failures: [], passed: [retiredId, otherId] }, 0, cwd, []);
-  assert.equal(stateOf(passed, retiredId), 'LISTED');
+  const passed = readRun({ failures: [], passed: [id, otherId] }, 0, cwd, []);
+  assert.equal(stateOf(passed, id), 'LISTED');
   assert.equal(stateOf(passed, otherId), 'PASS');
-});
+}
+
+test('a retired test that still runs reads LISTED whether it fails or passes, and its failure explains the run', (t) => listedEitherWay(t, retired, 'timed out in 5000ms'));
+
+test('a test its skips entry marks retired with no redraft reads LISTED whether it fails or passes, and its failure explains the run', (t) => listedEitherWay(t, ownerRetired, 'expected 1 to be 0'));
 
 test('a run of a test whose skips entry names no redraft, or of a test no entry names, stays FAIL', (t) => {
   const cwd = tree(t, { 'scripts/known-failures.json': knownFailures([retired, skipped]) });
@@ -45,16 +42,6 @@ test('a run of a test whose skips entry names no redraft, or of a test no entry 
   assert.equal(stateOf(run, skippedId), 'FAIL');
   assert.equal(stateOf(run, otherId), 'FAIL');
   assert.equal(run.explained, false);
-});
-
-test('a test its skips entry marks retired with no redraft reads LISTED whether it fails or passes, and its failure explains the run', (t) => {
-  const cwd = tree(t, { 'scripts/known-failures.json': knownFailures([ownerRetired, skipped]) });
-  const failed = readRun({ failures: [{ id: ownerRetiredId, state: 'FAIL', message: 'expected 1 to be 0' }], passed: [otherId] }, 1, cwd, []);
-  assert.equal(stateOf(failed, ownerRetiredId), 'LISTED');
-  assert.equal(failed.explained, true);
-  const passed = readRun({ failures: [], passed: [ownerRetiredId, otherId] }, 0, cwd, []);
-  assert.equal(stateOf(passed, ownerRetiredId), 'LISTED');
-  assert.equal(stateOf(passed, otherId), 'PASS');
 });
 
 function check(t, files) {

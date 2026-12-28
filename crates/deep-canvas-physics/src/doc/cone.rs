@@ -25,14 +25,24 @@ impl Reader {
         if swing.is_none() && twist.is_none() && damping == 0.0 && friction == 0.0 {
             return None;
         }
+        let turns = matches!(kind, JointKind::Ball | JointKind::Hinge);
+        let mut foreign = Vec::new();
         if kind != JointKind::Ball {
-            for key in ["swing", "twist", "damping", "friction"]
-                .into_iter()
-                .filter(|k| j.contains_key(*k))
-            {
-                let what = format!("{p}/{key} is a ball joint's only");
-                self.refuse("out_of_range", join(p, key), &j[key], what);
-            }
+            foreign.extend([
+                ("swing", "a ball joint's only"),
+                ("twist", "a ball joint's only"),
+            ]);
+        }
+        if !turns {
+            foreign
+                .extend(["damping", "friction"].map(|k| (k, "a ball joint's or a hinge's only")));
+        }
+        foreign.retain(|(k, _)| j.contains_key(*k));
+        for (key, whose) in &foreign {
+            let what = format!("{p}/{key} is {whose}");
+            self.refuse("out_of_range", join(p, key), &j[*key], what);
+        }
+        if !foreign.is_empty() {
             return None;
         }
         if let Some([lo, hi]) = twist.filter(|[lo, hi]| lo > hi) {

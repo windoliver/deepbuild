@@ -22,13 +22,9 @@ impl Run {
             Err(e) => return bare(e),
         };
         let plan = Plan {
-            steps: call.get("steps").and_then(Value::as_u64)?,
             scene: scene.as_ref(),
             every: call.get("every").map_or(Some(1), Value::as_u64)?.max(1),
-            guard: false,
-            ftz_at: None,
-            shift: None,
-            track: &track,
+            ..Plan::of(call.get("steps").and_then(Value::as_u64)?, &track)
         };
         let with_checkpoints = call
             .get("checkpoints")
@@ -70,6 +66,7 @@ impl Run {
                                "occurrences_hash": record["occurrences_hash"], "ring": record["ring"],
                                "threads": t.threads.0, "threads_used": t.threads.1, "islands": t.islands});
         super::breaking::reply(&mut reply, &t);
+        t.crash.reply(&mut reply, call);
         if !t.ragdolls.is_empty() {
             reply["ragdolls"] = Value::Object(std::mem::take(&mut t.ragdolls));
         }

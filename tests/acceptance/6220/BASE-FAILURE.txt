@@ -1,0 +1,22 @@
+Base 19e3a414dd on the Spark (Linux), 2026-12-22: BLOCKED. The suite was not run. Nothing here is a pass.
+
+Why: at 19e3a414dd the sealed module set does not seal ("list_unclosed: logic@1 field race offers the words N with no
+closure ... logic@1.race.cars.drive_max"), so every deep-show export and player test stops at that error, whatever
+#6220 does. That is main's fault, which PR 6221 fixes. A base run here would read main's error, not this suite's
+expected failure, so the run i6220-blind-a was withdrawn on the queue before any GO (ASK 2026-12-22T00:59:16Z, HOLD
+01:00:00Z, WITHDRAW after). No unit started, nothing was built.
+
+Not run, by name:
+- held-picture.test.ts, both tests: BLOCKED.
+- last-step.test.ts, both tests: BLOCKED.
+- node node_modules/typescript/bin/tsc -p tests/acceptance/6220/tsconfig.json: not run (no npm ci in the tree).
+- node scripts/repo-rules.mjs: not run; the folder was read by hand for home paths and comments, none found.
+
+To do, at the first main that holds PR 6221, with the tests unchanged (README: Run it):
+- held-picture.test.ts, first test: expected to FAIL there, with "played to ended: the box is back at its own place,
+  its left edge at 20 px" and the same for "sought to duration (1 s)". Its planted twin is expected to pass.
+  On the Spark, headless Chrome's WebGPU canvas may read back with no pixel set, as #5392's base run found; the test
+  then answers BLOCKED and belongs on a machine whose Chrome reads its canvas back, such as the Mac. A run with
+  CHROME_BIN set to a wrapper that adds --enable-features=Vulkan --use-angle=vulkan was planned and not tried.
+- last-step.test.ts: both tests expected to PASS there (step 60 and the app's step 60 hash at ended and at a seek to
+  duration; the twin's probe one flick early names step 59).

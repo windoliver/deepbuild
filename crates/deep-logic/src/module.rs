@@ -24,11 +24,12 @@ use std::sync::OnceLock;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use deep_canvas::contributed;
-use deep_canvas::kinds::{Entry as KindEntry, Param, ParamType, Version};
+use deep_canvas::document::{elements_in, entries_in};
+use deep_canvas::kinds::{Entry as KindEntry, Param};
 use deep_canvas::refs::{self, Decl, Holds};
 use deep_canvas::registry::{
-    Dependency, Equivalence, Implementation, Manifest, Module, Pin, Raised, Range, Registrar,
-    Report, SealedOutline, Semver, StateClass, StepInput, Stepper,
+    Implementation, Manifest, Module, Raised, Registrar, Report, SealedOutline, Semver, StepInput,
+    Stepper,
 };
 use deep_canvas::schedule::{canonical, sha256_hex, Canonical, OpError, Val, View};
 use serde_json::{json, Map, Value};
@@ -37,13 +38,14 @@ use crate::bake::handed;
 use crate::piece::{self, History, Piece};
 use crate::provenance;
 use crate::services::Service;
-use crate::world::{carry_of, track_of, Entry, Record, Snapshot, World};
+use crate::world::{carry_of, flat, track_of, Entry, Record, Snapshot, World};
 use crate::Planted;
 
 /// The interface this module implements, apart from the logic item kind of that name.
 pub const INTERFACE: &str = "logic@1";
 /// The array the step operator carries: every logic item's state after the last step.
 pub const STATE: &str = "logic.state";
+pub(crate) const STORED: &str = "physics.assets";
 /// A step at 60 Hz, in flicks: the rate of a document whose items name none.
 const STEP: i64 = 11_760_000;
 
@@ -75,7 +77,7 @@ const SHELL_PARAMS: [(&str, &str); 7] = [
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 39] = [
+const PARAMS: [(&str, &str); 41] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -157,8 +159,16 @@ const PARAMS: [(&str, &str); 39] = [
         "{trees: [{asset: index, state: u32}], sense?: {shapes: index, agents: name, facing: name, targets: name, sight: {radius, lose_radius, half_angle}, max_age: integer}, chosen?: {leaf: name, target: name}}",
     ),
     (
+        "life",
+        "{table: index, graph: index, units: index, state?: u32}",
+    ),
+    (
         "story",
         "{graphs: [{asset: index, state: u32}], copy?: table, voices?: [{engine: name, voice: name}], takes?: [name], items?: [item ID]}",
+    ),
+    (
+        "team",
+        "{rules: index, pos: name, side: name, alive: name, ball: name, holder: name, event: name, call: name}",
     ),
     (
         "lanes",
@@ -207,92 +217,27 @@ pub fn implementation(version: Semver) -> Module {
         .implementation;
     Module {
         manifest: Manifest {
-            name: "logic".into(),
-            version: Semver::parse("1.0.0").expect("a version"),
-            core: Range::parse("*").expect("a range"),
-            depends_on: [
-                (
-                    "sandbox".to_string(),
-                    Dependency {
-                        range: Range::parse("^1").expect("a range"),
-                        optional: false,
-                    },
-                ),
-                (
-                    "marks2d".to_string(),
-                    Dependency {
-                        range: Range::parse("^1").expect("a range"),
-                        optional: true,
-                    },
-                ),
-                (
-                    "physics".to_string(),
-                    Dependency {
-                        range: Range::parse("^1").expect("a range"),
-                        optional: true,
-                    },
-                ),
-                (
-                    "input".to_string(),
-                    Dependency {
-                        range: Range::parse("^1").expect("a range"),
-                        optional: true,
-                    },
-                ),
-                (
-                    "scene3d".to_string(),
-                    Dependency {
-                        range: Range::parse("^1").expect("a range"),
-                        optional: true,
-                    },
-                ),
-                (
-                    "geo".to_string(),
-                    Dependency {
-                        range: Range::parse("^1").expect("a range"),
-                        optional: true,
-                    },
-                ),
-            ]
-            .into_iter()
-            .collect(),
-            feature: "logic".into(),
-            license: "Apache-2.0".into(),
-            implements: INTERFACE.into(),
             implementation: Implementation {
                 name: "logic".into(),
                 version,
-                pins: sandbox.pins.into_iter().collect::<BTreeMap<String, Pin>>(),
-                equivalence: Equivalence::Bit,
-                state: StateClass::Canonical,
+                ..sandbox
             },
+            ..Manifest::first(
+                "logic",
+                &["sandbox"],
+                &["marks2d", "physics", "input", "scene3d", "geo"],
+            )
         },
         register,
     }
 }
 
 fn kind(name: &'static str, params: &[(&'static str, &'static str)]) -> KindEntry {
-    let param = |&(name, form): &(&'static str, &'static str)| Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default: Value::Null,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
+    let param = |&(name, form): &(_, _)| Param {
+        keeps_written_order: true,
+        ..Param::json(name, form, Value::Null)
     };
-    KindEntry {
-        family: "",
-        name,
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: params.iter().map(param).collect(),
-        }],
-        migrations: Vec::new(),
-    }
+    KindEntry::first("", name, params.iter().map(param).collect())
 }
 
 fn register(r: &mut Registrar) {
@@ -382,30 +327,34 @@ fn register(r: &mut Registrar) {
         "logic.determinism",
         "any",
         &["logic.determinism"],
-        |d, i| issues(determinism(d, i)),
+        |d, i| determinism(d, i).issues(),
     )
     .check_report(determinism);
     r.check("logic.budget", "any", &["logic.budget"], |d, i| {
-        issues(budget(d, i))
+        budget(d, i).issues()
     })
     .check_report(budget);
     // #194: a catalog's tuning rows, each moved, must each change the bake.
     r.check("logic.tuning", "any", &["logic.tuning"], |d, i| {
-        issues(tuning(d, i))
+        tuning(d, i).issues()
     })
     .check_report(tuning);
     for (kind, description) in [
         ("behave.reach", "judge's behave.reach {runs, seed}: plays the piece runs times, each with the piece seed hash(seed, run), and fails every node of each tree an item's behave names that no run entered."),
         ("sense.agree", "judge's sense.agree: every step, a chosen leaf with needs: seen aimed at a target not in that agent's memory, as brute-force f64 segments against the item's static shapes give it one step later, fails naming the agent, the step, the target and the node."),
+        ("life.reach", "judge's life.reach: before any step, by its own search over the graph's walk links, every unit's home in an item's life must reach an offer of every need; one fail for each unit and need, naming the need's lowest-indexed offer."),
+        ("life.bound", "judge's life.bound {runs, seed, below, for}: plays the piece runs times, each with the piece seed hash(seed, run), reading every unit's needs from the item's life.state@1 after each step; fails each run, unit and need at the first step whose value has stayed under below for `for` game hours."),
+        ("life.apart", "judge's life.apart {runs, seed}: plays the runs as life.bound does and fails each unit whose share of steps holding each offer isn't strictly nearer its own temperament's mean, the unit left out, than every other's."),
         ("story.reach", "judge's story.reach {runs, seed, play, bot}: plays the piece runs times, each with the piece and its bot seeded by hash(seed, run), and fails every node and every ending of each story.graph@1 an item's story names that no run entered."),
         ("story.on", "judge's story.on {runs, seed, play, bot}: plays the same runs and fails the first step of each at whose end no objective is open and the story hasn't ended, naming the run, the step and the objective whose closing left none open."),
         ("story.voices", "a requirement's story.voices {item}: every voiced node's take, held to its speaker's engine and voice, its line in the document's locale, narration.transcript@1 on the take alone, and the node's length within one step."),
+        ("team.calls", "judge's team.calls {runs, seed, play, bot}: plays the piece runs times as story.reach does, and recomputes each step's call in f64 from the arrays an item's team names, its team.rules@1 table and its step rate; the first step of a run whose call isn't the recomputed one fails, naming the run, the step and both calls."),
         ("tiles.agree", "judge's tiles.agree: at each checkpoint after step 0, the terrain recipe tiles.terrain@1 expanded over the item's terrain array as that step left it; a cell whose tile or flip differs fails, naming the checkpoint, the step, the cell and both tiles."),
     ] {
         r.entry("check.kind.doc@1", kind, json!({"codes": [], "reads": ["document"], "description": description}), "R6");
     }
     r.check(provenance::KIND, "any", PROVENANCE_CODES, |d, i| {
-        issues(provenance_report(d, i))
+        provenance_report(d, i).issues()
     })
     .check_report(provenance_report);
     r.code(
@@ -486,10 +435,7 @@ fn register(r: &mut Registrar) {
 }
 
 fn logic_items(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    doc.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(doc.get("items"))
         .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some(INTERFACE))
 }
 
@@ -554,7 +500,6 @@ fn rate(doc: &Value) -> Option<i64> {
 #[derive(Debug)]
 pub struct State {
     items: Vec<Snapshot>,
-    saved: OnceLock<Value>,
     /// Which step wrote it: the thread's world that is still at this state, if any, continues it.
     token: u64,
     pub arrays: BTreeMap<String, Vec<Value>>,
@@ -563,9 +508,21 @@ pub struct State {
 }
 
 impl State {
-    /// The items' state as plain data, as [`World::saved`] gives it.
-    pub fn saved(&self) -> &Value {
-        self.saved.get_or_init(|| World::saved_of(&self.items))
+    fn hashed_memory(&self) -> impl Iterator<Item = (&Snapshot, [std::ops::Range<usize>; 2])> {
+        self.items.iter().zip(&self.reads).map(|(item, (at, len))| {
+            let size = item.memory.len() * piece::PAGE as usize;
+            (item, [0..size.min(*at), size.min(at + len)..size])
+        })
+    }
+}
+
+fn hashed_fields(item: &Snapshot, memory: &[u8], out: &mut Vec<u8>) {
+    let fields = item.json(memory);
+    for (k, v) in fields.as_object().into_iter().flatten() {
+        if k != "next" {
+            out.extend(canonical(&Value::String(k.clone())));
+            out.extend(canonical(v));
+        }
     }
 }
 
@@ -575,21 +532,20 @@ impl Canonical for State {
     /// plays that carry the same state hash equal whatever clock brought them there (Carried
     /// state; #1040's pages).
     fn encode(&self, out: &mut Vec<u8>) {
-        for (i, item) in self.saved().as_array().into_iter().flatten().enumerate() {
-            let fields = item.as_object().into_iter().flatten();
-            for (k, v) in fields.filter(|(k, _)| *k != "next") {
-                out.extend(canonical(&Value::String(k.clone())));
-                match (k.as_str(), v.as_str(), self.reads.get(i)) {
-                    ("memory", Some(hex), Some(&(at, len))) => {
-                        // Two hex digits a byte.
-                        let (from, to) = ((2 * at).min(hex.len()), (2 * (at + len)).min(hex.len()));
-                        let masked = format!("{}{}", &hex[..from], &hex[to..]);
-                        out.extend(canonical(&Value::String(masked)));
-                    }
-                    _ => out.extend(canonical(v)),
-                }
-            }
+        for (item, spans) in self.hashed_memory() {
+            let memory = flat(&item.memory);
+            hashed_fields(item, &spans.map(|span| &memory[span]).concat(), out);
         }
+    }
+
+    fn canonical_len(&self) -> usize {
+        self.hashed_memory()
+            .map(|(item, spans)| {
+                let mut besides_memory = Vec::new();
+                hashed_fields(item, &[], &mut besides_memory);
+                besides_memory.len() + 2 * spans.iter().map(|span| span.len()).sum::<usize>()
+            })
+            .sum()
     }
 }
 
@@ -701,8 +657,15 @@ fn piece_of(
     }
     // A service answers on the document's worlds, so a piece that asks one is the document's.
     let key = match asks {
-        true => sha256_hex(&canonical(&json!([piece, doc]))),
-        false => sha256_hex(&canonical(&piece)),
+        true => {
+            let named = |(k, v): (&String, &Value)| match v.as_object() {
+                Some(held) if k == STORED => (k.clone(), json!(held.keys().collect::<Vec<_>>())),
+                _ => (k.clone(), v.clone()),
+            };
+            let doc = doc.as_object().into_iter().flatten().map(named).collect();
+            sha256_hex(json!([piece, Value::Object(doc)]).to_string().as_bytes())
+        }
+        false => sha256_hex(piece.to_string().as_bytes()),
     };
     if let Some(p) = PIECES.with(|c| c.borrow().get(&key).cloned()) {
         return Ok(p);
@@ -751,12 +714,7 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
     let takes = piece.items.iter().any(|i| i.carry_in.is_some());
     let keeps = piece.items.iter().any(|i| i.profile.is_some());
     let mut given = Vec::new();
-    for e in doc
-        .get("track")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for e in elements_in(doc.get("track")) {
         let carried = takes && e.get("carry").is_some() || keeps && e.get("profile").is_some();
         if carried || e.get("control").and_then(Value::as_str).is_some_and(read) {
             given.push(e.clone());
@@ -769,7 +727,7 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
         });
         Ok::<_, OpError>(track_of(&entries.collect::<Result<Vec<_>, _>>()?.concat()))
     };
-    let mut rec = Record::default();
+    let mut rec = Record::none();
     let carried = v.carried(STATE).and_then(|s| s.as_typed::<State>());
     let last = LAST.with(|l| l.borrow_mut().take());
     let mut world = match (&carried, last) {
@@ -786,7 +744,9 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
             &mut rec,
             None,
         ),
-        (Some(s), _) => World::from_saved(piece.clone(), track()?, s.saved(), Planted::default()),
+        (Some(s), _) => {
+            World::from_snapshots(piece.clone(), track()?, &s.items, Planted::default())
+        }
     }
     .map_err(failed)?;
     // #860: the track is the current branch; the seen values it carries in are the host's run's,
@@ -814,7 +774,6 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
         STATE,
         Val::typed(State {
             items: world.snapshot(),
-            saved: OnceLock::new(),
             token,
             arrays,
             reads: (piece.items.iter())
@@ -851,16 +810,10 @@ thread_local! {
 /// The kit's stepper: the fixture's item from its `init`, as plain data.
 fn fixture_init() -> Value {
     let piece = FIXTURE.with(Rc::clone);
-    let mut world = World::new(
-        piece,
-        Default::default(),
-        false,
-        Planted::default(),
-        &mut Record::default(),
-        None,
-    )
-    .expect("the fixture starts");
-    world.saved()
+    let mut rec = Record::default();
+    World::fresh(&piece, &[], false, Planted::default(), &mut rec)
+        .expect("the fixture starts")
+        .saved()
 }
 
 /// One step of the fixture: each input entry the kit stamps at it is a press.
@@ -889,6 +842,16 @@ fn fixture_step(state: &mut Value, input: &StepInput<'_>) {
     *state = world.saved();
 }
 
+fn rules_figure(code: &str, params: Value) -> Value {
+    json!({
+        "format": 1, "profile": "figure", "title": code, "description": format!("The logic module's planted {code}."), "size": [320, 180],
+        "seed": 1, "transport": {"span": "1s", "frame_rate": [60, 1]}, "requires": {"modules": {"logic": "^1"}},
+        "items": {
+            "rules": {"id": "rules", "kind": "logic@1", "name": "Rules", "order": "a1", "params": params},
+        },
+    })
+}
+
 /// The fixture that raises exactly `code`: a figure of one logic item whose step is `body`, its
 /// program a fixture asset, since a kit fixture has no evidence store. It names no other module's
 /// kind, which the kit's seal of this module alone would refuse as unknown. A `catalog` is the
@@ -912,13 +875,7 @@ fn planted(r: &mut Registrar, code: &str, body: &str, catalog: Option<deep_catal
         check["catalogs"] = json!({ c.sha256: c.record });
         assets.push(c.bytes);
     }
-    let doc = json!({
-        "format": 1, "profile": "figure", "title": code, "description": format!("The logic module's planted {code}."), "size": [320, 180],
-        "seed": 1, "transport": {"span": "1s", "frame_rate": [60, 1]}, "requires": {"modules": {"logic": "^1"}},
-        "items": {
-            "rules": {"id": "rules", "kind": "logic@1", "name": "Rules", "order": "a1", "params": params},
-        },
-    });
+    let doc = rules_figure(code, params);
     r.fixture(&format!("logic-{}", &code[6..]), doc, None)
         // Planted: the kit runs it, and the `fixtures` call leaves it out (#2085, #2362).
         .planted()
@@ -952,16 +909,9 @@ fn planted_provenance(
     let rebuilds = json!({"commit": "0".repeat(40), "hosts": ["macos-arm64", "linux-x86_64"],
         "items": {"rules": {"build_key": key, "receipts": receipts, "old_keys": old_keys}}});
     let check = json!({"kind": provenance::KIND, "rebuilds": rebuilds, "receipts": carried});
-    let doc = json!({
-        "format": 1, "profile": "figure", "title": code, "description": format!("The logic module's planted {code}."), "size": [320, 180],
-        "seed": 1, "transport": {"span": "1s", "frame_rate": [60, 1]}, "requires": {"modules": {"logic": "^1"}},
-        "items": {
-            "rules": {"id": "rules", "kind": "logic@1", "name": "Rules", "order": "a1", "params": params},
-        },
-    });
     r.fixture(
         &format!("logic-provenance-{}", code.replace('_', "-")),
-        doc,
+        rules_figure(code, params),
         None,
     )
     .planted()
@@ -1016,15 +966,6 @@ fn provenance_report(doc: &Value, input: &Value) -> Report {
     out
 }
 
-/// What a report raises, as a check over items gives it.
-fn issues(report: Report) -> Vec<(String, Raised)> {
-    report
-        .raised
-        .into_iter()
-        .map(|(id, r, _)| (id, r))
-        .collect()
-}
-
 /// The lowered document's logic items as one checked piece, its input track, and the steps its
 /// transport's span covers; or why it can't be read, as a blocked row. #550's net check kinds
 /// read a document's match from it too.
@@ -1038,11 +979,7 @@ pub fn baked_with(
     input: &Value,
     planted: &crate::Planted,
 ) -> Result<(Rc<Piece>, Vec<Entry>, i64), Value> {
-    let items: serde_json::Map<String, Value> = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let items: serde_json::Map<String, Value> = entries_in(doc.get("items"))
         .filter(|(_, i)| i["kind"] == "logic@1")
         .map(|(id, i)| {
             (
@@ -1056,25 +993,21 @@ pub fn baked_with(
         "assets": input.get("assets").cloned().unwrap_or(json!({}))});
     crate::play::budget_class(doc, &mut line);
     let piece = piece::check(&line, planted, &mut History::new()).map_err(|r| r.0)?;
-    let entries: Vec<Entry> = doc
-        .get("track")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let mut entries: Vec<Entry> = elements_in(doc.get("track"))
         .filter(|e| e.get("present").is_none())
         .filter_map(Entry::parse)
         .collect();
-    let span = doc
-        .pointer("/transport/span")
-        .map_or(Ok(0), |v| deep_canvas::document::duration(doc, v))
-        .map_err(|e| json!({"what": format!("the transport's span: {e}")}))?;
-    let steps = piece
-        .items
-        .iter()
-        .map(|i| (span + i.step - 1) / i.step.max(1))
-        .max()
-        .unwrap_or(0);
+    let steps = piece.steps_over(span(doc)?);
+    let asked = input.get("steps").and_then(Value::as_i64).unwrap_or(1);
+    let read = (0, steps.max(asked));
+    crate::clock::scripted(&piece, input.get("clock"), read, planted, &mut entries)?;
     Ok((Rc::new(piece), entries, steps))
+}
+
+pub fn span(doc: &Value) -> Result<i64, Value> {
+    doc.pointer("/transport/span")
+        .map_or(Ok(0), |v| deep_canvas::document::duration(doc, v))
+        .map_err(|e| json!({"what": format!("the transport's span: {e}")}))
 }
 
 /// Each failure of a logic check as the report raises it: on its item, its row as `actual`.
@@ -1106,6 +1039,26 @@ fn raised(kind: &'static str, failures: &[Value], piece: &Piece) -> Vec<(String,
         .collect()
 }
 
+fn blocked(why: Value) -> Report {
+    Report {
+        blocked: vec![why],
+        ..Report::default()
+    }
+}
+
+fn run_once(
+    piece: &Rc<Piece>,
+    entries: &[Entry],
+    steps: i64,
+) -> Result<(Record, Vec<Value>), Value> {
+    let (_, rec) = World::ran(piece, entries, steps, false, Planted::default())?;
+    // A trap in any run fails the check that ran it (Check input: logic kinds).
+    let traps = (rec.traps.iter())
+        .map(|t| json!({"rule": "trap", "item": t["item"], "trap": t}))
+        .collect();
+    Ok((rec, traps))
+}
+
 /// `logic.determinism {at_times, compare}`: the bake run twice and from each checkpoint before
 /// each sampled time, with continuation probes; another machine or the web player is BLOCKED
 /// until it has run.
@@ -1113,44 +1066,20 @@ fn determinism(doc: &Value, input: &Value) -> Report {
     let mut out = Report::default();
     let (piece, entries, steps) = match baked(doc, input) {
         Ok(b) => b,
-        Err(e) => {
-            out.blocked.push(e);
-            return out;
-        }
+        Err(e) => return blocked(e),
     };
     let len = piece.items.first().map_or(1, |i| i.step.max(1));
-    let mut at: Vec<i64> = input
-        .get("at_times")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let mut at: Vec<i64> = elements_in(input.get("at_times"))
         .filter_map(|t| deep_canvas::document::duration(doc, t).ok())
         .map(|t| (t / len).clamp(1, steps.max(1)))
         .collect();
     if at.is_empty() {
         at.push((steps / 2).max(1));
     }
-    // A trap in any run fails the check that ran it (Check input: logic kinds).
-    let mut rec = Record::default();
-    match World::new(
-        piece.clone(),
-        track_of(&entries),
-        false,
-        Default::default(),
-        &mut rec,
-        None,
-    ) {
-        Ok(mut w) => w.run(steps, &mut rec, &mut |_, _| {}),
-        Err(e) => {
-            out.blocked.push(e);
-            return out;
-        }
-    }
-    let mut failures: Vec<Value> = rec
-        .traps
-        .iter()
-        .map(|t| json!({"rule": "trap", "item": t["item"], "trap": t}))
-        .collect();
+    let mut failures = match run_once(&piece, &entries, steps) {
+        Ok((_, traps)) => traps,
+        Err(e) => return blocked(e),
+    };
     match crate::checks::determinism(&piece, &entries, steps, &at, Default::default()) {
         Ok(v) => failures.extend(v["failures"].as_array().cloned().unwrap_or_default()),
         Err(e) => out.blocked.push(e),
@@ -1172,10 +1101,7 @@ fn tuning(doc: &Value, input: &Value) -> Report {
     let mut out = Report::default();
     let (piece, entries, steps) = match baked(doc, input) {
         Ok(b) => b,
-        Err(e) => {
-            out.blocked.push(e);
-            return out;
-        }
+        Err(e) => return blocked(e),
     };
     let wanted = input.get("catalog").and_then(Value::as_str);
     let records = input.get("catalogs").and_then(Value::as_object);
@@ -1217,10 +1143,7 @@ fn budget(doc: &Value, input: &Value) -> Report {
     let mut out = Report::default();
     let (piece, entries, steps) = match baked(doc, input) {
         Ok(b) => b,
-        Err(e) => {
-            out.blocked.push(e);
-            return out;
-        }
+        Err(e) => return blocked(e),
     };
     let share = input
         .get("fuel_share")
@@ -1236,27 +1159,10 @@ fn budget(doc: &Value, input: &Value) -> Report {
                 .collect()
         })
         .unwrap_or_else(|| vec!["app".into()]);
-    let mut rec = Record::default();
-    match World::new(
-        piece.clone(),
-        track_of(&entries),
-        false,
-        Default::default(),
-        &mut rec,
-        None,
-    ) {
-        Ok(mut w) => w.run(steps, &mut rec, &mut |_, _| {}),
-        Err(e) => {
-            out.blocked.push(e);
-            return out;
-        }
-    }
-    // A trap fails the check that ran it (Check input: logic kinds).
-    let mut failures: Vec<Value> = rec
-        .traps
-        .iter()
-        .map(|t| json!({"rule": "trap", "item": t["item"], "trap": t}))
-        .collect();
+    let (rec, mut failures) = match run_once(&piece, &entries, steps) {
+        Ok(ran) => ran,
+        Err(e) => return blocked(e),
+    };
     let reply = crate::budget::budget(&piece, &rec, share, &on, Default::default());
     failures.extend(reply["failures"].as_array().cloned().unwrap_or_default());
     out.raised = raised("logic.budget", &failures, &piece);
@@ -1289,15 +1195,8 @@ mod tests {
         };
         let presses = [press(2, 0), press(5, 1), press(7, 2)];
         let mut rec = Record::default();
-        let mut on = World::new(
-            piece.clone(),
-            track_of(&presses),
-            false,
-            Planted::default(),
-            &mut rec,
-            None,
-        )
-        .expect("the fixture starts");
+        let mut on = World::fresh(&piece, &presses, false, Planted::default(), &mut rec)
+            .expect("the fixture starts");
         on.run_through(3 * step, &mut rec);
         let saved = World::saved_of(&on.snapshot());
         assert_eq!(saved, on.saved(), "the snapshot's plain data is saved's");
@@ -1315,6 +1214,35 @@ mod tests {
             let (a, b) = (on.array(0, &w.name), restored.array(0, &w.name));
             assert!(a.is_some() && a == b, "{}: {a:?} against {b:?}", w.name);
         }
+    }
+
+    #[test]
+    fn a_carried_state_counts_its_canonical_bytes_without_its_read_region() {
+        let piece = FIXTURE.with(Rc::clone);
+        let mut rec = Record::none();
+        let mut world = World::new(
+            piece.clone(),
+            track_of(&[]),
+            false,
+            Planted::default(),
+            &mut rec,
+            None,
+        )
+        .expect("the fixture starts");
+        world.run_through(3 * piece.items[0].step, &mut rec);
+        let whole = 2 * world.snapshot()[0].memory.len() * piece::PAGE as usize;
+        let [all, but_a_region] = [(0, 0), (40, 24)].map(|reads| {
+            let state = State {
+                items: world.snapshot(),
+                token: 0,
+                arrays: BTreeMap::new(),
+                reads: vec![reads],
+            };
+            assert_eq!(state.canonical_len(), state.canonical_bytes().len());
+            state.canonical_len()
+        });
+        assert!(all > whole);
+        assert_eq!(but_a_region, all - 2 * 24);
     }
 
     #[test]

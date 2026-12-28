@@ -185,6 +185,7 @@ impl Rapier {
                 id: id.clone(),
                 turns,
                 past: 0,
+                given: false,
                 coordinate,
                 velocity,
                 force: 0.0,

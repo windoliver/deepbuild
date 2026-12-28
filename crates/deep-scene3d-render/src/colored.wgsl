@@ -9,10 +9,54 @@ const FOUR_FIXED_TAPS: u32 = 64u;
 const AREA_UNCLIPPED: u32 = 128u;
 const NEAREST_LEVEL: u32 = 256u;
 const COARSEST_PAST_LAST: u32 = 512u;
+const COAT_SHARE_TWICE: u32 = 1024u;
+const COAT_BASE_UNDIMMED: u32 = 2048u;
+const AMBIENT_DROPPED: u32 = 4096u;
+const PUBLISHED_BARE_LOBES: u32 = 8192u;
+const SUN_RAISED: f32 = 1.45;
 override COLORED_PLANT: u32 = 0u;
 
 fn colored_planted(bit: u32) -> bool {
     return (bitcast<u32>(lights.fill_view.y) & bit) != 0u;
+}
+
+fn coat_share(s: Surface, nv: f32) -> f32 {
+    return (0.04 + 0.96 * pow(max(1.0 - nv, 0.0), 5.0)) * s.coat;
+}
+
+fn coated(s: Surface) -> bool {
+    return s.coat > 0.0 && (HAIR_OVER_BASE || !hair_on(s.k));
+}
+
+fn past_coat(share: f32) -> f32 {
+    var under = 1.0 - share;
+    if colored_planted(COAT_SHARE_TWICE) {
+        under = under * under;
+    }
+    if colored_planted(COAT_BASE_UNDIMMED) {
+        under = 1.0;
+    }
+    return under;
+}
+
+fn coat_lobe(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface) -> vec4<f32> {
+    let cn = select(n, coat_n, coat_bent);
+    let share = coat_share(s, max(dot(cn, v), 1e-4));
+    let a = max(s.coat_rough * s.coat_rough, 0.002);
+    return vec4<f32>(share * glint(cn, v, l, vec3<f32>(0.0), 0.0, a * a).xyz, past_coat(share));
+}
+
+fn layers_pass(n: vec3<f32>, v: vec3<f32>, s: Surface) -> f32 {
+    let nv = max(dot(select(n, coat_n, coat_bent), v), 1e-4);
+    return past_coat(coat_share(s, nv)) * (1.0 - max3(lobe(s.k, 0u).rgb) * s.sheen_ev) * past_flakes(s.k);
+}
+
+fn film_normal(s: Surface, below: vec3<f32>) -> vec3<f32> {
+    if s.k == 0u || lobe(s.k, 4u).w <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let film = lobe(s.k, 5u);
+    return iridescence(film.x, 1.0, film.y, below);
 }
 
 fn mip_level(level: f32) -> f32 {
@@ -45,10 +89,12 @@ fn transmittance(in: MeshOut) -> vec3<f32> {
     }
     let k = (in.op.w >> 10u) & 1023u;
     var through = 0.0;
+    var open = 1.0;
     if k != 0u {
         through = lobe_table[k - 1u].v[3].x;
+        open = past_flakes(k);
     }
-    let tau = select(base.rgb, through * base.rgb, through > 0.0);
+    let tau = select(base.rgb, through * base.rgb, through > 0.0) * open;
     let a = select(1.0, clamp(base.a, 0.0, 1.0), ((in.flags >> 7u) & 3u) == 2u);
     return clamp(vec3<f32>(1.0 - a) + a * tau, vec3<f32>(0.0), vec3<f32>(1.0));
 }

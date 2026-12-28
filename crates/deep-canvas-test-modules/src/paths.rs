@@ -10,7 +10,7 @@ use deep_canvas::outline::Refusal;
 use deep_canvas::registry::{Module, Registrar};
 use serde_json::{json, Value};
 
-use crate::{kind, manifest};
+use crate::{kind, test_module};
 
 /// Each kind's three answers, as the README's table gives them.
 const ANSWERS: &str = r##"{
@@ -37,14 +37,15 @@ const ANSWERS: &str = r##"{
 /// `test.paths`, each kind with its three answers; with `no_final`, the planted module whose
 /// `test.paths.mist@1` declares rays and web and no final.
 pub fn paths(no_final: bool) -> Module {
-    Module {
-        manifest: manifest("test.paths", &[("scene3d", false)]),
-        register: if no_final {
+    test_module(
+        "test.paths",
+        &[("scene3d", false)],
+        if no_final {
             register_no_final
         } else {
             register
         },
-    }
+    )
 }
 
 fn register(r: &mut Registrar) {
@@ -63,17 +64,7 @@ fn register_no_final(r: &mut Registrar) {
 
 /// The three kinds, each drawn as a box of its size, and the fixture `glow`.
 fn kinds(r: &mut Registrar) {
-    let size = || Param {
-        name: "size",
-        ty: ParamType::Json("[m, m, m]"),
-        unit: "m",
-        default: json!([1, 1, 1]),
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    };
+    let size = || Param::new("size", ParamType::Json("[m, m, m]"), "m", json!([1, 1, 1]));
     for (name, full) in [
         ("glow", "test.paths.glow@1"),
         ("halo", "test.paths.halo@1"),

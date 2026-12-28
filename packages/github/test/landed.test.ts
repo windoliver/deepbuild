@@ -46,6 +46,11 @@ describe('landedReadings', () => {
     expect(reading.detail[0]).toEqual({ commits: 6, none: 6, off: 1, checks: 1, version: 1, hooks: 1, tree: 2 });
   });
 
+  it('reads the commit of a session watch-only on a payload unlike its facts as none with the payload cause', () => {
+    const reading = one([watch('s1', 'payload', true, 6), made(1, 's1', 'main', 5), read(NOW, [push(1, 5, [1])])]);
+    expect(reading.detail).toEqual([{ commits: 1, none: 1, payload: 1 }, { commit: sha(1), judged: 'none', cause: 'payload' }]);
+  });
+
   it('ends its thirty days at the last read, says missing only while no read names a push\'s commits, and takes a verdict made after the read', () => {
     const first = read(ago(2), [push(1, 31.5, [1]), push(2, 10, null), push(3, 9, null), push(4, 5, [4])]);
     expect(one([first])).toMatchObject({

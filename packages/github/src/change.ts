@@ -3,9 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gitEnv } from '@deepbuild/gate';
 import type { ReportChange } from './comment.js';
-import { repoOf } from './pushes.js';
+import { isObj, repoOf, type Obj } from './pushes.js';
 
-type Obj = Record<string, unknown>;
 type Raw = (query: string, params?: (string | number | null)[]) => Promise<unknown[]>;
 type Evidence = ReportChange['evidence'][number];
 type Check = ReportChange['checks'][number];
@@ -22,7 +21,6 @@ const VERDICTS: readonly ReportChange['verdict'][] = ['PASS', 'FAIL', 'INCONCLUS
 const ORACLES: readonly Check['oracle'][] = ['code', 'model', 'person'];
 const ORIGINS: readonly Evidence['origin'][] = ['deepbuild', 'you', 'agent'];
 const REDACTIONS: readonly Evidence['redaction'][] = ['complete', 'incomplete', 'unknown'];
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const parsed = (text: unknown): unknown => { try { return typeof text === 'string' ? JSON.parse(text) : text; } catch { return undefined; } };
 const objects = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter(isObj) : []);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []);

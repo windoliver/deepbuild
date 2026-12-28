@@ -4,6 +4,7 @@
 //! logic module judged at the pack's check, each planted library with the first fixture it failed.
 
 use deep_canvas::canon::{revision_hash, NoShape};
+use deep_canvas::document::elements_in;
 use deep_canvas::registry::lists::RegistryDef;
 use serde_json::{json, Value};
 
@@ -26,12 +27,7 @@ fn digest_of(v: &Value) -> String {
 }
 
 fn listed<'a>(v: &'a Value, key: &str) -> Vec<&'a str> {
-    v.get(key)
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect()
+    elements_in(v.get(key)).filter_map(Value::as_str).collect()
 }
 
 fn has_fixtures(v: &Value) -> Result<(), String> {
@@ -52,11 +48,7 @@ fn has_planted(v: &Value) -> Result<(), String> {
 /// fixture it failed first or null.
 fn planted_fails(v: &Value) -> Result<(), String> {
     for sha in listed(v, "planted") {
-        let judged = v
-            .get("judged")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let judged = elements_in(v.get("judged"))
             .find(|j| j["planted"] == sha)
             .ok_or(format!(
                 "its planted library `{sha}` was never run on its fixtures"

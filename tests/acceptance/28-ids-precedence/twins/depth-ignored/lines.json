@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["  const atDepth = covering.filter((j) => j.check.oracle !== 'model' && DEPTH[j.check.depth] >= DEPTH[q.depth] && (!q.numbers || j.check.contract !== undefined));"],"wrong":["  const atDepth = covering.filter((j) => j.check.oracle !== 'model' && DEPTH[j.check.depth] >= 0 && (!q.numbers || j.check.contract !== undefined));"]}]}

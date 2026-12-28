@@ -5,7 +5,7 @@ type Obj = Record<string, unknown>;
  * What a connection brings to a call: its role, the session it is bound to, for deep mcp the process it serves, and
  * for the app or the CLI the process its hello named as its own.
  */
-export interface CallContext { role: string; session?: string | null; parent?: { pid: number; start: string }; cwd?: string; peer?: { pid: number; start: string }; waiter?: number; /** A deep mcp call's `<connection>:<call ID>`, which a cancel names (#1923). */ call?: string; /** The app connection it came on, for what that app has drawn (#1866). */ conn?: number; sub?: string; machine?: string }
+export interface CallContext { role: string; session?: string | null; parent?: { pid: number; start: string }; cwd?: string; peer?: { pid: number; start: string; unproved?: true }; waiter?: number; /** A deep mcp call's `<connection>:<call ID>`, which a cancel names (#1923). */ call?: string; /** The app connection it came on, for what that app has drawn (#1866). */ conn?: number; sub?: string; machine?: string }
 
 /**
  * A session as its own hooks established it: the agent process, its working folder and its transcript; and how
@@ -23,6 +23,7 @@ export interface Session extends TranscriptReading {
   /** The thread its ID joins: IDs rotated by `/clear`, `/compact` or a fork are one thread. */
   thread: string;
 }
+export type KnownSession = Pick<Session, 'id' | 'thread' | 'agent' | 'pid' | 'start' | 'ended'>;
 
 export interface LandsOn { checkout: string; main: string; head: string; repo?: string; pr?: number; from?: { repo: string; branch: string } | undefined; untrusted?: 'project' | 'head'; headTrusted?: Promise<boolean> }
 
@@ -32,7 +33,7 @@ export interface LandsOn { checkout: string; main: string; head: string; repo?: 
  * and the watches of monitors it armed, by their ID, each until its stop call, its process group ending or its timeout (#997).
  */
 export interface Live {
-  agent: string; cwd: string; state?: string; last: number; quiet?: NodeJS.Timeout | undefined; quietDue?: number; heard?: number;
+  agent: string; cwd: string; state?: string; last: number; word?: number; quiet?: NodeJS.Timeout | undefined; quietDue?: number; heard?: number;
   /** Its newest call, and the call whose permission prompt it waits on (#992): a PermissionRequest follows its call's PreToolUse. */
   lastCall?: string; asking?: string | undefined;
   calls: Map<string, { what: string; at?: number; ended?: number }>; head?: string | undefined; unborn?: boolean; reading?: Promise<void>;

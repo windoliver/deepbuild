@@ -62,6 +62,7 @@ fn solid(d: &mut Solid, s: &Solid) {
         sway,
         skin,
         strands,
+        dent,
     } = s;
     d.id.clone_from(id);
     (d.shape, d.model, d.color, d.stroke) = (*shape, *model, *color, *stroke);
@@ -77,6 +78,7 @@ fn solid(d: &mut Solid, s: &Solid) {
     (d.adjust, d.batch, d.row, d.sway) = (*adjust, *batch, *row, *sway);
     d.skin.clone_from(skin);
     d.strands.clone_from(strands);
+    d.dent.clone_from(dent);
 }
 
 fn line(d: &mut Line, s: &Line) {
@@ -255,6 +257,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         lights,
         sky,
         others,
+        anchors,
         curves,
         pages,
         motion: _,
@@ -306,6 +309,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
     same(&mut dst.lights, lights);
     same(&mut dst.sky, sky);
     same(&mut dst.others, others);
+    same(&mut dst.anchors, anchors);
     same(&mut dst.curves, curves);
     same(&mut dst.pages, pages);
     // The decoded maps by reference: their texels are never compared.

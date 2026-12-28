@@ -1,0 +1,12 @@
+{
+  "adapters/index.mjs": [
+    {
+      "find": [
+        "  if (typeof hook !== 'string' || !Object.hasOwn(schemas, hook)) return { events: [], verified: false, readings: [{ code: 'unknown_event', field: 'hook_event_name', version }] };"
+      ],
+      "wrong": [
+        "  if (typeof hook !== 'string' || !Object.hasOwn(schemas, hook)) return { events: [], verified: true, readings: [] };"
+      ]
+    }
+  ]
+}

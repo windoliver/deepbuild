@@ -1,0 +1,12 @@
+{
+  "spikes/80/logs/claude-desktop.jsonl": [
+    {
+      "find": [
+        "{\"at\": 1792433242936, \"surface\": \"claude-desktop\", \"session\": \"3b23a185-7068-4f55-94cb-407112039860\", \"event\": \"PreToolUse\", \"invocation\": \"c01d481d0013\", \"phase\": \"start\", \"role\": \"main\", \"payload\": {\"session_id\": \"3b23a185-7068-4f55-94cb-407112039860\", \"transcript_path\": \"~/.claude/projects/-Users-user-dev-claude-worktrees-doneright-github-issue-80-82bc3e/3b23a185-7068-4f55-94cb-407112039860.jsonl\", \"cwd\": \"~/dev/claude-worktrees/doneright/github-issue-80-82bc3e\", \"scratchpad_dir\": \"/private/tmp/claude-502/-Users-user-dev-claude-worktrees-doneright-github-issue-80-82bc3e/3b23a185-7068-4f55-94cb-407112039860/scratchpad\", \"prompt_id\": \"5bc34455-e8af-46d9-95c5-a220206b1e37\", \"permission_mode\": \"bypassPermissions\", \"effort\": {\"level\": \"high\"}, \"hook_event_name\": \"PreToolUse\", \"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 ~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/remove-marker.py ~/.claude/settings.json\"}, \"tool_use_id\": \"toolu_01NeoDGiEJqDMQPEKuw7j85u\"}, \"entrypoint\": \"claude-desktop\"}"
+      ],
+      "wrong": [
+        "{\"at\": 1792433242936, \"surface\": \"claude-desktop\", \"session\": \"3b23a185-7068-4f55-94cb-407112039860\", \"event\": \"PreToolUse\", \"invocation\": \"c01d481d0013\", \"phase\": \"start\", \"role\": \"main\", \"payload\": {\"session_id\": \"3b23a185-7068-4f55-94cb-407112039860\", \"transcript_path\": \"~/.claude/projects/-Users-user-dev-claude-worktrees-doneright-github-issue-80-82bc3e/3b23a185-7068-4f55-94cb-407112039860.jsonl\", \"cwd\": \"~/dev/claude-worktrees/doneright/github-issue-80-82bc3e\", \"scratchpad_dir\": \"/private/tmp/claude-502/-Users-user-dev-claude-worktrees-doneright-github-issue-80-82bc3e/3b23a185-7068-4f55-94cb-407112039860/scratchpad\", \"prompt_id\": \"5bc34455-e8af-46d9-95c5-a220206b1e37\", \"permission_mode\": \"bypassPermissions\", \"effort\": {\"level\": \"high\"}, \"hook_event_name\": \"PreToolUse\", \"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 ~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/remove-marker.py ~/.claude/settings.json\"}, \"tool_use_id\": \"toolu_01NeoDGiEJqDMQPEKuw7j85u\"}, \"entrypoint\": \"cli\"}"
+      ]
+    }
+  ]
+}

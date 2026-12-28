@@ -1,0 +1,10 @@
+{
+  "scripts/spark-run/run.mjs": [
+    {
+      "find": [
+        "    if (head !== plan.head) return `the branch ${plan.branch} is at ${short(head)} on origin, not at the plan's ${short(plan.head)}`;"
+      ],
+      "wrong": []
+    }
+  ]
+}

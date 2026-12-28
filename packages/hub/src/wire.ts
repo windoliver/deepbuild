@@ -89,6 +89,7 @@ export const startOf = (pid: number): Promise<string | undefined> => new Promise
     done(undefined);
   }
 });
+export const thisProcess = async (): Promise<{ pid: number; start: string }> => ({ pid: process.pid, start: (await startOf(process.pid)) ?? '' });
 
 /** Preserve the hook clock's normalization, then use the database-free event-ID entry. */
 export function ulid(ms: number, hex = process.getBuiltinModule('node:crypto').randomBytes(10).toString('hex')): string {
@@ -156,6 +157,7 @@ export interface HookMeta {
   interrupted?: boolean;
   /** A reading naming a payload value the facts don't list (#3430), for the core to record the hook unverified. */
   unlisted?: string;
+  drift?: { version: string; lacks: Record<string, string>; watched?: boolean };
   /** A caller name the payload's own fields contradict, for the core to append once per session as a reading (#993). */
   caller?: string;
   /** Set by the server on a hook whose agent's hook program the last check found can't run (#993): its gates watch-only. */
@@ -339,4 +341,73 @@ export interface CoreOptions {
   failJob?: string;
   /** A JSON file of release entries `[{ id, version, digest }]` the extension host loads in the hub, from DEEP_HUB_TEST_RELEASE; only tests set it (#2402). */
   release?: string;
+}
+
+export const DRIFT_WORDS: Record<string, (field: string, at: string) => string> = {
+  missing_field: (field, at) => `lacks ${field}, which every payload its facts record for ${at} carries`,
+  wrong_type: (field, at) => `carries ${field} as a type no payload its facts record for ${at} has`,
+  unknown_event: (field, at) => `names in ${field} an event its facts don't list for ${at}`,
+};
+
+export class PayloadDrifts {
+  private readonly lacking = new Set<string>();
+  private readonly told = new Set<string>();
+  private readonly pending = new Map<string, string[]>();
+  private readonly named = new Map<string, string>();
+  private readonly marked = new Set<string>();
+  private readonly judged = new Set<string>();
+
+  settle(meta: HookMeta, heard?: { version?: string; covered?: boolean }): void {
+    const lacks = Object.keys(meta.drift?.lacks ?? {}).length > 0, version = heard && (heard.version || !lacks) ? (heard.covered ? heard.version : undefined) : meta.version ?? meta.drift?.version;
+    if (!meta.drift || !version) return void delete meta.drift;
+    const at = `${meta.agent}\0${version}`;
+    if (Object.keys(meta.drift.lacks).length) this.lacking.add(at);
+    meta.drift = { ...meta.drift, version, watched: this.lacking.has(at) };
+    if (meta.drift.watched) meta.watchOnly = true;
+  }
+
+  drifted(meta: HookMeta): boolean {
+    const drifted = Boolean(meta.drift && (meta.drift.watched || Object.keys(meta.drift.lacks).length));
+    if (drifted) meta.watchOnly = true;
+    return drifted;
+  }
+
+  watched(meta: HookMeta): { version: string; field?: string } | undefined {
+    if (!meta.drift) return undefined;
+    const at = `${meta.agent}\0${meta.drift.version}`;
+    const field = Object.keys(meta.drift.lacks)[0];
+    if (field && !this.named.has(at)) this.named.set(at, field);
+    if (!meta.session || this.marked.has(`${meta.session}\0${at}`)) return undefined;
+    this.marked.add(`${meta.session}\0${at}`);
+    return { version: meta.drift.version, ...(this.named.has(at) ? { field: this.named.get(at)! } : {}) };
+  }
+
+  verified(meta: HookMeta, verified: boolean): boolean {
+    if (!meta.session || !meta.drift || this.judged.has(meta.session)) return false;
+    const drifts = meta.drift.watched === true || Object.keys(meta.drift.lacks).length > 0;
+    if (!drifts && (!verified || meta.drift.watched === undefined)) return false;
+    this.judged.add(meta.session);
+    return !drifts;
+  }
+
+  readings(meta: HookMeta): (readonly [text: string, hook: string | undefined, code: ReadingCode])[] {
+    const unlisted = meta.unlisted && meta.session ? [[meta.unlisted, meta.id, 'other'] as const] : [];
+    if (!meta.drift || !(meta.drift.watched || Object.keys(meta.drift.lacks).length)) return unlisted;
+    const { version, lacks } = meta.drift;
+    const at = `${meta.agent}\0${version}`, by = `${meta.agent} ${version}`;
+    const floor = 'its fail_closed guard entries deny as they do with the hub stopped';
+    const sent = Object.entries(lacks).filter(([field]) => !this.told.has(`${meta.session}\0${at}\0${field}`));
+    for (const [field] of sent) this.told.add(`${meta.session}\0${at}\0${field}`);
+    if (!meta.session) {
+      this.pending.set(at, [...(this.pending.get(at) ?? []), ...sent.map(([field, code]) => `A ${by} ${meta.event} hook with no session ${DRIFT_WORDS[code]!(field, by)}: this session's events are recorded unverified, and its holds and every block but the floor are watch-only. The floor still holds: ${floor}.`)]);
+      return unlisted;
+    }
+    const said = sent.map(([field, code]) => `This ${meta.event} hook ${DRIFT_WORDS[code]!(field, by)}: it is recorded unverified, and ${by}'s holds and every block but the floor are watch-only. The floor still holds: ${floor}.`);
+    const handed = this.pending.get(at) ?? [];
+    this.pending.delete(at);
+    const first = !this.told.has(`${meta.session}\0${at}`);
+    this.told.add(`${meta.session}\0${at}`);
+    const watched = said.length || handed.length || !first ? [] : [`${by}'s payloads differ from the ones its facts record, so this session's events are recorded unverified, and its holds and every block but the floor are watch-only until its facts read the new shape. The floor still holds: ${floor}.`];
+    return [...unlisted, ...[...said, ...handed, ...watched].map((text) => [text, undefined, 'watch_only'] as const)];
+  }
 }

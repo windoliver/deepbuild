@@ -9,22 +9,22 @@
 //! written as a new save bound to this build and opened, with one notice; otherwise the notice
 //! says the game replays differently, naming the first array that differs, and nothing opens.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use deep_canvas::base64;
-use deep_canvas_physics::check::check;
+use deep_canvas::document::elements_in;
 use deep_canvas_physics::golden;
 use deep_canvas_physics::occurrence::step_flicks;
 use deep_logic::piece::{Piece, Read};
 use deep_logic::saves::{host, open_held, Held};
 use deep_logic::world::{track_of, Entry, Given, Record, World};
-use deep_physics_rapier::runner::Run;
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 
-use super::{derive, refused, Planted, RAPIER3D};
+use super::{checked, derive, refused, runner, Planted};
+use crate::evidence::sha256_hex as sha;
 use crate::hub::Hub;
 use crate::picks::LogicCall;
 
@@ -34,13 +34,14 @@ pub(crate) struct Baked {
     pub id: String,
     pub step: i64,
     pub checkpoints: Vec<Value>,
+    pub runs: Option<Vec<u64>>,
 }
 
-fn sha(b: &[u8]) -> String {
-    Sha256::digest(b)
-        .iter()
-        .map(|x| format!("{x:02x}"))
-        .collect()
+impl Baked {
+    fn taken(&self, k: i64) -> i64 {
+        let taken = |r: &Vec<u64>| r.partition_point(|m| *m <= k.max(0) as u64) as i64;
+        self.runs.as_ref().map_or(k, taken)
+    }
 }
 
 fn bad(what: &str) -> Value {
@@ -203,13 +204,14 @@ fn made(
     let mut state = logic.clone();
     let mut worlds = Map::new();
     for b in baked {
+        let taken = b.taken(k);
         let cp = b
             .checkpoints
             .iter()
-            .find(|c| c["step"].as_i64() == Some(k))
-            .ok_or_else(|| format!("world {} keeps no checkpoint at step {k}", b.id))?;
+            .find(|c| c["step"].as_i64() == Some(taken))
+            .ok_or_else(|| format!("world {} keeps no checkpoint at step {taken}", b.id))?;
         let bytes = base64::decode(cp["state"].as_str().unwrap_or_default())
-            .ok_or_else(|| format!("world {}'s checkpoint at step {k} isn't base64", b.id))?;
+            .ok_or_else(|| format!("world {}'s checkpoint at step {taken} isn't base64", b.id))?;
         // The value of each of the world's readings the logic had read by the save's step.
         let prefix = format!("{}.", b.id);
         let mut reads = Map::new();
@@ -343,7 +345,7 @@ pub(crate) fn world_checkpoints(baked: &[Baked], to: i64) -> Map<String, Value> 
             let list: Vec<Value> = b
                 .checkpoints
                 .iter()
-                .filter(|c| c["step"].as_i64().is_some_and(|s| s <= to))
+                .filter(|c| c["step"].as_i64().is_some_and(|s| s <= b.taken(to)))
                 .map(|c| json!({"step": c["step"], "deep_hash": c["deep_hash"]}))
                 .collect();
             (b.id.clone(), Value::Array(list))
@@ -419,10 +421,11 @@ pub(crate) fn open(hub: &mut Hub, l: &LogicCall, slot: i64) -> Value {
             Vec::new(),
             &viewer,
             l.steps,
+            &l.bodies,
         );
     }
     rederive(
-        hub, &l.doc, &form, &piece, &dir, &save, &viewer, l.steps, started,
+        hub, &l.doc, &form, &piece, &dir, &save, &viewer, l.steps, &l.bodies, started,
     )
 }
 
@@ -485,6 +488,7 @@ fn rederive(
     save: &Kept,
     viewer: &[Value],
     steps: i64,
+    bodies: &BTreeSet<String>,
     started: std::time::Instant,
 ) -> Value {
     let h = &save.header;
@@ -552,7 +556,7 @@ fn rederive(
         };
         let via = json!({"hash": hash, "file": file, "via": "rederived", "from": save.hash});
         let mut out = opened(
-            hub, doc, form, piece, dir, &new, via, notices, viewer, steps,
+            hub, doc, form, piece, dir, &new, via, notices, viewer, steps, bodies,
         );
         out["rederive_ns"] = json!(rederive_ns);
         return out;
@@ -588,6 +592,7 @@ fn opened(
     notices: Vec<Value>,
     viewer: &[Value],
     steps: i64,
+    bodies: &BTreeSet<String>,
 ) -> Value {
     let h = &save.header;
     let k = h["step"].as_i64().unwrap_or(0);
@@ -602,7 +607,8 @@ fn opened(
         return json!({"ok": false, "code": "save_refused", "save": save.hash, "differs": [{"what": "state"}]});
     };
     let mut offset = at + ln;
-    let fires = deep_play::fires::any(form);
+    let slows = deep_play::slowed::any(form);
+    let fires = deep_play::fires::any(form) || slows;
     let mut core = match track_of_save(dir, h) {
         Some(t) => t,
         None if fires => {
@@ -616,14 +622,14 @@ fn opened(
     let planted = hub.physics_planted();
     let sourced = hub.sourced(baked.as_ref().unwrap_or(form));
     let scene = &*sourced;
-    let run = Run::new(None)
-        .expect("the unplanted runner")
-        .planting(planted);
+    let run = runner(planted);
     let mut read: Vec<Entry> = Vec::new();
     let mut worlds_out = Map::new();
     let mut checkpoints = Map::new();
     let mut deep = Map::new();
     let mut restored = Vec::new();
+    let mut rows = Map::new();
+    let mut asked = 0;
     let names = world_names(piece);
     for (id, wh) in h["worlds"].as_object().cloned().unwrap_or_default() {
         let n = wh["len"].as_u64().unwrap_or(0) as usize;
@@ -634,9 +640,7 @@ fn opened(
         let Some(wdoc) = scene.pointer(&format!("/worlds/{id}")) else {
             return json!({"ok": false, "code": "save_refused", "save": save.hash, "differs": [{"what": "content", "world": id}]});
         };
-        let w = match deep_physics_rapier::bound::expand(Some(scene), wdoc)
-            .and_then(|d| check(&d, &RAPIER3D, &deep_canvas_physics::roles::TABLE))
-        {
+        let w = match checked(scene, wdoc) {
             Ok(w) => w,
             Err(e) => {
                 return refused(
@@ -649,20 +653,38 @@ fn opened(
                 .to_json()
             }
         };
-        let kept = match derive::kept(scene, &id, &w, viewer, planted) {
+        let named: Vec<&str> = bodies
+            .iter()
+            .filter_map(|n| n.split_once('.'))
+            .filter_map(|(world, b)| (world == id).then_some(b))
+            .collect();
+        if named.iter().any(|b| !w.bodies.contains_key(*b)) {
+            return bad("bodies");
+        }
+        asked += named.len();
+        let step = step_flicks(&w);
+        let slowed = deep_play::slowed::Slowed::of(scene, &id, &w, step, steps, planted);
+        let entries = if slowed.is_some() { &core[..] } else { viewer };
+        let kept = match derive::kept(scene, &id, &w, entries, planted) {
             Ok(x) => x,
             Err(r) => return refused(&id, json!([{"code": r.code, "what": r.what}])).to_json(),
         };
-        let step = step_flicks(&w);
         let bodies: Vec<&String> = w.bodies.keys().collect();
+        let taken = slowed.as_ref().map_or(k, |s| s.taken(k) as i64);
         let checkpoint =
-            json!({"step": k, "backend": wh["backend"], "state": base64::encode(state)});
-        let call = json!({"call": "restore", "scene": scene, "world": id, "checkpoint": checkpoint, "steps": (steps - k).max(0),
+            json!({"step": taken, "backend": wh["backend"], "state": base64::encode(state)});
+        let mut call = json!({"call": "restore", "scene": scene, "world": id, "checkpoint": checkpoint.clone(), "steps": (steps - k).max(0),
                           "read": bodies, "track": derive::track_of(&kept), "checkpoints": true});
+        if let Some(s) = &slowed {
+            s.clocked(&mut call, &kept);
+            s.resumed(&mut call, k);
+        }
         let reply = run.answer(&call).unwrap_or(Value::Null);
         if reply["ok"] != json!(true) {
             return json!({"ok": false, "code": "save_refused", "save": save.hash, "differs": [{"what": "state", "world": id, "restore": reply}]});
         }
+        let since = slowed.as_ref().map(|s| s.since(&reply, k));
+        let reply = since.unwrap_or(reply);
         // The readings the logic had read by the save's step, then each from the restored world.
         for (name, v) in wh["reads"].as_object().into_iter().flatten() {
             let values = Given::reading(v).into_iter().collect();
@@ -689,23 +711,32 @@ fn opened(
             })
             .collect();
         worlds_out.insert(id.clone(), Value::Object(poses));
+        let pose = |s: &Value| json!({"pos": s["pos"], "rot": s["rot"]});
+        let each = |b: &&str| {
+            let all = reply["bodies"][*b].as_array().into_iter().flatten();
+            (b.to_string(), all.map(pose).collect::<Value>())
+        };
+        rows.insert(id.clone(), Value::Object(named.iter().map(each).collect()));
         let deep_at = golden::deep_hash(state);
         deep.insert(id.clone(), json!(deep_at));
-        let mut list = vec![json!({"step": k, "deep_hash": deep_at})];
+        let mut list = vec![json!({"step": taken, "deep_hash": deep_at})];
         list.extend(
-            reply["checkpoints"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|c| c["step"].as_i64().is_some_and(|s| s > k && s <= steps))
+            elements_in(reply.get("checkpoints"))
+                .filter(|c| c["step"].as_i64().is_some_and(|s| s > taken && s <= steps))
                 .map(|c| json!({"step": c["step"], "deep_hash": c["deep_hash"]})),
         );
         checkpoints.insert(id.clone(), Value::Array(list));
+        let mut at_open = vec![checkpoint];
+        at_open.extend(elements_in(reply.get("checkpoints")).cloned());
         restored.push(Baked {
             id: id.clone(),
             step,
-            checkpoints: reply["checkpoints"].as_array().cloned().unwrap_or_default(),
+            checkpoints: at_open,
+            runs: slowed.map(|s| s.runs),
         });
+    }
+    if asked != bodies.len() {
+        return bad("bodies");
     }
     // The logic items restored from their own save and played on, reading those readings.
     let mut entries: Vec<Entry> = viewer.iter().filter_map(Entry::parse).collect();
@@ -725,6 +756,11 @@ fn opened(
     // Later saves the opened run asks for, with the save's own track before the viewer's entries.
     let held = w.held.take().unwrap_or_default();
     let saves = hub.write_saves(dir, doc, piece, held, &restored, &read, &core);
-    json!({"ok": true, "opened": via, "notices": notices, "deep_hash": deep, "checkpoints": checkpoints,
-           "worlds": worlds_out, "steps": rec.steps_json(piece, None), "saves": saves})
+    let mut out = json!({"ok": true, "opened": via, "notices": notices, "deep_hash": deep, "checkpoints": checkpoints,
+           "worlds": worlds_out, "steps": rec.steps_json(piece, None), "saves": saves});
+    if !bodies.is_empty() {
+        rows.retain(|_, of| of.as_object().is_some_and(|o| !o.is_empty()));
+        out["bodies"] = Value::Object(rows);
+    }
+    out
 }

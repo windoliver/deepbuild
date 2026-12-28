@@ -16,6 +16,11 @@ fn count(args: &[String], name: &str) -> Result<usize, String> {
         .ok_or_else(|| format!("{name} N"))
 }
 
+fn main_js(dir: &str) -> Result<String, String> {
+    std::fs::read_to_string(std::path::Path::new(dir).join("main.js"))
+        .map_err(|e| format!("{dir}/main.js: {e}"))
+}
+
 fn shape(node: &Node) -> Value {
     match &node.text {
         Some(text) => json!({ "kind": node.kind, "text": text, "children": [] }),
@@ -45,8 +50,7 @@ fn bench(args: &[String]) -> Result<(), String> {
     let warmup = count(args, "--warmup")?;
     let updates = count(args, "--updates")?.max(1);
     let out = flag(args, "--out").ok_or("--out FILE")?;
-    let source = std::fs::read_to_string(std::path::Path::new(&dir).join("main.js"))
-        .map_err(|e| format!("{dir}/main.js: {e}"))?;
+    let source = main_js(&dir)?;
     let mut loaded = (0..panels)
         .map(|_| Panel::load(&source, Limits::default()))
         .collect::<Result<Vec<_>, _>>()
@@ -96,8 +100,7 @@ fn scroll(args: &[String]) -> Result<(), String> {
         .filter(|n: &f64| n.is_finite())
         .ok_or("--step POINTS")?;
     let out = flag(args, "--out").ok_or("--out FILE")?;
-    let source = std::fs::read_to_string(std::path::Path::new(&dir).join("main.js"))
-        .map_err(|e| format!("{dir}/main.js: {e}"))?;
+    let source = main_js(&dir)?;
     let data: Value =
         serde_json::from_slice(&std::fs::read(&data).map_err(|e| format!("{data}: {e}"))?)
             .map_err(|e| format!("{data}: {e}"))?;

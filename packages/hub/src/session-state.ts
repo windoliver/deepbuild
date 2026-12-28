@@ -45,8 +45,8 @@ import { Starts } from './starts.js';
 
 import { Replicas } from './drive.js';
 
-import { cursorAt, cursorOf, Refused, refusal, refuse, SETTLED_PAGE, ulid, type CoreOptions, type Draft, type HookMeta, type ModeRead } from './wire.js';
-import type { CallContext, Session, Live } from './session-types.js';
+import { cursorAt, cursorOf, Refused, refusal, refuse, SETTLED_PAGE, ulid, type CoreOptions, type Draft, type HookMeta, type ModeRead, PayloadDrifts } from './wire.js';
+import type { CallContext, KnownSession, Session, Live } from './session-types.js';
 
 import type { LiveTranscriptReader } from '@deepbuild/adapters';
 import { adapterOf, ownProcess } from './adapter-facts.js';
@@ -118,6 +118,7 @@ kernel: Pick<HubRuntime, "stopping">;
 schedule: Pick<HookSchedule, "askingSoon" | "queue">;
   /** A session forgotten (#1866): what the core itself keeps of it goes. */
   forgot: (session: string) => void;
+  control: () => { warmNext(cwd: string): void };
 
 }
 
@@ -245,6 +246,7 @@ export class SessionState {
 
   /** Sessions whose caller name the payload contradicted, each read once (#993). */
   readonly miscalled = new Set<string>();
+  readonly drifts = new PayloadDrifts();
 
   /** Each gated paseo session's newest mode reading (#3429), the record's after a restart: null where it holds none. */
   private readonly modes = new Map<string, Promise<ModeRead | null>>();
@@ -323,6 +325,7 @@ export class SessionState {
     if (meta.event === 'FileChanged') return undefined;
     const now = Date.now();
     live.last = now;
+    live.word = this.options.services.now();
     const wasWaiting = live.state;
     let state = live.state;
     // A prompt hook opens the turn the next stop is judged on: a person's, with work done in it (#83). A prompt read
@@ -334,6 +337,7 @@ export class SessionState {
     const prompt = meta.fields?.prompt ?? '';
     const statusQuestion = meta.event === 'UserPromptSubmit' && live.from === 'person' && isStatusQuestion(prompt);
     const continues = prompt.includes('<task-notification>') || live.from === 'continuation' || statusQuestion || Boolean(meta.fields?.agent_id);
+    if (meta.cwd && !meta.fields?.agent_id && ['SessionStart', 'UserPromptSubmit', 'Stop'].includes(meta.event)) this.options.control().warmNext(meta.cwd);
     if (meta.event === 'UserPromptSubmit' && !continues) {
       live.turn++;
       live.judged = false;
@@ -426,11 +430,24 @@ export class SessionState {
     return ((await this.options.services.record.raw(`SELECT 1 FROM asks WHERE session_id = ? AND status IN ('open', 'later') LIMIT 1`, [session]).catch(() => [])) as unknown[]).length > 0;
   }
 
+  wordOf(session: string): number | undefined {
+    return Math.max(this.live.get(session)?.word ?? 0, this.sessions.get(session)?.grewAt ?? 0) || undefined;
+  }
+
+  async waits(session: string): Promise<boolean> {
+    const live = this.live.get(session);
+    return live?.claiming !== undefined || this.checked(live) || (await this.asksYou(session));
+  }
+
+  private checked(live: Live | undefined): boolean {
+    return live?.claim !== undefined && (this.options.judging().kept.get(live.claim)?.laned === false || this.options.services.gate.atWork(live.claim));
+  }
+
   goesOn(session: string, stop: { id: string; ts: number; looping: boolean }): boolean {
     const live = this.live.get(session), route = this.options.delivery().routes.get(session), now = this.options.services.now();
     return (now - stop.ts < BACKGROUND_MS && (live?.claiming !== undefined || route?.sentBack === stop.id || ((stop.looping || live?.looping === true) && !live?.claimedInTurn)))
       || now - (route?.woken ?? 0) < WAKE_GRACE
-      || (live?.claim !== undefined && (this.options.judging().kept.get(live.claim)?.laned === false || this.options.services.gate.atWork(live.claim)));
+      || this.checked(live);
   }
 
   /** Times the session's quiet reading for `due` on the hub's clock, which a stepped test clock brings on (#992). */
@@ -1044,7 +1061,7 @@ export class SessionState {
       this.options.transcripts().cursors.delete(meta.session);
       const left = cursor?.transcript === transcript && typeof cursor.read === 'number' && Array.isArray(cursor.reached) ? cursor : undefined;
       const read = left ? left.read : none ? 0 : await stat(transcript).then((s) => s.size, () => 0);
-      const watched = left?.watch?.pid === meta.ppid && left.watch.start === start;
+      const watched = cursor?.watch?.pid === meta.ppid && cursor.watch.start === start;
       this.sessions.set(meta.session, { id: meta.session, thread: meta.session, agent: meta.agent, pid: meta.ppid, start, cwd: meta.cwd, transcript, ended: false, watched, read, turn: undefined, closed: [], reached: new Set(left?.reached), pending: new Map(), prompts: new Map(), entries: [] });
       // A session's first cursor is written at once: a restart before it would read the session from its end.
       this.options.transcripts().writeCursors();
@@ -1141,15 +1158,16 @@ export class SessionState {
     });
   }
 
-  async cliPeer(fd: number | undefined, named: { pid: number; start: string } | undefined): Promise<{ pid: number; start: string } | undefined> {
+  async cliPeer(fd: number | undefined, named: { pid: number; start: string } | undefined): Promise<CallContext['peer']> {
+    const unproved = named && { ...named, unproved: true as const };
     let hook: string;
-    try { hook = deepHook(); } catch { return named; }
+    try { hook = deepHook(); } catch { return unproved; }
     const pid = fd !== undefined && fd >= 0 ? await peerOf(hook, fd) : undefined;
     const start = pid === undefined ? undefined : await this.startOf(pid, true);
-    if (!start) return named;
+    if (!start) return unproved;
     const seen = { pid: pid!, start };
     if (!named || named.pid === seen.pid) return seen;
-    return this.options.schedule.queue(async () => ((await this.agentAbove(seen)) ? seen : named));
+    return this.options.schedule.queue(async () => this.readAgentAbove(seen, true).then((agent) => (agent ? seen : named), () => unproved));
   }
 
   async waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }> {
@@ -1289,21 +1307,31 @@ export class SessionState {
   }
 
   /**
-   * The peer check: the agent session whose process is above the caller's, by PID and start time as that session's
-   * hooks established them. It decides whose session a deep command acts as, never whether an answer counts.
+   * The peer check: the agent session whose process is above the caller's, by PID and start time as that session's hooks
+   * established them, here or at the last hub. It decides whose session a deep command acts as, never whether an answer counts.
    */
   agentAbove(peer: CallContext['peer']): Promise<string | undefined> {
     return this.readAgentAbove(peer).catch(() => undefined);
   }
 
-  /** A failed OS read is not a cached absence of a parent; public peer checks still refuse it as before. */
-  private async readAgentAbove(peer: CallContext['peer']): Promise<string | undefined> {
+  known(): Map<string, KnownSession> {
+    const leftByTheLastHub = [...this.options.transcripts().cursors].flatMap(([id, { watch }]) => (watch ? [[id, { ...watch, id, thread: id, ended: false }] as const] : []));
+    return new Map<string, KnownSession>([...leftByTheLastHub, ...this.sessions]);
+  }
+
+  /** A failed OS read throws: agentAbove reads it as no agent, and notAnAgent, which must prove its peer, refuses it. */
+  private async readAgentAbove(peer: CallContext['peer'], mustProve = false): Promise<string | undefined> {
+    if (mustProve && !peer) throw Error('no peer process');
+    if (mustProve && peer?.unproved) throw Error('the OS did not confirm the process its hello names');
     if (!peer) return undefined;
     // Only a session of another process can be above it (a process table has no cycles): with none, the table isn't read;
     // with one, the caller's start and the table are read together, not one ps after the other (#2328).
-    const others = [...this.sessions.values()].some((s) => s.pid > 1 && s.pid !== peer.pid);
+    const others = [...this.known().values()].some((s) => s.pid > 1 && s.pid !== peer.pid);
     const [actual, up] = await Promise.all([this.startOf(peer.pid, true), others ? parents() : undefined]);
     if (!actual) throw Error('the peer process start could not be read');
+    if (actual !== peer.start && mustProve) throw Error('the peer process is not the one that connected');
+    const own = mustProve ? [...this.known().values()].filter((s) => s.pid === peer.pid).at(-1) : undefined;
+    if (own && own.start === actual) return own.id;
     if (actual !== peer.start || !up) return undefined;
     if (!up.has(peer.pid)) throw Error('the peer process is missing from the process table');
     const seen = new Set<number>();
@@ -1312,7 +1340,7 @@ export class SessionState {
       // A PID another process now holds, with a start time no session recorded (#806's test seam): no agent's tree.
       if (reusedPids().includes(pid)) continue;
       // After a `/clear` the process's session is its newest one.
-      const session = [...this.sessions.values()].filter((s) => s.pid === pid).at(-1);
+      const session = [...this.known().values()].filter((s) => s.pid === pid).at(-1);
       // A start that can't be read (ps failing under load) proves nothing: the session's process still running counts.
       const start = session ? await this.startOf(pid, true) : undefined;
       if (session && (start === undefined ? running(pid) : start === session.start)) return session.id;
@@ -1322,7 +1350,9 @@ export class SessionState {
 
   /** What feeds your numbers or labels is yours to run: an agent's word is never evidence. */
   async notAnAgent(context: CallContext, method: string): Promise<void> {
-    const agent = await this.agentAbove(context.peer);
+    const agent = await this.readAgentAbove(context.peer, true).catch((error: Error) => {
+      throw new Refused(refusal('role', '/method', `Nothing changed: the hub can't prove which process made this call (${error.message}), so it can't tell it from an agent's, and no agent feeds its own numbers or lands its own work. Run it again from your own terminal.`, method));
+    });
     if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent feeds its own numbers or lands its own work. Run it from your own terminal.`, method));
   }
 }

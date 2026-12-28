@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::canon::number;
 use serde_json::{json, Map, Value};
 
 use super::{effectful, refs};
@@ -22,14 +23,9 @@ fn sorted(v: &Value) -> Value {
             )
         }
         Value::Array(a) => Value::Array(a.iter().map(sorted).collect()),
-        Value::Number(n) if n.is_f64() => n.as_f64().map_or(v.clone(), |x| {
-            let y = f64::from(x as f32);
-            if y.fract() == 0.0 && y.abs() < 9.0e15 {
-                json!(y as i64)
-            } else {
-                json!(y)
-            }
-        }),
+        Value::Number(n) if n.is_f64() => n
+            .as_f64()
+            .map_or(v.clone(), |x| number(f64::from(x as f32))),
         _ => v.clone(),
     }
 }
@@ -58,6 +54,13 @@ fn deps(s: &Value) -> Vec<String> {
         out.extend(deps(b));
     }
     out
+}
+
+fn effects_in(steps: &Map<String, Value>) -> Vec<String> {
+    let effects = steps.iter().filter(|(_, s)| effectful(s));
+    let mut ids: Vec<String> = effects.map(|(id, _)| id.clone()).collect();
+    ids.sort();
+    ids
 }
 
 impl Canon<'_> {
@@ -113,13 +116,7 @@ impl Canon<'_> {
             if let Some(st) = s["args"].get("stop_if") {
                 refs(st, &mut roots);
             }
-            let mut effects: Vec<&String> = body
-                .iter()
-                .filter(|(_, b)| effectful(b))
-                .map(|(k, _)| k)
-                .collect();
-            effects.sort();
-            roots.extend(effects.into_iter().cloned());
+            roots.extend(effects_in(body));
             let list = self.list(body, roots);
             if let Some(o) = args.as_object_mut() {
                 o.remove("body");
@@ -146,16 +143,7 @@ impl Canon<'_> {
         match v {
             Value::String(s) => {
                 if key == Some("pick") {
-                    return json!(s
-                        .chars()
-                        .map(|c| match c {
-                            'r' => 'x',
-                            'g' => 'y',
-                            'b' => 'z',
-                            'a' => 'w',
-                            c => c,
-                        })
-                        .collect::<String>());
+                    return json!(crate::graph::pick_xyzw(s));
                 }
                 if key.is_some_and(|k| crate::graph::LITERAL_FIELDS.contains(&k)) {
                     return v.clone();
@@ -191,9 +179,14 @@ pub fn canonical_lined(op: &Value, lines: &BTreeMap<String, (u32, u32)>) -> Valu
     run(op, lines).0
 }
 
+fn plain_name(name: &str) -> String {
+    name.strip_prefix('@')
+        .map_or_else(|| name.to_string(), |n| format!("s{n}"))
+}
+
 fn plain(v: &Value) -> Value {
     match v {
-        Value::String(s) if s.starts_with('@') => json!(format!("s{}", &s[1..])),
+        Value::String(s) => json!(plain_name(s)),
         Value::Array(a) => Value::Array(a.iter().map(plain).collect()),
         Value::Object(o) => Value::Object(o.iter().map(|(k, x)| (k.clone(), plain(x))).collect()),
         _ => v.clone(),
@@ -215,12 +208,7 @@ fn renamed(steps: &Map<String, Value>, c: &Canon) -> Map<String, Value> {
             if let Some(acc) = args.get_mut("accumulate").and_then(Value::as_object_mut) {
                 *acc = acc
                     .iter()
-                    .map(|(k, v)| {
-                        (
-                            plain(&json!(k)).as_str().unwrap_or(k).to_string(),
-                            v.clone(),
-                        )
-                    })
+                    .map(|(k, v)| (plain_name(k), v.clone()))
                     .collect();
             }
             if let Some(b) = body {
@@ -230,10 +218,7 @@ fn renamed(steps: &Map<String, Value>, c: &Canon) -> Map<String, Value> {
             if let Some(w) = s.get("when") {
                 step["when"] = plain(&c.rename(w, None));
             }
-            Some((
-                plain(&json!(name)).as_str().unwrap_or(name).to_string(),
-                step,
-            ))
+            Some((plain_name(name), step))
         })
         .collect()
 }
@@ -261,13 +246,7 @@ fn run<'a>(op: &Value, lines: &'a BTreeMap<String, (u32, u32)>) -> (Value, Canon
     for k in names {
         refs(&outputs[k], &mut roots);
     }
-    let mut effects: Vec<&String> = steps
-        .iter()
-        .filter(|(_, s)| effectful(s))
-        .map(|(k, _)| k)
-        .collect();
-    effects.sort();
-    roots.extend(effects.into_iter().cloned());
+    roots.extend(effects_in(&steps));
     let mut c = Canon {
         names: BTreeMap::new(),
         lines,

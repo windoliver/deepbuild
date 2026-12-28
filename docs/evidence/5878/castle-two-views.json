@@ -1,0 +1,61 @@
+{
+ "issue": 5878,
+ "criterion": "#5878.d4568a34",
+ "kind": "one reading under load, not a budget result",
+ "date": "2026-12-25T04:34:30.041Z",
+ "machine": "INCONCLUSIVE",
+ "why": "this machine (model is \"Mac17,10\", chip is \"Apple M5 Max\", memoryBytes is 68719476736) is off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"",
+ "host": {
+  "model": "Mac17,10",
+  "chip": "Apple M5 Max",
+  "memoryBytes": 68719476736,
+  "power": "ac",
+  "lowPowerMode": false,
+  "thermalState": "fair",
+  "macosBuild": "26B8119"
+ },
+ "load_1m": {
+  "start": 51.9,
+  "end": 38.4
+ },
+ "limit_ms": 10,
+ "one_view_1080p_ms": 2.809,
+ "runs": [
+  {
+   "frame_gpu_ms": 2.821,
+   "halves_gpu_ms": 3.549,
+   "together_ms": 6.369,
+   "idle_cores": 4.3,
+   "load_1m": 45.839
+  },
+  {
+   "frame_gpu_ms": 2.817,
+   "halves_gpu_ms": 3.558,
+   "together_ms": 6.376,
+   "idle_cores": 5.5,
+   "load_1m": 43.049
+  },
+  {
+   "frame_gpu_ms": 0.669,
+   "halves_gpu_ms": 0.904,
+   "together_ms": 1.573,
+   "idle_cores": 4.8,
+   "load_1m": 40.643
+  },
+  {
+   "frame_gpu_ms": 0.771,
+   "halves_gpu_ms": 1.233,
+   "together_ms": 2.004,
+   "idle_cores": 4.7,
+   "load_1m": 40.643
+  },
+  {
+   "frame_gpu_ms": 0.72,
+   "halves_gpu_ms": 0.871,
+   "together_ms": 1.591,
+   "idle_cores": 6.2,
+   "load_1m": 38.429
+  }
+ ],
+ "worst_together_ms": 6.376
+}

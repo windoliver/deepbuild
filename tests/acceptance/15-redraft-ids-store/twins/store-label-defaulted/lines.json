@@ -1,0 +1,12 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "      : !REDACTIONS.includes(request.redaction) ? 'evidence needs a redaction label: complete, incomplete or unknown'"
+      ],
+      "wrong": [
+        "      : !REDACTIONS.length ? 'evidence needs a redaction label: complete, incomplete or unknown'"
+      ]
+    }
+  ]
+}

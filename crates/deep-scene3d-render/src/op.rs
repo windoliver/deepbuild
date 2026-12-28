@@ -73,7 +73,7 @@ const COLORED_BOUND: &str = "var out = bound_out(vi, p, n, Element(r0,";
 const STILL: &str = "fn op_note_clamped(in: MeshOut) {}\n";
 const BOUND: &str = include_str!("op_bound.wgsl");
 const POSED_LOCAL: &str =
-    "    out.local = vec3<f32>(op_bound[b], op_bound[b + 1u], op_bound[b + 2u]);\n";
+    "    out.local = vec4<f32>(op_bound[b], op_bound[b + 1u], op_bound[b + 2u], out.local.w);\n";
 
 /// What one of a material operator's texture inputs binds (#431): an image by its hash, decoded
 /// as a map is with its mips, or the copy of the opaque scene `backdrop` reads.
@@ -423,6 +423,11 @@ pub fn reads_backdrop(op: &SolidOp) -> bool {
     module::operator_of(&op.id, &op.item)
         .and_then(|i| graph::read(&i).ok())
         .is_some_and(|o| module::backdrop_step(&o.steps).is_some())
+}
+
+pub fn answers_light(op: &SolidOp) -> bool {
+    let params = &op.item["params"];
+    !params["light"].is_null() || !params["ambient"].is_null()
 }
 
 /// scene3d.wgsl's lines a material operator's light responses replace (#485): its defaults'
@@ -872,18 +877,8 @@ pub(crate) fn block_on<T, F: std::future::Future<Output = Option<T>>>(_: F) -> O
     None
 }
 
-/// An error scope's result, which resolves at once on a device whose work is polled.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-    let mut f = std::pin::pin!(f);
-    loop {
-        if let std::task::Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-            return v;
-        }
-        std::thread::yield_now();
-    }
-}
+pub(crate) use deep_gpu::device::block_on;
 
 /// The inverse of a 4 × 4 matrix (rows), by Gauss-Jordan elimination with partial pivoting; zero
 /// when it is singular.

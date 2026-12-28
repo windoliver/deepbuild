@@ -43,11 +43,7 @@ fn step_of(e: &Entry) -> Option<i64> {
 
 /// A match ID from its 32 hex digits.
 fn game_of(hex: &str) -> Option<[u8; 16]> {
-    let mut out = [0u8; 16];
-    for (i, b) in out.iter_mut().enumerate() {
-        *b = u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok()?;
-    }
-    (hex.len() == 32).then_some(out)
+    crate::pages::unhex_bytes(hex)?.try_into().ok()
 }
 
 /// One drawn step's draw: its step, its number, the time its last bits reached the track, and its

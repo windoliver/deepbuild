@@ -39,6 +39,7 @@ use std::time::Instant;
 
 use deep_canvas_drawn::medium::Lamp;
 use deep_canvas_marks::drawn::{self, View};
+use deep_canvas_marks::hand;
 use deep_canvas_marks::look::{self, Distance};
 use deep_canvas_marks::scene::{self, Drawn, Palette, Record, Rgb, Type};
 use deep_canvas_motion::eval;
@@ -72,11 +73,10 @@ pub struct Encoded {
 
 /// A look's light theme as the 2D marks read it: its roles and its type.
 fn look_of(app: &App, def: &Value, doc: &Map<String, Value>) -> Result<(Palette, Type), Value> {
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
     // A film played on its own holds the status distance only where it shows status, which the
     // check judges (The status-color rule).
-    let resolved =
-        look::resolve_in(def, &bundled, Distance::WhereStatusShows).map_err(|r| r.to_json())?;
+    let resolved = look::resolve_in(def, &look::bundled(), Distance::WhereStatusShows)
+        .map_err(|r| r.to_json())?;
     let bare = drawn_type(app, def, doc)?;
     let ty = Type {
         drawn: bare.drawn,
@@ -164,7 +164,7 @@ fn marks_at(
     t: i64,
     (palette, ty): &(Palette, Type),
     snap: Option<f64>,
-    motifs: Option<(&Motifs, bool)>,
+    (motifs, reduced): (Option<&Motifs>, bool),
     planted: Option<Planted>,
     origin: Option<[u32; 2]>,
 ) -> Result<Marked, Value> {
@@ -185,7 +185,7 @@ fn marks_at(
     // #462: the masks at their evaluated poses, before any look moves them.
     let volumes = crate::regions::volumes_2d(&items);
     // #462: the look's motifs move the evaluated items a scene binds, never the document.
-    if let Some((m, reduced)) = motifs {
+    if let Some(m) = motifs {
         m.apply(&mut items, t, reduced);
     }
     let lamps = match &ty.drawn {
@@ -217,7 +217,7 @@ fn marks_at(
         ..Record::default()
     };
     crate::lightfx::stale(planted.and_then(Planted::composed), &mut items);
-    let frame = scene::frame_planted(
+    let mut frame = scene::frame_planted(
         doc,
         &items,
         (palette, ty),
@@ -227,6 +227,9 @@ fn marks_at(
             .unwrap_or(scene::Planted::None),
     )
     .map_err(|r| refused(r.code, r.path))?;
+    let look = (ty.drawn.as_deref(), palette);
+    hand::live(&mut frame, look, (doc, &items), view.as_ref(), (t, reduced))
+        .map_err(|r| refused(r.code, r.path))?;
     let layers = frame
         .layers
         .iter()
@@ -307,9 +310,7 @@ fn render(app: &App, n: u64, encoded: &Encoded, hash: bool, keep: bool) -> Resul
 }
 
 pub fn film2d(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(run(app, out, call))
 }
 
 fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
@@ -318,7 +319,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         .as_object()
         .cloned()
         .ok_or_else(|| bad("doc is an object"))?;
-    let held = crate::effects::authored::assets_of(call);
+    let held = crate::color_transform::assets_of(call);
     let read = |sha: &str| std::fs::read(held.get(sha)?).ok();
     deep_canvas_marks::data::geo::inlined(&mut doc, &read).map_err(|r| refused(r.code, r.path))?;
     let size = crate::view3d_args::pair(&doc["size"])
@@ -554,7 +555,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         at(from),
         &look,
         snap(&ix),
-        motifs.as_ref().map(|m| (m, reduced_motion)),
+        (motifs.as_ref(), reduced_motion),
         planted,
         None,
     )?;
@@ -626,7 +627,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                     t,
                     d.look,
                     snap(d.ix),
-                    d.motifs.map(|m| (m, reduced_motion)),
+                    (d.motifs, reduced_motion),
                     planted,
                     origin,
                 )?;

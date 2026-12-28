@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: hub.test.ts builds deep-hook with cargo in beforeAll and starts 14 real hubs (deep hub run), one per session, each with its own temp home and socket; the replay and check files copy and replay the whole corpus several times" }

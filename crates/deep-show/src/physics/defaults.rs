@@ -15,16 +15,9 @@ use deep_canvas_physics::roles::TABLE;
 use deep_physics_rapier::Rapier;
 use serde_json::{json, Map, Value};
 
-use crate::kinds::Planted;
-
 /// The entry the physics module lists the vehicle body under, and the fixture car's ID.
 const ENTRY: &str = "body@1.vehicle";
 const CAR: &str = "car";
-
-/// The planted program this file runs, by the name a startup argument gives it.
-pub(crate) fn planted(name: &str) -> Option<Planted> {
-    (name == "vehicle_reader_takes_other_defaults").then_some(Planted::VehicleReaderOtherDefaults)
-}
 
 /// What the planted world reader (`vehicle_reader_takes_other_defaults`) takes for each field of
 /// `vehicle` left out, where the listing prints 0.3, 1, false, false, true and 35.
@@ -86,7 +79,21 @@ fn taken(v: &Vehicle) -> Value {
     if let Some(g) = &v.gearbox {
         out["gearbox"] = json!({"ratios": g.ratios, "reverse": g.reverse, "final": g.last});
     }
+    if let Some(b) = v.balance {
+        out["balance"] = json!({"speed": b.speed, "stand": b.stand, "lean_max": b.lean_max});
+    }
     out
+}
+
+fn on_two_wheels(car: &Value) -> Value {
+    let mut world = car.clone();
+    let vehicle = &mut world["bodies"][CAR]["vehicle"];
+    vehicle["balance"] = json!({});
+    if let Some(wheels) = vehicle["wheels"].as_object_mut() {
+        wheels.retain(|name, _| name.ends_with('l'));
+        wheels.values_mut().for_each(|w| w["at"][0] = json!(0));
+    }
+    world
 }
 
 fn with_tyres_and_engine(world: &mut Value, wheels: &[String]) {
@@ -140,6 +147,7 @@ pub(crate) fn lists(sealed: &Sealed, planted: bool) -> (Vec<Value>, Vec<Value>) 
         })
         .collect();
     let mut world = car_world(0.0);
+    let bike = built(&on_two_wheels(&world));
     let wheels = world["bodies"][CAR]["vehicle"]["wheels"].as_object();
     let wheels: Vec<String> = wheels.into_iter().flat_map(Map::keys).cloned().collect();
     with_tyres_and_engine(&mut world, &wheels);
@@ -169,7 +177,14 @@ pub(crate) fn lists(sealed: &Sealed, planted: bool) -> (Vec<Value>, Vec<Value>) 
             return (vec![entry], vec![json!({"kind": ENTRY, "what": what})]);
         }
     };
-    let body = json!({"vehicle": read});
+    let mut body = json!({"vehicle": read});
+    match bike {
+        Ok((_, bike)) => body["vehicle"]["balance"] = bike["balance"].clone(),
+        Err(why) => {
+            let what = format!("{ENTRY}: a body that balances isn't built: {why}");
+            return (vec![entry], vec![json!({"kind": ENTRY, "what": what})]);
+        }
+    }
     let same = |a: &Value, b: &Value| match (a.as_f64(), b.as_f64()) {
         (Some(a), Some(b)) => a == b,
         _ => a == b,

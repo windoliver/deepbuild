@@ -7,9 +7,9 @@
 //! under its frame after.
 #![cfg(target_os = "macos")]
 
-use std::io::Write;
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -61,27 +61,6 @@ fn folder(name: &str) -> PathBuf {
     dir
 }
 
-/// One scenario of `calls` in a fresh `deep-gpu run`; its replies.
-fn run(dir: &Path, calls: Value) -> Vec<Value> {
-    let line = json!({"out": dir, "calls": calls}).to_string();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-gpu runs");
-    writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
-    let out = child.wait_with_output().expect("deep-gpu exits");
-    let text = String::from_utf8_lossy(&out.stdout);
-    let answer: Value = serde_json::from_str(text.lines().last().expect("an answer"))
-        .unwrap_or_else(|e| panic!("the answer is JSON ({e}): {text}"));
-    assert_eq!(
-        answer["ok"], true,
-        "deep-gpu accepted the scenario: {answer}"
-    );
-    answer["replies"].as_array().expect("replies").clone()
-}
-
 /// The pixels of the PNG `name` a call kept under `dir`: RGBA rows.
 fn picture(dir: &Path, name: &Value, of: &Value) -> Vec<u8> {
     let name = name
@@ -98,7 +77,7 @@ fn picture(dir: &Path, name: &Value, of: &Value) -> Vec<u8> {
 fn film2d(dir: &Path, look: &Value, assets: &Value) -> Vec<u8> {
     let call = json!({"call": "film2d", "doc": doc(), "look": look, "fps": 4, "frames": 1,
                       "capture": [0], "assets": assets});
-    let reply = &run(dir, json!([call]))[0];
+    let reply = &common::run(dir, &[], json!([call]))[0];
     picture(dir, &reply["frames"][0]["final"], reply)
 }
 
@@ -110,7 +89,7 @@ fn live(dir: &Path, look: &Value, assets: &Value) -> Vec<u8> {
     let call = json!({"call": "live", "look": look, "fps": 4, "frames": 1, "capture": [1],
                       "assets": assets,
                       "sessions": [{"session": "view", "writer": "agent:a", "doc": path}]});
-    let reply = &run(dir, json!([call]))[0];
+    let reply = &common::run(dir, &[], json!([call]))[0];
     let session = &reply["sessions"][0];
     assert_ne!(
         session["state"], "refused",

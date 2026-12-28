@@ -10,10 +10,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::camera::{add, cross, dot, length as norm, scale as mul, sub};
+use deep_canvas::document::{elements_in, entries_in, fnv1a};
+use deep_canvas::grammar::spread;
 use deep_canvas::ops;
+use deep_canvas_motion::assembly::turn;
 use serde_json::Value;
 
-use crate::scene::{Camera, Scene, Shape, Solid};
+use crate::look::hex;
+use crate::scene::{apply, Camera, Scene, Shape, Solid};
 
 type V3 = [f64; 3];
 
@@ -64,15 +69,6 @@ pub struct Dab {
     pub seed: u32,
 }
 
-fn hex(text: &str) -> Option<[u8; 3]> {
-    let h = text.strip_prefix('#')?;
-    if h.len() != 6 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    let byte = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
-    Some([byte(0)?, byte(2)?, byte(4)?])
-}
-
 /// A look's `strokes`, its palette names resolved through the look's palette; `None` without.
 pub fn read(look: &Value) -> Result<Option<Strokes>, String> {
     let Some(s) = look.get("strokes").filter(|s| !s.is_null()) else {
@@ -100,14 +96,9 @@ pub fn read(look: &Value) -> Result<Option<Strokes>, String> {
     };
     let size = match s.get("size") {
         None | Some(Value::Null) => [8.0, 20.0],
-        Some(Value::Array(a)) if a.len() == 2 => {
-            let px = |v: &Value| v.as_f64().filter(|x| x.is_finite() && *x > 0.0);
-            match (px(&a[0]), px(&a[1])) {
-                (Some(lo), Some(hi)) if lo <= hi => [lo, hi],
-                _ => return Err("strokes/size".into()),
-            }
-        }
-        Some(_) => return Err("strokes/size".into()),
+        Some(v) => crate::params::pair(v)
+            .filter(|[lo, hi]| 0.0 < *lo && lo <= hi)
+            .ok_or("strokes/size")?,
     };
     let orient = match s.get("orient") {
         None | Some(Value::Null) => Orient::U,
@@ -122,12 +113,7 @@ pub fn read(look: &Value) -> Result<Option<Strokes>, String> {
         },
     };
     let mut colors = BTreeMap::new();
-    for (role, names) in s
-        .get("palette")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (role, names) in entries_in(s.get("palette")) {
         let list = names
             .as_array()
             .ok_or_else(|| format!("strokes/palette/{role}"))?
@@ -155,36 +141,6 @@ pub fn read(look: &Value) -> Result<Option<Strokes>, String> {
     }))
 }
 
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-fn mul(a: V3, s: f64) -> V3 {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn norm(a: V3) -> f64 {
-    ops::sqrt(dot(a, a))
-}
-
-fn point(m: &[[f64; 4]; 3], p: V3) -> V3 {
-    std::array::from_fn(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
-}
-fn direction(m: &[[f64; 4]; 3], d: V3) -> V3 {
-    std::array::from_fn(|r| m[r][0] * d[0] + m[r][1] * d[1] + m[r][2] * d[2])
-}
-
 /// A triangle in the item's own space, with its surface's u and v directions.
 struct Tri {
     p: [V3; 3],
@@ -202,15 +158,7 @@ fn unit_tris(shape: Shape) -> Vec<Tri> {
     let tau = 2.0 * std::f64::consts::PI;
     match shape {
         Shape::Box => {
-            let faces: [(V3, V3, V3); 6] = [
-                ([1., 0., 0.], [0., 1., 0.], [0., 0., 1.]),
-                ([-1., 0., 0.], [0., 0., 1.], [0., 1., 0.]),
-                ([0., 1., 0.], [0., 0., 1.], [1., 0., 0.]),
-                ([0., -1., 0.], [1., 0., 0.], [0., 0., 1.]),
-                ([0., 0., 1.], [1., 0., 0.], [0., 1., 0.]),
-                ([0., 0., -1.], [0., 1., 0.], [1., 0., 0.]),
-            ];
-            for (n, a, b) in faces {
+            for (n, a, b) in crate::geom::BOX_FACES {
                 let c = |sa: f64, sb: f64| add(add(mul(n, 0.5), mul(a, sa)), mul(b, sb));
                 let q = [c(-0.5, -0.5), c(0.5, -0.5), c(0.5, 0.5), c(-0.5, 0.5)];
                 for t in [[0, 1, 2], [0, 2, 3]] {
@@ -320,20 +268,10 @@ fn mesh_tris(m: &crate::geom::Mesh) -> Vec<Tri> {
     out
 }
 
-/// FNV-1a over `text`.
-fn fnv(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-    })
-}
-
 /// A fixed hash of `(a, b, c)` → [0, 1).
 fn unit(a: u64, b: u64, c: u64) -> f64 {
-    let mut z = a ^ b.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ c.wrapping_mul(0xc2b2_ae3d_27d4_eb4f);
-    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    z ^= z >> 31;
-    (z >> 11) as f64 / (1u64 << 53) as f64
+    let z = a ^ b.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ c.wrapping_mul(0xc2b2_ae3d_27d4_eb4f);
+    (spread(z) >> 11) as f64 / (1u64 << 53) as f64
 }
 
 /// The plastic number's R2 steps: a low-discrepancy walk over the unit square.
@@ -344,7 +282,7 @@ fn blocks(s: &Solid, eye: V3, p: V3) -> bool {
     let Some(inv) = inverse(&s.model) else {
         return false;
     };
-    let (o, d) = (point(&inv, eye), sub(point(&inv, p), point(&inv, eye)));
+    let (o, d) = (apply(&inv, eye), sub(apply(&inv, p), apply(&inv, eye)));
     let before = |t: f64| t > 1e-6 && t < 1.0 - 1e-6;
     match s.shape {
         Shape::Box => {
@@ -413,11 +351,9 @@ fn blocks(s: &Solid, eye: V3, p: V3) -> bool {
     }
 }
 
-fn inverse(m: &[[f64; 4]; 3]) -> Option<[[f64; 4]; 3]> {
+pub fn inverse(m: &[[f64; 4]; 3]) -> Option<[[f64; 4]; 3]> {
     let a = |r: usize, c: usize| m[r][c];
-    let det = a(0, 0) * (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1))
-        - a(0, 1) * (a(1, 0) * a(2, 2) - a(1, 2) * a(2, 0))
-        + a(0, 2) * (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0));
+    let det = crate::geom::det(m);
     if det.abs() < 1e-18 {
         return None;
     }
@@ -441,13 +377,12 @@ pub fn targets(
     solids: impl Iterator<Item = String>,
 ) -> BTreeMap<String, Option<String>> {
     let members: Option<BTreeSet<&str>> = s.on.as_ref().map(|c| {
-        doc.get("collections")
-            .and_then(|cs| cs.pointer(&format!("/{c}/members")))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .collect()
+        elements_in(
+            doc.get("collections")
+                .and_then(|cs| cs.pointer(&format!("/{c}/members"))),
+        )
+        .filter_map(Value::as_str)
+        .collect()
     });
     solids
         .filter(|id| members.as_ref().is_none_or(|m| m.contains(id.as_str())))
@@ -482,10 +417,10 @@ pub fn lay(scene: &Scene, s: &Strokes, place: &Camera) -> Vec<Dab> {
             .as_ref()
             .and_then(|r| s.palette.get(r))
             .filter(|c| !c.is_empty());
-        let seed = fnv(&solid.id);
+        let seed = fnv1a(&solid.id);
         let convex = !matches!(solid.shape, Shape::Built(_));
         for (ti, tri) in tris.iter().enumerate() {
-            let p = tri.p.map(|q| point(&solid.model, q));
+            let p = tri.p.map(|q| apply(&solid.model, q));
             let normal = cross(sub(p[1], p[0]), sub(p[2], p[0]));
             let centroid = mul(add(add(p[0], p[1]), p[2]), 1.0 / 3.0);
             let toward = if cam.perspective {
@@ -512,8 +447,8 @@ pub fn lay(scene: &Scene, s: &Strokes, place: &Camera) -> Vec<Dab> {
                 0.25 + 0.75 * facing.max(0.0)
             });
             let dir = match s.orient {
-                Orient::U => direction(&solid.model, tri.u),
-                Orient::V => direction(&solid.model, tri.v),
+                Orient::U => turn(&solid.model, tri.u),
+                Orient::V => turn(&solid.model, tri.v),
             };
             for layer in 0..s.layers {
                 let l = u64::from(layer);

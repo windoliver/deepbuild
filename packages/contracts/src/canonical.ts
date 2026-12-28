@@ -40,4 +40,4 @@ export const stableText = (value: unknown): string => JSON.stringify(value, (_, 
   (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v)) ?? 'undefined';
 
 export const canonicalize = (value: JsonValue): Uint8Array => new TextEncoder().encode(canonicalText(value));
-export const sha256Hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+export const sha256Hex = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');

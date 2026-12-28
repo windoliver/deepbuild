@@ -1,14 +1,33 @@
 use serde_json::{json, Map, Value};
 
-use super::{column_of, dashed, role, Column, Scale, LABEL_SIZE};
-use crate::path;
-use crate::scene::{object_or_empty, Fill, Geometry, Mark, Palette, Refused, TextSpec};
+use super::{classes, column_of, dash_of, dashed, grouped, role, Column, Scale, LABEL_SIZE};
+use crate::places::View;
+use crate::scene::{object_or_empty, Fill, Mark, Palette, Refused, TextSpec};
 
 const SWATCH: f64 = 16.0;
 const GAP: f64 = 6.0;
 const ENTRY_GAP: f64 = 16.0;
 
-pub fn ordinal(
+pub fn legend(
+    id: &str,
+    item: &Value,
+    items: &Map<String, Value>,
+    palette: &Palette,
+    (pos, view): ([f64; 2], &View),
+) -> Result<Vec<Mark>, Refused> {
+    if classes::classed(item) {
+        let scale = Scale::read(id, item, items)?;
+        return Ok(classes::key(id, &scale, items, palette, pos)?.0);
+    }
+    if pos != [0.0; 2] {
+        if let Some(held) = grouped::reader(id, items, palette)? {
+            return held.key(view, id, pos);
+        }
+    }
+    ordinal(id, item, items, palette, pos)
+}
+
+fn ordinal(
     id: &str,
     item: &Value,
     items: &Map<String, Value>,
@@ -72,12 +91,7 @@ pub fn ordinal(
         let stroke = set.get("paint").and_then(|pt| pt.get("stroke"));
         if set.get("mark").and_then(Value::as_str) == Some("path") {
             let ends = [[x, mid], [x + SWATCH, mid]];
-            let dash = stroke
-                .and_then(|s| s.get("dash"))
-                .and_then(Value::as_array)
-                .map(|d| d.iter().filter_map(Value::as_f64).collect::<Vec<_>>())
-                .filter(|d| d.iter().sum::<f64>() > 0.0 && d.iter().all(|v| *v >= 0.0));
-            let d = match dash {
+            let d = match dash_of(stroke.and_then(|s| s.get("dash"))) {
                 Some(dash) => dashed(
                     &ends,
                     &dash,
@@ -89,17 +103,8 @@ pub fn ordinal(
                 .and_then(|s| s.get("width"))
                 .and_then(Value::as_f64)
                 .unwrap_or(1.0);
-            marks.push(Mark::Path {
-                item: format!("{id}#swatch{k}"),
-                geometry: Geometry {
-                    verbs: path::parse(&d).unwrap_or_default(),
-                    stroke: Some(width),
-                    fill: false,
-                },
-                d,
-                offset: [0.0, 0.0],
-                color,
-            });
+            let item = format!("{id}#swatch{k}");
+            marks.push(crate::ticks::stroked(item, d, width, color));
         } else {
             marks.push(Mark::Rect {
                 item: format!("{id}#swatch{k}"),

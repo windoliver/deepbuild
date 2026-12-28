@@ -63,7 +63,7 @@ import { approvedSpec } from './approved-spec.js';
 import { headOf, uncommittedIn } from './session-facts.js';
 import { QUOTE_METHODS, QuoteChecks } from './quote-checks.js';
 
-import { sql, letters, noWake, unseenTools, type Obj, isObj, isUnder, asRefused } from "./hub-shared.js";
+import { sql, letters, noWake, threadSql, unseenTools, type Obj, isObj, isUnder, asRefused } from "./hub-shared.js";
 
 const FAST_LANE_MS = 10_000;
 /** How long deep_kinds asks an agent to wait before it asks again while plug-ins load (#1415). */
@@ -71,7 +71,7 @@ const NOT_READY_RETRY_MS = 250;
 const ASKED_SHOWN = 200;
 const FINDINGS_SHOWN = 5;
 const FINDING_SHOWN = 500;
-const INSTRUCTION_FILE = /^(?!(?:.*\/)?\.\.?(?:\/|$))((?:[\w.-]+\/)*(?:CLAUDE|AGENTS)\.md)(?=$|[\s:(])/;
+export const INSTRUCTION_FILE = /^(?!(?:.*\/)?\.\.?(?:\/|$))((?:[\w.-]+\/)*(?:CLAUDE|AGENTS)\.md)(?=$|[\s:(])/;
 const WIKI_CLAIM = /^wiki:[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*(#[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 
 export const batchVerdict = (outcomes: readonly string[], unasked: readonly string[]): string =>
@@ -942,7 +942,7 @@ export class McpOperations {
     return { task_ref, attempt: typeof args.attempt === 'number' ? args.attempt : Number(last) + 1, commit, scope: typeof args.scope === 'string' ? args.scope : 'session' };
   }
   private async openTask(session: string): Promise<string | undefined> {
-    const [open] = (await this.options.services.record.raw(`SELECT task_ref FROM tasks WHERE state NOT IN ('closed', 'withdrawn') AND thread = (SELECT json_extract(data, '$.thread') FROM events WHERE session_id = ? AND kind = 'session.start' ORDER BY log_pos DESC LIMIT 1) ORDER BY created DESC LIMIT 1`, [session])) as { task_ref: string }[];
+    const [open] = (await this.options.services.record.raw(`SELECT task_ref FROM tasks WHERE state NOT IN ('closed', 'withdrawn') AND thread = ${threadSql(session)} ORDER BY created DESC LIMIT 1`)) as { task_ref: string }[];
     return open ? String(open.task_ref) : undefined;
   }
   private async taskOf(session: string): Promise<string | undefined> {

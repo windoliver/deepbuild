@@ -7,18 +7,53 @@ use std::rc::Rc;
 use serde_json::{json, Map, Value};
 
 use crate::piece::{Item, Piece};
+use crate::seeded::Seeded;
 use crate::world::{track_of, Record, World};
 use crate::{
-    bad, bake, behave, circuit, first_party, lanes, process, roads, separation, story, tiles,
-    track, world, Logic,
+    bad, bake, behave, circuit, first_party, lanes, life, process, roads, separation, story, team,
+    tiles, world, Logic,
 };
 
+const SHOWN: usize = 16;
+
+#[derive(Clone, Copy)]
+pub(crate) struct At(pub usize, pub usize);
+
+impl At {
+    pub(crate) fn of(item: &Item, name: &str, ty: &str) -> Option<At> {
+        let e = item.write(name).filter(|e| e.ty == ty)?;
+        let size = if ty == "f64" { 8 } else { 4 };
+        Some(At(e.offset as usize, e.size as usize / size))
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Rule(bool, Vec<Value>);
+
+impl Rule {
+    pub(crate) fn fail(&mut self, v: Value) {
+        self.0 = true;
+        if self.1.len() < SHOWN {
+            self.1.push(v);
+        }
+    }
+
+    pub(crate) fn json(&self, steps: i64) -> Value {
+        json!({"verdict": if self.0 { "FAIL" } else { "PASS" }, "steps": steps, "fails": self.1})
+    }
+}
+
+pub(crate) fn f64_at(b: &[u8], o: usize) -> f64 {
+    f64::from_le_bytes(b[o..o + 8].try_into().unwrap())
+}
+
+pub(crate) fn i32_at(b: &[u8], o: usize) -> i32 {
+    i32::from_le_bytes(b[o..o + 4].try_into().unwrap())
+}
+
 /// A first-party interface's default for a rule's param, as its pack gives it.
-fn default_of(interface: &str, rule: &str, param: &str) -> Option<f64> {
-    first_party::packs()
-        .iter()
-        .find_map(|p| p.pointer(&format!("/interfaces/{interface}/rules/{rule}/{param}")))
-        .and_then(Value::as_f64)
+pub(crate) fn default_of(interface: &str, rule: &str, param: &str) -> Option<f64> {
+    first_party::number(&format!("/interfaces/{interface}/rules/{rule}/{param}"))
 }
 
 /// separation@1's rules on an item's arrays as the run's last step left them (#1255):
@@ -99,12 +134,7 @@ impl Logic {
     /// for each with `separation` (#1255), each rule's params from the call's `rules`.
     pub(crate) fn judge(&mut self, line: &Value) -> Result<Value, Value> {
         let piece = Rc::new(self.check(line)?);
-        let steps = line
-            .get("steps")
-            .and_then(Value::as_i64)
-            .filter(|n| *n >= 0)
-            .ok_or_else(|| bad("steps"))?;
-        let entries = track(&piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
+        let (entries, steps) = self.tracked(&piece, line)?;
         let mut rec = if piece.items.iter().all(|i| i.roads.is_some()) {
             Record::none()
         } else {
@@ -132,15 +162,17 @@ impl Logic {
                 rules,
                 &mut out,
             )?;
-            story::judge(
-                &piece,
+            let seeded = Seeded {
+                piece: &piece,
                 piece_v,
-                &entries,
-                self.planted,
+                track: &entries,
+                clock: line.get("clock").unwrap_or(&Value::Null),
+                planted: self.planted,
                 steps,
-                rules,
-                &mut out,
-            )?;
+            };
+            life::judge(&seeded, rules, &mut out)?;
+            story::judge(&seeded, rules, &mut out)?;
+            team::judge(&seeded, rules, &mut out)?;
         }
         // The interface's pack gives each rule's params their defaults.
         let max_wait = default_of("lanes@1", "lanes.stuck", "max_wait").unwrap_or(60.0);
@@ -211,7 +243,6 @@ impl Logic {
                 ));
             };
             let n = (pos.1 / 16).min(heading.1 / 8).min(state.1 / 4);
-            let f64_at = |b: &[u8], o: usize| f64::from_le_bytes(b[o..o + 8].try_into().unwrap());
             let mut judge = lanes::Judge::new(g, item.step, max_wait);
             let mut player = bake::Player::new(&rec, item);
             let mut last = Map::new();
@@ -221,9 +252,7 @@ impl Logic {
                     .map(|v| [f64_at(b, pos.0 + 16 * v), f64_at(b, pos.0 + 16 * v + 8)])
                     .collect();
                 let h: Vec<f64> = (0..n).map(|v| f64_at(b, heading.0 + 8 * v)).collect();
-                let s: Vec<i32> = (0..n)
-                    .map(|v| i32::from_le_bytes(b[state.0 + 4 * v..][..4].try_into().unwrap()))
-                    .collect();
+                let s: Vec<i32> = (0..n).map(|v| i32_at(b, state.0 + 4 * v)).collect();
                 judge.step(k, &p, &h, &s);
                 if k == steps - 1 {
                     last = world::arrays_json(item, b);

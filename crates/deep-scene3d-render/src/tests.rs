@@ -4,6 +4,15 @@ use deep_canvas_scene3d::scene::Labels;
 use deep_gpu::device::{Backend, Gpu};
 use serde_json::json;
 
+fn framed(doc: &serde_json::Value, look: &Look3, size: [u32; 2]) -> Frames {
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(doc, look, &mut labels).unwrap();
+    frames
+        .at(0, size, &Default::default(), &mut labels)
+        .unwrap();
+    frames
+}
+
 /// Records by shape, in each batch.
 fn records(r: &Renderer) -> Vec<(String, Shape, Vec<u8>)> {
     let mut out = Vec::new();
@@ -197,11 +206,7 @@ fn glass_blend_and_per_pixel_parts_draw_with_no_validation_error() {
         "layers": {"main": {"writer": "w", "title": "Main", "order": "a0"}},
         "items": items,
     });
-    let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-    frames
-        .at(0, [96, 64], &Default::default(), &mut labels)
-        .unwrap();
+    let frames = framed(&doc, &look, [96, 64]);
     let mut renderer = Renderer::new(&device, Planted::default());
     draw_offscreen(&device, &mut renderer, frames.scene(), &look, None);
     assert!(
@@ -261,11 +266,7 @@ fn an_instancer_its_shadows_hidden_view_and_core_targets_draw_within_webgpus_fou
         ],
         json!({}),
     );
-    let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-    frames
-        .at(0, [128, 96], &Default::default(), &mut labels)
-        .unwrap();
+    let frames = framed(&doc, &look, [128, 96]);
     let mut renderer = Renderer::new(&device, Planted::default());
     renderer.core.want = targets::Want {
         velocity: false,
@@ -727,11 +728,7 @@ fn an_operator_past_the_devices_sampled_textures_is_refused_by_count_and_one_wit
     let look = Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
     let refusals = |images: usize| {
         let doc = image_operator_scene(images);
-        let mut labels = Labels::new();
-        let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-        frames
-            .at(0, [128, 96], &Default::default(), &mut labels)
-            .unwrap();
+        let frames = framed(&doc, &look, [128, 96]);
         let solid = frames
             .scene()
             .layers
@@ -776,14 +773,7 @@ fn an_operator_past_the_devices_sampled_textures_is_refused_by_count_and_one_wit
 
 fn built(kind: &str, params: serde_json::Value) -> deep_canvas_scene3d::geom::Mesh {
     let doc = json!({"items": {}});
-    let ctx = deep_canvas_scene3d::builders::Ctx {
-        id: "it",
-        doc: &doc,
-        plants: Default::default(),
-        outlines: &[],
-        planted: None,
-        pool: None,
-    };
+    let ctx = deep_canvas_scene3d::builders::Ctx::bare(&doc, "it");
     deep_canvas_scene3d::builders::build(kind, &params, &ctx).expect("the mesh builds")
 }
 
@@ -814,6 +804,7 @@ fn camera(eye: [f64; 3]) -> deep_canvas_scene3d::scene::Camera {
         roll: [1.0, 0.0],
         near: 0.01,
         far: 0.0,
+        mapping: Default::default(),
         leaves_out: None,
     }
 }
@@ -923,11 +914,7 @@ fn a_capped_view_compiles_fog_only_when_needed_and_seeks_back_to_clear_air() {
         ],
         channels,
     );
-    let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-    frames
-        .at(0, [128, 96], &Default::default(), &mut labels)
-        .unwrap();
+    let frames = framed(&doc, &look, [128, 96]);
     let scene = frames.scene();
     let mut mist = scene.clone();
     mist.sky.as_mut().unwrap().fog_density = 0.2;
@@ -961,11 +948,7 @@ fn an_outlined_mesh_follows_the_eye_the_solid_and_its_shape_on_seek() {
         ],
         channels,
     );
-    let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-    frames
-        .at(0, [128, 96], &Default::default(), &mut labels)
-        .unwrap();
+    let frames = framed(&doc, &look, [128, 96]);
     let mut view = frames.scene().clone();
     let mut renderer = Renderer::new(&device, Planted::default());
     let mut outputs = Vec::new();
@@ -1038,11 +1021,7 @@ fn a_capped_view_switches_shadow_filters_and_seeks_back_without_compiling_again(
         ],
         channels,
     );
-    let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-    frames
-        .at(0, [128, 96], &Default::default(), &mut labels)
-        .unwrap();
+    let frames = framed(&doc, &look, [128, 96]);
     let scene = frames.scene();
     let mut renderer = Renderer::new(&device, Planted::default());
     let draw = |r: &mut Renderer, s: &Scene| draw_offscreen(&device, r, s, &look, None).unwrap();
@@ -1092,11 +1071,7 @@ fn a_capped_cutaway_leaves_the_solids_it_does_not_reach_as_they_draw_without_it(
         ],
         channels,
     );
-    let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-    frames
-        .at(0, [128, 96], &Default::default(), &mut labels)
-        .unwrap();
+    let frames = framed(&doc, &look, [128, 96]);
     let mut capped = frames.scene().clone();
     for s in &mut capped.layers[0].solids {
         match s.id.as_str() {
@@ -1203,11 +1178,7 @@ fn a_capped_cutaway_leaves_the_depth_at_each_pixels_centre_to_a_solid_it_does_no
         ],
         json!({}),
     );
-    let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-    frames
-        .at(0, [128, 96], &Default::default(), &mut labels)
-        .unwrap();
+    let frames = framed(&doc, &look, [128, 96]);
     let depths = |reached: bool| -> Vec<f32> {
         let mut scene = frames.scene().clone();
         for s in &mut scene.layers[0].solids {
@@ -1236,6 +1207,145 @@ fn a_refitted_outline_cover_only_reports_triangles_of_the_current_solid() {
         let mut found = cover.near([0.25, 0.25]).collect::<Vec<_>>();
         found.sort_unstable();
         assert_eq!(found, (0..count as u32).collect::<Vec<_>>());
+    }
+}
+
+fn video_sky_pre_tone(planted: Planted, frame: deep_canvas_scene3d::light::Texels) -> Vec<f32> {
+    let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+    let device = gpu.device();
+    let asset = "ab".repeat(32);
+    let doc = stamped(
+        &[
+            (
+                "cam",
+                json!({"kind": "camera@1", "params": {"projection": "perspective", "target": [0, 0, -1], "position": [0, 0, 0], "fov": 50, "near": 0.1, "far": 200}}),
+            ),
+            (
+                "sky",
+                json!({"kind": "sky@1", "params": {"background": {"video": {"asset": asset}}}}),
+            ),
+        ],
+        json!({}),
+    );
+    let look = Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
+    let mut labels = Labels::new();
+    let program = Frames::compile(&doc).unwrap();
+    let none: deep_canvas_scene3d::frames::Reader = std::sync::Arc::new(|_: &str| None);
+    let mut frames = Frames::with_program(&doc, program, &look, &mut labels, Some(none)).unwrap();
+    frames
+        .at(0, [128, 96], &Default::default(), &mut labels)
+        .unwrap();
+    let mut scene = frames.scene().clone();
+    scene
+        .texels
+        .insert("video:sky".into(), std::sync::Arc::new(frame));
+    let mut renderer = Renderer::new(&device, planted);
+    draw_offscreen(&device, &mut renderer, &scene, &look, None).expect("the GPU draws");
+    let raised = device.take_raised();
+    assert!(raised.is_empty(), "the device raised: {raised:?}");
+    let bytes = renderer
+        .read_pre_tone(&device)
+        .expect("the pre-tone target reads back");
+    (bytes.as_chunks::<4>().0.iter())
+        .map(|b| f32::from_le_bytes(*b))
+        .collect()
+}
+
+fn flat_rgba32f(value: f32) -> deep_canvas_scene3d::light::Texels {
+    let texel: Vec<u8> = [value, value, value, 1.0]
+        .iter()
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
+    deep_canvas_scene3d::light::Texels {
+        format: "rgba32f".into(),
+        size: [16, 8],
+        mips: 1,
+        data: std::sync::Arc::new(texel.repeat(16 * 8)),
+    }
+}
+
+#[test]
+fn a_float_sky_frame_of_1000_nits_draws_at_1000_over_203_before_the_tone_map() {
+    let want = 1000.0 / 203.0;
+    let color = video_sky_pre_tone(Planted::default(), flat_rgba32f(want));
+    let centre = (48 * 128 + 64) * 4;
+    for c in 0..3 {
+        let got = color[centre + c];
+        assert!(
+            ((got - want) / want).abs() < 0.01,
+            "channel {c} of the sky's centre pixel reads {got}, not {want}"
+        );
+    }
+}
+
+#[test]
+fn the_planted_8_bit_upload_draws_a_1000_nit_sky_at_paper_white_or_below() {
+    let planted = Planted {
+        hdr_sky_as_srgb8: true,
+        ..Planted::default()
+    };
+    let color = video_sky_pre_tone(planted, flat_rgba32f(1000.0 / 203.0));
+    let centre = (48 * 128 + 64) * 4;
+    assert!(
+        (0..3).all(|c| color[centre + c] <= 1.0 + 1e-3),
+        "{:?}",
+        &color[centre..centre + 3]
+    );
+}
+
+#[test]
+fn every_float_sky_texel_reads_back_as_written_and_uploads_within_a_half_float_or_clamped_8_bit() {
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 40) as f32 / (1u64 << 24) as f32 * 50.0
+    };
+    let values: Vec<f32> = (0..4096)
+        .map(|_| next())
+        .chain([0.0, 1.0e-6, 3.0e-5, 1.0, 4.926, 49.0])
+        .collect();
+    let data: Vec<u8> = (values.iter())
+        .flat_map(|v| [*v, *v * 0.5, *v * 2.0, 1.0])
+        .flat_map(f32::to_le_bytes)
+        .collect();
+    let frame = deep_canvas_scene3d::light::Texels {
+        format: "rgba32f".into(),
+        size: [values.len() as u32, 1],
+        mips: 1,
+        data: std::sync::Arc::new(data),
+    };
+    let sky = backdrop::equirect(&frame);
+    for (k, v) in values.iter().enumerate() {
+        assert_eq!(
+            sky.rgb[k].map(f32::to_bits),
+            [*v, v * 0.5, v * 2.0].map(f32::to_bits)
+        );
+    }
+    let (format, texel, bytes) = backdrop::upload(&frame, false);
+    assert_eq!((format, texel), (wgpu::TextureFormat::Rgba16Float, 8));
+    assert_eq!(bytes.len(), 8 * values.len());
+    for (k, v) in values.iter().enumerate() {
+        for (c, want) in [*v, v * 0.5, v * 2.0, 1.0].into_iter().enumerate() {
+            let at = 8 * k + 2 * c;
+            let held = crate::env::f16_to_f32(u16::from_le_bytes([bytes[at], bytes[at + 1]]));
+            assert!(
+                (held - want).abs() <= want * 4.9e-4 + 3.0e-8,
+                "{held} for {want}"
+            );
+        }
+    }
+    let (format, texel, bytes) = backdrop::upload(&frame, true);
+    assert_eq!((format, texel), (wgpu::TextureFormat::Rgba8UnormSrgb, 4));
+    for (k, v) in values.iter().enumerate() {
+        let want = |x: f32| {
+            (deep_canvas::color::srgb_encode(f64::from(x).clamp(0.0, 1.0)) * 255.0).round() as u8
+        };
+        assert_eq!(
+            bytes[4 * k..4 * k + 4],
+            [want(*v), want(v * 0.5), want(v * 2.0), 255]
+        );
     }
 }
 

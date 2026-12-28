@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::document::elements_in;
 use deep_canvas::expr::Expr;
 use serde_json::{Map, Value};
 
@@ -45,13 +46,15 @@ pub enum Read {
     SlipAngle,
     EngineSpeed,
     Gear,
+    Lean,
     Lift,
     Drag,
     Alpha,
+    Dent,
 }
 
 /// Each read's name, and whether it reads a joint rather than a body.
-pub const READS: [(&str, Read, bool); 31] = [
+pub const READS: [(&str, Read, bool); 33] = [
     ("pose", Read::Pose, false),
     ("position", Read::Position, false),
     ("angle", Read::Angle, false),
@@ -80,9 +83,11 @@ pub const READS: [(&str, Read, bool); 31] = [
     ("slip_angle", Read::SlipAngle, false),
     ("engine_speed", Read::EngineSpeed, false),
     ("gear", Read::Gear, false),
+    ("lean", Read::Lean, false),
     ("lift", Read::Lift, false),
     ("drag", Read::Drag, false),
     ("alpha", Read::Alpha, false),
+    ("dent", Read::Dent, false),
 ];
 
 impl Read {
@@ -213,12 +218,14 @@ impl Output {
                     | Read::Speed
                     | Read::Mass
                     | Read::Yaw
+                    | Read::Lean
                     | Read::Angle
                     | Read::Energy
                     | Read::ContactForce
                     | Read::ContactFriction
                     | Read::AngularVelocity
                     | Read::JointVelocity
+                    | Read::Dent
             )
             || (self.read == Read::ContactCount && !self.from.contains('#'))
     }
@@ -310,6 +317,15 @@ fn subject(
     } else if read.of_engine() {
         let vehicle = bodies.get(id).and_then(|b| b.vehicle.as_ref());
         vehicle.is_some_and(|v| v.engine.is_some())
+    } else if read == Read::Lean {
+        let vehicle = bodies.get(id).and_then(|b| b.vehicle.as_ref());
+        vehicle.is_some_and(|v| v.balance.is_some())
+    } else if read == Read::Dent {
+        let dents = |(body, item): (&str, &str)| {
+            let dents = bodies.get(body)?.dents.as_ref()?;
+            dents.items.iter().find(|i| *i == item)
+        };
+        id.split_once('#').and_then(dents).is_some()
     } else {
         !read.of_tyre() && bodies.contains_key(id)
     }
@@ -343,10 +359,14 @@ fn subject_name(read: Read) -> &'static str {
         "character body"
     } else if read.of_engine() {
         "vehicle body with an engine"
+    } else if read == Read::Lean {
+        "vehicle body with balance"
     } else if read.of_tyre() {
         "vehicle body's wheel"
     } else if read.of_wing() {
         "wing force"
+    } else if read == Read::Dent {
+        "panel in a body's dents"
     } else {
         "body"
     }
@@ -511,13 +531,7 @@ impl Reader {
             self.refuse("out_of_range", "solve".into(), v, what);
         }
         let mut drivers = Vec::new();
-        for (i, d) in s
-            .get("drivers")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
+        for (i, d) in elements_in(s.get("drivers")).enumerate() {
             let p = format!("solve/drivers/{i}");
             let d = &self.obj(d, &p, &["joint", "channel"]);
             let (joint, channel) = (self.text(d, "joint", &p), self.text(d, "channel", &p));
@@ -801,7 +815,8 @@ impl Reader {
             self.refuse("out_of_range", join(p, "from"), from, what);
             return None;
         }
-        if read == Read::Pose || id.contains('#') || read.of_engine() {
+        if read == Read::Pose || !matches!(read, Read::Dent) && id.contains('#') || read.of_engine()
+        {
             self.unsampled(o, p, "a pose or a wheel's reading is neither");
         }
         let mut crossings = Vec::new();
@@ -967,20 +982,15 @@ impl Reader {
             Value::Object(t) => {
                 let tp = join(p, "to");
                 let t = &self.obj(&Value::Object(t.clone()), &tp, &["skin"]);
-                let sp = join(&tp, "skin");
-                let k = &self.obj(
-                    t.get("skin").unwrap_or(&Value::Null),
-                    &sp,
-                    &["item", "material"],
-                );
-                let item = self.text(k, "item", &sp).filter(|i| i != "auto");
+                let (sp, k) = &self.part(t, "skin", &tp, &["item", "material"]);
+                let item = self.text(k, "item", sp).filter(|i| i != "auto");
                 let skin = Skin {
                     item,
-                    material: self.text(k, "material", &sp),
+                    material: self.text(k, "material", sp),
                 };
                 if read != Read::ParticlePositions || part.is_some() {
                     let what = "a skin draws a whole soft body's particle_positions".to_string();
-                    self.refuse("out_of_range", sp, to, what);
+                    self.refuse("out_of_range", sp.clone(), to, what);
                     return None;
                 }
                 Some(skin)

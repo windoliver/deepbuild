@@ -1,5 +1,6 @@
 //! The push, pull request, comment and merge predicates: which runs of git, gh, glab, gt, jj, sl and git town do each.
 
+use super::http::method_of as api_method;
 use super::*;
 
 /// A `gh` run whose first two plain words are one of `subs`.
@@ -25,10 +26,6 @@ pub(super) fn posts_comment(run: &Run) -> bool {
                         | ["pulls", _, "comments", _, "replies"]
                 )
         })
-}
-
-fn api_method(words: &[&str]) -> String {
-    super::http::method_of(words)
 }
 
 /// A run's subcommand and what follows it, past the global options its program takes before one: git's, jj's,
@@ -160,11 +157,15 @@ fn glab_merge_endpoint(run: &Run) -> Option<&str> {
     if rest.first() != Some(&"api") {
         return None;
     }
-    rest[1..].iter().copied().find(|w| {
+    merge_path(&rest[1..], "merge_requests")
+}
+
+fn merge_path<'a>(words: &[&'a str], kind: &str) -> Option<&'a str> {
+    words.iter().copied().find(|w| {
         let parts: Vec<&str> = w.trim_matches('/').split('/').collect();
         parts.len() >= 3
             && parts[parts.len() - 1] == "merge"
-            && parts[parts.len() - 3] == "merge_requests"
+            && parts[parts.len() - 3] == kind
             && parts[parts.len() - 2].parse::<u64>().is_ok()
     })
 }
@@ -255,13 +256,7 @@ fn api_at(run: &Run, words: &[&str]) -> Option<usize> {
 fn merge_endpoint(run: &Run) -> Option<&str> {
     let words = run.words();
     let at = api_at(run, &words)?;
-    words[at..].iter().copied().find(|w| {
-        let parts: Vec<&str> = w.trim_matches('/').split('/').collect();
-        parts.len() >= 3
-            && parts[parts.len() - 1] == "merge"
-            && parts[parts.len() - 3] == "pulls"
-            && parts[parts.len() - 2].parse::<u64>().is_ok()
-    })
+    merge_path(&words[at..], "pulls")
 }
 
 /// What a merge names, as the hub reads it from the entry's note (#84): `merge pr=12 head=<sha> auto disable blind`,
@@ -275,22 +270,15 @@ pub(super) fn merge_read(run: &Run) -> String {
                 .or_else(|| (*w == flag).then(|| words.get(k + 1).copied()).flatten())
         })
     };
+    let numbered = |path: &str| {
+        let pr = path.trim_matches('/').rsplit('/').nth(1);
+        let head = words.iter().find_map(|w| w.strip_prefix("sha="));
+        (pr.map(str::to_string), head.map(str::to_string), false)
+    };
     let (sub_name, rest) = sub(run);
     let mut disable = words.contains(&"--disable-auto");
     let (pr, head, auto) = if let Some(path) = merge_endpoint(run) {
-        let pr = path
-            .trim_matches('/')
-            .rsplit('/')
-            .nth(1)
-            .map(str::to_string);
-        (
-            pr,
-            words
-                .iter()
-                .find_map(|w| w.strip_prefix("sha="))
-                .map(str::to_string),
-            false,
-        )
+        numbered(path)
     } else if let Some((query, fields)) = graphql_merge(run) {
         // A head covers one merge: a query that holds more than one names none.
         let one = MUTATIONS
@@ -317,19 +305,7 @@ pub(super) fn merge_read(run: &Run) -> String {
             any(ARMS),
         )
     } else if let Some(path) = glab_merge_endpoint(run) {
-        let pr = path
-            .trim_matches('/')
-            .rsplit('/')
-            .nth(1)
-            .map(str::to_string);
-        (
-            pr,
-            words
-                .iter()
-                .find_map(|w| w.strip_prefix("sha="))
-                .map(str::to_string),
-            false,
-        )
+        numbered(path)
     } else if let Some(r) = super::http::request(run).filter(|_| !run.is("gh")) {
         let parts: Vec<&str> = r.url.split(['/', '?']).collect();
         let pr = parts

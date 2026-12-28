@@ -1,0 +1,26 @@
+{
+  "#15.3ce12c4e": [
+    "scrub-no-patterns"
+  ],
+  "#15.a6e6d90c": [
+    "scrub-held-ignored",
+    "scrub-label-kept-on-binary"
+  ],
+  "#15.43657b24": [
+    "scrub-hand-list",
+    "scrub-no-patterns"
+  ],
+  "#15.119605ac": [
+    "scrub-names-alone",
+    "scrub-every-value"
+  ],
+  "#15.9ac8218e": [
+    "scrub-own-base64-only",
+    "scrub-standard-only"
+  ],
+  "#15.b09077ac": [
+    "scrub-own-base64-only",
+    "scrub-standard-only",
+    "scrub-window-64"
+  ]
+}

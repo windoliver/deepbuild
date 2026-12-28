@@ -2,7 +2,8 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use deep_canvas::document::Issue;
+use deep_canvas::canon::number;
+use deep_canvas::document::{entries_in, Issue};
 use serde_json::{json, Map, Value};
 use unicode_normalization::UnicodeNormalization;
 
@@ -322,7 +323,7 @@ fn fixture(r: &mut deep_canvas::registry::Registrar, mut found: Value) {
 }
 
 fn query_op(v: &mut deep_canvas::schedule::View<'_>) -> Result<(), deep_canvas::schedule::OpError> {
-    use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
+    use deep_canvas::schedule::core_ops::{Datum, Edits};
     use deep_canvas::schedule::Val;
     let item = v.item()?;
     let doc = v.document()?;
@@ -339,15 +340,12 @@ fn query_op(v: &mut deep_canvas::schedule::View<'_>) -> Result<(), deep_canvas::
             spec[PLANT] = json!(p);
         }
     }
-    let edit = Edit {
-        add: false,
-        path: vec!["params".into(), "transforms".into()],
-        value: Datum::Typed(Val::json(
-            deep_canvas::canon::canonical_value(&transforms, &deep_canvas::canon::NoShape)
-                .unwrap_or(transforms),
-        )),
-    };
-    v.write("data.match", Val::typed(Edits(vec![edit])))
+    let written = Datum::Typed(Val::json(
+        deep_canvas::canon::canonical_value(&transforms, &deep_canvas::canon::NoShape)
+            .unwrap_or(transforms),
+    ));
+    let edits = Edits::set(&["params", "transforms"], written);
+    v.write("data.match", Val::typed(edits))
 }
 
 pub fn apply(
@@ -385,13 +383,7 @@ pub fn drawn_rows(
     let items = found.as_ref().unwrap_or(items);
     let value = |c: &Column, i: usize| match c {
         Column::Texts(v) => json!(v[i]),
-        c => c.number(i).map_or(Value::Null, |n| {
-            if n.fract() == 0.0 && n.abs() < 9.0e15 {
-                json!(n as i64)
-            } else {
-                json!(n)
-            }
-        }),
+        c => c.number(i).map_or(Value::Null, number),
     };
     let out: Map<String, Value> = sets
         .iter()
@@ -428,10 +420,7 @@ pub fn drawn_rows(
 
 pub fn text_queries(doc: &Value) -> Vec<(String, String)> {
     let controls = doc.get("controls");
-    let items = doc.get("items").and_then(Value::as_object);
-    items
-        .into_iter()
-        .flatten()
+    entries_in(doc.get("items"))
         .flat_map(|(id, item)| {
             matches_of(item).filter_map(move |(_, m)| {
                 let q = m.get("query")?.as_str()?;

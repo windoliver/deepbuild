@@ -3,9 +3,10 @@
 // subscribe or one of the App API's reads, as a string the hub's methods go by, would read the record for itself and
 // can show a view at another log_pos. One `FAIL record reader: <path>: ...` line per such module, or one `PASS record
 // reader` line; exit 1 on a finding. `--root <dir>` checks the app's source under another checkout.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { lintRoot } from './lint-root.mjs';
+import { rustFiles } from './rust-source.mjs';
 
 const SOURCE = 'crates/deep-app/src';
 const READER = `${SOURCE}/record.rs`;
@@ -14,14 +15,9 @@ const METHODS = ['stream.subscribe', 'events.read', 'inbox.read', 'sessions.read
 
 const { root, needs } = lintRoot('record reader', 'record-reader-guard');
 
-const files = (dir) => readdirSync(dir).flatMap((name) => {
-  const path = join(dir, name);
-  return statSync(path).isDirectory() ? files(path) : name.endsWith('.rs') ? [path] : [];
-});
-
 needs(SOURCE);
 const findings = [];
-for (const file of files(join(root, SOURCE))) {
+for (const file of rustFiles(join(root, SOURCE))) {
   const path = relative(root, file).replaceAll('\\', '/');
   if (path === READER) continue;
   const text = readFileSync(file, 'utf8');

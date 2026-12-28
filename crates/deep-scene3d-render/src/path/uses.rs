@@ -1,12 +1,16 @@
 use deep_canvas_scene3d::light::PATTERNS;
 use deep_canvas_scene3d::scene::Solid;
 
-use super::Mat;
+use super::{Mat, M_HAIR};
+use crate::lobe_table::{flake_spread, slab_entry};
 use crate::op_writes;
 
 pub(super) const GLASS_IGNORES_BASE_COLOR: u64 = 0x200_0000;
-pub(super) const WITHOUT_PATTERN: u64 = 0x400_0000;
-pub(super) const ROUND_HIGHLIGHT: u64 = 0x40_0000;
+pub(super) const WITHOUT_PATTERN: u64 = 1 << 35;
+pub(super) const ROUND_HIGHLIGHT: u64 = 1 << 36;
+pub(super) const WITHOUT_FLAKES_OR_RETROREFLECTION: u64 = 1 << 37;
+const CATCHER: &str = include_str!("../path_catch.wgsl");
+const NO_CATCHER: &str = include_str!("../path_no_catcher.wgsl");
 
 pub(super) const PATTERN_MEANS: [[f32; 3]; PATTERNS.len()] = [
     [0.9937, 0.1, 0.25],
@@ -26,11 +30,18 @@ pub(crate) struct Uses {
     pub(super) glass_color: bool,
     pub(super) pattern: bool,
     pub(super) anisotropy: bool,
+    pub(super) brushed_glass: bool,
+    pub(super) reflects_round: bool,
+    pub(super) refracts_round: bool,
     pub(super) coat_normal: bool,
     pub(super) coat_glow: bool,
     pub(super) sheet: bool,
     pub(super) stacks: bool,
+    pub(super) flakes: bool,
+    pub(super) retro: bool,
     pub(super) media: bool,
+    pub(super) catchers: bool,
+    pub(super) shaped_lamps: bool,
 }
 
 fn reads_a_color(s: &Solid) -> bool {
@@ -43,7 +54,26 @@ pub(super) fn transmits(s: &Solid, m: &Mat) -> bool {
     m.coat[2] > 0.0 || op_writes(s, &["transmission"])
 }
 
+pub(super) fn flakes_as_one_lobe(s: &Solid, m: &mut Mat) {
+    let lobes = s.material.as_ref().map(|held| &held.lobes);
+    if let Some((l, slabs)) = lobes.and_then(|l| Some((l, l.slabs.as_ref()?))) {
+        m.slabs = slab_entry(slabs, flake_spread(l)).v;
+    }
+}
+
 impl Uses {
+    pub(super) fn laid(m: &Mat) -> Self {
+        let own = m.info[0] & M_HAIR == 0;
+        let anisotropy = m.film[3] != 0.0;
+        Self {
+            anisotropy,
+            brushed_glass: anisotropy && m.coat[2] > 0.0,
+            flakes: own && m.hair2[0] > 0.0,
+            retro: own && m.hair[3] > 0.0,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn of<'a>(parts: impl Iterator<Item = (&'a Solid, &'a Mat)>, planted: u64) -> Self {
         let mut uses = Self::default();
         for (s, m) in parts {
@@ -51,7 +81,12 @@ impl Uses {
             let white = m.base[..3] == [1.0; 3] && !pattern && !reads_a_color(s);
             uses.glass_color |= transmits(s, m) && !white;
             uses.pattern |= pattern;
-            uses.anisotropy |= m.film[3] != 0.0 || op_writes(s, &["anisotropy"]);
+            let laid = Self::laid(m);
+            let brushed = laid.anisotropy || op_writes(s, &["anisotropy"]);
+            uses.anisotropy |= brushed;
+            uses.brushed_glass |= brushed && transmits(s, m);
+            uses.flakes |= laid.flakes;
+            uses.retro |= laid.retro;
             uses.coat_normal |= op_writes(s, &["coat_normal"]);
             uses.coat_glow |= (m.spec[3] > 0.0 || op_writes(s, &["coat"]))
                 && (m.emit[..3] != [0.0; 3] || op_writes(s, &["emission"]));
@@ -60,6 +95,9 @@ impl Uses {
         uses.glass_color &= planted & GLASS_IGNORES_BASE_COLOR == 0;
         uses.pattern &= planted & WITHOUT_PATTERN == 0;
         uses.anisotropy &= planted & ROUND_HIGHLIGHT == 0;
+        uses.flakes &= planted & WITHOUT_FLAKES_OR_RETROREFLECTION == 0;
+        uses.retro &= planted & WITHOUT_FLAKES_OR_RETROREFLECTION == 0;
+        uses.brushed_glass &= uses.anisotropy;
         uses
     }
 
@@ -70,22 +108,35 @@ impl Uses {
             "const USES_GLASS_COLOR: bool = {};\n\
              const USES_PATTERN: bool = {};\n\
              const USES_ANISOTROPY: bool = {};\n\
+             const USES_BRUSHED_GLASS: bool = {};\n\
+             const REFLECTS_ROUND: bool = {};\n\
+             const REFRACTS_ROUND: bool = {};\n\
              const USES_COAT_NORMAL: bool = {};\n\
              const USES_COAT_GLOW: bool = {};\n\
              const USES_SHEET: bool = {};\n\
              const USES_STACKS: bool = {};\n\
+             const USES_FLAKES: bool = {};\n\
+             const USES_RETRO: bool = {};\n\
              const USES_MEDIA: bool = {};\n\
-             const PATTERN_MEANS = array<vec3<f32>, {}>({});\n",
+             const USES_SHAPED_LAMPS: bool = {};\n\
+             const PATTERN_MEANS = array<vec3<f32>, {}>({});\n{}",
             self.glass_color,
             self.pattern,
             self.anisotropy,
+            self.brushed_glass,
+            self.reflects_round,
+            self.refracts_round,
             self.coat_normal,
             self.coat_glow,
             self.sheet,
             self.stacks,
+            self.flakes,
+            self.retro,
             self.media,
+            self.shaped_lamps,
             means.len(),
-            means.join(", ")
+            means.join(", "),
+            if self.catchers { CATCHER } else { NO_CATCHER },
         )
     }
 }

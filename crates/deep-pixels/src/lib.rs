@@ -10,7 +10,6 @@ use std::fmt;
 use std::io::{self, BufRead, Cursor, Seek};
 use std::path::Path;
 
-mod animation;
 mod buffer;
 pub mod codecs;
 mod dynamic;
@@ -20,7 +19,6 @@ mod reader;
 #[cfg(feature = "shell")]
 pub mod shell;
 
-pub use animation::{AnimationDecoder, Delay, Frame, Frames};
 pub use buffer::{
     GrayAlphaImage, GrayImage, ImageBuffer, Luma, LumaA, Pixel, Rgb, RgbImage, Rgba, RgbaImage,
 };
@@ -35,14 +33,9 @@ pub enum ImageError {
     Decoding(String),
     Encoding(String),
     Parameter(String),
-    Limits(LimitError),
+    Limits(LimitErrorKind),
     Unsupported(String),
     IoError(io::Error),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct LimitError {
-    kind: LimitErrorKind,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -51,38 +44,16 @@ pub enum LimitErrorKind {
     InsufficientMemory,
 }
 
-impl LimitError {
-    pub fn from_kind(kind: LimitErrorKind) -> Self {
-        LimitError { kind }
-    }
-
-    pub fn kind(&self) -> LimitErrorKind {
-        self.kind
-    }
-}
-
-impl ImageError {
-    pub(crate) fn limit(kind: LimitErrorKind) -> Self {
-        ImageError::Limits(LimitError::from_kind(kind))
-    }
-}
-
-impl fmt::Display for LimitError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.kind {
-            LimitErrorKind::DimensionError => f.write_str("Image size exceeds limit"),
-            LimitErrorKind::InsufficientMemory => f.write_str("Memory limit exceeded"),
-        }
-    }
-}
-
 impl fmt::Display for ImageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ImageError::Decoding(why) => write!(f, "Format error decoding: {why}"),
             ImageError::Encoding(why) => write!(f, "Format error encoding: {why}"),
             ImageError::Parameter(why) => write!(f, "{why}"),
-            ImageError::Limits(e) => write!(f, "{e}"),
+            ImageError::Limits(kind) => f.write_str(match kind {
+                LimitErrorKind::DimensionError => "Image size exceeds limit",
+                LimitErrorKind::InsufficientMemory => "Memory limit exceeded",
+            }),
             ImageError::Unsupported(why) => write!(f, "{why}"),
             ImageError::IoError(e) => write!(f, "{e}"),
         }
@@ -172,54 +143,13 @@ impl ColorType {
             _ => self.channel_count() * 2,
         }
     }
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
-pub enum ExtendedColorType {
-    L8,
-    La8,
-    Rgb8,
-    Rgba8,
-    L16,
-    La16,
-    Rgb16,
-    Rgba16,
-}
-
-impl ExtendedColorType {
-    pub(crate) fn color(self) -> ColorType {
-        match self {
-            ExtendedColorType::L8 => ColorType::L8,
-            ExtendedColorType::La8 => ColorType::La8,
-            ExtendedColorType::Rgb8 => ColorType::Rgb8,
-            ExtendedColorType::Rgba8 => ColorType::Rgba8,
-            ExtendedColorType::L16 => ColorType::L16,
-            ExtendedColorType::La16 => ColorType::La16,
-            ExtendedColorType::Rgb16 => ColorType::Rgb16,
-            ExtendedColorType::Rgba16 => ColorType::Rgba16,
-        }
-    }
 
     pub(crate) fn buffer_size(self, width: u32, height: u32) -> u64 {
-        (u64::from(width) * u64::from(self.color().bytes_per_pixel()))
-            .saturating_mul(u64::from(height))
+        (u64::from(width) * u64::from(self.bytes_per_pixel())).saturating_mul(u64::from(height))
     }
 }
 
-impl From<ColorType> for ExtendedColorType {
-    fn from(c: ColorType) -> Self {
-        match c {
-            ColorType::L8 => ExtendedColorType::L8,
-            ColorType::La8 => ExtendedColorType::La8,
-            ColorType::Rgb8 => ExtendedColorType::Rgb8,
-            ColorType::Rgba8 => ExtendedColorType::Rgba8,
-            ColorType::L16 => ExtendedColorType::L16,
-            ColorType::La16 => ExtendedColorType::La16,
-            ColorType::Rgb16 => ExtendedColorType::Rgb16,
-            ColorType::Rgba16 => ExtendedColorType::Rgba16,
-        }
-    }
-}
+pub type ExtendedColorType = ColorType;
 
 pub fn open<P: AsRef<Path>>(path: P) -> ImageResult<DynamicImage> {
     ImageReader::open(path)?.decode()

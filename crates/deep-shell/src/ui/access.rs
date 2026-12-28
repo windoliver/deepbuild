@@ -58,9 +58,6 @@ fn built(node: &AccessNode, scale: f64) -> Node {
     if let Some(selected) = node.selected {
         out.set_selected(selected);
     }
-    if let Some(expanded) = node.expanded {
-        out.set_expanded(expanded);
-    }
     if node.disabled {
         out.set_disabled();
     }

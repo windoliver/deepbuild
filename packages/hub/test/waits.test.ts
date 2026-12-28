@@ -37,8 +37,8 @@ describe('expected times', () => {
     expect(historyKey('shell', pair, 'Bash')).toBe(historyKey('shell', pair.slice(0, 8191), 'Bash'));
   });
   it('know a command that never ends on its own', () => {
-    for (const c of ['tail -f /var/log/x', 'kubectl logs -f pod', 'npm run dev', 'cd app && tail -F log | grep x', 'ping example.com', 'vitest --watch', 'sleep infinity']) expect(neverEnds(c), c).toBe(true);
-    for (const c of ['ls -la', 'tail -n 5 file', 'vitest run', 'ping -c 3 example.com', 'npm test', 'git log -5', 'find . -name x']) expect(neverEnds(c), c).toBe(false);
+    for (const c of ['tail -f /var/log/x', 'kubectl logs -f pod', 'npm run dev', 'cd app && tail -F log | grep x', 'ping example.com', 'vitest --watch', 'npx vitest --watch', 'sleep infinity', 'false || cat', 'heroku logs -t', 'heroku logs --tail']) expect(neverEnds(c), c).toBe(true);
+    for (const c of ['ls -la', 'tail -n 5 file', 'vitest run', 'ping -c 3 example.com', 'npm test', 'git log -5', 'find . -name x', 'docker logs -t app', 'journalctl -t app', 'npx vitest example.test.ts', 'echo "ready; tail -f app.log"']) expect(neverEnds(c), c).toBe(false);
   });
   it('say a span in words', () => {
     expect(span(40_000)).toBe('40 s');

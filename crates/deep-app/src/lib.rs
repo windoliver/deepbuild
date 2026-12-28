@@ -117,6 +117,7 @@ pub mod states;
 pub mod text;
 pub mod title_bar;
 mod viewer;
+pub use viewer::code as key_code;
 pub mod views;
 pub mod welcome;
 pub mod words;
@@ -137,6 +138,9 @@ pub mod devices;
 
 #[cfg(target_os = "macos")]
 pub mod color;
+
+#[cfg(target_os = "macos")]
+pub mod pads;
 
 pub mod brand;
 
@@ -406,7 +410,7 @@ pub fn new_runtime() -> anyhow::Result<Rc<Runtime>> {
 /// box then sent its words once per binding (#4710).
 pub fn init(cx: &mut App) {
     views::register_views(cx);
-    card::init(cx);
+    card::init();
     commands::init(cx);
     actions::init(cx);
     select::init(cx);

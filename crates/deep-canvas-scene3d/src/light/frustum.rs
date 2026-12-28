@@ -1,9 +1,10 @@
 use deep_canvas::camera::Vec3;
+pub(super) use deep_canvas::camera::{dot, sub};
 
 use crate::scene::{Camera, Depth};
 
 pub(super) fn frustum(camera: &Camera) -> [(Vec3, f64); 6] {
-    let m = camera.clip(Depth::Reversed);
+    let m = camera.flat().clip(Depth::Reversed);
     let row = |i: usize| m[i];
     let plane = |a: [f64; 4], s: f64, b: [f64; 4]| {
         (
@@ -20,12 +21,4 @@ pub(super) fn frustum(camera: &Camera) -> [(Vec3, f64); 6] {
         plane(z, 0.0, z),
         plane(w, -1.0, z),
     ]
-}
-
-pub(super) fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-pub(super) fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }

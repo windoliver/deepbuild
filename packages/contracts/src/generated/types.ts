@@ -12571,6 +12571,27 @@ export interface HoldsWatch {
   evidence?: Array<string>;
 }
 
+/** holds.watch@2 */
+export interface HoldsWatchV2 {
+  v: 2;
+  id: string;
+  kind: "holds.watch";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    cause: "off" | "checks" | "version" | "hooks" | "payload";
+    on: boolean;
+    version?: string;
+    field?: string;
+  };
+  evidence?: Array<string>;
+}
+
 /** hook.ack@1 */
 export interface HookAck {
   ack: string;

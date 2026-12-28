@@ -1,12 +1,13 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
+import { judgeOrMeasure } from './release-task.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TASK = 'taste-card-first-paint';
@@ -126,9 +127,4 @@ function judge(current) {
   return { task: TASK, status: first_paint_ms.status, targets: { first_paint_ms }, ...(first_paint_ms.reason ? { reason: `first_paint_ms: ${first_paint_ms.reason}` } : {}) };
 }
 
-if (process.argv[2] === 'judge') {
-  try { console.log(JSON.stringify(judge(JSON.parse(readFileSync(0, 'utf8'))?.current))); }
-  catch (error) { console.log(JSON.stringify({ task: TASK, status: 'BLOCKED', targets: {}, reason: `invalid judge input: ${error.message}` })); }
-} else {
-  await measure();
-}
+await judgeOrMeasure(TASK, judge, measure);

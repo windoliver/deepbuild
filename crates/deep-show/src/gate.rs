@@ -107,23 +107,14 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<GateCall> {
         "close" => GateCall::Close(s("panel")?),
         "play" if c.contains_key("panel") => GateCall::Play {
             panel: s("panel")?,
-            serial: match c.get("serial") {
-                None => None,
-                Some(v) => Some(v.as_u64()?),
-            },
-            session: match c.get("session") {
-                None => None,
-                Some(_) => Some(s("session")?),
-            },
+            serial: crate::optional(c.get("serial"), Value::as_u64)?,
+            session: crate::optional(c.get("session"), |_| s("session"))?,
         },
         "gate" => GateCall::Gate(s("panel")?),
         "output" => GateCall::Output {
             from: t("from")?,
             to: t("to")?,
-            device: match c.get("device") {
-                None => None,
-                Some(_) => Some(s("device")?),
-            },
+            device: crate::optional(c.get("device"), |_| s("device"))?,
         },
         "reserved" => GateCall::Reserved,
         _ => return None,
@@ -438,7 +429,7 @@ impl Hub<'_> {
         if evidence::read(&self.scenario.evidence, sha).is_none() {
             return Err(refused("unknown_asset"));
         }
-        let path = self.scenario.evidence.join(&sha[..2]).join(&sha[2..]);
+        let path = evidence::file_of(&self.scenario.evidence, sha);
         let out =
             std::env::temp_dir().join(format!("deep-gate-{}-{}", std::process::id(), &sha[..16]));
         let job = json!({"op": "decode", "path": path, "out": out});

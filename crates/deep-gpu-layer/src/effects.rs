@@ -251,6 +251,7 @@ fn frame_inputs(
             near,
             t: 0.0,
             seed: 0,
+            lens: [0.0; 3],
         },
         light,
         picks: renderer.picks().clone(),
@@ -351,6 +352,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                             near: 0.1,
                             t: 0.0,
                             seed: 0,
+                            lens: [0.0; 3],
                         },
                         light: None,
                         picks: BTreeMap::new(),
@@ -564,18 +566,7 @@ fn output(d: &deep_gpu::counted::Wgpu, label: &str, [width, height]: [u32; 2]) -
     })
 }
 
-pub(crate) fn pollster_block<F: std::future::Future>(f: F) -> F::Output {
-    // The error scope resolves at once on a device whose work is polled.
-    let waker = std::task::Waker::noop();
-    let mut cx = std::task::Context::from_waker(waker);
-    let mut f = std::pin::pin!(f);
-    loop {
-        if let std::task::Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-            return v;
-        }
-        std::thread::yield_now();
-    }
-}
+pub(crate) use deep_gpu::device::block_on as pollster_block;
 
 mod as_written;
 pub(crate) mod authored;

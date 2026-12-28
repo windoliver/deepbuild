@@ -55,7 +55,7 @@ fn replica(
         piece.clone(),
         &dir,
         slot,
-        entries,
+        &|_| Ok(entries.to_vec()),
         to,
         planted,
         adapter,
@@ -116,11 +116,7 @@ pub fn layout(
     adapter: &str,
 ) -> Value {
     let asset = |sha: &str| stored(sha).filter(|b| hash(b) == sha);
-    let saves: Vec<String> = line
-        .get("saves")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let saves: Vec<String> = deep_canvas::document::elements_in(line.get("saves"))
         .filter_map(|s| s.as_str().map(str::to_string))
         .collect();
     let steps = line
@@ -212,10 +208,12 @@ pub fn layout(
         }
         for (control, entries) in &probes {
             let run = |piece: &Rc<Piece>| {
+                let (mut entries, script) = (entries.clone(), line.get("clock"));
+                crate::clock::scripted(piece, script, (k, k + steps), &planted, &mut entries)?;
                 replica(
                     piece,
                     (sha, bytes, slot),
-                    entries,
+                    &entries,
                     k + steps,
                     &same,
                     planted,

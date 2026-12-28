@@ -6,6 +6,7 @@
 //! pass graphs ([`crate::shipped::wave_field`], [`crate::shipped::arc`]), and a plume's haze is
 //! [`crate::shipped::haze`].
 
+use deep_canvas::camera::{cross, dot, three};
 use serde_json::{json, Map, Value};
 
 use crate::particles::spec::Refusal;
@@ -227,10 +228,7 @@ fn literal(curve: &Value) -> Option<Vec<[f64; 3]>> {
     curve["params"]["points"]
         .as_array()?
         .iter()
-        .map(|q| {
-            let a = q.as_array().filter(|a| a.len() == 3)?;
-            Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
-        })
+        .map(three)
         .collect()
 }
 
@@ -409,12 +407,7 @@ fn turn(q: [f64; 3], k: [f64; 3], deg: f64) -> [f64; 3] {
         deep_canvas::ops::sin(deg.to_radians()),
         deep_canvas::ops::cos(deg.to_radians()),
     );
-    let d = k[0] * q[0] + k[1] * q[1] + k[2] * q[2];
-    let x = [
-        k[1] * q[2] - k[2] * q[1],
-        k[2] * q[0] - k[0] * q[2],
-        k[0] * q[1] - k[1] * q[0],
-    ];
+    let (d, x) = (dot(k, q), cross(k, q));
     [0, 1, 2].map(|i| q[i] * c + x[i] * s + k[i] * d * (1.0 - c))
 }
 
@@ -540,7 +533,7 @@ mod tests {
         let item = &doc["items"][id];
         let s = spec::read(doc, id, &item["params"]).expect("the plume's particles read");
         let mut b = eval::Baked::new(id, s.clone(), 11, origin);
-        b.turbulence = s.turbulence.map(|t| turbulence::build(&t, 11, false));
+        b.turbulence = s.turbulence.map(|t| turbulence::kept(&t, 11, false));
         let mut far: f64 = 0.0;
         for k in 0..30 {
             let cols = eval::columns(&b, 0.1 * f64::from(k));

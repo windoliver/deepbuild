@@ -10,42 +10,14 @@
 //
 // objects/, fixtures/, src/*.wat and pack.json are written whole each run; src/lanes.rs and LAYOUT.md are kept. A
 // changed fixture, export or layout changes lanes@1's digest, which takes a new major.
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { digestOf, json, libraryPack, sig } from './pack-build.mjs';
 
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/lanes-pack.mjs <assembler>');
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'lanes-1.0.0');
-for (const d of ['objects', 'fixtures']) rmSync(join(OUT, d), { recursive: true, force: true });
-for (const f of readdirSync(join(OUT, 'src'))) if (f.endsWith('.wat')) rmSync(join(OUT, 'src', f));
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-/** One canonical form before a hash: sorted keys, no white space. */
-const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
-  : v !== null && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-  : JSON.stringify(v);
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  assets.push({ path, sha256: sha, size: bytes.length });
-  return sha;
-}
-function scratch(f) {
-  const dir = mkdtempSync(join(tmpdir(), 'lanes-pack-'));
-  try { return f(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
 
 // ---------------------------------------------------------------------------------------------------
 // The library: rustc's relocatable object of src/lanes.rs, functions only, importing nothing but the caller's memory.
 
-const channel = /channel\s*=\s*"([^"]+)"/.exec(readFileSync(join(REPO, 'rust-toolchain.toml'), 'utf8'))[1];
 const EXPORTS = [
   { name: 'graph', params: ['i32', 'i32'], results: ['i32'] },
   { name: 'vehicle', params: ['i32', 'i32'], results: ['i32'] },
@@ -56,33 +28,15 @@ const EXPORTS = [
   { name: 'set_down', params: ['i32', 'i32'], results: [] },
   { name: 'park', params: ['i32', 'i32', 'i32'], results: ['f64'] },
 ];
-function library(name, planted) {
-  const bytes = scratch((dir) => {
-    const out = join(dir, `${name}.o`);
-    const run = spawnSync('rustc', [
-      '--target', 'wasm32-unknown-unknown', '--crate-type=lib', '--crate-name', 'lanes', '--edition', '2021', '--emit=obj',
-      '-C', 'opt-level=3', '-C', 'panic=abort', '-C', 'target-cpu=mvp', '-C', 'debuginfo=0',
-      '-C', 'target-feature=+bulk-memory,+sign-ext,+nontrapping-fptoint', ...(planted ? ['--cfg', 'planted'] : []),
-      '-o', out, join(OUT, 'src', 'lanes.rs'),
-    ], { encoding: 'utf8', env: { ...process.env, RUSTUP_TOOLCHAIN: channel } });
-    if (run.status !== 0) throw Error(`${name} doesn't build: ${run.stderr}`);
-    return readFileSync(out);
-  });
-  const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes));
-  if (JSON.stringify(imports) !== JSON.stringify([{ module: 'env', name: '__linear_memory', kind: 'memory' }])) {
-    throw Error(`${name} imports ${JSON.stringify(imports)}: a library imports only the caller's memory`);
-  }
-  return put(`objects/${name}.wasm`, bytes);
-}
-const reference = library('lanes_ref', false);
-const planted = library('lanes_planted', true);
+const { OUT, assets, fixture, library, program, write } = libraryPack('lanes-1.0.0', 'lanes', assembler);
+const reference = library('lanes_ref');
+const planted = library('lanes_planted', 'planted');
 
 // ---------------------------------------------------------------------------------------------------
 // The fixtures' programs: a lane state at 1 MiB, the built graph (asset 0) at assets_at + 4, lanes@1's arrays written at
 // the start of the write region (4096), the program's own data at 8192 and variables at 16384; 32 pages.
 
 const STATE_AT = 1 << 20, WRITES_AT = 4096, VARS_AT = 16384, ASSETS_AT = 65536;
-const sig = (e) => `${e.params.length ? `(param ${e.params.join(' ')})` : ''}${e.results.length ? ` (result ${e.results.join(' ')})` : ''}`;
 const head = (module) => `
 (module
   (import "env" "__linear_memory" (memory 32 32))
@@ -95,17 +49,6 @@ const init = (place) => `
     (drop (call $graph (i32.const ${STATE_AT}) (i32.const ${ASSETS_AT + 4})))${place.map((b) => `
     (drop (call $vehicle (i32.const ${STATE_AT}) (i32.const ${b})))`).join('')})`;
 const go = (dt) => `(call $go (i32.const ${STATE_AT}) (f64.const ${dt}) (i32.const ${WRITES_AT}))`;
-function program(name, text) {
-  mkdirSync(join(OUT, 'src'), { recursive: true });
-  writeFileSync(join(OUT, 'src', `${name}.wat`), text.trimStart());
-  const bytes = scratch((dir) => {
-    writeFileSync(join(dir, `${name}.wat`), text);
-    const run = spawnSync(assembler, [dir, '--program', join(dir, `${name}.wat`)], { encoding: 'utf8' });
-    if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
-    return readFileSync(join(dir, `${name}.wasm`));
-  });
-  return put(`objects/${name}.wasm`, bytes);
-}
 /** Places vehicles at `place`; each step sends those `send` names for it, then steps the world dt. */
 const dispatch = (name, module, place, send, dt) => program(name, `${head(module)}${init(place)}
   (func (export "step") (param $k i64)${send.map((s) => `
@@ -143,7 +86,6 @@ function profile(d, v, a, b) {
   return { T, at };
 }
 const end = (k) => (k + 1) / 10;
-const fixture = (name, f) => put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify({ name, ...f }, null, 2)}\n`));
 const near = (x) => Math.round(x * 1e9) / 1e9;
 
 // The straight edge: 20 m at a 2 m/s limit, the vehicle's own top speed 3 m/s, so the limit holds it: up 2 s over 2 m,
@@ -260,12 +202,12 @@ const manifest = {
   interfaces: {
     'lanes@1': {
       exports: EXPORTS, layout, fixtures, planted: [planted],
-      digest: sha256(canonical({ exports: EXPORTS, layout, fixtures })),
+      digest: digestOf({ exports: EXPORTS, layout, fixtures }),
       rules: { 'lanes.clear': {}, 'lanes.stuck': { max_wait: 60 } },
     },
   },
   libs: { [REF]: { asset: reference, exports: EXPORTS.map((e) => e.name), fixtures: [ownFixture], implements: ['lanes@1'] } },
   assets,
 };
-writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+write('pack.json', json(manifest));
 console.log(`wrote ${OUT}: ${assets.length} assets; lanes@1 digest ${manifest.interfaces['lanes@1'].digest}`);

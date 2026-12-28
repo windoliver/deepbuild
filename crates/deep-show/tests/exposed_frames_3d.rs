@@ -138,6 +138,61 @@ fn opening() -> Value {
                "keys": {"k00": key("0s", 40.0), "k01": key("0.5s", 160.0)}}}})
 }
 
+fn slabs(x: f64, more: Value) -> Value {
+    let mut doc = scene(slab(0.0), "1s");
+    doc["items"]["slab"]["visible"] = json!(false);
+    let (rows, turns) = ([[x, -1.1, 0.0], [x, 1.1, 0.0]], [[0, 0, 0, 1]; 2]);
+    let params = json!({"of": ["slab"], "ids": [1, 2], "pos": rows, "rot": turns});
+    doc["items"]["slabs"] = item(
+        "slabs",
+        "a2",
+        "instance@1",
+        params,
+        json!({"pos": [0, 0, 0]}),
+    );
+    let own = doc.as_object_mut().expect("a document");
+    own.extend(more.as_object().expect("its worlds").clone());
+    doc
+}
+
+fn swapped(transition: Value) -> Value {
+    let mut doc = scene(slab(10.0), "2s");
+    doc["shots"] = json!({
+        "one": {"start": "0s", "end": "1s", "camera": "cam", "look": "plain"},
+        "two": {"start": "1s", "end": "2s", "camera": "cam", "look": "night"}});
+    if let Some(own) = transition.as_object() {
+        let mut swap = json!({"from": "one", "to": "two", "span": "0.5s", "ease": "linear"});
+        swap.as_object_mut().expect("a swap").extend(own.clone());
+        doc["transitions"] = json!({"swap": swap});
+    }
+    doc
+}
+
+fn wiped() -> Value {
+    let reads = json!(["outgoing", "incoming", "progress"]);
+    let mut doc =
+        swapped(json!({"kind": "operator", "operator": {"op": "wiping", "reads": reads}}));
+    let side = |side: &str| json!({"type": "texture", "from": {"transition": side}});
+    let share = json!({"type": "f32", "unit": "ratio", "from": {"transition": "progress"},
+        "range": [0, 1], "default": 0});
+    let sampled =
+        |side: &str| json!({"op": "sample@1", "args": {"tex": side, "uv": "uv", "lod": 0}});
+    let chosen = |old: Value, new: Value| json!({"op": "select@1", "args": {"f": old, "t": new, "cond": "past"}});
+    let params = json!({"origin": "composed", "about": "A wipe: the new side left of the progress.",
+        "inputs": {"outgoing": side("outgoing"), "incoming": side("incoming"), "progress": share},
+        "steps": {"uv": {"op": "screen_uv@1"},
+            "x": {"op": "split@1", "args": {"x": "uv", "pick": "x"}},
+            "past": {"op": "lt@1", "args": {"a": "x", "b": "progress"}},
+            "old": sampled("outgoing"), "new": sampled("incoming"),
+            "shown": chosen(json!("old"), json!("new")), "covers": chosen(json!(0), json!(1))},
+        "outputs": {"color": "shown", "coverage": "covers", "blend": "replace"},
+        "cost": {"ns_per_px": 0.02}, "resolution": "full"});
+    doc["requires"]["modules"]["effects"] = json!("^1");
+    doc["items"]["wiping"] = json!({"id": "wiping", "name": "wiping", "order": "a9",
+        "kind": "gpu.pass@1", "params": params});
+    doc
+}
+
 fn page(kind: &str) -> Value {
     let rect = |id: &str, order: &str, role: &str, sides: [f64; 4]| {
         json!({"id": id, "name": id, "order": order, "kind": "rect@1", "at": {"pos": [0, 0, 0]},
@@ -156,7 +211,7 @@ fn page(kind: &str) -> Value {
 
 fn answered(root: &Root, looks: &[Value], mut doc: Value, calls: &[Value]) -> Vec<Value> {
     let evidence = root.0.join("evidence");
-    let mut assets = Map::new();
+    let mut assets = doc["assets"].as_object().cloned().unwrap_or_default();
     for look in looks {
         let sha = put(&evidence, look.to_string().as_bytes());
         let id = look["id"].as_str().expect("the look's ID");
@@ -199,6 +254,17 @@ fn ask(root: &Root, looks: &[Value], doc: Value, calls: &[Value]) -> Vec<Value> 
     replies
 }
 
+fn seen(looks: &[Value], doc: &Value, call: Value) -> String {
+    let reply = ask(&Root::new(), looks, doc.clone(), &[call]).remove(0);
+    let sha = reply["snapshots"][0]["sha256"].as_str();
+    sha.unwrap_or_else(|| panic!("a picture: {reply}"))
+        .to_string()
+}
+
+fn back(t: &str) -> Value {
+    json!({"call": "render_back", "session": "sess-alpha", "doc": DOC, "rev": 1, "t": t})
+}
+
 fn files(dir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -218,10 +284,13 @@ struct Film {
 }
 
 fn film(looks: &[Value], doc: Value, range: Value) -> Film {
-    let root = Root::new();
+    film_in(&Root::new(), looks, doc, range)
+}
+
+fn film_in(root: &Root, looks: &[Value], doc: Value, range: Value) -> Film {
     let out = root.0.join("film");
     let call = json!({"call": "export", "doc": DOC, "out": out, "range": range, "video": {"codec": "png_seq"}});
-    let reply = ask(&root, looks, doc, &[call]).remove(0);
+    let reply = ask(root, looks, doc, &[call]).remove(0);
     assert_eq!(reply["outcome"], "exported", "{reply}");
     let hashes = reply["receipt"]["frame_hashes"].as_array();
     let pictures = files(&out);
@@ -282,6 +351,42 @@ fn a_moving_solid_is_blurred_over_the_shutter() {
         (ramps as f64 - both).abs() <= 0.2 * both,
         "it moves {:.0} px while the shutter is open, so each edge is a ramp that long: {ramps} px",
         swept()
+    );
+}
+
+fn sliding_before_a_lens(sky: Option<&str>) -> Value {
+    let mut doc = sliding();
+    doc["items"]["cam"]["params"] = json!({"projection": "perspective", "position": [0, 0, 10],
+        "target": [0, 0, 0], "fov": 60, "near": 0.1, "far": 50});
+    if let Some(sha) = sky {
+        doc["assets"] = json!({"hlg.mp4": {"sha256": sha, "license": "CC0-1.0"}});
+        doc["items"]["sky"] = json!({"id": "sky", "name": "sky", "order": "a2", "kind": "sky@1",
+            "params": {"background": {"video": {"asset": sha, "frames": {"start": "0s", "in": 0, "rate": [1, 1]}}}}});
+    }
+    doc
+}
+
+fn corner_of_the_frame(look: Value, sky: bool) -> [u8; 3] {
+    let root = Root::new();
+    let sha = put(&root.0.join("evidence"), include_bytes!("fixtures/hlg.mp4"));
+    let doc = sliding_before_a_lens(sky.then_some(sha.as_str()));
+    let rgba = film_in(&root, &[look], doc, json!({"still": {"t": "0.25s"}}))
+        .frames
+        .remove(0);
+    let at = (4 * SIZE[0] + 4) * 4;
+    [rgba[at], rgba[at + 1], rgba[at + 2]]
+}
+
+#[test]
+fn a_blurred_frame_keeps_the_hlg_sky_video_behind_its_moving_solid() {
+    let bare = corner_of_the_frame(plain(), false);
+    let sharp = corner_of_the_frame(plain(), true);
+    let soft = corner_of_the_frame(blurred(), true);
+    assert_ne!(sharp, bare, "the sky video draws behind the sharp frame");
+    let apart = (0..3).map(|c| sharp[c].abs_diff(soft[c])).max();
+    assert!(
+        apart <= Some(2),
+        "the blurred frame's sky is the sharp frame's: {soft:?} against {sharp:?}"
     );
 }
 
@@ -476,24 +581,13 @@ fn an_hdr_film_is_as_bright_as_its_look_says() {
 
 #[test]
 fn a_fade_between_two_looks_mixes_the_two_pictures() {
-    let (day, night) = (plain(), night());
-    let doc = |fades: bool| {
-        let mut doc = scene(slab(10.0), "2s");
-        doc["shots"] = json!({
-            "one": {"start": "0s", "end": "1s", "camera": "cam", "look": "plain"},
-            "two": {"start": "1s", "end": "2s", "camera": "cam", "look": "night"}});
-        if fades {
-            doc["transitions"] = json!({"fade": {"from": "one", "to": "two", "kind": "cross_fade", "span": "0.5s", "ease": "linear"}});
-        }
-        doc
-    };
-    let looks = [day, night];
-    let [from, to] = ["0.5s", "1.5s"].map(|t| still(&looks, doc(false), t));
+    let looks = [plain(), night()];
+    let [from, to] = ["0.5s", "1.5s"].map(|t| still(&looks, swapped(Value::Null), t));
     assert!(
         differing(&from, &to) > SIZE[0] * SIZE[1] / 2,
         "each shot draws in its own look"
     );
-    let mixed = still(&looks, doc(true), "1s");
+    let mixed = still(&looks, swapped(json!({"kind": "cross_fade"})), "1s");
     let off = |((m, a), b): ((&u8, &u8), &u8)| {
         (f64::from(*m) - (f64::from(*a) + f64::from(*b)) / 2.0).abs()
     };
@@ -534,6 +628,74 @@ fn nothing_is_blurred_while_a_reader_holds() {
         0,
         "a 2D film's hold is sharp too"
     );
+}
+
+#[test]
+fn a_film_and_a_still_show_an_instancers_bodies_where_their_world_has_moved_them() {
+    let body = json!({"kind": "dynamic", "each": "slabs", "velocity": {"linear": [2, 0, 0]},
+        "shapes": [{"shape": "slab", "contact_material": "plain"}]});
+    let world = json!({"kind": "physics.world@1", "dimensions": 3, "step_rate": 120, "substeps": 4,
+        "gravity": [0, 0, 0], "seed": 1, "mode": "dynamic", "backend": {"name": "rapier3d", "version": "=0.36.1"},
+        "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 16, "particles": 0},
+        "contact_materials": {"plain": {"friction": 0.5, "restitution": 0, "density": 500}},
+        "shapes": {"slab": {"kind": "box", "half": [0.5, 1, 0.05]}}, "bodies": {"slabs": body},
+        "outputs": {"slabs": {"from": "slabs#*", "read": "pose", "to": "items/slabs"}}});
+    let sliding = slabs(-1.0, json!({"worlds": {"lab": world}}));
+    let [began, slid] = [-1.0, 0.0].map(|x| slabs(x, json!({})));
+    let looks = [plain()];
+    let film = film(&looks, sliding.clone(), json!(["0s", "1s"]));
+    let expected = [&began, &slid].map(|doc| still(&looks, doc.clone(), "0s"));
+    assert!(expected[0] != expected[1], "half a second moves the slabs");
+    let shown = [0, FPS / 2].map(|k| &film.frames[k]);
+    assert_eq!([0, 1].map(|k| differing(shown[k], &expected[k])), [0, 0]);
+    assert_eq!(
+        seen(&looks, &sliding, back("0.5s")),
+        seen(&looks, &slid, back("0s"))
+    );
+}
+
+#[test]
+fn a_transitions_own_pass_draws_its_two_sides_alone_and_is_a_fade_under_reduced_motion() {
+    let looks = [plain(), night()];
+    let [old, new] = ["0.5s", "1.5s"].map(|t| still(&looks, swapped(Value::Null), t));
+    let shown = still(&looks, wiped(), "1s");
+    let half = SIZE[0] / 2;
+    for y in [10, SIZE[1] / 2] {
+        let [old, new, shown] = [&old, &new, &shown].map(|picture| row(picture, y));
+        let sides = new[..half].iter().chain(&old[half..]);
+        let off = shown.iter().zip(sides).map(|(a, b)| a.abs_diff(*b)).max();
+        assert!(off <= Some(1), "row {y} is {off:?} codes off its two sides");
+    }
+    let reduced = json!({"call": "eval", "doc": DOC, "t": 705_600_000, "pixels": true,
+        "view": {"reduced_motion": true}});
+    let faded = swapped(json!({"kind": "cross_fade"}));
+    assert_eq!(
+        seen(&looks, &wiped(), reduced.clone()),
+        seen(&looks, &faded, reduced)
+    );
+}
+
+#[test]
+fn an_eval_shows_arranged_items_where_a_still_does() {
+    let mut doc = scene(slab(0.0), "1s");
+    let base = json!({"size": [2, 0.2, 1], "paint": {"fill": {"role": "ink"}}});
+    doc["items"]["base"] = item(
+        "base",
+        "a2",
+        "mark.box@1",
+        base,
+        json!({"pos": [0, -0.6, 0]}),
+    );
+    let looks = [plain()];
+    let apart = seen(&looks, &doc, back("0s"));
+    let set =
+        json!({"items": ["slab", "base"], "relations": [{"a": "slab", "rel": "on", "b": "base"}]});
+    doc["items"]["set"] =
+        json!({"id": "set", "name": "set", "order": "a3", "kind": "arrange@1", "params": set});
+    let eval = json!({"call": "eval", "doc": DOC, "t": 0, "pixels": true});
+    let [still, evaluated] = [back("0s"), eval].map(|call| seen(&looks, &doc, call));
+    assert_ne!(still, apart);
+    assert_eq!(evaluated, still);
 }
 
 #[test]
