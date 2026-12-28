@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["    own = 'INVALID';","    const kind = q.numbers ? `check with a numeric contract at depth ${q.depth}` : `check at depth ${q.depth}`;"],"wrong":["    own = 'PASS';","    const kind = q.numbers ? `check with a numeric contract at depth ${q.depth}` : `check at depth ${q.depth}`;"]}]}

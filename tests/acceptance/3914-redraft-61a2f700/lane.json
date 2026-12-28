@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: hub.ts starts a hub from this checkout's packages/cli/dist, which runs deep-hook from target/, and runs sandboxed runs through its supervisor", "timed": [], "slow": [] }

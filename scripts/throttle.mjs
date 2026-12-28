@@ -114,7 +114,7 @@ function commands(pids) {
 }
 // node --test or vitest, by its command line: the program itself, never a word a shell was given, and --test only
 // among node's own options, before its script: a command line that carries the word further on is no test run.
-const testRunner = (args) => {
+export const testRunner = (args) => {
   const [program, ...words] = args.trim().split(/\s+/);
   const vitest = (word = '') => /(^|\/)vitest(\.m?js)?$|\/vitest\/(vitest\.m?js|dist\/)/.test(word);
   const script = words.findIndex((word) => !word.startsWith('-'));

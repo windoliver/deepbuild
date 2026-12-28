@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["    if (highest(covering.map((j) => j.result.outcome)) === 'PASS') {"],"wrong":["    if (highest(covering.map((j) => j.result.outcome)) !== 'FAIL') {"]}]}
