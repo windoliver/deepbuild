@@ -42,7 +42,7 @@ function panicsIn(text) {
   });
 }
 function ownPanic({ name, block }) {
-  const all = panicsIn(block), last = all.findLast(({ thread }) => thread === name) ?? all.at(-1);
+  const all = panicsIn(block), own = / \(line \d+\)$/.test(name) ? 'main' : name, last = all.findLast(({ thread }) => thread === own) ?? all.at(-1);
   return all.slice(all.indexOf(last)).some(({ returned }) => returned) || !last || /note: test did not panic as expected.*\s*$/.test(block) ? [] : [last.message];
 }
 function cargoCount({ text, step }) {
