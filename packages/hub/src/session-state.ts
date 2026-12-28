@@ -29,7 +29,7 @@ import { commitsBetween, headOf, madeIn } from './session-facts.js';
 import { BACKGROUND_MS, GateRunner } from './gate-runner.js';
 import { Siblings } from './siblings.js';
 
-import { argsOf, parentOf, parents, peerOf, startOf } from './children.js';
+import { argsOf, parentOf, peerOf, processTable, startOf } from './children.js';
 import { deepHook, type Root } from './paths.js';
 import { OWNER, People } from './people.js';
 import type { Hosts } from './hosts.js';
@@ -1338,12 +1338,12 @@ export class SessionState {
 
   private async aboveOf(peer: number): Promise<{ actual: string | undefined; agent: () => string | undefined }> {
     // Only a session of another process can be above it (a process table has no cycles): with none, the table isn't read;
-    // with one, the caller's start, the table and those sessions' starts are read together, not one ps after the other (#2328).
-    const others = [...new Set([...this.known().values()].filter((s) => s.pid > 1 && s.pid !== peer).map((s) => s.pid))];
-    const [actual, up, starts] = await Promise.all([this.startOf(peer, true), others.length ? parents() : undefined, Promise.all(others.map((pid) => this.startOf(pid, true)))]);
-    const read = new Map(others.map((pid, i) => [pid, starts[i]]));
+    // with one, the caller's start and the table with every process's start are read together, not one ps after the other (#2328).
+    const others = [...this.known().values()].some((s) => s.pid > 1 && s.pid !== peer);
+    const [actual, table] = await Promise.all([this.startOf(peer, true), others ? processTable() : undefined]);
     return { actual, agent: () => {
-      if (!up) return undefined;
+      if (!table) return undefined;
+      const { up, starts: read } = table;
       if (!up.has(peer)) throw Error('the peer process is missing from the process table');
       const seen = new Set<number>();
       for (let pid = up.get(peer); pid !== undefined && pid > 1 && !seen.has(pid); pid = up.get(pid)) {
