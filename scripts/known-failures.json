@@ -905,6 +905,20 @@
       "approval": "#3915, the design's Dogfooding rule (two redrafts that pass decide against the test), applied by the parent session local_29aef527 on 2026-12-28 under that rule, to stand on coord-test-runs' read of PR 6436's landing run",
       "redraft": "tests/acceptance/3915-peer-redraft-a/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/3915-peer/peer.test.ts › deep land on a hub with no deep-hook built › #3915.e51ffef7 deep land from your own terminal is refused as undecided and tells you to build deep-hook, not to run it again from your own terminal",
+      "note": "",
+      "reason": "retired: its criterion was reworded by the owner (issuecomment-8135011382), so its id #3915.e51ffef7 is no longer in the issue, and the state it names (a hub with no deep-hook built) is unreachable, since the hub's core refuses to start so (Spark run i3915h, PR 6436). The reworded criterion #3915.a386e3e8 is proven by tests/acceptance/3915-a386/. It still runs and reads as LISTED.",
+      "approval": "the owner, typed in the parent session local_29aef527 on 2026-12-28: \"Yes, retire them\", to \"May the two old #3915 tests tagged with the reworded criterion's former id be retired?\"",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3915-peer/peer.test.ts › deep land on a hub with no deep-hook built › #3915.e51ffef7 land.round as deep land sends it is refused with role, naming cargo build --locked -p deep-hook",
+      "note": "",
+      "reason": "retired: its criterion was reworded by the owner (issuecomment-8135011382), so its id #3915.e51ffef7 is no longer in the issue, and the state it names (a hub with no deep-hook built) is unreachable, since the hub's core refuses to start so (Spark run i3915h, PR 6436). The reworded criterion #3915.a386e3e8 is proven by tests/acceptance/3915-a386/. It still runs and reads as LISTED.",
+      "approval": "the owner, typed in the parent session local_29aef527 on 2026-12-28: \"Yes, retire them\", to \"May the two old #3915 tests tagged with the reworded criterion's former id be retired?\"",
+      "retired": true
     }
   ]
 }
