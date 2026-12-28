@@ -320,15 +320,31 @@ describe('the expected time each run of a check records (#29)', () => {
     expect(starts.map((r) => r.expected_ms), 'its run records the 4 s it takes and the 90 s its stack needs to start').toEqual([94_000]);
   }, 30_000);
 
-  it("gives a journey's fresh-stack run after an uncounted one its stack's start as well", async () => {
+  it("gives a journey's fresh-stack run after an uncounted one every start step, as nothing kept is reused", async () => {
     const starts: Parameters<GateOptions['start']>[0][] = [];
     const journey = { ...check, check: 'journey', depth: 'journey' as const, expected_ms: 4_000 };
-    const { ends, gate, stop, ended } = gateOn([journey], { raw: async () => [], stackStart: async () => 90_000, start: async (r) => { starts.push(r); return `run${starts.length}`; } });
+    const stackStart = async (_folder: string, _worktree: string, want?: { fresh?: boolean }) => (want?.fresh ? 90_000 : 3_000);
+    const { ends, gate, stop, ended } = gateOn([journey], { raw: async () => [], stackStart, start: async (r) => { starts.push(r); return `run${starts.length}`; } });
     await stop('claim:A');
     await gate.turnEnded('claim:A');
     await until(() => ends.has('run1'));
     ended('run1', 'uncounted', '');
     await until(() => starts.length > 1);
-    expect(starts.map((r) => r.expected_ms), 'each run starts a stack, so each records the 4 s it takes and the 90 s its stack needs').toEqual([94_000, 94_000]);
+    expect(starts.map((r) => r.expected_ms), 'the warm stack starts in 3 s, the fresh one in the 90 s every step takes').toEqual([7_000, 94_000]);
+  }, 30_000);
+
+  it("gives a journey's run on the merge base the start its base stack needs", async () => {
+    const starts: Parameters<GateOptions['start']>[0][] = [];
+    const journey = { ...check, check: 'journey', depth: 'journey' as const, on_base: 'fails' as const, expected_ms: 4_000 };
+    const stackStart = async (_folder: string, _worktree: string, want?: { base?: boolean }) => (want?.base ? 2_000 : 3_000);
+    let service: ReturnType<GateOptions['checkouts']> | undefined;
+    const { dir, ends, gate, stop, ended } = gateOn([journey], { raw: async () => [], stackStart, checkouts: () => service!, start: async (r) => { starts.push(r); return `run${starts.length}`; } });
+    service = { ...checkoutsOf(dir), baseCheckout: async () => ({ dir, commit: 'base', standIns: [] }) } as unknown as ReturnType<GateOptions['checkouts']>;
+    await stop('claim:A');
+    await gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    ended('run1', 'passed', '');
+    await until(() => starts.length > 1);
+    expect(starts.map((r) => [r.commit, r.expected_ms]), "the base run's stack, on the head run's install, starts in 2 s").toEqual([['snap1', 7_000], ['base', 6_000]]);
   }, 30_000);
 });
