@@ -23,7 +23,7 @@ function provesInAnotherRun({ pid, start }, ownUnit) {
 function heldBays(table, ownUnit) {
   try {
     const grants = JSON.parse(readFileSync(table, 'utf8')).grants.filter(({ class: kind, index }) => kind === 'bay-pair' && Number.isSafeInteger(index));
-    return new Set(grants.filter((grant) => provesInAnotherRun(grant, ownUnit)).map(({ index }) => String(index)));
+    return new Set(grants.map(({ index }) => String(index)));
   } catch {
     return new Set();
   }
