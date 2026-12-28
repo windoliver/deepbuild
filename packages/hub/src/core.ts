@@ -1225,7 +1225,8 @@ export class Core {
     const known = await this.record.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [meta.id]);
     const item = known.length ? undefined : this.promptItems.read(drafts, meta);
     let aside = false;
-    const intake = Promise.all([starting ? undefined : this.promptItems.ordering.get(meta.session), item]).then(() => this.queue(async () => {
+    const prior = starting ? undefined : this.promptItems.ordering.get(meta.session);
+    const intake = Promise.all([prior && !this.promptItems.afterReplay.has(prior) ? prior : undefined, item]).then(() => this.queue(async () => {
       aside = starting && !known.length && await this.awaitsEntry(drafts, meta);
       return aside ? { settled: Promise.resolve() } : this.handleHook(drafts, meta, 'hook', true);
     }, starting));
@@ -1241,7 +1242,7 @@ export class Core {
     plantedKeeps(this.options.plant, 'keeps-every-hook', meta.id, drafts);
     this.delivery.track(meta);
     // What deep-hook spooled goes before this hook: a replay's lines, not the FULL commit that lets it remove them.
-    const behind = this.replaying !== undefined && this.spool.waiting(false);
+    const behind = this.spool.keptBefore(meta.session, meta.id) || (this.replaying !== undefined && this.spool.waiting(false));
     this.replayLate();
     const replayed = behind ? this.spooledDuringReplay() : this.replayRun?.then((run) => run?.lines) ?? (!this.opened ? this.ready : undefined);
     // Network work runs before it queues, so it holds no other hook of any session (#85, #2068).
@@ -1257,7 +1258,7 @@ export class Core {
   }
   private async spooledDuringReplay(): Promise<void> {
     await this.replaying;
-    await this.replayRun?.then((run) => run?.lines);
+    await this.replaying;
   }
   /** Whether a hook is a Claude Code prompt whose transcript entry isn't written yet, so its origin can't be read (#567). */
   private async entryLater(meta: HookMeta): Promise<boolean> {

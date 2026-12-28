@@ -14,6 +14,7 @@ export class PromptItems {
   readonly replying = new Map<string, Promise<void>>();
   /** Later hooks in this session follow its pending prompt, outside the shared chain. */
   readonly ordering = new Map<string, Promise<void>>();
+  readonly afterReplay = new WeakSet<Promise<void>>();
   /** Live/replayed copies of an acknowledged hook share its original settlement. */
   readonly settling = new Map<string, Promise<void>>();
   /** Acknowledged hooks off the chain must finish intake before the hub closes its record. */
@@ -54,6 +55,7 @@ export class PromptItems {
       });
       this.replying.set(meta.id, queued);
       this.ordering.set(meta.session, queued);
+      if (afterReplay) this.afterReplay.add(queued);
     }
     return handled;
   }

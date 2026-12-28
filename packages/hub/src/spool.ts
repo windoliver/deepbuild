@@ -34,13 +34,27 @@ interface SpoolOptions {
 export class Spool {
   /** The planted wrong program's one extra append (`replay-appends-twice`). */
   private doubled = false;
-  private readonly unspooled: { drafts: Draft[]; meta: HookMeta }[] = [];
+  private readonly unspooled: { drafts: Draft[]; meta: HookMeta; due: boolean }[] = [];
   constructor(private readonly o: SpoolOptions) {}
 
   keep(drafts: Draft[], meta: HookMeta, replay: () => void): void {
     const late = { matched: meta.matched };
     const marked = drafts.map((d) => (d.kind === 'tool.before' ? { ...d, data: { ...d.data, late: true, ...late } } : d));
-    setTimeout(() => { this.unspooled.push({ drafts: marked, meta: { ...meta, late } }); replay(); }, SPOOLED_WITHIN_MS).unref();
+    const copy = { drafts: marked, meta: { ...meta, late }, due: false };
+    this.unspooled.push(copy);
+    setTimeout(() => { copy.due = true; replay(); }, SPOOLED_WITHIN_MS).unref();
+  }
+
+  keptBefore(session: string, id: string): boolean {
+    const before = this.unspooled.filter((c) => c.meta.session === session && c.meta.id < id);
+    for (const copy of before) copy.due = true;
+    return before.length > 0;
+  }
+
+  private async replayKept(pick: (copy: { meta: HookMeta; due: boolean }) => boolean): Promise<void> {
+    const taken = this.unspooled.filter(pick).sort((a, b) => (a.meta.id < b.meta.id ? -1 : 1));
+    for (const copy of taken) this.unspooled.splice(this.unspooled.indexOf(copy), 1);
+    for (const { drafts, meta } of taken) if (!(await this.recorded(meta.id))) await this.o.replay(drafts, meta);
   }
 
   private async recorded(id: string): Promise<boolean> {
@@ -58,13 +72,12 @@ export class Spool {
 
   /** Whether a spool or a file a failed replay kept is waiting; `kept` counts kept replay files too. */
   waiting(kept: boolean): boolean {
-    return this.unspooled.length > 0 || existsSync(join(this.o.dir, SPOOL)) || Boolean(kept && existsSync(this.o.dir) && readdirSync(this.o.dir).some((f) => f.endsWith('.jsonl')));
+    return this.unspooled.some((c) => c.due) || existsSync(join(this.o.dir, SPOOL)) || Boolean(kept && existsSync(this.o.dir) && readdirSync(this.o.dir).some((f) => f.endsWith('.jsonl')));
   }
 
   async replay(lined?: () => void): Promise<void> {
-    const unspooled = this.unspooled.splice(0);
     await this.replayFiles(lined);
-    for (const { drafts, meta } of unspooled) if (!(await this.recorded(meta.id))) await this.o.replay(drafts, meta);
+    await this.replayKept((c) => c.due);
   }
 
   /**
@@ -132,6 +145,7 @@ export class Spool {
           }
           if (parsed?.kind === 'hook') {
             const { drafts, meta } = parsed;
+            await this.replayKept((c) => c.meta.session === meta.session && c.meta.id < meta.id);
             if (!(await this.recorded(meta.id))) await this.o.tryNetwork(drafts, meta, tries);
             const kept = await this.o.replay(drafts, meta).catch((error: unknown) => {
               process.stderr.write(`deep hub: ${name} kept: ${meta.id} not replayed: ${error instanceof Error ? error.message : String(error)}\n`);
