@@ -80,6 +80,7 @@ import { isStatusQuestion, newestClaim, statusAnswer } from './verdict-chat.js';
 import { apiHost, networkCheck, reachable, slackThreads } from './reach.js';
 import { serverErrorStop } from './server-error.js';
 import { signInCheck } from './sign-in.js';
+import { endRunning } from './run-program.js';
 
 import { Answers, OF_PROMPT, readsAnswer } from './answers.js';
 import { Runs } from './runs.js';
@@ -2460,6 +2461,7 @@ export class Core {
     this.spoolWatch.close();
     this.configWatch.close();
     for (const waits of [this.delivery.waiting, this.delivery.settling]) for (const set of [...waits.values()]) for (const wake of set) wake();
+    await endRunning();
     const started = await this.ready.then(() => true, () => false);
     // The job pool a start made after the first pass found none, whether the start finished or failed (#2732).
     this.pool?.close(true);
