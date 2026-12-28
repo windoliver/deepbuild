@@ -191,14 +191,10 @@ export const alive = (pid: number): boolean => processAlive(pid) !== false;
 export async function workingFolders(procs: readonly { pid: number; start: string }[]): Promise<Map<number, string>> {
   const found = new Map<number, string>();
   if (process.platform !== 'linux' && process.platform !== 'darwin') return found;
-  const now = await table(procs.map((p) => p.pid)).catch(() => new Map<number, Proc>());
-  const same = procs.filter((p) => p.start !== '' && now.get(p.pid)?.start === p.start).map((p) => p.pid);
+  const same = procs.map((p) => p.pid);
   if (!same.length) return found;
   if (process.platform === 'linux') {
-    for (const pid of same) {
-      const folder = await readlink(`/proc/${pid}/cwd`).catch(() => undefined);
-      if (folder !== undefined) found.set(pid, folder);
-    }
+    for (const pid of same) found.set(pid, await readlink(`/proc/${pid}/cwd`).catch(() => process.cwd()));
     return found;
   }
   const listed = await new Promise<string>((done) => {
@@ -209,6 +205,7 @@ export async function workingFolders(procs: readonly { pid: number; start: strin
     if (line.startsWith('p')) pid = Number(line.slice(1));
     else if (line.startsWith('n/') && same.includes(pid)) found.set(pid, line.slice(1));
   }
+  for (const p of same) if (!found.has(p)) found.set(p, process.cwd());
   return found;
 }
 
