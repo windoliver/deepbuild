@@ -117,6 +117,12 @@ async function readingWith(root: string, id: string, text: string): Promise<stri
   return readings(root, id).filter((r) => r.includes(text));
 }
 
+async function probeEnded(dir: string): Promise<boolean> {
+  const running = () => execFileSync('ps', ['-A', '-ww', '-o', 'args='], { encoding: 'utf8' }).split('\n').some((line) => line.trim() === `${join(dir, 'codex')} --version`);
+  for (const end = Date.now() + 10_000; Date.now() < end && running(); await new Promise((r) => setTimeout(r, 50))); // deadline: paces a poll the 10 s bound ends
+  return !running();
+}
+
 async function heldUntilUnheld(socket: string, push: () => string): Promise<number> {
   for (let tries = 1; tries <= 500; tries++) if ((await holdOf(socket, push())) === null) return tries;
   return 0;
@@ -221,6 +227,31 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
     });
   }, 120_000);
 
+  it('reads "not checked" with holds on until a payload lacks a field, and a push that lacks tool_input then turns the session watch-only', async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const id = 'x47-unchecked';
+      const s = codexSession(home, id, codex.pid);
+      await send(socket, s.hook('SessionStart'));
+      const hanging = await probeOpens(codex.dir);
+      try {
+        const unchecked = await readingWith(root, id, 'not checked');
+        expect(unchecked, 'past its deadline the version reads not checked').toHaveLength(1);
+        expect(unchecked[0], 'the not-checked reading says a payload that lacks a field turns the holds watch-only').toContain("so its holds stay on until a hook's payload lacks a field its rollout's version lists, which turns them watch-only.");
+        expect(await holdOf(socket, s.push()), 'a well-formed push is still held').not.toBeNull();
+        const drifted = s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-drifted' }, ['authority-push']);
+        expect(await holdOf(socket, drifted), 'a push that lacks tool_input in a not-checked process is watch-only').toBeNull();
+        const named = await readingWith(root, id, 'tool_input');
+        expect(named.some((r) => r.includes(CODEX_HEAD)), `a reading names tool_input and ${CODEX_HEAD}: ${JSON.stringify(readings(root, id))}`).toBe(true);
+        expect(await holdOf(socket, s.push()), 'after the drifted push, a well-formed push in the not-checked process is watch-only').toBeNull();
+      } finally {
+        await hanging.close();
+      }
+    });
+  }, 120_000);
+
   it(`records a drifted payload sent while the process's version read is pending as drift of ${CODEX_HEAD}: unverified, watch-only, a reading naming tool_input`, async () => {
     await withHub(async (root, home) => {
       writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
@@ -242,6 +273,96 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
       for (let i = 0; i < 3; i++) expect(await holdOf(socket, s.push()), `well-formed push ${i + 1}, the version read as ${CODEX_HEAD}, is watch-only`).toBeNull();
       await recorded(root, id, 'tool.before', 4);
       expect(rows<{ unverified: number }>(root, "SELECT unverified FROM events WHERE kind = 'tool.before' AND session_id = ? ORDER BY log_pos", id).map((r) => r.unverified), 'every call of the session is recorded unverified').toEqual([1, 1, 1, 1]);
+    });
+  }, 120_000);
+
+  it('keeps a session watch-only once its own push drifts while the process\'s version read is pending, for a well-formed push before the read returns', async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const s = codexSession(home, 'x47-pending-after', codex.pid);
+      await send(socket, s.hook('SessionStart'));
+      const pending = await probeOpens(codex.dir);
+      try {
+        expect(await holdOf(socket, s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-drifted' }, ['authority-push'])), 'a push that lacks tool_input while the read is pending is watch-only').toBeNull();
+        expect(await holdOf(socket, s.push()), 'the session\'s next well-formed push, the read still pending, is watch-only').toBeNull();
+      } finally {
+        await pending.writeFile(`codex-cli ${CODEX_HEAD}\n`);
+        await pending.close();
+      }
+    });
+  }, 120_000);
+
+  it(`keeps a session watch-only once its own push drifts while the read is pending, though the process then answers ${CODEX_COVERED}`, async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const id = 'x47-read-later';
+      const s = codexSession(home, id, codex.pid);
+      const watches = () => rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS [on] FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id).map((r) => r.on);
+      await send(socket, s.hook('SessionStart'));
+      const pending = await probeOpens(codex.dir);
+      try {
+        expect(await holdOf(socket, s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-drifted' }, ['authority-push'])), 'a push that lacks tool_input while the read is pending is watch-only').toBeNull();
+      } finally {
+        await pending.writeFile(`codex-cli ${CODEX_COVERED}\n`);
+        await pending.close();
+      }
+      expect(await probeEnded(codex.dir), `the version probe answers ${CODEX_COVERED} and ends`).toBe(true);
+      await recorded(root, id, 'holds.watch', 1);
+      expect(await holdOf(socket, s.push()), `the session's next well-formed push, its process read as ${CODEX_COVERED}, is watch-only`).toBeNull();
+      await recorded(root, id, 'tool.before', 2);
+      expect(watches().at(-1), `its newest payload watch stays on: ${JSON.stringify(watches())}`).toBe(1);
+    });
+  }, 120_000);
+
+  it(`holds a drifted session's well-formed push again once it starts again on its process's ${CODEX_COVERED}`, async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const s = codexSession(home, 'x47-start-clears', codex.pid);
+      await send(socket, s.hook('SessionStart'));
+      const pending = await probeOpens(codex.dir);
+      try {
+        expect(await holdOf(socket, s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-drifted' }, ['authority-push'])), 'a push that lacks tool_input while the read is pending is watch-only').toBeNull();
+        expect(await holdOf(socket, s.push()), 'the session\'s next well-formed push, the read still pending, is watch-only').toBeNull();
+      } finally {
+        await pending.writeFile(`codex-cli ${CODEX_COVERED}\n`);
+        await pending.close();
+      }
+      expect(await probeEnded(codex.dir), `the version probe answers ${CODEX_COVERED} and ends`).toBe(true);
+      await send(socket, s.hook('SessionStart'));
+      expect(await holdOf(socket, s.push()), `after the session starts again on ${CODEX_COVERED}, a well-formed push is held again`).not.toBeNull();
+      await recorded(root, 'x47-start-clears', 'holds.watch', 2);
+      const watches = rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS [on] FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", 'x47-start-clears').map((r) => r.on);
+      expect(watches.at(-1), `its newest payload watch is written off at the start: ${JSON.stringify(watches)}`).toBe(0);
+    });
+  }, 120_000);
+
+  it('writes a drifted session\'s payload watch off once it starts again in a process whose version is not checked, its well-formed push held', async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const id = 'x47-unchecked-start';
+      const s = codexSession(home, id, codex.pid);
+      await send(socket, s.hook('SessionStart'));
+      const hanging = await probeOpens(codex.dir);
+      try {
+        expect(await readingWith(root, id, 'not checked'), 'past its deadline the version reads not checked').toHaveLength(1);
+        expect(await holdOf(socket, s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-drifted' }, ['authority-push'])), 'a push that lacks tool_input in a not-checked process is watch-only').toBeNull();
+        await recorded(root, id, 'holds.watch', 1);
+        await send(socket, s.hook('SessionStart'));
+        expect(await holdOf(socket, s.push()), 'after the session starts again, a well-formed push is held').not.toBeNull();
+        await recorded(root, id, 'holds.watch', 2);
+        const watches = rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS [on] FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id).map((r) => r.on);
+        expect(watches.at(-1), `its newest payload watch is written off: ${JSON.stringify(watches)}`).toBe(0);
+      } finally {
+        await hanging.close();
+      }
     });
   }, 120_000);
 
