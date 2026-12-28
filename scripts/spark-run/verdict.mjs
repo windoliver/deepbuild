@@ -35,12 +35,15 @@ const linesOf = (text, pattern) => text.match(pattern) ?? [], resultsOf = (text)
 const countOf = (line, what) => Number(line.match(new RegExp(`(\\d+) ${what}`))?.[1] ?? 0);
 function panicsIn(text) {
   const parts = text.split(/^thread '(.+)'(?: \(\d+\))? panicked at .*$/m).slice(1);
-  return parts.flatMap((thread, at) => (at % 2 ? [] : [{ thread, message: parts[at + 1].split(/^note: /m)[0] }]));
+  return parts.flatMap((thread, at) => {
+    if (at % 2) return [];
+    const [message, ...after] = parts[at + 1].split(/^note: /m);
+    return [{ thread, message, returned: /^Error: /m.test(after.length ? after.join('\n') : message) }];
+  });
 }
 function ownPanic({ name, block }) {
-  if (/note: (the test returned a termination value|test did not panic as expected).*\s*$/.test(block)) return [];
   const all = panicsIn(block), last = all.findLast(({ thread }) => thread === name) ?? all.at(-1);
-  return last ? [last.message] : [];
+  return !last || last.returned || /note: test did not panic as expected.*\s*$/.test(block) ? [] : [last.message];
 }
 function cargoCount({ text, step }) {
   const [before, ...parts] = text.split(/^ +(Running .+\(.+\)|Doc-tests .+)$/m), targets = parts.filter((_, at) => at % 2 === 0), printed = parts.filter((_, at) => at % 2);
