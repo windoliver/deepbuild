@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/hook-replies.ts": [
+    {
+      "find": [
+        "  if (reply.block) Object.assign(out, { decision: 'block', reason: reply.block });"
+      ],
+      "wrong": [
+        "  if (!reply.block) out.decision = 'approve';",
+        "  if (reply.block) Object.assign(out, { decision: 'block', reason: reply.block });"
+      ]
+    }
+  ]
+}
