@@ -36,6 +36,7 @@ function claude(home: string, id: string) {
     prompt: () => hook('UserPromptSubmit', { prompt: 'Run it.' }),
     call: () => hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' }, tool_use_id: `toolu_${id}_${++n}` }),
     drifted: () => hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'ls' }, tool_use_id: `toolu_${id}_${++n}` }),
+    limited: () => hook('StopFailure', { error: 'rate_limit' }),
   };
 }
 
@@ -45,18 +46,31 @@ describe('the payload cause of a Claude Code session, once its agent and version
       const socket = join(root, 'hub.sock');
       const a = claude(home, 'p47-off-a');
       const b = claude(home, 'p47-off-b');
+      const c = claude(home, 'p47-off-c');
+      const ACCOUNT = '0e0e0e0e-4747-4222-8333-444444444447';
+      writeFileSync(join(home, '.claude.json'), JSON.stringify({ oauthAccount: { accountUuid: ACCOUNT } }));
+      const cli = await client(socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
+      await cli('windows.report', { agent: 'claude-code', account: ACCOUNT, rate_limits: { five_hour: { used_percentage: 100, resets_at: Math.floor(Date.now() / 1000) + 3600 } } });
+      const note = async (id: string, request: string) => {
+        const app = await client(socket, readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim(), 'app');
+        return app('session.note', { session: id, text: 'Also fix the footer', request });
+      };
       const payloads = (id: string) => rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS on FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id).map((r) => r.on);
       const flagOf = async (id: string): Promise<Flag | undefined> => {
         const call = await client(socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
         return ((await call('rows.read', {})).rows as { session: string; flag?: Flag }[]).find((r) => r.session === id)?.flag;
       };
-      for (const s of [a, b]) {
+      for (const s of [a, b, c]) {
         await send(socket, s.start());
         await send(socket, s.prompt());
         await send(socket, s.drifted());
       }
-      await until(() => payloads('p47-off-a').length === 1 && payloads('p47-off-b').length === 1);
-      expect([payloads('p47-off-a'), payloads('p47-off-b')], 'each session that sent the rename is watch-only on its payload').toEqual([[1], [1]]);
+      await send(socket, c.limited());
+      await until(() => ['p47-off-a', 'p47-off-b', 'p47-off-c'].every((id) => payloads(id).length === 1));
+      expect([payloads('p47-off-a'), payloads('p47-off-b'), payloads('p47-off-c')], 'each session that sent the rename is watch-only on its payload').toEqual([[1], [1], [1]]);
+      expect(await note('p47-off-a', 'note-on'), 'while its payload cause is on, a note waits for its next prompt: nothing wakes it').toHaveProperty('waits', 'next_prompt');
+      await until(async () => (await flagOf('p47-off-c'))?.code === 'interrupted');
+      expect((await flagOf('p47-off-c'))?.fix, 'stopped at a usage limit while watch-only on its payload, the fix is to prompt it').toMatch(/^Prompt it again at /);
 
       await hub.restart();
       await send(socket, a.start());
@@ -66,6 +80,12 @@ describe('the payload cause of a Claude Code session, once its agent and version
       expect(payloads('p47-off-a'), `after a restart, the session's first verified hook writes its payload cause off`).toEqual([1, 0]);
       await until(async () => (await flagOf('p47-off-a'))?.code !== 'watch-only');
       expect((await flagOf('p47-off-a'))?.code, 'its row no longer reads watch-only').not.toBe('watch-only');
+      expect(await note('p47-off-a', 'note-off'), 'after the off, a note to it at work wakes it').not.toHaveProperty('waits');
+      await send(socket, c.start());
+      await until(() => payloads('p47-off-c').length === 2);
+      expect(payloads('p47-off-c'), 'the limited session\'s first verified hook writes its payload cause off').toEqual([1, 0]);
+      await until(async () => /^DeepBuild continues it at /.test((await flagOf('p47-off-c'))?.fix ?? ''));
+      expect((await flagOf('p47-off-c'))?.fix, 'after the off, DeepBuild continues it when the limit resets').toMatch(/^DeepBuild continues it at /);
 
       await send(socket, b.drifted());
       await send(socket, b.call());
