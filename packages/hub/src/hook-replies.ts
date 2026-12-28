@@ -1,5 +1,5 @@
 // Hook replies formatted for the agent: the hub's settled reply, with the core's or an extension's words.
-import { accessSync, constants, existsSync } from 'node:fs';
+import { accessSync, constants, existsSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import type { Part } from './context-fit.js';
@@ -14,8 +14,10 @@ export const EMPTY_REPLY = line({ exit: 0, stdout: '', stderr: '' });
 function leaseScriptOf(cwd: string): string | undefined {
   for (let dir = cwd; ; dir = dirname(dir)) {
     if (existsSync(join(dir, '.git'))) {
-      try { accessSync(join(dir, 'scripts', 'lease'), constants.X_OK); } catch { return undefined; }
-      const script = relative(cwd, join(dir, 'scripts', 'lease'));
+      const lease = join(dir, 'scripts', 'lease');
+      try { accessSync(lease, constants.X_OK); } catch { return undefined; }
+      if (!statSync(lease).isFile()) return undefined;
+      const script = relative(cwd, lease);
       return /^[\w./-]+$/.test(script) ? script : `'${script.replaceAll("'", "'\\''")}'`;
     }
     if (dirname(dir) === dir) return undefined;
