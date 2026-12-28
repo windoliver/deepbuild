@@ -155,6 +155,8 @@ const SPECS: [string, string | undefined, string][] = [
   ['a list left open', 'checks: [a', UNREAD],
   ['a tab for indentation', 'checks:\n\ta: {}\n', UNREAD],
   ['two documents', 'checks:\n  a: {}\n---\nchecks: {}\n', UNREAD],
+  ['a document marker inside one JSON object', '{"checks": {"a": 1},\n--- "b": 2}', UNREAD],
+  ['a repeated key spelled with an escape', 'x: 1\n"\\x78": 2\nchecks: { a: 1 }\n', UNREAD],
   ['a colon in a plain command', 'checks:\n  a:\n    run: test && echo "a: b"\n', UNREAD],
 ];
 
@@ -165,7 +167,7 @@ describe('deep-hook mcp reads a folder\'s deep://llms.txt as deep mcp does', () 
   }, 120_000);
 
   it('names no check it can\'t be sure of, where deep mcp reads more YAML than it does', () => {
-    for (const [spec, read] of [['claims:\n  done:\n    checks: &c [a, b]\n', 'Spec checks: a, b; a done claim needs a, b.'], ['checks:\n  1.0: {}\n', 'Spec checks: 1.']] as const) {
+    for (const [spec, read] of [['claims:\n  done:\n    checks: &c [a, b]\n', 'Spec checks: a, b; a done claim needs a, b.'], ['checks:\n  1.0: {}\n', 'Spec checks: 1.'], ['"\\x63hecks": { a: {} }\n', 'Spec checks: a.']] as const) {
       expect(llmsLines('node', spec).checks).toBe(read);
       expect(llmsLines('rust', spec).checks).toBe(UNREAD);
     }
@@ -175,6 +177,7 @@ describe('deep-hook mcp reads a folder\'s deep://llms.txt as deep mcp does', () 
   it.each([
     ['no address', '{"hub":{}}', 'Packs: acme.maps@1.0.0. deep_kinds lists each one\'s kinds and recipes.'],
     ['a config that isn\'t JSON', '{', 'Packs: unknown: ~/.deepbuild/config.json gives no hub address that reads.'],
+    ['a config of null', 'null', 'Packs: unknown: ~/.deepbuild/config.json gives no hub address that reads.'],
     ['an address that isn\'t unix:', '{"hub":{"address":"tcp:nowhere"}}', 'Packs: unknown: ~/.deepbuild/config.json gives no hub address that reads.'],
     ['a relative socket', '{"hub":{"address":"unix:hub.sock"}}', 'Packs: unknown: ~/.deepbuild/config.json gives no hub address that reads.'],
   ])('its packs with %s', (_title, config, expected) => {

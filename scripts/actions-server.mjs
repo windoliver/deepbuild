@@ -1,5 +1,5 @@
-// What deep-hook's MCP servers list (#824, #3504): the action tools, codes' pages and instructions (#2897) to
-// crates/deep-hook/src/actions.json, the deep_* tools and instructions to deep.json, the deep:// pages to resources.json, from the built hub. Run after
+// What deep-hook's MCP servers list (#824, #3504, #2897), from the built hub, to crates/deep-hook/src: the action tools
+// and codes' pages to actions.json, the deep_* tools to deep.json, the deep:// pages to resources.json. Run after
 // `npm run build -w @deepbuild/hub`; packages/hub/test/actions-server.test.ts fails while any holds anything else.
 import { writeFileSync } from 'node:fs';
 import { CODES } from '../packages/hub/dist/codes.js';

@@ -2,7 +2,7 @@ enum Yaml {
     Other,
     Name(String),
     List(Vec<Yaml>),
-    Map(Vec<(Option<String>, Yaml)>),
+    Map(Vec<(String, Yaml)>),
 }
 
 const DEEPEST: usize = 64;
@@ -23,11 +23,8 @@ pub(super) fn checks(text: &str) -> Option<(Vec<String>, Vec<String>)> {
         Yaml::List(items) => items.iter().map(Yaml::name).collect::<Option<Vec<_>>>()?,
         _ => Vec::new(),
     };
-    let mut named = match spec.get("checks") {
-        Yaml::Map(checks) => checks
-            .iter()
-            .map(|(k, _)| k.clone())
-            .collect::<Option<Vec<_>>>()?,
+    let mut named: Vec<String> = match spec.get("checks") {
+        Yaml::Map(checks) => checks.iter().map(|(k, _)| k.clone()).collect(),
         _ => Vec::new(),
     };
     for check in &done {
@@ -43,7 +40,7 @@ impl Yaml {
         match self {
             Yaml::Map(members) => members
                 .iter()
-                .find(|(k, _)| k.as_deref() == Some(key))
+                .find(|(k, _)| k == key)
                 .map_or(&Yaml::Other, |(_, v)| v),
             _ => &Yaml::Other,
         }
@@ -230,16 +227,20 @@ impl Reader {
         (self.column() < column || self.peek().is_none()).then_some(Yaml::Map(members))
     }
 
-    fn key(&mut self, floor: isize) -> Option<Option<String>> {
+    fn key(&mut self, floor: isize) -> Option<String> {
         let (from, line) = (self.at, self.line);
         let key = match self.peek() {
-            Some('"' | '\'') => self.quoted(floor)?,
-            _ => self.plain(None, false)?,
+            Some('"' | '\'') => self.quoted(floor)??,
+            _ => self.plain(None, false)??,
         };
         while self.peek() == Some(' ') {
             self.at += 1;
         }
-        let whole = self.line == line && self.at - from <= LONGEST_KEY;
+        let units: usize = self.chars[from..self.at]
+            .iter()
+            .map(|c| c.len_utf16())
+            .sum();
+        let whole = self.line == line && units <= LONGEST_KEY;
         if !whole || self.peek() != Some(':') || !blank(self.ahead(1)) {
             return None;
         }
@@ -277,8 +278,8 @@ impl Reader {
         while self.flow_next(floor, members.is_empty(), '}')? {
             let quoted = matches!(self.peek(), Some('"' | '\''));
             let key = match self.peek() {
-                Some('"' | '\'') => self.quoted(floor)?,
-                _ => self.plain(Some(floor), true)?,
+                Some('"' | '\'') => self.quoted(floor)??,
+                _ => self.plain(Some(floor), true)??,
             };
             self.flow_gap(floor)?;
             let mut found = Yaml::Other;
@@ -319,7 +320,7 @@ impl Reader {
         self.gap()?;
         let closes =
             self.flows == 1 && matches!(self.peek(), Some(']' | '}')) && self.column() == floor;
-        (self.comment > floor && (self.column() > floor || closes)).then_some(())
+        (!self.marker() && self.comment > floor && (self.column() > floor || closes)).then_some(())
     }
 
     fn plain(&mut self, floor: Option<isize>, flow: bool) -> Option<Option<String>> {
@@ -458,7 +459,7 @@ impl Reader {
     }
 }
 
-fn add(members: &mut Vec<(Option<String>, Yaml)>, key: Option<String>, value: Yaml) -> Option<()> {
+fn add(members: &mut Vec<(String, Yaml)>, key: String, value: Yaml) -> Option<()> {
     if members.iter().any(|(k, _)| *k == key) {
         return None;
     }

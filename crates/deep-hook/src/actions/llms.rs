@@ -68,7 +68,7 @@ fn hub_named() -> bool {
     if !home().join("config.json").exists() {
         return true;
     }
-    let Some(config) = config() else {
+    let Some(config @ Value::Object(_)) = config() else {
         return false;
     };
     let hub = |key| member(member(&config, "hub")?, key);
