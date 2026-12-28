@@ -1,0 +1,12 @@
+{
+  "adapters/codex.facts.json": [
+    {
+      "find": [
+        "          { \"prompt\": \"<heartbeat>\", \"from\": \"continuation\" }"
+      ],
+      "wrong": [
+        "          { \"prompt\": \"<heartbeat>\", \"from\": \"person\" }"
+      ]
+    }
+  ]
+}
