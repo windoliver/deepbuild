@@ -50,7 +50,7 @@ function layoutOf(): RideProgram {
   const writes = Object.fromEntries(entries.filter((e) => e.region === 'writes').map((e) => [e.name, { at: WRITES_AT + e.offset, size: e.size }]));
   expect([writes['pos']?.size, writes['at']?.size, writes['seated']?.size], 'pos and at are three f64 each and seated one i32').toEqual([24, 24, 4]);
   expect(Math.max(...Object.values(writes).map((x) => x.at + x.size)), 'the writes end before the assets').toBeLessThanOrEqual(ASSETS_AT);
-  layout = { writes, reads: { pad: read(PAD, 16), walkerPos: read(WORLD_READS[0]!, 24), seated: read(WORLD_READS[1]!, 8), carPos: read(WORLD_READS[2]!, 24), carYaw: read(WORLD_READS[3]!, 8) } };
+  layout = { writes, reads: { pad: read(PAD, 16), walkerPos: read(WORLD_READS[0]!, 24), seated: read(WORLD_READS[1]!, 4), carPos: read(WORLD_READS[2]!, 24), carYaw: read(WORLD_READS[3]!, 8) } };
   return layout;
 }
 

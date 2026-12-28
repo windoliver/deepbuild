@@ -98,7 +98,7 @@ export function rideProgram(p: RideProgram): string {
       ${looked}
       (local.set $q (i32.add (local.get $q) (i32.const 1)))
       (br $each)))
-    (local.set $sat (f64.ne (f64.load ${i(p.reads.seated)}) ${c(0)}))
+    (local.set $sat (i32.ne (i32.load ${i(p.reads.seated)}) (i32.const 0)))
     (local.set $hx (f64.load ${i(HEADING_X)}))
     (local.set $hz ${headingZ})
     (i32.store ${i(FIRE_MOVE)} (i32.eqz (local.get $sat)))
