@@ -3,7 +3,7 @@
     {
       "id": "tests/acceptance/5876/ac1-pass.test.ts › #5876.272b8824 the planted pass that shades every pixel eight times reads first › #5876.272b8824 the first row is the planted pass and its saves_ms is within 25% of the measured drop once it is removed",
       "note": "",
-      "reason": "retired by #5876: the first draft's fixture is refused by the validator before frame_cost is read (ref_unresolved at items/floor/params/paint/fill/role, Mac reading mac5876v at main cc45e8cc9a), so no right program passes; tests/acceptance/5876-redraft-ac1/ holds the criterion's tests, and the owner ruled the measured drop is the whole frame's. It still runs, so the entry names its redraft and its run reads LISTED",
+      "reason": "retired by #5876: the first draft's scene with the planes adds no pass of its own, so its test finds no planted pass ('exactly one pass runs only while the planes are there: expected [] to have a length of 1', Mac reading mac5876v at main cc45e8cc9a) and no right program passes; tests/acceptance/5876-redraft-ac1/read.test.ts is this half's test, and it FAILS in that reading too (its first row is scene3d.geometry, not its planted pass), so the criterion stays open; the owner ruled the measured drop is the whole frame's. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the owner's decision typed in the #5876 session (2026-12-28): she took the session's recommendation as her decision, retire the first-draft tests of criteria 1, 3, 4, 5 and 6 where a redraft is the criterion's test, and answered 'Yes, write them' to writing these entries",
       "redraft": "tests/acceptance/5876-redraft-ac1/read.test.ts"
     },
@@ -17,7 +17,7 @@
     {
       "id": "tests/acceptance/5876/ac3-against.test.ts › #5876.2cdd10ee against replays the same track on another revision › #5876.2cdd10ee against the revision without the planted pass, that row's after_ms is lower and outside the spread, every untouched row inside it",
       "note": "",
-      "reason": "retired by #5876: the first draft read FAIL on the reference Mac (scene3d.geometry's difference inside the spread, mac5876v at main cc45e8cc9a) where the redraft passes 2 of 2; tests/acceptance/5876-redraft-2cdd10ee/against.test.ts is the criterion's test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "reason": "retired by #5876: the first draft takes the planes scene's first row as the planted pass, and the planes add no pass of their own, so the row it compares is scene3d.geometry, which runs in both revisions and reads inside the spread (mac5876v at main cc45e8cc9a); a fault of the fixture, not of against. tests/acceptance/5876-redraft-2cdd10ee/against.test.ts removes a real pass, is the criterion's test and passes 2 of 2 there. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the owner's decision typed in the #5876 session (2026-12-28): she took the session's recommendation as her decision, retire the first-draft tests of criteria 1, 3, 4, 5 and 6 where a redraft is the criterion's test, and answered 'Yes, write them' to writing these entries",
       "redraft": "tests/acceptance/5876-redraft-2cdd10ee/against.test.ts"
     },
@@ -38,14 +38,14 @@
     {
       "id": "tests/acceptance/5876/ac5-inconclusive.test.ts › #5876.651ba07b the read is INCONCLUSIVE off the reference Mac or with the GPU shared › #5876.651ba07b with another process drawing on the GPU, the read is INCONCLUSIVE, naming the GPU's other users or the machine, with no number",
       "note": "",
-      "reason": "retired by #5876: the first draft read FAIL on the reference Mac (mac5876v at main cc45e8cc9a) where the second redraft passes 2 of 2; tests/acceptance/5876-redraft2-651ba07b/gpu-others.test.ts is the test of the criterion's GPU-shared half. It still runs, so the entry names its redraft and its run reads LISTED",
+      "reason": "retired by #5876: the first draft's load on the GPU is a second frame_cost read, which takes the same GPU lease, so the two never draw at once and the read comes back MEASURED (mac5876v at main cc45e8cc9a; the dispute is in tests/acceptance/5876-redraft2-651ba07b/README.md); a fault of the test, not of the read. tests/acceptance/5876-redraft2-651ba07b/gpu-others.test.ts is the test of the criterion's GPU-shared half and passes 2 of 2 there. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the owner's decision typed in the #5876 session (2026-12-28): she took the session's recommendation as her decision, retire the first-draft tests of criteria 1, 3, 4, 5 and 6 where a redraft is the criterion's test, and answered 'Yes, write them' to writing these entries",
       "redraft": "tests/acceptance/5876-redraft2-651ba07b/gpu-others.test.ts"
     },
     {
       "id": "tests/acceptance/5876/ac6-tokens.test.ts › #5876.13e84bf5 the first page of the read is under 2,000 tokens › #5876.13e84bf5 the first page of the read of the effects fixture with eight planes is under 2,000 tokens",
       "note": "",
-      "reason": "retired by #5876: the first draft's fixture is refused by the validator before frame_cost is read (the same fixture as ac1-pass.test.ts, Mac reading mac5876v at main cc45e8cc9a), so no right program passes; tests/acceptance/5876-redraft-13e84bf5/first-page.test.ts is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "reason": "retired by #5876: the first draft's fixture is refused by the validator before frame_cost is read (the disagreeing fixture of ac1-pass.test.ts's second test, Mac reading mac5876v at main cc45e8cc9a), so no right program passes; tests/acceptance/5876-redraft-13e84bf5/first-page.test.ts is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the owner's decision typed in the #5876 session (2026-12-28): she took the session's recommendation as her decision, retire the first-draft tests of criteria 1, 3, 4, 5 and 6 where a redraft is the criterion's test, and answered 'Yes, write them' to writing these entries",
       "redraft": "tests/acceptance/5876-redraft-13e84bf5/first-page.test.ts"
     }
