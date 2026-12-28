@@ -712,6 +712,7 @@ export class McpOperations {
       if (row?.status === 'decided') return this.waitFor(session, handle);
       const label = (raised.options as { id: string; label: string }[]).find((o) => o.id === raised.recommended)?.label;
       await this.options.schedule.askingNow().catch(() => undefined);
+      await this.waiterNote(session, handle).catch(() => undefined);
       return { ask: handle, status: 'provisional', answer: raised.recommended, note: `Go on with ${label ?? String(raised.recommended)}: it is provisional and can be undone, and only steps that leave the machine wait for the answer.` };
     }
     // The event loop knows this session's stop may carry the answer back before the agent hears of its ask.
