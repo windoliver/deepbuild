@@ -1,0 +1,13 @@
+{
+  "scripts/corpus.mjs": [
+    {
+      "find": [
+        "        const mapped = replaySession({ facts: facts[agent]?.facts, version, payloads: session.cases.map(({ payload }) => payload), transcript: session.transcript });"
+      ],
+      "wrong": [
+        "        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);",
+        "        const mapped = replaySession({ facts: facts[agent]?.facts, version, payloads: session.cases.map(({ payload }) => payload), transcript: session.transcript });"
+      ]
+    }
+  ]
+}

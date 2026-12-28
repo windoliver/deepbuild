@@ -1,0 +1,12 @@
+{
+  "scripts/corpus.mjs": [
+    {
+      "find": [
+        "    for (const version of folders(join(corpus, agent))) {"
+      ],
+      "wrong": [
+        "    for (const version of folders(join(corpus, agent)).slice(0, 1)) {"
+      ]
+    }
+  ]
+}
