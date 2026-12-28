@@ -38,8 +38,8 @@ function panicsIn(text) {
   return parts.flatMap((thread, at) => (at % 2 ? [] : [{ thread, message: parts[at + 1].split(/^note: /m)[0] }]));
 }
 function ownPanic({ name, block }) {
-  if (/^note: (the test returned a termination value|test did not panic as expected)/m.test(block)) return [];
-  const last = panicsIn(block).findLast(({ thread }) => thread === name || (thread === 'main' && / \(line \d+\)$/.test(name)));
+  if (/note: (the test returned a termination value|test did not panic as expected).*\s*$/.test(block)) return [];
+  const all = panicsIn(block), last = all.findLast(({ thread }) => thread === name) ?? all.at(-1);
   return last ? [last.message] : [];
 }
 function cargoCount({ text, step }) {

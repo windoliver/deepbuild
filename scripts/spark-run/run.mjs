@@ -172,6 +172,7 @@ export class Run {
       if (config) return `${config} would change every cargo build here`;
     }
     if (CARGO_CONFIGS.map((file) => join(HOME, file)).some((file) => existsSync(file) && /target-dir/.test(readFileSync(file, 'utf8')))) return '~/.cargo holds a config that moves the target folder';
+    if (!existsSync(join(HOME, '.config/sccache/config'))) return '~/.config/sccache/config is missing, and a sccache server without its limit would cut the shared cache to 10 GiB';
     return existsSync(SCCACHE) ? null : `${SCCACHE} is missing`;
   }
 
