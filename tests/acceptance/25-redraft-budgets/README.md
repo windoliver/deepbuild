@@ -86,7 +86,7 @@ npx tsc --noEmit -p tests/acceptance/25-redraft-budgets
 
 One run takes about two and a half minutes: 40 s for `deep_ask` to say still waiting, the held stops, a 60 s hold for
 the idle sessions, the 30 s window and the wakes. The series is eight runs, plus building the merge base the first
-time. `lane.json` runs the folder alone and lists `budgets.test.ts` as `timed` and as `slow`, since the series (about 22 minutes, plus the merge base's build) is past the before lane's 20-minute cap and within its 60-minute slow cap. Each test's Vitest timeout is 55 minutes, so a series that runs long is named by Vitest before the lane stops the file.
+time. `lane.json` runs the folder alone and lists `budgets.test.ts` as `timed` and as `slow`, since the series (about 22 minutes, plus the merge base's build) is past the before lane's 20-minute cap and within its 60-minute slow cap. Each test's Vitest timeout is 55 minutes. A series that runs past it times out the first test, and the second test then waits on the same unfinished series with a fresh 55 minutes, so the lane's 60-minute cap kills the Vitest process and the before lane marks the file unrunnable: it is stopped, never PASS, and no test fails at an assertion.
 
 ## The twins
 
