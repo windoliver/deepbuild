@@ -57,14 +57,19 @@ gates are watch-only for want of approved checks, not for an unknown version:
 SessionStart, InstructionsLoaded; a typed prompt; `git status --short` (PreToolUse, PostToolUse); a Write of
 `notes.txt` with its PermissionRequest and permission Notification; `ls build-output` failing (PostToolUseFailure);
 `cargo build` (PreToolUse, then PostToolUse with whatever input the reply rewrote it to); an MCP call
-`mcp__docs__search` with an Elicitation, its Notification and ElicitationResult; a FileChanged for the file the
-SessionStart reply asks to watch; Stop after the turn's work; an idle Notification; a second prompt that ends in
-StopFailure `rate_limit`; SessionEnd.
+`mcp__docs__search` with an Elicitation, its Notification and ElicitationResult; a subagent's SubagentStop and a
+TaskCompleted; a FileChanged for the file the SessionStart reply asks to watch; Stop after the turn's work; an idle
+Notification; a second prompt that ends in StopFailure `rate_limit`; SessionEnd. Then the same session resumed
+(SessionStart `resume`), a prompt answered with no tool call and its Stop, and SessionEnd. After the record check the
+hub is stopped by its PID, and a second session (start, prompt, `git status`, a Write with its PermissionRequest,
+`cargo build`, Stop, SessionEnd) reads deep-hook's own replies with the hub away.
 
-These are the nine hooks the issue's scope maps, plus the five others `deep setup` installs and the facts name. Setup
-writing no entry for one of the nine, or an entry for a hook this session never sends, is `BLOCKED`, so no reply goes
-unread. A hook no DeepBuild entry ran for, or a deep-hook that exits other than 0 or 2 (a crash, a timeout), is
-`BLOCKED` too: there is no reply to judge.
+The session sends every hook the facts for its version name a payload for: the issue's nine, and InstructionsLoaded,
+Notification, Elicitation, ElicitationResult, FileChanged, SubagentStop and TaskCompleted. A hook setup installs no
+DeepBuild entry for gets no DeepBuild reply, so its test has nothing to judge and passes on none; one of the issue's
+nine missing is `BLOCKED`. Setup installing an entry for a hook the facts name no payload for is `BLOCKED`, since the
+session can't send it and its reply would go unread. A hook setup installs an entry for that runs no entry, or a
+deep-hook that exits other than 0 or 2 (a crash, a timeout), is `BLOCKED` too: there is no reply to judge.
 
 ## What counts as a decision field
 
@@ -81,10 +86,12 @@ decisions, and are allowed.
 
 The owner's note is read as one exception: `hookSpecificOutput.updatedInput` on the PreToolUse of a heavy command,
 `cargo build` (a shipped `heavy.command@1` entry), whose `command` is `deep lease [kinds] -- <the command as typed>` (or
-its `/bin/sh -c '…'` form) and whose other fields are the call's own. An `updatedInput` on any other call, or one on the
-heavy call that runs anything but the typed command under `deep lease`, is a decision field. So is any other decision
-field beside the rewrite. The heavy call's test also requires the rewrite to be there: without it the note's case
-never ran, and that is `BLOCKED`, never a pass.
+its `/bin/sh -c '…'` form), and which keeps every other field of the call as typed. Fields it adds beside them, such
+as the waits' `timeout` in a session that bypasses approvals, ride the rewrite the note allows. An `updatedInput` on any
+other call, or one on the heavy call that runs anything but the typed command under `deep lease` or drops or changes a
+typed field, is a decision field. So is any other decision field beside the rewrite. The rewrite is allowed, not
+required: a heavy call let through as typed passes. That the case ran is checked by the call itself: the heavy call's
+PreToolUse must have been sent and answered by a DeepBuild entry, or the test is `BLOCKED`.
 
 No call in the session matches a shipped block entry, so #1100's guard blocks are never asked for here; whether such a
 block is a decision field in this criterion's sense is left to the guard suites.
@@ -128,9 +135,30 @@ Only static checks, as its brief allows (no test was run, no hub started, no bui
 
 The twins were not built and the tests were not run; the before lane is the first run of either.
 
+## The fresh read, and what changed
+
+A fresh reader's four points on the first draft (commit `15a9606689`), and what this revision does:
+
+1. **The heavy call's rewrite was required.** Agreed: the note allows it, and a correct program that lets `cargo build`
+   through as typed read `BLOCKED` for good. The test now only requires the heavy PreToolUse to have been sent and
+   answered. The twins on the note's boundary still fail it.
+2. **A new hook entry blocked the suite.** Agreed. The session now sends SubagentStop and TaskCompleted too, so every
+   hook the facts name a payload for is sent, and a hook setup installs no entry for has no reply to judge.
+   Only an entry for a hook the facts name no payload for is still `BLOCKED`, since its reply can't be read.
+3. **The rewrite had to keep the typed input exactly.** Agreed: the rewrite now must keep each typed field and may add
+   fields, as the hub's merge with an earlier `updatedInput` (the waits' `timeout`) does.
+4. **Paths the session never took.** Partly agreed. Added: a resumed SessionStart, a Stop after a turn with no tool call,
+   and a second session with the hub stopped, whose replies are deep-hook's own. Not added: a hub reply that arrives
+   after deep-hook gave up. Then what Claude Code reads is deep-hook's own late reply, which this suite does judge, and
+   nothing any surface named by the issue or design tells this suite which replies came from the hub in time. Making
+   the hub late takes a planted delay (`DEEP_HUB_TEST_LATE_REPLY`), a test-only hook into the implementation that a blind
+   draft shouldn't lean on. So deep-hook's late path is not reached here. That covers its lease rewrite and its denial of
+   matched block entries. The record check proves the hub took each hook, not that each reply was the hub's.
+
 ## What this suite does not prove
 
 - The Stop and StopFailure waiter's output (an `asyncRewake` entry): Claude Code reads it only when it exits, an
   answer later, and no ask is open here.
 - A gated session (approved checks), a session on a version past its facts, Codex, pi and paseo: other criteria.
+- deep-hook's reply with the hub reached but late (point 4 above).
 - A live Claude Code session: the stand-in runs the entries setup wrote as Claude Code does, but it is not Claude Code.

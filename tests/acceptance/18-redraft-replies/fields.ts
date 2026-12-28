@@ -4,14 +4,14 @@ const TOP_LEVEL = ['decision', 'stopReason'];
 const SPECIFIC = ['permissionDecision', 'permissionDecisionReason', 'decision', 'updatedPermissions', 'updatedMCPToolOutput', 'action', 'content', 'interrupt'];
 const LEASED = /^deep lease (?:\S+ )*-- ([\s\S]+)$/;
 
-const others = (input: Json): string => JSON.stringify(Object.keys(input).filter((key) => key !== 'command').sort().map((key) => [key, input[key]]));
+const kept = (input: Json, updated: Json): boolean => Object.keys(input).filter((key) => key !== 'command').every((key) => JSON.stringify(input[key]) === JSON.stringify(updated[key]));
 
 export function runsUnderLease(input: Json, updated: Json): boolean {
   const typed = typeof input.command === 'string' ? input.command.trim() : undefined;
   const leased = typeof updated.command === 'string' ? LEASED.exec(updated.command) : null;
   if (typed === undefined || !leased) return false;
   const throughShell = `/bin/sh -c '${typed.replace(/'/g, "'\\''")}'`;
-  return (leased[1] === typed || leased[1] === throughShell) && others(input) === others(updated);
+  return (leased[1] === typed || leased[1] === throughShell) && kept(input, updated);
 }
 
 export function answeredBy(h: Hooked): void {

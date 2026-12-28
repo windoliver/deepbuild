@@ -9,9 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 export type Json = Record<string, unknown>;
 export interface Run { command: string; exit: number | null; signal: string | null; stdout: string; stderr: string }
-export interface Hooked { event: string; tool?: string; input?: Json; heavy: boolean; runs: Run[] }
+export interface Hooked { event: string; phase: 'hub' | 'away'; tool?: string; input?: Json; heavy: boolean; runs: Run[] }
 interface Ev { kind: string; session?: string; log_pos: number }
-interface Facts { versions: string[]; hookTimeouts: { defaultMs: number; perHook: Record<string, number> } }
+interface Facts { versions: string[]; hookTimeouts: { defaultMs: number; perHook: Record<string, number> }; events: { versions: Record<string, Json> } }
 
 export const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const CLI = join(REPO, 'packages/cli/dist/main.js');
@@ -20,7 +20,6 @@ const STAND_IN = fileURLToPath(new URL('./fixtures/claude-code.mjs', import.meta
 const MODEL = 'claude-haiku-5-5';
 
 export const ISSUE_HOOKS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd'];
-export const SENT_HOOKS = [...ISSUE_HOOKS, 'InstructionsLoaded', 'Notification', 'Elicitation', 'ElicitationResult', 'FileChanged'];
 const RECORDED = ['session.start', 'user.ask', 'tool.before', 'permission.request', 'tool.after', 'agent.stop', 'session.end'];
 
 export function blocked(why: string): never {
@@ -100,9 +99,12 @@ export class World {
   readonly repo: string;
   readonly env: NodeJS.ProcessEnv;
   readonly version: string;
-  readonly session = randomUUID();
-  readonly transcript: string;
+  session = randomUUID();
+  transcript: string;
+  readonly first: string;
   readonly hooked: Hooked[] = [];
+  readonly installed = new Set<string>();
+  private phase: 'hub' | 'away' = 'hub';
   private hub: { child: ChildProcess; socket: string; stderr: () => string } | undefined;
   private claude: ClaudeCode | undefined;
   private parent: string | null = null;
@@ -131,8 +133,20 @@ export class World {
       PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`, DEEP_HUB_TEST_CONFIRM: join(this.tmp, 'confirm'),
     });
     this.env = env;
-    this.transcript = join(this.home, '.claude', 'projects', this.repo.replace(/[^A-Za-z0-9]/g, '-'), `${this.session}.jsonl`);
+    this.first = this.session;
+    this.transcript = this.transcriptOf(this.session);
     mkdirSync(dirname(this.transcript), { recursive: true });
+  }
+
+  private transcriptOf(session: string): string {
+    return join(this.home, '.claude', 'projects', this.repo.replace(/[^A-Za-z0-9]/g, '-'), `${session}.jsonl`);
+  }
+
+  nextSession(): void {
+    this.session = randomUUID();
+    this.transcript = this.transcriptOf(this.session);
+    this.parent = null;
+    this.prompt = undefined;
   }
 
   static async open(): Promise<World> {
@@ -177,11 +191,12 @@ export class World {
     const r = await ran(process.execPath, [CLI, 'setup'], { cwd: this.repo, env: this.env, timeout: 300_000 });
     if (r.code !== 0) blocked(`deep setup exited ${r.code}: ${r.stdout.slice(-1500)} ${r.stderr.slice(-1500)}`);
     const hooks = this.settingsHooks();
-    const ours = new Set(Object.entries(hooks).filter(([, groups]) => entriesOf(groups).some((e) => isOurs(e) && e.asyncRewake !== true && e.async !== true)).map(([event]) => event));
-    const missing = ISSUE_HOOKS.filter((event) => !ours.has(event));
+    for (const [event, groups] of Object.entries(hooks)) if (entriesOf(groups).some((e) => isOurs(e) && e.asyncRewake !== true && e.async !== true)) this.installed.add(event);
+    const missing = ISSUE_HOOKS.filter((event) => !this.installed.has(event));
     if (missing.length) blocked(`deep setup wrote no DeepBuild entry for ${missing.join(', ')} into ${join(this.home, '.claude', 'settings.json')}`);
-    const unsent = [...ours].filter((event) => !SENT_HOOKS.includes(event));
-    if (unsent.length) blocked(`deep setup installs DeepBuild entries for ${unsent.join(', ')}, which this session never sends, so their replies would go unchecked`);
+    const listed = Object.keys(facts().events.versions[this.version] ?? {});
+    const unsendable = [...this.installed].filter((event) => !listed.includes(event));
+    if (unsendable.length) blocked(`deep setup installs DeepBuild entries for ${unsendable.join(', ')}, which the facts for Claude Code ${this.version} name no payload for, so this session can't send them and their replies would go unread`);
   }
 
   private settingsHooks(): Json {
@@ -211,13 +226,13 @@ export class World {
       hook_event_name: event, ...fields,
     };
     const runs = await this.claude.send(event, payload, timeouts.perHook[event] ?? timeouts.defaultMs);
-    const hooked: Hooked = { event, ...(call ? { tool: call.tool, input: call.input } : {}), heavy: call?.heavy === true, runs: runs.filter((r) => r.command.includes('deep-hook')) };
+    const hooked: Hooked = { event, phase: this.phase, ...(call ? { tool: call.tool, input: call.input } : {}), heavy: call?.heavy === true, runs: runs.filter((r) => r.command.includes('deep-hook')) };
     this.hooked.push(hooked);
     return hooked;
   }
 
-  async start(): Promise<Hooked> {
-    const start = await this.hook('SessionStart', { source: 'startup', model: MODEL });
+  async start(source = 'startup'): Promise<Hooked> {
+    const start = await this.hook('SessionStart', { source, model: MODEL });
     await this.hook('InstructionsLoaded', { file_path: join(this.repo, 'CLAUDE.md'), memory_type: 'Project', load_reason: 'session_start' });
     return start;
   }
@@ -250,25 +265,34 @@ export class World {
     result(typeof o.response === 'string' ? o.response : JSON.stringify(o.response ?? ''), false);
   }
 
-  async stop(message: string): Promise<void> {
+  async stop(message: string): Promise<Hooked> {
     this.said([{ type: 'text', text: message }], 'end_turn');
-    await this.hook('Stop', { stop_hook_active: false, last_assistant_message: message, background_tasks: [], session_crons: [] });
+    return this.hook('Stop', { stop_hook_active: false, last_assistant_message: message, background_tasks: [], session_crons: [] });
   }
 
   async end(reason: string): Promise<void> {
     await this.hook('SessionEnd', { reason });
+    this.prompt = undefined;
+  }
+
+  async subagentStopped(message: string): Promise<void> {
+    const agent = randomBytes(9).toString('hex').slice(0, 17);
+    const path = join(dirname(this.transcript), this.session, 'subagents', `agent-${agent}.jsonl`);
+    mkdirSync(dirname(path), { recursive: true });
+    appendFileSync(path, `${JSON.stringify({ parentUuid: null, isSidechain: true, agentId: agent, type: 'assistant', message: { model: MODEL, id: `msg_${randomBytes(12).toString('hex')}`, type: 'message', role: 'assistant', content: [{ type: 'text', text: message }], stop_reason: 'end_turn', usage: { input_tokens: 8, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 6 } }, uuid: randomUUID(), timestamp: new Date().toISOString(), cwd: this.repo, sessionId: this.session, version: this.version })}\n`);
+    await this.hook('SubagentStop', { stop_hook_active: false, agent_id: agent, agent_type: 'general-purpose', agent_transcript_path: path, last_assistant_message: message });
   }
 
   async recorded(): Promise<void> {
     if (!this.hub) blocked('no hub was started');
     let missing: string[] = RECORDED;
     for (const end = Date.now() + 60_000; Date.now() < end;) {
-      const kinds = new Set((await this.events()).filter((e) => e.session === this.session).map((e) => e.kind));
+      const kinds = new Set((await this.events()).filter((e) => e.session === this.first).map((e) => e.kind));
       missing = RECORDED.filter((kind) => !kinds.has(kind));
       if (!missing.length) return;
       sleep(250); // deadline: paces a poll of the record bounded at 60 s
     }
-    blocked(`the record holds no ${missing.join(', ')} event for session ${this.session}, so these replies may be deep-hook's own with the hub away, not the hub's; hub stderr: ${this.hub.stderr().slice(-1500)}`);
+    blocked(`the record holds no ${missing.join(', ')} event for session ${this.first}, so these replies may be deep-hook's own with the hub away, not the hub's; hub stderr: ${this.hub.stderr().slice(-1500)}`);
   }
 
   private async events(): Promise<Ev[]> {
@@ -313,6 +337,20 @@ export class World {
         }
       });
     });
+  }
+
+  async stopHub(): Promise<void> {
+    const hub = this.hub?.child;
+    if (!hub) blocked('no hub was started');
+    const exited = async (): Promise<void> => {
+      if (alive(hub)) await Promise.race([new Promise((done) => hub.once('exit', done)), new Promise((done) => setTimeout(done, 15_000).unref())]); // deadline: a hub that outlives a signal this long is signalled again or BLOCKED
+    };
+    stop(hub, true, 'SIGTERM');
+    await exited();
+    stop(hub, true, 'SIGKILL');
+    await exited();
+    if (alive(hub)) blocked('the hub was still running after SIGKILL, so the hub-away replies could be its own');
+    this.phase = 'away';
   }
 
   async close(): Promise<void> {
