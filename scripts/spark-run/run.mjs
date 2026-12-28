@@ -88,7 +88,7 @@ export class Run {
   }
 
   say(word, text) {
-    appendFileSync(this.queue, `${redact(`${word} ${this.name} ${now()} (${this.plan.session}) ${text}`).replace(/[^\x20-\x7e]+/g, ' ')}\n`);
+    appendFileSync(this.queue, `${`${word} ${this.name} ${now()} (${this.plan.session}) ${text}`.replace(/[^\x20-\x7e]+/g, ' ')}\n`);
   }
 
   told(word, text) {
@@ -314,7 +314,7 @@ export class Run {
     if (cached > 0) invalid(`${cached} compiles outside a build step went through this run's sccache`);
     else if (cached !== 0 && ['PASS', 'RED'].includes(state)) invalid('this run\'s sccache gives no count, so it is not known whether it compiled');
     if (step.bare) says += `; built without sccache: ${step.bare}`;
-    return { state, says, waited: Math.round((began - asked) / 1000), ran: Math.round((ended - asked) / 1000) };
+    return { state, says, waited: Math.round((began - asked) / 1000), ran: Math.round((ended - began) / 1000) };
   }
 
   async work() {
