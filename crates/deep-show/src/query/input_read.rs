@@ -156,10 +156,13 @@ fn named(with: &Value, world: &Value, target: &str) -> bool {
     with["bodies"].get(target).is_some() || world["forces"].get(target).is_some()
 }
 
-fn moved(with: &Value, without: &Value, _world: &Value, target: &str) -> bool {
-    match with["bodies"].get(target) {
-        Some(series) => *series != without["bodies"][target],
-        None => with["bodies"] != without["bodies"],
+fn moved(with: &Value, without: &Value, world: &Value, target: &str) -> bool {
+    let differs = |body: &str| with["bodies"][body] != without["bodies"][body];
+    let force = &world["forces"][target];
+    match (with["bodies"].get(target), force["applies_to"].as_array()) {
+        (Some(_), _) => differs(target),
+        (None, Some(bodies)) => bodies.iter().filter_map(Value::as_str).any(differs),
+        (None, None) => force.is_object() && with["bodies"] != without["bodies"],
     }
 }
 
@@ -183,10 +186,7 @@ fn slot(row: &Value) -> [&Value; 4] {
 
 fn replaced(alone: &[Value], derived: &[Value], with: &[Value]) -> Vec<Value> {
     let held = |a: &&Value| !derived.iter().any(|d| slot(d) == slot(a));
-    let taken = |a: &&Value| {
-        with.iter()
-            .any(|w| slot(w) == slot(a) && w["from"] == a["from"] && a["kind"] == "set")
-    };
+    let taken = |a: &&Value| with.iter().any(|w| slot(w) == slot(a));
     let rows = alone.iter().filter(held).filter(taken);
     rows.map(|a| {
         let (step, target) = (&a["step"], &a["target"]);
