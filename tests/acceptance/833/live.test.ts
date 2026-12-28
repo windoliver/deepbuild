@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, it } from 'vitest';
 import { STEP_FLICKS, TIMEOUT, arrayAt, clockEntries, deepLogic, idlePiece, inOneProcess, readingAt, show, type Obj } from './helpers.ts';
 
@@ -7,6 +6,7 @@ const KOLKATA_MINUTES = 330;
 const PAUSE = 60;
 const STEPS = 120;
 
+const sleep = (ms: number): unknown => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); // deadline: paces the poll below, which the wall clock bounds
 const stepsRead = (steps: Obj[]): Obj[] => steps.map((s) => ({ step: s['step'], hash: s['items']['idle']['hash'], arrays: s['arrays'] }));
 
 it('#833.f86b3738 played live, the wall clock\'s seconds and the viewer\'s UTC offset land on the input track, and a replay of that track reads the same values at the same steps, by full-state hash', async () => {
@@ -16,7 +16,10 @@ it('#833.f86b3738 played live, the wall clock\'s seconds and the viewer\'s UTC o
   expect(opened['ok'], `a live session opens on the idle piece: ${show(opened)}`).toBe(true);
   const session = opened['session'];
   const first = await live.call({ call: 'step', session, to: PAUSE - 1 });
-  await sleep(1_200);
+  const resumes = Date.now() + 1_200;
+  while (Date.now() < resumes) {
+    sleep(20); // deadline: paces the poll until the wall clock the session records has moved 1.2 s
+  }
   const second = await live.call({ call: 'step', session, to: STEPS - 1 });
   const after = Date.now() / 1000 + 0.001;
   await live.quit();
