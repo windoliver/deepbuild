@@ -261,9 +261,10 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
       ended: async () => undefined,
     } as unknown as ReturnType<GateOptions['checkouts']>;
   }
-  async function failedOnce(own: Partial<typeof check>, files: Record<string, string> = {}) {
+  async function failedOnce(own: Partial<typeof check>, files: Record<string, string> = {}, claimedIn = '') {
     let at = '';
-    const { ends, gate, stop, dir } = gateOn([{ ...check, command: 'npm test', ...own }], {
+    const checks = [{ ...check, command: 'npm test', ...own }];
+    const { ends, gate, dir } = gateOn(checks, {
       raw: async (sql) => (sql.includes('FROM verdicts') ? [{ handle: 'verdict:V', outcome: 'FAIL' }] : [{ ms: 60_000 }]),
       checkouts: () => headCheckoutsOf(at),
       packageScript: async (command, cwd) => packageScriptOf(command, cwd),
@@ -273,7 +274,7 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
       mkdirSync(dirname(join(dir, file)), { recursive: true });
       writeFileSync(join(dir, file), text);
     }
-    await stop('claim:A');
+    await gate.stop({ session: 'S', claim: 'claim:A', task: 'task:1', cwd: join(dir, claimedIn), base: 'b', requirements: [], checks, stopAt: Date.now() });
     gate.turnEnded('claim:A');
     await until(() => ends.has('run1'));
     gate.recorded('run1', {
@@ -330,6 +331,13 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
   it('runs again from a folder below the worktree the check ran from', async () => {
     const { dir, asked } = await failedOnce({}, { 'sub/b.txt': 'b\n' });
     expect((await asked('npm test')).status, 'the worktree itself carries').toBe('reused');
+    expect((await asked('npm test', join(dir, 'sub'))).status).not.toBe('reused');
+  }, 30_000);
+
+  it("carries to the worktree's top from a claim made in a subfolder, and runs there in the subfolder, whose package script differs", async () => {
+    const packages = { 'package.json': '{"scripts":{"test":"node suite.mjs"}}', 'sub/package.json': '{"scripts":{"test":"node other.mjs"}}' };
+    const { dir, asked } = await failedOnce({ command: 'node suite.mjs' }, packages, 'sub');
+    expect((await asked('npm test')).status, "the check ran at the checkout's root, the worktree's top").toBe('reused');
     expect((await asked('npm test', join(dir, 'sub'))).status).not.toBe('reused');
   }, 30_000);
 
