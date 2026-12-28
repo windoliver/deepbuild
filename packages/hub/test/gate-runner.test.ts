@@ -332,4 +332,9 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     expect((await asked('npm test')).status, 'the worktree itself carries').toBe('reused');
     expect((await asked('npm test', join(dir, 'sub'))).status).not.toBe('reused');
   }, 30_000);
+
+  it('runs a timing check again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({ timing: true });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
 });
