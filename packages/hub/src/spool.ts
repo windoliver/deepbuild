@@ -25,6 +25,8 @@ interface SpoolOptions {
   appendCore(kind: string, data: Record<string, unknown>): Promise<void>;
   /** A Claude Code network stop's one try of its host, shared across the pass by `tries`. */
   tryNetwork(drafts: Draft[], meta: HookMeta, tries: Map<string, Promise<boolean>>): Promise<void> | undefined;
+  /** Lets the live hooks of the line's session with earlier IDs, waiting behind this replay, join the core's chain first. */
+  before(meta: HookMeta): Promise<void>;
   /** The core's hook path, queued as a replayed hook; resolves once the hook has settled, or true when its line must be kept: its prompt waits for its transcript entry. */
   replay(drafts: Draft[], meta: HookMeta): Promise<boolean>;
   /** A FULL commit of everything appended so far. */
@@ -54,7 +56,11 @@ export class Spool {
   private async replayKept(pick: (copy: { meta: HookMeta; due: boolean }) => boolean): Promise<void> {
     const taken = this.unspooled.filter(pick).sort((a, b) => (a.meta.id < b.meta.id ? -1 : 1));
     for (const copy of taken) this.unspooled.splice(this.unspooled.indexOf(copy), 1);
-    for (const { drafts, meta } of taken) if (!(await this.recorded(meta.id))) await this.o.replay(drafts, meta);
+    for (const { drafts, meta } of taken) {
+      if (await this.recorded(meta.id)) continue;
+      await this.o.before(meta);
+      await this.o.replay(drafts, meta);
+    }
   }
 
   private async recorded(id: string): Promise<boolean> {
@@ -146,6 +152,7 @@ export class Spool {
           if (parsed?.kind === 'hook') {
             const { drafts, meta } = parsed;
             if (meta.session) await this.replayKept((c) => c.meta.session === meta.session && c.meta.id < meta.id);
+            if (meta.session) await this.o.before(meta);
             if (!(await this.recorded(meta.id))) await this.o.tryNetwork(drafts, meta, tries);
             const kept = await this.o.replay(drafts, meta).catch((error: unknown) => {
               process.stderr.write(`deep hub: ${name} kept: ${meta.id} not replayed: ${error instanceof Error ? error.message : String(error)}\n`);
