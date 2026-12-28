@@ -151,7 +151,7 @@ fn bytes_of(mesh: &Mesh) -> usize {
     let columns = mesh.attributes.values().map(Vec::len).sum::<usize>();
     let levels = mesh.lods.iter().map(|(indices, _)| indices.len());
     let indices = levels.sum::<usize>() + mesh.indices.len() + mesh.faces.len();
-    8 * (points + maps + columns + 4 * mesh.tangents.len()) + 4 * indices
+    8 * (points + maps + columns + 3 * mesh.tangents.len()) + 4 * indices
 }
 
 #[cfg(test)]
