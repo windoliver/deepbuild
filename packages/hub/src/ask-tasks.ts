@@ -32,7 +32,7 @@
 //   leaves out. A surface with no fixed form goes to the early question before the definition locks.
 import { execFile } from 'node:child_process';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
-import { basename, isAbsolute, join, normalize, posix, sep } from 'node:path';
+import { basename, isAbsolute, join, normalize, posix, relative, sep } from 'node:path';
 import type { Asks, Delivery } from '@deepbuild/asks';
 import { helperBuilt } from '@deepbuild/evidence';
 import type { PaidKind } from '@deepbuild/gate';
@@ -175,6 +175,10 @@ const gitOut = (cwd: string, ...args: string[]): Promise<Uint8Array | undefined>
   new Promise((done) => execFile('git', ['-C', cwd, ...args], { env: gitEnv(), encoding: 'buffer', maxBuffer: 64 << 20 }, (error, out) => done(error ? undefined : new Uint8Array(out))));
 /** Where each definition's drafted checks are kept, behind the `.deepbuild/` guard. */
 const DRAFTED = '.deepbuild/';
+const namedFiles = (row: Obj): string[] => [
+  ...JSON.parse(String(row.deliverables ?? '[]')) as string[],
+  ...(JSON.parse(String(row.requirements ?? '[]')) as Requirement[]).flatMap((r) => [...(r.check ? [r.check] : []), ...(r.references ?? []).map((x) => x.path), ...(r.targets ?? []).map((t) => t.split('#')[0]!)]),
+].map((f) => normalize(f));
 /** A declared surface: #31's shape, without the check, which is the requirement's own; only the fields the lock records. */
 function surfaceOf(v: unknown): Surface | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v) || typeof (v as Obj).kind !== 'string' || !(v as Obj).kind) return null;
@@ -702,10 +706,17 @@ export class AskTasks {
       AND NOT EXISTS (SELECT 1 FROM definitions d WHERE d.task_ref = t.task_ref AND d.state IN ('locked', 'revised')) ORDER BY t.created`)) as { task_ref: string }[];
     return rows.map((r) => String(r.task_ref));
   }
+  private async editedInTurn(session: string, cwd: string): Promise<Set<string>> {
+    const rows = (await this.o.raw(`SELECT DISTINCT p.value AS path FROM events e, json_each(e.data, '$.paths') p WHERE e.session_id = ? AND e.kind = 'tool.after'
+      AND json_extract(e.data, '$.kind') IN ('edit', 'write') AND COALESCE(json_extract(e.data, '$.outcome'), '') != 'failed'
+      AND e.log_pos > COALESCE((SELECT MAX(s.log_pos) FROM events s WHERE s.session_id = ? AND s.kind = 'agent.stop' AND json_extract(s.data, '$.child') IS NULL
+        AND s.log_pos < (SELECT MAX(n.log_pos) FROM events n WHERE n.session_id = ? AND n.kind = 'agent.stop' AND json_extract(n.data, '$.child') IS NULL)), 0)`, [session, session, session])) as { path: string }[];
+    return new Set(rows.map((r) => normalize(isAbsolute(r.path) ? relative(cwd, r.path) : r.path)));
+  }
   /**
-   * A stop the stop rule reads as a claim: a claim for each open task of the session's thread. One with a locked
-   * definition carries the hash recomputed from the stored definition and the checks' bytes now; a check whose bytes
-   * differ from the approved ones is a proposal naming its file, and the claim's checks run the approved bytes, read
+   * A stop the stop rule reads as a claim: a claim for each open task of the session's thread its turn touched, its own
+   * (`task`) and each whose definition names a file it edited. One with a locked definition carries the hash recomputed
+   * now; a check whose bytes differ from the approved ones is a proposal naming its file, and the claim's checks run the approved bytes, read
    * from the evidence store by digest, never the file in the folder the agent works in. One whose definition hasn't
    * locked (#322) is judged on the repo's spec meanwhile and waits for the lock: the turn's own task only (`task`),
    * never another the thread opened. Answers the claims it made, in order; one task's failure is reported and the
@@ -714,17 +725,20 @@ export class AskTasks {
   async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; standing?: string | undefined } = {}): Promise<string[]> {
     await this.locking.get(session);
     const made: string[] = [];
+    // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
+    const [stands] = (o.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [o.standing.slice('claim:'.length)]) : []) as { task: string }[];
+    const edited = await this.editedInTurn(session, cwd);
     for (const row of await this.lockedIn(session)) {
       const task_ref = String(row.task_ref);
+      if (o.task && task_ref !== o.task && task_ref !== stands?.task && !namedFiles(row).some((f) => edited.has(f))) continue;
       if (o.task && task_ref !== o.task && await this.standsInWorkspace(task_ref)) continue;
+      if (task_ref === stands?.task && o.early === false) continue;
       try {
-        made.push(await this.judge(session, agent, cwd, task_ref));
+        made.push(task_ref === stands?.task ? await this.judge(session, agent, cwd, task_ref, o.standing, false) : await this.judge(session, agent, cwd, task_ref));
       } catch (error) {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
-    // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
-    const [stands] = (o.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [o.standing.slice('claim:'.length)]) : []) as { task: string }[];
     for (const task_ref of o.early === false ? [] : (await this.unlockedIn(session)).filter((t) => t === (stands?.task ?? o.task))) {
       try {
         made.push(await this.claimEarly(session, agent, cwd, task_ref, o.standing));

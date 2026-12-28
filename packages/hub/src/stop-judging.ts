@@ -108,6 +108,7 @@ export class StopJudging {
 
   /** Claims a target of whose requirements no longer resolves (#323): each verdict on them is INVALID, naming it. */
   readonly unresolvedTargets = new Map<string, { req: string; reason: string }[]>();
+  readonly floorInvalid = new Map<string, string>();
 
   /** Sessions told once that their repo's spec checks are watch-only until the project is trusted. */
   private readonly toldUntrusted = new Set<string>();
@@ -146,7 +147,7 @@ export class StopJudging {
       const task = this.claimScopes.get(claim)?.task;
       this.kept.delete(claim);
       plantedKeeps(this.options.settings.plant, 'churn-keeps-claim-lane', claim, this.lanes.get(claim));
-      for (const of of [this.told, this.lanes, this.claimRequirements, this.claimScopes, this.paidChecks, this.unresolvedTargets, this.kindChecks, this.verdictsMade, this.late]) of.delete(claim);
+      for (const of of [this.told, this.lanes, this.claimRequirements, this.claimScopes, this.paidChecks, this.unresolvedTargets, this.floorInvalid, this.kindChecks, this.verdictsMade, this.late]) of.delete(claim);
       this.watchOnlyClaims.delete(claim);
       this.options.services.canvasSide.letGo(claim);
       if (task !== undefined) this.options.services.openItems.letGo(task);
@@ -1302,6 +1303,8 @@ export class StopJudging {
       const reqs = new Set(unresolved.map((u) => u.req));
       v = { ...v, outcome: 'INVALID', reasons: [...unresolved.map((u) => u.reason), ...v.reasons], why: [...coded('target_unresolved', unresolved.map((u) => u.reason)), ...(v.why ?? [])], requirements: v.requirements.map((q) => (reqs.has(q.req) ? { ...q, outcome: 'INVALID' as const, smallest: unresolved.find((u) => u.req === q.req)!.reason } : q)) };
     }
+    const floored = this.floorInvalid.get(claim);
+    if (floored) v = { ...v, outcome: 'INVALID', reasons: [floored, ...v.reasons] };
     // A threshold without a unit makes its requirement's check BLOCKED (#323; design: Solved or not): no run can decide it.
     const bare = [...(this.claimRequirements.get(claim) ?? [])].flatMap(([req, q]) => unitless(q.text).map((t) => ({ req, why: `${q.id}'s threshold “${t.text}” has no unit, so no run can decide it: name its unit, such as ${t.value} ms` })));
     if (bare.length) {
