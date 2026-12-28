@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/stop-reply.ts": [
+    {
+      "find": [
+        "      if (block) {",
+        "        r.continued++;"
+      ],
+      "wrong": [
+        "      if (block) {"
+      ]
+    }
+  ]
+}
