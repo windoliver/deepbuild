@@ -746,10 +746,8 @@ export class AskTasks {
       if (o.task && task_ref !== o.task && await this.standsInWorkspace(task_ref)) continue;
       try {
         const files = await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row);
-        if (!(await this.changedSince(task_ref, files))) {
-          const newest = touching(task_ref).pop();
-          if (!newest || ownClaim(newest, task_ref)) continue;
-        }
+        const newest = (await this.changedSince(task_ref, files)) ? stops[stops.length - 1] : touching(task_ref).pop();
+        if (!newest || ownClaim(newest, task_ref)) continue;
         made.push(await this.judge(session, agent, cwd, task_ref));
         this.lastClaimed.set(task_ref, { claim: made[made.length - 1]!, files });
       } catch (error) {
@@ -773,7 +771,7 @@ export class AskTasks {
   }
   async remember(session: string, cwd: string, task_ref: string, claim: string): Promise<void> {
     const [row] = (await this.o.raw(`SELECT requirements, deliverables FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
-    if (row) this.lastClaimed.set(task_ref, { claim, files: await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row) });
+    if (row) this.seen.set(claim, await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row));
   }
   private async digestsOf(session: string, home: string, row: Obj): Promise<Map<string, string | null | undefined>> {
     const files = new Map<string, string | null | undefined>();
