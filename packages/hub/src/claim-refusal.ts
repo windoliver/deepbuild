@@ -5,19 +5,12 @@ import { ulid } from './wire.js';
 export const HASH_CHANGED = "the definition's hash differs from the one locked for ";
 
 export class FloorHold {
-  private readonly tails = new Map<string, Promise<unknown>>();
   constructor(private readonly record: () => { raw(sql: string, params?: readonly (string | number | null)[]): Promise<unknown[]> }) {}
 
   async written(claim: string, append: () => Promise<unknown>): Promise<boolean> {
-    const step = (this.tails.get(claim) ?? Promise.resolve()).then(async () => {
-      if (await this.hashInvalid(claim)) return false;
-      await append();
-      return true;
-    });
-    const tail = step.catch(() => undefined);
-    this.tails.set(claim, tail);
-    void tail.then(() => { if (this.tails.get(claim) === tail) this.tails.delete(claim); });
-    return step;
+    if (await this.hashInvalid(claim)) return false;
+    await append();
+    return true;
   }
 
   private async hashInvalid(claim: string): Promise<boolean> {
