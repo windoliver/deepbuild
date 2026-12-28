@@ -17,13 +17,13 @@ fixture opens its PR without claiming closure: DeepBuild blocked this: the pull 
 
 The design maps a claim to "Part of" with what's left (Done gate; `partOfGate`, #82). The rule was already in the hub at that test's base `1c4d1f0e2a`.
 
-The fixture checks only that its stop was allowed, then opens `gh pr create … --body "Part of #9"` at once; it never waits for R1's PASS verdict. On main, R1 is still unproven when the PR opens, so the bare `Part of #9` is refused. The likely cause is that the stop now returns before its verdict is written, while at the test's base the verdict existed by then. That reading comes from the code; no run record traces it, and no commit is named for the change.
+The fixture checks only that its stop was allowed, then commits, runs its preflight probes and opens `gh pr create … --body "Part of #9"`; it never waits for R1's PASS verdict, which this folder's fixture does. On main, R1 is still unproven when the PR opens, so the bare `Part of #9` is refused. The likely cause is that the stop now returns before its verdict is written, while at the test's base the verdict existed by then. That reading comes from the code; no run record traces it, and no commit is named for the change.
 
 ## How it was settled
 
-Under the design's Dogfooding rule, two redrafts that pass decide against the test with no ask.
+The Dogfooding rule's two passing redrafts are not both met here, so the owner decided it.
 
-- `release.test.ts` here carries `#2067.97392e0a`'s trunk case (`AC1 trunk`), with develop, remote-main and remote-master beside it. Run i6380e: `proof before`, each caught by its twin at the assertion.
+- `release.test.ts` here, redrafted for another dispute on the same criterion, carries `#2067.97392e0a`'s trunk case (`AC1 trunk`), with develop, remote-main and remote-master beside it. Run i6380e: `proof before`, each caught by its twin at the assertion.
 - A second blind redraft (commit `2264f76f2b`, folder `2067-redraft2-acf4`) passed 4 of 4 at base in run i2067ac1a, its twins caught. In run i2067ac1b, at load 37.6, its trunk test failed on deep-hook's late-hub denial ("spooled …, but its sync didn't finish within the hook's 50 ms"): all four of its files send `gh pr create` once and never resend on that denial, as this folder's fixture does. So it was not landed.
 
 The owner chose to route the old test to this folder and drop the second redraft, answering "A" (2026-12-28 UTC).
