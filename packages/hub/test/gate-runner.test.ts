@@ -320,4 +320,10 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     writeFileSync(join(dir, 'node_modules', 'dep', 'package.json'), '{"version":"2.0.0"}');
     expect((await asked('npm test')).status).not.toBe('reused');
   }, 30_000);
+
+  it("runs again when the package script's command gets arguments the check's never had", async () => {
+    const { asked } = await failedOnce({ command: 'node suite.mjs' }, { 'package.json': '{"scripts":{"test":"node suite.mjs"}}' });
+    expect((await asked('npm test')).status, 'the bare package script is the check').toBe('reused');
+    expect((await asked('npm test -- -u')).status).not.toBe('reused');
+  }, 30_000);
 });
