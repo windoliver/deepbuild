@@ -10,7 +10,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
-  allEvents, BEHAVIOR, childEnv, CLI, decision, draftFor, lastPos, makeWorld, NODE, own, parseObject, REPO, req, said, Session, settle, shown, sleep, startHub,
+  allEvents, BEHAVIOR, childEnv, CLI, decision, draftFor, lastPos, makeWorld, NODE, own, parseObject, REPO, req, said, Session, settle, shown, sleep,
   type Ev, type Hub, type Line, type Ran, type World,
 } from '../29/h-d.ts';
 
@@ -19,9 +19,9 @@ export type { Ev, Hub, Ran };
 
 /** The definition's one check: a drafted check under `.deepbuild/`, passing on the base and on the change. */
 export const OK_CHECK = '.deepbuild/checks/ok.sh';
-export const OK_BYTES = '#!/bin/sh\n# R1: the change works. Passes on the base and on the change.\nexit 0\n';
-/** The bytes the check file holds once someone changes it after the lock. */
-export const OK_CHANGED = '#!/bin/sh\n# R1: the change works. Loosened after the lock.\nexit 0\n';
+export const OK_BYTES = "#!/bin/sh\n# R1: the change works. Passes on the base and on the change, and fails once checkToken is gone.\ngrep -q 'export function checkToken' src/auth.ts\n";
+/** The bytes the check file holds once someone changes it after the lock: still a check that can fail. */
+export const OK_CHANGED = "#!/bin/sh\n# R1: the change works. Loosened after the lock.\ngrep -q 'checkToken' src/auth.ts\n";
 /** A test file the repo holds, which the session may cite as `test/auth.test.ts › rejects expired tokens`. */
 export const TEST_FILE = 'test/auth.test.ts';
 export const TEST_NAME = 'rejects expired tokens';
@@ -38,10 +38,18 @@ function git(cwd: string, args: string[]): void {
   });
 }
 
-/** `deep hub run --safe`, as h-d's startHub starts `deep hub run`; a hub that doesn't start, or not in safe mode, is BLOCKED. */
-async function startSafeHub(w: World): Promise<Hub> {
-  const env = childEnv(w.home, { DEEP_HUB_TEST_CONFIRM: w.confirm, DEEP_HUB_TEST_DRAFTS: w.drafts, DEEP_HUB_TEST_WORK: w.work });
-  const child = spawn(NODE, [CLI, 'hub', 'run', '--safe'], { cwd: REPO, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+/**
+ * A sorter that answers no question: setting it makes the hub hold every Claude Code stop (server.ts `holdFor`), as it
+ * holds one in a repo whose spec you approved, so the stop's reply is the hub's verdict on the claim. It proceeds nothing.
+ */
+export const SORTER = JSON.stringify({ rule: 'answers-nothing', proceed: [] });
+/**
+ * `deep hub run`, or `deep hub run --safe`, as h-d's startHub starts it, with SORTER; a hub that doesn't start, or
+ * isn't in safe mode when asked to be, is BLOCKED.
+ */
+async function startHubFor(w: World, safe: boolean): Promise<Hub> {
+  const env = childEnv(w.home, { DEEP_HUB_TEST_CONFIRM: w.confirm, DEEP_HUB_TEST_DRAFTS: w.drafts, DEEP_HUB_TEST_WORK: w.work, DEEP_HUB_TEST_SORTER: SORTER });
+  const child = spawn(NODE, [CLI, 'hub', 'run', ...(safe ? ['--safe'] : [])], { cwd: REPO, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   own(child.pid);
   let out = '';
   let err = '';
@@ -57,8 +65,8 @@ async function startSafeHub(w: World): Promise<Hub> {
     exit.then(() => undefined),
     sleep(120_000).then(() => undefined),
   ]);
-  if (!ready || ready.ready !== true) throw Error(`BLOCKED: the hub in safe mode did not start: ${err.slice(-1500)}`);
-  if (ready.safe !== true) throw Error(`BLOCKED: \`deep hub run --safe\` did not report safe mode in its ready line: ${JSON.stringify(ready)}`);
+  if (!ready || ready.ready !== true) throw Error(`BLOCKED: the hub${safe ? ' in safe mode' : ''} did not start: ${err.slice(-1500)}`);
+  if (safe && ready.safe !== true) throw Error(`BLOCKED: deep hub run --safe did not report safe mode in its ready line: ${JSON.stringify(ready)}`);
   return { pid: Number(ready.pid ?? child.pid), socket: String(ready.socket), home: w.home, root: w.root, child, exit, readyAt: Date.now(), clock: undefined, plant: undefined, stderr: () => err };
 }
 
@@ -78,7 +86,7 @@ export async function scene(o: { deliverables?: string[]; safe?: boolean } = {})
   writeFileSync(join(w.repo, TEST_FILE), TEST_BYTES);
   git(w.repo, ['add', '-A']);
   git(w.repo, ['commit', '-q', '-m', 'the check and the test']);
-  const hub = o.safe ? await startSafeHub(w) : await startHub(w);
+  const hub = await startHubFor(w, o.safe === true);
   const s = new Session(w);
   await s.start();
   await s.typed(BEHAVIOR);

@@ -54,6 +54,25 @@ Every tagged `it` should fail at an assertion on at least one twin under its own
 `packages/gate/src/floor.ts`, `packages/hub/src/stop-judging.ts` or `packages/hub/src/ask-tasks.ts`, written to keep
 the code type-correct (no names left unused).
 
+## Round 2 (after the Spark reading at d8743e4608: 7 failed, 2 passed)
+
+- **The drafted check could not fail.** `ok.sh` was `exit 0`, which the core's masked-exit rule reads as a check that
+  can't fail (``can't fail: exit status masked by `exit 0 in .deepbuild/checks/ok.sh` ``), so every claim was INVALID from
+  the start. It is now `grep -q 'export function checkToken' src/auth.ts` (the changed bytes: `grep -q 'checkToken'
+  src/auth.ts`): it passes on the base and the change and fails once the function is gone.
+- **The stops were never held.** deep-hook answered Stop with exit 0 and no output in 6 ms. Read in
+  `packages/hub/src/server.ts` (`holdFor`): a Claude Code stop is held for the core's reply only when its session is in
+  a repo whose spec (`.deepbuild/done.yaml`) you approved (`ApprovedRepos` in `approved-spec.ts`), or the session has an
+  open ask, or the hub has a test sorter (`DEEP_HUB_TEST_SORTER`), or the last message may break form. Otherwise the
+  hub answers at once and only records the turn's end (`StopReply.unheld`), so a send-back has no reply to ride in.
+  The held reply is `{"decision":"block","reason":…}` on stdout with exit 0 (`hook-replies.ts` `coreReplyLine`), which
+  h-d's `decision()` reads as `deny` and `replyOf` reads the reason of. The hub now starts with
+  `DEEP_HUB_TEST_SORTER={"rule":"answers-nothing","proceed":[]}`: a test setting, like `DEEP_HUB_TEST_DRAFTS`, that
+  makes the hub hold every Claude Code stop through the production `coreReply` → `StopReply.stopReply` path, while the
+  sorter proceeds no question. Approving a spec instead would take the box's spec-change flow (`box.ts` → `approveChange`),
+  which none of these criteria is about.
+- No expected value and no twin changed.
+
 ## Readings where the criteria leave a choice
 
 - **Goes back** is the Stop hook's reply blocking the stop (`decision` block, or exit 2) with text naming the cite or
@@ -61,8 +80,10 @@ the code type-correct (no names left unused).
 - **Before any check runs** is: no `run.started` whose `data.claim` is that claim, read 3 s after the reply. The gate
   returns before any check is admitted, so a check that starts at all for that claim breaks it.
 - **Passes the gate** is: a check of the claim's definition starts (`run.started` for the claim). The definition's one
-  check, `.deepbuild/checks/ok.sh`, exits 0 on the base and the change (`on_base: passes`), so nothing but the gate
-  stands between the claim and that run.
+  check, `.deepbuild/checks/ok.sh` (a `grep` that can fail), passes on the base and the change (`on_base: passes`), so
+  nothing but the gate stands between the claim and that run.
+- **The stop is held** for the hub's reply through `DEEP_HUB_TEST_SORTER` (Round 2 above); an unapproved repo's
+  Claude Code stop is otherwise let through at once, with no send-back.
 - **The session's own run of `pnpm test || true`** is a Bash call the session made, its PostToolUse reporting the
   output with 1 failed test (the run exits 0 through the mask). The bare `pnpm test` run reports a passing output:
   Claude Code reports a nonzero exit through PostToolUseFailure, not PostToolUse, and the gate's rule is about the
