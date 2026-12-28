@@ -730,7 +730,7 @@ export class AskTasks {
       const [stands] = (stop.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [stop.standing.slice('claim:'.length)]) : []) as { task: string }[];
       onTask.push(stands?.task);
     }
-    const touching = (task_ref: string) => stops.filter((stop, i) => stop.task === task_ref || onTask[i] === task_ref);
+    const touching = (task_ref: string) => stops.filter((stop, i) => i === stops.length - 1 && (stop.task === task_ref || onTask[i] === task_ref));
     const ownClaim = (stop: HeldStop, task_ref: string) => (onTask[stops.indexOf(stop)] === task_ref ? stop.standing : undefined);
     const unclaimed = (task_ref: string, error: unknown) => process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
     for (const row of await this.lockedIn(session)) {
@@ -853,6 +853,7 @@ export class AskTasks {
     return this.judge(session, agent, from, task_ref, claim, false);
   }
   private async judge(session: string, agent: string, from: string, task_ref: string, existing?: string, joins = existing !== undefined): Promise<string> {
+    if (existing && !joins && !this.o.begins(existing)) return existing;
     const cwd = await this.homeOf(task_ref, from);
     const [row] = (await this.o.raw(`SELECT task_ref, requirements, deliverables, issue_rev, base_commit, budget, hash FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
     if (!row) throw Error('its definition is not locked');
