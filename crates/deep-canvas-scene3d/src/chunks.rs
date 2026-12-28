@@ -9,24 +9,24 @@ use crate::memo::Stored;
 use crate::scene::{apply, bad, Camera, Items, Layer3, Refused, Scene};
 
 mod probe;
-pub use probe::{checked, probe};
+pub(crate) use probe::checked;
+pub use probe::probe;
 
-pub const LAYOUT: &str = "chunks@1";
-pub const MOST_CHILDREN: usize = 8;
-pub const MOST_POINTS: usize = 65_536;
-pub const KEEPS_PREVIOUS: &str = "chunks_keep_previous_selection";
-pub const TRUSTS_DECLARED: &str = "chunks_probe_trusts_declared";
-const DEEPEST: usize = 64;
+const LAYOUT: &str = "chunks@1";
+const MOST_CHILDREN: usize = 8;
+const MOST_POINTS: usize = 65_536;
+pub(crate) const KEEPS_PREVIOUS: &str = "chunks_keep_previous_selection";
+pub(crate) const TRUSTS_DECLARED: &str = "chunks_probe_trusts_declared";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Payload {
+pub(crate) enum Payload {
     Mesh,
     HeightTile,
     Points,
 }
 
 impl Payload {
-    pub fn name(self) -> &'static str {
+    fn name(self) -> &'static str {
         match self {
             Payload::Mesh => "mesh",
             Payload::HeightTile => "height_tile",
@@ -36,28 +36,28 @@ impl Payload {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Chunk {
-    pub id: u32,
-    pub bounds: [V3; 2],
-    pub error: f64,
-    pub payload: Option<String>,
-    pub children: Vec<Chunk>,
+pub(crate) struct Chunk {
+    id: u32,
+    bounds: [V3; 2],
+    error: f64,
+    payload: Option<String>,
+    children: Vec<Chunk>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Tree {
-    pub payload: Payload,
-    pub origin: V3,
-    pub root: Chunk,
+pub(crate) struct Tree {
+    payload: Payload,
+    origin: V3,
+    pub(crate) root: Chunk,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Fault {
-    pub code: &'static str,
-    pub chunk: Option<u32>,
-    pub declared: Option<f64>,
-    pub measured: Option<f64>,
-    pub what: String,
+pub(crate) struct Fault {
+    code: &'static str,
+    chunk: Option<u32>,
+    declared: Option<f64>,
+    measured: Option<f64>,
+    what: String,
 }
 
 impl Fault {
@@ -65,7 +65,7 @@ impl Fault {
         Fault::at("out_of_range", None, what)
     }
 
-    pub(crate) fn at(code: &'static str, chunk: Option<u32>, what: impl Into<String>) -> Fault {
+    fn at(code: &'static str, chunk: Option<u32>, what: impl Into<String>) -> Fault {
         Fault {
             code,
             chunk,
@@ -75,7 +75,7 @@ impl Fault {
         }
     }
 
-    pub fn entry(&self, sha: &str) -> Value {
+    fn entry(&self, sha: &str) -> Value {
         let mut out = Map::new();
         out.insert("sha256".into(), json!(sha));
         out.insert("layout".into(), json!(LAYOUT));
@@ -97,8 +97,7 @@ impl Fault {
 }
 
 pub fn is_tree(bytes: &[u8]) -> bool {
-    bytes.first() == Some(&b'{')
-        && serde_json::from_slice::<Value>(bytes).is_ok_and(|v| v["layout"] == LAYOUT)
+    serde_json::from_slice::<Value>(bytes).is_ok_and(|v| v["layout"] == LAYOUT)
 }
 
 fn v3(v: &Value) -> Option<V3> {
@@ -113,14 +112,11 @@ fn is_sha(s: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-fn chunk_of(v: &Value, depth: usize, seen: &mut BTreeSet<u32>) -> Result<Chunk, Fault> {
+fn chunk_of(v: &Value, seen: &mut BTreeSet<u32>) -> Result<Chunk, Fault> {
     let id = (v["id"].as_u64())
         .and_then(|n| u32::try_from(n).ok())
         .ok_or_else(|| Fault::shape("a chunk's id is a u32"))?;
     let here = |what: &str| Fault::at("out_of_range", Some(id), format!("chunk {id}: {what}"));
-    if depth > DEEPEST {
-        return Err(here("it lies more than 64 levels deep"));
-    }
     if !seen.insert(id) {
         return Err(here("its id is used twice"));
     }
@@ -134,9 +130,8 @@ fn chunk_of(v: &Value, depth: usize, seen: &mut BTreeSet<u32>) -> Result<Chunk, 
         .ok_or_else(|| here("its error is a length in m, 0 or more"))?;
     let payload = match &v["payload"] {
         Value::Null => None,
-        Value::String(s) if s == "none" => None,
         Value::String(s) if is_sha(s) => Some(s.clone()),
-        _ => return Err(here("its payload is a SHA-256 or none")),
+        _ => return Err(here("its payload is a SHA-256 or null")),
     };
     let listed = match &v["children"] {
         Value::Null => &[][..],
@@ -151,7 +146,7 @@ fn chunk_of(v: &Value, depth: usize, seen: &mut BTreeSet<u32>) -> Result<Chunk, 
     }
     let mut children = Vec::with_capacity(listed.len());
     for child in listed {
-        children.push(chunk_of(child, depth + 1, seen)?);
+        children.push(chunk_of(child, seen)?);
     }
     Ok(Chunk {
         id,
@@ -162,7 +157,7 @@ fn chunk_of(v: &Value, depth: usize, seen: &mut BTreeSet<u32>) -> Result<Chunk, 
     })
 }
 
-pub fn parse(bytes: &[u8]) -> Result<Tree, Fault> {
+fn parse(bytes: &[u8]) -> Result<Tree, Fault> {
     let doc: Value =
         serde_json::from_slice(bytes).map_err(|_| Fault::shape("a chunk tree is JSON"))?;
     if doc["layout"] != LAYOUT {
@@ -183,7 +178,7 @@ pub fn parse(bytes: &[u8]) -> Result<Tree, Fault> {
         Value::Null => [0.0; 3],
         v => v3(v).ok_or_else(|| Fault::shape("its origin is three numbers"))?,
     };
-    let root = chunk_of(&doc["root"], 0, &mut BTreeSet::new())?;
+    let root = chunk_of(&doc["root"], &mut BTreeSet::new())?;
     Ok(Tree {
         payload,
         origin,
@@ -192,7 +187,7 @@ pub fn parse(bytes: &[u8]) -> Result<Tree, Fault> {
 }
 
 impl Chunk {
-    pub fn each<'a>(&'a self, visit: &mut impl FnMut(&'a Chunk)) {
+    pub(crate) fn each<'a>(&'a self, visit: &mut impl FnMut(&'a Chunk)) {
         visit(self);
         for child in &self.children {
             child.each(visit);
@@ -206,30 +201,27 @@ impl Chunk {
     }
 }
 
-pub fn distance(eye: V3, bounds: [V3; 2]) -> f64 {
+fn distance(eye: V3, bounds: [V3; 2]) -> f64 {
     let gap = |k: usize| (bounds[0][k] - eye[k]).max(0.0).max(eye[k] - bounds[1][k]);
     ops::sqrt((0..3).map(|k| gap(k) * gap(k)).sum::<f64>())
 }
 
-pub fn projected(chunk: &Chunk, eye: V3, focal: Option<f64>, scale: f64) -> f64 {
-    if chunk.error == 0.0 {
-        return 0.0;
-    }
+fn projected(chunk: &Chunk, eye: V3, focal: Option<f64>, scale: f64) -> f64 {
     match focal {
         Some(focal) => chunk.error * focal / distance(eye, chunk.bounds),
         None => chunk.error * scale,
     }
 }
 
-pub struct View {
-    pub eye: V3,
-    pub focal: Option<f64>,
-    pub scale: f64,
-    pub lod_px: f64,
+struct View {
+    eye: V3,
+    focal: Option<f64>,
+    scale: f64,
+    lod_px: f64,
 }
 
 impl View {
-    pub fn of(camera: &Camera, model: &crate::scene::Affine3, lod_px: f64) -> View {
+    fn of(camera: &Camera, model: &crate::scene::Affine3, lod_px: f64) -> View {
         let flat = camera.flat();
         View {
             eye: apply(&crate::cut::inverse(model), camera.eye),
@@ -240,7 +232,7 @@ impl View {
     }
 }
 
-pub fn select<'a>(tree: &'a Tree, view: &View) -> Vec<&'a Chunk> {
+fn select<'a>(tree: &'a Tree, view: &View) -> Vec<&'a Chunk> {
     fn walk<'a>(chunk: &'a Chunk, view: &View, out: &mut Vec<&'a Chunk>) {
         let px = projected(chunk, view.eye, view.focal, view.scale);
         if px <= view.lod_px || chunk.children.is_empty() {
@@ -380,15 +372,17 @@ pub(crate) fn draw(
                 chosen = kept(&solid.id, chosen);
             }
             for chunk in chosen {
-                let Some(payload) = &chunk.payload else {
-                    continue;
-                };
-                let (mesh, name) = payload_mesh(stored, chunk, payload, &path)?;
                 let mut drawn = solid.clone();
                 drawn.id = format!("{}#{}", solid.id, chunk.id);
-                drawn.shape = crate::contributed::asset_shape(&name);
-                drawn.mesh = Some(mesh);
                 drawn.lod = None;
+                match &chunk.payload {
+                    Some(payload) => {
+                        let (mesh, name) = payload_mesh(stored, chunk, payload, &path)?;
+                        drawn.shape = crate::contributed::asset_shape(&name);
+                        drawn.mesh = Some(mesh);
+                    }
+                    None => (drawn.cast_only, drawn.cast_shadow) = (true, false),
+                }
                 out.push(drawn);
             }
         }
@@ -404,13 +398,22 @@ pub fn rows(doc: &Value, scene: &Scene) -> Value {
             continue;
         }
         let prefix = format!("{id}#");
-        let mut drawn: Vec<u32> = (scene.layers.iter())
+        let chunks = (scene.layers.iter())
             .flat_map(|l| &l.solids)
-            .filter_map(|s| s.id.strip_prefix(&prefix)?.parse().ok())
-            .collect();
-        drawn.sort_unstable();
-        drawn.dedup();
-        rows.push(json!({"item": id, "selected": drawn, "drawn": drawn}));
+            .filter_map(|s| {
+                Some((
+                    s.id.strip_prefix(&prefix)?.parse::<u32>().ok()?,
+                    s.cast_only,
+                ))
+            });
+        let (mut selected, mut drawn) = (BTreeSet::new(), BTreeSet::new());
+        for (chunk, empty) in chunks {
+            selected.insert(chunk);
+            if !empty {
+                drawn.insert(chunk);
+            }
+        }
+        rows.push(json!({"item": id, "selected": selected, "drawn": drawn}));
     }
     Value::Array(rows)
 }

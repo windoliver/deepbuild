@@ -99,8 +99,22 @@ fn measured(tree: &Tree, chunk: &Chunk, own: Option<Shape>, read: Read<'_>) -> R
     for child in &chunk.children {
         kids.push(loaded(tree, child, read)?);
     }
+    let filled = |shape: &Option<Shape>| {
+        (shape.as_ref()).is_some_and(|s| match tree.payload {
+            Payload::Mesh => !s.indices.is_empty(),
+            _ => !s.positions.is_empty(),
+        })
+    };
+    let below = kids.iter().any(filled);
+    if filled(&own) != below {
+        let what = format!(
+            "chunk {}: only one of it and its children holds geometry, so its error can't be measured",
+            chunk.id
+        );
+        return Err(Fault::at("out_of_range", Some(chunk.id), what));
+    }
     let trusted = crate::gltf::planted(TRUSTS_DECLARED);
-    if let Some(own) = own.filter(|_| !trusted && kids.iter().any(Option::is_some)) {
+    if let Some(own) = own.filter(|_| !trusted && below) {
         let finest = chunk.children.iter().map(|c| c.error).fold(0.0, f64::max);
         let measured = apart(tree, chunk, &own, &kids)?;
         if chunk.error * (1.0 + 1e-9) < measured + finest {
@@ -122,7 +136,7 @@ fn measured(tree: &Tree, chunk: &Chunk, own: Option<Shape>, read: Read<'_>) -> R
     Ok(())
 }
 
-pub fn checked(bytes: &[u8], read: Read<'_>) -> Result<Tree, Fault> {
+pub(crate) fn checked(bytes: &[u8], read: Read<'_>) -> Result<Tree, Fault> {
     let tree = parse(bytes)?;
     ordered(&tree.root)?;
     let root = loaded(&tree, &tree.root, read)?;

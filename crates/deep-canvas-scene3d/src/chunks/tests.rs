@@ -129,3 +129,16 @@ fn a_child_that_is_not_finer_and_a_payload_outside_its_bounds_are_refused_naming
     let fault = refusal(&bytes, &store).expect("refused");
     assert_eq!((fault.code, fault.chunk), ("chunk_missing", Some(5)));
 }
+
+#[test]
+fn a_root_without_a_payload_over_a_leaf_that_holds_the_mesh_is_refused_naming_the_root() {
+    let mut store = BTreeMap::new();
+    let whole: Box2 = [[-512.0, -512.0], [512.0, 512.0]];
+    let payload = quad(&mut store, whole, 0.0);
+    let leaf = chunk(1, whole, 0.0005, payload, Vec::new());
+    let mut root = chunk(0, whole, 0.001, String::new(), vec![leaf]);
+    root["payload"] = Value::Null;
+    let tree = json!({"layout": LAYOUT, "payload": "mesh", "origin": [0, 0, 0], "root": root});
+    let fault = refusal(tree.to_string().as_bytes(), &store).expect("refused");
+    assert_eq!((fault.code, fault.chunk), ("out_of_range", Some(0)));
+}

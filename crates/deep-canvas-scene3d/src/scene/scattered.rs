@@ -633,6 +633,9 @@ pub(super) fn asset_mesh(
 ) -> Result<(Arc<crate::geom::Mesh>, Option<String>), Refused> {
     let path = format!("items/{id}/params");
     if let Some(tree) = params.get("chunks").and_then(Value::as_str) {
+        if params.get("sha256").is_some() {
+            return refused("out_of_range", format!("{path}/chunks"));
+        }
         return crate::chunks::template((read, files), id, tree);
     }
     let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
