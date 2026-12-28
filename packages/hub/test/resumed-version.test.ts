@@ -118,7 +118,7 @@ async function readingWith(root: string, id: string, text: string): Promise<stri
 }
 
 async function probeEnded(dir: string): Promise<boolean> {
-  const running = () => execFileSync('ps', ['-axo', 'args'], { encoding: 'utf8' }).split('\n').some((line) => line.trim() === `${join(dir, 'codex')} --version`);
+  const running = () => execFileSync('ps', ['-A', '-ww', '-o', 'args='], { encoding: 'utf8' }).split('\n').some((line) => line.trim() === `${join(dir, 'codex')} --version`);
   for (const end = Date.now() + 10_000; Date.now() < end && running(); await new Promise((r) => setTimeout(r, 50))); // deadline: paces a poll the 10 s bound ends
   return !running();
 }
