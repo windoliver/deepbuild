@@ -363,6 +363,7 @@ export class PayloadDrifts {
     if (meta.event === 'SessionStart' && meta.session) this.driftedUnread.delete(meta.session);
     const waiting = heard && !heard.version && meta.session ? meta.session : undefined, drifted = meta.session && this.driftedUnread.get(meta.session);
     if (drifted && !lacks) return void Object.assign(meta, { drift: { version: drifted, lacks: {}, watched: true }, watchOnly: true });
+    if (waiting && !lacks && meta.drift) return void (meta.drift = { version: meta.drift.version, lacks: {}, watched: false });
     if (!meta.drift || !version) return void delete meta.drift;
     if (waiting && lacks) this.driftedUnread.set(waiting, version);
     const at = `${meta.agent}\0${version}`;
