@@ -2,7 +2,7 @@ export const commandsOf = (line: string) => /^deep ([a-z-]+(?: \| [a-z-]+)*)/.ex
 const valueFlags = (usage: readonly string[], args: readonly string[]): [Map<string, boolean>, Set<string>] => {
   const repeats = new Map<string, boolean>();
   const optional = new Set<string>();
-  const lines = usage.filter((one) => commandsOf(one).includes(args[0] ?? ''));
+  const lines = [...usage];
   const formOf = (line: string) => line.split(/\s{2,}/)[0]!.split(' ').slice(2);
   const fits = (line: string) => {
     const words = formOf(line);
@@ -19,7 +19,7 @@ const valueFlags = (usage: readonly string[], args: readonly string[]): [Map<str
       let end = at + 1;
       const value = (upTo: number) => words.slice(at + 1, upTo + 1).join(' ');
       while (end + 1 < words.length && (value(end).match(/</g) ?? []).length > (value(end).match(/>/g) ?? []).length) end++;
-      repeats.set(flag, (repeats.get(flag) ?? false));
+      repeats.set(flag, (repeats.get(flag) ?? false) || /^\.\.\.\]*$/.test(words[end + 1] ?? ''));
       if (words[at + 1]!.startsWith('[')) optional.add(flag);
     });
   }
