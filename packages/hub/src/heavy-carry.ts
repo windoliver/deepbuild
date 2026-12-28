@@ -33,7 +33,7 @@ export async function carriedVerdict(g: HeavyCarry, command: string, cwd: string
   if (!c || !e || c.tree === undefined || c.state !== undefined) return undefined;
   if ((await realpath(cwd).catch(() => cwd)) !== (await topOf(c.cwd)) || !(await g.kept(e.runs))) return undefined;
   const now = await g.o.checkouts().snapshot(cwd).catch(() => undefined);
-  const same = now?.commit === c.snapshot && await installsOf(c.cwd) === await c.installs;
+  const same = now?.commit === c.snapshot && c.rootInstalls !== undefined && await rootInstallsOf(c.cwd) === await c.rootInstalls;
   const [v] = same ? (await g.o.raw(`SELECT handle, outcome FROM verdicts WHERE claim_id = ? AND stale = 0 ORDER BY created DESC LIMIT 1`, [c.claim.slice('claim:'.length)])) as { handle: string | null; outcome: string }[] : [];
   return v ? { verdict: v.handle ?? c.claim, outcome: v.outcome, exit: g.record(e.runs.at(-1)!)?.exit?.code ?? 1 } : undefined;
 }
