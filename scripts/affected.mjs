@@ -412,7 +412,7 @@ export function lintFindings(cwd, name, output, status) {
  * files, is under one core, whatever the load (#4689); with a core or more, or no reading, its failure stands.
  */
 export function classify(failures, findings, baseline, idle = null) {
-  const loaded = typeof idle === 'number' && idle < 1000;
+  const loaded = idle === null || idle < 1000;
   const load = loadavg()[0];
   const known = [], fresh = [], unsure = [];
   for (const failure of failures) {
