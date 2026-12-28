@@ -31,7 +31,7 @@ export function removeScratch(): void {
 export function mergeBaseBuilt(): string {
   const commit = run('git', ['merge-base', 'HEAD', 'origin/main'], repo).trim();
   const root = scratch('base');
-  run('bash', ['-c', 'set -o pipefail; git archive "$1" | tar -xf - -C "$2"', 'bash', commit, root], repo);
+  run('bash', ['-c', 'set -o pipefail; git archive "$1" | tar -xf - -C "$2"', 'bash', commit, root], repo, 30 * 60_000);
   run('npm', ['ci', '--no-audit', '--no-fund'], root, 30 * 60_000);
   run('npm', ['run', 'build', '--workspaces'], root, 30 * 60_000);
   return root;
@@ -46,7 +46,7 @@ function emptyHome(): string {
 export function historyHome(root: string): string {
   const home = emptyHome();
   mkdirSync(join(home, '.deepbuild'), { mode: 0o700 });
-  run(process.execPath, [SEED, join(root, 'packages', 'record', 'dist', 'index.js'), join(home, '.deepbuild', 'ledger.db')], root);
+  run(process.execPath, [SEED, join(root, 'packages', 'record', 'dist', 'index.js'), join(home, '.deepbuild', 'ledger.db')], root, 30 * 60_000);
   return home;
 }
 

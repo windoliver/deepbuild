@@ -44,7 +44,7 @@ beforeAll(async () => {
   measuredOn = fingerprint();
 }, 4 * HOURS);
 
-afterAll(removeScratch);
+afterAll(removeScratch, 30 * 60_000);
 
 function judged(ctx: TestContext, result: LimitResult): void {
   if (result.status === 'INCONCLUSIVE' || result.status === 'BLOCKED') ctx.skip(`${result.status} ${result.reason}`);
