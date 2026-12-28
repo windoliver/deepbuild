@@ -88,6 +88,32 @@ describe('a slow run outdated by a newer claim', () => {
   }, 30_000);
 });
 
+describe("one snapshot of a check running at a time for one session's ask (#29)", () => {
+  it("sends a newer claim's check to the slow lane while an older snapshot's fast run of it is going", async () => {
+    const quick = { ...check, check: 'quick', expected_ms: 1 };
+    const { dir, stop } = gateOn([quick], { budget_ms: 60_000 });
+    expect((await stop('claim:A')).fast).toEqual(['quick']);
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    const newer = await stop('claim:B');
+    expect([newer.fast, newer.slow], "the older snapshot's run is still going, so the newer one takes a queued place").toEqual([[], ['quick']]);
+  }, 30_000);
+
+  it("starts a newer claim's queued slow run only once the older snapshot's run of the check has ended", async () => {
+    const { dir, ends, gate, stop } = gateOn([check]);
+    await stop('claim:A');
+    await gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    await stop('claim:B');
+    await gate.turnEnded('claim:B');
+    await until(() => ends.has('run2'));
+    expect(ends.has('run2'), "the newer snapshot's run waits while the older one's runs").toBe(false);
+    ends.get('run1')!('passed');
+    await until(() => ends.has('run2'));
+    expect(ends.has('run2'), 'and starts once it has ended').toBe(true);
+  }, 30_000);
+});
+
 it('a check that fails with two silencing directives taken out names what each hid, though the run names the second file past what is shown', async () => {
   const directive = (file: string): Added => ({ file, line: 1, end: 1, directive: '// eslint-disable', tools: ['eslint'], from: 0, to: 0, base: null });
   const { dir, ends, gate, stop, recorded } = gateOn([{ ...check, check: 'lint', approved: null, covers: [], source: 'spec' as const }], { raw: async (sql) => (sql.includes('learned_layer') ? [] : [{ ms: 60_000 }]), silencers: { added: async () => () => [directive('src/a.js'), directive('src/b.js')], bare: async () => undefined } });
