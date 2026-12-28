@@ -1,7 +1,12 @@
+import { execFile } from 'node:child_process';
+import { realpath } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import type { RecordedRun } from '@deepbuild/gate';
 import type { Claim, Entry } from './claim-types.js';
 import type { GateOptions } from './gate-options.js';
 import { installsOf } from './shared-runs.js';
+
+const topOf = async (dir: string): Promise<string | undefined> => (await promisify(execFile)('git', ['rev-parse', '--show-toplevel'], { cwd: dir }).catch(() => undefined))?.stdout.trim();
 
 export interface CarriedVerdict { verdict: string; outcome: string; exit: number }
 export interface HeavyCarry {
@@ -20,9 +25,10 @@ export async function carriedVerdict(g: HeavyCarry, command: string, cwd: string
   const runs = (x: Entry): boolean => g.ended(x) && !x.check.timing && !g.onStack(x) && (x.check.command === command || (script?.lines.length === 1 && script.lines[0] === x.check.command));
   const c = [...g.claims].reverse().find((x) => [...x.entries.values()].some(runs));
   const e = c && [...c.entries.values()].find(runs);
-  if (!c || !e || c.cwd !== cwd || c.tree === undefined || c.state !== undefined || !(await g.kept(e.runs))) return undefined;
+  if (!c || !e || c.tree === undefined || c.state !== undefined) return undefined;
+  if ((await realpath(cwd).catch(() => cwd)) !== (await topOf(c.cwd)) || !(await g.kept(e.runs))) return undefined;
   const now = await g.o.checkouts().snapshot(cwd).catch(() => undefined);
-  const same = now?.commit === c.snapshot && await installsOf(cwd) === await c.installs;
+  const same = now?.commit === c.snapshot && await installsOf(c.cwd) === await c.installs;
   const [v] = same ? (await g.o.raw(`SELECT handle, outcome FROM verdicts WHERE claim_id = ? AND stale = 0 ORDER BY created DESC LIMIT 1`, [c.claim.slice('claim:'.length)])) as { handle: string | null; outcome: string }[] : [];
   return v ? { verdict: v.handle ?? c.claim, outcome: v.outcome, exit: g.record(e.runs.at(-1)!)?.exit?.code ?? 1 } : undefined;
 }
