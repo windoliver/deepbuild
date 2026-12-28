@@ -640,7 +640,7 @@ export class GateRunner {
     return expectedMs((query, params) => this.o.raw(query, params), check);
   }
   private outdated(e: Entry): boolean {
-    return !e.runs.length && e.stale;
+    return !e.runs.length && e.newer !== undefined;
   }
   private goingElsewhere(c: Claim, check: string): boolean {
     return (this.claims.get(c.session) ?? []).some((o) => o.claim !== c.claim && o.task === c.task && o.entries.get(check)?.running === true);
