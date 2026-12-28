@@ -364,7 +364,7 @@ export class GateRunner {
   private async keptAll(runs: Pick<Source, 'run'>[]): Promise<boolean> {
     if (!this.o.kept) return true;
     const evidence = runs.flatMap((s) => { const o = this.records.get(s.run)?.output.sha256; return o ? [o.stdout, o.stderr].filter((x) => x !== EMPTY) : []; });
-    return this.o.kept(evidence);
+    return runs.every((s) => this.records.has(s.run)) && this.o.kept(evidence);
   }
   /**
    * Whether the check's runs in `dir` are a journey's on its warm stack (#580): what the app it serves reads is no file
