@@ -352,6 +352,7 @@ export const DRIFT_WORDS: Record<string, (field: string, at: string) => string> 
 export class PayloadDrifts {
   private readonly lacking = new Set<string>();
   private readonly told = new Set<string>();
+  private readonly pending = new Map<string, string[]>();
 
   settle(meta: HookMeta, heard?: { version?: string; covered?: boolean }): void {
     const version = heard ? (heard.covered ? heard.version : undefined) : meta.version ?? meta.drift?.version;
@@ -369,10 +370,23 @@ export class PayloadDrifts {
   }
 
   readings(meta: HookMeta): (readonly [text: string, hook: string | undefined, code: ReadingCode])[] {
-    const { version, lacks } = meta.drift ?? { version: '', lacks: {} };
-    const untold = Object.entries(lacks).filter(([field]) => !this.told.has(`${meta.agent}\0${version}\0${field}`));
-    for (const [field] of untold) this.told.add(`${meta.agent}\0${version}\0${field}`);
-    const said = untold.map(([field, code]) => `This ${meta.event} hook ${DRIFT_WORDS[code]!(field, `${meta.agent} ${version}`)}: it is recorded unverified, and ${meta.agent} ${version}'s holds and every block but the floor are watch-only. The floor still holds: its fail_closed guard entries deny as they do with the hub stopped.`);
-    return [...(meta.unlisted && meta.session ? [[meta.unlisted, meta.id, 'other'] as const] : []), ...said.map((text) => [text, undefined, 'watch_only'] as const)];
+    const unlisted = meta.unlisted && meta.session ? [[meta.unlisted, meta.id, 'other'] as const] : [];
+    if (!meta.drift || !(meta.drift.watched || Object.keys(meta.drift.lacks).length)) return unlisted;
+    const { version, lacks } = meta.drift;
+    const at = `${meta.agent}\0${version}`, by = `${meta.agent} ${version}`;
+    const floor = 'its fail_closed guard entries deny as they do with the hub stopped';
+    const sent = Object.entries(lacks).filter(([field]) => !this.told.has(`${meta.session}\0${at}\0${field}`));
+    for (const [field] of sent) this.told.add(`${meta.session}\0${at}\0${field}`);
+    if (!meta.session) {
+      this.pending.set(at, [...(this.pending.get(at) ?? []), ...sent.map(([field, code]) => `A ${by} ${meta.event} hook with no session ${DRIFT_WORDS[code]!(field, by)}: this session's events are recorded unverified, and its holds and every block but the floor are watch-only. The floor still holds: ${floor}.`)]);
+      return unlisted;
+    }
+    const said = sent.map(([field, code]) => `This ${meta.event} hook ${DRIFT_WORDS[code]!(field, by)}: it is recorded unverified, and ${by}'s holds and every block but the floor are watch-only. The floor still holds: ${floor}.`);
+    const handed = this.pending.get(at) ?? [];
+    this.pending.delete(at);
+    const first = !this.told.has(`${meta.session}\0${at}`);
+    this.told.add(`${meta.session}\0${at}`);
+    const watched = said.length || handed.length || !first ? [] : [`${by}'s payloads differ from the ones its facts record, so this session's events are recorded unverified, and its holds and every block but the floor are watch-only until its facts read the new shape. The floor still holds: ${floor}.`];
+    return [...unlisted, ...[...said, ...handed, ...watched].map((text) => [text, undefined, 'watch_only'] as const)];
   }
 }
