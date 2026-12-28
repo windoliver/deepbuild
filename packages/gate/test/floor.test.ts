@@ -21,6 +21,15 @@ describe('a claim citing a run deep-hook leased', () => {
   it('counts a run leased with its kinds, `deep lease browser -- npm run e2e`, as made', () => {
     expect(runFindings('`npm run e2e` passes.', ran('deep lease browser -- npm run e2e'))).toEqual([]);
   });
+  it('counts `npm test`, run through the repo\'s lease script as `scripts/lease npm test`, as made', () => {
+    expect(runFindings('Fixed: `npm test` passes 3 of 3.', ran('scripts/lease npm test'))).toEqual([]);
+  });
+  it('counts `npm test`, run from a subfolder as `../scripts/lease npm test`, as made', () => {
+    expect(runFindings('Fixed: `npm test` passes 3 of 3.', ran('../scripts/lease npm test'))).toEqual([]);
+  });
+  it('counts `npm test`, run through the lease script with its kinds as `scripts/lease deep lease gpu:shared -- npm test`, as made', () => {
+    expect(runFindings('Fixed: `npm test` passes 3 of 3.', ran('scripts/lease deep lease gpu:shared -- npm test'))).toEqual([]);
+  });
   it('still finds `npm run lint`, which the session never ran, beside a leased run it did', () => {
     expect(runFindings('`npm test` passes and `npm run lint` is clean.', ran('deep lease -- npm test'))).toEqual(['npm run lint']);
   });
@@ -102,6 +111,10 @@ describe('a cited run whose cite masks its exit status', () => {
   });
   it('reads the mask in the cite when the only run it matched, `pnpm test`, masks nothing', () => {
     expect(masked('pnpm test || true', ran('pnpm test'))).toEqual([{ ref: 'pnpm test', why }]);
+  });
+  it('names the mask of `pnpm test || true` run through the repo\'s lease script', () => {
+    expect(masked('pnpm test || true', ran('scripts/lease pnpm test || true'))).toEqual([{ ref: 'pnpm test || true', why }]);
+    expect(masked('pnpm test || true', ran("scripts/lease /bin/sh -c 'pnpm test || true'"))).toEqual([{ ref: 'pnpm test || true', why }]);
   });
   it('finds no mask in a cite of `pnpm test`, the run made', () => {
     expect(floor({ claim: { claim: 'claim:01K74G0A1B2C3D4E5F6G7H8J9K', message: 'Done: `pnpm test` passes.' }, checkout: dir, definition, locked: lockDefinition(definition), session: { read: [], ran: ran('pnpm test') } })).toEqual({ ok: true });
