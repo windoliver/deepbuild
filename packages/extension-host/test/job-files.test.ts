@@ -69,6 +69,17 @@ it('refuses a named file that is a link when its files are stored by path, handi
   }
 });
 
+it('moves no file out of a folder a tool put in place of its outputs\' folder', async () => {
+  const theirs = mkdtempSync(join(tmpdir(), 'job-files-theirs-'));
+  writeFileSync(join(theirs, 'notes.txt'), 'not the tool\'s');
+  const handed: Handed = {};
+  const tools = toolThat((out) => { rmSync(out, { recursive: true }); symlinkSync(theirs, out); }, { files: ['notes.txt'] });
+  await expect(byPath(tools, handed)).rejects.toThrow("writes@1.0.0 replaced its outputs' folder");
+  expect(readdirSync(theirs)).toEqual(['notes.txt']);
+  expect(handed).toEqual({});
+  expect(left()).toEqual([[], []]);
+});
+
 it('refuses a name answered both in {outputs} and in {files} when its files are stored by path', async () => {
   const handed: Handed = {};
   const tools = toolThat((out) => writeFileSync(join(out, 'a'), 'from a file'), { outputs: { a: Buffer.from('in base64').toString('base64') }, files: ['a'] });
