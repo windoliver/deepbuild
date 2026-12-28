@@ -431,8 +431,11 @@ export class Runs {
           }
           const { uncounted } = await this.o.stacks.finish(run.run);
           // Its retry had no kept product, so a stack that served another tree again leaves the run missing.
-          const again = `its stack served another tree again: ${uncounted}`;
-          if (uncounted && !this.o.stopping()) record = run.stack?.fresh ? { ...record, outcome: 'missing', mask: again, failures: [{ test: '(stack)', file: '.', line: 1, stack: null, assertion: false, message: again }, ...record.failures] } : { ...record, outcome: 'uncounted', mask: uncounted };
+          if (uncounted && !this.o.stopping()) record = run.stack?.fresh ? { ...record, outcome: 'missing', mask: `its stack served another tree again: ${uncounted}` } : { ...record, outcome: 'uncounted', mask: uncounted };
+          if (record.outcome === 'missing' && record.mask !== null && run.stack?.fresh) {
+            const named = { test: '(stack)', file: '.', line: 1, stack: null, assertion: false, message: record.mask };
+            record = { ...record, failures: [named, ...record.failures] };
+          }
           return { code: record.exit?.code ?? null, record };
         }
         const result = await this.o.extensions()!.runCheck('command', spec, { checkout: run.cwd, deadline });

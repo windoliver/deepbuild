@@ -18,7 +18,7 @@ export function attributeStack(records: StackRecords, trees: Trees, options: { p
   for (const p of records.processes) {
     for (const path of [p.cwd, ...p.reads]) {
       const at = place(path);
-      if (at === null) return { served: 'unknown', kind: 'process', named: `process ${p.name} (pid ${p.pid}) working in ${p.cwd}${path === p.cwd ? '' : `, reading ${path}`}, in no tree the core knows` };
+      if (at === null) return { served: 'unknown', kind: 'process', named: `process ${p.name} (pid ${p.pid}) at ${path}, in no tree the core knows` };
       if (at !== 'checkout') return { served: 'other', kind: 'process', tree: at, named: `process ${p.name} (pid ${p.pid}) working in ${p.cwd}${path === p.cwd ? '' : `, reading ${path}`}, of ${at}` };
     }
   }
