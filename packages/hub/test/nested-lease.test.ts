@@ -19,7 +19,7 @@ describe("a deep lease naming kinds under another deep lease, as this repo's scr
       const ran = join(home, 'ran');
       const r = await deep(home, home, ['lease', '--', shim, 'lease', 'gpu:exclusive', '--', process.execPath, '-e', `require('node:fs').writeFileSync(${JSON.stringify(ran)}, '')`]);
       expect(r.code, r.stderr).not.toBe(0);
-      expect(r.stderr).toMatch(/^deep lease: .* runs inside another deep lease, which holds its leases; a nested deep lease can't take gpu:exclusive: name it on the outer one, as in `deep lease gpu:exclusive -- <command>`$/m);
+      expect(r.stderr).toMatch(/^deep lease: .* runs with DEEP_LEASED set, inside another deep lease or with it inherited; a nested deep lease can't take gpu:exclusive: name it on the outer one, as in `deep lease gpu:exclusive -- <command>`$/m);
       expect(existsSync(ran), 'the refused command never ran').toBe(false);
     });
   }, 60_000);

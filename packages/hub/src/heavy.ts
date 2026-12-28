@@ -921,7 +921,7 @@ export async function leaseCommand(args: readonly string[]): Promise<number> {
   }
   const spawned = WINDOWS ? [program.at, ...argv.slice(1)] : argv;
   if (process.env.DEEP_LEASED && kinds.length) {
-    process.stderr.write(`deep lease: \`${argv.join(' ')}\` runs inside another deep lease, which holds its leases; a nested deep lease can't take ${kinds.join(', ')}: name it on the outer one, as in \`deep lease ${kinds.join(' ')} -- <command>\`\n`);
+    process.stderr.write(`deep lease: \`${argv.join(' ')}\` runs with DEEP_LEASED set, inside another deep lease or with it inherited; a nested deep lease can't take ${kinds.join(', ')}: name it on the outer one, as in \`deep lease ${kinds.join(' ')} -- <command>\`\n`);
     return 2;
   }
   if (process.env.DEEP_LEASED) return runGroup(spawned, {}, () => undefined);
