@@ -18,7 +18,6 @@ import type { SecretStore } from '@deepbuild/extension-host';
 import { enter, hold, hubSecrets, namesToken, refusedFile, valueOf, type Named } from './held.js';
 import type { Devices } from './trusted.js';
 import { writeAtomic, writeSynced } from './vfs.js';
-import { visible } from './visible.js';
 import { OWNER } from './people.js';
 
 type Obj = Record<string, unknown>;
@@ -108,7 +107,7 @@ const minuteOf = (text: string): number | undefined => { const m = /^(\d\d):(\d\
  */
 export function summaryOf(question: string): string {
   const line = question.split('\n')[0]!.trim();
-  return visible([...scrubText(line).replace(/(sha256:)?[0-9a-f]{16,}/gi, '[hash]')].slice(0, 300).join(''));
+  return scrubText(line).replace(/(sha256:)?[0-9a-f]{16,}/gi, '[hash]').slice(0, 300);
 }
 
 /** A channel's token (#1606): channels.json names it `secret:channels/<name>`, kept under `deepbuild/channels/<name>`. */
