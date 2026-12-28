@@ -152,42 +152,16 @@ fn entry_at(track: &[Value], h: i64, step: u64, seq: u64) -> Option<usize> {
     entries.nth(seq as usize).map(|(at, _)| at)
 }
 
-fn listed(world: &Value, target: &str) -> Vec<String> {
-    let described = world["bodies"].as_object();
-    let in_group = |group: &str| {
-        let member = |shape: &Value| match shape["member"].as_array() {
-            Some(groups) => groups.iter().any(|g| g == group),
-            None => true,
-        };
-        let shaped = |b: &Value| b["shapes"].as_array().is_some_and(|s| s.iter().any(member));
-        let bodies = described.into_iter().flatten();
-        let members = bodies.filter(|(_, b)| shaped(b));
-        members.map(|(id, _)| id.clone()).collect::<Vec<_>>()
-    };
-    let names = world["forces"][target]["applies_to"].as_array();
-    let names = names.into_iter().flatten().filter_map(Value::as_str);
-    names
-        .flat_map(
-            |name| match described.is_some_and(|d| d.contains_key(name)) {
-                true => vec![name.to_string()],
-                false => in_group(name),
-            },
-        )
-        .collect()
-}
-
-fn bodies_of(with: &Value, pushed: &[String], _kind: &str, target: &str) -> Vec<String> {
+fn bodies_of(with: &Value, pushed: &[String], kind: &str, target: &str) -> Vec<String> {
     let ran = |body: &String| with["bodies"].get(body).is_some();
-    if ran(&target.to_string()) {
-        return vec![target.to_string()];
-    }
     let bones = with["bodies"].as_object().into_iter().flatten();
     let bones = bones.filter(|(id, _)| id.starts_with(&format!("{target}#")));
-    let all = pushed
-        .iter()
-        .cloned()
-        .chain(bones.map(|(id, _)| id.clone()));
-    all.filter(ran).collect()
+    let all = match kind {
+        "set" => pushed.to_vec(),
+        "start" => bones.map(|(id, _)| id.clone()).collect(),
+        _ => vec![target.to_string()],
+    };
+    all.into_iter().filter(ran).collect()
 }
 
 fn named(with: &Value, pushed: &[String], kind: &str, target: &str) -> bool {
@@ -220,8 +194,8 @@ fn changed(track: &[Value], at: usize) -> bool {
     before.is_none_or(|e| e["value"] != track[at]["value"])
 }
 
-fn kept_alone(world: &Value, _track: &[Value], _at: usize, row: &Value) -> bool {
-    !only_on_change(world, row)
+fn kept_alone(world: &Value, track: &[Value], at: usize, row: &Value) -> bool {
+    !only_on_change(world, row) || changed(track, at)
 }
 
 fn slot(row: &Value) -> [&Value; 4] {
@@ -249,11 +223,13 @@ fn replaced(
     derived: &[Value],
     with: &[Value],
     later: &[(String, bool)],
-    _world: &Value,
+    world: &Value,
 ) -> Vec<Value> {
     let after = |w: &Value| {
         let from = w["from"].as_str().unwrap_or_default();
-        !from.starts_with("control:") || later.iter().any(|(control, _)| control == from)
+        let derives = |changed: bool| changed || !only_on_change(world, w);
+        let writes = |(control, changed): &(String, bool)| control == from && derives(*changed);
+        !from.starts_with("control:") || later.iter().any(writes)
     };
     let held = |a: &&Value| !derived.iter().any(|d| slot(d) == slot(a));
     let taken = |a: &&Value| with.iter().any(|w| slot(w) == slot(a) && after(w));
@@ -284,6 +260,17 @@ impl Hub<'_> {
             track,
         };
         self.physics_bake_read(&bake, Series::All)
+    }
+
+    fn pushed_by(&self, doc: &str, world: &str) -> BTreeMap<String, Vec<String>> {
+        let Some(form) = self.sessions.get(doc).and_then(|s| s.document()) else {
+            return BTreeMap::new();
+        };
+        let form = self.sourced(form).into_owned();
+        let parsed = form.pointer(&format!("/worlds/{world}"));
+        let parsed = parsed.and_then(|w| crate::physics::checked(&form, w).ok());
+        let forces = parsed.into_iter().flat_map(|w| w.forces);
+        forces.map(|(id, force)| (id, force.applies_to)).collect()
     }
 
     pub(crate) fn input_read(
@@ -328,6 +315,7 @@ impl Hub<'_> {
                 return json!({"rev": rev, "code": r.get("code").cloned().unwrap_or(json!("physics_refused")), "world": world, "issues": r["issues"]});
             }
             let described = &form["worlds"][&world];
+            let pushes = self.pushed_by(&q.doc, &world);
             let world_h = world_step(described);
             let at = stamped(entry["t"].as_i64().unwrap_or(0), world_h);
             let from = format!("control:{control}");
@@ -369,7 +357,7 @@ impl Hub<'_> {
                 let target = d["target"].as_str().unwrap_or_default();
                 let step = d["step"].as_u64().unwrap_or(asked.step);
                 let kind = d["kind"].as_str().unwrap_or_default();
-                let pushed = listed(described, target);
+                let pushed = pushes.get(target).cloned().unwrap_or_default();
                 let applied = moved(&with, &wo, &pushed, kind, target)
                     || self.scenario.planted == Some(Planted::InputRead(Twin::AppliesEveryEntry));
                 let why = match (applied, named(&with, &pushed, kind, target), Some(kind)) {
