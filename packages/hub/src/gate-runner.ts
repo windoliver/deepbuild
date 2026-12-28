@@ -831,7 +831,7 @@ export class GateRunner {
       await this.o.judged?.(r.claim);
       await e.readings;
     });
-    for (const c of slow) claim.entries.set(c.check, { check: c, claim: r.claim, commit: c.commit ?? snapshot, lane: 'slow', runs: [], base: null, outcome: null, running: false, stale: superseded.has(c.check), expected_ms: timed.find((t) => t.c === c)?.ms });
+    for (const c of slow) claim.entries.set(c.check, { check: c, claim: r.claim, commit: c.commit ?? snapshot, lane: 'slow', runs: [], base: null, outcome: null, running: false, stale: superseded.has(c.check), expected_ms: timed.find((t) => t.c === c)!.ms });
     claim.ready = true;
     // Either side of the handoff may arrive first: the reply or the fast lane's last result. Never await the runs
     // in the reply, and never lose the reply when the hold ends before they do (#2075).

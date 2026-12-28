@@ -262,7 +262,7 @@ describe('the expected time each run of a check records (#29)', () => {
     const starts: Parameters<GateOptions['start']>[0][] = [];
     const journey = { ...check, check: 'journey', depth: 'journey' as const, expected_ms: 4_000 };
     let started = (): void => undefined;
-    const { gate, stop } = gateOn([journey], { raw: async () => [], stackStart: async () => 90_000, start: (r) => new Promise((done) => { starts.push(r); started = () => done('run1'); }) });
+    const { gate, stop } = gateOn([journey], { raw: async () => [], stackStart: async () => 90_000, start: (r) => new Promise<string>((done) => { starts.push(r); started = () => done('run1'); }) });
     expect((await stop('claim:A')).slow).toEqual(['journey']);
     await gate.turnEnded('claim:A');
     await until(() => starts.length > 0);
