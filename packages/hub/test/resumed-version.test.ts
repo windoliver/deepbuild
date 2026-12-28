@@ -318,6 +318,27 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
     });
   }, 120_000);
 
+  it(`holds a drifted session's well-formed push again once it starts again on its process's ${CODEX_COVERED}`, async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const s = codexSession(home, 'x47-start-clears', codex.pid);
+      await send(socket, s.hook('SessionStart'));
+      const pending = await probeOpens(codex.dir);
+      try {
+        expect(await holdOf(socket, s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-drifted' }, ['authority-push'])), 'a push that lacks tool_input while the read is pending is watch-only').toBeNull();
+        expect(await holdOf(socket, s.push()), 'the session\'s next well-formed push, the read still pending, is watch-only').toBeNull();
+      } finally {
+        await pending.writeFile(`codex-cli ${CODEX_COVERED}\n`);
+        await pending.close();
+      }
+      expect(await probeEnded(codex.dir), `the version probe answers ${CODEX_COVERED} and ends`).toBe(true);
+      await send(socket, s.hook('SessionStart'));
+      expect(await holdOf(socket, s.push()), `after the session starts again on ${CODEX_COVERED}, a well-formed push is held again`).not.toBeNull();
+    });
+  }, 120_000);
+
   it(`files only a hook that lacks a field under the rollout's ${CODEX_HEAD} while the process's read of ${CODEX_COVERED} is pending, and holds a well-formed push`, async () => {
     await withHub(async (root, home) => {
       writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
