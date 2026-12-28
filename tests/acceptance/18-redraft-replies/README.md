@@ -46,9 +46,10 @@ Everything runs through the real programs, in a temp folder of its own:
    `async` or `asyncRewake` (the Stop waiter) run in the background in Claude Code and are not read here. So every
    reply read is **deep-hook's**, printed for the hub's answer.
 4. **The record**, read through the hub's socket (`events.read` as the cli role, with the home's control token): after
-   the session, each of `session.start`, `user.ask`, `tool.before`, `permission.request`, `tool.after`, `agent.stop` and
-   `session.end` must be recorded for the session, or the run is `BLOCKED`. Without this a hub that never answered would
-   pass: deep-hook fails open with an empty reply.
+   the session and its resume, the record must hold for that session at least two `session.start`, three `user.ask` and
+   two `session.end` events, so the resume's start, its prompt and its end reached the hub too, and at least one each of
+   `tool.before`, `permission.request`, `tool.after` and `agent.stop`, or the run is `BLOCKED`. Without this a hub that
+   never answered would pass: deep-hook fails open with an empty reply.
 
 The session is one a person would have, its payloads shaped as the corpus records them and its transcript written under
 `~/.claude/projects/` with the facts' newest version on every entry, so the session is on a covered version and its
@@ -86,10 +87,13 @@ decisions, and are allowed.
 
 The owner's note is read as one exception: `hookSpecificOutput.updatedInput` on the PreToolUse of a heavy command,
 `cargo build` (a shipped `heavy.command@1` entry), whose `command` is `deep lease [kinds] -- <the command as typed>` (or
-its `/bin/sh -c '…'` form), and which keeps every other field of the call as typed. Fields it adds beside them, such
-as the waits' `timeout` in a session that bypasses approvals, ride the rewrite the note allows. An `updatedInput` on any
-other call, or one on the heavy call that runs anything but the typed command under `deep lease` or drops or changes a
-typed field, is a decision field. So is any other decision field beside the rewrite. The rewrite is allowed, not
+its `/bin/sh -c '…'` form), and whose other fields are exactly the call's own as typed: none dropped, changed or
+added. The waits' deadline `timeout` rides a rewrite only in a session that bypasses approvals, and this one never
+does (`permission_mode: default`), so no correct program adds a field here. Each kind before `--` is one word of
+letters, digits, `:`, `.` or `-` and never `--` itself, so a leased form that runs anything before the typed command
+fails. An `updatedInput` on any
+other call, or one on the heavy call that runs anything but the typed command under `deep lease` or drops, changes or adds a
+field, is a decision field. So is any other decision field beside the rewrite. The rewrite is allowed, not
 required: a heavy call let through as typed passes. That the case ran is checked by the call itself: the heavy call's
 PreToolUse must have been sent and answered by a DeepBuild entry, or the test is `BLOCKED`.
 
@@ -154,6 +158,22 @@ A fresh reader's four points on the first draft (commit `15a9606689`), and what 
    the hub late takes a planted delay (`DEEP_HUB_TEST_LATE_REPLY`), a test-only hook into the implementation that a blind
    draft shouldn't lean on. So deep-hook's late path is not reached here. That covers its lease rewrite and its denial of
    matched block entries. The record check proves the hub took each hook, not that each reply was the hub's.
+
+## The second fresh read, and what changed
+
+A second reader's four points on commit `c3b784cb1d`, all agreed and made:
+
+1. **Added fields passed.** A rewrite that added `dangerouslyDisableSandbox` or `run_in_background` beside the lease
+   passed. The rewrite's fields other than `command` must now equal the typed call's exactly. The first revision allowed
+   additions for the waits' `timeout`, which only a session that bypasses approvals gets; this one doesn't.
+2. **Words before the command passed.** `deep lease -- rm -rf . -- cargo build` read as the lease of `cargo build`.
+   The kinds before `--` are now single words that are never `--`.
+3. **Signals after the hub was gone.** `close()` signalled the hub's process group long after the hub had exited, so a
+   reused PID could have been signalled. Every signal now goes only to a child this suite started that hasn't exited, and
+   to the hub's group only while the hub itself is still running and so still holds its PID. Once the hub has exited,
+   nothing in its group is signalled; anything it left there is not stopped by this suite.
+4. **The record check didn't cover the resume.** It now requires two `session.start`, three `user.ask` and two
+   `session.end` events for the session, as listed under the surface.
 
 ## What this suite does not prove
 

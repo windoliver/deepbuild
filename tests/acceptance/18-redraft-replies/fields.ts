@@ -2,9 +2,10 @@ import { blocked, isObj, parsed, type Hooked, type Json, type Run } from './worl
 
 const TOP_LEVEL = ['decision', 'stopReason'];
 const SPECIFIC = ['permissionDecision', 'permissionDecisionReason', 'decision', 'updatedPermissions', 'updatedMCPToolOutput', 'action', 'content', 'interrupt'];
-const LEASED = /^deep lease (?:\S+ )*-- ([\s\S]+)$/;
+const LEASED = /^deep lease (?:(?!--\s)[\w:.-]+ )*-- ([\s\S]+)$/;
 
-const kept = (input: Json, updated: Json): boolean => Object.keys(input).filter((key) => key !== 'command').every((key) => JSON.stringify(input[key]) === JSON.stringify(updated[key]));
+const others = (input: Json): string => JSON.stringify(Object.keys(input).filter((key) => key !== 'command').sort().map((key) => [key, input[key]]));
+const kept = (input: Json, updated: Json): boolean => others(input) === others(updated);
 
 export function runsUnderLease(input: Json, updated: Json): boolean {
   const typed = typeof input.command === 'string' ? input.command.trim() : undefined;

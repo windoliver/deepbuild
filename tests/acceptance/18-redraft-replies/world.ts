@@ -20,7 +20,7 @@ const STAND_IN = fileURLToPath(new URL('./fixtures/claude-code.mjs', import.meta
 const MODEL = 'claude-haiku-5-5';
 
 export const ISSUE_HOOKS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd'];
-const RECORDED = ['session.start', 'user.ask', 'tool.before', 'permission.request', 'tool.after', 'agent.stop', 'session.end'];
+const RECORDED: Record<string, number> = { 'session.start': 2, 'user.ask': 3, 'tool.before': 1, 'permission.request': 1, 'tool.after': 1, 'agent.stop': 1, 'session.end': 2 };
 
 export function blocked(why: string): never {
   throw Error(`BLOCKED: ${why}`);
@@ -285,14 +285,14 @@ export class World {
 
   async recorded(): Promise<void> {
     if (!this.hub) blocked('no hub was started');
-    let missing: string[] = RECORDED;
+    let missing: string[] = Object.keys(RECORDED);
     for (const end = Date.now() + 60_000; Date.now() < end;) {
-      const kinds = new Set((await this.events()).filter((e) => e.session === this.first).map((e) => e.kind));
-      missing = RECORDED.filter((kind) => !kinds.has(kind));
+      const kinds = (await this.events()).filter((e) => e.session === this.first).map((e) => e.kind);
+      missing = Object.entries(RECORDED).filter(([kind, least]) => kinds.filter((k) => k === kind).length < least).map(([kind, least]) => `${least} ${kind}`);
       if (!missing.length) return;
       sleep(250); // deadline: paces a poll of the record bounded at 60 s
     }
-    blocked(`the record holds no ${missing.join(', ')} event for session ${this.first}, so these replies may be deep-hook's own with the hub away, not the hub's; hub stderr: ${this.hub.stderr().slice(-1500)}`);
+    blocked(`the record holds fewer than ${missing.join(', ')} events for session ${this.first}, its first part and its resume together, so these replies may be deep-hook's own with the hub away, not the hub's; hub stderr: ${this.hub.stderr().slice(-1500)}`);
   }
 
   private async events(): Promise<Ev[]> {
@@ -375,8 +375,9 @@ const alive = (child: ChildProcess): boolean => child.exitCode === null && child
 function stop(child: ChildProcess, group: boolean, name: NodeJS.Signals): void {
   if (child.pid === undefined) return;
   try {
+    if (!alive(child)) return;
     if (group) process.kill(-child.pid, name);
-    else if (alive(child)) child.kill(name);
+    else child.kill(name);
   } catch {
     if (alive(child)) child.kill(name);
   }
