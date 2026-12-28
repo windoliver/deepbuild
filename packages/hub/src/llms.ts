@@ -23,19 +23,21 @@ function specChecks(cwd: string): string {
   const file = join(cwd, '.deepbuild', 'done.yaml');
   if (!existsSync(file)) return NO_SPEC;
   let spec: unknown;
-  try { spec = parseYaml(readFileSync(file, 'utf8')); } catch (error) { return `none: .deepbuild/done.yaml does not read (${(error instanceof Error ? error.message : String(error)).split('\n')[0]}).`; }
+  try { spec = parseYaml(readFileSync(file, 'utf8')); } catch { return UNREAD_SPEC; }
   const done = isObj(spec) && isObj(spec.claims) && isObj(spec.claims.done) && Array.isArray(spec.claims.done.checks) ? spec.claims.done.checks.map(String) : [];
   const named = [...new Set([...(isObj(spec) && isObj(spec.checks) ? Object.keys(spec.checks) : []), ...done])];
   return checksLine(named, done);
 }
 
-export const NO_SPEC = 'none: this folder has no .deepbuild/done.yaml, so no check can decide a task here; propose one with deep_propose.';
-export const checksLine = (named: string[], done: string[]): string => (named.length ? `${named.join(', ')}${done.length ? `; a done claim needs ${done.join(', ')}` : ''}.` : 'none: .deepbuild/done.yaml names no check.');
-export const packsLine = (refs: string[]): string => (refs.length ? `${refs.join(', ')}. deep_kinds lists each one's kinds and recipes.` : 'none installed on this hub.');
+const NO_SPEC = 'none: this folder has no .deepbuild/done.yaml, so no check can decide a task here; propose one with deep_propose.';
+const UNREAD_SPEC = 'unknown: .deepbuild/done.yaml could not be read here; open it for its checks.';
+const UNREAD_HUB = 'unknown: ~/.deepbuild/config.json gives no hub address that reads.';
+const checksLine = (named: string[], done: string[]): string => (named.length ? `${named.join(', ')}${done.length ? `; a done claim needs ${done.join(', ')}` : ''}.` : 'none: .deepbuild/done.yaml names no check.');
+const packsLine = (refs: string[]): string => (refs.length ? `${refs.join(', ')}. deep_kinds lists each one's kinds and recipes.` : 'none installed on this hub.');
 
 function installedPacks(): string {
   let folder: string;
-  try { folder = join(dirname(hubAddress().path), 'packs'); } catch (error) { return `unknown: ${error instanceof Error ? error.message : String(error)}`; }
+  try { folder = join(dirname(hubAddress().path), 'packs'); } catch { return UNREAD_HUB; }
   const refs = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.json')).sort().flatMap((name) => {
     try {
       const pack = JSON.parse(readFileSync(join(folder, name), 'utf8')) as unknown;
@@ -47,7 +49,19 @@ function installedPacks(): string {
 
 export const llmsText = (cwd: string): string => llmsPage(basename(cwd), specChecks(cwd), installedPacks());
 
-export function llmsPage(folder: string, checks: string, packs: string): string {
+export function hookResources(): { resources: ReturnType<typeof deepResources>; texts: Record<string, string>; llms: Record<string, string | string[]> } {
+  const [a, b, c] = ['\u0001', '\u0002', '\u0003'];
+  return {
+    resources: deepResources(),
+    texts: Object.fromEntries([
+      ...EXAMPLES.map((e) => [`deep://examples/${e.family}`, JSON.stringify(e.document)]),
+      ...guideNames().map((name) => [`deep://guides/${name}`, guide(name)!.text]),
+    ]),
+    llms: { page: llmsPage(a, b, c), noSpec: NO_SPEC, unreadSpec: UNREAD_SPEC, unreadHub: UNREAD_HUB, checks: [checksLine([], []), checksLine([a], []), checksLine([a], [b])], packs: [packsLine([]), packsLine([a])] },
+  };
+}
+
+function llmsPage(folder: string, checks: string, packs: string): string {
   return [
     `# DeepBuild in ${folder}`,
     '',

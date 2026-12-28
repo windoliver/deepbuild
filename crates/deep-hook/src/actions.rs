@@ -1,8 +1,8 @@
 //! `deep-hook mcp` and `deep-hook mcp actions`: DeepBuild's two MCP server entries, the deep_* tools and deep-actions
 //! (#363), the plug-ins' two action tools. They are deep-hook rather than Node processes so that a session's servers
 //! fit #824's memory budget: an idle Node process alone holds about 11 MB on the reference Mac (#3504). Each serves
-//! what `deep mcp` or `deep mcp actions` serves, from deep.json and actions.json (scripts/actions-server.mjs writes
-//! them from the hub's own tool lists and codes): newline-delimited JSON-RPC on stdin and stdout, each tool call
+//! what `deep mcp` or `deep mcp actions` serves, from the JSON files beside this one (scripts/actions-server.mjs writes
+//! them from the hub's own tool lists, codes and pages): newline-delimited JSON-RPC on stdin and stdout, each tool call
 //! forwarded to the hub as `deep mcp` forwards it, presenting the agent that started it as its parent. With the hub
 //! away a call is answered within a second that the hub is unreachable, never with a success.
 
