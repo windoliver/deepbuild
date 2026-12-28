@@ -1160,11 +1160,18 @@ export class SessionState {
     let hook: string;
     try { hook = deepHook(); } catch { return unproved; }
     const pid = fd !== undefined && fd >= 0 ? await peerOf(hook, fd) : undefined;
-    const start = pid === undefined ? undefined : await this.startOf(pid, true);
-    if (!start) return unproved;
-    const seen = { pid: pid!, start };
-    if (!named || named.pid === seen.pid) return seen;
-    return this.options.schedule.queue(async () => this.readAgentAbove(seen, true).then((agent) => (agent ? seen : named), () => unproved));
+    if (pid === undefined) return unproved;
+    if (!named || named.pid === pid) {
+      const start = await this.startOf(pid, true);
+      return start ? { pid, start } : unproved;
+    }
+    return this.options.schedule.queue(async () => {
+      const read = await this.aboveOf(pid).catch(() => undefined);
+      if (!read?.actual) return unproved;
+      const seen = { pid, start: read.actual };
+      if ([...this.known().values()].filter((s) => s.pid === pid).at(-1)?.start === read.actual) return seen;
+      try { return read.agent() ? seen : named; } catch { return unproved; }
+    });
   }
 
   async waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }> {
@@ -1321,28 +1328,36 @@ export class SessionState {
     if (mustProve && !peer) throw Error('no peer process');
     if (mustProve && peer?.unproved) throw Error('the OS did not confirm the process its hello names');
     if (!peer) return undefined;
-    // Only a session of another process can be above it (a process table has no cycles): with none, the table isn't read;
-    // with one, the caller's start and the table are read together, not one ps after the other (#2328).
-    const others = [...this.known().values()].some((s) => s.pid > 1 && s.pid !== peer.pid);
-    const [actual, up] = await Promise.all([this.startOf(peer.pid, true), others ? parents() : undefined]);
+    const { actual, agent } = await this.aboveOf(peer.pid);
     if (!actual) throw Error('the peer process start could not be read');
     if (actual !== peer.start && mustProve) throw Error('the peer process is not the one that connected');
     const own = mustProve ? [...this.known().values()].filter((s) => s.pid === peer.pid).at(-1) : undefined;
     if (own && own.start === actual) return own.id;
-    if (actual !== peer.start || !up) return undefined;
-    if (!up.has(peer.pid)) throw Error('the peer process is missing from the process table');
-    const seen = new Set<number>();
-    for (let pid = up.get(peer.pid); pid !== undefined && pid > 1 && !seen.has(pid); pid = up.get(pid)) {
-      seen.add(pid);
-      // A PID another process now holds, with a start time no session recorded (#806's test seam): no agent's tree.
-      if (reusedPids().includes(pid)) continue;
-      // After a `/clear` the process's session is its newest one.
-      const session = [...this.known().values()].filter((s) => s.pid === pid).at(-1);
-      // A start that can't be read (ps failing under load) proves nothing: the session's process still running counts.
-      const start = session ? await this.startOf(pid, true) : undefined;
-      if (session && (start === undefined ? running(pid) : start === session.start)) return session.id;
-    }
-    return undefined;
+    return actual === peer.start ? agent() : undefined;
+  }
+
+  private async aboveOf(peer: number): Promise<{ actual: string | undefined; agent: () => string | undefined }> {
+    // Only a session of another process can be above it (a process table has no cycles): with none, the table isn't read;
+    // with one, the caller's start, the table and those sessions' starts are read together, not one ps after the other (#2328).
+    const others = [...new Set([...this.known().values()].filter((s) => s.pid > 1 && s.pid !== peer).map((s) => s.pid))];
+    const [actual, up, starts] = await Promise.all([this.startOf(peer, true), others.length ? parents() : undefined, Promise.all(others.map((pid) => this.startOf(pid, true)))]);
+    const read = new Map(others.map((pid, i) => [pid, starts[i]]));
+    return { actual, agent: () => {
+      if (!up) return undefined;
+      if (!up.has(peer)) throw Error('the peer process is missing from the process table');
+      const seen = new Set<number>();
+      for (let pid = up.get(peer); pid !== undefined && pid > 1 && !seen.has(pid); pid = up.get(pid)) {
+        seen.add(pid);
+        // A PID another process now holds, with a start time no session recorded (#806's test seam): no agent's tree.
+        if (reusedPids().includes(pid)) continue;
+        // After a `/clear` the process's session is its newest one.
+        const session = [...this.known().values()].filter((s) => s.pid === pid).at(-1);
+        // A start that can't be read (ps failing under load) proves nothing: the session's process still running counts.
+        const start = read.get(pid);
+        if (session && (start === undefined ? running(pid) : start === session.start)) return session.id;
+      }
+      return undefined;
+    } };
   }
 
   async provePeer(context: CallContext, method: string): Promise<string | undefined> {
