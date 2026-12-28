@@ -13,6 +13,23 @@ const SESSION = '6f1c2b9e-1111-4222-8333-444455556666';
 /** A hook request as deep-hook writes it, for a Bash call. */
 const request = (id: string, command: string, extra?: Record<string, unknown>) => bashCall(SESSION, id, command, extra);
 
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+async function recordedCalls(root: string, enough: (order: string[]) => boolean, ms: number): Promise<string[]> {
+  const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
+  try {
+    let order: string[] = [];
+    for (const until = Date.now() + ms; Date.now() < until;) {
+      order = (db.prepare("SELECT id FROM events WHERE kind = 'tool.before' ORDER BY log_pos").all() as { id: string }[]).map((r) => r.id);
+      if (enough(order)) return order;
+      await sleep(50); // deadline: paces the ledger read; the loop's clock bounds the wait
+    }
+    return order;
+  } finally {
+    db.close();
+  }
+}
+
 describe('a running hub', () => {
   it('says so when deep-hook spooled as late a call the hub had answered and recorded', async () => {
     await withHub(async (root) => {
@@ -145,19 +162,13 @@ describe('a running hub', () => {
       mkdirSync(spool, { recursive: true, mode: 0o700 });
       writeFileSync(join(spool, 'spool.jsonl'), early.map((id) => request(id, 'ls early', { late: true })).join(''), { mode: 0o600 });
       expect(await send(join(root, 'hub.sock'), request(first, 'ls first'))).toContain('"ack"');
-      for (const until = Date.now() + 5000; Date.now() < until && !replaying(); await new Promise((r) => setTimeout(r, 5)));
+      for (const until = Date.now() + 5000; Date.now() < until && !replaying();) {
+        await sleep(5); // deadline: paces the spool listing until the replay starts; the loop's clock bounds the wait
+      }
       writeFileSync(join(spool, 'spool.jsonl'), request(spooled, 'ls spooled', { late: true }), { mode: 0o600 });
       expect(replaying(), 'the replay of the five early calls, 300 ms each, still runs when the call spools').toBe(true);
       expect(await send(join(root, 'hub.sock'), request(next, 'ls next'))).toContain('"ack"');
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      let order: string[] = [];
-      try {
-        for (const until = Date.now() + 15_000; Date.now() < until && !(order.includes(spooled) && order.includes(next)); await new Promise((r) => setTimeout(r, 50))) {
-          order = (db.prepare("SELECT id FROM events WHERE kind = 'tool.before' ORDER BY log_pos").all() as { id: string }[]).map((r) => r.id);
-        }
-      } finally {
-        db.close();
-      }
+      const order = await recordedCalls(root, (order) => order.includes(spooled) && order.includes(next), 15_000);
       expect(order.filter((id) => id === spooled || id === next), 'the call spooled during the replay is recorded before the hook that reached the hub after it').toEqual([spooled, next]);
     }, { DEEP_HUB_TEST_CRASH: 'slow:tool.before' });
   }, 30_000);
@@ -169,15 +180,7 @@ describe('a running hub', () => {
       mkdirSync(join(root, 'spool'), { recursive: true, mode: 0o700 });
       writeFileSync(join(root, 'spool', 'spool.jsonl'), request(spooled, 'ls spooled', { late: true }), { mode: 0o600 });
       expect(await send(join(root, 'hub.sock'), request(next, 'ls next'))).toContain('"ack"');
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      let order: string[] = [];
-      try {
-        for (const until = Date.now() + 10_000; Date.now() < until && order.length < 3; await new Promise((r) => setTimeout(r, 50))) {
-          order = (db.prepare("SELECT id FROM events WHERE kind = 'tool.before' ORDER BY log_pos").all() as { id: string }[]).map((r) => r.id);
-        }
-      } finally {
-        db.close();
-      }
+      const order = await recordedCalls(root, (order) => order.length >= 3, 10_000);
       expect(order, 'the hung-up call, then the one spooled after it, then the live one').toEqual([hung, spooled, next]);
     });
   }, 30_000);
@@ -187,15 +190,7 @@ describe('a running hub', () => {
       const [hung, next] = ['01K74FKZVKZGATTBZAEGPRETH0', '01K74FKZVKZGATTBZAEGPRETJ0'];
       await sendAndHangUp(join(root, 'hub.sock'), request(hung, 'ls hung'));
       expect(await send(join(root, 'hub.sock'), request(next, 'ls next'))).toContain('"ack"');
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      let order: string[] = [];
-      try {
-        for (const until = Date.now() + 10_000; Date.now() < until && order.length < 2; await new Promise((r) => setTimeout(r, 50))) {
-          order = (db.prepare("SELECT id FROM events WHERE kind = 'tool.before' ORDER BY log_pos").all() as { id: string }[]).map((r) => r.id);
-        }
-      } finally {
-        db.close();
-      }
+      const order = await recordedCalls(root, (order) => order.length >= 2, 10_000);
       expect(order, 'the hung-up call, then the live one').toEqual([hung, next]);
     });
   }, 30_000);
@@ -207,15 +202,7 @@ describe('a running hub', () => {
       expect(await send(join(root, 'hub.sock'), request(next, 'ls next'))).toContain('"ack"');
       mkdirSync(join(root, 'spool'), { recursive: true, mode: 0o700 });
       writeFileSync(join(root, 'spool', 'spool.jsonl'), request(later, 'ls later', { late: true }), { mode: 0o600 });
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      let order: string[] = [];
-      try {
-        for (const until = Date.now() + 15_000; Date.now() < until && order.length < 3; await new Promise((r) => setTimeout(r, 50))) {
-          order = (db.prepare("SELECT id FROM events WHERE kind = 'tool.before' ORDER BY log_pos").all() as { id: string }[]).map((r) => r.id);
-        }
-      } finally {
-        db.close();
-      }
+      const order = await recordedCalls(root, (order) => order.length >= 3, 15_000);
       expect(order, 'the hung-up call, then the live one, then the one spooled after the live one reached the hub').toEqual([hung, next, later]);
     }, { DEEP_HUB_TEST_CRASH: 'slow:tool.before' });
   }, 30_000);
@@ -227,15 +214,7 @@ describe('a running hub', () => {
       writeFileSync(join(root, 'spool', `replay-${ulid(Date.UTC(2100, 0, 1))}.jsonl`), request('01K74FKZVKZGATTBZAEGPRET90', 'ls kept'), { mode: 0o600 });
       writeFileSync(join(root, 'spool', 'spool.jsonl'), request('01K74FKZVKZGATTBZAEGPRET91', 'ls spooled'), { mode: 0o600 });
       expect(await send(join(root, 'hub.sock'), request('01K74FKZVKZGATTBZAEGPRET92', 'ls now'))).toContain('"ack"');
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      let order: string[] = [];
-      try {
-        for (const until = Date.now() + 5000; Date.now() < until && order.length < 3; await new Promise((r) => setTimeout(r, 50))) {
-          order = (db.prepare("SELECT id FROM events WHERE kind = 'tool.before' ORDER BY log_pos").all() as { id: string }[]).map((r) => r.id);
-        }
-      } finally {
-        db.close();
-      }
+      const order = await recordedCalls(root, (order) => order.length >= 3, 5000);
       expect(order, 'the kept call, then the one spooled after it, then the live one').toEqual(['01K74FKZVKZGATTBZAEGPRET90', '01K74FKZVKZGATTBZAEGPRET91', '01K74FKZVKZGATTBZAEGPRET92']);
     });
   }, 30_000);

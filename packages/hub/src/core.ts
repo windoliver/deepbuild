@@ -77,8 +77,9 @@ import type { ForgeObserver } from './forge-port.js';
 import { ISSUE_LINK, ISSUE_UNREAD, readIssue, recordedFetch, recordedGraphql } from './issue-source.js';
 import { OpenItems } from './open-items.js';
 import { isStatusQuestion, newestClaim, statusAnswer } from './verdict-chat.js';
-import { apiHost, networkCheck, reachable, slackThreads } from './reach.js';
-import { serverErrorStop } from './server-error.js';
+import { networkCheck, slackThreads } from './reach.js';
+import { tryNetwork } from './server-error.js';
+import { LiveOrder } from './live-order.js';
 import { signInCheck } from './sign-in.js';
 
 import { Answers, OF_PROMPT, readsAnswer } from './answers.js';
@@ -318,8 +319,7 @@ export class Core {
   private readonly handlerFailures = new HandlerFailures({ appendCore: (kind, data, extra, who) => this.appendCore(kind, data, extra, who), appendReading: (session, agent, reading) => this.appendReading(session, agent, reading) });
   private stopping = false;
   private replaying: Promise<unknown> | undefined;
-  private readonly replayWaits = new Map<string, Promise<void>>();
-  private readonly waitingLive = new Map<string, { id: string; release: () => void; queued: Promise<void> }[]>();
+  private readonly liveOrder = new LiveOrder();
   private replayRun: Promise<{ lines: Promise<void>; done: Promise<void> } | undefined> | undefined;
   /** Only the drops-post-tool-use and replay-appends-twice plants read them. */
   private dropped = false;
@@ -410,7 +410,7 @@ export class Core {
     this.devices = new Devices(this.root.devices);
     this.confirmer = new Confirmer({ devices: this.devices, key: this.root.confirmKey, ...(options.confirm !== undefined ? { stub: options.confirm } : {}), ...(options.polkit !== undefined ? { polkit: options.polkit } : {}), ...(options.hello !== undefined ? { hello: options.hello } : {}), ...(options.plant ? { plant: options.plant } : {}) });
     // deep-hook's spool in a folder: this machine's own, or one brought here from a host, whose hooks carry its name (#999).
-    this.spoolAt = (dir, host) => new Spool({ dir, held: options.held, plant: options.plant, durable: this.durable, stopping: () => this.stopping, raw: this.raw, appendCore: (kind, data) => this.appendCore(kind, data), tryNetwork: (drafts, meta, tries) => this.tryNetwork(drafts, meta, tries), earlierLiveFirst: (meta) => this.earlierLiveFirst(meta), replay: (drafts, meta) => this.replayed(drafts, host ? { ...meta, host } : meta, true), sync: () => this.record.sync() });
+    this.spoolAt = (dir, host) => new Spool({ dir, held: options.held, plant: options.plant, durable: this.durable, stopping: () => this.stopping, raw: this.raw, appendCore: (kind, data) => this.appendCore(kind, data), tryNetwork: (drafts, meta, tries) => tryNetwork(drafts, meta, this.now, tries), earlierLiveFirst: (meta) => this.liveOrder.earlierFirst(meta), replay: (drafts, meta) => this.replayed(drafts, host ? { ...meta, host } : meta, true), sync: () => this.record.sync() });
     this.spool = this.spoolAt(this.root.spool);
     this.holds = new Holds({
       raw: this.raw, asks: () => this.asks, now: this.now, plant: options.plant, sorter: options.sorter, unproven: (session, issue) => this.judging.unproven(session, issue),
@@ -1211,14 +1211,6 @@ export class Core {
 
   // ---- Hooks.
 
-  /** A stop whose payload says a server_error its facts read as timed_out, under 10 minutes old: the try of the host its API calls go to. */
-  private tryNetwork(drafts: Draft[], meta: HookMeta, tries = new Map<string, Promise<boolean>>()): Promise<void> | undefined {
-    if (!serverErrorStop(meta.agent, meta.fields) || this.now() - (drafts[0]?.ts ?? 0) >= 10 * 60_000) return undefined;
-    const host = apiHost();
-    const trying = tries.get(host) ?? reachable(host);
-    tries.set(host, trying);
-    return trying.then((reached) => { meta.network = { host, reached }; });
-  }
 
   async replayed(drafts: Draft[], meta: HookMeta, starting = false): Promise<boolean> {
     if (meta.late) { this.memory.wentLate(meta); this.untold({ session: meta.session, id: meta.id, event: meta.event }); }
@@ -1227,7 +1219,7 @@ export class Core {
     const known = await this.record.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [meta.id]);
     const item = known.length ? undefined : this.promptItems.read(drafts, meta);
     let aside = false;
-    const skips = !starting && this.replayWaits.has(meta.session);
+    const skips = !starting && this.liveOrder.chained(meta.session);
     const intake = Promise.all([starting || skips ? undefined : this.promptItems.ordering.get(meta.session), item]).then(() => this.queue(async () => {
       aside = starting && !known.length && await this.awaitsEntry(drafts, meta);
       return aside ? { settled: Promise.resolve() } : this.handleHook(drafts, meta, 'hook', true);
@@ -1246,55 +1238,21 @@ export class Core {
     // What deep-hook spooled goes before this hook: a replay's lines, or behind a running replay, the replays to its end, each until its session's first later line.
     const behind = this.spool.keptBefore(meta.session, meta.id) || (this.replaying !== undefined && this.spool.spooledFor(meta.session));
     this.replayLate();
-    const own = behind ? this.spooledDuringReplay() : this.replayRun?.then((run) => run?.lines) ?? (!this.opened ? this.ready : undefined);
-    const waiter = own || this.replayWaits.has(meta.session) ? this.waitLive(meta) : undefined;
-    const replayed = waiter ? this.afterEarlier(meta.session, Promise.race([own, waiter.released])) : undefined;
+    const own = behind ? Promise.resolve(this.replaying).then(() => this.replaying) : this.replayRun?.then((run) => run?.lines) ?? (!this.opened ? this.ready : undefined);
+    const waiter = this.liveOrder.wait(meta, own), replayed = waiter?.replayed;
     // Network work runs before it queues, so it holds no other hook of any session (#85, #2068).
-    const tried = this.tryNetwork(drafts, meta);
+    const tried = tryNetwork(drafts, meta, this.now);
     const item = this.promptItems.read(drafts, meta), prior = this.promptItems.ordering.get(meta.session);
     this.hooksIn++;
     const intake = Promise.all([prior, replayed, tried, item]).then(async () => {
-      try {
-        const duplicate = replayed && (await this.record.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [meta.id])).length > 0;
-        return this.queue(() => this.handleHook(drafts, meta, writer, Boolean(duplicate)));
-      } finally {
-        waiter?.queued();
-      }
+      const duplicate = replayed && (await this.record.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [meta.id])).length > 0;
+      const queued = this.queue(() => this.handleHook(drafts, meta, writer, Boolean(duplicate)));
+      waiter?.queued();
+      return queued;
     }).finally(() => { this.hooksIn--; });
     if (waiter) intake.then(waiter.queued, waiter.queued);
     const handled = intake.then(({ settled }) => settled);
     return tried || item || prior ? this.promptItems.keep(handled, meta, item || prior ? intake : undefined, Boolean(replayed)) : handled;
-  }
-  private afterEarlier(session: string, wait: Promise<unknown> | undefined): Promise<void> {
-    const chained = Promise.all([this.replayWaits.get(session), wait]).then(() => undefined);
-    this.replayWaits.set(session, chained);
-    const done = () => { if (this.replayWaits.get(session) === chained) this.replayWaits.delete(session); };
-    chained.then(done, done);
-    return chained;
-  }
-  private waitLive(meta: HookMeta): { released: Promise<void>; queued: () => void } {
-    let release!: () => void, joined!: () => void;
-    const released = new Promise<void>((resolve) => { release = resolve; });
-    const entry = { id: meta.id, release, queued: new Promise<void>((resolve) => { joined = resolve; }) };
-    const queued = () => { release(); joined(); };
-    const waiting = this.waitingLive.get(meta.session) ?? [];
-    this.waitingLive.set(meta.session, [...waiting, entry]);
-    void entry.queued.then(() => {
-      const left = (this.waitingLive.get(meta.session) ?? []).filter((w) => w !== entry);
-      if (left.length) this.waitingLive.set(meta.session, left);
-      else this.waitingLive.delete(meta.session);
-    });
-    return { released, queued };
-  }
-  private async earlierLiveFirst(meta: HookMeta): Promise<void> {
-    const waiting = this.waitingLive.get(meta.session) ?? [];
-    const going = waiting.slice(0, waiting.findLastIndex((w) => w.id < meta.id) + 1);
-    for (const w of going) w.release();
-    await Promise.all(going.map((w) => w.queued));
-  }
-  private async spooledDuringReplay(): Promise<void> {
-    await this.replaying;
-    await this.replaying;
   }
   /** Whether a hook is a Claude Code prompt whose transcript entry isn't written yet, so its origin can't be read (#567). */
   private async entryLater(meta: HookMeta): Promise<boolean> {
