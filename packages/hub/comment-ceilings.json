@@ -187,7 +187,7 @@
   "packages/hub/src/undo.ts": 4,
   "packages/hub/src/variants.ts": 42,
   "packages/hub/src/verdict-chat.ts": 49,
-  "packages/hub/src/vfs.ts": 36,
+  "packages/hub/src/vfs.ts": 33,
   "packages/hub/src/visible.ts": 20,
   "packages/hub/src/waits.ts": 77,
   "packages/hub/src/watch.ts": 15,

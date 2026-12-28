@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Root } from './paths.js';
-import { type Durable, writeSynced } from './vfs.js';
+import { writeSynced } from './synced-write.js';
+import type { Durable } from './vfs.js';
 import { startOf } from './wire.js';
 
 export type Promotion = { commit: string; previous: string; pid: number; start: number; record?: string; why?: string };
