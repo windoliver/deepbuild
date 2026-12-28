@@ -108,7 +108,7 @@ const minuteOf = (text: string): number | undefined => { const m = /^(\d\d):(\d\
  */
 export function summaryOf(question: string): string {
   const line = question.split('\n')[0]!.trim();
-  return visible(scrubText(line).replace(/(sha256:)?[0-9a-f]{16,}/gi, '[hash]').slice(0, 300));
+  return visible([...scrubText(line).replace(/(sha256:)?[0-9a-f]{16,}/gi, '[hash]')].slice(0, 300).join(''));
 }
 
 /** A channel's token (#1606): channels.json names it `secret:channels/<name>`, kept under `deepbuild/channels/<name>`. */
