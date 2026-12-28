@@ -89,6 +89,7 @@ async function answer(dir: string, text: string): Promise<void> {
 
 const holdOf = async (socket: string, line: string): Promise<number | null> => (JSON.parse(await send(socket, line)) as { hold_until_ms: number | null }).hold_until_ms;
 const payloadOn = (root: string, id: string): boolean => rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS [on] FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos DESC LIMIT 1", id)[0]?.on === 1;
+const payloadNewest = (root: string, id: string) => rows<{ version: string | null; field: string | null }>(root, "SELECT json_extract(data, '$.version') AS version, json_extract(data, '$.field') AS field FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos DESC LIMIT 1", id)[0];
 const payloadRows = (root: string, id: string): number => rows(root, "SELECT 1 FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload'", id).length;
 const drifting = (s: ReturnType<typeof codexSession>, use: string) => s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: use }, ['authority-push']);
 
@@ -442,6 +443,30 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
         await pending.writeFile(`codex-cli ${CODEX_HEAD}\n`);
         await pending.close();
       }
+    });
+  }, 120_000);
+
+  it(`writes a fresh payload watch naming ${CODEX_COVERED} when a session that drifted while its read was pending drifts again once the read answers ${CODEX_COVERED}`, async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const id = 'x47-second-version';
+      const s = codexSession(home, id, codex.pid);
+      await send(socket, s.hook('SessionStart'));
+      const pending = await probeOpens(codex.dir);
+      try {
+        expect(await holdOf(socket, drifting(s, 'push-drifted')), 'a push that lacks tool_input while the read is pending is watch-only').toBeNull();
+      } finally {
+        await pending.writeFile(`codex-cli ${CODEX_COVERED}\n`);
+        await pending.close();
+      }
+      expect(await probeEnded(codex.dir), `the version probe answers ${CODEX_COVERED} and ends`).toBe(true);
+      await recorded(root, id, 'holds.watch', 1);
+      expect(await holdOf(socket, drifting(s, 'push-again')), `a push that lacks tool_input on ${CODEX_COVERED} is watch-only`).toBeNull();
+      expect((await readingWith(root, id, `codex ${CODEX_COVERED}`)).length, `a reading names codex ${CODEX_COVERED}: ${JSON.stringify(readings(root, id))}`).toBeGreaterThan(0);
+      await recorded(root, id, 'holds.watch', 2);
+      expect(payloadNewest(root, id), `the newest payload watch names ${CODEX_COVERED} and tool_input, as the holds and the reading do`).toEqual({ version: CODEX_COVERED, field: 'tool_input' });
     });
   }, 120_000);
 
