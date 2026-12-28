@@ -253,11 +253,11 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
       const s = codexSession(home, id, codex.pid);
       await send(socket, s.hook('SessionStart'));
       const pending = await probeOpens(codex.dir);
-      const other = codexSession(home, 'x47-window-other', process.pid);
-      await send(socket, other.hook('SessionStart'));
-      expect(await holdOf(socket, other.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-other' }, ['authority-push'])), `another session drifts on ${CODEX_HEAD} inside the window`).toBeNull();
       const watches = () => rows<{ on: number; version: string | null }>(root, "SELECT json_extract(data, '$.on') AS on, json_extract(data, '$.version') AS version FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id);
       try {
+        const other = codexSession(home, 'x47-window-other', process.pid);
+        await send(socket, other.hook('SessionStart'));
+        expect(await holdOf(socket, other.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-other' }, ['authority-push'])), `another session drifts on ${CODEX_HEAD} inside the window`).toBeNull();
         expect(await holdOf(socket, s.push()), 'a well-formed push in the window is held for the gate, not watch-only').not.toBeNull();
         await recorded(root, id, 'tool.before', 1);
         expect(watches(), 'the well-formed push writes no payload watch, on or off').toEqual([]);
