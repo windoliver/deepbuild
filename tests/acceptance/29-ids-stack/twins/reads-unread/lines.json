@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/stack.ts": [
+    {
+      "find": [
+        "    for (const path of [p.cwd, ...p.reads]) {"
+      ],
+      "wrong": [
+        "    for (const path of [p.cwd]) {"
+      ]
+    }
+  ]
+}
