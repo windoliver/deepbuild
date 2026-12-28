@@ -790,13 +790,13 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
     && sourceSpans.get(path).some(({ name, leaf, only, skipped }) => leaf && !only && !skipped && (name === null ? tagsWithImports(root, null, path) : tagsIn(name)).some((tag) => counts(tag, path))));
 
   // The twins each unproven test's criteria name, in the order twins.json lists them, one checkout per twin built (#6460).
-  const needs = new Map(), listed = new Map();
+  const needs = new Map(), order = new Map();
   for (const test of runs.tests) {
     const { folder, twins, error } = twinsOf(root, test.path);
     test.twinsError = error;
     test.twins = test.tags.flatMap((tag) => (twins[tag] ?? []).map((twin) => ({ tag, twin, key: `${folder}/twins/${twin}` })));
     if (failedAtAssertion(runs.base.results.get(test.key))) continue;
-    listed.set(folder, Object.values(twins).flat());
+    order.set(folder, Object.values(twins).flat());
     for (const { key } of test.twins) needs.set(key, [...(needs.get(key) ?? []), test]);
   }
   const all = listFiles(root);
@@ -809,7 +809,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
   };
   const configured = needs.size ? new Set([...namedByConfig(root, null, all)].map(fold)) : new Set();
   const applying = [];
-  for (const folder of new Set([...listed].flatMap(([suite, names]) => names.map((name) => `${suite}/twins/${name}`)))) {
+  for (const folder of new Set([...order].flatMap(([suite, names]) => names.map((name) => `${suite}/twins/${name}`)))) {
     if (!needs.has(folder)) continue;
     const twinFiles = [...new Set(needs.get(folder).map(({ path }) => path))];
     const own = all.filter((path) => path.startsWith(`${folder}/`));
