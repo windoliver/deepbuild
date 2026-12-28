@@ -12,9 +12,10 @@ import {
 export const AGENT = fileURLToPath(new URL('./fixtures/agent.mjs', import.meta.url));
 export const DAY = 86_400_000;
 
-export const SLOT_CHECK = '.deepbuild/checks/slot.sh';
-const SLOT_BYTES = (seconds: number) => `#!/bin/sh\n# Drafted check: the change works. It reads the file the change edits, so its key is that file's.\necho "slot check started"\ncat src/auth.ts >/dev/null\nsleep ${seconds}\necho "slot check passed"\n`;
-const SUITE = `const { appendFileSync } = require('node:fs');
+export const SLOT_CHECK = '.deepbuild/checks/slot.mjs';
+export const SUITE_CHECK = '.deepbuild/checks/suite.mjs';
+const SLOT_BYTES = (seconds: number) => `import { readFileSync } from 'node:fs';\nconsole.log('slot check started');\nreadFileSync('src/auth.ts', 'utf8');\nsetTimeout(() => { console.log('slot check passed'); }, ${seconds * 1000});\n`;
+const SUITE = `import { appendFileSync } from 'node:fs';
 const log = process.env.SUITE_LOG;
 const tag = process.env.SUITE_TAG || 'suite';
 const note = (at) => { if (log) appendFileSync(log, JSON.stringify({ tag, at, ts: Date.now(), pid: process.pid }) + '\\n'); };
@@ -26,7 +27,8 @@ setTimeout(() => { note('end'); process.exit(Number(process.env.SUITE_EXIT || 0)
 const LEASE_SCRIPT = '#!/bin/sh\n# This repo\'s lease script: every heavy command shares the machine through it.\nset -eu\nif [ -n "${LEASE_LOG:-}" ]; then printf \'%s\\n\' "$*" >> "$LEASE_LOG"; fi\nexec deep lease -- "$@"\n';
 
 export function draft(ask: string, check: string = SLOT_CHECK, more: Partial<Requirement> & { command?: string } = {}): Draft {
-  const r: Requirement = req('R1', `${ask}: the change works`, { check, on_base: 'passes', ...more });
+  const runs: { command: string } = { command: `node ${check}` };
+  const r: Requirement = req('R1', `${ask}: the change works`, { check, on_base: 'passes', ...runs, ...more });
   return { ask, requirements: [r], deliverables: ['src/auth.ts'], budget: null };
 }
 
@@ -45,8 +47,8 @@ export function slotWorld(o: { drafts: Draft[]; checkSeconds?: number; leaseScri
     writeFileSync(join(w.repo, path), bytes);
     if (mode) chmodSync(join(w.repo, path), mode);
   };
-  put('package.json', `${JSON.stringify({ name: 'shop', version: '1.0.0', private: true, scripts: { test: 'node suite.js' } }, null, 2)}\n`);
-  put('suite.js', SUITE);
+  put('package.json', `${JSON.stringify({ name: 'shop', version: '1.0.0', private: true, scripts: { test: `node ${SUITE_CHECK}` } }, null, 2)}\n`);
+  put(SUITE_CHECK, SUITE);
   put(SLOT_CHECK, SLOT_BYTES(o.checkSeconds ?? 1), 0o755);
   if (o.leaseScript) put('scripts/lease', LEASE_SCRIPT, 0o755);
   for (const [path, bytes] of Object.entries(o.files ?? {})) put(path, bytes);

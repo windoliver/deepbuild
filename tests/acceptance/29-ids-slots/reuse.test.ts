@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { allEvents, BEHAVIOR, cleanup, control, MALFORMED, said, stopHub, type Ev, type Hub } from '../29/h-d.ts';
-import { claimsOf, DAY, draft, finishedOf, runsFor, ShellSession, slotWorld, startHubWith, suiteLog, until, verdictOf, SLOT_CHECK, type SlotWorld } from './h-slots.ts';
+import { claimsOf, DAY, draft, finishedOf, runsFor, ShellSession, slotWorld, startHubWith, suiteLog, until, verdictOf, SLOT_CHECK, SUITE_CHECK, type SlotWorld } from './h-slots.ts';
 
 afterEach(cleanup);
 
@@ -86,7 +86,7 @@ describe('#29.9eedab5e a claim on unchanged sources whose last verdict\'s eviden
 
 describe('#29.45ec06eb an agent\'s full build or e2e suite whose inputs haven\'t changed since the last verdict gets that verdict instead of running again', () => {
   it('#29.45ec06eb after a verdict on the suite the agent ran, the same `npm test` on unchanged inputs is answered with that verdict and the suite never runs a second time', async () => {
-    const w = slotWorld({ drafts: [draft(BEHAVIOR, SLOT_CHECK, { command: 'npm test' }), draft(MALFORMED, SLOT_CHECK, { command: 'npm test' })] });
+    const w = slotWorld({ drafts: [draft(BEHAVIOR, SUITE_CHECK), draft(MALFORMED, SUITE_CHECK)] });
     const hub = await startHubWith(w, HUB_ENV);
     const log = join(w.tmp, 'suite.log');
     try {

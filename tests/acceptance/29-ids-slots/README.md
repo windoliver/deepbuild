@@ -45,11 +45,14 @@ process table, as a real session's does). Nothing calls `@deepbuild/gate`'s `sim
 - **Retention:** the hub's own retention pass (`hub.maintain`, the same pass the hub runs daily) after the hub's clock
   steps 31 days (`test.clock`, served only with `DEEP_HUB_TEST_CLOCK_STEPS=1`). This is the hub's clock, not a model.
 
-The repo every world holds: h-d's world, plus `package.json` (`npm test` runs `suite.js`), `suite.js` (logs its start
+The repo every world holds: h-d's world, plus `package.json` (`npm test` runs `node .deepbuild/checks/suite.mjs`),
+`.deepbuild/checks/suite.mjs` (logs its start
 and end to `$SUITE_LOG`, outside the repo, only when the agent's shell sets it, so no check run writes it), the
-drafted check `.deepbuild/checks/slot.sh` (reads `src/auth.ts`, sleeps, prints, passes), and in one test an executable
+drafted check `.deepbuild/checks/slot.mjs` (a Node program: reads `src/auth.ts`, waits, prints, passes), and in one test an executable
 `scripts/lease` (notes its command in `$LEASE_LOG`, then `exec deep lease -- "$@"`). Each prompt typed is handed a
-definition (DEEP_HUB_TEST_DRAFTS) with one requirement judged by that check, `on_base: passes`.
+definition (DEEP_HUB_TEST_DRAFTS) with one requirement judged by that check, `on_base: passes`, its command
+`node <the check>`. Every check is a Node program the run tracer sees into, so each run counts (a shell check's runs
+are all `uncounted`, which never carry and always run again).
 
 ## Criteria
 
@@ -57,7 +60,7 @@ definition (DEEP_HUB_TEST_DRAFTS) with one requirement judged by that check, `on
 |---|---|---|
 | `#29.91fc3212` ten worktrees never exceed the limit | `slots.test.ts`: ten sessions in ten git worktrees, each editing `src/auth.ts` its own way, stop at once; every claim runs its 3 s check to its end; at most 2 runs (run.started → run.finished) and at most 2 `cpu.slot` leases overlap at any instant; each run's slot is held under its claim's session | `pool-all-cores`: the `cpu.slot` pool is all the cores, so 4 run at once; `checks-unleased`: check runs take no slot, so all ten run at once |
 | `#29.ef5d347f` heavy commands wait for a `cpu.slot` in the hub's lease table, through the repo's lease script, load recorded | `slots.test.ts`, three tests: (1) B's `npm test` holds the one slot heavy commands may take (pool 2, one kept for held stops); A's, asked meanwhile, starts only after B's suite ended, and each suite's slot is in the table under its own session from before its start to after its end; (2) in a repo with `scripts/lease`, the agent's plain `npm test` runs through that script and holds a slot under its session; (3) a suite whose timing test fails ends non-zero and its session's record carries the machine's load (`load N on M cores`) beside the run | `runs-as-written`: the hub's reply leaves a matched call as written, so nothing waits or leases; `own-slot-queue`: `deep lease` takes no `cpu.slot` (a queue of its own), so A runs beside B and no slot is in the table; `no-load-reading`: the command's reading drops the load |
-| `#29.45ec06eb` a heavy command on unchanged inputs gets the last verdict | `reuse.test.ts`: the agent runs `npm test` (the definition's check command too), stops, gets a verdict; next turn, with nothing changed, its `npm test` must not run the suite again, and the call's answer names that verdict's outcome | `runs-as-written` |
+| `#29.45ec06eb` a heavy command on unchanged inputs gets the last verdict | `reuse.test.ts`: the agent runs `npm test`, which runs the suite the definition's check is (`node .deepbuild/checks/suite.mjs`), stops, gets a verdict; next turn, with nothing changed, its `npm test` must not run the suite again, and the call's answer names that verdict's outcome | `runs-as-written` |
 | `#29.9eedab5e` no reuse once retention removed the runs | `reuse.test.ts`: claim A's run; the hub's clock steps 31 days and its retention pass removes A's run output (`evidence.removed`; BLOCKED if it removes none); a claim on A's tree must start its own run of the check and be judged after that run ended; A's verdict stays as it was | `carries-removed-evidence`: whether a run's output is still kept always reads yes |
 | `#29.c1393f6a` unchanged sources reuse the last verdict | `reuse.test.ts`: claim A runs its check; next turn the agent edits `src/auth.ts` and puts it back, so the tree is A's; the claim starts no run of the check and its verdict's outcome is A's | `never-carries`: no result on the same tree ever carries |
 
@@ -103,3 +106,21 @@ every `find` occurs once at the base.
   and `#29.c1393f6a`: the second claim, on the first claim's tree, ran `slot.sh` again. Read at the base, the
   same-session carry (`carriedFrom` in `GateRunner.stop`) should carry it, so the test is kept as the issue states it;
   if it still runs again with stops held, that is a product gap in the carry, not a test fault.
+
+## Round 3 (Spark reading i29x at 80f0a841c0)
+
+- Round 2's check was a shell script running `cat` and `sleep`, which the run tracer can't see into, so every run was
+  `uncounted`: never carried, always run again. That made `#29.c1393f6a` fail for the test's own fault and
+  `#29.9eedab5e`'s pass say nothing. Every check is now a Node program and every requirement's command is
+  `node <the check>`; `#29.45ec06eb`'s check is the suite itself, the same file `npm test` runs.
+- What each test is expected to do on main:
+
+| Test | On main |
+|---|---|
+| `#29.91fc3212` ten worktrees | pass |
+| `#29.ef5d347f` (1) a suite waits for the slot | pass |
+| `#29.ef5d347f` (2) through the repo's lease script | fail, product gap: the hub's reply rewrites the call to `deep lease -- npm test`, never through `scripts/lease` (`LEASE_LOG` empty at rounds 1 and 3) |
+| `#29.ef5d347f` (3) load on a timing failure | pass |
+| `#29.45ec06eb` unchanged inputs get the verdict | fail, product gap: no production code answers a heavy command with a verdict; the leased suite runs again |
+| `#29.c1393f6a` unchanged sources reuse | pass: with counted runs, the same-session carry (`carriedFrom` in `GateRunner.stop`) carries the first claim's result |
+| `#29.9eedab5e` no reuse after retention | expected fail, product gap: the same-session carry asks only that a result ended on the same tree and commit, never whether its runs' output is still kept (`keptAll` guards only the cross-session key carry, #1018), so the second claim carries the removed run's result. Its twin `carries-removed-evidence` then reads the same as main; the test is kept as the issue states it |
