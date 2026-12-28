@@ -37,11 +37,12 @@ async function stackOnCheckout(containers: WarmStack['containers'] = async () =>
     await record.append(CORE, { v: 1, id: ulid(Date.now()), kind, ts: Date.now(), data: data as JsonValue, ...(subject ? { subject } : {}) });
   };
   const app = newRun();
+  const stack = newRun();
   const serving: Serving = {
-    served: { stack: 'stack-1', checkout, ports: {}, ready_ms: 0, steps: [], caches: [], images: [], mounts: [] },
+    served: { stack, checkout, ports: {}, ready_ms: 0, steps: [], caches: [], images: [], mounts: [] },
     env: {}, hosts: [], app, appPorts: [], facts: { services: [] }, digests: {},
   };
-  const warm: WarmStack = { id: newRun(), servicesKey: 'services', last: undefined, open: async () => undefined, serve: async () => serving, containers, end: async () => undefined };
+  const warm: WarmStack = { id: stack, servicesKey: 'services', last: undefined, open: async () => undefined, serve: async () => serving, containers, end: async () => undefined };
   const environment = {
     newRun, up: async () => { throw Error('no up in this test'); }, down: async () => undefined, healthy: async () => true,
     warm: () => warm, wanted: () => true, keys: async () => ({ services: 'services', install: 'install', migrate: 'migrate', seed: 'seed' }),
