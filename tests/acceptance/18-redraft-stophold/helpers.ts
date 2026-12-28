@@ -202,7 +202,6 @@ export function setStopTimeout(w: World, seconds: number): void {
   const stops = ourStops(settings);
   if (stops.length !== 1) throw blocked(`${w.settings} holds ${stops.length} foreground Stop entries running deep-hook, not one`);
   stops[0]!['timeout'] = seconds;
-  settings['env'] = { ...(settings['env'] ?? {}), MCP_TOOL_TIMEOUT: '10000' };
   const partial = `${w.settings}.edit`;
   writeFileSync(partial, `${JSON.stringify(settings, null, 2)}\n`);
   renameSync(partial, w.settings);

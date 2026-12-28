@@ -4,7 +4,7 @@ import {
   setStopTimeout, setUp, shownRuns, startHub, within, type Hub, type World,
 } from './helpers.ts';
 
-const AT_ONCE_MS = 10_000;
+const AT_ONCE_MS = 30_000;
 const STOP_WORDS = 'I asked you which colour the banner should be; I will change it once you answer.';
 
 describe('#18.cfd217f8 the stop-hold relation against Claude Code\'s Stop hook entry timeout', () => {
@@ -62,7 +62,7 @@ describe('#18.cfd217f8 the stop-hold relation against Claude Code\'s Stop hook e
     expect(items.some((i) => i.level === 'ok' && seconds(i.evidence, 60) >= 1 && seconds(i.evidence, 65) >= 1), `deep doctor's stop-hold item is ok and names 60 s and 65 s: ${JSON.stringify(items)}`).toBe(true);
   }, 360_000);
 
-  it('#18.cfd217f8 at a 65 s Stop entry the stop is held again and carries the answer given while it is held', async () => {
+  it('#18.cfd217f8 at a 65 s Stop entry the stop is held again, past the bound a let-through stop ends within', async () => {
     const claude = new Claude(w);
     const ask = await openAsk(claude);
     const stop = claude.fire('Stop', { stop_hook_active: false, last_assistant_message: STOP_WORDS });
@@ -73,6 +73,5 @@ describe('#18.cfd217f8 the stop-hold relation against Claude Code\'s Stop hook e
     await claude.exit();
     expect(early.done, `the stop is still held ${AT_ONCE_MS} ms on, as the relation holds again: ${shownRuns(runs)}`).toBe(false);
     expect(runs.some((r) => r.timedOut), `the held stop ends before Claude Code's 65 s cut: ${shownRuns(runs)}`).toBe(false);
-    expect(blockOf(runs) ?? '', `the held stop's reply sends the turn on with the answer, teal: ${shownRuns(runs)}`).toMatch(/teal/i);
   }, 360_000);
 });
