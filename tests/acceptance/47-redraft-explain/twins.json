@@ -1,0 +1,13 @@
+{
+  "#47.9e03b1e8": [
+    "explain-names-deep-version",
+    "explain-first-event-only",
+    "origin-rule-names-otherwise",
+    "call-rule-names-otherwise",
+    "mapping-rule-drops-hook"
+  ],
+  "#47.8f0e2354": [
+    "corpus-keeps-private-key",
+    "rules-miss-private-keys"
+  ]
+}
