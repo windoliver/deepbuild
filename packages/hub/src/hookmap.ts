@@ -169,6 +169,13 @@ function newest(name: string): string {
   const versions = ((registry().get(name).facts as JsonObject).events as JsonObject).versions as JsonObject;
   return Object.keys(versions).at(-1)!;
 }
+const sameAsNewest = new Map<string, boolean>();
+function readsAsNewest(name: string, version: string, hook: unknown): boolean {
+  const entry = (at: string) => { const schemas = (((registry().get(name).facts as JsonObject).events as JsonObject).versions as JsonObject)[at] as JsonObject; return !isObj(schemas) ? undefined : typeof hook === 'string' && Object.hasOwn(schemas, hook) ? JSON.stringify(schemas[hook]) : ''; };
+  const key = `${name}\0${version}\0${typeof hook === 'string' ? hook : ''}`;
+  if (!sameAsNewest.has(key)) sameAsNewest.set(key, entry(version) === entry(newest(name)));
+  return sameAsNewest.get(key)!;
+}
 /**
  * What a provider's facts say of the mode a turn started in (#3429), for a session paseo's plugin gates: one in which
  * the agent approves its own calls, so paseo raises no request and no call reaches a guard; one that asks; or one the
@@ -321,7 +328,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   const read = registry().mapHook({ ...request, agent: name }, newest(name));
   const heard = meta.version ?? versionOf(meta.transcript);
   const misnamed = (r: { code: string }) => r.code !== 'unknown_event' || payload.hook_event_name !== request.event;
-  if (heard && coveredBy(agent, heard)) meta.drift = { version: heard, lacks: Object.fromEntries((heard === newest(name) ? read : registry().mapHook({ ...request, agent: name }, heard)).readings.filter((r) => Object.hasOwn(DRIFT_WORDS, r.code) && misnamed(r)).map((r) => [r.field, r.code])) };
+  if (heard && coveredBy(agent, heard)) meta.drift = { version: heard, lacks: Object.fromEntries((heard === newest(name) || readsAsNewest(name, heard, payload.hook_event_name) ? read : registry().mapHook({ ...request, agent: name }, heard)).readings.filter((r) => Object.hasOwn(DRIFT_WORDS, r.code) && misnamed(r)).map((r) => [r.field, r.code])) };
   // A hook whose payload field says what it is (#3430) takes the kind of the entry its value lists. A value the facts
   // don't list maps to no event, and the hook is recorded unverified with a reading that names the value.
   if (isObj(rule) && isObj(rule.by)) {
