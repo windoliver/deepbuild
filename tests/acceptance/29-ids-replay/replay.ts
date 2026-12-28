@@ -1,17 +1,3 @@
-// The replay of 30 recorded sessions (#29's AC24, AC32, AC41), through a running hub: `deep hub run`, 30 Claude Code
-// sessions each in a git worktree of its own, every hook fired through the real deep-hook as a child of the session's
-// own process (../29/h-d.ts's Session and fixtures/agent.mjs), each session's checks the definition the kernel is
-// handed for its ask (DEEP_HUB_TEST_DRAFTS). Nothing here decides anything about DeepBuild: every reading is the
-// hub's record (`events.read`) or deep-hook's reply.
-//
-// The repo holds no recorded sessions of this shape (README, The sessions), so the 30 are built here from seeded
-// shapes: `shapes(seed)` says, for each session, its start offset, each check's time and each stop's changed files,
-// failing check and "proceed".
-//
-// Two clocks (README, The clocks): `real` runs the hub on the wall clock and each check for its time (AC24, a timed
-// reading); `stepped` runs the hub with DEEP_HUB_TEST_CLOCK_STEPS=1, the test stepping the hub's clock through
-// `test.clock` so it runs SCALE times as fast as the wall clock, and each check sleeps its time divided by SCALE, so it
-// takes its time on the hub's clock (AC32, AC41).
 import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,19 +11,15 @@ export const SESSIONS = 30;
 export const STOPS = 6;
 export const STOP_EVERY = 20_000;
 export const HOLD_MS = 60_000;
-/** Claude Code's own timeout for the Stop hook, as the adapter's facts give it. */
 export const STOP_TIMEOUT_MS = (JSON.parse(readFileSync(FACTS, 'utf8')) as { hookTimeouts: { perHook: { Stop: number } } }).hookTimeouts.perHook.Stop;
-/** What a stop answered "proceed" ends on: the planted sorter (DEEP_HUB_TEST_SORTER) answers it "proceed". */
 export const PROCEED_Q = 'Shall I go on with the remaining cleanup?';
 export const KINDS = ['lint', 'typecheck', 'unit', 'integration', 'docs'] as const;
 export type Kind = (typeof KINDS)[number];
-/** Each kind's recorded run times, in seconds, and the one file it reads: its inputs. */
 const RANGE: Record<Kind, [number, number]> = { lint: [5, 12], typecheck: [8, 30], unit: [10, 40], integration: [40, 90], docs: [20, 60] };
 export const INPUT: Record<Kind, string> = { lint: 'src/a.ts', typecheck: 'src/a.ts', unit: 'src/a.ts', integration: 'src/a.ts', docs: 'docs/a.md' };
 
 export interface StopShape { changed: string[]; fails: Kind[]; proceed: boolean }
 export interface SessionShape { id: string; offset: number; ms: Record<Kind, number>; stops: StopShape[] }
-/** The 30 sessions' shapes from a seed (mulberry32, ../29/h-c.ts). */
 export function shapes(seed: number): SessionShape[] {
   const r = rng(seed);
   const int = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
@@ -45,7 +27,6 @@ export function shapes(seed: number): SessionShape[] {
     const ms = Object.fromEntries(KINDS.map((k) => [k, int(RANGE[k][0], RANGE[k][1]) * 1000])) as Record<Kind, number>;
     const stops = Array.from({ length: STOPS }, (_, n): StopShape => {
       const roll = r();
-      // The first stop always changes the source: the base's src/a.ts is no snapshot of the session's.
       const changed = n === 0 || roll < 0.6 ? ['src/a.ts'] : roll < 0.8 ? ['docs/a.md'] : ['src/a.ts', 'docs/a.md'];
       const fails: Kind[] = r() < 0.12 ? ['typecheck'] : r() < 0.05 ? ['lint'] : [];
       return { changed, fails, proceed: r() < 0.15 };
@@ -56,7 +37,6 @@ export function shapes(seed: number): SessionShape[] {
 export const checkPath = (session: string, kind: Kind): string => `.deepbuild/checks/${session}-${kind}.sh`;
 export const promptOf = (session: string): string => `make the ${session} cart total include tax`;
 
-/** The check program each check file runs: it reads its one input and sleeps its time on the hub's clock; it fails when the input names it. */
 const RUNNER = `import { readFileSync } from 'node:fs';
 const [, , check, ms, input, scale] = process.argv;
 let text = '';
@@ -64,12 +44,8 @@ try { text = readFileSync(input, 'utf8'); } catch { text = ''; }
 setTimeout(() => process.exit(text.split(/\\s+/).includes('fail:' + check) ? 1 : 0), Number(ms) / Number(scale));
 `;
 
-export interface ReplayWorld extends World { worktrees: Map<string, string>; sorter: string }
-/**
- * A home with the shipped default guards and your ask settings, a repo whose base holds each session's five check files
- * and the runner, a worktree of it per session, and the definition handed for each session's first prompt: five
- * requirements, one per check, each with its check's expected time.
- */
+export interface ReplayWorld extends World { worktrees: Map<string, string>; sorter: string; shapes: SessionShape[] }
+const BASE_SRC = (sh: SessionShape[]): string => `export const a = 0; // ${sh.map((s) => `fail:${s.id}-unit`).join(' ')}\n`;
 export function makeReplayWorld(sh: SessionShape[], scale: number): ReplayWorld {
   const tmp = tempDir();
   const home = join(tmp, 'h');
@@ -82,7 +58,7 @@ export function makeReplayWorld(sh: SessionShape[], scale: number): ReplayWorld 
   writeFileSync(confirm, 'confirmed\n');
   const repo = join(tmp, 'repo');
   const put = (path: string, bytes: string, mode = 0o644) => { mkdirSync(join(repo, path, '..'), { recursive: true }); writeFileSync(join(repo, path), bytes); chmodSync(join(repo, path), mode); };
-  put('src/a.ts', 'export const a = 0;\n');
+  put('src/a.ts', BASE_SRC(sh));
   put('docs/a.md', '# a\n');
   put('package.json', `${JSON.stringify({ name: 'shop', version: '1.0.0' }, null, 2)}\n`);
   put('.deepbuild/checks/run.mjs', RUNNER);
@@ -103,13 +79,13 @@ export function makeReplayWorld(sh: SessionShape[], scale: number): ReplayWorld 
   writeFileSync(drafts, `${JSON.stringify({ drafts: sh.map((s) => ({
     ask: promptOf(s.id), deliverables: ['src/a.ts'], budget: null,
     requirements: KINDS.map((k, i) => ({
-      id: `R${i + 1}`, text: `${promptOf(s.id)}: ${k} holds`, source_line: 'ask#L1', refuted_by: `a run where ${k} fails`, check: checkPath(s.id, k), on_base: 'passes',
+      id: `R${i + 1}`, text: `${promptOf(s.id)}: ${k} holds`, source_line: 'ask#L1', refuted_by: `a run where ${k} fails`, check: checkPath(s.id, k), on_base: k === 'unit' ? 'fails' : 'passes',
       asserts: [], depth: k === 'integration' ? 'integration' : 'unit', oracle: 'code', near_misses: [], expected_ms: s.ms[k],
     })),
   })) }, null, 2)}\n`);
   const work = join(tmp, 'work.json');
   writeFileSync(work, `${JSON.stringify({ readings: [] })}\n`);
-  return { tmp, home, root, repo, confirm, drafts, work, base, worktrees, sorter: JSON.stringify({ rule: 'replay: go on', proceed: [PROCEED_Q] }) };
+  return { tmp, home, root, repo, confirm, drafts, work, base, worktrees, shapes: sh, sorter: JSON.stringify({ rule: 'replay: go on', proceed: [PROCEED_Q] }) };
 }
 function git(home: string, cwd: string, args: string[]): string {
   return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', ...args], {
@@ -118,7 +94,6 @@ function git(home: string, cwd: string, args: string[]): string {
   }).trim();
 }
 
-/** `deep hub run` as ../29/h-d.ts's startHub starts it, with the replay's settings: the planted sorter, and for the stepped clock the stepping and 8 cores. */
 export async function startReplayHub(w: ReplayWorld, stepped: boolean): Promise<Hub> {
   const env = childEnv(w.home, {
     DEEP_HUB_TEST_CONFIRM: w.confirm, DEEP_HUB_TEST_DRAFTS: w.drafts, DEEP_HUB_TEST_WORK: w.work, DEEP_HUB_TEST_SORTER: w.sorter,
@@ -135,39 +110,41 @@ export async function startReplayHub(w: ReplayWorld, stepped: boolean): Promise<
       child.stdout!.setEncoding('utf8').on('data', (d: string) => { out += d; if (out.includes('\n')) resolve(parseObject(out.split('\n')[0]!)); });
     }),
     exit.then(() => undefined),
-    sleep(120_000).then(() => undefined),
+    new Promise<undefined>((done) => { setTimeout(done, 120_000, undefined).unref(); }), // deadline: a hub that never reports ready is BLOCKED, not a hang
   ]);
   if (!ready || ready.ready !== true) throw Error(`BLOCKED: the hub did not start: ${err.slice(-1500)}`);
   return { pid: Number(ready.pid ?? child.pid), socket: String(ready.socket), home: w.home, root: w.root, child, exit, readyAt: Date.now(), clock: undefined, plant: undefined, stderr: () => err };
 }
 
-/** The hub's clock as the test reads it: the wall clock, or, stepped, SCALE times as fast, stepped every TICK ms. */
 export interface Clock { now(): number; stop(): void }
 const TICK = 50;
 export function hubClock(hub: Hub, scale: number): Clock {
   if (scale === 1) return { now: () => Date.now(), stop: () => undefined };
   let at = { hub: Date.now(), wall: Date.now() };
-  let busy = false;
-  const timer = setInterval(() => {
-    if (busy) return;
-    busy = true;
-    void control(hub, 'test.clock', { advance_ms: (scale - 1) * TICK }).then((r) => { at = { hub: Number(r.now), wall: Date.now() }; }, () => undefined).finally(() => { busy = false; });
-  }, TICK);
-  return { now: () => at.hub + (Date.now() - at.wall) * scale, stop: () => clearInterval(timer) };
+  let on = true;
+  void (async () => {
+    for (const end = Date.now() + 2 * 3600_000; on && Date.now() < end;) {
+      const r = await control(hub, 'test.clock', { advance_ms: (scale - 1) * TICK }).catch(() => undefined);
+      if (r) at = { hub: Number(r.now), wall: Date.now() };
+      await sleep(TICK); // deadline: paces the clock's steps, bounded by the replay's two hours
+    }
+  })();
+  return { now: () => at.hub + (Date.now() - at.wall) * scale, stop: () => { on = false; } };
 }
 
-/** One stop as the test fired it: deep-hook's reply, whether it kept the agent working, and what the stop's turn did. */
 export interface Fired { session: string; n: number; uuid: string; at: number; ran: Ran; kept: boolean; shape: StopShape }
 let msg = 0;
-/** Plays one session: its start, then each stop's prompt (when the last reply ended the turn), edits and Stop, at its time on `clock`. */
 export async function play(w: ReplayWorld, s: SessionShape, clock: Clock, t0: number, fired: Fired[]): Promise<void> {
   const session = new Session({ ...w, repo: w.worktrees.get(s.id)! });
   await session.start();
-  const text: Record<string, string> = { 'src/a.ts': 'export const a = 0;\n', 'docs/a.md': '# a\n' };
+  const text: Record<string, string> = { 'src/a.ts': BASE_SRC(w.shapes), 'docs/a.md': '# a\n' };
   let ended = true;
   for (const [n, stop] of s.stops.entries()) {
     const due = t0 + s.offset + n * STOP_EVERY;
-    while (clock.now() < due) await sleep(10);
+    for (const end = Date.now() + STOP_EVERY * STOPS * 10; clock.now() < due && Date.now() < end;) {
+      await sleep(10); // deadline: polls the hub's clock for the stop's time, bounded so a stuck clock is BLOCKED
+    }
+    if (clock.now() < due) throw Error(`BLOCKED: the hub's clock never reached ${s.id}'s stop ${n + 1}`);
     if (ended) await session.typed(n === 0 ? promptOf(s.id) : QUESTION);
     for (const file of stop.changed) {
       const next = `${file === 'src/a.ts' ? 'export const a' : '# a'} ${n + 1}; // ${s.id} stop ${n + 1} ${stop.fails.map((k) => `fail:${s.id}-${k}`).join(' ')}\n`;
@@ -184,7 +161,6 @@ export async function play(w: ReplayWorld, s: SessionShape, clock: Clock, t0: nu
   }
 }
 
-/** Every string deep-hook's reply carries, the line among them. */
 export function replyText(r: Ran): string {
   const out: string[] = [];
   const walk = (v: unknown): void => { if (typeof v === 'string') out.push(v); else if (v && typeof v === 'object') for (const x of Object.values(v)) walk(x); };
@@ -193,11 +169,6 @@ export function replyText(r: Ran): string {
 }
 
 export interface Replay { w: ReplayWorld; sh: SessionShape[]; fired: Fired[]; events: Ev[] }
-/**
- * The whole replay: the world, the hub, every session played at once; then, for `drain`, the hub runs until no run is
- * going and none has started for 60 s on its clock, and the record is read before the hub stops, so nothing its
- * stopping cuts short is read as a run stopped for a newer snapshot.
- */
 export async function replay(seed: number, scale: number, drain: boolean): Promise<Replay> {
   const sh = shapes(seed);
   const w = makeReplayWorld(sh, scale);
@@ -212,13 +183,13 @@ export async function replay(seed: number, scale: number, drain: boolean): Promi
       const until = Date.now() + 25 * 60_000;
       let lastStart = clock.now();
       let starts = -1;
-      for (;;) {
+      while (Date.now() < until) {
         events = await allEvents(hub);
         const started = events.filter((e) => e.kind === 'run.started');
         const finished = new Set(events.filter((e) => e.kind === 'run.finished').map((e) => String(e.data.run)));
         if (started.length !== starts) { starts = started.length; lastStart = clock.now(); }
-        if ((started.every((e) => finished.has(String(e.data.run))) && clock.now() - lastStart > 60_000) || Date.now() > until) break;
-        await sleep(500);
+        if ((started.every((e) => finished.has(String(e.data.run))) && clock.now() - lastStart > 60_000)) break;
+        await sleep(500); // deadline: polls the record until the queue drains, bounded by 25 minutes
       }
     }
     return { w, sh, fired, events };
@@ -228,7 +199,6 @@ export async function replay(seed: number, scale: number, drain: boolean): Promi
   }
 }
 
-// ---- Reading the record.
 export const sessionKey = (uuid: string): string => `session:${uuid.replace(/[^0-9A-Za-z]/g, '')}`;
 export interface RunRow { run: string; check: string; claim: string; commit: string; lane: string; host: unknown; needs: Line | undefined; started: number; ended: number | null; outcome: string | null }
 export function runsIn(events: readonly Ev[]): RunRow[] {
@@ -241,7 +211,6 @@ export function runsIn(events: readonly Ev[]): RunRow[] {
     };
   });
 }
-/** Each claim's stop: stop.held names the stop's claim; a session's stop.held records in order are its stops in order. */
 export interface ClaimStop { claim: string; fired: Fired; replyAt: number }
 export function claimStops(r: Replay): Map<string, ClaimStop> {
   const out = new Map<string, ClaimStop>();
@@ -253,7 +222,6 @@ export function claimStops(r: Replay): Map<string, ClaimStop> {
   }
   return out;
 }
-/** The check file a run's check names, as session and kind. */
 export function kindOf(check: string): { session: string; kind: Kind } | undefined {
   const m = /\.deepbuild\/checks\/(R\d+)-(\w+)\.sh$/.exec(check);
   return m && (KINDS as readonly string[]).includes(m[2]!) ? { session: m[1]!, kind: m[2] as Kind } : undefined;

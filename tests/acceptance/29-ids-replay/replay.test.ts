@@ -1,16 +1,12 @@
-// #29's replay of 30 recorded sessions, a stop every 20 s (AC24, AC32, AC41), through a running hub (README).
 import { availableParallelism, loadavg } from 'node:os';
 import { afterAll, describe, expect, it } from 'vitest';
-import { cleanup } from '../29/h-d.ts';
+import { cleanup, sleep } from '../29/h-d.ts';
 import { HOLD_MS, INPUT, KINDS, STOP_TIMEOUT_MS, claimStops, kindOf, replay, replyText, runsIn, type Replay, type RunRow } from './replay.ts';
 
 const SEED = Number(process.env.AC29_REPLAY_SEED ?? 2924);
-/** The stepped clock runs this many times as fast as the wall clock (AC32, AC41 are not timed). */
 const SCALE = 20;
 afterAll(cleanup);
 
-// ---- The reference-Mac judge, as the timed suites take it from scripts/benchmark.mjs: the machine and its conditions
-// (judgeMachine), and quiet: over three 1 s windows before the replay, other work leaves at most one core busy (idleSince).
 const bench = (await import(new URL('../../../scripts/benchmark.mjs', import.meta.url).href)) as {
   judgeMachine(): { status: 'PASS' | 'INCONCLUSIVE'; reason?: string };
   idleMark(): unknown; idleSince(mark: unknown): number | null;
@@ -21,7 +17,9 @@ async function offReference(): Promise<string | null> {
   const cores = availableParallelism();
   for (let i = 0; i < 3; i++) {
     const mark = bench.idleMark();
-    await new Promise((done) => setTimeout(done, 1000));
+    for (const end = Date.now() + 1000; Date.now() < end;) {
+      await sleep(50); // deadline: the 1 s window idleSince reads the idle cores over
+    }
     const idle = bench.idleSince(mark);
     if (idle === null) return 'the idle cores could not be read';
     if (idle < (cores - 1) * 1000) return `the machine is not quiet: ${(idle / 1000).toFixed(1)} of ${cores} cores idle (1-minute load ${loadavg()[0]!.toFixed(1)})`;
@@ -29,7 +27,6 @@ async function offReference(): Promise<string | null> {
   return null;
 }
 
-/** The line a hold's reply carries: a verdict, or each queued or running check counted with its expected time. */
 function lineProblem(text: string): string | null {
   const verdict = /\b(PASS|FAIL|BLOCKED|INVALID|INCONCLUSIVE) \d+\/\d+|sent back \d\/3/.test(text);
   const unfinished = [...text.matchAll(/(\d+) checks? (running|queued)( · about \d+ (s|min))?/g)];
@@ -46,7 +43,7 @@ describe('#29.cfd7f948 on the reference Mac, with check slots at half its cores,
       return;
     }
     const r = await replay(SEED, 1, false);
-    expect(r.fired.length, 'every stop of the 30 sessions was fired').toBe(30 * 6);
+    if (r.fired.length !== 30 * 6) throw Error(`BLOCKED: ${r.fired.length} of the 180 stops were fired`);
     const ordered = [...r.fired].sort((a, b) => a.at - b.at);
     const bad: string[] = [];
     for (const f of ordered) {
@@ -61,10 +58,8 @@ describe('#29.cfd7f948 on the reference Mac, with check slots at half its cores,
   }, 30 * 60_000);
 });
 
-// ---- AC32 and AC41: the same replay on the hub's stepped clock, played once.
 let played: Promise<Replay> | undefined;
 const stepped = (): Promise<Replay> => (played ??= replay(SEED, SCALE, true));
-/** A run on the claim's snapshot, not on the merge base. */
 const onSnapshot = (r: Replay, run: RunRow): boolean => run.commit !== r.w.base;
 
 describe('#29.0ce6a434 in the replay of 30 recorded sessions, no run in flight is stopped for a newer snapshot, no check has more than one snapshot running and one queued for one ask, and no slow run starts on a snapshot whose fast-lane checks failed, whose stop kept the agent working, or whose check inputs a newer claim had changed', () => {
@@ -72,15 +67,13 @@ describe('#29.0ce6a434 in the replay of 30 recorded sessions, no run in flight i
     const r = await stepped();
     const runs = runsIn(r.events);
     const stops = claimStops(r);
-    expect(r.fired.length, 'every stop of the 30 sessions was fired').toBe(30 * 6);
-    expect(runs.filter((x) => x.lane === 'slow').length, 'the replay started slow runs: one that starts none proves nothing').toBeGreaterThan(0);
+    if (r.fired.length !== 30 * 6) throw Error(`BLOCKED: ${r.fired.length} of the 180 stops were fired`);
+    if (!runs.some((x) => x.lane === 'slow')) throw Error('BLOCKED: the replay started no slow run, so it proves nothing of the queue');
     const bad: string[] = [];
-    // 1. No run in flight stopped: every run the record started ended, and none ended stopped.
     for (const x of runs) {
       if (x.outcome === null) bad.push(`${x.run} (${x.check} on ${x.commit.slice(0, 7)}) never ended`);
       else if (x.outcome === 'stopped') bad.push(`${x.run} (${x.check} on ${x.commit.slice(0, 7)}) was stopped`);
     }
-    // 2. Per ask (a session's one task) and check: no two snapshots' runs at once, no two snapshots queued at once.
     const sessionOf = (claim: string) => stops.get(claim)?.fired.session;
     const byKey = new Map<string, RunRow[]>();
     for (const x of runs) { const s = sessionOf(x.claim); if (s) byKey.set(`${s} ${x.check}`, [...byKey.get(`${s} ${x.check}`) ?? [], x]); }
@@ -98,7 +91,6 @@ describe('#29.0ce6a434 in the replay of 30 recorded sessions, no run in flight i
     }
     const queued = [...places.values()];
     for (const a of queued) for (const b of queued) if (a.key === b.key && a.claim < b.claim && a.from < b.to && b.from < a.to) bad.push(`${a.key}: ${a.claim} and ${b.claim} waited queued at once`);
-    // 3. No slow run on a snapshot that failed fast, whose stop kept the agent working, or a newer claim outdated.
     const fastFailed = new Set(runs.filter((x) => x.lane === 'fast' && (x.outcome === 'failed' || x.outcome === 'overran')).map((x) => x.claim));
     for (const x of runs.filter((y) => y.lane === 'slow' && onSnapshot(r, y)).sort((a, b) => a.started - b.started)) {
       const own = stops.get(x.claim);
@@ -119,14 +111,14 @@ describe('#29.3073a840 in the replay of 30 recorded sessions, every run records 
     const r = await stepped();
     const runs = runsIn(r.events);
     const declared = new Map<string, number>(r.sh.flatMap((s) => KINDS.map((k) => [`.deepbuild/checks/${s.id}-${k}.sh`, s.ms[k]] as const)));
-    expect(runs.length, 'the replay started runs').toBeGreaterThan(0);
+    if (!runs.length) throw Error('BLOCKED: the replay started no run');
+    if (!runs.some((x) => x.commit === r.w.base)) throw Error('BLOCKED: the replay made no run on the merge base, so its unit checks (on_base: fails) never proved their fix there');
     const bad: string[] = [];
     for (const x of runs) {
       const name = `${x.run} (${x.check}, ${x.lane} lane)`;
       if (x.host !== 'local') bad.push(`${name}: host ${JSON.stringify(x.host)}, not "local"`);
       const n = x.needs;
       if (!n) { bad.push(`${name}: no needs recorded`); continue; }
-      // No check of the replay declares cores, memory, a stack or GPUs: one core, no stack slot, no GPU, and a memory figure.
       if (n.cores !== 1) bad.push(`${name}: needs.cores ${JSON.stringify(n.cores)}, not the 1 a check that declares none needs`);
       if (n.stack_slot !== 0) bad.push(`${name}: needs.stack_slot ${JSON.stringify(n.stack_slot)}, not 0`);
       if (n.gpus !== 0) bad.push(`${name}: needs.gpus ${JSON.stringify(n.gpus)}, not 0`);

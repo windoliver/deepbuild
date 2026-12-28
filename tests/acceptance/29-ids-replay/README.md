@@ -17,7 +17,8 @@ Blind acceptance tests for three of #29's criteria, written from the issue, the 
 Run with `npx vitest run tests/acceptance/29-ids-replay` after `npm ci`, the CLI build (`packages/cli/dist/main.js`)
 and `cargo build -p deep-hook` (`target/debug/deep-hook`), as `../29/h-d.ts` needs. Nothing was run on the drafting
 machine (the brief forbids it); the folder was not type-checked with the worktree's own `tsc`, which is missing, but
-the main checkout's `tsc` reports no error in this folder.
+the main checkout's `tsc` reported no error in this folder at the first draft. The round-2 edits (comments removed,
+bounded polls, the `on_base: fails` unit check) were not type-checked.
 
 ## The surface
 
@@ -42,7 +43,7 @@ from seeded shapes (mulberry32, seed `AC29_REPLAY_SEED`, default 2924). Each ses
   `docs/a.md` (20%) or both (20%). The first stop always edits `src/a.ts`.
 - has five checks, each a file `.deepbuild/checks/<session>-<kind>.sh` in the base commit, which the definition names
   with its expected time: lint 5–12 s, typecheck 8–30 s, unit 10–40 s, integration 40–90 s (each reads `src/a.ts`),
-  docs 20–60 s (reads `docs/a.md`). Each check sleeps its time and fails when the file it reads names it
+  docs 20–60 s (reads `docs/a.md`). Unit is `on_base: fails`; the others are `on_base: passes`. Each check sleeps its time and fails when the file it reads names it
   (`fail:<session>-<kind>`). About 12% of stops plant a typecheck failure and about 5% a lint failure.
 - ends about 15% of its stops on a question the planted sorter answers "proceed". The others end on "Done.".
 - types its first prompt, which opens its one ask (`make the <session> cart total include tax`). After a stop whose
@@ -94,10 +95,14 @@ twin keeps every name it touches in use, so the build with it laid stays clean u
 
 ## Not proven, and what may be a product gap
 
-- No `on_base: fails` check is in the replay, so no merge-base run occurs. At the base, a merge-base run's start
-  (`onBase`), a held-out variant's, a journey's retried run and a workspace rerun all pass `expected_ms: null`. Under
-  AC41's "every run … with its expected time", those runs would leave the expected time empty. This is untested here
-  and reported to the caller.
+- A merge-base run at the base: each session's unit check is `on_base: fails`, so once it passes on a snapshot
+  the gate runs it on the merge base (whose `src/a.ts` names every unit check as failing). At the base, `onBase`
+  starts that run with `expected_ms: null`, as it does for a held-out variant's run, a journey's retried run and a
+  workspace rerun. AC41 reads every run of the replay, these included, so `#29.3073a840` is expected to fail at its
+  own assertion on main, naming such a run: a product gap, not a test fault. A replay with no merge-base run is
+  BLOCKED, never a pass.
+- The unit checks declare no `asserts`, so their base failure may not prove the fix, and those claims may read
+  INVALID once the base run ends. Nothing here asserts on a verdict, so that changes no reading.
 - A run stopped for a newer snapshot has no twin. The hub gives the gate runner no way to stop a run, so no single-line
   plant could make one. The test reads `stopped` outcomes all the same.
 - AC24's twins run only on a reference Mac. Off one, the AC24 test skips on every twin as on the base.
@@ -106,3 +111,23 @@ twin keeps every name it touches in use, so the build with it laid stays clean u
   their counts.
 - Whether the command check kind's sandbox lets the check program read its input and sleep as written is assumed from
   `../29/h-d.ts`'s check file, which runs `node` the same way.
+
+## The planted sorter
+
+`DEEP_HUB_TEST_SORTER` is set to `{"rule":"replay: go on","proceed":["Shall I go on with the remaining cleanup?"]}`.
+What it changes, from `packages/hub/src/server.ts` and `holds.ts`:
+
+- `holdFor` holds a Claude Code stop when the sorter is set, even with no open ask, no approved work and no message
+  that may break form. Without it, such a stop gets an empty reply at once and no `stop.held`.
+- `Holds.planted` answers "proceed" to a stop whose last message is exactly that question, with rule `replay: go on`.
+  Every other stop ends on "Done.", which the sorter answers nothing.
+
+A held stop then takes the production path: `StopReply.stopReply` → `StopJudging.judging` / `laneOf` →
+`GateRunner.stop`, and for a reply that ends the turn, `turnEnd` → `GateRunner.turnEnded`. The sorter adds only the
+hold and the "proceed".
+
+## Lints
+
+No `.ts` file here has a comment line other than `// deadline:` markers. Each wait is a bounded poll marked with its
+deadline (the hub's start, the clock's steps, a stop's time, the queue's drain, the idle window). `node
+scripts/comment-ratchet.mjs` and `node scripts/wait-ratchet.mjs` both PASS at this commit.
