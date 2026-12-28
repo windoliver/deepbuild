@@ -1,0 +1,12 @@
+{
+  "adapters/index.mjs": [
+    {
+      "find": [
+        "  const event = { kind: rule.kind, data: { ...common, ...fill(rule.data, payload) }, rule: pointer('mapping', hook, ...by) };"
+      ],
+      "wrong": [
+        "  const event = { kind: rule.kind, data: { ...common, ...fill(rule.data, payload) }, rule: pointer('mapping', ...by) };"
+      ]
+    }
+  ]
+}
