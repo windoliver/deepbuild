@@ -636,8 +636,11 @@ export class GateRunner {
     return undefined;
   }
 
+  private expectedMs(check: string): Promise<number | null> {
+    return expectedMs((query, params) => this.o.raw(query, params), check);
+  }
   private async expectedOf(check: ClaimCheck): Promise<number | null> {
-    return check.expected_ms ?? await expectedMs((query, params) => this.o.raw(query, params), check.check);
+    return check.expected_ms ?? await this.expectedMs(check.check);
   }
 
   /**
@@ -775,7 +778,7 @@ export class GateRunner {
       claim.entries.set(c.check, { ...kept, check: c, claim: r.claim, runs: [...carried.runs], stale: false });
     }
     // The fast lane: on_base fails first, then the rest, each group shortest first, ties in the definition's order.
-    const timed = await Promise.all(toRun.map(async (c, i) => ({ c, i, ms: ((await this.expectedOf(c)) ?? 0) + (checkout && c.depth === 'journey' ? (await this.o.stackStart?.(checkout, r.cwd)) ?? 0 : 0) })));
+    const timed = await Promise.all(toRun.map(async (c, i) => ({ c, i, ms: (c.expected_ms ?? (await this.expectedMs(c.check)) ?? 0) + (checkout && c.depth === 'journey' ? (await this.o.stackStart?.(checkout, r.cwd)) ?? 0 : 0) })));
     timed.sort((a, b) => (a.c.on_base === 'fails' ? 0 : 1) - (b.c.on_base === 'fails' ? 0 : 1) || a.ms - b.ms || a.i - b.i);
     const free = Array.from({ length: Math.max(0, this.o.slots().free) }, () => readyAt);
     const budgetEnd = r.stopAt + this.o.budget_ms;
@@ -1080,7 +1083,7 @@ export class GateRunner {
       const unforeseen = !loop.due && UNFORESEEN.has(loop.origin ?? '');
       const next = loop.due ? loop.due.at : unforeseen ? repliedAt + GRACE_MS : Infinity;
       const free = await this.slotTimes(now);
-      const timed = (await Promise.all(slow.map(async (e) => ({ e, ms: (await this.expectedOf(e.check)) ?? 0 })))).filter(({ e }) => !end.placed?.has(e));
+      const timed = (await Promise.all(slow.map(async (e) => ({ e, ms: e.check.expected_ms ?? (await this.expectedMs(e.check.check)) ?? 0 })))).filter(({ e }) => !end.placed?.has(e));
       // Finish every queue-time read before placing any check: a prompt, newer reply or joining definition
       // can intervene, but placement and consuming the turn-end reading must be one synchronous step.
       if (claim && (this.turnEnds.get(claim) !== end || !c?.ready)) return;
@@ -1142,7 +1145,7 @@ export class GateRunner {
     const free = [...Array.from({ length: Math.max(0, this.o.slots().free) }, () => now), ...going];
     for (const [, e] of this.queue.inStartOrder()) {
       free.sort((a, b) => a - b);
-      if (free.length) free[0]! += (await this.expectedOf(e.check)) ?? 0;
+      if (free.length) free[0]! += e.check.expected_ms ?? (await this.expectedMs(e.check.check)) ?? 0;
     }
     return free;
   }
