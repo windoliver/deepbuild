@@ -200,6 +200,26 @@ describe('a running hub', () => {
     });
   }, 30_000);
 
+  it('records a live call that waits behind a replay before a later call of its session spooled during that replay', async () => {
+    await withHub(async (root) => {
+      const [hung, next, later] = ['01K74FKZVKZGATTBZAEGPRETK0', '01K74FKZVKZGATTBZAEGPRETM0', '01K74FKZVKZGATTBZAEGPRETN0'];
+      await sendAndHangUp(join(root, 'hub.sock'), request(hung, 'ls hung'));
+      expect(await send(join(root, 'hub.sock'), request(next, 'ls next'))).toContain('"ack"');
+      mkdirSync(join(root, 'spool'), { recursive: true, mode: 0o700 });
+      writeFileSync(join(root, 'spool', 'spool.jsonl'), request(later, 'ls later', { late: true }), { mode: 0o600 });
+      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
+      let order: string[] = [];
+      try {
+        for (const until = Date.now() + 15_000; Date.now() < until && order.length < 3; await new Promise((r) => setTimeout(r, 50))) {
+          order = (db.prepare("SELECT id FROM events WHERE kind = 'tool.before' ORDER BY log_pos").all() as { id: string }[]).map((r) => r.id);
+        }
+      } finally {
+        db.close();
+      }
+      expect(order, 'the hung-up call, then the live one, then the one spooled after the live one reached the hub').toEqual([hung, next, later]);
+    }, { DEEP_HUB_TEST_CRASH: 'slow:tool.before' });
+  }, 30_000);
+
   it('replays a kept file before the spool after it, whatever the clock says', async () => {
     await withHub(async (root) => {
       // A replay kept a file named in 2100, then the clock stepped back; a call spooled since comes after it.
