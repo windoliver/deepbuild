@@ -1,0 +1,5 @@
+{
+  "#6497.ce943e70": ["follows-only-direct-named-imports"],
+  "#6497.d87f1334": ["drops-unresolved-imports"],
+  "#6497.fd293285": ["loses-a-helper-of-18"]
+}
