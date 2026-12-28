@@ -1,0 +1,12 @@
+{
+  "adapters/index.mjs": [
+    {
+      "find": [
+        "  return { from: found.from, data, rule: pointer('mapping', 'UserPromptSubmit', 'origin', 'rules', index) };"
+      ],
+      "wrong": [
+        "  return { from: found.from, data, rule: pointer('mapping', 'UserPromptSubmit', 'origin', 'otherwise') };"
+      ]
+    }
+  ]
+}

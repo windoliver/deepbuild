@@ -1,0 +1,12 @@
+{
+  "packages/cli/src/main.ts": [
+    {
+      "find": [
+        "    for (const { kind, rule } of events) {"
+      ],
+      "wrong": [
+        "    for (const { kind, rule } of events.slice(0, 1)) {"
+      ]
+    }
+  ]
+}
