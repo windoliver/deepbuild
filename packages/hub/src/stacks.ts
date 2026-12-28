@@ -226,11 +226,12 @@ export class Stacks {
     const of = (step: string): number => median(ran.filter((s) => s.step === step).map((s) => s.ms));
     const w = this.warm.get(worktree);
     const keys = await this.o.environment.keys(folder).catch(() => undefined);
-    const last = want.fresh ? undefined : w?.stack.last;
+    const last = w?.stack.last;
     const steps = (['services', 'install', 'migrate', 'seed'] as const).filter((s) => !keys || !last || keys[s] !== last[s]);
     const pool = (await this.o.leases().kinds()).find((k) => k.name === 'stack.slot')?.match ?? '';
     const free = w !== undefined || this.warm.size < Number(/\d+/.exec(pool)?.[0] ?? 0) || this.reclaimable() !== undefined;
-    return steps.reduce((n, s) => n + of(s), 0) + of('clone') + of('app') + (free ? 0 : this.waitMs());
+    const reused = want.base && w !== undefined && keys?.services === w.stack.servicesKey;
+    return steps.filter((s) => !reused || s !== 'install').reduce((n, s) => n + of(s), 0) + of('clone') + of('app') + (free ? 0 : this.waitMs());
   }
 
   /** Sessions retained by the core until their stack's keys have been released. */
