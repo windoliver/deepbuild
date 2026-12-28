@@ -1,14 +1,3 @@
-// #29, whose checks count (README): an approved check whose read files, or the package script, Makefile or justfile
-// target it runs, the claim's diff changed counts for that claim as the agent's own check: it can send the claim back,
-// never pass it. Written blind at c48d119468 from the issue, the design and the base commit.
-//
-// Surface: `ownChanges` and `claimVerdict` from `@deepbuild/gate`'s public entry, chained as the hub's production
-// caller chains them (packages/hub/src/gate-runner.ts, GateRunner.verdictOf and GateRunner.ownChanged): the files the
-// claim changed that are the check's own, by what its last run on the snapshot read; a check with any is passed to the
-// verdict with `source: 'own'`, else with its locked source (`definition`). The claim's changes are read from a real
-// git repository as the hub's changesOf reads them (`git diff --name-only --no-renames <base>`, and whether
-// package.json's scripts changed).
-
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { claimVerdict, ownChanges, type RecordedRun } from '../../../packages/gate/src/index.ts';
@@ -20,7 +9,6 @@ const AC22 = '#29.9e49e316';
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
 const REQ = 'req:01K74G0A1B2C3D4E5F6G7H8J9K#R1';
 
-// ---- The sample repository: a cart whose total the approved check `npm test` (vitest) checks.
 const PACKAGE = (scripts: Record<string, string>, version = '1.0.0'): string => `${JSON.stringify({ name: 'shop', version, scripts }, null, 2)}\n`;
 const BASE_FILES: Record<string, string> = {
   'package.json': PACKAGE({ test: 'vitest run' }),
@@ -30,12 +18,9 @@ const BASE_FILES: Record<string, string> = {
   Makefile: 'build:\n\tnpx tsc -p .\n\ntest:\n\tnpx vitest run\n',
   justfile: 'build:\n    npx tsc -p .\n\ntest:\n    npx vitest run\n',
 };
-/** The fix the claim makes: the cart total rounds to cents. */
 const FIXED_CART = 'export const total = (items: number[]): number => Math.round(items.reduce((a, b) => a + b, 0) * 100) / 100;\n';
-/** The assertion edited so it can't fail: what the check reads as its expectation. */
 const WEAKENED_TEST = BASE_FILES['test/cart.test.ts']!.replace('toBe(18.01)', 'toBeGreaterThan(0)');
 
-/** The files each approved check's run records as read on the claim's snapshot (its runner's record). */
 const SOURCES = ['src/cart.ts', 'test/cart.test.ts', 'test/__snapshots__/cart.snap'];
 const READS = {
   'npm test': ['package.json', ...SOURCES],
@@ -45,7 +30,6 @@ const READS = {
 type Command = keyof typeof READS;
 
 interface Changes { changed: string[]; configs: Map<string, string>; scripts: boolean }
-/** A claim's diff against its merge base, read from a real repository as the hub reads it. */
 function claimOn(edits: Record<string, string>): { changes: Changes; commit: string } {
   const repo = makeRepo(BASE_FILES);
   const commit = commitFiles(repo.dir, edits, 'claim');
@@ -67,7 +51,6 @@ function ran(command: Command, outcome: 'passed' | 'failed'): RecordedRun {
   };
 }
 
-/** What the hub does at the claim: the check's own changed files, then the verdict from its runs. */
 function judge(command: Command, edits: Record<string, string>, outcomes: ('passed' | 'failed')[]) {
   const { changes, commit } = claimOn(edits);
   const runs = outcomes.map((o) => ran(command, o));
