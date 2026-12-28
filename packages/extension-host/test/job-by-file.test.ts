@@ -24,6 +24,12 @@ it('a kind declares an input as given by file with by_file true or false, and su
   }
 });
 
+it('a kind with an input given by file declares no pick that shows inputs beside its pictures', () => {
+  const pick = { pictures: ['out'], beside: { source: 'source' }, question: 'Take it?' };
+  expect(kindOf('test.read', { ...kind({}), pick }).pick).toEqual(pick);
+  expect(() => kindOf('test.read', { ...kind({ by_file: true }), pick })).toThrow("the job kind test.read's pick shows inputs beside its pictures, which it reads as bytes: a kind with an input by_file declares no beside");
+});
+
 it('a tool declares the most its files may hold together as out_mb, whole MiB from 1 to 16384', () => {
   expect(toolOf('test.read', tool({ out_mb: 16384 }), folder).out_mb).toBe(16384);
   for (const wrong of [0, -1, 1.5, 16385, '64']) expect(() => toolOf('test.read', tool({ out_mb: wrong }), folder), JSON.stringify(wrong)).toThrow("reads@1.0.0's out_mb is the most its files in its outputs' folder may hold together, in whole MiB up to 16384");
