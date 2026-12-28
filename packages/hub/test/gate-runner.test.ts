@@ -31,6 +31,7 @@ function checkoutsOf(dir: string): ReturnType<GateOptions['checkouts']> {
     budget: () => ({ since: Date.now() }),
     snapshot: async () => { git('add', '-A'); return { commit: `snap${++snapshots}`, wrote: true, tree: git('write-tree') }; },
     checkout: async () => ({ dir, commit: 'snap' }),
+    baseCheckout: async () => ({ dir, commit: 'base', standIns: [] }),
     ended: async () => undefined,
   } as unknown as ReturnType<GateOptions['checkouts']>;
 }
@@ -241,5 +242,19 @@ describe("the hub's timing rerun sets a run aside by the gate package's rule, se
     expect(timed()?.counted, 'the failed run under load counts').toEqual(['run1']);
     expect(timed()?.outcome, 'and decides the check with no run alone').toBe('FAIL');
     expect(ends.has('run2')).toBe(false);
+  }, 30_000);
+});
+
+describe('the expected time each run of a check records (#29)', () => {
+  it("gives a fix check's run on the merge base the expected time its check declares", async () => {
+    const starts: Parameters<GateOptions['start']>[0][] = [];
+    const fix = { ...check, on_base: 'fails' as const, expected_ms: 34_000 };
+    const { ends, gate, stop, ended } = gateOn([fix], { raw: async () => [], start: async (r) => { starts.push(r); return `run${starts.length}`; } });
+    await stop('claim:A');
+    await gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    ended('run1', 'passed', '');
+    await until(() => starts.length > 1);
+    expect(starts.map((r) => [r.commit, r.expected_ms]), 'the slow run and its run on the merge base each carry the declared 34 s').toEqual([['snap1', 34_000], ['base', 34_000]]);
   }, 30_000);
 });
