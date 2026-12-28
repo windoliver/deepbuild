@@ -1,0 +1,10 @@
+{
+  "#28.db9d8e6e": ["stale-never"],
+  "#28.01fda197": ["declared-only-path", "no-carry", "inputs-ignored"],
+  "#28.a1f0d956": ["declared-only-reads"],
+  "#28.b89748ce": ["no-carry", "inputs-ignored"],
+  "#28.4ed2e64e": ["commit-and-digest"],
+  "#28.2ec89f99": ["carry-removed-evidence", "runs-rewritten", "fail-to-old-claim"],
+  "#28.66edef46": ["counted-on-commit-only", "no-carry"],
+  "#28.7241672d": ["verdict-row-in-place"]
+}

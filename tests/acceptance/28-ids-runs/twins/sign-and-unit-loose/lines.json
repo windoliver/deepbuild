@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/runs.ts": [
+    {"find": ["  const m = /^(\\d+)(?:\\.(\\d+))?%$/.exec(accept);"], "wrong": ["  const m = /^-?(\\d+)(?:\\.(\\d+))?%?$/.exec(accept);"]}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "spikes/80/decision.json": [
+    {
+      "find": [
+        "        \"codexDesktopMode\": \"gated\","
+      ],
+      "wrong": [
+        "        \"codexDesktopMode\": \"watch-only\","
+      ]
+    }
+  ]
+}

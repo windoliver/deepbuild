@@ -304,6 +304,28 @@
       }
     ]
   },
+  "life.table@1": {
+    "program": "567c88adfa30653d2dbec861ce9fd5b4e73b5ce1625788382c68f6788d2f1c4b",
+    "twins": [
+      {
+        "asset": "fc1925474c1bbf6a166376ffb453b3e85c9ddb47d3b8572e0fae74c7432e121a",
+        "valid": false,
+        "offset": 40
+      },
+      {
+        "asset": "82ee2075cacd4f0223321a07b97e62614230b555da46f871e60e017c2ea0cc31",
+        "valid": false,
+        "offset": 248
+      }
+    ],
+    "fixtures": [
+      {
+        "asset": "534911e1d46206fa474addaeffa9b2f267003aac8d32cc0c54ea1ed865b8579f",
+        "valid": true,
+        "offset": null
+      }
+    ]
+  },
   "story.graph@1": {
     "program": "67c064e2fdd24473c51dcbde77edf72862d32b23762769065ec3d13f8d3eba68",
     "twins": [
