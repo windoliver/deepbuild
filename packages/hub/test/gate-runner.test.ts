@@ -261,7 +261,7 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
       ended: async () => undefined,
     } as unknown as ReturnType<GateOptions['checkouts']>;
   }
-  async function failedOnce(own: Partial<typeof check>, files: Record<string, string> = {}, claimedIn = '', extra: Partial<GateOptions> = {}, early?: { joins: boolean; then: (dir: string) => void }) {
+  async function failedOnce(own: Partial<typeof check>, files: Record<string, string> = {}, claimedIn = '', extra: Partial<GateOptions> = {}, early?: { joins: boolean; then: (dir: string) => void }, ran: Partial<RecordedRun> = {}) {
     let at = '';
     const checks = [{ ...check, command: 'npm test', ...own }];
     const { ends, gate, dir } = gateOn(checks, {
@@ -282,12 +282,14 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     }
     await stop(early ? { definition: 'locked', joins: true } : {});
     gate.turnEnded('claim:A');
-    await until(() => ends.has('run1'));
-    gate.recorded('run1', {
-      run: 'run1', outcome: 'failed', testsRun: 1, failures: [], evidence: [], read: [], mask: null, exit: { code: 3, signal: null, cause: 'exit' },
-      output: { stdout: '', stderr: '', sha256: { stdout: '', stderr: '' } }, attempts: [], seeded: [], contract: null,
-    } as unknown as RecordedRun);
-    ends.get('run1')!('failed');
+    if (!own.prerequisite) {
+      await until(() => ends.has('run1'));
+      gate.recorded('run1', {
+        run: 'run1', outcome: 'failed', testsRun: 1, failures: [], evidence: [], read: [], mask: null, exit: { code: 3, signal: null, cause: 'exit' },
+        output: { stdout: '', stderr: '', sha256: { stdout: '', stderr: '' } }, attempts: [], seeded: [], contract: null, ...ran,
+      } as unknown as RecordedRun);
+      ends.get('run1')!(ran.outcome ?? 'failed');
+    }
     await until(() => gate.verdictOf('claim:A')?.outcome !== 'pending');
     const held = mkdtempSync(join(tmpdir(), 'heavy-reuse-'));
     dirs.push(held);
@@ -370,6 +372,31 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     const dep = (dir: string, version: string) => writeFileSync(join(dir, 'node_modules', 'dep', 'package.json'), `{"version":"${version}"}`);
     const { dir, asked } = await failedOnce({}, { '.gitignore': 'node_modules/\n', 'node_modules/dep/package.json': '{"version":"1.0.0"}' }, '', {}, { joins: true, then: (at) => dep(at, '2.0.0') });
     dep(dir, '1.0.0');
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a release check pinned to a commit of its own again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({ commit: 'c1' });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it("runs a check whose prerequisite failed, so it never ran, on an unchanged tree", async () => {
+    const { asked } = await failedOnce({ prerequisite: { outcome: 'failed', cause: 'the merge with main has conflicts' } });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a check of what no file holds again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({ fresh: true });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a check the gate stopped at its deadline again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({}, {}, '', {}, undefined, { outcome: 'overran', cause: { cause: 'deadline' } });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a check the gate stopped at its memory cap again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({}, {}, '', {}, undefined, { cause: { cause: 'memory' } });
     expect((await asked('npm test')).status).not.toBe('reused');
   }, 30_000);
 
