@@ -18,10 +18,14 @@ const steps = {
   script: { kind: 'lane', bound: 600, run: ['node', 'scripts/size-ratchet.mjs'] },
 };
 const cargoLine = (state, counts) => `test result: ${state}. ${counts}; 0 measured; 0 filtered out; finished in 0.1s\n`;
-const passed = cargoLine('ok', '3 passed; 0 failed; 0 ignored');
+const passed = cargoLine('ok', '3 passed; 0 failed; 0 ignored'), none = cargoLine('ok', '0 passed; 0 failed; 0 ignored');
+const target = (path, text) => `     Running ${path} (target/debug/deps/x-0a1b2c3d)\n\n${text}`;
 const expected = [
   ['a passed cargo test', 'cargo', 0, passed, 'PASS'],
   ['a cargo filter that matches nothing', 'cargo', 0, cargoLine('ok', '0 passed; 0 failed; 0 ignored'), 'INCONCLUSIVE'],
+  ['a cargo test file with no test on this machine, beside passed ones,', 'cargo', 0, target('tests/mac.rs', none) + target('tests/fine.rs', passed), 'INCONCLUSIVE'],
+  ['a cargo test file whose tests a filter leaves out, beside passed ones,', 'cargo', 0, target('tests/other.rs', none.replace('0 filtered', '4 filtered')) + target('tests/fine.rs', passed), 'PASS'],
+  ['a library with no test of its own, beside passed ones,', 'cargo', 0, target('unittests src/lib.rs', none) + target('tests/fine.rs', passed), 'PASS'],
   ['a compile under a test grant', 'cargo', 0, `   Compiling deep-show v0.1.0\n${passed}`, 'INVALID'],
   ['passed tests beside a nonzero exit', 'cargo', 1, passed, 'INCONCLUSIVE'],
   ['a compile error', 'build', 101, 'error: could not compile `x`\n', 'FAIL'],
@@ -236,6 +240,8 @@ test('node steps read by what each test did, not by the words their output holds
     'tests/nests.test.mjs': "import assert from 'node:assert/strict';\nimport test from 'node:test';\ntest('nests', () => assert.deepEqual({ a: { f() {} } }, {}));\n",
     'tests/full.test.mjs': "import test from 'node:test';\ntest('writes', () => { throw Error('ENOSPC: no space left on device, write'); });\n",
     'tests/halts.test.mjs': "import test from 'node:test';\ntest('passes', () => {});\ntest('halts', () => new Promise(() => setTimeout(() => process.exit(0), 50)));\ntest('never runs', () => { throw Error('it ran'); });\n",
+    'tests/cannot.test.mjs': "import test from 'node:test';\ntest('draws', () => { throw Error('BLOCKED: no screen here'); });\n",
+    'tests/unsure.test.mjs': "import assert from 'node:assert/strict';\nimport test from 'node:test';\ntest('times', () => assert.equal(1, 2, 'INCONCLUSIVE: load 40'));\n",
     'tests/killed.test.mjs': `${red}test('dies', () => new Promise(() => setTimeout(() => process.kill(process.pid, 'SIGKILL'), 50)));\n`,
     'tests/strays.test.mjs': `${red}test('strays', () => { setTimeout(() => { throw Error('late'); }, 0); });\ntest('waits', () => new Promise((done) => setTimeout(done, 50)));\n`,
   });
@@ -244,6 +250,7 @@ test('node steps read by what each test did, not by the words their output holds
     'n-passes': ['PASS', run('passes')], 'n-spec': ['PASS', { run: ['node', '--test', '--test-reporter=spec', 'tests/passes.test.mjs'] }], 'n-skips': ['INCONCLUSIVE', run('skips')], 'n-none': ['INCONCLUSIVE', run('passes', 'none')],
     'n-fails': ['FAIL', run('adds')], 'n-throws': ['INCONCLUSIVE', run('throws')], 'n-adds': ['RED', fails('adds')], 'n-script': ['RED', fails('script')], 'n-title': ['FAIL', fails('title')], 'n-quotes': ['FAIL', fails('quotes')],
     'n-named': ['RED', fails('named')], 'n-nests': ['FAIL', run('nests')], 'n-full': ['INCONCLUSIVE', run('adds', 'full')], 'n-halts': ['INCONCLUSIVE', run('halts')], 'n-killed': ['INCONCLUSIVE', fails('killed')], 'n-strays': ['INCONCLUSIVE', fails('strays')],
+    'n-cannot': ['BLOCKED', run('cannot')], 'n-unsure': ['INCONCLUSIVE', run('unsure')], 'n-both': ['FAIL', run('adds', 'cannot')], 'n-red-beside': ['INCONCLUSIVE', fails('adds', 'cannot')],
     'n-dies': ['INCONCLUSIVE', fails('adds', 'dies')], 'n-globs': ['BLOCKED', fails('adds', 'absent-*')],
   }, [builds]);
 });
@@ -269,6 +276,8 @@ test('vitest steps read by what each test did, not by the words their output hol
     'v/wraps/x.test.ts': one("test('wraps', () => {", `  try { expect(1, '${WORDS}').toBe(2); } catch (cause) { throw new Error('Property failed after 1 tests', { cause }); }`, '});'),
     'v/softly/x.test.ts': one(`test('softly', () => { expect.soft(1, 'other words').toBe(2); expect.soft(1, '${WORDS}').toBe(2); });`),
     'v/extends/x.test.ts': one(`expect.extend({ toHold: () => ({ pass: false, message: () => '${WORDS}' }) });`, "test('extends', () => { (expect(1) as any).toHold(); });"),
+    'v/cannot/x.test.ts': one("test('draws', () => { throw new Error('BLOCKED: no screen here'); });"),
+    'v/unsure/x.test.ts': one("test('times', () => { expect(1, 'INCONCLUSIVE: load 40').toBe(2); });"),
     'v/empty/notes.ts': 'export const none = true;\n',
   });
   const run = (...folders) => ({ run: ['node', 'node_modules/vitest/vitest.mjs', 'run', '--reporter=verbose', ...folders.map((folder) => `v/${folder}/`)] }), fails = (...folders) => ({ ...run(...folders), fails: WORDS });
@@ -276,6 +285,7 @@ test('vitest steps read by what each test did, not by the words their output hol
   await reading(box, 'vitests', {
     'v-passes': ['PASS', run('passes')], 'v-rooted': ['PASS', rooted('v')], 'v-slash': ['PASS', rooted('v/')], 'v-skips': ['INCONCLUSIVE', run('skips')], 'v-later': ['INCONCLUSIVE', run('later')], 'v-hollow': ['INCONCLUSIVE', run('hollow')], 'v-empty': ['INCONCLUSIVE', run('passes', 'empty')], 'v-late': ['INCONCLUSIVE', run('late')],
     'v-rejects': ['RED', { ...run('rejects'), fails: 'instead of rejecting' }], ...Object.fromEntries(['named', 'resolves', 'polls', 'wraps', 'softly', 'extends'].map((folder) => [`v-${folder}`, ['RED', fails(folder)]])),
+    'v-cannot': ['BLOCKED', run('cannot')], 'v-unsure': ['INCONCLUSIVE', run('unsure')], 'v-both': ['FAIL', run('adds', 'unsure')], 'v-red-beside': ['INCONCLUSIVE', fails('adds', 'cannot')],
     'v-fails': ['FAIL', run('adds')], 'v-adds': ['RED', fails('adds')], 'v-title': ['FAIL', fails('title')], 'v-dies': ['INCONCLUSIVE', fails('adds', 'dies')], 'v-beside': ['INCONCLUSIVE', fails('adds', 'late')],
   }, [builds]);
 });
@@ -383,6 +393,13 @@ function cargoOf(t, box, sccache) {
   mkdirSync(bin, { recursive: true });
   for (const name of ['cargo', 'rustc']) symlinkSync(join(toolchain(), name), join(bin, name));
   sccache(join(bin, 'sccache'));
+  limits(box, `# this machine's own\n[cache.disk]\nsize = ${LIMIT}\n`);
+}
+const LIMIT = 5_000_000_000;
+function limits(box, text) {
+  const folder = join(box.home, '.config/sccache');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'config'), text);
 }
 const compile = { name: 'compiles', kind: 'build', bound: 240, run: ['cargo', 'build', '--locked'] };
 const realSccache = join(homedir(), '.cargo/bin/sccache');
@@ -402,10 +419,12 @@ test('cargo steps read by what each test did, not by the words their output hold
     'tests/title.rs': `#[test]\nfn first() {\n    panic!("other words");\n}\n#[test]\nfn second() {\n    panic!("others again");\n}\n#[test]\nfn third() -> Result<(), String> {\n    Err("${WORDS}".into())\n}\n`,
     'tests/leaves.rs': '#[test]\nfn passes() {}\n#[test]\n#[ignore]\nfn waits() {}\n',
     'tests/dies.rs': '#[test]\nfn dies() {\n    std::process::abort();\n}\n',
+    'tests/mac.rs': '#![cfg(target_os = "macos")]\n#[test]\nfn draws() {}\n',
+    'tests/cannot.rs': '#[test]\nfn draws() {\n    panic!("BLOCKED: no GPU here");\n}\n',
   });
   cargoOf(t, box, (file) => symlinkSync(realSccache, file));
-  const all = ['--no-fail-fast', ...['adds', 'title', 'leaves', 'dies', 'fine', 'halts'].flatMap((name) => ['--test', name])];
-  const cases = { 'c-adds': ['RED', WORDS, ['--test', 'adds']], 'c-fails': ['FAIL', undefined, ['--test', 'adds']], 'c-title': ['FAIL', WORDS, ['--test', 'title']], 'c-leaves': ['INCONCLUSIVE', undefined, ['--test', 'leaves']], 'c-dies': ['INCONCLUSIVE', WORDS, ['--no-fail-fast', '--test', 'adds', '--test', 'dies']], 'c-halts': ['INCONCLUSIVE', undefined, ['--test', 'fine', '--test', 'halts']] };
+  const all = ['--no-fail-fast', ...['adds', 'title', 'leaves', 'dies', 'fine', 'halts', 'mac', 'cannot'].flatMap((name) => ['--test', name])];
+  const cases = { 'c-adds': ['RED', WORDS, ['--test', 'adds']], 'c-fails': ['FAIL', undefined, ['--test', 'adds']], 'c-title': ['FAIL', WORDS, ['--test', 'title']], 'c-leaves': ['INCONCLUSIVE', undefined, ['--test', 'leaves']], 'c-dies': ['INCONCLUSIVE', WORDS, ['--no-fail-fast', '--test', 'adds', '--test', 'dies']], 'c-halts': ['INCONCLUSIVE', undefined, ['--test', 'fine', '--test', 'halts']], 'c-mac': ['INCONCLUSIVE', undefined, ['--test', 'fine', '--test', 'mac']], 'c-cannot': ['BLOCKED', undefined, ['--test', 'cannot']], 'c-beside': ['INCONCLUSIVE', WORDS, ['--no-fail-fast', '--test', 'adds', '--test', 'cannot']] };
   const built = Object.entries(cases).map(([name, [, , args]]) => ({ ...compile, name: `b${name}`, run: ['cargo', 'test', '--locked', '--no-run', ...args] }));
   const before = [{ ...compile, run: ['cargo', 'test', '--locked', '--no-run', ...all] }, ...built];
   await reading(box, 'cargos', Object.fromEntries(Object.entries(cases).map(([name, [state, fails, args]]) => [name, [state, { needs: [`b${name}`], fails, run: ['cargo', 'test', '--locked', ...args] }]]).concat([['c-shown', ['FAIL', { needs: ['bc-adds'], run: ['cargo', 'test', '--locked', '--test', 'adds', '--', '--nocapture'] }]]])), before);
@@ -487,4 +506,71 @@ test('a test that compiles a library or a program in a target folder of its own 
   const left = await answers(join(box.runs, 'apart/out/_sccache.sock'));
   assert.deepEqual(states(box, 'apart', steps), { builds: 'PASS', library: 'INVALID', program: 'INVALID', asks: 'PASS' }, `a build outside the tree was not told from none${shown(box, child)}`);
   assert.equal(left, false, 'the run\'s own sccache still ran after its END');
+});
+
+const placed = { 'tests/where.test.mjs': `import test from 'node:test';\nimport { note, root } from '../tools/note.mjs';\ntest('says where', () => note('where', { root }));\n` };
+const slotsOf = (box) => join(box.runs, 'kit/at'), whereOf = (box) => notes(box, 'where').map(({ root }) => root);
+
+test('a run builds in the folder an ended run built in, and each keeps its own trees', linux, async (t) => {
+  const box = repository(t, placed), steps = [builds, testStep('where')];
+  for (const run of ['first', 'second']) {
+    const child = await runThrough(box, run, steps);
+    assert.deepEqual(states(box, run, steps), { builds: 'PASS', where: 'PASS' }, shown(box, child));
+    assert.ok(existsSync(join(box.runs, run, 'trees/head/tests/where.test.mjs')), `the tree of ${run} is not in its run folder${shown(box, child)}`);
+    assert.match(ownLines(box, run).at(-1).text, /its trees beside it in trees: head clean/);
+  }
+  const [first, second] = whereOf(box);
+  assert.equal(second, first, 'the second run built at another path than the first');
+  assert.deepEqual([existsSync(first), readdirSync(slotsOf(box))], [false, []], 'the folder was not given back');
+});
+
+test('two runs at once build in two folders', linux, async (t) => {
+  const meets = `import { existsSync, readFileSync } from 'node:fs';\nimport test from 'node:test';\nimport { note, root } from '../tools/note.mjs';\nconst seen = () => (readFileSync(process.env.HOME + '/../notes.jsonl', 'utf8').match(/"where"/g) ?? []).length;\ntest('waits for the other', async () => {\n  note('where', { root });\n  while (seen() < 2) await new Promise((done) => setTimeout(done, 100));\n});\n`;
+  const box = repository(t, { 'tests/meets.test.mjs': meets }), steps = [builds, testStep('meets')];
+  await Promise.all(['left', 'right'].map((run) => runThrough(box, run, steps)));
+  for (const run of ['left', 'right']) assert.equal(states(box, run, steps).meets, 'PASS', shown(box));
+  assert.equal(new Set(whereOf(box)).size, 2, 'both built in one folder');
+});
+
+test('a folder that a dead run left is neither taken nor changed', linux, async (t) => {
+  const box = repository(t, placed), left = join(slotsOf(box), '1/head');
+  mkdirSync(left, { recursive: true });
+  writeFileSync(join(left, 'built'), 'by a dead run');
+  const child = await runThrough(box, 'after', [builds, testStep('where')]);
+  assert.equal(whereOf(box)[0], `${join(slotsOf(box), '2/head')}/`, shown(box, child));
+  assert.deepEqual([readdirSync(slotsOf(box)), readdirSync(left)], [['1'], ['built']]);
+});
+
+test('a run that is stopped gives its folder back', linux, async (t) => {
+  const box = repository(t, { 'tests/stays.test.mjs': placed['tests/where.test.mjs'].replace("() => note('where', { root })", "() => { note('where', { root }); return new Promise((done) => setTimeout(done, 120_000)); }") });
+  plan(box, 'stopped', [builds, testStep('stays')]);
+  queue(box, ask('stopped', 60), go('stopped', 30));
+  const child = wait(box, 'stopped');
+  assert.ok(await until(box, () => notes(box, 'where').length, 120_000), `its step never began${shown(box, child)}`);
+  child.kill('SIGTERM');
+  await until(box, () => over(child), 90_000);
+  assert.equal(child.exitCode, 143, shown(box, child));
+  assert.deepEqual([readdirSync(slotsOf(box)), existsSync(join(box.runs, 'stopped/trees/head'))], [[], true], shown(box, child));
+});
+
+test('the run\'s sccache keeps the limit and the folder that the machine\'s config file gives it', linux, async (t) => {
+  const asks = `import { execFileSync } from 'node:child_process';\nimport test from 'node:test';\nimport { note } from '../tools/note.mjs';\ntest('asks its server', () => {\n  const { max_cache_size: limit, cache_location: folder } = JSON.parse(execFileSync(process.env.RUSTC_WRAPPER, ['--show-stats', '--stats-format', 'json'], { encoding: 'utf8' }));\n  note('cache', { limit, folder });\n});\n`;
+  const box = repository(t, { ...crate, 'tests/asks.test.mjs': asks }), steps = [compile, testStep('asks', { needs: ['compiles'] })];
+  cargoOf(t, box, (file) => symlinkSync(realSccache, file));
+  const child = await runThrough(box, 'limited', steps);
+  assert.deepEqual(states(box, 'limited', steps), { compiles: 'PASS', asks: 'PASS' }, shown(box, child));
+  const [{ limit, folder }] = notes(box, 'cache');
+  assert.equal(limit, LIMIT, 'its server has another limit than the config file');
+  assert.ok(folder.includes(join(box.home, '.cache/sccache')), `its cache is at ${folder}`);
+});
+
+test('a sccache config that is missing, or sets more than the limit, ends the run before it builds', linux, async (t) => {
+  const box = repository(t, crate);
+  cargoOf(t, box, (file) => symlinkSync(realSccache, file));
+  const texts = { folder: `[cache.disk]\ndir = "/elsewhere"\nsize = ${LIMIT}\n`, mode: `[cache.disk]\nsize = ${LIMIT}\nrw_mode = "READ_ONLY"\n`, empty: '' };
+  for (const [run, text] of Object.entries(texts)) {
+    limits(box, text);
+    const child = await runThrough(box, run, [compile]);
+    assert.match(result(box, run), /^BLOCKED, .*~\/\.config\/sccache\/config is not just a cache limit in bytes/, shown(box, child));
+  }
 });
