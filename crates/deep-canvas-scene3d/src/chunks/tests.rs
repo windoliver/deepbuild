@@ -5,6 +5,11 @@ use serde_json::{json, Value};
 use super::*;
 
 type Box2 = [[f64; 2]; 2];
+const IDENTITY: crate::scene::Affine3 = [
+    [1.0, 0.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0, 0.0],
+];
 
 fn quarter(b: Box2, q: usize) -> Box2 {
     let (w, d) = ((b[1][0] - b[0][0]) / 2.0, (b[1][1] - b[0][1]) / 2.0);
@@ -90,16 +95,26 @@ fn each_pose_selects_the_chunks_whose_error_projects_under_a_pixel_at_their_near
         ([0.0, 500.0, 3000.0], (5..21).collect()),
     ];
     for (eye, want) in poses {
-        let view = View {
-            eye,
-            focal: Some(focal),
-            scale: focal,
-            lod_px: 1.0,
-        };
-        let mut got: Vec<u32> = select(&tree, &view).iter().map(|c| c.id).collect();
-        got.sort_unstable();
-        assert_eq!(got, want, "at {eye:?}");
+        assert_eq!(
+            chosen(&tree, eye, focal, [1.0, 1.0, 1.0]),
+            want,
+            "at {eye:?}"
+        );
     }
+    let tall = chosen(&tree, [0.0, 2000.0, 20000.0], focal, [1.0, 10.0, 1.0]);
+    assert_eq!(tall, (5..21).collect::<Vec<u32>>());
+}
+
+fn chosen(tree: &Tree, eye: V3, focal: f64, scale: V3) -> Vec<u32> {
+    let model = [0, 1, 2].map(|r| {
+        let mut row = [0.0; 4];
+        row[r] = scale[r];
+        row
+    });
+    let view = View::seen(eye, (true, focal), &model, 1.0);
+    let mut got: Vec<u32> = select(tree, &view).iter().map(|c| c.id).collect();
+    got.sort_unstable();
+    got
 }
 
 #[test]
@@ -141,4 +156,66 @@ fn a_root_without_a_payload_over_a_leaf_that_holds_the_mesh_is_refused_naming_th
     let tree = json!({"layout": LAYOUT, "payload": "mesh", "origin": [0, 0, 0], "root": root});
     let fault = refusal(tree.to_string().as_bytes(), &store).expect("refused");
     assert_eq!((fault.code, fault.chunk), ("out_of_range", Some(0)));
+}
+
+#[test]
+fn a_selected_leaf_without_a_payload_is_listed_as_selected_and_not_as_drawn() {
+    let mut store = BTreeMap::new();
+    let whole: Box2 = [[-512.0, -512.0], [512.0, 512.0]];
+    let half: Box2 = [[-512.0, -512.0], [0.0, 512.0]];
+    let filled = chunk(1, half, 0.5, quad(&mut store, half, 0.0), Vec::new());
+    let mut empty = chunk(
+        2,
+        [[0.0, -512.0], [512.0, 512.0]],
+        0.5,
+        String::new(),
+        Vec::new(),
+    );
+    empty["payload"] = Value::Null;
+    let root = chunk(
+        0,
+        whole,
+        4.0,
+        quad(&mut store, half, 1.0),
+        vec![filled, empty],
+    );
+    let tree = json!({"layout": LAYOUT, "payload": "mesh", "origin": [0, 0, 0], "root": root});
+    let read: crate::scene::Assets<'_> = &|sha| store.get(sha).cloned();
+    let files = crate::memo::Files::default();
+    let tree = checked(tree.to_string().as_bytes(), read).expect("a tree");
+    let view = View::seen(
+        [0.0, 500.0, 3000.0],
+        (true, 1_662.768_775_266_122_2),
+        &IDENTITY,
+        1.0,
+    );
+    let solid = Solid {
+        id: "plate".into(),
+        ..Solid::default()
+    };
+    let solids = chunked(
+        (read, &files),
+        &solid,
+        &tree,
+        &view,
+        "items/plate/params/chunks",
+    );
+    let solids = solids.expect("drawn");
+    let (selected, drawn) = listed("plate", solids.iter());
+    assert_eq!(selected, BTreeSet::from([1, 2]));
+    assert_eq!(drawn, BTreeSet::from([1]));
+}
+
+#[test]
+fn a_tree_refused_at_the_view_names_the_chunk_in_its_path() {
+    let (bytes, mut store) = three_level([8.0, 9.0, 2.0], [4.5, 1.5, 0.0]);
+    store.insert("tree".into(), bytes);
+    let read: crate::scene::Assets<'_> = &|sha| store.get(sha).cloned();
+    let files = crate::memo::Files::default();
+    let refused =
+        tree_of((read, &files), "tree", "items/plate/params/chunks").expect_err("refused");
+    assert_eq!(
+        (refused.code, refused.path.as_str()),
+        ("chunks.order", "items/plate/params/chunks/1")
+    );
 }

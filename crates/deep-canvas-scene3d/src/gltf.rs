@@ -211,7 +211,7 @@ fn triangles_of(
     Ok((positions, indices))
 }
 
-pub fn point_rows(bytes: &[u8]) -> Result<Vec<V3>, Fault> {
+pub(crate) fn point_rows(bytes: &[u8]) -> Result<Vec<V3>, Fault> {
     let (doc, bin) = split(bytes)?;
     let prim = (doc.pointer("/meshes/0/primitives/0")).ok_or_else(|| bad("no primitive"))?;
     let at = attribute(prim, "POSITION").ok_or_else(|| bad("a primitive without positions"))?;

@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 use crate::geom::{Mesh, V3};
 use crate::memo::Stored;
-use crate::scene::{apply, bad, Camera, Items, Layer3, Refused, Scene};
+use crate::scene::{apply, bad, Camera, Items, Layer3, Refused, Scene, Solid};
 
 mod probe;
 pub(crate) use probe::checked;
@@ -201,21 +201,10 @@ impl Chunk {
     }
 }
 
-fn distance(eye: V3, bounds: [V3; 2]) -> f64 {
-    let gap = |k: usize| (bounds[0][k] - eye[k]).max(0.0).max(eye[k] - bounds[1][k]);
-    ops::sqrt((0..3).map(|k| gap(k) * gap(k)).sum::<f64>())
-}
-
-fn projected(chunk: &Chunk, eye: V3, focal: Option<f64>, scale: f64) -> f64 {
-    match focal {
-        Some(focal) => chunk.error * focal / distance(eye, chunk.bounds),
-        None => chunk.error * scale,
-    }
-}
-
 struct View {
     eye: V3,
-    focal: Option<f64>,
+    axes: V3,
+    perspective: bool,
     scale: f64,
     lod_px: f64,
 }
@@ -223,19 +212,46 @@ struct View {
 impl View {
     fn of(camera: &Camera, model: &crate::scene::Affine3, lod_px: f64) -> View {
         let flat = camera.flat();
+        View::seen(camera.eye, (flat.perspective, flat.scale), model, lod_px)
+    }
+
+    fn seen(
+        eye: V3,
+        (perspective, scale): (bool, f64),
+        model: &crate::scene::Affine3,
+        lod_px: f64,
+    ) -> View {
+        let axes = [0, 1, 2].map(|c| ops::sqrt((0..3).map(|r| model[r][c] * model[r][c]).sum()));
         View {
-            eye: apply(&crate::cut::inverse(model), camera.eye),
-            focal: flat.perspective.then_some(flat.scale),
-            scale: flat.scale * crate::lod::largest_scale(model),
+            eye: apply(&crate::cut::inverse(model), eye),
+            axes,
+            perspective,
+            scale: scale * axes.into_iter().fold(0.0, f64::max),
             lod_px,
+        }
+    }
+
+    fn distance(&self, bounds: [V3; 2]) -> f64 {
+        let gap = |k: usize| {
+            (bounds[0][k] - self.eye[k])
+                .max(0.0)
+                .max(self.eye[k] - bounds[1][k])
+                * self.axes[k]
+        };
+        ops::sqrt((0..3).map(|k| gap(k) * gap(k)).sum::<f64>())
+    }
+
+    fn projected(&self, chunk: &Chunk) -> f64 {
+        match self.perspective {
+            true => chunk.error * self.scale / self.distance(chunk.bounds),
+            false => chunk.error * self.scale,
         }
     }
 }
 
 fn select<'a>(tree: &'a Tree, view: &View) -> Vec<&'a Chunk> {
     fn walk<'a>(chunk: &'a Chunk, view: &View, out: &mut Vec<&'a Chunk>) {
-        let px = projected(chunk, view.eye, view.focal, view.scale);
-        if px <= view.lod_px || chunk.children.is_empty() {
+        if view.projected(chunk) <= view.lod_px || chunk.children.is_empty() {
             out.push(chunk);
         } else {
             for child in &chunk.children {
@@ -305,7 +321,12 @@ fn bounding(bounds: [V3; 2]) -> Mesh {
 fn tree_of((read, files): Stored<'_>, sha: &str, path: &str) -> Result<Arc<Tree>, Refused> {
     files.tree(sha.to_string(), || {
         let bytes = read(sha).ok_or_else(|| bad("asset_missing", path.to_string()))?;
-        checked(&bytes, read).map_err(|fault| bad(fault.code, path.to_string()))
+        checked(&bytes, read).map_err(|fault| {
+            let at = fault
+                .chunk
+                .map_or(path.to_string(), |c| format!("{path}/{c}"));
+            bad(fault.code, at)
+        })
     })
 }
 
@@ -367,28 +388,40 @@ pub(crate) fn draw(
             let path = format!("items/{}/params/chunks", solid.id);
             let tree = tree_of(stored, sha, &path)?;
             let view = View::of(camera, &solid.model, crate::lod::lod_px(doc));
-            let mut chosen = select(&tree, &view);
-            if crate::gltf::planted(KEEPS_PREVIOUS) {
-                chosen = kept(&solid.id, chosen);
-            }
-            for chunk in chosen {
-                let mut drawn = solid.clone();
-                drawn.id = format!("{}#{}", solid.id, chunk.id);
-                drawn.lod = None;
-                match &chunk.payload {
-                    Some(payload) => {
-                        let (mesh, name) = payload_mesh(stored, chunk, payload, &path)?;
-                        drawn.shape = crate::contributed::asset_shape(&name);
-                        drawn.mesh = Some(mesh);
-                    }
-                    None => (drawn.cast_only, drawn.cast_shadow) = (true, false),
-                }
-                out.push(drawn);
-            }
+            out.extend(chunked(stored, &solid, &tree, &view, &path)?);
         }
         layer.solids = out;
     }
     Ok(())
+}
+
+fn chunked(
+    stored: Stored<'_>,
+    solid: &Solid,
+    tree: &Tree,
+    view: &View,
+    path: &str,
+) -> Result<Vec<Solid>, Refused> {
+    let mut chosen = select(tree, view);
+    if crate::gltf::planted(KEEPS_PREVIOUS) {
+        chosen = kept(&solid.id, chosen);
+    }
+    let mut out = Vec::with_capacity(chosen.len());
+    for chunk in chosen {
+        let mut drawn = solid.clone();
+        drawn.id = format!("{}#{}", solid.id, chunk.id);
+        drawn.lod = None;
+        match &chunk.payload {
+            Some(payload) => {
+                let (mesh, name) = payload_mesh(stored, chunk, payload, path)?;
+                drawn.shape = crate::contributed::asset_shape(&name);
+                drawn.mesh = Some(mesh);
+            }
+            None => (drawn.cast_only, drawn.cast_shadow) = (true, false),
+        }
+        out.push(drawn);
+    }
+    Ok(out)
 }
 
 pub fn rows(doc: &Value, scene: &Scene) -> Value {
@@ -397,25 +430,30 @@ pub fn rows(doc: &Value, scene: &Scene) -> Value {
         if !item.pointer("/params/chunks").is_some_and(Value::is_string) {
             continue;
         }
-        let prefix = format!("{id}#");
-        let chunks = (scene.layers.iter())
-            .flat_map(|l| &l.solids)
-            .filter_map(|s| {
-                Some((
-                    s.id.strip_prefix(&prefix)?.parse::<u32>().ok()?,
-                    s.cast_only,
-                ))
-            });
-        let (mut selected, mut drawn) = (BTreeSet::new(), BTreeSet::new());
-        for (chunk, empty) in chunks {
-            selected.insert(chunk);
-            if !empty {
-                drawn.insert(chunk);
-            }
-        }
+        let solids = scene.layers.iter().flat_map(|l| &l.solids);
+        let (selected, drawn) = listed(id, solids);
         rows.push(json!({"item": id, "selected": selected, "drawn": drawn}));
     }
     Value::Array(rows)
+}
+
+fn listed<'a>(
+    item: &str,
+    solids: impl Iterator<Item = &'a Solid>,
+) -> (BTreeSet<u32>, BTreeSet<u32>) {
+    let prefix = format!("{item}#");
+    let (mut selected, mut drawn) = (BTreeSet::new(), BTreeSet::new());
+    for solid in solids {
+        let Some(chunk) = (solid.id.strip_prefix(&prefix)).and_then(|c| c.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        selected.insert(chunk);
+        if !solid.cast_only {
+            drawn.insert(chunk);
+        }
+    }
+    (selected, drawn)
 }
 
 #[cfg(test)]
