@@ -875,16 +875,7 @@ export class StopJudging {
     return live;
   }
 
-  judgesOnce(claim: string): boolean {
-    if (this.lanes.has(claim) || this.ranClaims.has(claim)) return false;
-    this.ranClaims.add(claim);
-    return true;
-  }
-  private async newestStop(session: string): Promise<string | undefined> {
-    const [stop] = (await this.options.services.record.raw(`SELECT id FROM events WHERE session_id = ? AND kind = 'agent.stop' AND json_extract(data, '$.child') IS NULL ORDER BY log_pos DESC LIMIT 1`, [session])) as { id: string }[];
-    return stop?.id;
-  }
-
+  judgesOnce(claim: string): boolean { if (this.lanes.has(claim) || this.ranClaims.has(claim)) return false; this.ranClaims.add(claim); return true; }
   async ranFor(session: string, claim: string): Promise<void> {
     if (this.lanes.has(claim) || this.kept.has(claim) || this.ranClaims.has(claim)) return;
     const [row] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.task_ref') AS task FROM events WHERE id = ? AND kind = 'claim.made'`, [claim.slice('claim:'.length)])) as { task: string | null }[];
@@ -959,7 +950,7 @@ export class StopJudging {
   async judgeEnded(session: string): Promise<void> {
     const live = this.options.state().live.get(session);
     if (!live?.judged || live.state === 'working' || watching(live).length) return;
-    live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd, { early: false, task: await this.turnTaskOf(session, live), stop: await this.newestStop(session) })))().catch((): string[] => []);
+    live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd, { early: false, task: await this.turnTaskOf(session, live), stop: ((await this.options.services.record.raw(`SELECT id FROM events WHERE session_id = ? AND kind = 'agent.stop' AND json_extract(data, '$.child') IS NULL ORDER BY log_pos DESC LIMIT 1`, [session])) as { id: string }[])[0]?.id })))().catch((): string[] => []);
     live.deferred = undefined;
     const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd, agent: live.agent } as HookMeta)).catch(() => undefined);
     // Judged here once: a later wake's stop with no work in it doesn't judge it again.
@@ -1314,8 +1305,7 @@ export class StopJudging {
       const reqs = new Set(unresolved.map((u) => u.req));
       v = { ...v, outcome: 'INVALID', reasons: [...unresolved.map((u) => u.reason), ...v.reasons], why: [...coded('target_unresolved', unresolved.map((u) => u.reason)), ...(v.why ?? [])], requirements: v.requirements.map((q) => (reqs.has(q.req) ? { ...q, outcome: 'INVALID' as const, smallest: unresolved.find((u) => u.req === q.req)!.reason } : q)) };
     }
-    const floored = this.floorInvalid.get(claim);
-    if (floored) v = { ...v, outcome: 'INVALID', reasons: [floored, ...v.reasons] };
+    if (this.floorInvalid.has(claim)) v = { ...v, outcome: 'INVALID', reasons: [this.floorInvalid.get(claim)!, ...v.reasons] };
     // A threshold without a unit makes its requirement's check BLOCKED (#323; design: Solved or not): no run can decide it.
     const bare = [...(this.claimRequirements.get(claim) ?? [])].flatMap(([req, q]) => unitless(q.text).map((t) => ({ req, why: `${q.id}'s threshold “${t.text}” has no unit, so no run can decide it: name its unit, such as ${t.value} ms` })));
     if (bare.length) {
