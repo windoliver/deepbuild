@@ -194,10 +194,7 @@ export class Run {
       if (at === 'trial' && !this.trees.trial) {
         const tree = this.git(['merge-tree', '--write-tree', '--name-only', head, main]);
         if (![0, 1].includes(tree.status)) return `the trial merge with main ${short(main)} could not be tried (_setup.log)`;
-        if (!tree.ok) {
-          this.trees.trial = '0'.repeat(40);
-          continue;
-        }
+        if (!tree.ok) return `the trial merge of the head with main ${short(main)} conflicts: ${tree.text.split('\n\n')[0].split('\n').slice(1).join(' ')}`;
         this.trees.trial = this.git(['commit-tree', tree.text, '-p', head, '-p', main, '-m', `Part of #${plan.issue}: run-only trial merge of the head with main, never pushed`]).text;
         if (!this.trees.trial) return 'the trial merge commit could not be made (_setup.log)';
       }
