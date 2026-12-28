@@ -1,0 +1,14 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "  private place(session: string, e: Entry, by: StartedBy, writes: Promise<void>[]): void {",
+        "    const key = `${session}\\0${e.check.check}`;"
+      ],
+      "wrong": [
+        "  private place(session: string, e: Entry, by: StartedBy, writes: Promise<void>[]): void {",
+        "    const key = `${session}\\0${e.check.check}\\0${e.claim}`;"
+      ]
+    }
+  ]
+}
