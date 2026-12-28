@@ -98,6 +98,15 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     expect([newer.fast, newer.slow], "the older snapshot's run is still going, so the newer one takes a queued place").toEqual([[], ['quick']]);
   }, 30_000);
 
+  it("runs another ask's claim's check in its fast lane while one ask's run of it is going", async () => {
+    const quick = { ...check, check: 'quick', expected_ms: 1 };
+    const { dir, gate, stop } = gateOn([quick], { budget_ms: 60_000 });
+    expect((await stop('claim:A')).fast).toEqual(['quick']);
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    const other = await gate.stop({ session: 'S', claim: 'claim:B', task: 'task:2', cwd: dir, base: 'b', requirements: [], checks: [quick], stopAt: Date.now() });
+    expect([other.fast, other.slow], "the run going is another ask's, so this ask's check still runs while the agent waits").toEqual([['quick'], []]);
+  }, 30_000);
+
   it("starts a newer claim's queued slow run only once the older snapshot's run of the check has ended", async () => {
     const { dir, ends, gate, stop } = gateOn([check]);
     await stop('claim:A');
