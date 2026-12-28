@@ -360,6 +360,7 @@ export class PayloadDrifts {
 
   settle(meta: HookMeta, heard?: { version?: string; covered?: boolean }): void {
     const lacks = Object.keys(meta.drift?.lacks ?? {}).length > 0, version = heard && (heard.version || !lacks) ? (heard.covered ? heard.version : undefined) : meta.version ?? meta.drift?.version;
+    if (meta.event === 'SessionStart' && meta.session) this.driftedUnread.delete(meta.session);
     const waiting = heard && !heard.version && meta.session ? meta.session : undefined, drifted = meta.session && this.driftedUnread.get(meta.session);
     if (drifted && !lacks) return void Object.assign(meta, { drift: { version: drifted, lacks: {}, watched: true }, watchOnly: true });
     if (!meta.drift || !version) return void delete meta.drift;
