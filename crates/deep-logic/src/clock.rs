@@ -143,3 +143,6 @@ fn wall() -> Option<([f64; 2], i64)> {
 fn wall() -> Option<([f64; 2], i64)> {
     None
 }
+
+#[cfg(test)]
+mod tests;
