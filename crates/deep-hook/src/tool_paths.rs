@@ -39,10 +39,7 @@ fn file_url_path(url: &str) -> String {
         .map(|c| if c == '\\' { '/' } else { c })
         .collect();
     let path = clean.split(['?', '#']).next().unwrap_or("");
-    let path = match path.get(..9) {
-        Some(host) if host.eq_ignore_ascii_case("localhost") => &path[9..],
-        _ => path,
-    };
+    let path = path.find('/').map_or(path, |slash| &path[slash..]);
     let bytes = path.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -50,7 +47,7 @@ fn file_url_path(url: &str) -> String {
         let hex = (bytes[i] == b'%')
             .then(|| path.get(i + 1..i + 3))
             .flatten()
-            .and_then(|h| u8::from_str_radix(h, 16).ok());
+            .and_then(|h| u8::from_str_radix(h, 16).ok().filter(|_| !h.bytes().any(|b| b.is_ascii_lowercase())));
         match hex {
             Some(byte) => {
                 out.push(byte);
