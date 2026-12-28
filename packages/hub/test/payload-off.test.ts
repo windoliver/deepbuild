@@ -151,7 +151,7 @@ describe('the payload cause of a Claude Code session, once its agent and version
       await send(socket, d.call());
       await until(() => rows(root, "SELECT 1 FROM events WHERE kind = 'tool.before' AND session_id = ?", id).length === 3);
       await until(() => payloads().length > 1);
-      expect(payloads(), 'a SessionStart replayed from the spool opens no way to an off for the live clean call after it').toEqual([1]);
+      expect(payloads(), 'a SessionStart replayed from the spool opens no way to an off for the live clean call after it').toEqual([]);
     });
   }, 120_000); // deadline: two hub starts, a replayed spool and two hooks; turns a hang into a failure
 
