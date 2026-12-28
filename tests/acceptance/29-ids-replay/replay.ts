@@ -209,23 +209,30 @@ export function runsIn(events: readonly Ev[]): RunRow[] {
     };
   });
 }
-export interface ClaimStop { claim: string; fired: Fired; replyAt: number }
+export interface ClaimStop { claim: string; fired: Fired; replyAt: number; made: Ev; held: Ev | undefined; by: 'stop id' | 'turn' }
 export function claimStops(r: Replay): Map<string, ClaimStop> {
-  const replaySessionOfClaim = new Map<string, string>();
-  for (const run of runsIn(r.events)) { const k = kindOf(run.check); if (k) replaySessionOfClaim.set(run.claim, k.session); }
-  const heldAt = new Map<string, number>();
-  for (const e of r.events) if (e.kind === 'stop.held' && typeof e.data.claim === 'string' && !heldAt.has(String(e.data.claim))) heldAt.set(String(e.data.claim), e.ts);
+  const heldOf = new Map<string, Ev>();
+  for (const e of r.events) if (e.kind === 'stop.held' && typeof e.data.claim === 'string' && !heldOf.has(String(e.data.claim))) heldOf.set(String(e.data.claim), e);
+  const turnsOf = new Map<string, Ev[]>();
+  for (const e of r.events) if (e.kind === 'agent.stop' && e.session) turnsOf.set(e.session, [...turnsOf.get(e.session) ?? [], e]);
   const out = new Map<string, ClaimStop>();
-  for (const e of r.events.filter((x) => x.kind === 'claim.made')) {
-    const claim = `claim:${e.id}`;
-    const session = replaySessionOfClaim.get(claim);
-    if (!session) continue;
-    const fired = r.fired.filter((f) => f.session === session && f.at <= e.ts + CLAIM_SLACK_MS).sort((x, y) => y.at - x.at)[0];
-    if (fired) out.set(claim, { claim, fired, replyAt: heldAt.get(claim) ?? e.ts });
+  for (const made of r.events.filter((x) => x.kind === 'claim.made' && x.session)) {
+    const claim = `claim:${made.id}`;
+    const turns = turnsOf.get(made.session!) ?? [];
+    const held = heldOf.get(claim);
+    const byId = held ? turns.findIndex((t) => t.id === held.data.stop) + 1 : 0;
+    const n = byId || turns.filter((t) => t.log_pos < made.log_pos).length;
+    const fired = r.fired.find((f) => f.uuid === made.session && f.n === n);
+    if (fired) out.set(claim, { claim, fired, replyAt: held?.ts ?? made.ts, made, held, by: byId ? 'stop id' : 'turn' });
   }
   return out;
 }
-const CLAIM_SLACK_MS = 2000;
+export function recordLine(e: Ev): string {
+  const d = e.data;
+  const keys = ['run', 'check', 'claim', 'commit', 'lane', 'outcome', 'stop', 'turn', 'reason', 'held_at', 'started_at', 'replaced_by', 'task_ref', 'attempt'].filter((k) => d[k] !== undefined && d[k] !== null);
+  return `#${e.log_pos} ${e.ts} ${e.kind} ${e.id} session=${e.session ?? '-'} ${keys.map((k) => `${k}=${typeof d[k] === 'string' ? d[k] : JSON.stringify(d[k])}`).join(' ')}`;
+}
+export const RECORD_KINDS = ['agent.stop', 'claim.made', 'stop.held', 'run.started', 'run.finished', 'check.held'];
 export function kindOf(check: string): { session: string; kind: Kind } | undefined {
   const m = /\.deepbuild\/checks\/(R\d+)-(\w+)\.mjs$/.exec(check);
   return m && (KINDS as readonly string[]).includes(m[2]!) ? { session: m[1]!, kind: m[2] as Kind } : undefined;

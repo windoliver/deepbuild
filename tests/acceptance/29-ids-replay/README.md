@@ -161,3 +161,31 @@ scripts/comment-ratchet.mjs` and `node scripts/wait-ratchet.mjs` both PASS at th
   `stop.held` reply when there is one, else the claim's `claim.made` time. The expected values are unchanged.
 - **`#29.3073a840` (AC41)** fails at its own assertion on main, naming merge-base runs whose `needs.expected_ms` is
   null: a product gap.
+
+## Redraft 1: a claim's stop by identity, not by clock
+
+The Spark run read 36 AC32 entries. Each came from `claimStops`, which placed a claim on the session's latest stop fired before the claim's time, using the test's own reading of the hub's clock (wall time × 20, with 2 s slack). Under load that reading runs ahead of the hub, so a claim landed one stop early. That one-stop shift produces all three kinds of entry: "no stop's of the replay" on first-stop claims, "kept the agent working (answered proceed)", and "started after stop N's claim changed its input".
+
+The mapping now uses no clock. It reads the identities the record carries:
+
+- Each fired stop is a Stop hook call. The hub records it as `agent.stop` with the hook request's id, under the Claude Code session id (the `Session` id the replay plays, `Fired.uuid`). The hook mapping in `packages/hub/src/hookmap.ts` takes the draft id from `request.id`.
+- `stop.held` names that same id as `stop` (`meta.id`, in `packages/hub/src/stop-reply.ts`), beside the stop's `claim`.
+- `claim.made` names no stop, but it carries the session.
+
+So a claim's stop is found this way:
+
+1. Take the session's `agent.stop` events in log order: the session's turns.
+2. If the claim has a `stop.held`, the stop is the turn whose id is `stop.held.stop` ("placed by stop id").
+3. If it has none, the stop is the count of the session's turns logged before its `claim.made` ("placed by turn"). Log order is the record's, not a clock reading.
+
+Turn n is the session's fired stop n, because `play` awaits each stop's reply before it fires the next one. The test checks that premise: a session whose record holds a different number of `agent.stop` events than the stops it fired is named as an entry, so the mapping is never trusted when it would be wrong.
+
+Every expected value is unchanged. The record times still decide "newer": a newer stop counts when its `stop.held` reply time, or else its `claim.made` time, is at or before the slow run's `run.started`.
+
+The record is kept in the run's output:
+
+- A failing AC32 prints the replay's `agent.stop`, `claim.made`, `stop.held`, `run.started`, `run.finished` and `check.held` events, one line each with log position, hub time, id, session and key fields.
+- Each "changed its input" entry ends with the slow run's `run.started`, the newer claim's `claim.made` and its `stop.held`.
+- Each "no stop's" entry ends with its `claim.made` and `run.started`.
+
+Not run here: this redraft changes only the mapping and the output. It ran the comment and wait ratchets only, both PASS. The replay itself must be read on the Spark.
