@@ -198,6 +198,26 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     expect([started, gate.verdictOf('claim:B')?.checks.map((c) => c.outcome)], "the newer claim's check gets its own verdict once the older run has ended").toEqual([['claim:A', 'claim:B'], ['passed']]);
   }, 30_000);
 
+  it("starts an older snapshot's admitted run when the claim that changed the tree is another ask's", async () => {
+    let release!: () => void;
+    const admitted = new Promise<void>((done) => { release = done; });
+    const { dir, ends, gate, stop } = gateOn([check], {
+      start: async (r) => {
+        await admitted;
+        if (await r.wanted?.() === false) throw Error('withdrawn');
+        return 'run1';
+      },
+    });
+    await stop('claim:A');
+    await gate.turnEnded('claim:A');
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    const other = await gate.stop({ session: 'S', claim: 'claim:B', task: 'task:2', cwd: dir, base: 'b', requirements: [], checks: [check], stopAt: Date.now() });
+    expect(other.changed, 'the other ask changed the tree').toBe(true);
+    release();
+    await until(() => ends.has('run1'));
+    expect(ends.has('run1'), "a claim of another ask outdates none of this ask's runs").toBe(true);
+  }, 30_000);
+
   it("starts no merge-base run for a withdrawn start's check", async () => {
     const started: string[] = [];
     let release!: () => void;
