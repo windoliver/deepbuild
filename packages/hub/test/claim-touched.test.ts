@@ -146,4 +146,18 @@ describe('which open tasks a stop claims', () => {
     await host.record.close();
     expect(claimed, 'src/invoice.ts could not be read, so nothing shows it unchanged').toEqual([host.first, host.second]);
   });
+
+  it('a turn that ends with no stop to reply to makes no early claim on the task its turn came from when that task has no locked definition', async () => {
+    const host = await twoTasks();
+    const unlocked = `session:${host.session}#2`;
+    const text = 'make the footer show the year';
+    await host.tasks.opened({ session: host.session, agent: AGENT, cwd: host.repo, thread: 'thread-1', task_ref: unlocked, text, prompt: text, at: host.now() });
+    const pos = await newestPos(host);
+    const live = endedTurn(host.repo, unlocked);
+    await judgingOf(host, live).judgeEnded(host.session);
+    await live.claiming;
+    const made = await claimedAfter(host, pos);
+    await host.record.close();
+    expect(made, `the turn's end is no stop, so ${unlocked} gets no early claim from it`).not.toContain(unlocked);
+  });
 });
