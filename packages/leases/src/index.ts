@@ -290,7 +290,8 @@ export async function leaseInTurn(table: LeaseTable, caller: Caller, resource: R
 class Table implements LeaseTable {
   private readonly kindsByName = new Map<string, Kind>();
   private readonly held = new Map<string, Held>();
-  private readonly waiters = new Map<string, { waits: number; seen: number; units: number; key: string; mode: Mode }>();
+  private readonly waiters = new Map<string, { waits: number; arrived: number; seen: number; units: number; key: string; mode: Mode }>();
+  private arrivals = 0;
   /** When each key's last lease ended, for its kind's cooldown. */
   private readonly endedAt = new Map<string, number>();
   /** Each holder that has ended: the event that says so. */
@@ -449,8 +450,8 @@ class Table implements LeaseTable {
     for (const [i, ask] of asks.entries()) {
       const key = waiterOf(caller, ask.resource);
       const had = this.waiters.get(key);
-      const kept = had && now - had.seen <= WAITER_MS ? had.waits : Infinity;
-      if (caller.waits !== undefined && (kinds[i]!.n === undefined || caller.asked === undefined)) this.waiters.set(key, { waits: Math.min(kept, caller.waits), seen: now, units: ask.units ?? 1, key: ask.resource.key, mode: ask.mode });
+      const alive = had && now - had.seen <= WAITER_MS ? had : undefined;
+      if (caller.waits !== undefined && (kinds[i]!.n === undefined || caller.asked === undefined)) this.waiters.set(key, { waits: Math.min(alive?.waits ?? Infinity, caller.waits), arrived: alive?.arrived ?? this.arrivals++, seen: now, units: ask.units ?? 1, key: ask.resource.key, mode: ask.mode });
     }
     const r = await this.grant(caller, asks, kinds);
     for (const ask of asks) if (r.status !== 'refused' || waiterOf(caller, ask.resource) !== waiterOf(caller, r.resource)) this.waiters.delete(waiterOf(caller, ask.resource));
@@ -464,7 +465,7 @@ class Table implements LeaseTable {
     for (const [key, w] of this.waiters) {
       if (!key.startsWith(prefix) || key === own) continue;
       if (this.options.now() - w.seen > WAITER_MS) this.waiters.delete(key);
-      else if (!place || w.waits < place.waits) found.push(w);
+      else if (!place || w.waits < place.waits || (w.waits === place.waits && w.arrived < place.arrived)) found.push(w);
     }
     return found;
   }
