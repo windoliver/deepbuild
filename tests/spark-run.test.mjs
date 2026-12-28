@@ -57,6 +57,9 @@ for (const [what, state, fails, name, ...lines] of [
   ['by what it returns, after it caught a panic with those,', 'FAIL', asked, 'adds', panics(asked), returns('others')],
   ['by what it returns, after it caught two panics and printed the words,', 'FAIL', asked, 'adds', panics('one'), panics('two'), asked, returns('others')],
   ['since it did not panic, after it caught a panic with those words,', 'FAIL', asked, 'adds', panics(asked), 'note: test did not panic as expected at tests/adds.rs:2:4'],
+  ['since it did not panic, after it caught a panic with those words and printed without a line end,', 'FAIL', asked, 'adds', panics(asked), 'printed note: test did not panic as expected at tests/adds.rs:2:4'],
+  ['with the words the plan names, after it printed how another test ended,', 'RED', asked, 'adds', 'note: test did not panic as expected at tests/adds.rs:2:4', panics(asked)],
+  ['with the panic of a thread of its own, raised again,', 'RED', asked, 'adds', panics(asked, 'reader')],
   ['with other words, beside a thread of its own that panicked with those,', 'FAIL', asked, 'adds', panics(asked, '<unnamed>'), panics(others)],
   ['with other words, before a thread of its own panicked with those,', 'FAIL', asked, 'adds', panics(others), panics(asked, 'reader')],
   ['at an assertion, after it caught a panic that names a state,', 'FAIL', undefined, 'adds', panics(cannot), panics(others)],
@@ -113,6 +116,10 @@ for (const [what, taken, refused] of [
   ['eight jobs behind another option', compiles('cargo', 'build', '--locked', '-j4'), compiles('cargo', 'build', '--locked', '-vj8')],
   ['a shell behind a script that runs what it is given', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/bays.mjs', 'change', '--', 'sh', '-c', 'echo hi')],
   ['a shell behind the supervisor of a proof\'s builds', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/proof-bin-build.mjs', '--worker', 'sh', '-c', 'echo hi')],
+  ['a shell behind the runner\'s own launcher', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/spark-run/inside.mjs', 'target/mark', '60', 'sh', '-c', 'echo hi')],
+  ['a run inside the run', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/spark-run.mjs', 'wait', 'folder', 'queue')],
+  ['a shell in the place of rustc', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/rustc-pinned-metadata.mjs', 'sh', '-c', 'echo hi')],
+  ['a shell in the place of the compiler a proof refuses', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/proof-refuse-compile.mjs', 'sh', '-c', 'echo hi', '___')],
   ['every processor as jobs', compiles('cargo', 'build', '--locked', '-j', '4'), compiles('cargo', 'build', '--locked', '-jdefault')],
   ['a cargo test built with another feature', cargoPair(['-F', 'a'], ['-F', 'a']), cargoPair(['-F', 'a'], ['-F', 'b'])],
   ['a cargo test built for another target', cargoPair(['--target', 'a'], ['--target', 'a']), cargoPair(['--target', 'a'], ['--target', 'b'])],
@@ -442,6 +449,8 @@ function cargoOf(t, box, sccache) {
   mkdirSync(bin, { recursive: true });
   for (const name of ['cargo', 'rustc']) symlinkSync(join(toolchain(), name), join(bin, name));
   sccache(join(bin, 'sccache'));
+  mkdirSync(join(box.home, '.config/sccache'), { recursive: true });
+  writeFileSync(join(box.home, '.config/sccache/config'), '[cache.disk]\nsize = 5000000000\n');
 }
 const compile = { name: 'compiles', kind: 'build', bound: 240, run: ['cargo', 'build', '--locked'] };
 const realSccache = join(homedir(), '.cargo/bin/sccache');
@@ -556,4 +565,12 @@ test('a run builds in its own folder, and END names the commit of each tree it k
   const child = await runThrough(box, 'places', [builds, testStep('where')]);
   assert.deepEqual(notes(box, 'where').map(({ root }) => root), [`${join(box.runs, 'places/trees/head')}/`], shown(box, child));
   assert.match(ownLines(box, 'places').at(-1).text, new RegExp(`its trees beside it in trees: head at ${box.head.slice(0, 10)} clean`));
+});
+
+test('a cargo plan on a machine with no sccache config ends before it builds, since its server would cut the shared cache', linux, async (t) => {
+  const box = repository(t, crate);
+  cargoOf(t, box, (file) => symlinkSync(realSccache, file));
+  rmSync(join(box.home, '.config/sccache/config'));
+  const child = await runThrough(box, 'unlimited', [compile]);
+  assert.match(result(box, 'unlimited'), /^BLOCKED, .*~\/\.config\/sccache\/config is missing/, shown(box, child));
 });
