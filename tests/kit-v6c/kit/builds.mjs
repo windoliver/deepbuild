@@ -154,7 +154,7 @@ export class Builds {
 
   /** Ends all reuse with a reason, and puts the kept build aside for whoever looks into it. Says whether the end was written. */
   refuse(key, reason) {
-    for (const write of [() => writeFileSync(this.stop, `${reason}\n`), () => renameSync(join(this.root, key), join(this.root, `refused-${key}-${Date.now()}`))]) {
+    for (const write of [() => appendFileSync(this.stop, `${reason}\n`), () => renameSync(join(this.root, key), join(this.root, `refused-${key}-${Date.now()}`))]) {
       try {
         write();
       } catch {}
@@ -171,7 +171,7 @@ export class Builds {
   trim(coming) {
     const names = readdirSync(this.root), folder = (name) => join(this.root, name);
     const aside = names.filter((name) => /^(part-\d+|refused-[0-9a-f]{64})-\d+$/.test(name)), kept = names.filter((name) => /^[0-9a-f]{64}$/.test(name)).map((name) => ({ name, entry: this.entry(name) }));
-    const old = aside.filter((name) => hoursSince(statSync(folder(name), { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > STORE.hours);
+    const old = aside.filter((name) => hoursSince(Number(name.split('-').at(-1))) > STORE.hours);
     for (const name of [...old, ...kept.filter(({ entry }) => !entry).map(({ name }) => name)]) this.drop(name);
     const live = kept.filter(({ entry }) => entry).sort((a, b) => a.entry.made - b.entry.made);
     let total = coming + live.reduce((sum, { entry }) => sum + entry.bytes, 0) + aside.filter((name) => !old.includes(name)).reduce((sum, name) => sum + sizeOf(folder(name)), 0);

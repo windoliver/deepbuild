@@ -30,4 +30,6 @@ export const WRONG = {
   "thrown-unsaid": { test: "RESULT is short, and names every step that is more or less than a plain PASS", edit: ["verdict.mjs", "[ASSERTION, THROWN]", "[ASSERTION]"] },
   "ignored-unsaid": { test: "RESULT is short, and names every step that is more or less than a plain PASS", edit: ["run.mjs", " && !says.includes('ignored and not run')", ""] },
   "result-over": { test: "a run that is refused leaves the result of an earlier one as it was", edit: ["run.mjs", "const listed = this.env && orElse(", "const listed = orElse("] },
+  "broken-off": { test: "a comparison that breaks off is no PASS, and ends all reuse", edit: ["run.mjs", "return refuse(`it could not be compared", "return add(`it could not be compared"] },
+  "counts-anew": { test: "two runs that build the same at once compare what they built", edit: ["run.mjs", "if (entry) orElse(() => builds.compared());", "orElse(() => builds.compared());"] },
 };

@@ -476,12 +476,11 @@ export class Run {
     if (!buildsPackages(step) || this.plan.landing || this.plan.reuse === 'off') return {};
     try {
       this.builds ??= new Builds(KEPT_BUILDS);
-      const stopped = this.builds.stopped();
-      if (stopped) return { why: `reuse is stopped: ${stopped}` };
       const installed = this.readings.findLast(({ name, at: tree }) => tree === at && this.plan.steps.find((other) => other.name === name).run.slice(0, 2).join(' ') === 'npm ci');
       if (installed?.state !== 'PASS') return { why: 'npm ci did not pass at this tree' };
       const key = this.builds.keyOf({ tree: this.folderAt(at), git: (args, cwd) => this.git(args, cwd), env: this.env, more: [this.kitMd5, step.run] });
-      const entry = this.builds.entry(key);
+      const stopped = this.builds.stopped(), entry = this.builds.entry(key);
+      if (stopped) return { why: `reuse is stopped: ${stopped}` };
       return { key, entry, due: entry ? this.builds.isDue(`${this.name}/${step.name}`) : false };
     } catch (error) {
       return { why: error.message };
@@ -490,8 +489,10 @@ export class Run {
 
   /** Copies a kept build into the tree in place of building it, and says so; nothing when it could not be used, and then the tree is as it was, and the packages are built and kept anew. */
   takeBuild(step, at, shelf) {
-    const { entry } = shelf, log = join(this.out, `${step.name}.log`), laying = this.builds.laying(entry, this.folderAt(at));
+    const { entry } = shelf, log = join(this.out, `${step.name}.log`);
+    let laying;
     try {
+      laying = this.builds.laying(entry, this.folderAt(at));
       laying.lay();
       const wrote = this.keep(step, at);
       if (wrote) throw Error(wrote);
@@ -499,9 +500,9 @@ export class Run {
       for (const file of [`${step.name}.redacted.log`, `${step.name}.log`]) writeFileSync(join(this.out, file), `${says}\n`);
       return says;
     } catch (error) {
-      laying.undo();
+      laying?.undo();
       rmSync(log, { force: true });
-      this.builds.drop(entry.key);
+      orElse(() => this.builds.drop(entry.key));
       Object.assign(shelf, { entry: null, why: `the build of ${entry.run} was not used: ${error.message}` });
       return null;
     }
@@ -517,8 +518,9 @@ export class Run {
       add(builds.refuse(key, `${now()} ${this.name}/${step.name}, key ${key}: ${says}`) ? 'no run reuses a build from now on' : 'and the stop of all reuse could not be written, so say it in the queue');
     };
     if (other && reading.state === 'FAIL') return refuse(`it fails here, though ${other.run} built it from the same inputs`);
-    if (!passed) return other && add(`not compared with the kept build of ${other.run}, so the next hit is`);
+    if (!passed) return other && add(`not compared with the kept build of ${other.run}${entry ? ', so the next hit is' : ''}`);
     if (!other) {
+      if (builds.stopped()) return add('not kept for other runs: reuse was stopped meanwhile');
       try {
         return builds.keep({ key, tree, git: (args, cwd) => this.git(args, cwd), by: { run: this.name, step: step.name, sha: this.trees[at] } });
       } catch (error) {
@@ -531,7 +533,7 @@ export class Run {
     } catch (error) {
       return refuse(`it could not be compared with the kept build of ${other.run}: ${error.message}`);
     }
-    orElse(() => builds.compared());
+    if (entry) orElse(() => builds.compared());
     add(`built here, and equal to the kept build of ${other.run} in all ${other.files.length} files`);
   }
 
