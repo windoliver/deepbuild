@@ -1,0 +1,1 @@
+{"alone":true,"why":"binary: each test starts a real hub (deep hub run) and fires hooks through target/debug/deep-hook on HOMEs under /tmp/dh6483-; off.test.ts reads a one-second bound","timed":["off.test.ts"]}
