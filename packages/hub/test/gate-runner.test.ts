@@ -271,4 +271,16 @@ describe('the expected time each run of a check records (#29)', () => {
     started();
     expect(starts.map((r) => r.expected_ms), 'its run records the 4 s it takes and the 90 s its stack needs to start').toEqual([94_000]);
   }, 30_000);
+
+  it("gives a journey's fresh-stack run after an uncounted one its stack's start as well", async () => {
+    const starts: Parameters<GateOptions['start']>[0][] = [];
+    const journey = { ...check, check: 'journey', depth: 'journey' as const, expected_ms: 4_000 };
+    const { ends, gate, stop, ended } = gateOn([journey], { raw: async () => [], stackStart: async () => 90_000, start: async (r) => { starts.push(r); return `run${starts.length}`; } });
+    await stop('claim:A');
+    await gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    ended('run1', 'uncounted', '');
+    await until(() => starts.length > 1);
+    expect(starts.map((r) => r.expected_ms), 'each run starts a stack, so each records the 4 s it takes and the 90 s its stack needs').toEqual([94_000, 94_000]);
+  }, 30_000);
 });
