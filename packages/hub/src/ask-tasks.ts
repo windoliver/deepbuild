@@ -732,16 +732,20 @@ export class AskTasks {
     }
     const touching = (task_ref: string) => stops.filter((stop, i) => stop.task === task_ref || onTask[i] === task_ref);
     const ownClaim = (stop: HeldStop, task_ref: string) => (onTask[stops.indexOf(stop)] === task_ref ? stop.standing : undefined);
+    const unclaimed = (task_ref: string, error: unknown) => process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
     for (const row of await this.lockedIn(session)) {
       const task_ref = String(row.task_ref);
+      try {
+        for (const standing of new Set(stops.flatMap((stop, i) => (onTask[i] === task_ref ? [stop.standing!] : [])))) {
+          made.push(await this.judgeMade(session, agent, cwd, task_ref, standing));
+          this.lastClaimed.set(task_ref, { claim: standing, files: this.seen.get(standing) ?? new Map() });
+        }
+      } catch (error) {
+        unclaimed(task_ref, error);
+      }
       if (o.task && task_ref !== o.task && await this.standsInWorkspace(task_ref)) continue;
       try {
         const files = await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row);
-        for (const [i, stop] of stops.entries()) {
-          if (onTask[i] !== task_ref) continue;
-          made.push(await this.judgeMade(session, agent, cwd, task_ref, stop.standing!));
-          this.lastClaimed.set(task_ref, { claim: stop.standing!, files: this.seen.get(stop.standing!) ?? new Map() });
-        }
         if (!(await this.changedSince(task_ref, files))) {
           const newest = touching(task_ref).pop();
           if (!newest || ownClaim(newest, task_ref)) continue;
@@ -749,7 +753,7 @@ export class AskTasks {
         made.push(await this.judge(session, agent, cwd, task_ref));
         this.lastClaimed.set(task_ref, { claim: made[made.length - 1]!, files });
       } catch (error) {
-        process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
+        unclaimed(task_ref, error);
       }
     }
     for (const task_ref of await this.unlockedIn(session)) {
@@ -761,7 +765,7 @@ export class AskTasks {
         try {
           made.push(await this.claimEarly(session, agent, cwd, task_ref, standing));
         } catch (error) {
-          process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
+          unclaimed(task_ref, error);
         }
       }
     }
