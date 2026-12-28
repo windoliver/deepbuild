@@ -240,6 +240,7 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
       const named = await readingWith(root, id, 'tool_input');
       expect(named.some((r) => r.includes(CODEX_HEAD)), `a reading names tool_input and ${CODEX_HEAD}: ${JSON.stringify(readings(root, id))}`).toBe(true);
       for (let i = 0; i < 3; i++) expect(await holdOf(socket, s.push()), `well-formed push ${i + 1}, the version read as ${CODEX_HEAD}, is watch-only`).toBeNull();
+      await recorded(root, id, 'tool.before', 4);
       expect(rows<{ unverified: number }>(root, "SELECT unverified FROM events WHERE kind = 'tool.before' AND session_id = ? ORDER BY log_pos", id).map((r) => r.unverified), 'every call of the session is recorded unverified').toEqual([1, 1, 1, 1]);
     });
   }, 120_000);
@@ -253,7 +254,7 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
       const s = codexSession(home, id, codex.pid);
       await send(socket, s.hook('SessionStart'));
       const pending = await probeOpens(codex.dir);
-      const watches = () => rows<{ on: number; version: string | null }>(root, "SELECT json_extract(data, '$.on') AS on, json_extract(data, '$.version') AS version FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id);
+      const watches = () => rows<{ on: number; version: string | null }>(root, "SELECT json_extract(data, '$.on') AS [on], json_extract(data, '$.version') AS version FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id);
       try {
         const other = codexSession(home, 'x47-window-other', process.pid);
         await send(socket, other.hook('SessionStart'));
