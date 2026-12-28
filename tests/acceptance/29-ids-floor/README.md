@@ -60,18 +60,51 @@ the code type-correct (no names left unused).
   can't fail (``can't fail: exit status masked by `exit 0 in .deepbuild/checks/ok.sh` ``), so every claim was INVALID from
   the start. It is now `grep -q 'export function checkToken' src/auth.ts` (the changed bytes: `grep -q 'checkToken'
   src/auth.ts`): it passes on the base and the change and fails once the function is gone.
-- **The stops were never held.** deep-hook answered Stop with exit 0 and no output in 6 ms. Read in
-  `packages/hub/src/server.ts` (`holdFor`): a Claude Code stop is held for the core's reply only when its session is in
-  a repo whose spec (`.deepbuild/done.yaml`) you approved (`ApprovedRepos` in `approved-spec.ts`), or the session has an
-  open ask, or the hub has a test sorter (`DEEP_HUB_TEST_SORTER`), or the last message may break form. Otherwise the
-  hub answers at once and only records the turn's end (`StopReply.unheld`), so a send-back has no reply to ride in.
-  The held reply is `{"decision":"block","reason":…}` on stdout with exit 0 (`hook-replies.ts` `coreReplyLine`), which
-  h-d's `decision()` reads as `deny` and `replyOf` reads the reason of. The hub now starts with
-  `DEEP_HUB_TEST_SORTER={"rule":"answers-nothing","proceed":[]}`: a test setting, like `DEEP_HUB_TEST_DRAFTS`, that
-  makes the hub hold every Claude Code stop through the production `coreReply` → `StopReply.stopReply` path, while the
-  sorter proceeds no question. Approving a spec instead would take the box's spec-change flow (`box.ts` → `approveChange`),
-  which none of these criteria is about.
+- **The stops were never held.** deep-hook answered Stop with exit 0 and no output in 6 ms: the hub never held the
+  stop, so the gate's findings never became a reply. See "What `DEEP_HUB_TEST_SORTER` changes" below.
 - No expected value and no twin changed.
+
+## Round 3 (lint)
+
+- No comment lines in `world.ts` or `floor.test.ts` (comment ratchet); what they said is in this README.
+- Every wait is on an event or bounds one, marked `// deadline: <why>` (wait ratchet): the hub's start races its ready
+  line against a 120 s timer; `quiet` and the "no run starts" read poll the record in loops whose headers compare the
+  clock. `node scripts/comment-ratchet.mjs` and `node scripts/wait-ratchet.mjs` both print PASS.
+
+## What `DEEP_HUB_TEST_SORTER` changes
+
+The hub starter (`world.ts`, `startHubFor`) sets `DEEP_HUB_TEST_SORTER={"rule":"answers-nothing","proceed":[]}`, a
+test setting like `DEEP_HUB_TEST_DRAFTS`. At c48d119468 the hub reads it in two places, and nowhere else:
+
+1. `packages/hub/src/server.ts:906`, in `holdFor` (`server.ts:879`). For a Claude Code Stop this line returns `null`
+   (no hold: the hub settles the hook at once with an empty reply, and `server.ts:709` only posts `unheld`) when all
+   of these hold: no planted `gates-before-approval`, no open ask in the session, not `worked`, no
+   `DEEP_HUB_TEST_SORTER`, and a last message that can't break form. `worked` (`server.ts:889`) needs the session's
+   repo to have a spec you approved (`ApprovedRepos.among`, `approved-spec.ts:97`); the test repo has no
+   `.deepbuild/done.yaml`, so it is false. With the variable set, the `return null` is skipped and the stop gets the
+   hold on line 907, `now + min(STOP_HOLD, timeout − margin)`, the same hold a stop in a repo with an approved spec
+   gets. That is the only change to `holdFor`. The stop-hold relation (`server.ts:903`: watch-only, a broken relation
+   or DeepBuild off) still returns `null` first.
+2. `server.ts:280` hands its text to the core as `sorter`, and `core.ts:414` passes it to `Holds`. There
+   `holds.ts:173` (`sorted`) returns a rule only when the JSON says `"answer": "proceed"` or lists the stop's last
+   message in `proceed`. This sorter does neither, so `Holds.planted` (`holds.ts:186`) returns `undefined` for every
+   stop. At `stop-reply.ts:63`, `asked` is then `undefined`, and `stop-reply.ts:64` runs the real question sorter
+   (`questions.atStop`), as it does with no variable set.
+
+So the switch turns on the hold, and nothing in the reply.
+
+The path a held stop then takes, all of it production code:
+
+- `server.ts:690`: `held = … this.holdFor(meta)`, now a time;
+- `server.ts:708`: `else if (held !== null) void this.coreReply(conn, meta, held, ruled)`;
+- `server.ts:935` `coreReply` → `server.ts:940` `this.core.request({ op: 'hook-reply', meta, until })`;
+- `core-worker.ts:67` → `core.ts:2155` `hookReply` → `buildReply` → `core.ts:2297`
+  `this.judging.stopReply(meta, until, r, …)`;
+- `stop-judging.ts:1493` → `stop-reply.ts:35` `StopReply.stopReply`. That calls `laneOf` (`stop-reply.ts:59`), which
+  builds the send-back from the validity gate's findings (`stop-judging.ts:692`).
+- The reply comes back to `server.ts:950` `coreReplyLine` (`hook-replies.ts:71`), which writes `{"decision":"block",
+  "reason":…}` (`hook-replies.ts:78`). deep-hook prints that on stdout with exit 0. h-d's `decision()` reads it as
+  `deny`, and `world.ts` `replyOf` reads its `reason`.
 
 ## Readings where the criteria leave a choice
 

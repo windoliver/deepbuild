@@ -1,7 +1,3 @@
-// #29, the core's floor (README): the validity gate, the definition hash recomputed at every claim, the masked-exit
-// rule, and both in safe mode. Every reading is the real hub's, through a Claude Code session's hooks (deep-hook), its
-// Stop reply and the record read back through the hub's socket.
-
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup } from '../29/h-d.ts';
 import {
@@ -12,16 +8,18 @@ import {
 const MINUTES = 60_000;
 afterEach(cleanup);
 
-/** The stop was sent back naming `named`, and no check ran on its claim (read again 3 s after the reply). */
 async function sentBackBeforeChecks(sc: Scene, at: Claimed, named: string, who: string): Promise<void> {
   expect(at.claim, `${who}: the stop after work must make a claim on ${sc.task}`).toBeDefined();
   expect(decision(at.ran), `${who}: ${at.claim}'s stop must be sent back; deep-hook answered ${shown(at.ran)}`).toBe('deny');
   expect(at.reply, `${who}: ${at.claim} must go back naming ${named}; the reply was ${JSON.stringify(at.reply.slice(0, 1200))}`).toContain(named);
-  await sleep(3000);
-  const runs = runsFor(await allEvents(sc.hub), at.claim);
+  let runs = runsFor(await allEvents(sc.hub), at.claim);
+  for (const end = Date.now() + 3000; Date.now() < end && !runs.length;) {
+    // deadline: paces the read for a run that must not start, bounded by the loop's clock
+    await sleep(250);
+    runs = runsFor(await allEvents(sc.hub), at.claim);
+  }
   expect(runs.map(said), `${who}: ${at.claim} went back before any check runs, so no run may start for it`).toEqual([]);
 }
-/** The claim passed the validity gate: its checks run (a run started for it). */
 async function checksRan(sc: Scene, at: Claimed, who: string): Promise<void> {
   expect(at.claim, `${who}: the stop after work must make a claim on ${sc.task}`).toBeDefined();
   const events = await quiet(sc.hub, at.claim);
@@ -72,7 +70,6 @@ describe('#29.16f32395 a claim missing a deliverable its definition names goes b
   }, 6 * MINUTES);
 });
 
-/** The claim's hash is recomputed and differs from the lock: claim.made carries the new hash; the claim reads INVALID, naming the changed file. */
 async function invalidNaming(sc: Scene, at: Claimed, file: string, who: string): Promise<void> {
   expect(at.claim, `${who}: the stop after work must make a claim on ${sc.task}`).toBeDefined();
   const events = await quiet(sc.hub, at.claim);
