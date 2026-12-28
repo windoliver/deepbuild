@@ -104,6 +104,12 @@ const commandOf = (pid) => {
   }
 };
 
+/** The shared cache's limit in bytes, from sccache's config file. The kit has to name it: SCCACHE_DIRECT in the environment makes sccache drop that file's whole disk section, and its own limit is 10 GiB. Nothing when the file is missing or sets anything else, which would be dropped unseen. */
+const cacheLimit = () => {
+  const text = orElse(() => readFileSync(join(HOME, '.config/sccache/config'), 'utf8'), '');
+  return text.replace(/^ *#.*$/gm, '').replace(/\n+/g, '\n').trim().match(/^\[cache\.disk\]\nsize = (\d+)$/)?.[1];
+};
+
 export class Run {
   constructor(name, plan, planMd5, kitMd5) {
     Object.assign(this, { name, plan, planMd5, kitMd5 });
@@ -198,17 +204,19 @@ export class Run {
     const scratch = join(this.out, '_tmp');
     mkdirSync(scratch, { recursive: true });
     const cargo = join(HOME, '.cargo/bin');
+    const limit = cacheLimit();
     this.env = {
       HOME, USER: username, LOGNAME: username, SHELL: '/bin/bash', LANG: 'C.UTF-8', TERM: 'dumb', NO_COLOR: '1',
       PATH: [dirname(process.execPath), cargo, join(HOME, '.local/bin'), '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'),
       XDG_RUNTIME_DIR: `/run/user/${userInfo().uid}`, DBUS_SESSION_BUS_ADDRESS: `unix:path=/run/user/${userInfo().uid}/bus`,
       CARGO_BUILD_JOBS: String(LIMITS.jobs), CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0',
-      TMPDIR: scratch, RUSTC_WRAPPER: SCCACHE, SCCACHE_SERVER_UDS: join(this.out, '_sccache.sock'), SCCACHE_IDLE_TIMEOUT: '0', SCCACHE_DIRECT: 'false', VK_ICD_FILENAMES: ADAPTER,
+      TMPDIR: scratch, RUSTC_WRAPPER: SCCACHE, SCCACHE_SERVER_UDS: join(this.out, '_sccache.sock'), SCCACHE_IDLE_TIMEOUT: '0', SCCACHE_DIRECT: 'false', SCCACHE_CACHE_SIZE: limit, VK_ICD_FILENAMES: ADAPTER,
     };
     const config = ['runs', 'runs/kit', 'runs/kit/at', `runs/${this.name}`].flatMap((folder) => ['config', 'config.toml'].map((file) => join(folder, '.cargo', file))).find((file) => existsSync(join(HOME, file)));
     if (config) return `~/${config} would change every cargo build here`;
     const moved = ['config', 'config.toml'].map((file) => join(HOME, '.cargo', file)).find((file) => existsSync(file) && /target-dir/.test(readFileSync(file, 'utf8')));
     if (moved) return '~/.cargo holds a config that moves the target folder';
+    if (!limit) return '~/.config/sccache/config is not just a cache limit in bytes, and the kit would hide the rest of it';
     if (!existsSync(SCCACHE)) return '~/.cargo/bin/sccache is missing';
     const free = freeGB(), floor = LIMITS.diskGuardGB + plan.diskGB;
     if (free < floor) return `free ${free}G is under the ${floor}G this run needs (${plan.diskGB}G to write above the ${LIMITS.diskGuardGB}G guard)`;
