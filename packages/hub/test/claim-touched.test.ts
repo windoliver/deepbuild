@@ -1,9 +1,13 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ulid } from '@deepbuild/record';
 import { StopJudging, type StopJudgingOptions } from '../src/stop-judging.js';
 import type { Live } from '../src/session-types.js';
-import { ASK, askTasks, type AskTasksOptions } from './ask-tasks-host.js';
+import { claimAtStop } from '../src/stop-claim.js';
+import type { HookMeta } from '../src/wire.js';
+import { ASK, askTasks, git, type AskTasksOptions } from './ask-tasks-host.js';
 
 const OTHER = 'make the invoice show the tax line';
 const AGENT = 'claude-code';
@@ -41,6 +45,13 @@ const endedTurn = (repo: string, task: string): Live => ({
   agent: AGENT, cwd: repo, state: 'finished', last: 0, calls: new Map(), wakeups: [], crons: new Map(), background: new Map(), looping: false,
   turn: 1, turnTask: task, judged: true,
 });
+function stopsOf(host: Awaited<ReturnType<typeof twoTasks>>, live: Live, lanes = new Map<string, unknown>()) {
+  const judging = { lanes, turnTaskOf: async (_session: string, l: Live) => l.turnTask! };
+  return (turnTask: string, watched: boolean) => {
+    live.turnTask = turnTask;
+    claimAtStop({ meta: { session: host.session, agent: AGENT, cwd: host.repo, id: ulid(host.now()) } as HookMeta, live, settled: Promise.resolve(), watched, judging, tasks: host.tasks });
+  };
+}
 const newestPos = async (host: Awaited<ReturnType<typeof twoTasks>>) => Number(((await host.record.raw('SELECT MAX(log_pos) AS pos FROM events')) as { pos: number }[])[0]!.pos);
 const claimedAfter = async (host: Awaited<ReturnType<typeof twoTasks>>, pos: number) => ((await host.record.raw("SELECT json_extract(data, '$.task_ref') AS task FROM events WHERE kind = 'claim.made' AND log_pos > ? ORDER BY log_pos", [pos])) as { task: string }[]).map((m) => m.task);
 function judgingOf(host: Awaited<ReturnType<typeof twoTasks>>, live: Live) {
@@ -97,5 +108,42 @@ describe('which open tasks a stop claims', () => {
     const made = await claimedAfter(host, pos);
     await host.record.close();
     expect(made, `the turn came from ${host.second} and changed no file ${host.first}'s definition names`).toEqual([host.second]);
+  });
+
+  it('a claim made once a watch ends claims the task of every stop it stands for', async () => {
+    const { first, second, stop, record } = await twoTasks();
+    await stop({ task: first });
+    const { claimed } = await stop({ task: second, earlier: [first] });
+    await record.close();
+    expect(claimed).toEqual([first, second]);
+  });
+
+  it('a stop after a watch ends claims the task of every stop the watch held, however many', async () => {
+    const host = await twoTasks();
+    await host.stop({ task: host.first });
+    const pos = await newestPos(host);
+    const live: Live = { ...endedTurn(host.repo, host.first), state: 'working' };
+    const atStop = stopsOf(host, live);
+    atStop(host.first, true);
+    atStop(host.second, true);
+    atStop(host.second, false);
+    await live.claiming;
+    const made = await claimedAfter(host, pos);
+    await host.record.close();
+    expect(made, `the first watched stop's turn came from ${host.first}`).toEqual([host.first, host.second]);
+  });
+
+  it("a read error on a file a task's definition names, at this claim and the last, claims that task", async () => {
+    let failing = false;
+    const read = async (cwd: string, path: string) => {
+      if (failing && path === 'src/invoice.ts') throw Error('the host did not answer');
+      return new Uint8Array(await readFile(join(cwd, path)));
+    };
+    const host = await twoTasks({ far: () => ({ head: async (cwd) => ({ sha: git(cwd, 'rev-parse', 'HEAD').trim(), branch: 'main' }), bytes: read }) });
+    failing = true;
+    await host.stop({ task: host.first });
+    const { claimed } = await host.stop({ task: host.first });
+    await host.record.close();
+    expect(claimed, 'src/invoice.ts could not be read, so nothing shows it unchanged').toEqual([host.first, host.second]);
   });
 });
