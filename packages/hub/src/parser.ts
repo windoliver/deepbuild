@@ -8,11 +8,10 @@ import { scopedAt } from './rules.js';
 import { shedStartup } from './settle.js';
 import type { Plant } from './wire.js';
 
-const { held, plant, dir, scrubNow } = workerData as { held: string[]; plant?: Plant; dir: string; scrubNow?: boolean };
+const { held, plant, dir } = workerData as { held: string[]; plant?: Plant; dir: string };
 // A parser that fails on a line holding a text (#2043): it throws where nothing catches it, or ends. Only tests set these.
 const { DEEP_HUB_TEST_PARSER_THROW: throwOn, DEEP_HUB_TEST_PARSER_EXIT: exitOn } = process.env;
 warm();
-if (scrubNow && helperBuilt()) startScrubber();
 shedStartup();
 parentPort!.on('message', ({ n, chunks, first, scrub }: { n: number; chunks: Uint8Array[]; first: boolean; scrub?: string[] }) => {
   // Values the core loaded into a stack since the hub started (#332), scrubbed from every line after.
