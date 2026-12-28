@@ -486,12 +486,12 @@ describe('the resolver gate reads every decision the record holds, however it wa
     }, run);
     for (const session of ['SWORK', 'SALONE']) await start(session, `T${session}`);
     await append(core, 'start.session', { run, session: 'SWORK', agent: 'codex' }, run);
-    const [inRun, alone] = [await asks.raise(agent('SWORK'), 'deep_ask.taste', taste('button')), await asks.raise(coreIn('SALONE'), 'effect.push', push('banner'), pushPlan)];
+    const [inRun, alone] = [await asks.raise(coreIn('SWORK'), 'effect.push', push('button'), pushPlan), await asks.raise(coreIn('SALONE'), 'effect.push', push('banner'), pushPlan)];
     for (const session of ['SWORK', 'SALONE']) await append({ ...core, session }, 'session.gone', { pid: 4242, start: 'Mon Nov  2 23:00:00 2026' }, `session:${letters(session)}`);
     await asks.tick();
     expect(await outcome(alone), 'nobody is left to take it').toBe('unanswerable');
     expect(await outcome(inRun)).toBe('unanswered');
-    await asks.answer(card, inRun, { option: 'green' });
+    await asks.answer(card, inRun, { option: 'hold' });
     expect(await outcome(inRun)).toBe('answered');
   });
 
