@@ -902,12 +902,14 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
     let directory, failed, refused;
     const scope = output && !spoiled && twinScope(root, [...overlay.keys()]);
     const builds = scope ? buildScope(output, scope) : build;
-    const run = runs.bay ? (bay) => {
-      const before = keptStamp(bay);
+    let stamped = !(runs.bay && output) || spoiled;
+    const run = stamped ? builds : (bay) => {
+      stamped = true;
+      const kept = keptStamp(bay);
       const blocked = builds(bay);
-      spoiled ||= before === null || keptStamp(bay) !== before;
+      spoiled = kept === null || keptStamp(bay) !== kept;
       return blocked;
-    } : builds;
+    };
     if (runs.bay) ({ directory, blocked: failed, refused } = inBay(root, 'change', `twin ${folder}`, overlay, true, run));
     else {
       directory = copyChange(root, 'deep-proof-checkout-', runs.modules);
@@ -922,6 +924,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
         lay(directory, overlay);
       }
     }
+    spoiled ||= !stamped;
     if (refused) {
       runs.twins.set(folder, { refused, ...empty() });
       continue;
