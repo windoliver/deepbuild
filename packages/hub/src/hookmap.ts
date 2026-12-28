@@ -328,7 +328,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   const read = registry().mapHook({ ...request, agent: name }, newest(name));
   const heard = meta.version ?? versionOf(meta.transcript);
   const misnamed = (r: { code: string }) => r.code !== 'unknown_event' || payload.hook_event_name !== request.event;
-  if (heard && coveredBy(agent, heard)) meta.drift = { version: heard, lacks: Object.fromEntries((heard === newest(name) || readsAsNewest(name, heard, payload.hook_event_name) ? read : registry().mapHook({ ...request, agent: name }, heard)).readings.filter((r) => Object.hasOwn(DRIFT_WORDS, r.code) && misnamed(r)).map((r) => [r.field, r.code])) };
+  if (heard && coveredBy(agent, heard)) meta.drift = { version: heard, lacks: Object.fromEntries((heard === newest(name) || readsAsNewest(name, heard, payload.hook_event_name) || heard.length > 0 ? read : registry().mapHook({ ...request, agent: name }, heard)).readings.filter((r) => Object.hasOwn(DRIFT_WORDS, r.code) && misnamed(r)).map((r) => [r.field, r.code])) };
   // A hook whose payload field says what it is (#3430) takes the kind of the entry its value lists. A value the facts
   // don't list maps to no event, and the hook is recorded unverified with a reading that names the value.
   if (isObj(rule) && isObj(rule.by)) {
