@@ -11,13 +11,13 @@ import type { Plant } from './wire.js';
 const { held, plant, dir, eager } = workerData as { held: string[]; plant?: Plant; dir: string; eager: boolean };
 // A parser that fails on a line holding a text (#2043): it throws where nothing catches it, or ends. Only tests set these.
 const { DEEP_HUB_TEST_PARSER_THROW: throwOn, DEEP_HUB_TEST_PARSER_EXIT: exitOn } = process.env;
-const scrubberAnswered = () => { if (helperBuilt()) scrubText(' ', { held }); };
+const scrubberAnswered = () => { try { if (helperBuilt()) scrubText(' ', { held }); } catch { return; } };
 warm();
 if (eager) scrubberAnswered();
 shedStartup();
-parentPort!.on('message', ({ n, chunks, first, scrub: values, warm: warming }: { n: number; chunks: Uint8Array[]; first: boolean; scrub?: string[]; warm?: true }) => {
+parentPort!.on('message', ({ n, chunks, first, scrub, warm: warming }: { n: number; chunks: Uint8Array[]; first: boolean; scrub?: string[]; warm?: true }) => {
   // Values the core loaded into a stack since the hub started (#332), scrubbed from every line after.
-  if (values) return void held.push(...values);
+  if (scrub) return void held.push(...scrub);
   if (warming) {
     scrubberAnswered();
     return void parentPort!.postMessage({ warm: true });
