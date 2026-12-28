@@ -248,7 +248,7 @@ export class Runs {
   }
 
   /** run.start, and deep_run's runs with the deadline their spec gives, in ms; a gate run's with its key, and its held-out variant's files (#1018); a claim's check that needs the app with its stack (#580). */
-  async start(params: Obj, deadline?: number, id?: string, key?: RunKey, heldOut?: HeldOutRun, stack?: StackWant, memory?: Admission, definition?: string, wanted?: () => boolean): Promise<Obj> {
+  async start(params: Obj, deadline?: number, id?: string, key?: RunKey, heldOut?: HeldOutRun, stack?: StackWant, memory?: Admission, definition?: string, wanted?: () => Promise<boolean>): Promise<Obj> {
     const { check, claim, commit, argv, env = {}, host, cwd = host === undefined ? process.cwd() : '', grant = RUN_AS_YOU, environment = false, lane, expected_ms, deadline_ms, command, stand_ins, spec, outside, keep = false, changes } = params;
     const limit = deadline ?? (typeof deadline_ms === 'number' ? deadline_ms : undefined);
     if (typeof check !== 'string' || !check) throw new Refused(refusal('required', '/params/check', 'Name the check the run is for.', check));
@@ -329,7 +329,7 @@ export class Runs {
    * Starts a run through the host, sandboxed, with the hub's run token injected; its output becomes scrubbed evidence.
    * `adopt`: a run on a host a hub before this one started, followed again by its token, never started again.
    */
-  private async launch(run: Run, adopt = false, wanted?: () => boolean): Promise<string> {
+  private async launch(run: Run, adopt = false, wanted?: () => Promise<boolean>): Promise<string> {
     if (run.host) run.token ??= randomBytes(24).toString('base64url');
     if (!adopt) this.writeJournal((runs) => { runs[run.run] = run; });
     // Every check run takes a `cpu.slot` from the kernel's lease table first, held for the claim's session (#29):
@@ -351,7 +351,7 @@ export class Runs {
       throw error;
     };
     if (held) await (async () => { this.lay(run, held); await held.build?.(); })().catch(neverRan);
-    if (wanted?.() === false) await neverRan(Error('a newer snapshot of its ask came while it waited for its slot'));
+    if (wanted && !(await wanted().catch(() => true))) await neverRan(Error('a newer snapshot of its ask came while it waited for its slot'));
     // Where it runs and what it needs (#29), so a later placement can pick any host from the same record.
     const ts = this.o.now();
     const { spec, withheld } = recordable(run, this.o.held);
