@@ -12,10 +12,10 @@ const readerOf = (id: string, wrong: (p: ProviderPush) => string | null | undefi
 const failedCommits = (reader: PushRecordReader): string[] => runPushRecordKit(reader).failures.map((f) => f.commit).toSorted();
 
 describe('#29.729bcdf6 the push.record@1 kit replays recorded pushes; a reader reporting each commit\'s author as its pusher fails it, naming the commit; a reader that hasn\'t passed it is never read for head trust', () => {
-  it('the kit\'s recorded pushes hold a fork\'s push, a stranger\'s push of a commit authored as someone else, and one with an empty actor', () => {
+  it('the kit\'s recorded pushes hold a fork\'s push, a stranger\'s push of a commit authored as you, and one with an empty actor', () => {
     const { pushes } = pushRecordKit();
     expect(pushes.some((p) => p.recorded.fork)).toBe(true);
-    expect(pushes.some((p) => !!p.recorded.pusher && p.author !== p.recorded.pusher && p.committer !== p.recorded.pusher)).toBe(true);
+    expect(pushes.some((p) => p.author === 'you' && !!p.recorded.pusher && p.recorded.pusher !== 'you')).toBe(true);
     expect(pushes.some((p) => !p.recorded.pusher)).toBe(true);
   });
 

@@ -32,9 +32,11 @@ GitHub's API is the one mock: a boundary DeepBuild doesn't own. Git repositories
 | `#29.1f328950` all commits recorded from your sessions: checks as usual | two session-recorded commits pushed by an account nobody named: `trusted` true, not refused, landing unmarked; the gate's rule trusts each recorded commit | `recorded-ignored`: the record's session commits are ignored, so the pusher alone decides; `session-ignored`: the gate's rule drops the recorded-from-session branch |
 | `#29.bbce4b03` author/committer naming you never count | authored and committed as `you`, pushed by a stranger to a fork: untrusted and refused naming untrusted head; same pushed to the repo by `dev-x`; committer alone `you`: untrusted | `author-counts` / `committer-counts`: the gate's rule trusts a commit whose author / committer field is yours; `author-in-record`: the github extension records the commit's author login as the push's pusher |
 | `#29.f8ada210` empty pusher or no reading counts as unnamed | GitHub's activity with `actor: null`, and with `login: ''`, of a commit authored as you: untrusted and refused; a commit with no push record at all: untrusted and refused; in the gate's rule, an empty pusher and a missing reading each leave their commit untrusted beside a trusted one | `empty-counts`: an empty pusher is taken as yours; `no-reading-counts`: a commit with no reading is trusted; `empty-as-author`: an empty actor is filled with the commit's author |
-| `#29.729bcdf6` the kit, and an unvetted reader is never read | the kit holds a fork's push, a stranger's push of a commit authored as someone else, and an empty actor; `githubPushReader()` passes with no failures; the planted `author-as-pusher` reader fails naming exactly the commits whose author isn't their recorded pusher; a reader filling empty actors with the author fails naming those commits; a reader wrong only on fork pushes fails naming the fork's commits; `headTrust` with the planted reader leaves a stranger-pushed commit authored as you untrusted and never passes that commit to the reader; a reader that passed is read (your push trusted) | `unvetted-reader`: `headTrust` reads any reader, kit or not; `kit-reads-author`: the kit expects the author where the actor is empty, so the honest reader fails and the empty-as-author one passes; `kit-without-forks`: the kit's fork pushes are gone; `failures-unnamed`: a kit failure names no commit |
+| `#29.729bcdf6` the kit, and an unvetted reader is never read | the kit holds a fork's push, a stranger's push of a commit authored as `you` (the kit's own name for your account), and an empty actor; `githubPushReader()` passes with no failures; the planted `author-as-pusher` reader fails naming exactly the commits whose author isn't their recorded pusher; a reader filling empty actors with the author fails naming those commits; a reader wrong only on fork pushes fails naming the fork's commits; `headTrust` with the planted reader leaves a stranger-pushed commit authored as you untrusted and never passes that commit to the reader; a reader that passed is read (your push trusted) | `unvetted-reader`: `headTrust` reads any reader, kit or not; `kit-reads-author`: the kit expects the author where the actor is empty, so the honest reader fails and the empty-as-author one passes; `kit-without-forks`: the kit's fork pushes are gone; `failures-unnamed`: a kit failure names no commit |
 
-Every `find` occurs exactly once at the base (checked with `node -e`). Each tagged test is meant to fail at an
+Every `find` occurs exactly once at the base (checked with `node -e`). Each twin keeps every local it touches in use,
+so the packages still build under the root tsconfig's `noUnusedLocals` (round 2: `recorded-ignored` and
+`unvetted-reader` had left `rows` and `passes` unread; reviewed by hand, not compiled with the twins laid). Each tagged test is meant to fail at an
 assertion on at least one twin under its own id, and to pass on the base.
 
 ## Readings where the criteria leave a choice
@@ -48,8 +50,8 @@ assertion on at least one twin under its own id, and to pass on the base.
   `openGitHub.trusted` builds it.
 - "A commit with no `push.record@1` reading at all" is a commit since the base that GitHub's activity and the open
   pulls never mention.
-- The kit's content test checks a stranger's push of a commit "authored as someone else", not the literal name `you`,
-  so it doesn't depend on the kit's fixture names.
+- The kit's content test reads "authored as you" as a push whose author is `you`, the name the kit and the tests use
+  for your account, with a recorded pusher that isn't.
 
 ## What is not proven
 
@@ -60,6 +62,7 @@ assertion on at least one twin under its own id, and to pass on the base.
 - The status the github extension posts on an untrusted head (`pending`, `…: untrusted head: …`) is not driven.
 - The hub's flow from a real `gh pr create` or landing to the refusal is not driven end to end; the hub's own
   `LandingJudge` is built over a stand-in record with just the queries `trusted` and the drain make.
-- No test was run on this machine (brief: no tests here). `tsc --noEmit -p` was run with the main checkout's
-  `node_modules/typescript` (this worktree has none): it reported no error in this folder; it reported errors in
+- No test was run on this machine (brief: no tests here). `tsc --noEmit -p` was run on the tests at the base, with no
+  twin laid, using the main checkout's `node_modules/typescript` (this worktree has none): it reported no error in
+  this folder; no twin was compiled; it reported errors in
   `packages/` from resolving `@deepbuild/*` against the main checkout's `node_modules`, which are not this folder's.

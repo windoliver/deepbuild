@@ -5,7 +5,7 @@
         "    const recorded = rows.map((r) => r.sha);"
       ],
       "wrong": [
-        "    const recorded = [] as string[];"
+        "    const recorded = rows.filter(() => false).map((r) => r.sha);"
       ]
     }
   ]
