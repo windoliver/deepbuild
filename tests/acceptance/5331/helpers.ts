@@ -99,6 +99,7 @@ export class McpServer {
   private request(method: string, params: Line): Promise<Line | undefined> {
     const id = ++this.ids;
     return new Promise((resolve) => {
+      // deadline: a server that never answers gives undefined here, which every caller fails on; a reply settles at once and clears it
       const timer = setTimeout(() => settle(undefined), REPLY_MS);
       const settle = (line: Line | undefined) => { clearTimeout(timer); this.waiting.delete(id); resolve(line); };
       this.waiting.set(id, settle);
