@@ -17,6 +17,7 @@ pub mod budget;
 pub mod carry;
 pub mod checks;
 pub mod circuit;
+mod clock;
 pub mod draws;
 pub mod driver;
 pub mod fighter;
@@ -618,7 +619,9 @@ impl Logic {
     /// A checked piece's input track and the bake's step count, as `bake` reads them.
     fn tracked(&self, piece: &Piece, line: &Value) -> Result<(Vec<Entry>, i64), Value> {
         let steps = count(line, "steps")?;
-        let entries = track(piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
+        let mut entries = track(piece, line, steps, &self.planted).ok_or_else(|| bad("track"))?;
+        let script = line.get("clock");
+        clock::scripted(piece, script, (0, steps), &self.planted, &mut entries)?;
         Ok((entries, steps))
     }
 
@@ -669,9 +672,12 @@ impl Logic {
                 .ok_or_else(|| bad("orders: two or more input tracks"))?;
             let tracks = list
                 .iter()
-                .map(|t| track(&piece, &json!({"track": t}), steps, &self.planted))
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(|| bad("orders"))?;
+                .map(|t| {
+                    let given = json!({"track": t, "clock": line["clock"], "steps": steps});
+                    self.tracked(&piece, &given).map(|(entries, _)| entries)
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| bad("orders"))?;
             let failures = checks::orders(&piece, &tracks, steps, self.planted)?;
             if let Some(f) = out["failures"].as_array_mut() {
                 f.extend(failures);
@@ -1103,8 +1109,12 @@ impl Logic {
         let mut entries = track(&piece, line, 0, &self.planted).ok_or_else(|| bad("track"))?;
         // #276: the piece starting in the app reopens its newest whole profile record.
         let reopened = profile::reopen(&piece, line, &self.planted, &mut entries);
+        if line.get("clock").is_some() {
+            return Err(bad("clock: a live session reads the wall clock"));
+        }
         let mut rec = Record::default();
         let mut world = World::fresh(&piece, &entries, true, self.planted, &mut rec)?;
+        world.replays_clock = clock::recorded(&entries);
         world.saves_dir = saves_dir(line);
         world.adapter = adapter(line);
         // A recorded match's replay keeps a keyframe every 10 s of play in the cache (#547).
@@ -1135,6 +1145,9 @@ impl Logic {
             .and_then(Value::as_i64)
             .ok_or_else(|| bad("to"))?;
         let w = session(&mut self.sessions, line)?;
+        if !w.replays_clock {
+            clock::record(w)?;
+        }
         let mut rec = Record::default();
         pictures::asked(w);
         w.run(to + 1, &mut rec, &mut |_, _| {});

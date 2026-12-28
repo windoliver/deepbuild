@@ -121,6 +121,7 @@ impl World {
             cache: None,
             branches: Branches::default(),
             draw: Default::default(),
+            replays_clock: false,
         }
     }
 

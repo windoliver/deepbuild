@@ -104,7 +104,7 @@ export async function runAgree(agree: AgreeInput, brief: AgreeInput | undefined,
   const pos = pathOf(units.pos);
   const yaw = form === 'space' && iface!.space!.units.yaw !== undefined ? pathOf(iface!.space!.units.yaw) : undefined;
   const self = units.self ?? 0;
-  const common = { seed: input.seed, play: iface!, frames: [], span: { steps: hold }, values: yaw ? [pos, yaw] : [pos], ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.from ? { from: input.from } : {}) };
+  const common = { seed: input.seed, play: iface!, frames: [], span: { steps: hold }, values: yaw ? [pos, yaw] : [pos], ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}), ...(input.from ? { from: input.from } : {}) };
   const rowOf = (v: unknown): unknown => (Array.isArray(v) && (Array.isArray(v[0]) || (v.length > 0 && typeof v[0] !== 'number')) ? v[self] : v);
   const vec = (answer: PlayAnswer): Vec[] => (answer.values[pos] ?? []).map((v) => { const p = rowOf(v) as number[]; return [Number(p[0]), Number(p[1]), Number(p[2] ?? 0)]; });
   const heading = (answer: PlayAnswer): number[] => (yaw ? (answer.values[yaw] ?? []).map((v) => Number(rowOf(v))) : []);

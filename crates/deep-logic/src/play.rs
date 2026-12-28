@@ -844,6 +844,9 @@ pub fn play_bound(
     if steps > 0 && !entries.iter().any(|e| e.control == crate::track::SEAT) {
         entries.extend(seat(first * step)?);
     }
+    let span = (first, until);
+    let clock = call.get("clock");
+    crate::clock::scripted(&piece, clock, span, &Planted::default(), &mut entries)?;
     for (player, p) in (parties.iter()).filter_map(|(n, b)| Some((*n, b.get("policy")?))) {
         // A number is the control's value; a name, an action the play interface declares on
         // that control, as its gesture's entries.
