@@ -1,0 +1,12 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "    twins = JSON.parse(readFileSync(file, 'utf8'));"
+      ],
+      "wrong": [
+        "    twins = Object.fromEntries(Object.entries(JSON.parse(readFileSync(file, 'utf8'))).map(([tag, names]) => [tag, names.slice(0, 1)]));"
+      ]
+    }
+  ]
+}

@@ -6,7 +6,7 @@ export { approvalOf } from './approval.js';
 export { packageDigest } from './digest.js';
 export { packsNamed } from './packs-named.js';
 export { PLUGIN_KINDS } from './plugin-kinds.js';
-export { encodedInputs, fixtureInputs, kept, paramsOf, takes } from './job-kinds.js';
+export { encodedInputs, fixtureInputs, kept, paramsOf, takes, type JobBytes, type JobFile } from './job-kinds.js';
 export { type SetAside } from './aside.js';
 export { installedIds } from './host-shared.js';
 export {
