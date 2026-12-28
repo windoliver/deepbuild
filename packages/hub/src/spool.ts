@@ -67,6 +67,7 @@ export class Spool {
   }
 
   run(): { lines: Promise<void>; done: Promise<void> } {
+    process.stderr.write(`T2539 ${JSON.stringify({ t: Date.now(), at: 'run' })}\n`);
     let lined!: () => void;
     const lines = new Promise<void>((resolve) => { lined = resolve; });
     const done = this.replay(lined)
@@ -172,7 +173,9 @@ export class Spool {
         if (failed) break;
         if (name === names.at(-1)) lined();
         // The planted wrong program removes the file with its events still in NORMAL commits only.
+        process.stderr.write(`T2539 ${JSON.stringify({ t: Date.now(), at: 'sync-start' })}\n`);
         if (plant !== 'remove-spool-after-normal') await this.o.sync();
+        process.stderr.write(`T2539 ${JSON.stringify({ t: Date.now(), at: 'sync-end' })}\n`);
         const now = readFileSync(file);
         if (now.length > text.length) [text, last] = [now, false];
         else if (offset < text.length && !last) last = true;
