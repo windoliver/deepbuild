@@ -168,7 +168,10 @@ export class StopReply {
     if (!block && !proceeded) {
       await turnEnds();
       if (live) live.words = undefined;
-    } else for (const claim of judged?.claim ? [judged.claim, ...judged.olderClaims ?? []] : []) this.options.services.gate.keptWorking(claim);
+    } else {
+      const claims = judged?.claim ? [judged.claim, ...judged.olderClaims ?? []] : [];
+      for (const claim of claims) this.options.services.gate.keptWorking(claim);
+    }
     // The verdict in the chat: one line at every judged stop, as the verdict stands once the hold is over, first in a send-back's reason too (#83).
     if (judged?.claim) await this.options.judging().verdictWrites.get(judged.claim)?.catch(() => undefined);
     if (judged?.claim && lane?.sendBack) this.options.judging().late.delete(judged.claim);
