@@ -1,6 +1,6 @@
 // Hook replies formatted for the agent: the hub's settled reply, with the core's or an extension's words.
 import { accessSync, constants, existsSync, statSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import type { Part } from './context-fit.js';
 import { heavyDenial } from './heavy.js';
@@ -17,7 +17,7 @@ function leaseScriptOf(cwd: string): string | undefined {
       const lease = join(dir, 'scripts', 'lease');
       try { accessSync(lease, constants.X_OK); } catch { return undefined; }
       if (!statSync(lease).isFile()) return undefined;
-      return relative(cwd, lease);
+      return relative(cwd, lease).split(sep).join('/');
     }
     if (dirname(dir) === dir) return undefined;
   }
