@@ -25,7 +25,7 @@ async function until(ok: () => boolean | Promise<boolean>, reason: string): Prom
   expect(await ok(), reason).toBe(true);
 }
 
-async function world(invalid = false, pendingDefinition = false, beforeSnapshot = false) {
+async function world(invalid = false, pendingDefinition = false, beforeSnapshot = false, keptFirst = false) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-late-fast-')));
   const cwd = join(dir, 'repo');
   mkdirSync(cwd);
@@ -76,6 +76,7 @@ async function world(invalid = false, pendingDefinition = false, beforeSnapshot 
     rmSync(dir, { recursive: true, force: true });
   });
   if (beforeSnapshot) await gate.turnEnded(CLAIM, [], 0, { session: SESSION, origin: 'person', due: null, starter: null });
+  if (keptFirst) gate.replied(CLAIM, true);
   const lane = await gate.stop({
     session: SESSION, claim: CLAIM, task: 'task:late', cwd, base: git('rev-parse', 'HEAD'), stopAt: 0, definition: pendingDefinition ? 'pending' : 'locked',
     requirements: [FAST, SLOW].map((req) => ({ req, oracle: 'code', depth: 'unit', on_base: 'passes' })),
@@ -217,6 +218,14 @@ describe('#2075 late fast-lane handoff', () => {
     expect(w.slow(), 'and starts no slow run').toEqual([]);
     w.gate.replied(CLAIM, false);
     await w.end([], 'person'); await w.passed();
+  }, 30_000);
+
+  it("starts no slow run when the reply that kept the agent working came before its claim's snapshot was taken (#29)", async () => {
+    const w = await world(false, false, false, true);
+    w.release(); await w.fastDone();
+    await w.end([], 'person');
+    expect(w.gate.atWork(CLAIM), 'the reply kept the agent working, so its snapshot places no slow check').toBe(false);
+    expect(w.slow(), 'and starts no slow run').toEqual([]);
   }, 30_000);
 
   it('waits for the newer turn to stop, then starts once even when the snapshot is unchanged', async () => {
