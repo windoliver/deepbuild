@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { ulid } from '@deepbuild/record';
 import { StopJudging, type StopJudgingOptions } from '../src/stop-judging.js';
 import type { Live } from '../src/session-types.js';
+import { claimAtStop } from '../src/stop-claim.js';
+import type { HookMeta } from '../src/wire.js';
 import { ASK, askTasks, git, type AskTasksOptions } from './ask-tasks-host.js';
 
 const OTHER = 'make the invoice show the tax line';
@@ -84,6 +86,25 @@ describe('which open tasks a stop claims', () => {
     const { claimed } = await stop({ task: second, earlier: [first] });
     await record.close();
     expect(claimed).toEqual([first, second]);
+  });
+
+  it('a stop after a watch ends claims the task of every stop the watch held, however many', async () => {
+    const host = await twoTasks();
+    await host.stop({ task: host.first });
+    const pos = Number(((await host.record.raw('SELECT MAX(log_pos) AS pos FROM events')) as { pos: number }[])[0]!.pos);
+    const live: Live = { ...endedTurn(host.repo, host.first, ''), claim: undefined, state: 'working' };
+    const judging = { lanes: new Map(), turnTaskOf: async (_session: string, l: Live) => l.turnTask! };
+    const atStop = (turnTask: string, watched: boolean) => {
+      live.turnTask = turnTask;
+      claimAtStop({ meta: { session: host.session, agent: AGENT, cwd: host.repo, id: ulid(host.now()) } as HookMeta, live, settled: Promise.resolve(), watched, judging, tasks: host.tasks });
+    };
+    atStop(host.first, true);
+    atStop(host.second, true);
+    atStop(host.second, false);
+    await live.claiming;
+    const made = (await host.record.raw("SELECT json_extract(data, '$.task_ref') AS task FROM events WHERE kind = 'claim.made' AND log_pos > ? ORDER BY log_pos", [pos])) as { task: string }[];
+    await host.record.close();
+    expect(made.map((m) => m.task), `the first watched stop's turn came from ${host.first}`).toEqual([host.first, host.second]);
   });
 
   it("a stop with no work since deep_claim judges that claim and makes no second one on its task", async () => {
