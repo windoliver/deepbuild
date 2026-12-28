@@ -173,7 +173,7 @@ export class Stacks {
       w.earlier.push(serving.facts);
       await this.o.appendCore('stack.served', { run: r.run, ...serving.served }, { subject: r.run });
       if (serving.seed) await this.cloned(r.run, { run: w.stack.id, seed: serving.seed } as Stack);
-      this.going.set(r.run, { warm: w, serving, findings, trees: { checkout: serving.served.checkout, worktree: r.worktree } });
+      this.going.set(r.run, { warm: w, serving, findings, trees: { checkout: serving.served.checkout, worktree: existsSync(r.worktree) ? realpathSync(r.worktree) : r.worktree } });
       return serving;
     } catch (error) {
       if (w) await this.tear(w);
@@ -192,28 +192,32 @@ export class Stacks {
     const { warm: w, serving, findings, trees } = on;
     this.going.delete(run);
     const named = [...findings];
+    let judged = false;
     try {
       const { containers } = await w.stack.containers();
       const processes: StackRecords['processes'] = [];
       if (serving.app) {
-        const rows = await this.o.raw(`SELECT json_extract(data, '$.pid') AS pid, json_extract(data, '$.start') AS start FROM events WHERE kind = 'process.tracked' AND json_extract(data, '$.run') = ? ORDER BY log_pos`, [serving.app]) as { pid: number; start: string }[];
-        const tracked = new Map(rows.map((x) => [x.pid, x.start]));
-        const folders = await workingFolders([...tracked].map(([pid, start]) => ({ pid, start })));
-        const unread = [...tracked.keys()].filter((pid) => !folders.has(pid));
-        if (!tracked.size) named.push('the supervisor tracked no process of the app, so the tree it served is unknown');
-        if (unread.length) named.push(`process app (pid ${unread.join(', ')}): its working folder can't be read, or it is gone or no longer the process tracked, so the tree it served is unknown`);
-        for (const [pid, cwd] of folders) processes.push({ name: 'app', pid, cwd, reads: [] });
+        const rows = await this.o.raw(`SELECT kind, json_extract(data, '$.pid') AS pid, json_extract(data, '$.start') AS start FROM events WHERE kind IN ('process.tracked', 'process.ended') AND json_extract(data, '$.run') = ? ORDER BY log_pos`, [serving.app]) as { kind: string; pid: number; start: string }[];
+        const live = new Map<number, string>();
+        for (const x of rows) if (x.kind === 'process.tracked') live.set(x.pid, x.start); else live.delete(x.pid);
+        const folders = await workingFolders([...live].map(([pid, start]) => ({ pid, start })));
+        const unread = [...folders].flatMap(([pid, cwd]) => (cwd === null ? [pid] : []));
+        if (!folders.size) named.push('no app process left to read, so the tree the stack served is unknown');
+        if (unread.length) named.push(`process app (pid ${unread.join(', ')}): its working folder can't be read, so the tree it served is unknown`);
+        for (const [pid, cwd] of folders) if (cwd !== null) processes.push({ name: 'app', pid, cwd, reads: [] });
       }
       const served = attributeStack({ processes, containers }, { ...trees, others: w.folders, digests: serving.digests });
       if (served.served !== 'checkout') named.push(served.named);
+      judged = true;
       if (this.o.plant === 'env-kills-by-port') for (const port of serving.appPorts) for (const pid of await listening(port)) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
       const { left } = serving.app
         ? await downLeaving(serving.appPorts, { listen: listening, leases: async () => (await this.o.leases().leases()).map((v) => v.lease) }, async () => { await this.o.environment.down(serving.app!); return this.o.supervisor().cleanup(serving.app!); })
         : { left: [] };
       const why = await w.stack.end(run);
       if (left.length || why) w.dirty = true;
-    } catch {
+    } catch (error) {
       w.dirty = true;
+      if (!judged) named.push(`the stack's run end failed, so the tree it served is unknown: ${(error as Error).message}`);
     } finally {
       w.folders.push(trees.checkout);
       delete w.running;

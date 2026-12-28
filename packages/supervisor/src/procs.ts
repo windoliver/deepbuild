@@ -188,22 +188,20 @@ export function processAlive(pid: number): boolean | undefined {
 }
 export const alive = (pid: number): boolean => processAlive(pid) !== false;
 
-export async function workingFolders(procs: readonly { pid: number; start: string }[]): Promise<Map<number, string>> {
-  const found = new Map<number, string>();
+export async function workingFolders(procs: readonly { pid: number; start: string }[]): Promise<Map<number, string | null>> {
+  const found = new Map<number, string | null>();
   if (process.platform !== 'linux' && process.platform !== 'darwin') return found;
   const now = await table(procs.map((p) => p.pid)).catch(() => new Map<number, Proc>());
   const same = procs.filter((p) => p.start !== '' && now.get(p.pid)?.start === p.start).map((p) => p.pid);
   if (!same.length) return found;
   if (process.platform === 'linux') {
-    for (const pid of same) {
-      const folder = await readlink(`/proc/${pid}/cwd`).catch(() => undefined);
-      if (folder !== undefined) found.set(pid, folder);
-    }
+    for (const pid of same) found.set(pid, await readlink(`/proc/${pid}/cwd`).catch(() => null));
     return found;
   }
   const listed = await new Promise<string>((done) => {
-    execFile('/usr/sbin/lsof', ['-w', '-a', '-p', same.join(','), '-d', 'cwd', '-Fpn'], { timeout: 3000, killSignal: 'SIGKILL', env: { ...process.env, LC_ALL: 'C' } }, (_error, stdout) => done(String(stdout ?? '')));
+    execFile('/usr/sbin/lsof', ['-w', '-a', '-p', same.join(','), '-d', 'cwd', '-Fpn'], { timeout: 3000, killSignal: 'SIGKILL', env: { ...process.env, LC_ALL: 'C' } }, (error, stdout) => done(error?.killed || error?.signal ? '' : String(stdout ?? '')));
   });
+  for (const p of same) found.set(p, null);
   let pid = -1;
   for (const line of listed.split('\n')) {
     if (line.startsWith('p')) pid = Number(line.slice(1));
