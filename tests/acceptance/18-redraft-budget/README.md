@@ -51,7 +51,15 @@ All three tests are in `budgets.test.ts`, each titled with `#18.42323f56`.
 |---|---|---|
 | compared with the merge base, in the local preflight | `the map and backfill timings each have a perf-lane task …` | The design puts the merge-base comparison in the perf lane: 20 samples a side, a regression is a p50 more than 50% above the merge base's. The composed budgets must hold `claude-code-map` and `claude-code-backfill` with the surface's commands and a margin of at most 0.5, and `validateBudgets` must not throw against the merge base's budgets (`git merge-base HEAD origin/main`, as `perf.mjs` finds it) with the approvals on the commits between. No merge base fails `BLOCKED:`. |
 | mapping a hook payload adds under 1 ms at p95 in the hub | `mapping a hook payload to events adds under 1 ms at p95 …` | One warm-up run, then five runs of the task's command through `measureOnce` (no instruction counter), each read from its report: `p95Ms` is the run's reading. Checked on every run, before any judging: `hooks` ≥ 1,000, and each of the nine hooks the issue maps (SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse, PostToolUseFailure, Stop, StopFailure, SessionEnd) mapped to at least one event in `byHook`. Limit 1 ms. |
-| backfilling 30 days of transcripts for 100 sessions under 2 minutes | `backfilling 30 days of transcripts for 100 sessions takes under 2 minutes …` | The same run shape over the backfill task: `elapsedMs` is the reading. Checked on every run: `sessions` is 100, `days` is 30, `lines` ≥ 200,000 (2,000 a session), and `events` ≥ 100, at least one a session. Limit 120,000 ms. |
+| backfilling 30 days of transcripts for 100 sessions under 2 minutes | `backfilling 30 days of transcripts for 100 sessions takes under 2 minutes …` | The same run shape over the backfill task: `elapsedMs` is the reading. Checked on every run: `sessions` is 100, `days` is 30, `lines` ≥ 200,000 (2,000 a session), and `events` ≥ 0.2 × `lines`. Limit 120,000 ms. |
+
+`sessions`, `days` and `lines` are counted by the bench over the files it wrote, so only `events` says what the hub
+read. Its floor is tied to the input: the bench repeats the corpus's recorded `tools` transcript
+(`adapters/corpus/claude-code/2.1.332/tools/transcript.jsonl`, 46 lines) to 2,000 lines a session, and those 2,000
+lines hold 519 user lines with typed text and no tool result, each a prompt a backfill must record: 0.26 a line. The
+floor, 0.2 a line (40,000 for 200,000 lines), leaves room under that and counts no turn ends. A backfill that reads
+only the first 46 lines of each transcript records about 22 events a session, 0.011 a line, and fails it. If the
+corpus's newest version changes the recorded transcript, this floor is to be checked against it again by a redraft.
 
 ## Timing
 
@@ -61,9 +69,16 @@ All three tests are in `budgets.test.ts`, each titled with `#18.42323f56`.
 - PASS passes, FAIL fails, BLOCKED fails with `BLOCKED:`. INCONCLUSIVE (off the four reference Macs, on battery, Low
   Power Mode, a thermal state other than nominal, a run with under one core idle, the cores unread, or five runs that
   straddle the limit) skips with a note starting `INCONCLUSIVE:`, never a pass.
+- The machine is judged after the warm-up run (`judgeMachine(fingerprint())`): off the reference Macs, or on battery,
+  in Low Power Mode or at a thermal state other than nominal, the test skips there as `INCONCLUSIVE:`, and the five
+  timed runs are not made. The warm-up run's report gets every check below first, so a twin that breaks what is
+  mapped or backfilled fails on any machine.
+- Each run's reading must be no more than the process's own wall time, as `measureOnce` measured it.
 - A bench that exits non-zero, as one with no build does, fails with `BLOCKED:`; a run with no JSON report fails.
-- "Compared with the merge base" is not timed here: the base side is the perf lane's run of the two tasks in the local
-  preflight, which the first test holds to existing, to its commands and to the design's margin.
+- **The merge-base half is structural here.** This suite times nothing on the merge base. It checks that the two tasks
+  exist with the surface's commands and a margin of at most 0.5, and that the budgets are valid against the merge
+  base's by `validateBudgets`. The timed comparison with the merge base, 20 rounds a side with a p50 regression over
+  the margin failing, is the perf lane's run of those tasks in the local preflight.
 
 ## Wrong programs (twins, `twins.json` under `#18.42323f56`)
 
@@ -72,9 +87,10 @@ Each is a line twin (`twins/<name>/lines.json`, the form in `../1832/README.md`)
 | Twin | File | What it breaks | Fails at |
 |---|---|---|---|
 | `map-spins-per-payload` | `packages/hub/src/hookmap.ts` | After the request's schema check, hashes the payload's JSON over and over for 3 ms, on every hook mapped | the map test's `judgeLimit` FAIL: every run's p95 ≥ 3 ms against 1 ms (on a reference Mac; off one it reads INCONCLUSIVE) |
-| `map-drops-events` | `packages/hub/src/hookmap.ts` | Maps every hook but SessionStart to no event, a fast mapping that does nothing | the map test's per-run check: eight hooks with no event in `byHook`, on any machine |
+| `map-drops-events` | `packages/hub/src/hookmap.ts` | Maps every hook but SessionStart to no event, a fast mapping that does nothing | the map test's check on the warm-up run: eight hooks with no event in `byHook`, on any machine |
 | `backfill-rereads-input` | `packages/hub/src/transcripts.ts` | Rereads each session's transcript from disk for 1.5 s before backfilling it: about 150 s more a run | the backfill test's `judgeLimit` FAIL: every run over 120 s by more than the margin (on a reference Mac) |
-| `backfill-reads-nothing` | `packages/hub/src/transcripts.ts` | Reads each transcript as empty, so nothing is backfilled | the backfill test's per-run check: `events` under 100, on any machine |
+| `backfill-reads-nothing` | `packages/hub/src/transcripts.ts` | Reads each transcript as empty, so nothing is backfilled | the backfill test's check on the warm-up run: `events` under 0.2 a line, on any machine |
+| `backfill-reads-first-lines` | `packages/hub/src/transcripts.ts` | Backfills only each transcript's first 46 lines: about 22 events a session and some 40 times faster | the backfill test's check on the warm-up run: about 2,200 events against the floor of 40,000, on any machine |
 | `budget-claude-code-tasks-dropped` | `scripts/budget-tasks.mjs` | Leaves every `-claude-code-` task out of the composed budgets, on both sides | the first test: both timings have no perf-lane task |
 | `budget-map-margin-widened` | `benchmarks/tasks/0064-claude-code-map.json` | Widens the map task's margin from 0.5 to 1 against the merge base, with no approval | the first test: `validateBudgets` throws (a widened margin) inside its `expect(…).not.toThrow()`; where the approvers are `merge`, so every item reads approved, the margin check (≤ 0.5) fails instead |
 
@@ -98,11 +114,16 @@ The benches need the built `packages/*/dist`. The backfill bench writes about 24
 
 ## What was run
 
+Revised after a review of the first commit (`9f06546e1c`): the events floor tied to the lines read, the
+`backfill-reads-first-lines` twin, the machine judged after the warm-up run, readings held to the wall time, and the
+merge-base half said to be structural. The checks below were run again on the revision.
+
+
 Only static checks, on a Mac that is not in the measuring line, with this worktree's `node_modules` linked to the
 main checkout's for the run and removed after: `tsc --noEmit` on this folder (exit 0); the comment ratchet, wait
 ratchet and alone lint (each PASS, exit 0); the loads lint (exit 1, its one finding `tests/acceptance/284/helpers.ts`,
 none here); the twins lint (exit 1 on 728 whole-file twins elsewhere, none here; `--listed` PASS, exit 0); each twin's
 `find` matched once by a script; and `tsc --noEmit -p packages/hub/tsconfig.json` with each hub twin laid, compared
 with the same run on the unchanged base: the base run has errors of its own (dependencies resolved to the main
-checkout's builds), and the four twins add none in `hookmap.ts` or `transcripts.ts`. The tests themselves have not
+checkout's builds), and the five hub twins add none in `hookmap.ts` or `transcripts.ts`. The tests themselves have not
 been run on any machine, and no twin has been run against them.

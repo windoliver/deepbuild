@@ -14,6 +14,7 @@ const BACKFILL = { id: 'claude-code-backfill', command: ['node', 'benchmarks/cla
 const SESSIONS = 100;
 const DAYS = 30;
 const LINES_EACH = 2000;
+const EVENTS_A_LINE = 0.2;
 
 interface Load { start: number; end: number }
 interface Judged { status: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'BLOCKED'; reason?: string; runs: number[]; limit: number; margin?: number }
@@ -21,6 +22,7 @@ type Machine = Record<string, unknown>;
 interface Once { elapsedMs: number; loadStart: number; loadEnd: number; idle: number | null; status: number | null; output: string; stdout: string }
 interface Benchmark {
   fingerprint(): Machine;
+  judgeMachine(machine: Machine): { status: 'PASS' | 'INCONCLUSIVE'; reason?: string };
   measureOnce(command: string[], cwd: string, stream: boolean, timeoutMs: number, follow: boolean): Once;
   judgeLimit(input: { limit: number; runs: number[]; fingerprint: Machine; loads: Load[]; idle: (number | null)[] }): Judged;
   validateBudgets(current: unknown, base: unknown, approved: unknown): unknown;
@@ -64,8 +66,8 @@ const reading = (report: Report, key: string, what: string): number => {
 
 interface Readings { values: number[]; idle: (number | null)[]; loads: Load[]; shown: string[] }
 
-async function benchRuns(command: string[], timeoutMs: number, read: (report: Report, run: string) => { value: number; shown: string }): Promise<Readings> {
-  const { measureOnce } = await benchmark();
+async function benchRuns(ctx: TestContext, command: string[], timeoutMs: number, read: (report: Report, run: string) => { value: number; shown: string }): Promise<Readings> {
+  const { measureOnce, fingerprint, judgeMachine } = await benchmark();
   const readings: Readings = { values: [], idle: [], loads: [], shown: [] };
   for (let index = 0; index < WARM + RUNS; index++) {
     const run = index < WARM ? 'the warm-up run' : `run ${index}`;
@@ -74,7 +76,15 @@ async function benchRuns(command: string[], timeoutMs: number, read: (report: Re
     const report = reportOf(once.stdout);
     if (!report) return expect.fail(`${command.join(' ')} (${run}) printed no JSON report as its last line: ${once.stdout.slice(-500)}`);
     const { value, shown } = read(report, run);
-    if (index < WARM) continue;
+    expect(value, `${run}: the reading the report gives is within the ${once.elapsedMs.toFixed(0)} ms the process ran`).toBeLessThanOrEqual(once.elapsedMs);
+    if (index < WARM) {
+      const machine = judgeMachine(fingerprint());
+      if (machine.status !== 'PASS') {
+        console.log(`${ID} ${command.join(' ')}: ${shown} in the warm-up run; INCONCLUSIVE (${String(machine.reason)})`);
+        ctx.skip(`INCONCLUSIVE: ${command.join(' ')} after its warm-up run: ${String(machine.reason)}`);
+      }
+      continue;
+    }
     readings.values.push(value);
     readings.idle.push(once.idle);
     readings.loads.push({ start: once.loadStart, end: once.loadEnd });
@@ -121,7 +131,7 @@ describe('#18.42323f56 Budgets, on the reference Mac in the local preflight, com
 
   it('#18.42323f56 mapping a hook payload to events adds under 1 ms at p95 in the hub: five runs of the claude-code-map task after a warm-up, each the p95 of at least 1,000 recorded payloads of all nine hooks mapped as the hub maps a hook, judged by judgeLimit on the cores left idle', async (ctx) => {
     const command = await taskCommand(MAP);
-    const readings = await benchRuns(command, 120_000, (report, run) => {
+    const readings = await benchRuns(ctx, command, 120_000, (report, run) => {
       const hooks = reading(report, 'hooks', run);
       expect(hooks, `${run}: hook payloads mapped`).toBeGreaterThanOrEqual(1000);
       const byHook = (report.byHook && typeof report.byHook === 'object' ? report.byHook : {}) as Record<string, unknown>;
@@ -137,13 +147,13 @@ describe('#18.42323f56 Budgets, on the reference Mac in the local preflight, com
 
   it('#18.42323f56 backfilling 30 days of transcripts for 100 sessions takes under 2 minutes: five runs of the claude-code-backfill task after a warm-up, each 100 sessions of 2,000 transcript lines over 30 days backfilled through the hub, judged by judgeLimit on the cores left idle', async (ctx) => {
     const command = await taskCommand(BACKFILL);
-    const readings = await benchRuns(command, 600_000, (report, run) => {
+    const readings = await benchRuns(ctx, command, 600_000, (report, run) => {
       expect(reading(report, 'sessions', run), `${run}: sessions backfilled`).toBe(SESSIONS);
       expect(reading(report, 'days', run), `${run}: days the transcripts span`).toBe(DAYS);
       const lines = reading(report, 'lines', run);
       expect(lines, `${run}: transcript lines backfilled`).toBeGreaterThanOrEqual(SESSIONS * LINES_EACH);
       const events = reading(report, 'events', run);
-      expect(events, `${run}: events the record holds from the backfill, at least one a session`).toBeGreaterThanOrEqual(SESSIONS);
+      expect(events, `${run}: events the record holds from the backfill of ${lines} transcript lines, at least ${EVENTS_A_LINE} a line`).toBeGreaterThanOrEqual(EVENTS_A_LINE * lines);
       const ms = reading(report, 'elapsedMs', run);
       return { value: ms, shown: `${lines} lines, ${events} events in ${(ms / 1000).toFixed(2)} s` };
     });

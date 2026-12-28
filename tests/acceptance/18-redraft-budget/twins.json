@@ -5,6 +5,7 @@
     "backfill-rereads-input",
     "backfill-reads-nothing",
     "budget-claude-code-tasks-dropped",
-    "budget-map-margin-widened"
+    "budget-map-margin-widened",
+    "backfill-reads-first-lines"
   ]
 }
