@@ -166,6 +166,7 @@ impl Logic {
                 piece: &piece,
                 piece_v,
                 track: &entries,
+                clock: line.get("clock").unwrap_or(&Value::Null),
                 planted: self.planted,
                 steps,
             };

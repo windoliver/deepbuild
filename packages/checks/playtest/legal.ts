@@ -110,7 +110,7 @@ export async function runLegal(legal: LegalInput, input: PlaytestInput, play: Pl
   if (iface.space) return stop(failure('play', `refused before any run: rules.legal ${SPACE_REFUSES}`, false));
   const paths = legalPaths(iface);
   if (!paths) return stop(failure('play', 'play.missing: legal: rules.legal puts the rows the piece lists, and the interface declares no legal list', false));
-  const common = { span: input.span ?? 120, play: iface, ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}) };
+  const common = { span: input.span ?? 120, play: iface, ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}) };
   // The interface taken by the piece before any run (play.missing names the name), then each bot.
   try {
     await play(input.piece, { seed: input.seed, span: { steps: 0 }, play: iface, values: [], frames: [] });

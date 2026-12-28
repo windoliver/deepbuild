@@ -235,6 +235,7 @@ impl Trainer {
             },
             (false, false) => Record::none(),
         };
+        self.piece.holds_clock(&[], 0)?;
         let mut world = World::fresh(&self.piece, &[], false, Planted::default(), &mut rec)?;
         let mut turns = Vec::new();
         let mut pending: Option<(u64, Row)> = None;

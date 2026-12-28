@@ -1015,6 +1015,9 @@ impl Hub<'_> {
         let given = deep_logic::track::entries_read_by_logic(&form);
         let given = given.iter().filter_map(deep_logic::track::entries);
         entries.extend(given.flatten());
+        if let Some(why) = l.check.and_then(|_| piece.holds_clock(&entries, 0).err()) {
+            return why;
+        }
         let planted = deep_logic::Planted {
             services_after_checkpoint: self.planted(crate::hub::Planted::Physics(
                 crate::physics::Planted::ResultsAfterCheckpoint,
