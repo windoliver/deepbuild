@@ -430,7 +430,7 @@ export class GateRunner {
         if (c.state) await hold(t.dir, c.state.files);
         const go = async (fresh: boolean): Promise<string> => {
           const run = await this.o.start({
-            memory: await this.admitted(e.check), claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: t.dir, lane, expected_ms: await this.expectedOf(c, e, t.dir), deadline_ms: e.check.deadline_ms ?? null,
+            memory: await this.admitted(e.check), claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: t.dir, lane, expected_ms: await this.expectedOf(c, e, t.dir, fresh ? { fresh } : {}), deadline_ms: e.check.deadline_ms ?? null,
             ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check, fresh ? { fresh } : {}), overlay: v.files, variant, ...(g ? { key: { check: e.check.check, stem: g.stem, dir: t.dir, claim: c.claim, session: sessionOf(c.session), base: false, withheld: true, id: g.key, paths: g.paths } } : {}),
           });
           (e.variants ??= []).push(run);
@@ -641,9 +641,9 @@ export class GateRunner {
   private goingElsewhere(c: Claim, check: string): boolean {
     return (this.claims.get(c.session) ?? []).some((o) => o.claim !== c.claim && o.task === c.task && o.entries.get(check)?.running === true);
   }
-  private async expectedOf(c: Claim, e: Entry, dir: string): Promise<number | null> {
+  private async expectedOf(c: Claim, e: Entry, dir: string, want: Partial<Pick<StackWant, 'base' | 'fresh'>> = {}): Promise<number | null> {
     const ms = e.check.expected_ms ?? await this.expectedMs(e.check.check);
-    return e.check.depth === 'journey' && this.o.stackStart ? (ms ?? 0) + await this.o.stackStart(dir, c.cwd) : ms;
+    return e.check.depth === 'journey' && this.o.stackStart ? (ms ?? 0) + await this.o.stackStart(dir, c.cwd, want) : ms;
   }
 
   /**
@@ -872,7 +872,7 @@ export class GateRunner {
    */
   private async retried(c: Claim, e: Entry, cwd: string, outcome: string): Promise<string> {
     if (outcome !== 'uncounted' || e.stale || e.check.depth !== 'journey') return outcome;
-    const run = this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: e.lane, expected_ms: await this.expectedOf(c, e, cwd), deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check, { fresh: true }), memory: await this.admitted(e.check) }));
+    const run = this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: e.lane, expected_ms: await this.expectedOf(c, e, cwd, { fresh: true }), deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check, { fresh: true }), memory: await this.admitted(e.check) }));
     e.runs.push(run);
     return this.o.ended(run);
   }
@@ -953,7 +953,7 @@ export class GateRunner {
         const standIn = base.standIns.find((s) => s.check === check);
         const reach = standIn?.port ? { env: { DEEP_SURFACE_URL: `http://127.0.0.1:${standIn.port}` }, hosts: [`127.0.0.1:${standIn.port}`] }
           : standIn?.bin ? { standIns: [basename(standIn.bin)] } : {};
-        const run = await this.o.start({ claim: e.claim, check, approved: e.check.approved, command: e.check.command, commit: base.commit, cwd: base.dir, lane: e.lane, expected_ms: await this.expectedOf(c, e, base.dir), deadline_ms: e.check.deadline_ms ?? null, ...reach, ...stackOf(c, e.check, { base: true }), ...(shared && !this.onStack(e, base.dir) ? { key } : {}), memory: await this.admitted(e.check) });
+        const run = await this.o.start({ claim: e.claim, check, approved: e.check.approved, command: e.check.command, commit: base.commit, cwd: base.dir, lane: e.lane, expected_ms: await this.expectedOf(c, e, base.dir, { base: true }), deadline_ms: e.check.deadline_ms ?? null, ...reach, ...stackOf(c, e.check, { base: true }), ...(shared && !this.onStack(e, base.dir) ? { key } : {}), memory: await this.admitted(e.check) });
         e.base = run;
         e.baseFrom = { run, claim: c.claim, session: key.session, withheld: false };
         if (standIn) e.standIn = standIn;
