@@ -746,9 +746,9 @@ export class AskTasks {
       if (o.task && task_ref !== o.task && await this.standsInWorkspace(task_ref)) continue;
       try {
         const files = await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row);
-        if (!(await this.changedSince(task_ref, new Map()))) {
+        if (!(await this.changedSince(task_ref, files))) {
           const newest = touching(task_ref).pop();
-          if (!newest || ownClaim(newest, task_ref)) continue;
+          if (!newest) continue;
         }
         made.push(await this.judge(session, agent, cwd, task_ref));
         this.lastClaimed.set(task_ref, { claim: made[made.length - 1]!, files });
