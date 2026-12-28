@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/mcp-operations.ts": [
+    {
+      "find": [
+        "    const answers = await this.options.schedule.queue(async () => this.options.delivery().deliver(await this.options.delivery().answers.waitingFor(session, `a.session_id IN (SELECT session_id FROM claims WHERE subject_ref = '${task}')"
+      ],
+      "wrong": [
+        "    const answers = await this.options.schedule.queue(async () => this.options.delivery().deliver(await this.options.delivery().answers.waitingFor(session, `a.session_id IN (SELECT session_id FROM claims WHERE subject_ref = '${task}' AND session_id = '${sql(session)}')"
+      ]
+    }
+  ]
+}

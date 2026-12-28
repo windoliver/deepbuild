@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts a hub that runs deep-hook from target/, built by ../25/fallbacks/helpers.ts's setup with cargo when missing, and up to five Claude Code stand-ins whose hooks deep-hook must answer within its 50 ms acknowledgement; beside other work a missed acknowledgement reads INCONCLUSIVE, so it runs alone" }

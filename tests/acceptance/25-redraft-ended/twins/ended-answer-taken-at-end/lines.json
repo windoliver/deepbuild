@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/answers.ts": [
+    {
+      "find": [
+        "    if (last?.kind === 'session.end' && adapterOf(last.agent ?? undefined)?.caps.wakeIdle === false) await this.outcome(delivery.ask.replace(/^ask:/, ''), 'on_task', 'waiting');"
+      ],
+      "wrong": [
+        "    if (last?.kind === 'session.end' && [false, true, undefined].includes(adapterOf(last.agent ?? undefined)?.caps.wakeIdle)) await this.outcome(delivery.ask.replace(/^ask:/, ''), 'on_task', 'delivered');"
+      ]
+    }
+  ]
+}
