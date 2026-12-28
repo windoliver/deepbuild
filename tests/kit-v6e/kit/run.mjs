@@ -4,7 +4,7 @@ import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSyn
 import { loadavg, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { Builds, buildsPackages, differing, outputsOf } from './builds.mjs';
-import { LIMITS, counterOf, isProof, pathsOf } from './plan.mjs';
+import { LIMITS, counterOf, isProof, isShort, pathsOf } from './plan.mjs';
 import { firstFailure, judge, worst } from './verdict.mjs';
 
 export const KIT = import.meta.dirname;
@@ -445,7 +445,7 @@ export class Run {
     const wait = Math.min(LIMITS.testWaitMinutes, Math.floor(left / 60));
     const throttle = [process.execPath, join(KIT, 'throttle.mjs')];
     const argv = {
-      build: [...throttle, 'build', '--wait', String(LIMITS.buildWaitMinutes), '--turns', '0', '--', ...inside],
+      build: [...throttle, 'build', '--wait', String(LIMITS.buildWaitMinutes), '--turns', '0', ...isShort(step) ? ['--reserve', String(LIMITS.shortGiB)] : [], '--', ...inside],
       test: [...throttle, 'test', '--wait', String(wait), '--', ...inside],
       lane: inside,
     }[step.kind];

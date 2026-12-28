@@ -42,17 +42,16 @@ const SETTLING_MS = 5 * 60_000;
  * first always may; past it, while fewer than the ceiling hold, the load is under the cores and the memory available,
  * less a run's for each held grant still settling (or of no known time), leaves room for one more run. Without
  * readings, as for a test's own table given none, only the ceiling decides. A build under no grant is decided as a run
- * is, beside the table's build grants and under `ceiling`, the build class's (#3549). A build that names what it
- * reserves needs that much in place of a run's memory, and counts as that much while it settles.
+ * is, beside the table's build grants and under `ceiling`, the build class's (#3549).
  */
-export function roomForTest(held, readings, now = Date.now(), run = false, ceiling = LIMITS.test, need = RUN_MEMORY) {
+export function roomForTest(held, readings, now = Date.now(), run = false, ceiling = LIMITS.test) {
   if (!held.length) return true;
   if (held.length >= ceiling) return false;
   if (!readings) return true;
   const { memory, load, cores } = readings;
-  const coming = held.filter((grant) => !(now - grant.at >= SETTLING_MS)).reduce((sum, grant) => sum + (grant.reserve ?? RUN_MEMORY), 0);
+  const settling = held.filter((grant) => !(now - grant.at >= SETTLING_MS)).length;
   // A run's admission doesn't read the load: the pool bounds what admitted runs run (#3221).
-  return (run || load < cores) && memory - coming >= need;
+  return (run || load < cores) && memory - settling * RUN_MEMORY >= RUN_MEMORY;
 }
 
 /**
@@ -396,7 +395,7 @@ function grantable(table, procs, request, seen) {
     if (request.class === 'watch') return held < SLOTS.watch;
     // A build under no grant is admitted as a run is, without the load (#3549). Only the request first in line under
     // its ceiling comes this far, so a line of builds, each looking five times a second, doesn't read the machine.
-    if (request.class === 'build') return roomForTest(slots, readings(), Date.now(), true, LIMITS.build, request.reserve);
+    if (request.class === 'build') return roomForTest(slots, readings(), Date.now(), true, LIMITS.build);
     // A test is admitted without the load too (#3694); a run's also waits for the free disk its shards need (#3221).
     return (!request.disk || freeDisk() >= request.disk) && roomForTest(slots, seen, Date.now(), true);
   }
@@ -454,7 +453,7 @@ function idleOver(now) {
  * A build or plain test from a chain that holds no grant is admitted in the wait, then takes a turn of the pool, a run
  * of one job (#3549, #3694): a test with no limit, a build on the same bound but for two lending rounds (#3660).
  */
-export function acquire(cls, { wait = 30, stall, window = false, run, turns = true, reserve } = {}) {
+export function acquire(cls, { wait = 30, stall, window = false, run, turns = true } = {}) {
   if (!SLOTS[cls]) throw Error(`no throttle class ${cls}; the classes are ${Object.keys(SLOTS).join(', ')}`);
   const pid = process.pid;
   const bound = (stall ?? wait) * 60_000, asked = Date.now();
@@ -494,7 +493,7 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
       table.requests.push(entry);
       return entry;
     }
-    const entry = { id, class: cls, pid, start, nested: held.length > 0, window, limit: SLOTS[cls], seq: seq(), ...cls === 'test' && run !== undefined && { run: true, disk: run }, ...reserve !== undefined && { reserve } };
+    const entry = { id, class: cls, pid, start, nested: held.length > 0, window, limit: SLOTS[cls], seq: seq(), ...cls === 'test' && run !== undefined && { run: true, disk: run } };
     table.requests.push(entry);
     return entry;
   }));
@@ -564,7 +563,7 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
       const index = Array.from({ length: SLOTS[cls] }, (_, k) => k + 1).find((k) => !taken.has(k));
       // A build or test in the table was asked under no grant: an admission, a plain one a run of one job (#3549, #3694).
       const one = cls === 'build' || (cls === 'test' && !pending.run);
-      const entry = { id: request.id, class: cls, pid, start: request.start, nested: request.nested, window, index, at: now, ...(pending.run || one) && { run: true, used: 0 }, ...one && { one }, ...pending.reserve !== undefined && { reserve: pending.reserve } };
+      const entry = { id: request.id, class: cls, pid, start: request.start, nested: request.nested, window, index, at: now, ...(pending.run || one) && { run: true, used: 0 }, ...one && { one } };
       table.grants.push(entry);
       const load = loadavg()[0], cores = cpus().length;
       // A top-level request's entry says how long it waited since it asked, in milliseconds (#3549).
@@ -1177,10 +1176,9 @@ if (import.meta.main && process.argv[2] !== 'load') {
   const given = new Map(Array.from({ length: options.length / 2 | 0 }, (_, k) => [options[2 * k], Number(options[2 * k + 1])]));
   const stall = given.get('--stall'), hold = given.get('--hold') ?? HOLD;
   let wait = given.get('--wait') ?? 30;
-  const flags = window ? ['--wait'] : ['--wait', '--stall', '--hold', '--turns', ...cls === 'build' ? ['--reserve'] : []];
-  const reserve = given.has('--reserve') ? given.get('--reserve') * 2 ** 30 : undefined;
-  if (!SLOTS[cls] || !command.length || options.length !== 2 * given.size || (given.has('--wait') && given.has('--stall')) || ![...given].every(([flag, value]) => flags.includes(flag) && value >= 0) || !(reserve === undefined || (reserve > 0 && reserve <= RUN_MEMORY))) {
-    console.log(`BLOCKED throttle: usage: throttle.mjs <${Object.keys(SLOTS).join('|')}> [--wait <min> | --stall <min>] [--hold <min>] [--turns 0] [--reserve <GiB>, a build's] -- <command>, throttle.mjs window [--wait <min>], or throttle.mjs load [--report]`);
+  const flags = window ? ['--wait'] : ['--wait', '--stall', '--hold', '--turns'];
+  if (!SLOTS[cls] || !command.length || options.length !== 2 * given.size || (given.has('--wait') && given.has('--stall')) || ![...given].every(([flag, value]) => flags.includes(flag) && value >= 0)) {
+    console.log(`BLOCKED throttle: usage: throttle.mjs <${Object.keys(SLOTS).join('|')}> [--wait <min> | --stall <min>] [--hold <min>] [--turns 0] -- <command>, throttle.mjs window [--wait <min>], or throttle.mjs load [--report]`);
     process.exit(2);
   }
   // A run's admission names the free disk its shards need (#3221); its command doesn't inherit the mark.
@@ -1197,7 +1195,7 @@ if (import.meta.main && process.argv[2] !== 'load') {
       plan = due();
       wait = given.get('--wait') ?? plan.wait;
     }
-    if (!plan?.leave) grant = acquire(cls, { wait, stall, window, run, turns: given.get('--turns') !== 0, reserve });
+    if (!plan?.leave) grant = acquire(cls, { wait, stall, window, run, turns: given.get('--turns') !== 0 });
   } catch (error) {
     // A wait that ran out on a full disk is no grant (#2869).
     if (error.waited) grant = null;

@@ -1,4 +1,4 @@
-# Spark run kit, v6d
+# Spark run kit, v6e
 
 One runner for Spark runs. A session writes a plan, which is data; the kit does the rest the same way each time.
 A version is not edited once it is read: a change is the next version, in its own folder, with its own reading.
@@ -7,9 +7,9 @@ A version is not edited once it is read: a change is the next version, in its ow
 
     mkdir ~/runs/<run>                      # a new name: lower-case letters and digits, 3 to 20
     $EDITOR ~/runs/<run>/plan               # see examples/
-    ~/.local/bin/node ~/runs/kit/v6d/kit.mjs check <run>   # says what is wrong, or prints the steps and an ASK line
+    ~/.local/bin/node ~/runs/kit/v6e/kit.mjs check <run>   # says what is wrong, or prints the steps and an ASK line
     # write the ASK line in the queue; it must hold the plan's and the kit's md5 as `check` prints them
-    ~/.local/bin/node ~/runs/kit/v6d/kit.mjs arm <run>     # starts the unit; it waits at its gate for the GO
+    ~/.local/bin/node ~/runs/kit/v6e/kit.mjs arm <run>     # starts the unit; it waits at its gate for the GO
 
 A landing run also needs the issue's body in ~/runs/<run>/issues/<issue>.md.
 To stop a run: `systemctl --user stop <run>`. It still writes RESULT and END.
@@ -71,6 +71,8 @@ Every step, with its wait and run time, is in ~/runs/<run>/out/_readings.json, a
 - Known limits: a process that is still dying when the run ends counts as alive, so its slot stays taken though nothing is left in it to protect; and when only some trees could be moved, END names those by folder, without their commit.
 - Turns off sccache's shortcut for C files (SCCACHE_DIRECT=false): it can pass over a header that is new at a path seen before. sccache then drops the whole disk section of ~/.config/sccache/config, so the kit reads the limit there and passes it on, and refuses to run when that file is missing or sets anything but the limit in bytes. The kit reads it once, when the run starts: change that file only while no run is live, or the run's server keeps evicting to the old limit.
 - Takes the grants with its own copy of `throttle.mjs` (main 9d7cdc65d8), whatever the checkout holds: `throttle.mjs build --turns 0`, which is what `scripts/lease` runs on the Spark.
+- That copy differs from main's in one thing, `--reserve <GiB>`. The throttle counts a build grant under 5 minutes old as 24 GiB still to come and gives the next build its grant when 24 GiB more are there. Four steps reserve 7 GiB in place of 24, when their command is one of these, word for word: `npm ci --no-audit --no-fund`, `npm run generate -w @deepbuild/contracts`, `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json`, `cargo fetch --locked`. Any other build keeps 24. What the first two run is the tree's own: a branch whose install or generate script builds with cargo does so on 7 GiB. Of memory the machine cannot take back, a unit held at most 2.2 GiB in such a step: tsc 2.2, npm ci 1.2, contracts 0.8, cargo fetch 0.5 (kitshort1, kitv6ea, kitmixd, kitmixe). A unit's whole memory reads more, up to 5.4 GiB, since it counts the files that all its steps so far have read or written; the kernel gives those back, and the throttle's reading counts them as free. In all else they are builds: one of six grants, their turn in line behind a build that waits for its 24, and what a timed reading asks of a build.
+- An older kit, a proof or `scripts/lease` works on the same table and counts such a step as 24 GiB, as before.
 - Builds: at most 4 jobs, no jobserver variables, cargo offline after `cargo fetch`, a sccache server of the run's own on a socket in its out folder, so compiles stay under the unit's caps, with the shared cache on disk. `_result.txt` gives its hits and misses.
 - The packages (`npm run build --workspaces --if-present`) are built once for the same inputs. After a build that read PASS the run keeps every file of the packages' dist folders in ~/runs/kit/js-builds and says `kept as <key>`; a later run with the same key copies them in, reads them all back against the kept hashes, and says `reused, not built here: built by <run>`. A landing takes no part, nor does a build with `bare`, nor what a proof builds in its bays.
   - The key holds every file of the tree but tests, docs, benchmarks, evidence, .github, .claude and the packages' test folders; what the dist folders hold before the build; node, npm, rustc, cargo and cc as they name themselves; cargo's and npm's settings of the user; and this kit. A new input of the build counts by itself, unless it lies in a folder named here.

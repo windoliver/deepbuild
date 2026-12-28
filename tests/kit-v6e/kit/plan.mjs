@@ -2,6 +2,7 @@ export const LIMITS = {
   jobs: 4,
   proofJobs: 2,
   exitSeconds: 120,
+  shortGiB: 7,
   buildCpus: '0-9',
   testCpus: '10-15',
   testingHour: 3600,
@@ -124,6 +125,9 @@ export function pathsOf({ run: [program, ...args] }) {
   const root = valuesOf(args, '--root')[0] ?? '.';
   return [[VITEST], ...args.slice(at + 2).filter((arg) => !arg.startsWith('-')).map((path) => [path, `${root}/${path}`])];
 }
+const SHORT = ['npm ci --no-audit --no-fund', 'npm run generate -w @deepbuild/contracts', `node ${TSC} --noEmit -p tsconfig.json`, 'cargo fetch --locked'].map((line) => JSON.stringify(line.split(' ')));
+/** Whether a build step is one of the four whose memory was read (kitshort1), word for word: it reserves `shortGiB` of memory in place of a whole run's. */
+export const isShort = ({ kind, run }) => kind === 'build' && SHORT.includes(JSON.stringify(run));
 export const proofLanes = (step) => (step.run[0] === 'node' && nodeProgram(step.run.slice(1)) === 'scripts/proof.mjs' ? step.run.slice(step.run.indexOf('scripts/proof.mjs') + 1) : null);
 export const isProof = (step) => (proofLanes(step) ?? []).some((lane) => lane !== 'guard');
 export function counterOf({ run: [program, ...args] }) {
