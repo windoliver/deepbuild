@@ -30,6 +30,9 @@ describe('a claim citing a run deep-hook leased', () => {
   it('counts `npm test`, run through the lease script with its kinds as `scripts/lease deep lease gpu:shared -- npm test`, as made', () => {
     expect(runFindings('Fixed: `npm test` passes 3 of 3.', ran('scripts/lease deep lease gpu:shared -- npm test'))).toEqual([]);
   });
+  it('counts `npm test`, leased with a dotted kind as `deep lease gpu.render:shared -- npm test`, as made', () => {
+    expect(runFindings('Fixed: `npm test` passes 3 of 3.', ran('deep lease gpu.render:shared -- npm test'))).toEqual([]);
+  });
   it('still finds `npm run lint`, which the session never ran, beside a leased run it did', () => {
     expect(runFindings('`npm test` passes and `npm run lint` is clean.', ran('deep lease -- npm test'))).toEqual(['npm run lint']);
   });
