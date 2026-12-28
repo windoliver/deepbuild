@@ -730,7 +730,7 @@ export class AskTasks {
       const [stands] = (stop.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [stop.standing.slice('claim:'.length)]) : []) as { task: string }[];
       onTask.push(stands?.task);
     }
-    const touching = (task_ref: string) => stops.filter((stop, i) => stop.task === task_ref || onTask[i] === task_ref);
+    const touching = (task_ref: string) => stops.filter((_stop, i) => onTask[i] === task_ref);
     const ownClaim = (stop: HeldStop, task_ref: string) => (onTask[stops.indexOf(stop)] === task_ref ? stop.standing : undefined);
     const unclaimed = (task_ref: string, error: unknown) => process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
     for (const row of await this.lockedIn(session)) {
