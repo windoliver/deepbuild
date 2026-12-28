@@ -206,7 +206,7 @@ export class StopReply {
   readonly claimed = new Map<string, string>();
   claimedAt(meta: HookMeta): void {
     this.options.judging().lastMessage.set(meta.session, meta.fields?.last_assistant_message ?? '');
-    if (meta.id > (this.claimed.get(meta.session) ?? '')) this.claimed.set(meta.session, meta.id);
+    this.claimed.set(meta.session, meta.id);
   }
   async unheld(meta: HookMeta, stepped: () => number): Promise<void> {
     const newer = () => (this.claimed.get(meta.session) ?? '') > meta.id;
