@@ -306,4 +306,21 @@ describe('which open tasks a stop claims', () => {
     await host.record.close();
     expect(claimed, `${standing}'s checks begin at this stop, on src/receipt.ts as it is now`).toEqual([]);
   });
+
+  it("a stop from another task judges deep_claim's claim on a workspace task whose newest verdict passed", async () => {
+    let folder = '';
+    const spaces = { land: async () => undefined, fill: async () => undefined, pin: async () => undefined, keep: async () => false, claimState: async () => undefined, folderOf: (task: string) => (task.endsWith('#0') ? folder : undefined) };
+    const host = await twoTasks({ spaces });
+    folder = host.repo;
+    const [passed] = (await host.stop({ task: host.first })).made;
+    const commit = git(host.repo, 'rev-parse', 'HEAD').trim();
+    await host.record.append({ writer: 'core', actor: 'you', scope: 'you', session: host.session, agent: AGENT }, { v: 1, id: ulid(host.now()), kind: 'verdict.made', ts: host.now(), data: {
+      outcome: 'PASS', verdict: `verdict:${ulid(host.now())}`, claim: passed!, reasons: [], requirements: [], smallest: null, points_to: null, commit,
+      key: { commit, doc_revisions: [], check_digests: [], state_digests: [], environment: 'node/darwin', tools: [] },
+    } });
+    const standing = await deepClaim(host);
+    await host.stop({ task: host.second, standing });
+    await host.record.close();
+    expect(host.ran.filter((c) => c === standing), `${standing} stands for the turn on ${host.first}`).toHaveLength(1);
+  });
 });
