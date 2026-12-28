@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const LANE = fileURLToPath(new URL('truth-lane.mjs', import.meta.url));
+const LANE = fileURLToPath(new URL('../scripts/truth-lane.mjs', import.meta.url));
 const WHOLE = { pixels: 0, first: null };
 
 const RENDERER = `#!/usr/bin/env node
