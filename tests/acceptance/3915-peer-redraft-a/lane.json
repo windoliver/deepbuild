@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: helpers.ts starts a real hub from this checkout's packages/cli/dist, which runs deep-hook from target/, with a ps on its PATH that can't read the test process's start time", "timed": [], "slow": ["unproved-peer.test.ts"] }
