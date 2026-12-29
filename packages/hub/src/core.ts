@@ -2446,7 +2446,7 @@ export class Core {
     for (const timer of this.timers) clearInterval(timer);
     this.probed();
     this.beats.stop();
-    this.flags.close(); this.control.doctorClose();
+    this.flags.close(); const ending = this.control.doctorClose();
     this.siblings.stop();
     this.work?.close();
     // The pool's pipe goes with the hub, as its socket does: left in the root with no writer, any read of it blocks.
@@ -2457,7 +2457,7 @@ export class Core {
     this.spoolWatch.close();
     this.configWatch.close();
     for (const waits of [this.delivery.waiting, this.delivery.settling]) for (const set of [...waits.values()]) for (const wake of set) wake();
-    const started = await this.ready.then(() => true, () => false);
+    const [started] = await Promise.all([this.ready.then(() => true, () => false), ending]);
     // The job pool a start made after the first pass found none, whether the start finished or failed (#2732).
     this.pool?.close(true);
     if (!started) return;
