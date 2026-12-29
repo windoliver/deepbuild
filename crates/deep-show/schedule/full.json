@@ -406,7 +406,7 @@
       }
     },
     "motion@1": {
-      "digest": "cc62e0f2adedede4045606965e26d09db58ecb64b2ca26263bb14abf03f5cc50",
+      "digest": "750966394380f6b43f5462b99e9321ae13548474aeb7698041a8e27e1420a506",
       "reference": "motion",
       "kit": [
         "fixtures",

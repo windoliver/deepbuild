@@ -48,7 +48,7 @@ impl Placement {
 
     /// The flicks the clip's repeats run for in local time.
     fn total(&self, clip_span: i64) -> i64 {
-        clip_span * i64::from(self.count)
+        clip_span.saturating_mul(i64::from(self.count))
     }
 
     /// How long it's active, given its clip's span: its own `span`, or what the local time left
