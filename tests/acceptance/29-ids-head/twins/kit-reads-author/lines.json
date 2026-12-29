@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/head.ts": [
+    {
+      "find": [
+        "  return { pushes, expected: pushes.map((p) => ({ commit: p.commit, pusher: p.recorded.pusher || null })) };"
+      ],
+      "wrong": [
+        "  return { pushes, expected: pushes.map((p) => ({ commit: p.commit, pusher: p.recorded.pusher || p.author })) };"
+      ]
+    }
+  ]
+}

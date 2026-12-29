@@ -1,0 +1,12 @@
+{
+  "failures": {},
+  "skips": [
+    {
+      "id": "tests/acceptance/4002/ac3-bounds-lobes.test.ts › AC3 #4002.2bf85196 the guiding tree is bounded and its lobes are distributions › AC3 #4002.2bf85196 left at its defaults the tree is that of train_samples 16, max_nodes 32,768 and bsdf_fraction 0.5, within 32,768 nodes",
+      "note": "",
+      "reason": "retired by #4002: the first draft also asks that bsdf_fraction 0.25 render another frame than 0.5, which the issue never asks (the criterion bounds the tree and makes its lobes distributions; the fraction's effect on pixels is #4003's MIS guided sampling), so it fails at the work on that assertion alone. tests/acceptance/4002-redraft-ac3-a/ and tests/acceptance/4002-redraft-ac3-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (4002-redraft-ac3-a in Mac run mac4002a and 4002-redraft-ac3-b in Mac run mac4002b, both PASS at the work and FAIL at the suites' base, read by coord-test-runs 2026-12-29T04:18:27Z and 04:59:52Z)",
+      "redraft": "tests/acceptance/4002-redraft-ac3-a/ac3-defaults.test.ts"
+    }
+  ]
+}

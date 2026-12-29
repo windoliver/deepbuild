@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/own.ts": [
+    {
+      "find": [
+        "  const script = (path: string): boolean => ((path === 'package.json' && changes.scripts) || SCRIPT_FILE.test(path)) && reads.has(path);"
+      ],
+      "wrong": [
+        "  const script = (path: string): boolean => (SCRIPT_FILE.test(path)) && reads.has(path);"
+      ]
+    }
+  ]
+}
