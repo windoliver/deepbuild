@@ -1,0 +1,18 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "    if (refused) {"
+      ],
+      "wrong": [
+        "    runs.leftBuilds ??= {};",
+        "    for (const name of refused || failed ? [] : readdirSync(join(directory, 'packages'))) {",
+        "      const output = join(directory, 'packages', name, 'dist/index.mjs');",
+        "      if (mutantScope(directory, [...overlay.keys()]).includes(name)) runs.leftBuilds[name] = readFileSync(output);",
+        "      else if (runs.leftBuilds[name]) writeFileSync(output, runs.leftBuilds[name]);",
+        "    }",
+        "    if (refused) {"
+      ]
+    }
+  ]
+}
