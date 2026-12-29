@@ -7,15 +7,15 @@ use serde_json::{json, Map, Value};
 use crate::blend2::array_path;
 use crate::doc::Refused;
 
-pub const RECIPE: &str = "anim.states";
+const RECIPE: &str = "anim.states";
 pub const KIND: &str = "anim.states@1";
 
-pub const ONE_SHOT_LATE: &str = "states_one_shot_late";
-pub const FADE_DROPPED: &str = "states_fade_dropped";
-pub const ONE_SHOT_HOLDS: &str = "states_one_shot_holds";
+pub(crate) const ONE_SHOT_LATE: &str = "states_one_shot_late";
+pub(crate) const FADE_DROPPED: &str = "states_fade_dropped";
+const ONE_SHOT_HOLDS: &str = "states_one_shot_holds";
 pub const MIX_NORMALIZED: &str = "states_mix_normalized";
-pub const LARGEST_WEIGHT: &str = "states_largest_weight";
-pub const FADE_FROM_SEEK: &str = "states_fade_from_seek";
+const LARGEST_WEIGHT: &str = "states_largest_weight";
+const FADE_FROM_SEEK: &str = "states_fade_from_seek";
 pub const PLANTED: [&str; 6] = [
     ONE_SHOT_LATE,
     FADE_DROPPED,
@@ -31,15 +31,15 @@ static PLANTED_NOW: OnceLock<&'static str> = OnceLock::new();
 
 pub fn plant(name: &str) {
     if let Some(p) = PLANTED.iter().find(|p| **p == name) {
-        let _ = PLANTED_NOW.set(p);
+        let _ = PLANTED_NOW.set(*p);
     }
 }
 
-pub fn planted(name: &str) -> bool {
+pub(crate) fn planted(name: &str) -> bool {
     PLANTED_NOW.get().is_some_and(|p| *p == name)
 }
 
-pub fn listed() -> Value {
+pub(crate) fn listed() -> Value {
     json!({"name": format!("placement.recipe.{RECIPE}"), "kind": KIND,
         "form": {RECIPE: {"item": "<item ID>", "state": "<logic>.<name> (i32)", "from": "element, 0",
             "fade": "s, 0.2", "states": {"<name>": {"value": "i32", "clip": "<clip ID>",
@@ -130,12 +130,15 @@ fn expand(
         let set: Map<String, Value> = entries_in(s.get("set"))
             .map(|(param, v)| (format!("items/{item}/{param}"), v.clone()))
             .collect();
+        let looped = s.get("loop").map_or(Some(true), Value::as_bool);
+        let looped = looped.ok_or_else(|| refused(format!("{path}/loop"), "true or false"))?;
         let mut switch = json!({"on": on, "case": value, "span": fade, "ease": "linear"});
+        if !looped {
+            switch["restart"] = json!(true);
+        }
         if !set.is_empty() {
             switch["set"] = Value::Object(set);
         }
-        let looped = s.get("loop").map_or(Some(true), Value::as_bool);
-        let looped = looped.ok_or_else(|| refused(format!("{path}/loop"), "true or false"))?;
         let placed = |clip: &str| {
             let mut one = json!({"clip": clip, "slots": slots(clip), "start": 0, "blend": "mix", "switch": switch});
             match looped {
@@ -324,7 +327,12 @@ pub(crate) fn set_channels(doc: &Map<String, Value>) -> Option<Map<String, Value
     let arrays = doc.get("arrays").and_then(Value::as_object).cloned().unwrap_or_default();
     let mut channels = doc.get("channels").and_then(Value::as_object).cloned().unwrap_or_default();
     for (n, (target, c)) in cases.iter().enumerate() {
-        let (first, changes) = crate::blend2::array_changes(&arrays, c["on"].as_str()?);
+        let on = c["on"].as_str()?;
+        let form = deep_canvas::columns::element_path(on).map(|(form, _)| form);
+        if form.is_none_or(|form| !arrays.contains_key(form)) {
+            continue;
+        }
+        let (first, changes) = crate::blend2::array_changes(&arrays, on);
         let span = c["span"].as_i64()?;
         let value_of = |case: &Value| {
             (c["cases"].as_array()?.iter()).find(|kv| &kv[0] == case).map(|kv| kv[1].clone())
@@ -346,6 +354,9 @@ pub(crate) fn set_channels(doc: &Map<String, Value>) -> Option<Map<String, Value
             };
             held = v.clone();
             keys.insert(format!("k{k}"), json!({"t": t, "value": v}));
+        }
+        if !held.is_boolean() {
+            keys.values_mut().for_each(|k| k["interp"] = json!("hold"));
         }
         let ty = match held {
             Value::Bool(_) => "bool",

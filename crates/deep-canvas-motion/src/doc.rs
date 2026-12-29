@@ -294,12 +294,13 @@ pub struct Blending {
     pub switch: Option<Switch>,
 }
 
-/// `switch`: the placement weighs as case `case` of a choice cross-fading over `span`. Changes
-/// stacked in one span weigh newest first: each takes its mix of what the newer ones leave.
+/// `switch`: the placement weighs as case `case` of a choice cross-fading over `span`. A change
+/// stacked in one span freezes the mix in flight at its flick and fades it out as one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Switch {
     pub control: String,
     pub array: bool,
+    pub restart: bool,
     pub case: Value,
     pub span: i64,
     pub along: Along,
@@ -332,14 +333,12 @@ impl Switch {
         }
     }
 
-    /// Whether the newest choice at `t` is this case.
-    pub fn chosen(&self, t: i64) -> bool {
+    pub(crate) fn chosen(&self, t: i64) -> bool {
         let upto = self.changes.partition_point(|c| c.0 <= t);
         upto.checked_sub(1).map_or(&self.first, |i| &self.changes[i].1) == &self.case
     }
 
-    /// The case's weight at `t`, in closed form: a change freezes the mix in flight at its flick,
-    /// which fades out as one, so older changes than the span have nothing left.
+    /// The case's weight at `t`, in closed form: older changes than the span have nothing left.
     pub fn weight(&self, t: i64) -> f64 {
         if let Some(seek) = crate::states::seek_point() {
             let mut moved = self.clone();
@@ -2623,8 +2622,7 @@ use blending_of::*;
 mod placement_of;
 use placement_of::placement_of;
 
-/// `switch: {control | on, case, span, ease}`, its changes filled by the program from the track
-/// or from the logic array `on` names.
+/// `switch: {control, case, span, ease}`, its changes filled from the track by the program.
 fn switch_of(s: &Map<String, Value>, ctx: &Ctx, path: &str) -> Result<Switch, Refused> {
     let (control, array) = match (s.get("control"), s.get("on")) {
         (Some(Value::String(c)), None) => (c, false),
@@ -2654,6 +2652,7 @@ fn switch_of(s: &Map<String, Value>, ctx: &Ctx, path: &str) -> Result<Switch, Re
     Ok(Switch {
         control: control.clone(),
         array,
+        restart: s.get("restart") == Some(&Value::Bool(true)),
         case: case.clone(),
         span,
         along,

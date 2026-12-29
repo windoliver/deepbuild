@@ -983,7 +983,16 @@ impl Program {
             };
             if switch.array {
                 let (first, changes) = crate::blend2::array_changes(&self.motion.arrays, &switch.control);
-                if let Some(switch) = &mut self.motion.placements[p].blending.switch {
+                let entered = (switch.restart)
+                    .then(|| {
+                        let first = (first == switch.case).then_some(0);
+                        let into = changes.iter().filter(|c| c.1 == switch.case).map(|c| c.0);
+                        first.into_iter().chain(into).collect()
+                    })
+                    .unwrap_or_default();
+                let placement = &mut self.motion.placements[p];
+                placement.timing.runs = entered;
+                if let Some(switch) = &mut placement.blending.switch {
                     switch.first = first;
                     switch.changes = changes;
                 }
@@ -1060,7 +1069,8 @@ impl Program {
                 let channel = clip.map(|c| &c.channels[self.placements[p][w].channel]);
                 let turns = channel.is_some_and(|c| c.ty == doc::ValueType::Quat);
                 let held = channel
-                    .is_some_and(|c| matches!(c.ty, doc::ValueType::Bool | doc::ValueType::Enum));
+                    .is_some_and(|c| matches!(c.ty, doc::ValueType::Bool | doc::ValueType::Enum))
+                    && members.iter().any(|m| self.motion.placements[m.0].blending.switch.is_some());
                 Mix {
                     slot,
                     width,

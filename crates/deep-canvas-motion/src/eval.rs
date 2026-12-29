@@ -95,7 +95,7 @@ impl Placement {
     /// target's delay in it: a run a close started turns the stagger around (`reverse_on_close`).
     pub(crate) fn run_start(&self, p: i64, delay: i64) -> Option<i64> {
         let t = &self.timing;
-        if t.start_on.is_none() {
+        if t.start_on.is_none() && t.runs.is_empty() {
             return Some(self.start + delay);
         }
         let of = |i: usize| t.runs[i] + self.run_delay(i, delay);

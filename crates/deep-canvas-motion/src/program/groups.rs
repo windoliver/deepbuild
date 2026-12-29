@@ -95,7 +95,6 @@ impl Program {
         influence * ramp(at - start, b.fade_in).min(ramp(end - at, b.fade_out))
     }
 
-    /// Placement `p`'s influence by its switch at `at`, before its fades.
     pub(crate) fn unfaded(&self, p: usize, at: i64) -> f64 {
         let b = &self.motion.placements[p].blending;
         let influence = match &b.influence {
@@ -129,8 +128,6 @@ impl Program {
             .map_or(influence, |s| influence * s.weight(at))
     }
 
-    /// A held mix's value: the clip of the member whose switch's case is the newest choice at
-    /// `at`, from the flick of the change, with no fade; the base while no member's case holds.
     pub(crate) fn newest_case(
         &self,
         mix: &super::Mix,
