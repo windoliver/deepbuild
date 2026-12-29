@@ -1,0 +1,30 @@
+# #1263's acceptance tests at the base, 9d7cdc65d8 (origin/main), on the Linux Spark, 2026-12-27T02:05Z, Node 24.22.0.
+# Built with npm ci, npm run build --workspaces and cargo build --locked -q -p deep-hook, then:
+#   npx vitest run --root tests/acceptance/1263 --no-file-parallelism --testTimeout=120000 prompt-origin.test.ts
+#
+# Why each test fails or passes at the base:
+# - AC2's typed "all done?" fails at its assertion: with no transcript entry at its hook, the base reads its origin as
+#   not yours, so the reply doesn't block it and the question goes on to the model.
+# - AC2's twin, the other session's "all done?", passes: it is not answered and is recorded from session.
+# - AC4's facts test fails at its assertion: the base's facts name no fact on a /loop tick's entry and its hooks.
+# - AC4's two scheduled "all done?" tests pass: neither is answered, and each is recorded as scheduled.
+
+ ❯ prompt-origin.test.ts (5 tests | 2 failed) 10122ms
+   ❯ AC2 #1263.19b14762 a status question typed in Claude Code is answered from the record and recorded as yours, an automatic one is not (2)
+     × a typed "all done?" whose transcript entry is not written at its prompt hook is blocked with the record's answer and recorded as user.ask from person 868ms
+     ✓ an "all done?" another session sent, whose automatic queue entry the transcript shows before its hook, reaches the model unchanged and is not recorded as yours 4127ms
+   ❯ AC4 #1263.592bb1e3 a scheduled "all done?" reaches the model unchanged and is never recorded as yours (3)
+     × Claude Code's facts record for 2.1.308 whether a scheduled /loop tick's transcript entry is written before or after its UserPromptSubmit hooks 7ms
+     ✓ a scheduled "all done?" whose transcript entry is written after its prompt hook returns reaches the model unchanged and is recorded as scheduled 4076ms
+     ✓ a scheduled "all done?" whose transcript entry is written before its prompt hook reaches the model unchanged and is recorded as scheduled 1043ms
+
+ FAIL  prompt-origin.test.ts > AC2 ... > a typed "all done?" whose transcript entry is not written at its prompt hook is blocked with the record's answer and recorded as user.ask from person
+AssertionError: the typed "all done?" with no transcript entry yet went on to the model: : expected undefined to be defined
+ ❯ prompt-origin.test.ts:85:112
+
+ FAIL  prompt-origin.test.ts > AC4 ... > Claude Code's facts record for 2.1.308 whether a scheduled /loop tick's transcript entry is written before or after its UserPromptSubmit hooks
+AssertionError: a fact on a /loop tick's transcript entry and its UserPromptSubmit hooks, for 2.1.308: expected [] to not deeply equal []
+ ❯ prompt-origin.test.ts:117:132
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 3 passed (5)
