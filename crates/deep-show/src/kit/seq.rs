@@ -36,7 +36,6 @@ pub fn module() -> Module {
     out
 }
 
-#[derive(Clone)]
 struct Job {
     frames: u32,
     frame_rate: [u64; 2],
@@ -101,6 +100,16 @@ fn table_path(key: &str) -> String {
     format!("{key}.table")
 }
 
+fn spec_path(key: &str) -> String {
+    format!("{key}-job.json")
+}
+
+fn spec_of(store: &Path, key: &str) -> Option<Job> {
+    let bytes = std::fs::read(store.join(spec_path(key))).ok()?;
+    let job = job_of(&serde_json::from_slice(&bytes).ok()?)?;
+    (job.key() == key).then_some(job)
+}
+
 fn paused(at: Option<&str>, point: &str, parts: usize) {
     if at != Some(point) {
         return;
@@ -135,6 +144,8 @@ fn written(store: &Path, job: &Job, at: Option<&str>) -> Result<Value, String> {
     let io = |e: std::io::Error| e.to_string();
     std::fs::create_dir_all(store).map_err(io)?;
     removed_all(store, &kept_marks(&key)).map_err(io)?;
+    let spec = serde_json::to_vec(&job.spec()).map_err(|e| e.to_string())?;
+    std::fs::write(store.join(spec_path(&key)), spec).map_err(io)?;
     paused(at, "before_first_part", 0);
     let mut cells = vec![Map::new(); job.frames as usize];
     let mut paths = Vec::new();
@@ -159,8 +170,8 @@ fn written(store: &Path, job: &Job, at: Option<&str>) -> Result<Value, String> {
             if cells[frame as usize].get(part) != Some(&json!(sha256_hex(&bytes))) {
                 return Err(format!("frame {frame} {part} does not hash to its cell"));
             }
-            let value = |v: &[u8]| f32::from_le_bytes([v[0], v[1], v[2], v[3]]);
-            finite &= bytes.chunks_exact(4).all(|v| value(v).is_finite());
+            let values = bytes.as_chunks::<4>().0.iter();
+            finite &= values.map(|v| f32::from_le_bytes(*v)).all(f32::is_finite);
         }
     }
     if !finite {
@@ -189,14 +200,37 @@ fn written(store: &Path, job: &Job, at: Option<&str>) -> Result<Value, String> {
     )
 }
 
-fn committed(store: &Path, key: &str) -> Option<(Job, Value)> {
-    let bytes = std::fs::read(store.join(table_path(key))).ok()?;
+enum Kept {
+    Absent,
+    Whole(Job, Value),
+    Other(String),
+}
+
+fn committed(store: &Path, key: &str) -> Kept {
+    let Ok(bytes) = std::fs::read(store.join(table_path(key))) else {
+        return Kept::Absent;
+    };
     let mark = kept_mark(key, BUILD, &sha256_hex(&bytes));
-    if !store.join(mark).exists() {
-        return None;
+    if store.join(mark).exists() {
+        let v: Option<Value> = serde_json::from_slice(&bytes).ok();
+        return match v.and_then(|v| Some((job_of(&v["job"])?, v["table"].clone()))) {
+            Some((job, table)) => Kept::Whole(job, table),
+            None => Kept::Other(format!("{} does not parse", table_path(key))),
+        };
     }
-    let v: Value = serde_json::from_slice(&bytes).ok()?;
-    Some((job_of(&v["job"])?, v["table"].clone()))
+    let marks = std::fs::read_dir(store).into_iter().flatten().flatten();
+    let mut names = marks.map(|f| f.file_name().to_string_lossy().to_string());
+    let other = names.find(|n| n.starts_with(&kept_marks(key)));
+    other.map_or(Kept::Absent, |m| {
+        Kept::Other(format!("marked {m}, not by this build"))
+    })
+}
+
+fn whole(store: &Path, key: &str) -> Option<Frames> {
+    match committed(store, key) {
+        Kept::Whole(job, table) => played(store, key, &job, &table).ok(),
+        _ => None,
+    }
 }
 
 fn played(store: &Path, key: &str, job: &Job, table: &Value) -> Result<Frames, Value> {
@@ -265,7 +299,7 @@ fn exported(out: &Path, frames: &Frames) -> std::io::Result<()> {
     Ok(())
 }
 
-fn read(c: &Map<String, Value>, store: &Path, by_job: bool) -> Option<Value> {
+fn read(c: &Map<String, Value>, store: &Path) -> Option<Value> {
     let call = c.get("call")?.as_str()?;
     let key = c.get("key")?.as_str()?;
     let runner = match c.get("runner")?.as_str()? {
@@ -278,39 +312,60 @@ fn read(c: &Map<String, Value>, store: &Path, by_job: bool) -> Option<Value> {
         _ => None,
     };
     let entry = entry_of(key);
-    let (mut gone, mut rebuilt, mut frames) = (Vec::new(), Vec::new(), None);
-    if cfg!(feature = "test-seq-lists-files") {
-        frames = Some(listed(store, key)).filter(|f| !f.is_empty());
-    } else if let Some((job, table)) = committed(store, key) {
-        match played(store, key, &job, &table) {
-            Ok(f) => frames = Some(f),
+    let fail = |gone: &[Value], what: String| {
+        Some(json!({"verdict": "FAIL", "found": false, "removed": gone, "what": what}))
+    };
+    let mut gone = Vec::new();
+    let found = match committed(store, key) {
+        _ if cfg!(feature = "test-seq-lists-files") => {
+            Some(listed(store, key)).filter(|f| !f.is_empty())
+        }
+        Kept::Absent => None,
+        Kept::Whole(job, table) => match played(store, key, &job, &table) {
+            Ok(f) => Some(f),
             Err(named) => {
                 gone.push(named);
-                if let Err(e) = removed(store, key) {
-                    return Some(
-                        json!({"verdict": "FAIL", "found": false, "removed": gone, "what": e.to_string()}),
-                    );
-                }
-                if runner || !by_job {
-                    if let Err(what) = written(store, &job, None) {
-                        return Some(
-                            json!({"verdict": "FAIL", "found": false, "removed": gone, "what": what}),
-                        );
-                    }
-                    rebuilt.push(json!(entry));
-                    frames =
-                        committed(store, key).and_then(|(j, t)| played(store, key, &j, &t).ok());
-                }
+                None
             }
+        },
+        Kept::Other(what) => {
+            gone.push(json!({"entry": entry, "what": what}));
+            None
+        }
+    };
+    if !gone.is_empty() {
+        if let Err(e) = removed(store, key) {
+            return fail(&gone, e.to_string());
         }
     }
-    let ask = json!({"id": format!("unblock.{entry}"), "kind": "unblock", "entry": entry,
-                     "ask": format!("start the runner of {JOB} so {entry} can be rebuilt")});
-    let Some(frames) = frames else {
-        return Some(
-            json!({"verdict": "BLOCKED", "found": false, "removed": gone, "rebuilt": rebuilt,
-                   "frames": [], "ask": ask}),
-        );
+    let mut rebuilt = Vec::new();
+    let frames = match (found, spec_of(store, key)) {
+        (Some(f), _) => f,
+        (None, None) => {
+            let what = format!("no entry under {key} and no job inputs to rebuild one from");
+            return Some(
+                json!({"verdict": "INVALID", "found": false, "removed": gone, "rebuilt": [],
+                       "frames": [], "ask": null, "code": "no_entry", "what": what}),
+            );
+        }
+        (None, Some(_)) if !runner => {
+            let ask = json!({"id": format!("unblock.{entry}"), "kind": "unblock", "entry": entry,
+                             "ask": format!("start the runner of {JOB} so {entry} can be rebuilt")});
+            return Some(
+                json!({"verdict": "BLOCKED", "found": false, "removed": gone, "rebuilt": [],
+                       "frames": [], "ask": ask}),
+            );
+        }
+        (None, Some(job)) => {
+            if let Err(what) = written(store, &job, None) {
+                return fail(&gone, what);
+            }
+            rebuilt.push(json!(entry));
+            let Some(f) = whole(store, key) else {
+                return fail(&gone, format!("the rebuilt {entry} does not read whole"));
+            };
+            f
+        }
     };
     let export = out.map(|o| exported(o, &frames));
     if let Some(Err(e)) = export {
@@ -331,14 +386,14 @@ fn read(c: &Map<String, Value>, store: &Path, by_job: bool) -> Option<Value> {
 pub fn answer(hub: &Hub<'_>, c: &Map<String, Value>) -> Value {
     let refused = |code: &str| json!({"outcome": "refused", "code": code});
     let manifest = hub.startup.sealed.module(MODULE);
-    let Some(kept) = manifest.and_then(|m| m.shapes.cache_entry(JOB)) else {
+    if manifest.and_then(|m| m.shapes.cache_entry(JOB)).is_none() {
         return refused("manifest_entry_missing");
-    };
+    }
     let Some(store) = c.get("store").and_then(Value::as_str).map(Path::new) else {
         return refused("bad_input");
     };
     if c.get("call").and_then(Value::as_str) != Some("seq_job") {
-        return read(c, store, kept.rebuild == "job").unwrap_or_else(|| refused("bad_input"));
+        return read(c, store).unwrap_or_else(|| refused("bad_input"));
     }
     let at = c.get("pause_at").and_then(Value::as_str);
     let job = job_of(&Value::Object(c.clone()));
