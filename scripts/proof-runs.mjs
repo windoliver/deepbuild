@@ -755,9 +755,9 @@ function twinOverlay(root, folder, own, all) {
 export function prepareRuns({ root, change, issue }, { coverage = false } = {}) {
   const touched = new Set(change.whole.map(({ path }) => path));
   const counts = (tag, path) => (issue?.number ? tag.startsWith(`#${issue.number}.`) : touched.has(path));
-  const listed = listFiles(root).filter((path) => isTestFile(path) || isRustTestFile(path));
+  const testFiles = listFiles(root).filter((path) => isTestFile(path) || isRustTestFile(path));
   const reaches = issue?.number ? reachesText(root, null, `#${issue.number}.`) : null;
-  const read = listed.filter((path) => (!reaches ? touched.has(path) : isRustTestFile(path) ? path.match(/^tests\/acceptance\/(\d+)/)[1] === String(issue.number) : reaches(path)));
+  const read = testFiles.filter((path) => (!reaches ? touched.has(path) : isRustTestFile(path) ? path.match(/^tests\/acceptance\/(\d+)/)[1] === String(issue.number) : reaches(path)));
   const tagged = read.filter((path) => (isRustTestFile(path) ? rustTags(path, show(root, null, path) ?? '') : tagsWithImports(root, null, path)).some((tag) => counts(tag, path)));
   // A person runs each file the by-hand list names, never a lane (#3310); a first draft that a blind redraft replaced
   // is one. It runs nowhere here, so its tests prove nothing, and a criterion only it tags stays open in trace.
@@ -767,7 +767,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
   const empty = () => ({ results: new Map(), fileErrors: new Map(), unrunnable: new Map() });
   // Its tags still go to trace, which fails one that names no criterion of the issue, as it does for a file that runs.
   const byHandTags = new Map(byHand.map((path) => [path, tagsOf(path, show(root, null, path) ?? '').filter((tag) => counts(tag, path))]));
-  const runs = { listed: listed.length, read: read.length, files, byHand, byHandTags, tests: [], twins: new Map(), head: empty(), base: empty() };
+  const runs = { listed: testFiles.length, read: read.length, files, byHand, byHandTags, tests: [], twins: new Map(), head: empty(), base: empty() };
   if (!files.length) return runs;
   const timed = runs.timed = lists ? files.filter((file) => listed(lists.timed, file)) : files;
   const alone = lists?.alone ?? [], slow = lists?.slow ?? [];
