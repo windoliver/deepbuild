@@ -84,6 +84,7 @@ import type { Delivery } from '@deepbuild/asks';
 import type { IntakeService } from './intake-port.js';
 import { compactWhenIdle } from './compaction.js';
 import { DoctorTasks } from './doctor-tasks.js';
+import { endRunning } from './run-program.js';
 import type { Item } from './doctor.js';
 import type { ForgeReads } from './forge-port.js';
 import { ExtensionStages } from './extension-stage.js';
@@ -595,7 +596,7 @@ export class HubControl {
     });
   }
   doctorTick(): Promise<void> { return this.doctor().tick(); }
-  doctorClose(): void { this.doctorTasks?.close(); }
+  doctorClose(): Promise<void> { this.doctorTasks?.close(); return endRunning(); }
   doctorStale(): void { this.doctorTasks?.stopInputsMayHaveChanged(); }
 
   async forgeRepos(): Promise<string[]> { return this.readings.forgeRepos(); }
