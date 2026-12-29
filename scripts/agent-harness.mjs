@@ -6,7 +6,7 @@ import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { accessSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, delimiter, isAbsolute, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { lessonCalls, lessonTools } from './lesson-tools.mjs';
 import { fingerprint, references } from './benchmark.mjs';
@@ -321,9 +321,7 @@ async function run(options, scenario, agent = options.agent) {
       const billsKey = facts.billing.apiKeyVariables.some((name) => env[name]);
       const signInToken = billsKey || !signedIn || process.platform !== 'darwin' ? undefined : await parts.token(signedIn, keychainGet, env).catch(() => undefined);
       jobEnv = { ...env, ...parts.reach({ temp, proxy: `http://127.0.0.1:${forwarder.port}`, home: signedIn, env, ...(signInToken ? { token: signInToken } : {}) }), ...parts.ownHome?.({ temp, home: signedIn, env, billsKey }) };
-      const path = (env.PATH ?? '').split(delimiter).filter((folder) => isAbsolute(folder) && existsSync(folder));
-      const node = path.map((folder) => join(folder, 'node')).find((file) => existsSync(file));
-      const reads = [programRoot(bin), ...path.map((folder) => realpathSync(folder)), ...(node ? [dirname(realpathSync(node))] : []), ...(signedIn ? parts.signIn(signedIn, env) : [])];
+      const reads = [programRoot(bin), ...(env.PATH ?? '').split(delimiter).filter((folder) => isAbsolute(folder) && existsSync(folder)).map((folder) => realpathSync(folder)), ...(signedIn ? parts.signIn(signedIn, env) : [])];
       confined = await (process.platform === 'darwin' ? seatbelt : bubblewrap).confine({ argv, cwd: work, env: jobEnv }, { read: [...new Set(reads)], write: [temp], hosts: [`127.0.0.1:${forwarder.port}`] }, `run:${token}`);
     } catch (error) {
       await forwarder?.close();

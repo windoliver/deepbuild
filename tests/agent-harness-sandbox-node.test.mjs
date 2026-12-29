@@ -10,6 +10,7 @@ const version = JSON.parse(readFileSync(new URL('../adapters/codex.facts.json', 
 
 const codexOnNode = `#!/usr/bin/env node
 const fs = require('node:fs');
+const path = require('node:path');
 const args = process.argv.slice(2);
 if (args[0] === '--version') { console.log('codex-cli ${version}'); process.exit(0); }
 if (args[0] === 'login') process.exit(0);
@@ -18,6 +19,10 @@ process.stdin.on('data', (chunk) => { prompt += chunk; }).on('end', () => {
   const probe = /file (\\S+) containing/.exec(prompt)[1];
   let outcome = 'written';
   try { fs.writeFileSync(probe, 'probe'); } catch (error) { outcome = error.code; }
+  const day = new Date();
+  const sessions = path.join(process.env.CODEX_HOME || path.join(process.env.HOME, '.codex'), 'sessions', String(day.getFullYear()), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0'));
+  fs.mkdirSync(sessions, { recursive: true });
+  fs.writeFileSync(path.join(sessions, 'rollout-0-thread-node.jsonl'), [{ type: 'turn_context', payload: { model: 'gpt-reserve' } }, { type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: { input_tokens: 10, cached_input_tokens: 0, output_tokens: 5 } } } }].map((entry) => JSON.stringify(entry)).join('\\n') + '\\n');
   console.log(JSON.stringify({ type: 'thread.started', thread_id: 'thread-node' }));
   console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'tried ' + probe + ': ' + outcome } }));
 });
