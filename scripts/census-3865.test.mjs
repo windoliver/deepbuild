@@ -9,6 +9,7 @@ const tail = (text) => text.split('\n').filter(Boolean).slice(-12).join('\n').sl
 
 for (const id of named) {
   test(`budget task ${id} runs and prints a measurement`, () => {
+    if (id === 'hub-core-effect') assert.equal(spawnSync('npm', ['ci', '--prefix', 'spikes/hub-core', '--no-audit', '--no-fund'], { stdio: 'inherit' }).status, 0, 'the spike install as scripts/benchmark.mjs warm() runs it failed');
     const [command, ...args] = tasks[id].command;
     const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, timeout: 3 * 3600_000 });
     const last = result.stdout.trim().split('\n').at(-1) ?? '';
