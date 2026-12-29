@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/starts.ts": [
+    {
+      "find": ["    if (!coveredBy(agent, found.version)) {"],
+      "wrong": ["    if (!(await Promise.all(approval.agents.map(async (a) => coveredBy(a, (await this.versionOf(a)).version)))).every(Boolean)) {"]
+    }
+  ]
+}
