@@ -102,7 +102,7 @@ it('a second press of the same Fix changes no file', async () => {
   const handle = await codexRow(doctor);
   await doctor.fix(handle!);
   const once = allBytes();
-  await expect(doctor.fix(handle!)).rejects.toMatchObject({ code: 'not_found' });
+  await expect(doctor.fix(handle!)).rejects.toMatchObject({ refusal: { code: 'not_found' } });
   expect(allBytes()).toEqual(once);
 });
 

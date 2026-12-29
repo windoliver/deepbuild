@@ -207,7 +207,8 @@ export class DoctorTasks {
       const before = new Map(watched.map((f) => [f, digest(f)]));
       const run = recipe.name === 'clear' ? await this.clear() : recipe === CODEX ? this.codex() : await this.setup();
       const changed = [...watched.filter((f) => digest(f) !== before.get(f)).map(home), ...run.removed];
-      const now = (await this.read()).find((i) => i.item === item);
+      const now = (await stopItems(process.env, process.cwd(), this.d.notifications())).find((i) => i.item === item);
+      this.readAt = -Infinity;
       const cleared = this.d.plant === 'fix-exit-code-trusted' ? run.code === 0 : !failing(now);
       const result = cleared ? 'cleared' : 'still_failing';
       await this.d.fixed({ ask: handle, item, recipe: recipe.name, result, changed });
