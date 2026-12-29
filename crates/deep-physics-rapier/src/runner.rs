@@ -45,6 +45,7 @@ mod agree;
 mod audit;
 mod bits;
 pub mod breaking;
+mod cache;
 pub mod centre;
 mod clock;
 pub mod contact;
@@ -141,6 +142,7 @@ pub struct Run {
     /// The views this runner holds open, by session (#522).
     #[cfg(not(target_arch = "wasm32"))]
     views: std::sync::Mutex<BTreeMap<String, live::View>>,
+    cache: std::sync::Arc<cache::Cache>,
 }
 
 /// A refusal as the check's issue (What holds a document to its rules), its IDs the entry its
@@ -283,18 +285,23 @@ fn rate(call: &Value) -> Result<(String, i64), Value> {
 
 /// A bake kept in `dir` under `key` (Bake: `store: evidence`), or none.
 fn stored(dir: &str, key: &str) -> Option<Value> {
+    cache::counted();
     let text = std::fs::read_to_string(Path::new(dir).join(format!("{key}.json"))).ok()?;
-    serde_json::from_str(&text).ok()
+    serde_json::from_str(text.trim_end_matches('\0')).ok()
 }
 
 /// Keeps `record` in `dir` under `key`, written whole before it is named.
-fn keep(dir: &str, key: &str, record: &Value) -> Result<(), Value> {
+fn keep(dir: &str, key: &str, record: &[u8], len: u64) -> Result<(), Value> {
+    cache::counted();
     let dir = Path::new(dir);
     // The temporary name is taken once the folder exists: a build with no files (wasm32) has no process ID either.
     std::fs::create_dir_all(dir)
         .and_then(|()| {
             let tmp = dir.join(format!("{key}.json.{}.tmp", std::process::id()));
-            std::fs::write(&tmp, record.to_string())?;
+            std::fs::write(&tmp, record)?;
+            let file = std::fs::OpenOptions::new().write(true).open(&tmp)?;
+            file.set_len(len.max(record.len() as u64))?;
+            drop(file);
             std::fs::rename(&tmp, dir.join(format!("{key}.json")))
         })
         .map_err(|e| json!({"ok": false, "code": "store", "what": format!("the bake couldn't be kept in the store: {e}")}))
@@ -412,6 +419,7 @@ struct Trace {
     clock: Option<clock::Clock>,
     until: Option<readings::Until>,
     crash: dents::Crash,
+    admitted: Value,
 }
 
 /// What a run's world reads of its scene over `steps` steps, as its bake key holds it: `[]` when
@@ -496,6 +504,7 @@ impl Run {
             drops_both_ways: false,
             #[cfg(not(target_arch = "wasm32"))]
             views: std::sync::Mutex::default(),
+            cache: std::sync::Arc::default(),
         };
         match planted {
             None => {}
@@ -871,12 +880,14 @@ impl Run {
         t.threads = (b.threads, b.threads_used());
         let (key, record) = self.record(world, &w, plan, (&rate, frame), &mut t);
         if let Some(dir) = call.get("store") {
-            keep(
-                dir.as_str()
-                    .ok_or_else(|| json!({"ok": false, "code": "bad_input"}))?,
-                &key,
-                &record,
-            )?;
+            let dir = dir
+                .as_str()
+                .ok_or_else(|| json!({"ok": false, "code": "bad_input"}))?;
+            let pad = call.get("pad_to").and_then(Value::as_u64);
+            let entry = (key.as_str(), cache::BAKE, "evaluation");
+            t.admitted = self
+                .cache
+                .write(call, dir, entry, record.to_string().as_bytes(), pad)?;
         }
         Ok((key, t, record))
     }
@@ -1099,6 +1110,9 @@ impl Run {
             "decompose" => bits::decompose(call),
             "start" => self.start(call),
             "seek" => self.seek(call),
+            "put" => self.cache.put(call),
+            "cache" => Some(self.cache.listed(call.get("store")?.as_str()?)),
+            "cache_time" => cache::timed(call),
             "determinism" => self.determinism(call),
             "audit" => self.audit(call),
             #[cfg(not(target_arch = "wasm32"))]
