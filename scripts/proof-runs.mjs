@@ -402,7 +402,13 @@ const pathPrefixes = (text) => [...text.matchAll(/`((?:[^`\\$]|\\.|\$(?!\{))*)\$
 
 const buildReadsOf = new Map();
 function buildReads(root) {
-  if (!buildReadsOf.has(root)) buildReadsOf.set(root, followBuilds(root));
+  if (!buildReadsOf.has(root)) {
+    try {
+      buildReadsOf.set(root, followBuilds(root));
+    } catch {
+      buildReadsOf.set(root, null);
+    }
+  }
   return buildReadsOf.get(root);
 }
 
@@ -499,7 +505,10 @@ function followBuilds(root) {
     if (!held.has(path) && !packageOf(path)) written(posix.dirname(path), true);
     if (!held.has(path)) return !strict || Boolean(packageOf(path));
     written(path, false);
-    for (const declaration of [/\.[cm]?js$/.test(path) ? ['.d.ts', '.d.mts', '.d.cts', '.ts', '.mts', '.cts'].map((extension) => path.replace(/\.[cm]?js$/, extension)) : []].flat()) if (held.has(declaration)) module(declaration, false, cwd);
+    for (const declaration of [/\.[cm]?js$/.test(path) ? ['.d.ts', '.d.mts', '.d.cts', '.ts', '.mts', '.cts'].map((extension) => path.replace(/\.[cm]?js$/, extension)) : []].flat()) {
+      written(declaration, false);
+      if (held.has(declaration)) module(declaration, false, cwd);
+    }
     const text = textOf(path), folder = posix.dirname(path);
     for (const specifier of specifiers(text)) {
       if (specifier === null) {
@@ -536,7 +545,8 @@ function followBuilds(root) {
       return false;
     }
     const folder = posix.dirname(file);
-    if (['paths', 'baseUrl', 'typeRoots', 'rootDirs'].some((option) => options.compilerOptions?.[option] !== undefined)) return false;
+    if (['paths', 'baseUrl', 'typeRoots', 'rootDirs', 'jsxImportSource'].some((option) => options.compilerOptions?.[option] !== undefined)) return false;
+    if ([options.compilerOptions?.types ?? []].flat().some((type) => typeof type !== 'string' || /^[./]/.test(type))) return false;
     for (const base of [options.extends ?? []].flat()) {
       if (typeof base !== 'string' || posix.isAbsolute(base)) return false;
       const inherits = { files: take.files && !options.files, include: take.include && !options.include };
@@ -581,6 +591,7 @@ function followBuilds(root) {
     return true;
   };
   for (const path of ['package.json', 'package-lock.json', 'npm-shrinkwrap.json', '.npmrc']) written(path, false);
+  if (held.has('.npmrc') && /^\s*(?:node-options|script-shell)\s*=/m.test(textOf('.npmrc'))) return null;
   for (const folder of packages) {
     const { scripts = {} } = JSON.parse(textOf(`${folder}/package.json`));
     for (const name of ['prebuild', 'build', 'postbuild']) if (scripts[name] !== undefined && (typeof scripts[name] !== 'string' || !command(folder, scripts[name]))) return null;
