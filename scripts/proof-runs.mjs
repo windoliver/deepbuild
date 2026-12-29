@@ -379,7 +379,7 @@ function keptStamp(directory) {
 
 export function twinScope(root, paths) {
   if (!existsSync(join(root, 'packages')) || String(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).workspaces) !== 'packages/*') return null;
-  const inPackage = (path) => path.startsWith('packages/') && existsSync(join(root, 'packages', path.split('/')[1], 'package.json'));
+  const inPackage = (path) => path.toLowerCase().startsWith('packages/') && existsSync(join(root, 'packages', path.split('/')[1], 'package.json'));
   const reads = paths.every(inPackage) ? null : buildReads(root);
   const read = paths.filter((path) => inPackage(path) || !reads || reads.files.has(path.toLowerCase()) || [...reads.folders].some((folder) => path.toLowerCase().startsWith(`${folder}/`)));
   const scope = mutantScope(root, read);
@@ -388,15 +388,16 @@ export function twinScope(root, paths) {
 
 function specifiers(text) {
   return [
-    ...[...text.matchAll(/^\s*import\s+(?:[\w$*{}\s,]+?\s+from\s+)?(['"])([^'"\n]+)\1/gm)].map((match) => match[2]),
+    ...[...text.matchAll(/^\s*import\s+(?:(?:[\w$*{}\s,]|\/\/[^\n]*|\/\*[\s\S]*?\*\/)+?\s+from\s+)?(['"])([^'"\n]+)\1/gm)].map((match) => match[2]),
     ...[...text.matchAll(/^\s*export\s+(?:type\s+)?(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s+(['"])([^'"\n]+)\1/gm)].map((match) => match[2]),
     ...[...text.matchAll(/(?<![\w$.])(?:import|require)\s*\(\s*([^)]*?)\s*\)/g)].map(([, argument]) => /^(['"`])([^'"`$]+)\1$/.exec(argument)?.[2] ?? null),
   ];
 }
 
-const pathsWritten = (text, quoted) => [...text.matchAll(quoted)].flatMap((match) => match.slice(1).find((part) => part !== undefined).split(/\s+/)).filter((token) => /^[\w.@~-][\w./@~+-]*$/.test(token) && /\/|\.\w+$/.test(token));
+const QUOTED = /'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\$]|\\.|\$(?!\{))*)`/g;
+const pathsWritten = (text, quoted = QUOTED) => [...text.matchAll(quoted)].flatMap((match) => match.slice(1).find((part) => part !== undefined).split(/\s+/)).filter((token) => /^[\w.@~-][\w./@~+-]*$/.test(token));
 
-const pathPrefixes = (text) => [...text.matchAll(/`((?:[^`\\$]|\\.|\$(?!\{))*)\$\{|(['"])([^'"\\\n]*)\2\s*\+/g)].map((match) => (match[1] ?? match[3]).split(/\s+/).at(-1)).filter((token) => /^[\w.@~-][\w./@~+-]*$/.test(token) && /^\.|\//.test(token)).map((token) => (token.endsWith('/') ? token : posix.dirname(token)));
+const pathPrefixes = (text) => [...text.matchAll(/`((?:[^`\\$]|\\.|\$(?!\{))*)\$\{|(['"])((?:[^'"\\\n]|\\.)*)\2\s*\+/g)].map((match) => (match[1] ?? match[3]).split(/\s+/).at(-1)).filter((token) => /^[\w.@~-][\w./@~+-]*$/.test(token) && /^\.|\//.test(token)).map((token) => (token.endsWith('/') ? token : posix.dirname(token)));
 
 const buildReadsOf = new Map();
 function buildReads(root) {
@@ -405,17 +406,33 @@ function buildReads(root) {
 }
 
 function followBuilds(root) {
-  const held = new Set(listFiles(root)), files = new Set(), folders = new Set(), seen = new Set();
+  const held = new Set(listFiles(root)), heldFolders = new Set([...held].flatMap((path) => path.split('/').slice(1).map((_, at) => path.split('/').slice(0, at + 1).join('/'))));
+  const files = new Set(), folders = new Set(), seen = new Set();
   let anywhere = false;
   const at = (from, to) => posix.normalize(posix.join(from, to)).replace(/\/$/, '');
   const inside = (path) => path !== '..' && !path.startsWith('../') && !posix.isAbsolute(path);
   const textOf = (path) => readFileSync(join(root, path), 'utf8');
   const packages = readdirSync(join(root, 'packages')).filter((folder) => held.has(`packages/${folder}/package.json`)).map((folder) => `packages/${folder}`);
+  const names = new Map(packages.map((folder) => [JSON.parse(textOf(`${folder}/package.json`)).name, folder]));
+  const packageOf = (path) => packages.find((folder) => path.startsWith(`${folder}/`));
   const written = (path, folder) => {
     if (!inside(path)) return;
     if (!folder) files.add(path.toLowerCase());
     else if (path === '.') anywhere = true;
     else folders.add(path.toLowerCase());
+  };
+  const named = (bases, token, bare) => {
+    if (!bare && !/\/|\.\w+$/.test(token)) return;
+    for (const base of bases) {
+      const path = at(base, token);
+      if (!inside(path) || path === '.') continue;
+      if (heldFolders.has(path) || token.endsWith('/')) written(path, true);
+      else if (held.has(path) || /\/|\.\w+$/.test(token)) written(path, false);
+    }
+  };
+  const literals = (path, text, bases, bare) => {
+    for (const token of pathsWritten(text)) named(bases, token, bare);
+    for (const prefix of pathPrefixes(text)) for (const base of bases.slice(0, -1)) written(at(base, prefix), true);
   };
   const resolved = (path) => [path, `${path}.js`, `${path}.mjs`, `${path}.cjs`, `${path}.ts`, `${path}/index.js`, `${path}/index.ts`, path.replace(/\.js$/, '.ts'), path.replace(/\.mjs$/, '.mts')].find((candidate) => held.has(candidate));
   const rust = () => {
@@ -423,25 +440,48 @@ function followBuilds(root) {
     seen.add('\0rust');
     for (const path of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain', 'rust-toolchain.toml']) written(path, false);
     written('.cargo', true);
-    const crates = [], manifest = textOf('Cargo.toml');
-    for (const [, list] of manifest.matchAll(/^\s*(?:members|exclude)\s*=\s*\[([^\]]*)\]/gm)) {
+    const crates = [];
+    for (const [, list] of textOf('Cargo.toml').matchAll(/^\s*(?:members|exclude)\s*=\s*\[([^\]]*)\]/gm)) {
       for (const [, pattern] of list.matchAll(/"([^"]+)"/g)) {
         const match = new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '[^/]*')}/Cargo\\.toml$`);
         crates.push(...[...held].filter((path) => match.test(path)).map((path) => posix.dirname(path)));
       }
     }
+    const scan = (path, bases) => {
+      for (const token of pathsWritten(textOf(path), /"((?:[^"\\\n]|\\.)*)"/g)) {
+        for (const base of bases) if (path.endsWith('.toml') && held.has(`${at(base, token)}/Cargo.toml`) && !crates.includes(at(base, token))) crates.push(at(base, token));
+        named(bases, token, false);
+      }
+    };
+    for (const path of [...held].filter((candidate) => candidate === 'Cargo.toml' || candidate.startsWith('.cargo/'))) scan(path, ['.']);
     for (let index = 0; index < crates.length; index += 1) {
       const crate = crates[index];
       written(crate, true);
-      for (const path of [...held].filter((path) => path.startsWith(`${crate}/`) && /\.(?:rs|toml)$/.test(path))) {
-        for (const token of pathsWritten(textOf(path), /"((?:[^"\\\n]|\\.)*)"/g)) {
-          for (const base of [posix.dirname(path), crate]) {
-            const target = at(base, token);
-            if (path.endsWith('Cargo.toml') && held.has(`${target}/Cargo.toml`) && !crates.includes(target)) crates.push(target);
-            written(target, false);
-          }
-        }
-      }
+      for (const path of [...held].filter((candidate) => candidate.startsWith(`${crate}/`) && /\.(?:rs|toml)$/.test(candidate))) scan(path, [posix.dirname(path), crate]);
+    }
+  };
+  const workspace = (specifier) => names.get(specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/'));
+  const entry = (folder) => {
+    const { exports, main } = JSON.parse(textOf(`${folder}/package.json`));
+    const named = typeof exports === 'string' ? exports : exports?.['.']?.import ?? exports?.['.']?.default ?? exports?.['.'] ?? main ?? 'index.js';
+    return typeof named === 'string' ? at(folder, named) : null;
+  };
+  const loaded = (path) => {
+    if (seen.has(`\0load\0${path}`)) return;
+    seen.add(`\0load\0${path}`);
+    const owner = packageOf(path);
+    if (!held.has(path)) {
+      const source = ['.ts', '.tsx', '.mts'].map((extension) => path.replace('/dist/', '/src/').replace(/\.[cm]?js$/, extension)).find((candidate) => held.has(candidate));
+      if (source) loaded(source);
+      else if (owner) for (const file of [...held].filter((candidate) => candidate.startsWith(`${owner}/`) && /\.[cm]?[jt]sx?$/.test(candidate) && !isTestFile(candidate))) loaded(file);
+      return;
+    }
+    if (isTestFile(path)) return;
+    const text = textOf(path), folder = posix.dirname(path);
+    literals(path, text, [folder, owner ?? folder, '.'], false);
+    for (const specifier of specifiers(text)) {
+      if (specifier?.startsWith('.')) loaded(resolved(at(folder, specifier)) ?? at(folder, specifier));
+      else if (specifier && workspace(specifier)) loaded(entry(workspace(specifier)) ?? `${workspace(specifier)}/dist`);
     }
   };
   const module = (path, strict, cwd) => {
@@ -449,20 +489,24 @@ function followBuilds(root) {
     if (seen.has(key)) return true;
     seen.add(key);
     if (!inside(path)) return !strict;
-    if (!held.has(path)) return !strict || path.split('/').includes('node_modules') || packages.some((folder) => path.startsWith(`${folder}/`));
+    if (strict && packageOf(path) && packageOf(path) !== cwd) loaded(path);
+    if (!held.has(path)) return !strict || Boolean(packageOf(path));
     written(path, false);
+    for (const declaration of [/\.[cm]?js$/.test(path) ? ['.d.ts', '.d.mts', '.d.cts', '.ts', '.mts', '.cts'].map((extension) => path.replace(/\.[cm]?js$/, extension)) : []].flat()) if (held.has(declaration)) module(declaration, false, cwd);
     const text = textOf(path), folder = posix.dirname(path);
     for (const specifier of specifiers(text)) {
       if (specifier === null) {
         if (strict) return false;
         continue;
       }
-      if (!specifier.startsWith('.')) continue;
+      if (!specifier.startsWith('.')) {
+        if (strict && workspace(specifier)) loaded(entry(workspace(specifier)) ?? `${workspace(specifier)}/dist`);
+        continue;
+      }
       if (!module(resolved(at(folder, specifier)) ?? at(folder, specifier), strict, cwd)) return false;
     }
     if (!strict) return true;
-    for (const token of pathsWritten(text, /'([^'\\\n]*)'|"([^"\\\n]*)"|`([^`\\$]*)`/g)) for (const base of token.endsWith('/') ? [folder, cwd] : [folder, cwd, '.']) written(at(base, token), token.endsWith('/'));
-    for (const prefix of pathPrefixes(text)) for (const base of [folder, cwd]) written(at(base, prefix), true);
+    literals(path, text, [folder, cwd, '.'], true);
     if (/\bchild_process\b/.test(text)) rust();
     return true;
   };
