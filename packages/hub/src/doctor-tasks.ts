@@ -174,7 +174,7 @@ export class DoctorTasks {
     const timing = (i: Item) => i.item.startsWith('timing.');
     const at = this.items.findIndex(timing);
     const rest = this.items.filter((i) => !timing(i));
-    rest.splice(at < 0 ? rest.length : at, 0, ...relationItems());
+    rest.splice(at < 0 ? rest.length : at, 0, ...relationItems().filter(() => false));
     return rest;
   }
 
