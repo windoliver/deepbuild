@@ -106,7 +106,7 @@ function writeJson(dir: string, name: string, value: JsonValue): string {
 }
 
 export type Planted = 'train_in_completion_order' | 'tree_kept_from_previous_frame';
-export interface RunOptions { threads?: number; planted?: Planted }
+export interface RunOptions { threads?: number; planted?: Planted | undefined }
 function runFinals(bin: string, out: string, calls: JsonObject[], o: RunOptions): JsonObject[] {
   const args = ['run', '--ray-verdicts', writeJson(out, 'verdicts', { hardware: 'yes', emulated: 'no' }),
     ...(o.threads ? ['--training-threads', String(o.threads)] : []), ...(o.planted ? ['--planted', o.planted] : [])];
