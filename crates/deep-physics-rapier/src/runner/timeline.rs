@@ -155,7 +155,7 @@ impl Run {
                 steps,
                 Some(&self.build.target),
             );
-            let (bake, simulated) = match stored(dir, &key) {
+            let (bake, simulated) = match stored(&self.cache, dir, &key) {
                 Some(bake) => {
                     self.cache.read(dir, &key, &[]);
                     (bake, false)

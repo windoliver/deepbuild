@@ -46,7 +46,7 @@ impl Run {
                 plan.steps,
                 Some(&self.build.target),
             );
-            if let Some(r) = stored(dir, &key) {
+            if let Some(r) = stored(&self.cache, dir, &key) {
                 self.cache.read(dir, &key, &super::cache::names(call)?);
                 return bare(
                     json!({"ok": true, "key": key, "step_hashes": r["step_hashes"],

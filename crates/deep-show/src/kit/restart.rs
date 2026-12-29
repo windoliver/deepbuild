@@ -200,7 +200,7 @@ fn restarted(evidence: &Path, call: &Value) -> Result<Value, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("{}: {e}", exe.display()))?;
+        .map_err(|e| format!("deep-show: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
         let scenario = json!({"evidence": evidence, "calls": [call]});
         stdin
@@ -218,11 +218,11 @@ fn restarted(evidence: &Path, call: &Value) -> Result<Value, String> {
         .chars()
         .skip(err.chars().count().saturating_sub(800))
         .collect();
-    Err(format!(
-        "{} exited {}: {answer} {tail}",
-        exe.display(),
-        out.status
-    ))
+    let said = format!("deep-show exited {}: {answer} {tail}", out.status);
+    Err(match std::env::var("HOME") {
+        Ok(home) if !home.is_empty() => said.replace(&home, "~"),
+        _ => said,
+    })
 }
 
 fn clean(hub: &Hub<'_>, module: &str, doc: &Value) -> Result<Clean, Value> {

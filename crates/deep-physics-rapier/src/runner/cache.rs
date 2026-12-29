@@ -374,6 +374,19 @@ impl Cache {
         }
     }
 
+    pub(super) fn forget(&self, dir: &str, key: &str) {
+        let mut index = self.index.lock().expect("the cache index");
+        index.load(dir);
+        let id = (dir.to_string(), key.to_string());
+        let path = Path::new(dir).join(format!("{key}.json"));
+        if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
+            return;
+        }
+        index.take(&id);
+        let _ = mark(&id, None);
+        let _ = std::fs::remove_file(path);
+    }
+
     pub(super) fn put(&self, call: &Value) -> Option<Value> {
         let dir = call.get("store")?.as_str()?;
         let field = |k: &str| call.get(k).and_then(Value::as_str);
@@ -645,6 +658,20 @@ mod tests {
             then
         );
         assert_eq!(cache.listed(store)["entries"], json!([]));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_bake_no_build_mark_names_is_removed_from_the_store_when_read() {
+        let dir = folder("stale");
+        let store = dir.to_str().unwrap();
+        std::fs::write(dir.join("aa.json"), b"{}").unwrap();
+        std::fs::write(dir.join("aa.golden"), b"").unwrap();
+        let cache = Cache::default();
+        assert_eq!(cache.listed(store)["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(super::super::stored(&cache, store, "aa"), None);
+        assert_eq!(cache.listed(store)["entries"], json!([]));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
