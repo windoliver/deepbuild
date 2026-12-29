@@ -294,8 +294,8 @@ pub struct Blending {
     pub switch: Option<Switch>,
 }
 
-/// `switch`: the placement weighs as case `case` of a choice cross-fading over `span`. A change
-/// stacked in one span freezes the mix in flight at its flick and fades it out as one.
+/// `switch`: the placement weighs as case `case` of a choice cross-fading over `span`. Changes
+/// stacked in one span weigh newest first: each takes its mix of what the newer ones leave.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Switch {
     pub control: String,

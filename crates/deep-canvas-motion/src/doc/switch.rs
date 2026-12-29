@@ -48,7 +48,9 @@ impl Switch {
                 true => 1.0,
                 false => self.mix(at - tc),
             };
-            at = *tc;
+            if self.array {
+                at = *tc;
+            }
             if *value == self.case {
                 weight += left * mix;
             }
