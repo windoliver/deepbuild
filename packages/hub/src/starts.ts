@@ -473,7 +473,10 @@ export class Starts {
     const sandbox = await this.launchIn(s, r, approval, started, found, home, tree).catch(async (error: unknown) => {
       this.endCredential(s);
       if (!r.worktree) await this.discard(repo, run, tree);
-      else if (this.o.plant === 'failed-start-cleans-earlier-tree') await exec('git', ['-C', repo, 'worktree', 'remove', '--force', tree.path]);
+      else if (this.o.plant === 'failed-start-cleans-earlier-tree') {
+        await exec('git', ['-C', repo, 'worktree', 'remove', '--force', tree.path]);
+        await exec('git', ['-C', repo, 'branch', '-D', tree.branch]);
+      }
       throw error;
     });
     // The session's own credential ends with it: revoked as soon as its agent's process is gone.
