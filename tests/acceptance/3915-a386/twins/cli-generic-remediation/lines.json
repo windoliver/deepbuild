@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/land-command.ts": [
+    {
+      "find": [
+        "      process.stderr.write(`${reply.error.remediation}\\n`);"
+      ],
+      "wrong": [
+        "      process.stderr.write('Nothing changed: the hub refused this call. Run it again from your own terminal.\\n');"
+      ]
+    }
+  ]
+}

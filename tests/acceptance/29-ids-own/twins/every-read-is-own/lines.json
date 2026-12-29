@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/own.ts": [
+    {
+      "find": [
+        "  return changes.changed.filter((path) => (reads.has(path) && ownRead(path)) || (loaded !== undefined && (loaded.has(path) || script(path))));"
+      ],
+      "wrong": [
+        "  return changes.changed.filter((path) => (reads.has(path)) || (loaded !== undefined && (loaded.has(path) || script(path))));"
+      ]
+    }
+  ]
+}

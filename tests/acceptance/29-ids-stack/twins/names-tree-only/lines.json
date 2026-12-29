@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/stack.ts": [
+    {
+      "find": [
+        "      if (at !== 'checkout') return { served: 'other', kind: 'process', tree: at, named: `process ${p.name} (pid ${p.pid}) working in ${p.cwd}${path === p.cwd ? '' : `, reading ${path}`}, of ${at}` };"
+      ],
+      "wrong": [
+        "      if (at !== 'checkout') return { served: 'other', kind: 'process', tree: at, named: `process ${p.name} (pid ${p.pid}), of ${at}` };"
+      ]
+    }
+  ]
+}

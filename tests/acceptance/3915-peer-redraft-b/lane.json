@@ -1,0 +1,8 @@
+{
+  "alone": true,
+  "why": "binary: starts a real hub (deep hub run) from packages/cli/dist, which runs deep-hook from target/, with a ps stub first on its PATH that a flag file makes fail; a second hub at once would share neither the stub nor the load",
+  "timed": [],
+  "slow": [
+    "unproved-peer.test.ts"
+  ]
+}
