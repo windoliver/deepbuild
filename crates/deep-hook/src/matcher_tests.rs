@@ -1494,3 +1494,6 @@ fn force_push_is_read_in_every_spelling_and_a_plain_push_is_not() {
         assert!(bash(line).matches("effect:force-push").is_none(), "{line}");
     }
 }
+
+#[path = "matcher_home_tests.rs"]
+mod home;

@@ -1,0 +1,13 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "            const kept = scrubPrefix(buffer.subarray(0, final ? used : flushAt + reach), values, TEXT_WINDOW, final);"
+      ],
+      "wrong": [
+        "            const kept = scrubPrefix(buffer.subarray(0, final ? used : flushAt + reach), values, TEXT_WINDOW, final);",
+        "            for (let k = 0; k < 200; k++) createHash('sha256').update(kept.bytes).digest();"
+      ]
+    }
+  ]
+}

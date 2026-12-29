@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {"find": ["      if (need.ok && !flaky && !stopped && !unwatched && passes.length < needed) {"], "wrong": ["      if (need.ok && (flaky || passes.length < needed) && !stopped && !unwatched && passes.length < needed) {"]}
+  ]
+}

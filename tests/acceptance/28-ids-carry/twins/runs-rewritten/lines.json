@@ -1,0 +1,12 @@
+{
+  "packages/record/src/projections.ts": [
+    {
+      "find": [
+        "        if (e.writer === 'core') this.up('runs', start);"
+      ],
+      "wrong": [
+        "        if (e.writer === 'core') { this.stmt('UPDATE runs SET claim_id = ?, commit_sha = ? WHERE check_id = ?').run(bare(d.claim), str(d.commit), str(d.check)); this.up('runs', start); }"
+      ]
+    }
+  ]
+}

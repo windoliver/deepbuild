@@ -1,0 +1,20 @@
+{
+  "packages/cli/src/main.ts": [
+    {
+      "find": [
+        "      const line = { line: index + 1, hook, kind, rule, facts: factsPath, version: meta.version, verified };"
+      ],
+      "wrong": [
+        "      const line = { line: index + 1, hook, kind, rule, facts: factsPath, version: version(), verified };"
+      ]
+    },
+    {
+      "find": [
+        "      console.log(json ? JSON.stringify(line) : `events.jsonl:${line.line} ${hook} -> ${kind} by ${factsPath}#${rule} (${meta.agent} ${meta.version}${verified ? '' : ', unverified'})`);"
+      ],
+      "wrong": [
+        "      console.log(json ? JSON.stringify(line) : `events.jsonl:${line.line} ${hook} -> ${kind} by ${factsPath}#${rule} (${meta.agent} ${version()}${verified ? '' : ', unverified'})`);"
+      ]
+    }
+  ]
+}

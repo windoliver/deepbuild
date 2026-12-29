@@ -1,0 +1,10 @@
+{
+  "scripts/lanes.mjs": [
+    {
+      "find": [
+        "  { name: 'corpus', commands: [[process.execPath, 'scripts/corpus.mjs', 'check']], fix: 'Follow the Fix line under each corpus failure above.' },"
+      ],
+      "wrong": []
+    }
+  ]
+}

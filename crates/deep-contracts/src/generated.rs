@@ -10374,6 +10374,32 @@ deep_contracts::record!(HoldsWatch {
 } [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, opt subject, req ts, req v, req writer]);
 } {}}
 
+deep_contracts::hub! {{
+deep_contracts::enumeration!(HoldsWatchV2DataCause ["off" => Ok(Self::Off), "checks" => Ok(Self::Checks), "version" => Ok(Self::Version), "hooks" => Ok(Self::Hooks), "payload" => Ok(Self::Payload)]);
+
+deep_contracts::record!(HoldsWatchV2Data {
+    pub cause: HoldsWatchV2DataCause => req;
+    pub on: bool => req;
+    pub version: String => opt, RULE_6;
+    pub field: String => opt, RULE_6;
+} [req cause, opt field, req on, opt version]);
+
+deep_contracts::record!(HoldsWatchV2 {
+    pub v: AgentStopV2V => req;
+    pub id: String => req, RULE_0;
+    pub kind: HoldsWatchKind => req;
+    pub subject: String => opt, RULE_2;
+    pub writer: AcceptanceStateWriter => req;
+    pub actor: String => req, RULE_3;
+    pub scope: String => req, RULE_3;
+    pub ts: i64 => req, RULE_4;
+    pub seq: deep_contracts::Seq => opt;
+    pub log_pos: i64 => opt, RULE_5;
+    pub data: HoldsWatchV2Data => req;
+    pub evidence: Vec<String> => opt, RULE_9;
+} [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, opt subject, req ts, req v, req writer]);
+} {}}
+
 deep_contracts::hook! {{
 deep_contracts::record!(HookAck {
     pub ack: String => req, RULE_0;
@@ -20565,6 +20591,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "heavy.command@1" => deep_contracts::hub!({deep_contracts::encode::<HeavyCommand>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "heavy.command@2" => deep_contracts::hub!({deep_contracts::encode::<HeavyCommandV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "holds.watch@1" => deep_contracts::hub!({deep_contracts::encode::<HoldsWatch>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
+        "holds.watch@2" => deep_contracts::hub!({deep_contracts::encode::<HoldsWatchV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "hook.ack@1" => deep_contracts::hook!({deep_contracts::encode::<HookAck>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "hook.ack@2" => deep_contracts::hook!({deep_contracts::encode::<HookAckV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "hook.joined@1" => deep_contracts::hook!({deep_contracts::encode::<HookJoined>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,

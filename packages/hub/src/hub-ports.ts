@@ -1,6 +1,6 @@
 import { type Delivery } from '@deepbuild/asks';
 import { Answers, type Answer } from './answers.js';
-import { type HookMeta } from './wire.js';
+import { type HookMeta, type PayloadDrifts } from './wire.js';
 import type { WatchCause } from './watch.js';
 import type { CallContext, Cursor, Live, Routes, Session, Stamp } from './session-types.js';
 import { type Obj } from "./hub-shared.js";
@@ -124,6 +124,7 @@ export interface SessionStatePort {
   states: Map<string, string>;
   rows: Map<string, Placed>;
   versioned: Set<string>;
+  drifts: PayloadDrifts;
   liveOf(meta: HookMeta): Live;
   attention(session: string, agent: string, state: string): Promise<void>;
   seeRow(id: string): Promise<Obj>;
@@ -164,6 +165,6 @@ export interface HubControlPort {
 /** The session-flag capabilities consumed by another hub domain (#2019). */
 export interface SessionFlagsPort {
   unpushed(session: string, agent: string): Promise<void>;
-  watchOnly(session: string | undefined, agent: string, cause: WatchCause, on: boolean, version?: string): Promise<void>;
+  watchOnly(session: string | undefined, agent: string, cause: WatchCause, on: boolean, version?: string, field?: string): Promise<void>;
   modelCalled(session: Session): (line: Obj) => Promise<void>;
 }

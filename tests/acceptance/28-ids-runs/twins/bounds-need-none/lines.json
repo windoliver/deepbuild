@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/runs.ts": [
+    {"find": ["  if (num <= 0n || num >= den) return bad;"], "wrong": ["  if (num <= 0n || num >= den) return { ok: true, needed: 0 };"]}
+  ]
+}

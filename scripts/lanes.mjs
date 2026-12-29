@@ -45,6 +45,10 @@ Object.assign(redrafted, { 'tests/acceptance/25/routes/held.test.ts': 'tests/acc
 byHand.push('tests/acceptance/3243/provisional.test.ts');
 byHand.push('tests/acceptance/2067/release.test.ts', 'tests/acceptance/2067/twins.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/2067/release.test.ts': 'tests/acceptance/2067-redraft-6214/', 'tests/acceptance/2067/twins.test.ts': 'tests/acceptance/2067-redraft-6214/' });
+byHand.push('tests/acceptance/2067-redraft-ac1/trunk.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/2067-redraft-ac1/trunk.test.ts': 'tests/acceptance/2067-redraft-6214/' });
+byHand.push('tests/acceptance/3915/role.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/3915/role.test.ts': 'tests/acceptance/3915-redraft-a/' });
 
 // #1876: the design links lane compares the design with files on main, which #2339's first draft doesn't copy into its
 // scratch tree, so its planted tests stop at their control (tests/acceptance/2339/redraft-1876/DISPUTE.md). On the

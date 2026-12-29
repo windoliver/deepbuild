@@ -12,6 +12,7 @@ pub(crate) struct Seeded<'a> {
     pub piece: &'a Piece,
     pub piece_v: &'a Value,
     pub track: &'a [Entry],
+    pub clock: &'a Value,
     pub planted: Planted,
     pub steps: i64,
 }
@@ -83,6 +84,7 @@ impl Seeded<'_> {
         let mut call = params.clone();
         call["seed"] = json!(seed);
         call["piece_seed"] = json!("run");
+        call["clock"] = self.clock.clone();
         call["span"] = json!({"steps": self.steps});
         let played = play(
             self.piece_v,
@@ -100,10 +102,12 @@ impl Seeded<'_> {
 
 impl Ran {
     pub fn rule(&self, fails: Vec<Value>) -> Value {
-        let mut out = json!({"verdict": "PASS", "runs": self.count, "fails": fails});
-        if out["fails"] != json!([]) {
-            out["verdict"] = json!("FAIL");
-        } else if let Some(trap) = &self.trap {
+        let verdict = if fails.is_empty() { "PASS" } else { "FAIL" };
+        self.unless_trapped(json!({"verdict": verdict, "runs": self.count, "fails": fails}))
+    }
+
+    pub fn unless_trapped(&self, mut out: Value) -> Value {
+        if let (true, Some(trap)) = (out["verdict"] == "PASS", &self.trap) {
             out["verdict"] = json!("BLOCKED");
             out["why"] = json!(format!(
                 "a run trapped, so it says nothing of the steps after: {trap}"

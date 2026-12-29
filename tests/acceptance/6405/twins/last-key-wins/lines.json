@@ -1,0 +1,12 @@
+{
+  "scripts/spark-run/plan.mjs": [
+    {
+      "find": [
+        "  const errors = [], twice = repeatedKey(text);"
+      ],
+      "wrong": [
+        "  const errors = [], twice = undefined;"
+      ]
+    }
+  ]
+}

@@ -85,9 +85,9 @@ fn each_logic_item_reads_its_step_time_and_fuel_and_the_cpu_rows_add_up_to_the_f
         .filter(|r| r["kind"] == "logic" || r["kind"] == "module")
         .collect();
     let sum: f64 = cpu.iter().map(|r| ms(r)).sum();
-    let frame = reply["frame"]["cpu_ms"]["p50"]
+    let frame = reply["frame"]["cpu_ms"]["mean"]
         .as_f64()
-        .expect("frame cpu p50");
+        .expect("frame cpu mean");
     assert!(
         (sum - frame).abs() <= 0.05 * frame,
         "CPU rows sum to {sum} ms, the frame to {frame} ms: {rows:?}"
@@ -100,6 +100,28 @@ fn each_logic_item_reads_its_step_time_and_fuel_and_the_cpu_rows_add_up_to_the_f
     assert!(
         cpu.iter().all(|r| at(r) >= at(first_cpu)),
         "the slowest CPU row comes first of them: {rows:?}"
+    );
+}
+
+#[test]
+fn an_item_stepping_twice_a_frame_reads_the_fuel_of_one_step() {
+    let root = Store::new("frame-cost-fuel-of-a-step");
+    let mut document = game(&root, true);
+    document["items"]["twice"] = document["items"]["busy"].clone();
+    document["items"]["twice"]["id"] = json!("twice");
+    document["items"]["twice"]["name"] = json!("twice");
+    document["items"]["twice"]["order"] = json!("a4");
+    document["items"]["twice"]["params"]["step_rate"] = json!(120);
+    let all = replies(&root, &[document], vec![frame_cost(None)]);
+    let (shown, reply) = (&all[0], &all[1]);
+    assert_eq!(shown["outcome"], "presented", "{shown}");
+    assert_eq!(reply["status"], "MEASURED", "{reply}");
+    let rows = reply["rows"].as_array().expect("rows");
+    let fuel = |id: &str| row(rows, "logic", id)["fuel"].as_f64().expect("fuel");
+    assert_eq!(
+        fuel("twice"),
+        fuel("busy"),
+        "the same program burns the same fuel a step at 120 Hz as at 60 Hz: {rows:?}"
     );
 }
 

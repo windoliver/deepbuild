@@ -10,6 +10,7 @@ import { FileWatch } from './file-watch.js';
 import { RECORD_FLOOR, recordRoom, sized, sizeOf } from './disk.js';
 import { installedRoot, lastingNode, real } from './paths.js';
 import { definition, serviceFile } from './service.js';
+import { relationItems } from './setup.js';
 import { refuse } from './wire.js';
 
 type Obj = Record<string, unknown>;
@@ -161,10 +162,20 @@ export class DoctorTasks {
 
   shown(): Item[] {
     const due = () => this.d.now() - this.readAt >= MINUTE;
-    if (this.closed || this.refreshing || !due() || real(this.d.root) !== real(installedRoot())) return this.items;
-    this.refreshing = true;
-    void this.serial(async () => { if (due()) await this.read(); }).catch(() => undefined).finally(() => { this.refreshing = false; });
-    return this.items;
+    if (!this.closed && !this.refreshing && due() && real(this.d.root) === real(installedRoot())) {
+      this.refreshing = true;
+      void this.serial(async () => { if (due()) await this.read(); }).catch(() => undefined).finally(() => { this.refreshing = false; });
+    }
+    return this.withRelationsNow();
+  }
+
+  private withRelationsNow(): Item[] {
+    if (!this.items.length) return this.items;
+    const timing = (i: Item) => i.item.startsWith('timing.');
+    const at = this.items.findIndex(timing);
+    const rest = this.items.filter((i) => !timing(i));
+    rest.splice(at < 0 ? rest.length : at, 0, ...relationItems());
+    return rest;
   }
 
   stopInputsMayHaveChanged(): void {
