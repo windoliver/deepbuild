@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: both files run deep setup and deep doctor from packages/cli/dist/main.js in a temp HOME, and setup builds deep-hook into this checkout's target/ when none is built" }
