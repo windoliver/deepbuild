@@ -671,12 +671,10 @@ pub fn reading(scene: &crate::scene::Scene, id: &str, field: &str) -> Option<Val
             .find(|(id, _)| id == item)
             .map(|(_, m)| column_major(m))
     };
+    let mut posed = scene.posed.iter().chain(&scene.unseen);
     match (bone, field) {
-        (None, "world") => scene.posed.iter().find_map(|p| held(p)),
-        _ => scene
-            .posed
-            .iter()
-            .chain(&scene.unseen)
+        (None, "world") => posed.find_map(|p| held(p)),
+        _ => posed
             .find(|p| p.item == item)
             .and_then(|p| p.reading(bone, field)),
     }
@@ -705,7 +703,7 @@ pub fn deforms(read: Assets<'_>, item: &Value) -> bool {
     })
 }
 
-pub fn has_skins(read: Assets<'_>, item: &Value) -> bool {
+pub(crate) fn has_skins(read: Assets<'_>, item: &Value) -> bool {
     let sha = item.pointer("/params/sha256").and_then(Value::as_str);
     sha.is_some_and(|sha| skeleton(read, sha).is_ok_and(|k| !k.skinned.is_empty()))
 }
