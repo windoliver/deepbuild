@@ -3043,6 +3043,12 @@
           "why": "Issue #4155: a live view's threads' CPU time on each platform, the Windows clock included, with no libc."
         }
       },
+      "target.'cfg(unix)'.dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #579: statvfs reads the bake store's volume free space, so no bake write leaves it under the 2 GB floor; already in the lockfile."
+        }
+      },
       "dev-dependencies": {
         "bincode": {
           "spec": "* package=deep-snapshot-bytes path=../deep-snapshot-bytes",
