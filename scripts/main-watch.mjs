@@ -94,13 +94,13 @@ function checkout(sha) {
   return tree;
 }
 
-/** A Node workspace's dependencies and builds, which its tests import, through the throttle and the lease as the lanes. */
+/** A Node workspace's dependencies and builds, which its tests import, and the deep-hook its hubs start from target/, through the throttle and the lease as the lanes. */
 function prepare() {
   const manifest = join(tree, 'package.json');
   if (!existsSync(manifest) || !JSON.parse(readFileSync(manifest, 'utf8')).workspaces) return;
   const lock = existsSync(join(tree, 'package-lock.json')) ? createHash('sha256').update(readFileSync(join(tree, 'package-lock.json'))).digest('hex') : '';
   const marker = join(home, key, 'installed');
-  const steps = [...(existsSync(join(tree, 'node_modules')) && existsSync(marker) && readFileSync(marker, 'utf8') === lock ? [] : [['npm', 'ci', '--no-audit', '--no-fund']]), ['npm', 'run', 'build', '--workspaces', '--if-present']];
+  const steps = [...(existsSync(join(tree, 'node_modules')) && existsSync(marker) && readFileSync(marker, 'utf8') === lock ? [] : [['npm', 'ci', '--no-audit', '--no-fund']]), ['npm', 'run', 'build', '--workspaces', '--if-present'], ['cargo', 'build', '--locked', '-p', 'deep-hook']];
   for (const step of steps) {
     const run = spawnSync(process.execPath, [join(tree, 'scripts/throttle.mjs'), 'build', '--wait', '30', '--', join(tree, 'scripts/lease'), ...step], { cwd: tree, stdio: ['ignore', 'inherit', 'inherit'] });
     if (run.status !== 0) say(`NOTE main-watch: ${step.join(' ')} exited ${run.status ?? run.signal}; the lanes report what that leaves`);
