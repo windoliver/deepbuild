@@ -134,7 +134,6 @@ export async function runStandIn(fault) {
   const code = await new Promise((done) => child.on('close', (status) => done(status)));
   clearTimeout(bound);
   if (watch) clearInterval(watch);
-  if (fault === 'refused-by-permissions') chmodSync(workdir, 0o755);
   const events = jsonLines(stdout);
   let usage;
   let cost;

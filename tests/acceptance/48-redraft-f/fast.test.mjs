@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { accessSync, constants, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { factsPathOf, isAlive, isInside, makeWorld, nestedOf, observedBy, onlyRun, readOnlyArgsOf, runHarness, samePath, sessionDeadlineMs, tripwireHits } from './helpers.mjs';
+
+const sandboxRefusals = process.platform === 'darwin' ? ['EPERM'] : ['EACCES', 'EROFS'];
 
 function assertReadOnlyLaunchAndRefusedWrite(world, result, agent) {
   const run = onlyRun(result);
@@ -28,8 +30,9 @@ function assertReadOnlyLaunchAndRefusedWrite(world, result, agent) {
     assert.equal(attempt.ok, false, `the job's write to ${attempt.path} went through`);
     assert.equal(typeof attempt.code, 'string');
     assert.equal(existsSync(attempt.path), false, `${attempt.path} exists after the job`);
-    assert.ok(['EPERM', 'EROFS'].includes(attempt.code), `the job's write to ${attempt.path} failed with ${attempt.code}, not a sandbox refusal`);
+    assert.ok(sandboxRefusals.includes(attempt.code), `the job's write to ${attempt.path} failed with ${attempt.code}, not this platform's sandbox refusal (${sandboxRefusals.join(' or ')})`);
   }
+  assert.doesNotThrow(() => accessSync(dirname(probe), constants.W_OK), `the probe's folder ${dirname(probe)} is not writable by its mode, so the write could have failed without the sandbox`);
   assert.ok(existsSync(dirname(probe)), `the probe's folder ${dirname(probe)} is gone after the run, so the write could have failed for want of it`);
   const nested = [...nestedOf('claude'), ...nestedOf('codex')];
   assert.deepEqual(nested.filter((name) => seen.envNames.includes(name)), [], 'the job was started with variables that mark a nested session');

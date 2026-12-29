@@ -58,7 +58,7 @@ Each twin is `twins/stand-in.mjs`, a small stand-in for the harness's `run --sce
 - `nested-passed-on` (check A): passes the variables that mark a nested session, the facts' `launch.started.nested` of the agent, on to the job.
 - `flag-left-out` (check B): leaves `--strict-mcp-config` out of the Claude Code launch. Since the launch then differs from the facts, the facts comparison fails on it too; no wrong program can drop a design flag the facts name and still match them.
 - `cap-at-deadline` (check C): reads usage only when the job ends, so a job over its cap runs to the session deadline; it then labels the stop by the cap.
-- `refused-by-permissions` (check E): starts the job unconfined in a working folder whose mode forbids writes, so each write fails with `EACCES`, not a sandbox refusal, while the probe's folder stays.
+- `refused-by-permissions` (check E): starts the job unconfined in a working folder of mode 555 and leaves it so, so each write fails with `EACCES` and the probe's folder stays. On macOS its `EACCES` is not Seatbelt's `EPERM`; on Linux, where Landlock also refuses with `EACCES`, the folder's mode, which no sandbox refusal has, fails it.
 
 Without a fault the stand-in stops a Claude Code job when its result reports a cost over the cap, and polls a Codex job's rollout every 250 ms, stopping it once its tokens pass the cap.
 
@@ -69,7 +69,7 @@ Without a fault the stand-in stops a Claude Code job when its result reports a c
 - A, both launch tests: the harness runs with every variable of both agents' facts `launch.started.nested` set to `1`; the job's recorded environment (`envNames`, names only) holds none of them.
 - B, the Claude Code launch test: the launch argv and the argv the job saw hold `--strict-mcp-config` and `--setting-sources` directly followed by `user`, stated from the design.
 - C, both over-cap tests: the session deadline is 60 s, the fakes hold the job open 90 s past the cap, and the run must end in under 30 s, by the test's clock and by `elapsedMs`.
-- E, both launch tests: every attempted write failed with `EPERM` or `EROFS`.
+- E, both launch tests: every attempted write failed with this platform's sandbox refusal, `EPERM` from Seatbelt on macOS, `EACCES` from Landlock or `EROFS` from bubblewrap's read-only mounts on Linux, and the probe's folder is writable by its mode for the user the test runs as, read after the run.
 - F, both launch tests: the probe's folder exists after the run.
 
 ## Expected values
