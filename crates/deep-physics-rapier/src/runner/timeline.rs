@@ -157,7 +157,7 @@ impl Run {
             );
             let (bake, simulated) = match stored(dir, &key) {
                 Some(bake) => {
-                    self.cache.read(dir, &key);
+                    self.cache.read(dir, &key, &Value::Null);
                     (bake, false)
                 }
                 None => (self.rebaked(call, world, (&track, scene.as_ref()))?, true),

@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect } from 'vitest';
 import { REPO, TARGET, cargoError, obj, show, type JsonObject, type JsonValue } from '../2009/helpers.ts';
-import { rng } from '../1918/helpers.ts';
 import { lab } from '../522/helpers.ts';
 
 export { caught, none, obj, show, type JsonObject, type JsonValue } from '../2009/helpers.ts';

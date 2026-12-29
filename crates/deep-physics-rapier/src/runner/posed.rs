@@ -47,12 +47,12 @@ impl Run {
                 Some(&self.build.target),
             );
             if let Some(r) = stored(dir, &key) {
-                self.cache.read(dir, &key);
+                self.cache.read(dir, &key, call);
                 return bare(
                     json!({"ok": true, "key": key, "step_hashes": r["step_hashes"],
                            "outputs": r["outputs"], "occurrences": r["occurrences"],
                            "occurrences_hash": r["occurrences_hash"], "ring": r["ring"], "reused": true,
-                           "written": true, "removed": []}),
+                           "written": false, "removed": []}),
                 );
             }
         }
