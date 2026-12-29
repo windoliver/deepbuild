@@ -6300,7 +6300,7 @@ Also decided: the tech design lists two modifier sets (array, mirror, subdivide,
 
 ## One clock, pure evaluation
 
-Every frame is the document evaluated at a flick with its input track and view: how the playhead got there never changes the frame. There's no state machine primitive: controls, the input track, `start_on` and `switch` cover every case the dry runs wrote.
+Every frame is the document evaluated at a flick with its input track and view: how the playhead got there never changes the frame. There's no state machine primitive: controls, the input track, `start_on` and `switch` cover every case the dry runs wrote, and a character's state table, the placement recipe `anim.states@1`, expands into them.
 
 ### The order of one evaluation
 
@@ -6392,6 +6392,8 @@ For: you and reviewers watching a film in the app's panel or in the web player
 **Lands:** R1 start, span, series and stagger for the line; R6 the rest
 
 `anim.layer@1` stacks ordered base, additive, multiply and mix animation layers with bone/path masks, mute and solo, evaluated purely at `t`. The check expands it into its placements, named `<layer>.<i>`, as it does a cue list, so the timeline, a picture, an export and a player read the same ones.
+
+The placement recipe `anim.states@1`, `{recipe: {"anim.states": {item, state: <logic>.<name>, from: 0, fade: s = 0.2, states: {name → {value: i32, clip | blend: {by: <logic>.<name>, points: [{clip, at}]}, loop: bool = true, set: {param → value}}}, one_shots: {name → {clip, on: {list: <logic>.occurrences, kinds}, blend: replace | add = replace, mask}}}}}`, is a character's state table. The check expands it, keyed by its hash, into mix placements named `<placement>.<state>` (`<placement>.<state>.<clip>` in a blend), each with a `switch` on element `from` of the state array for its value, linear over `fade`, whose case writes the state's `set` values as a channel that can't blend; a driver per blend clip, its weight piecewise linear between the neighbouring points and clamped at the ends, with every clip of one blend on one phase; and a placement per one-shot, `<placement>.<name>`, that a `start_on` on the occurrence kind starts, fading in over `fade` from its start and out over the last `fade` of its clip, the smaller of the two where they meet. A state with `loop: false` holds its clip's last pose. deep_show lists what it wrote, its placements, drivers and switch cases; nothing else runs.
 
 #### Placement: order-free mix
 
@@ -7070,9 +7072,9 @@ For: a piece that drives gear or a service while you play: notes to a synthesize
 **Fields**
 
 - `start_on: {control, each: entry | change, policy: restart | overlap | ignore}`, or `start_on: {on: <logic ID>.occurrences + filter, policy}` (a logic item's occurrences: Logic: occurrences)
-- `switch: {span: flick, ease | spring, sync: none | next_loop_phase}`
+- `switch: {control | on: <logic>.<name> (an i32), case, span: flick, ease | spring, sync: none | next_loop_phase}`
 
-**Semantics:** `start_on` starts a placement run at each matching entry's flick, or at the time of each matching occurrence of a logic item, read from its bake through the core's column view (Array and table: column view), so a seek starts it where playing does and the motion module doesn't depend on logic. `switch` cross-fades when a choice changes: mix = ease((t − tc) ÷ span). If a case ever needs guards on a current mode, a mode machine would be a fold over the input track with checkpoints and at most 8 changes per flick. A second change inside a `switch` span freezes the mix in flight at the change's flick and fades it out as one while the new choice fades in. Weights are a pure fold over the change entries and sum to 1 with no normalizing, so a seek gives the weights a play gives. A channel that can't blend (a bool, an enum or an i32) takes the newest choice's value from the flick of the change, with no fade.
+**Semantics:** `start_on` starts a placement run at each matching entry's flick, or at the time of each matching occurrence of a logic item, read from its bake through the core's column view (Array and table: column view), so a seek starts it where playing does and the motion module doesn't depend on logic. `switch` cross-fades when a choice changes: mix = ease((t − tc) ÷ span). If a case ever needs guards on a current mode, a mode machine would be a fold over the input track with checkpoints and at most 8 changes per flick. A second change inside a `switch` span freezes the mix in flight at the change's flick and fades it out as one while the new choice fades in. Weights are a pure fold over the change entries and sum to 1 with no normalizing, so a seek gives the weights a play gives. A channel that can't blend (a bool, an enum or an i32) takes the newest choice's value from the flick of the change, with no fade, and a `replace` placement's value on one holds from its start to its end, whatever its fades.
 
 **Cost:** O(log E) per frame; a seek costs O(entries since the last checkpoint)
 

@@ -88,6 +88,7 @@ static PLANTED_NOW: OnceLock<String> = OnceLock::new();
 
 pub fn plant(name: &str) {
     let _ = PLANTED_NOW.set(name.to_string());
+    deep_canvas_motion::states::plant(name);
 }
 
 pub(crate) fn planted(name: &str) -> bool {

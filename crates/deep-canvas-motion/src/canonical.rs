@@ -357,7 +357,7 @@ impl deep_canvas::schedule::Canonical for Placement {
             }
             self.rank.encode(out);
             if let Some(s) = &b.switch {
-                (&s.control, s.case.to_string(), s.span).encode(out);
+                (&s.control, s.array, s.case.to_string(), s.span).encode(out);
                 (
                     s.first.to_string(),
                     s.changes

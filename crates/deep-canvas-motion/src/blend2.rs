@@ -39,7 +39,8 @@ fn refused(code: &'static str, path: String, why: Option<String>) -> Refused {
 pub fn reads_arrays(doc: &Value) -> bool {
     entries_in(doc.get("placements")).any(|(_, p)| {
         let influence = p.get("influence").and_then(Value::as_str);
-        p.get("phase").is_some() || p.get("recipe").is_some() || influence.is_some_and(array_path)
+        let switched = p.pointer("/switch/on").is_some();
+        p.get("phase").is_some() || p.get("recipe").is_some() || switched || influence.is_some_and(array_path)
     })
 }
 
@@ -96,17 +97,41 @@ impl Influence {
     }
 }
 
+pub(crate) fn array_changes(arrays: &Map<String, Value>, path: &str) -> (Value, Vec<(i64, Value)>) {
+    let as_value = |v: f64| match v.fract() == 0.0 && v.abs() < 9.0e15 {
+        true => json!(v as i64),
+        false => json!(v),
+    };
+    let Some((array, index)) = deep_canvas::columns::element_path(path)
+        .and_then(|(form, index)| Some((arrays.get(form)?, index)))
+    else {
+        return (Value::Null, Vec::new());
+    };
+    let every = array["every"].as_i64().unwrap_or(1).max(1);
+    let mut steps = deep_canvas::columns::element_steps(array, index).into_iter();
+    let first = steps.next().map_or(0.0, |(_, v)| v);
+    let (mut held, mut changes) = (first, Vec::new());
+    for (step, v) in steps {
+        if v != held {
+            held = v;
+            changes.push((step * every, as_value(v)));
+        }
+    }
+    (as_value(first), changes)
+}
+
 pub(crate) fn arrays_read(
     doc: &Map<String, Value>,
     placements: &[Placement],
 ) -> Map<String, Value> {
     let paths = placements.iter().flat_map(|p| {
-        let influence: Vec<&String> = match &p.blending.influence {
+        let mut read: Vec<&String> = match &p.blending.influence {
             Influence::Array(path) => vec![path],
             Influence::Driven(d) => d.vars.iter().collect(),
             _ => Vec::new(),
         };
-        p.phase.iter().chain(influence)
+        read.extend(p.blending.switch.iter().filter(|s| s.array).map(|s| &s.control));
+        p.phase.iter().chain(read)
     });
     let baked = doc.get("arrays").and_then(Value::as_object);
     let mut out = Map::new();

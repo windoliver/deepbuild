@@ -80,6 +80,24 @@ impl Program {
     pub(crate) fn weight(&self, p: usize, start: i64, at: i64) -> f64 {
         let placement = &self.motion.placements[p];
         let b = &placement.blending;
+        let influence = self.unfaded(p, at);
+        if b.fade_in == 0 && b.fade_out == 0 {
+            return influence;
+        }
+        let end = start + placement.active_span(&self.motion);
+        let ramp = |d: i64, span: i64| {
+            if span == 0 {
+                1.0
+            } else {
+                (d as f64 / span as f64).clamp(0.0, 1.0)
+            }
+        };
+        influence * ramp(at - start, b.fade_in).min(ramp(end - at, b.fade_out))
+    }
+
+    /// Placement `p`'s influence by its switch at `at`, before its fades.
+    pub(crate) fn unfaded(&self, p: usize, at: i64) -> f64 {
+        let b = &self.motion.placements[p].blending;
         let influence = match &b.influence {
             doc::Influence::Value(v) => *v,
             doc::Influence::Keys(curve) => {
@@ -106,22 +124,38 @@ impl Program {
                 })
             }
         };
-        let influence = b
-            .switch
+        b.switch
             .as_ref()
-            .map_or(influence, |s| influence * s.weight(at));
-        if b.fade_in == 0 && b.fade_out == 0 {
-            return influence;
-        }
-        let end = start + placement.active_span(&self.motion);
-        let ramp = |d: i64, span: i64| {
-            if span == 0 {
-                1.0
-            } else {
-                (d as f64 / span as f64).clamp(0.0, 1.0)
+            .map_or(influence, |s| influence * s.weight(at))
+    }
+
+    /// A held mix's value: the clip of the member whose switch's case is the newest choice at
+    /// `at`, from the flick of the change, with no fade; the base while no member's case holds.
+    pub(crate) fn newest_case(
+        &self,
+        mix: &super::Mix,
+        at: i64,
+        scratch: &mut Vec<f64>,
+        sum: &mut [f64],
+    ) {
+        let motion = &self.motion;
+        for &(p, w) in &mix.members {
+            let placement = &motion.placements[p];
+            let chosen = (placement.blending.switch.as_ref()).is_some_and(|s| s.chosen(at));
+            let Some(clip) = motion.clip(&placement.clip).filter(|_| chosen) else {
+                continue;
+            };
+            let w = &self.placements[p][w];
+            let mut landed = false;
+            placement.each_run(motion, at, w.delay, |local, _| {
+                clip.channels[w.channel].read(local, &mut scratch[..mix.width]);
+                sum.copy_from_slice(&scratch[..mix.width]);
+                landed = true;
+            });
+            if landed {
+                return;
             }
-        };
-        influence * ramp(at - start, b.fade_in) * ramp(end - at, b.fade_out)
+        }
     }
 
     /// The item a slot belongs to: its transform's, or the field's item.

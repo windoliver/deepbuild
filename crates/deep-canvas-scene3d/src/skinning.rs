@@ -174,6 +174,10 @@ fn asset_sha<'a>(doc: &'a Map<String, Value>, name: &str) -> Option<&'a str> {
 }
 
 pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
+    let written = doc;
+    let tabled = deep_canvas_motion::states::expanded(doc.as_object()?);
+    let tabled = tabled.ok().flatten().map(Value::Object);
+    let doc = tabled.as_ref().unwrap_or(doc);
     let layered = deep_canvas_motion::doc::layers_expanded(doc.as_object()?);
     let layered = layered.ok().flatten().map(Value::Object);
     let doc = layered.as_ref().unwrap_or(doc);
@@ -185,7 +189,18 @@ pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
     let speed_of = |sha: &str, animation: &str| {
         root::clip_speed(skeleton(read, sha).ok()?.as_ref(), animation)
     };
-    let rates = root::rated(map, &speed_of);
+    let mut rates = root::rated(map, &speed_of);
+    let span_of = |clip: &str| {
+        let c = clips.get(clip)?;
+        if let Some(span) = c.get("span").and_then(Value::as_i64) {
+            return Some(span);
+        }
+        let from = c.get("from_asset")?;
+        let sk = skeleton(read, asset_sha(map, from.get("asset")?.as_str()?)?).ok()?;
+        Some(sk.clips[sk.clip_named(from.get("animation")?.as_str()?)?].span())
+    };
+    let original = tabled.as_ref().and_then(|_| written.as_object());
+    rates.extend(original.map(|o| deep_canvas_motion::states::blend_rates(o, span_of)).unwrap_or_default());
     let unread: Vec<(&String, i64)> = clips
         .iter()
         .filter(|(_, c)| c.get("span").is_none())
@@ -198,7 +213,7 @@ pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
         })
         .collect();
     if unread.is_empty() && rates.is_empty() {
-        return expanded.or(layered);
+        return expanded.or(layered).or(tabled);
     }
     let mut out = doc.clone();
     for (id, span) in unread {

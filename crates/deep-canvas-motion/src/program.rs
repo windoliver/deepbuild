@@ -178,6 +178,7 @@ pub(crate) struct Mix {
     pub(crate) slot: usize,
     pub(crate) width: usize,
     pub(crate) turns: bool,
+    pub(crate) held: bool,
     pub(crate) members: Vec<(usize, usize)>,
 }
 
@@ -967,7 +968,9 @@ impl Program {
                 {
                     continue;
                 }
-                runs.push(o.t);
+                let late = crate::states::planted(crate::states::ONE_SHOT_LATE)
+                    && start_on.on.list.ends_with(".occurrences");
+                runs.push(o.t + i64::from(late) * deep_canvas::grammar::FLICKS_PER_SECOND / 60);
                 let value = &o.payload["value"];
                 closes.push(*value == json!(false) || value.as_f64() == Some(0.0));
             }
@@ -978,6 +981,14 @@ impl Program {
             let Some(switch) = &self.motion.placements[p].blending.switch else {
                 continue;
             };
+            if switch.array {
+                let (first, changes) = crate::blend2::array_changes(&self.motion.arrays, &switch.control);
+                if let Some(switch) = &mut self.motion.placements[p].blending.switch {
+                    switch.first = first;
+                    switch.changes = changes;
+                }
+                continue;
+            }
             let Some(first) = default_of(&switch.control).cloned() else {
                 return Err(Refused::new(
                     "ref_unresolved",
@@ -1048,10 +1059,13 @@ impl Program {
                 let clip = self.motion.clip(&self.motion.placements[p].clip);
                 let channel = clip.map(|c| &c.channels[self.placements[p][w].channel]);
                 let turns = channel.is_some_and(|c| c.ty == doc::ValueType::Quat);
+                let held = channel
+                    .is_some_and(|c| matches!(c.ty, doc::ValueType::Bool | doc::ValueType::Enum));
                 Mix {
                     slot,
                     width,
                     turns,
+                    held,
                     members,
                 }
             })
@@ -1211,7 +1225,7 @@ impl Program {
             if let doc::Influence::Control(control) = &p.blending.influence {
                 return Some(format!("{at}/influence (controls/{control})"));
             }
-            if let Some(s) = &p.blending.switch {
+            if let Some(s) = p.blending.switch.as_ref().filter(|s| !s.array) {
                 return Some(format!("{at}/switch (controls/{})", s.control));
             }
             let start = p.timing.start_on.as_ref()?;
@@ -1903,9 +1917,13 @@ impl Program {
                         }
                     }
                     let slots = &mut state.slots[w.slots()];
+                    let held = matches!(channel.ty, doc::ValueType::Bool | doc::ValueType::Enum);
                     let landed = placement.each_run(motion, at, w.delay, |local, start| {
                         channel.read(local, run);
-                        let weight = self.weight(p, start, timeline);
+                        let weight = match held {
+                            true => self.unfaded(p, timeline),
+                            false => self.weight(p, start, timeline),
+                        };
                         crate::blend::over(
                             placement.blending.blend,
                             channel.ty,
@@ -1927,6 +1945,11 @@ impl Program {
                     let sum = &mut state.slots[mix.slot..mix.slot + mix.width];
                     sum.copy_from_slice(base);
                     let mut moved = false;
+                    if mix.held {
+                        self.newest_case(mix, timeline, &mut scratch, sum);
+                        note(&Event::Mix(m), &[], &state.slots);
+                        continue;
+                    }
                     for &(p, w) in &mix.members {
                         let placement = &motion.placements[p];
                         let w = &self.placements[p][w];
