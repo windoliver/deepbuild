@@ -26,6 +26,8 @@ fn table(changes: &[(i64, i64)]) -> Value {
     let mut clips = serde_json::Map::new();
     for (id, x, shown) in [("idle", 100, false), ("walk", 200, false), ("jump", 300, true)] {
         let mut c = held(json!(x), "f32", "slot:s/at/pos/0");
+        c["span"] = json!("10s");
+        c["slots"] = json!({"s": {"type": "rect@1", "required": true}});
         c["channels"]["shown"] =
             held(json!(shown), "bool", "slot:s/adjust/invert")["channels"]["v"].clone();
         clips.insert(id.into(), c);
