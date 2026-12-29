@@ -231,7 +231,7 @@ alone.push('tests/acceptance/533/');
 alone.push('tests/acceptance/194/', 'tests/acceptance/194-oracle/', 'tests/acceptance/194-redraft-ac11/');
 timed.push('tests/acceptance/194-redraft-ac11/ac11-budgets.test.ts');
 byHand.push('tests/acceptance/194/ac11-budgets.test.ts');
-alone.push('tests/acceptance/832/');
+alone.push('tests/acceptance/832/', 'tests/acceptance/2084/closure/closure.test.ts', 'tests/acceptance/2312/apple-python.test.ts', 'tests/acceptance/2669-redraft-a691df86/redraft-319-passes.test.ts', 'tests/acceptance/2790/drift.test.ts', 'tests/acceptance/2793/slot-row.test.ts', 'tests/acceptance/3014/ac1-unbound.test.ts', 'tests/acceptance/3300/judge-only.test.ts', 'tests/acceptance/3398/one-person.test.ts', 'tests/acceptance/3784/spine.test.ts');
 alone.push('tests/acceptance/1434/');
 byHand.push('tests/acceptance/1434/ac6-idle.live.test.ts', 'tests/acceptance/1434/ac7-budgets.live.test.ts', 'tests/acceptance/1434/ac8-snapshots.live.test.ts');
 timed.push('tests/acceptance/1434/ac7-budgets.live.test.ts');

@@ -10,11 +10,11 @@
 // `FAIL alone: <entry> ...` line per finding, or one `PASS alone` line; exit 1 on a finding. With no merge base to
 // read (no git, no origin/main) the moves can't be judged: `BLOCKED alone`, exit 2.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { existsSync, globSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { alone, aloneReasons, fromLaneFiles, listed, slow, timed } from './lanes.mjs';
+import { alone, aloneReasons, byHand, fromLaneFiles, listed, ownLane, slow, testGlobs, timed } from './lanes.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const REASON = /^(?:binary|timing|shared: \S.*)$/;
@@ -25,6 +25,35 @@ for (const entry of alone) {
   const reason = aloneReasons[entry];
   if (reason === undefined) findings.push(`${entry} names no reason\n  Fix: name its reason in scripts/lanes.mjs's aloneReasons: binary, timing or shared: <resource>; a folder alone by its own lane.json names it as the first words of its why.`);
   else if (!REASON.test(reason)) findings.push(`${entry} names the reason ${JSON.stringify(reason)}, which is none of binary, timing and shared: <resource>\n  Fix: name one of the three in scripts/lanes.mjs's aloneReasons.`);
+}
+
+const RUNS_VITEST = /\bvitest\.mjs\b/;
+const NAMED_TEST = /tests\/acceptance\/[\w./-]+?\.test\.ts\b/g;
+const entryOf = (file) => alone.find((entry) => (entry.endsWith('/') ? file.startsWith(entry) : file === entry));
+const parallel = globSync(testGlobs('ts'), { cwd: root, exclude: (path) => /(?:^|\/)(?:node_modules|twins)$/.test(path) })
+  .filter((file) => ![alone, byHand, ownLane].some((list) => listed(list, file)));
+function reached(tests) {
+  const seen = new Set(tests), queue = [...tests], texts = [];
+  while (queue.length) {
+    const at = queue.pop(), text = readFileSync(join(root, at), 'utf8');
+    texts.push([at, text]);
+    for (const [, spec] of text.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
+      const to = normalize(join(dirname(at), spec));
+      const next = [to, to.replace(/\.js$/, '.ts'), `${to}.ts`, `${to}.mjs`].find((path) => statSync(join(root, path), { throwIfNoEntry: false })?.isFile());
+      if (next && !seen.has(next) && !next.startsWith('scripts/')) { seen.add(next); queue.push(next); }
+    }
+  }
+  return texts;
+}
+for (const file of parallel) {
+  const text = readFileSync(join(root, file), 'utf8');
+  if (!text.match(NAMED_TEST)?.some((nested) => nested !== file && entryOf(nested)) || !reached([file]).some(([, text]) => RUNS_VITEST.test(text))) continue;
+  for (const nested of new Set(text.match(NAMED_TEST))) {
+    const entry = nested !== file && entryOf(nested);
+    if (!entry) continue;
+    const reason = aloneReasons[entry] ?? 'its reason';
+    findings.push(`${file} runs ${nested}, which is alone (${reason}), in a child vitest beside the parallel block\n  Fix: list ${file} in scripts/lanes-lists.mjs's alone and name its reason in scripts/lanes.mjs's aloneReasons, ${reason}, as the file it runs names.`);
+  }
 }
 
 /** The merge base's `alone` and `aloneReasons`, from its own scripts/ unpacked apart; null when it can't be read. */
@@ -53,16 +82,9 @@ const testsOf = (path) => {
 };
 /** The first file among `tests` and the helpers they import by a relative path that reads target/ or starts cargo. */
 function reader(tests) {
-  const seen = new Set(tests), queue = [...tests];
-  while (queue.length) {
-    const file = queue.pop(), text = readFileSync(join(root, file), 'utf8');
+  for (const [file, text] of reached(tests)) {
     const found = text.match(READS);
     if (found) return `${file} still reads ${found[0]}`;
-    for (const [, spec] of text.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
-      const to = normalize(join(dirname(file), spec));
-      const next = [to, to.replace(/\.js$/, '.ts'), `${to}.ts`, `${to}.mjs`].find((path) => statSync(join(root, path), { throwIfNoEntry: false })?.isFile());
-      if (next && !seen.has(next) && !next.startsWith('scripts/')) { seen.add(next); queue.push(next); }
-    }
   }
   return null;
 }
