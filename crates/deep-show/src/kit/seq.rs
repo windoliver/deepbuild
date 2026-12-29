@@ -151,7 +151,7 @@ fn mesh_json(m: &Mesh) -> Value {
 }
 
 impl Job {
-    fn spec(&self) -> Value {
+    fn inputs(&self) -> Value {
         let meshes: Vec<Value> = self.meshes.iter().map(mesh_json).collect();
         json!({"job": self.name, "frames": self.frames, "frame_rate": self.frame_rate,
                "parts": self.parts, "seed": self.seed, "empty_frames": self.empty,
@@ -159,7 +159,7 @@ impl Job {
     }
 
     fn key(&self) -> String {
-        sha256_hex(&canonical(&self.spec()))[..32].to_string()
+        sha256_hex(&canonical(&self.inputs()))[..32].to_string()
     }
 
     fn bytes(&self, frame: u32, part: &str) -> Vec<u8> {
@@ -208,14 +208,26 @@ fn table_path(key: &str) -> String {
     format!("{key}.table")
 }
 
-fn spec_path(key: &str) -> String {
+fn inputs_path(key: &str) -> String {
     format!("{key}-job.json")
 }
 
-fn spec_of(store: &Path, key: &str) -> Option<Job> {
-    let bytes = std::fs::read(store.join(spec_path(key))).ok()?;
+fn inputs_of(store: &Path, key: &str) -> Option<Job> {
+    let bytes = std::fs::read(store.join(inputs_path(key))).ok()?;
     let job = job_of(&serde_json::from_slice(&bytes).ok()?)?;
     (job.key() == key).then_some(job)
+}
+
+fn job_name(store: &Path, key: &str) -> &'static str {
+    if let Some(job) = inputs_of(store, key) {
+        return job.name;
+    }
+    let table = std::fs::read(store.join(table_path(key))).ok();
+    let v: Option<Value> = table.and_then(|b| serde_json::from_slice(&b).ok());
+    match v.as_ref().and_then(|v| v["job"]["job"].as_str()) {
+        Some(MESHES) => MESHES,
+        _ => JOB,
+    }
 }
 
 fn paused(at: Option<&str>, point: &str, parts: usize) {
@@ -252,8 +264,8 @@ fn written(store: &Path, job: &Job, at: Option<&str>, missing: &[u32]) -> Result
     let io = |e: std::io::Error| e.to_string();
     std::fs::create_dir_all(store).map_err(io)?;
     removed_all(store, &kept_marks(&key)).map_err(io)?;
-    let spec = serde_json::to_vec(&job.spec()).map_err(|e| e.to_string())?;
-    std::fs::write(store.join(spec_path(&key)), spec).map_err(io)?;
+    let inputs = serde_json::to_vec(&job.inputs()).map_err(|e| e.to_string())?;
+    std::fs::write(store.join(inputs_path(&key)), inputs).map_err(io)?;
     paused(at, "before_first_part", 0);
     let mut cells = vec![Map::new(); job.frames as usize];
     let mut paths = Vec::new();
@@ -300,7 +312,7 @@ fn written(store: &Path, job: &Job, at: Option<&str>, missing: &[u32]) -> Result
     let table = json!({"start": 0, "frame_rate": job.frame_rate, "frames": job.frames,
                        "interpolate": job.interpolate, "parts": job.parts, "cells": cells,
                        "topology": topology});
-    let bytes = serde_json::to_vec(&json!({"job": job.spec(), "table": table}))
+    let bytes = serde_json::to_vec(&json!({"job": job.inputs(), "table": table}))
         .map_err(|e| e.to_string())?;
     let tmp = store.join(format!("{}.{}.tmp", table_path(&key), std::process::id()));
     std::fs::write(&tmp, &bytes).map_err(io)?;
@@ -338,17 +350,28 @@ fn committed(store: &Path, key: &str) -> Kept {
     })
 }
 
-fn whole(store: &Path, key: &str) -> Option<Frames> {
+fn asked(job: &Job, at: Option<&[u32]>) -> Option<Vec<u32>> {
+    let order = at.map_or_else(|| (0..job.frames).collect(), <[u32]>::to_vec);
+    order.iter().all(|f| *f < job.frames).then_some(order)
+}
+
+fn whole(store: &Path, key: &str, at: Option<&[u32]>) -> Option<Frames> {
     match committed(store, key) {
-        Kept::Whole(job, table) => played(store, key, &job, &table).ok(),
+        Kept::Whole(job, table) => played(store, key, &job, &table, &asked(&job, at)?).ok(),
         _ => None,
     }
 }
 
-fn played(store: &Path, key: &str, job: &Job, table: &Value) -> Result<Frames, Value> {
+fn played(
+    store: &Path,
+    key: &str,
+    job: &Job,
+    table: &Value,
+    order: &[u32],
+) -> Result<Frames, Value> {
     let read = |frame: u32, part: &str| std::fs::read(store.join(part_path(key, frame, part)));
     let mut out = Vec::new();
-    for frame in 0..job.frames {
+    for &frame in order {
         let mut parts = Vec::new();
         for part in &job.parts {
             let cell = table["cells"][frame as usize].get(part.as_str());
@@ -400,6 +423,15 @@ fn listed(store: &Path, key: &str) -> Frames {
     found.into_iter().collect()
 }
 
+fn picked(frames: Frames, at: Option<&[u32]>) -> Option<Frames> {
+    let Some(at) = at else {
+        return Some(frames);
+    };
+    (at.iter())
+        .map(|f| frames.iter().find(|(n, _)| n == f).cloned())
+        .collect()
+}
+
 fn frames_json(frames: &Frames) -> Value {
     let each = frames.iter().map(|(frame, parts)| {
         let hashed: Map<String, Value> = (parts.iter())
@@ -436,17 +468,18 @@ fn read(c: &Map<String, Value>, store: &Path) -> Option<Value> {
         None => None,
         asked => Some(numbers(asked)?),
     };
-    let entry = entry_of(spec_of(store, key).map_or(JOB, |j| j.name), key);
+    let at = at.as_deref();
+    let entry = entry_of(job_name(store, key), key);
     let fail = |gone: &[Value], what: String| {
         Some(json!({"verdict": "FAIL", "found": false, "removed": gone, "what": what}))
     };
     let mut gone = Vec::new();
     let found = match committed(store, key) {
         _ if cfg!(feature = "test-seq-lists-files") => {
-            Some(listed(store, key)).filter(|f| !f.is_empty())
+            Some(picked(listed(store, key), at)?).filter(|f| !f.is_empty())
         }
         Kept::Absent => None,
-        Kept::Whole(job, table) => match played(store, key, &job, &table) {
+        Kept::Whole(job, table) => match played(store, key, &job, &table, &asked(&job, at)?) {
             Ok(f) => Some(f),
             Err(named) => {
                 gone.push(named);
@@ -454,7 +487,7 @@ fn read(c: &Map<String, Value>, store: &Path) -> Option<Value> {
             }
         },
         Kept::Other(what) => {
-            gone.push(json!({"entry": entry, "what": what}));
+            gone.push(json!({"entry": entry, "part": "table", "frame": 0, "what": what}));
             None
         }
     };
@@ -464,7 +497,7 @@ fn read(c: &Map<String, Value>, store: &Path) -> Option<Value> {
         }
     }
     let mut rebuilt = Vec::new();
-    let frames = match (found, spec_of(store, key)) {
+    let frames = match (found, inputs_of(store, key)) {
         (Some(f), _) => f,
         (None, None) => {
             let what = format!("no entry under {key} and no job inputs to rebuild one from");
@@ -486,17 +519,11 @@ fn read(c: &Map<String, Value>, store: &Path) -> Option<Value> {
                 return fail(&gone, what);
             }
             rebuilt.push(json!(entry));
-            let Some(f) = whole(store, key) else {
+            let Some(f) = whole(store, key, at) else {
                 return fail(&gone, format!("the rebuilt {entry} does not read whole"));
             };
             f
         }
-    };
-    let frames = match at {
-        None => frames,
-        Some(at) => (at.iter())
-            .map(|f| frames.iter().find(|(n, _)| n == f).cloned())
-            .collect::<Option<Frames>>()?,
     };
     let export = out.map(|o| exported(o, &frames));
     if let Some(Err(e)) = export {
