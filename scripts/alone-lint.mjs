@@ -27,8 +27,11 @@ for (const entry of alone) {
   else if (!REASON.test(reason)) findings.push(`${entry} names the reason ${JSON.stringify(reason)}, which is none of binary, timing and shared: <resource>\n  Fix: name one of the three in scripts/lanes.mjs's aloneReasons.`);
 }
 
-const RUNS_VITEST = /\bvitest\.mjs\b/;
+const RUNS_VITEST = /\bvitest\.mjs\b|\.bin\/vitest\b/;
 const NAMED_TEST = /tests\/acceptance\/[\w./-]+?\.test\.ts\b/g;
+const SUITE_ROOT = /['"`](tests\/acceptance\/[\w./-]+?)\/?['"`]/g;
+const TEST_NAME = /['"`]([\w.-]+\.test\.ts)['"`]/g;
+const STRENGTH = (reason) => (reason.startsWith('shared: ') ? 2 : reason === 'timing' ? 1 : 0);
 const entryOf = (file) => alone.find((entry) => (entry.endsWith('/') ? file.startsWith(entry) : file === entry));
 const parallel = globSync(testGlobs('ts'), { cwd: root, exclude: (path) => /(?:^|\/)(?:node_modules|twins)$/.test(path) })
   .filter((file) => ![alone, byHand, ownLane].some((list) => listed(list, file)));
@@ -46,14 +49,17 @@ function reached(tests) {
   return texts;
 }
 for (const file of parallel) {
-  const text = readFileSync(join(root, file), 'utf8');
-  if (!text.match(NAMED_TEST)?.some((nested) => nested !== file && entryOf(nested)) || !reached([file]).some(([, text]) => RUNS_VITEST.test(text))) continue;
-  for (const nested of new Set(text.match(NAMED_TEST))) {
-    const entry = nested !== file && entryOf(nested);
-    if (!entry) continue;
-    const reason = aloneReasons[entry] ?? 'its reason';
-    findings.push(`${file} runs ${nested}, which is alone (${reason}), in a child vitest beside the parallel block\n  Fix: list ${file} in scripts/lanes-lists.mjs's alone and name its reason in scripts/lanes.mjs's aloneReasons, ${reason}, as the file it runs names.`);
-  }
+  const own = readFileSync(join(root, file), 'utf8');
+  if (!own.includes('tests/acceptance/')) continue;
+  const texts = reached([file]).map(([, text]) => text);
+  if (!texts.some((text) => RUNS_VITEST.test(text))) continue;
+  const all = texts.join('\n');
+  const roots = [...all.matchAll(SUITE_ROOT)].map(([, path]) => path), names = [...all.matchAll(TEST_NAME)].map(([, name]) => name);
+  const named = [...(own.match(NAMED_TEST) ?? []), ...roots.flatMap((path) => names.map((name) => `${path}/${name}`)).filter((path) => existsSync(join(root, path)))];
+  const runs = [...new Set(named)].filter((nested) => nested !== file && entryOf(nested)).map((nested) => ({ nested, reason: aloneReasons[entryOf(nested)] ?? 'its reason' }));
+  if (!runs.length) continue;
+  const { nested, reason } = runs.reduce((best, next) => (STRENGTH(next.reason) > STRENGTH(best.reason) ? next : best));
+  findings.push(`${file} runs ${nested}, which is alone (${reason}), in a child vitest beside the parallel block${runs.length > 1 ? `, and ${runs.length - 1} more alone file${runs.length > 2 ? 's' : ''}` : ''}\n  Fix: list ${file} in scripts/lanes-lists.mjs's alone and name its reason in scripts/lanes.mjs's aloneReasons, ${reason}, the strongest of the files it runs.`);
 }
 
 /** The merge base's `alone` and `aloneReasons`, from its own scripts/ unpacked apart; null when it can't be read. */

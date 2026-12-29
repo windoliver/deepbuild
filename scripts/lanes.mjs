@@ -174,7 +174,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/3799/',
   ],
   timing: [
-    'tests/acceptance/3398/one-person.test.ts',
+    'tests/acceptance/3398/one-person.test.ts', 'tests/acceptance/1337/visible.test.ts',
     'tests/acceptance/2513-redraft-2047/',
     'packages/hub/test/codex-hub.test.ts', 'packages/hub/test/waiter-bound.test.ts', 'packages/hub/test/mcp-tool-digests.test.ts', 'packages/hub/test/claim-numbers.test.ts',
     'tests/acceptance/896/', 'tests/acceptance/16/', 'tests/acceptance/1098/budgets.test.ts', 'tests/acceptance/1015/budgets.test.ts', 'tests/acceptance/1417-redraft-ac3/',
@@ -210,7 +210,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/1518-redraft-ac1/',
   ],
   'shared: the GPU': [
-    'tests/acceptance/3014/ac1-unbound.test.ts', 'tests/acceptance/3300/judge-only.test.ts',
+    'tests/acceptance/3014/ac1-unbound.test.ts', 'tests/acceptance/3300/judge-only.test.ts', 'tests/acceptance/3519/drift.test.ts', 'tests/acceptance/1662/ac3-planted.test.ts',
     'tests/acceptance/1002/app.test.ts',
     'tests/acceptance/517/molecule/',
     'tests/acceptance/1297-redraft-2047/', 'tests/acceptance/959/', 'tests/acceptance/278/', 'tests/acceptance/2892/', 'tests/acceptance/172-redraft-2892/', 'tests/acceptance/210-redraft-2892/', 'tests/acceptance/2053/',
