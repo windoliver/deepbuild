@@ -331,10 +331,10 @@ function install(directory) {
 /** Builds the workspaces of the checkout in `directory`; returns why it failed, or null. */
 function build(directory, only = null) {
   if (!workspaces(directory)) return null;
-  for (const args of only ? only.map((folder) => ['run', 'build', '--if-present', `--workspace=packages/${folder}`]) : [['run', 'build', '--workspaces', '--if-present']]) {
-    const result = spawnIn(directory, 'npm', args, { cwd: directory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
-    if (result.status !== 0) return `npm ${args.join(' ')} failed: ${firstLine(result.stderr || result.error?.message || result.stdout)}`;
-  }
+  const folders = (only ?? []).map((folder) => `packages/${folder}`);
+  if (only && !folders.length) return null;
+  const result = spawnIn(directory, process.execPath, [fileURLToPath(new URL('./build-packages.mjs', import.meta.url)), ...folders], { cwd: directory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
+  if (result.status !== 0) return `${['node scripts/build-packages.mjs', ...folders].join(' ')} failed: ${firstLine(result.stderr || result.error?.message || result.stdout)}`;
   return null;
 }
 
