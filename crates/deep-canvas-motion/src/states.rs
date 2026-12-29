@@ -202,7 +202,7 @@ fn expand(pid: &str, body: &Value, doc: &Map<String, Value>) -> Result<Expansion
         out.switch.insert(name.clone(), case);
     }
     for (param, _) in sets.iter().flat_map(|(_, set)| entries_in(*set)) {
-        let own = doc.pointer(&format!("/items/{item}/{param}"));
+        let own = (doc.get("items")).and_then(|i| i.pointer(&format!("/{item}/{param}")));
         let left_out = sets
             .iter()
             .find(|(_, set)| set.and_then(|s| s.get(param)).is_none());
