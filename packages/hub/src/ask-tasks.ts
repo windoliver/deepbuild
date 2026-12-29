@@ -126,8 +126,8 @@ function depthOf(text: string): string {
 }
 /** A criterion's ID as scripts/proof-change.mjs computes it: #<issue>.<first 8 hex of the SHA-256 of its text, trimmed, white space collapsed>. */
 const criterionId = (issue: number, text: string): string => `#${issue}.${sha256Hex(new TextEncoder().encode(text.trim().replace(/\s+/g, ' '))).slice(0, 8)}`;
-/** The issue number a work item's source ID ends with (`owner/repo#12`, `item-12`), or undefined. */
 const notLocked = (): never => { throw Error('its definition is not locked'); };
+/** The issue number a work item's source ID ends with (`owner/repo#12`, `item-12`), or undefined. */
 const issueNumber = (source_id: string): number | undefined => { const m = /(\d+)$/.exec(source_id); return m ? Number(m[1]) : undefined; };
 
 // ---- Definitions handed to the kernel, and the work source's readings.
