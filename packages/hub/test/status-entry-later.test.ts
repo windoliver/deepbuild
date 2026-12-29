@@ -71,8 +71,7 @@ describe('a Claude Code status question whose transcript entry is written only a
       const s = session(home, id);
       const sock = join(root, 'hub.sock');
       await send(sock, hookLine(ulid(Date.now()), 'SessionStart', s.payload('SessionStart', { source: 'startup' }), { ppid: claude.pid }));
-      appendFileSync(s.transcript, `${JSON.stringify({ type: 'user', promptId: 'p-first', sessionId: id, timestamp: new Date().toISOString(), message: { role: 'user', content: 'Fix the header test.' }, origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human', uuid: 'first-1' })}\n`);
-      await new Promise((r) => setTimeout(r, 20));
+      appendFileSync(s.transcript, `${JSON.stringify({ type: 'user', promptId: 'p-first', sessionId: id, timestamp: new Date(Date.now() - 1_000).toISOString(), message: { role: 'user', content: 'Fix the header test.' }, origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human', uuid: 'first-1' })}\n`);
       mkdirSync(join(root, 'spool'), { recursive: true });
       writeFileSync(join(root, 'spool', 'spool.jsonl'), hookLine(ulid(Date.now()), 'UserPromptSubmit', s.payload('UserPromptSubmit', { prompt: 'Fix the header test.', prompt_id: 'p-first' }), { ppid: claude.pid }));
       const answer = await reply(sock, hookLine(ulid(Date.now()), 'UserPromptSubmit', s.payload('UserPromptSubmit', { prompt: 'all done?', prompt_id: 'p-unplaced' }), { ppid: claude.pid }));

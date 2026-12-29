@@ -25,6 +25,7 @@ import { openSupervisor, openUnder, type Host, type Supervisor } from '@deepbuil
 
 import { readJson, STOP_HOLD_MS, words } from './claude-settings.js';
 import { EntriesWatch } from './entries-watch.js';
+import { EntryOrder } from './entry-order.js';
 import { statKey } from './agent-files.js';
 import { awakeClock, sleptUntilNow, startAsksClock } from './asks-clock.js';
 import { Beats } from './beat.js';
@@ -160,6 +161,7 @@ export class Core {
   }
 
   private transcriptReader!: LiveTranscriptReader;
+  private readonly entryOrder = new EntryOrder(() => this.transcriptReader, () => this.options.plant);
   private canvasSide!: HubCanvas;
   private root!: Root;
   private now!: () => number;
@@ -1252,30 +1254,6 @@ export class Core {
     const handled = intake.then(({ settled }) => settled);
     return tried || item || prior ? this.promptItems.keep(handled, meta, item || prior ? intake : undefined, Boolean(replayed)) : handled;
   }
-  /** Whether a hook is a Claude Code prompt whose transcript entry isn't written yet, so its origin can't be read (#567). */
-  private async entryLater(meta: HookMeta, fresh = false): Promise<boolean> {
-    const id = meta.fields?.prompt_id;
-    if (meta.event !== 'UserPromptSubmit' || !id || !meta.transcript || childPrompt(meta) || !originJoined(meta.agent)) return false;
-    // The wrong program assumes a person now, without waiting for the transcript's origin evidence.
-    if (this.options.plant === 'unplaced-is-person') return false;
-    const session = this.state.sessions.get(meta.session);
-    const written = session?.prompts.has(id) || await this.entryLine(meta.transcript, id) !== undefined;
-    if (written && fresh && session) session.entriesBeforeHooks = true;
-    return !written;
-  }
-  private async entryLine(transcript: string, id: string): Promise<string | undefined> {
-    const tail = await this.transcriptReader.tail(transcript, 4 << 20).catch(() => '');
-    return tail.split('\n').find((l) => l.includes(id) && l.includes('"promptId"'));
-  }
-  private async entryBeforeReplayedHook(meta: HookMeta): Promise<void> {
-    const id = meta.fields?.prompt_id;
-    const session = this.state.sessions.get(meta.session);
-    if (meta.event !== 'UserPromptSubmit' || !id || !meta.transcript || !meta.seq || !session || !originJoined(meta.agent)) return;
-    const line = await this.entryLine(meta.transcript, id);
-    try {
-      if (Date.parse(String((JSON.parse(line ?? '') as Obj).timestamp)) <= Number(BigInt(meta.seq) / 1_000_000n)) session.entriesBeforeHooks = true;
-    } catch { return; }
-  }
   /** Handles the session's prompt set aside for its entry, if any, with whatever the transcript now shows. */
   private async placeHeld(session: string): Promise<void> {
     const held = this.unplaced.get(session);
@@ -1298,7 +1276,7 @@ export class Core {
   private async awaitsEntry(drafts: Draft[], meta: HookMeta): Promise<boolean> {
     const held = this.unplaced.get(meta.session);
     if (held?.meta.id === meta.id) return (held.spooled = true);
-    if (meta.host || (held && meta.id < held.meta.id) || this.now() - (drafts[0]?.ts ?? 0) >= PROMPT_PLACE_MS || !await this.entryLater(meta)) return false;
+    if (meta.host || (held && meta.id < held.meta.id) || this.now() - (drafts[0]?.ts ?? 0) >= PROMPT_PLACE_MS || !await this.entryOrder.later(meta, this.state.sessions.get(meta.session))) return false;
     await this.placeHeld(meta.session);
     this.setAside(drafts, meta, 'hook', true).catch(() => undefined);
     return true;
@@ -1352,8 +1330,8 @@ export class Core {
     if (held?.meta.id === meta.id) return { settled: Promise.resolve() };
     // A prompt set aside for its entry goes first: the session's own next hook, not a subagent's, means its turn has begun (#567).
     if (held && !placing && !meta.fields?.agent_id && !(replayed && meta.id < held.meta.id)) await this.placeHeld(meta.session);
-    if (!placing && replayed) await this.entryBeforeReplayedHook(meta);
-    if (!placing && !replayed && await this.entryLater(meta, true)) return { settled: this.setAside(drafts, meta, writer, false) };
+    if (!placing && replayed) await this.entryOrder.replayed(meta, this.state.sessions.get(meta.session));
+    if (!placing && !replayed && await this.entryOrder.later(meta, this.state.sessions.get(meta.session), true)) return { settled: this.setAside(drafts, meta, writer, false) };
     // The planted wrong program answers the first PostToolUse it reads and appends nothing for it.
     if (this.options.plant === 'drops-post-tool-use' && meta.event === 'PostToolUse' && !this.dropped) {
       this.dropped = true;
@@ -2374,14 +2352,9 @@ export class Core {
     await Promise.allSettled([...this.inflight.keys()]);
     const [row] = (await this.record.raw(`SELECT json_extract(data, '$.from') AS f FROM events WHERE id = ?`, [meta.id])) as { f: string | null }[];
     if (row) return row.f ?? 'unknown';
-    if (this.unplaced.get(meta.session)?.meta.id !== meta.id || this.state.sessions.get(meta.session)?.entriesBeforeHooks || await this.arrivedAutomatic(meta)) return undefined;
+    if (this.unplaced.get(meta.session)?.meta.id !== meta.id || this.state.sessions.get(meta.session)?.entriesBeforeHooks || await this.entryOrder.automatic(meta.transcript!)) return undefined;
     this.typedStatus.add(meta.id);
     return 'person';
-  }
-  private async arrivedAutomatic(meta: HookMeta): Promise<boolean> {
-    const lines = (await this.transcriptReader.tail(meta.transcript!, 4 << 20).catch(() => '')).split('\n');
-    const since = lines.slice(lines.findLastIndex((l) => l.includes('"promptId"')) + 1).flatMap((l) => { try { return [JSON.parse(l) as Obj]; } catch { return []; } });
-    return since.some((e) => e.subtype === 'scheduled_task_fire' || (e.type === 'queue-operation' && e.operation === 'enqueue' && AUTOMATIC_QUEUED.test(String(e.content ?? ''))));
   }
   /** Only a person's status question is answered from the record, without a model call (#83). */
   private async statusReply(meta: HookMeta, from: string | undefined): Promise<string | undefined> {
