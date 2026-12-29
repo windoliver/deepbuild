@@ -84,6 +84,7 @@ timed.push('tests/acceptance/3611/ac6-first-reply.test.mjs');
 export const aloneReasons = {};
 for (const [reason, entries] of Object.entries({
   binary: [
+    'tests/acceptance/2084/closure/closure.test.ts', 'tests/acceptance/2669-redraft-a691df86/redraft-319-passes.test.ts', 'tests/acceptance/3784/spine.test.ts',
     'tests/acceptance/1879/floor.test.ts', 'tests/acceptance/1002/cli.test.ts', 'tests/acceptance/1002/twins.test.ts',
     'tests/acceptance/5369-gaps/', 'tests/acceptance/1724-redraft-ac4a/', 'tests/acceptance/1724-redraft-ac4b/', 'tests/acceptance/55-redraft-gate-a/',
     'tests/acceptance/1446/agents/', 'tests/acceptance/459-fixtures/', 'tests/acceptance/459-redraft-names/',
@@ -173,6 +174,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/3799/',
   ],
   timing: [
+    'tests/acceptance/3398/one-person.test.ts', 'tests/acceptance/1337/visible.test.ts', 'tests/acceptance/689-redraft-2047/ac4-app-in-unit-lane.test.mjs',
     'tests/acceptance/2513-redraft-2047/',
     'packages/hub/test/codex-hub.test.ts', 'packages/hub/test/waiter-bound.test.ts', 'packages/hub/test/mcp-tool-digests.test.ts', 'packages/hub/test/claim-numbers.test.ts',
     'tests/acceptance/896/', 'tests/acceptance/16/', 'tests/acceptance/1098/budgets.test.ts', 'tests/acceptance/1015/budgets.test.ts', 'tests/acceptance/1417-redraft-ac3/',
@@ -208,6 +210,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/1518-redraft-ac1/',
   ],
   'shared: the GPU': [
+    'tests/acceptance/3014/ac1-unbound.test.ts', 'tests/acceptance/3300/judge-only.test.ts', 'tests/acceptance/3519/drift.test.ts', 'tests/acceptance/1662/ac3-planted.test.ts', 'tests/acceptance/2658/ac5.test.mjs',
     'tests/acceptance/1002/app.test.ts',
     'tests/acceptance/517/molecule/',
     'tests/acceptance/1297-redraft-2047/', 'tests/acceptance/959/', 'tests/acceptance/278/', 'tests/acceptance/2892/', 'tests/acceptance/172-redraft-2892/', 'tests/acceptance/210-redraft-2892/', 'tests/acceptance/2053/',
@@ -253,6 +256,7 @@ for (const [reason, entries] of Object.entries({
   ],
   "shared: the checkout's built packages": ['tests/acceptance/2696/'],
   'shared: the sandbox log stream': [
+    'tests/acceptance/2312/apple-python.test.ts', 'tests/acceptance/2790/drift.test.ts', 'tests/acceptance/2793/slot-row.test.ts', 'tests/acceptance/2745/guide.test.mjs',
     'tests/acceptance/2429/',
     'tests/acceptance/3570/',
     'packages/checks/test/jumper.test.ts',
