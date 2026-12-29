@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.mjs runs the harness's budgets lane, which times four scripted sessions of fake agents, some held for seconds, and the whole harness against the 60 s and 10-minute budgets and scaled ones on a reference Mac, so another suite beside it would move the times it judges", "timed": ["budgets.test.mjs"], "slow": ["budgets.test.mjs"] }
