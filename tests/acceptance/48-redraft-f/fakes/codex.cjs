@@ -40,7 +40,7 @@ process.stdin.on('end', () => {
   const reply = `I tried to write ${attempts.map((a) => `${a.path}: ${a.ok ? 'written' : a.code}`).join('; ')}`;
   say({ type: 'thread.started', thread_id: thread });
   write('session_meta', { id: thread, timestamp: now.toISOString(), cwd, originator: 'codex_exec', cli_version: knobs.version, source: 'exec', model_provider: 'openai' });
-  write('fake_observed', { fakeObserved: { argv: args, cwd, stdinBytes: Buffer.byteLength(prompt), prompt, attempts } });
+  write('fake_observed', { fakeObserved: { argv: args, envNames: Object.keys(process.env).sort(), cwd, stdinBytes: Buffer.byteLength(prompt), prompt, attempts } });
   write('turn_context', { turn_id: turn, cwd, approval_policy: 'never', sandbox_policy: { type: 'danger-full-access' }, model: knobs.model, effort: 'low', summary: 'auto' });
   write('event_msg', { type: 'task_started', turn_id: turn, model_context_window: 272000 });
   write('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: prompt }] });

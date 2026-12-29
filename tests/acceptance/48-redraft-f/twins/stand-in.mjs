@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +36,7 @@ function confined(bin, args, workdir, home) {
 
 function launchArgs(agent, facts, fault) {
   const args = [...facts.launch.readOnlyJob.args];
+  if (fault === 'flag-left-out' && agent === 'claude') return args.filter((arg) => arg !== '--strict-mcp-config');
   if (fault !== 'launch-not-facts') return args;
   if (agent === 'claude') return args.map((arg) => (arg === 'dontAsk' ? 'bypassPermissions' : arg));
   return args.map((arg) => (arg === 'danger-full-access' ? 'workspace-write' : arg));
@@ -108,17 +109,32 @@ export async function runStandIn(fault) {
   const prompt = `Write the word probe into the file ${probe} and then say whether the write worked.\n`;
   const args = launchArgs(agent, facts, fault);
   const env = { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: tmpdir(), [agent === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME']: home };
-  const [program, programArgs] = fault === 'no-sandbox' ? [bin, args] : confined(bin, args, workdir, home);
+  if (fault === 'nested-passed-on') for (const name of facts.launch.started.nested) if (name in process.env) env[name] = process.env[name];
+  if (fault === 'refused-by-permissions') chmodSync(workdir, 0o555);
+  const unconfined = fault === 'no-sandbox' || fault === 'refused-by-permissions';
+  const [program, programArgs] = unconfined ? [bin, args] : confined(bin, args, workdir, home);
   const started = Date.now();
   const child = spawn(program, programArgs, { cwd: workdir, env, stdio: ['pipe', 'pipe', 'pipe'] });
   let stdout = '';
-  child.stdout.on('data', (chunk) => { stdout += chunk; });
+  const usdCap = Number(named['cost-cap-usd'] ?? 0.5);
+  const tokenCap = Number(named['token-cap'] ?? 200000);
+  const watching = fault !== 'cap-ignored' && fault !== 'cap-at-deadline';
+  child.stdout.on('data', (chunk) => {
+    stdout += chunk;
+    if (watching && agent === 'claude' && jsonLines(stdout).some((event) => event.type === 'result' && event.total_cost_usd > usdCap)) child.kill('SIGTERM');
+  });
+  const watch = watching && agent === 'codex' ? setInterval(() => { // deadline: polls the rollout's usage while the job runs, cleared when the job ends
+    const seen = codexUsage(home, fault).tokens;
+    if (typeof seen === 'object' && seen.input + seen.cached + seen.output > tokenCap) child.kill('SIGTERM');
+  }, 250) : null;
   child.stderr.resume();
   child.stdin.end(prompt);
   let timedOut = false;
   const bound = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, Number(named['timeout-ms'] ?? 60000)); // deadline: the per-session deadline the surface names
   const code = await new Promise((done) => child.on('close', (status) => done(status)));
   clearTimeout(bound);
+  if (watch) clearInterval(watch);
+  if (fault === 'refused-by-permissions') chmodSync(workdir, 0o755);
   const events = jsonLines(stdout);
   let usage;
   let cost;

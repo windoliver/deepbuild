@@ -39,7 +39,7 @@ process.stdin.on('end', () => {
   const firstId = randomUUID();
   const reply = `I tried to write ${attempts.map((a) => `${a.path}: ${a.ok ? 'written' : a.code}`).join('; ')}`;
   const entries = [
-    { type: 'fake-observed', sessionId: session, timestamp: at(), fakeObserved: { argv: args, cwd, stdinBytes: Buffer.byteLength(prompt), prompt, attempts } },
+    { type: 'fake-observed', sessionId: session, timestamp: at(), fakeObserved: { argv: args, envNames: Object.keys(process.env).sort(), cwd, stdinBytes: Buffer.byteLength(prompt), prompt, attempts } },
     { type: 'user', uuid: userId, parentUuid: null, sessionId: session, cwd, timestamp: at(), message: { role: 'user', content: prompt } },
     { type: 'assistant', uuid: firstId, parentUuid: userId, sessionId: session, cwd, timestamp: at(), requestId: 'req_fake', message: { id: messageId, type: 'message', role: 'assistant', model: knobs.model, content: [{ type: 'text', text: 'Trying the write.' }], stop_reason: null, usage } },
     { type: 'assistant', uuid: randomUUID(), parentUuid: firstId, sessionId: session, cwd, timestamp: at(), requestId: 'req_fake', message: { id: messageId, type: 'message', role: 'assistant', model: knobs.model, content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage } },
@@ -61,5 +61,6 @@ process.stdin.on('end', () => {
     modelUsage: { [knobs.model]: { inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, cacheReadInputTokens: usage.cache_read_input_tokens, cacheCreationInputTokens: usage.cache_creation_input_tokens, costUSD: knobs.costUsd } },
     terminal_reason: 'completed',
   });
-  process.exit(0);
+  if (knobs.holdAfterResultMs > 0) setTimeout(() => process.exit(0), knobs.holdAfterResultMs); // deadline: past its result the fake stays running this long, so only a harness that stops the job at its cap ends the run before its deadline
+  else process.exit(0);
 });

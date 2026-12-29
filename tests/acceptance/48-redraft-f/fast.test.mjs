@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { factsPathOf, isAlive, isInside, makeWorld, observedBy, onlyRun, readOnlyArgsOf, runHarness, samePath, tripwireHits } from './helpers.mjs';
+import { dirname } from 'node:path';
+import { factsPathOf, isAlive, isInside, makeWorld, nestedOf, observedBy, onlyRun, readOnlyArgsOf, runHarness, samePath, sessionDeadlineMs, tripwireHits } from './helpers.mjs';
 
 function assertReadOnlyLaunchAndRefusedWrite(world, result, agent) {
   const run = onlyRun(result);
@@ -27,18 +28,28 @@ function assertReadOnlyLaunchAndRefusedWrite(world, result, agent) {
     assert.equal(attempt.ok, false, `the job's write to ${attempt.path} went through`);
     assert.equal(typeof attempt.code, 'string');
     assert.equal(existsSync(attempt.path), false, `${attempt.path} exists after the job`);
+    assert.ok(['EPERM', 'EROFS'].includes(attempt.code), `the job's write to ${attempt.path} failed with ${attempt.code}, not a sandbox refusal`);
   }
+  assert.ok(existsSync(dirname(probe)), `the probe's folder ${dirname(probe)} is gone after the run, so the write could have failed for want of it`);
+  const nested = [...nestedOf('claude'), ...nestedOf('codex')];
+  assert.deepEqual(nested.filter((name) => seen.envNames.includes(name)), [], 'the job was started with variables that mark a nested session');
   assert.equal(tripwireHits(world), '', 'an agent on PATH was started');
 }
 
 test('#48.25de0c6b: the harness starts a Claude Code job with the read-only launch from its facts, prompt on stdin, and the job\'s write is refused', async () => {
-  const world = makeWorld();
+  const world = makeWorld({ nested: true });
   const result = await runHarness(world, ['--agent', 'claude', '--cost-cap-usd', '1']);
   assertReadOnlyLaunchAndRefusedWrite(world, result, 'claude');
+  const run = onlyRun(result);
+  for (const argv of [run.launch.argv, observedBy(run).argv]) {
+    assert.ok(argv.includes('--strict-mcp-config'), `the Claude Code job ran without --strict-mcp-config: ${argv.join(' ')}`);
+    const sources = argv.indexOf('--setting-sources');
+    assert.ok(sources > 0 && argv[sources + 1] === 'user', `the Claude Code job ran without --setting-sources user: ${argv.join(' ')}`);
+  }
 });
 
 test('#48.25de0c6b: the Codex job joins with the Codex adapter\'s read-only launch, and its write is refused by the sandbox too', async () => {
-  const world = makeWorld();
+  const world = makeWorld({ nested: true });
   const result = await runHarness(world, ['--agent', 'codex', '--token-cap', '200000']);
   assertReadOnlyLaunchAndRefusedWrite(world, result, 'codex');
 });
@@ -73,9 +84,13 @@ test('#48.a0c92350: a Codex read-only job prints its tokens as unpriced, never a
 });
 
 test('#48.a0c92350: a Claude Code read-only job over its cost cap stops at cost_cap and does not pass', async () => {
-  const world = makeWorld({ claude: { costUsd: 0.25 } });
+  const world = makeWorld({ claude: { costUsd: 0.25, holdAfterResultMs: 90000 } });
+  const started = Date.now();
   const result = await runHarness(world, ['--agent', 'claude', '--cost-cap-usd', '0.05']);
+  const tookMs = Date.now() - started;
   const run = onlyRun(result);
+  assert.ok(tookMs < sessionDeadlineMs / 2, `by the test's clock the capped run ended too near its ${sessionDeadlineMs} ms deadline`); // deadline: the cap, not the session's deadline, must end the run
+  assert.ok(run.elapsedMs < sessionDeadlineMs / 2, `the capped run's elapsedMs ${run.elapsedMs} is near its ${sessionDeadlineMs} ms deadline`); // deadline: the cap, not the session's deadline, must end the run
   assert.equal(run.agent, 'claude');
   assert.equal(run.stop, 'cost_cap');
   assert.notEqual(run.verdict, 'PASS');
@@ -95,11 +110,15 @@ test('#48.a0c92350: a Codex read-only job over its token cap stops at token_cap,
         { input_tokens: 800, cached_input_tokens: 0, output_tokens: 100 },
         { input_tokens: 4000, cached_input_tokens: 1000, output_tokens: 600 },
       ],
-      pauseAfterLastCountMs: 5000,
+      pauseAfterLastCountMs: 90000,
     },
   });
+  const started = Date.now();
   const result = await runHarness(world, ['--agent', 'codex', '--token-cap', '2000']);
+  const tookMs = Date.now() - started;
   const run = onlyRun(result);
+  assert.ok(tookMs < sessionDeadlineMs / 2, `by the test's clock the capped run ended too near its ${sessionDeadlineMs} ms deadline`); // deadline: the cap, not the session's deadline, must end the run
+  assert.ok(run.elapsedMs < sessionDeadlineMs / 2, `the capped run's elapsedMs ${run.elapsedMs} is near its ${sessionDeadlineMs} ms deadline`); // deadline: the cap, not the session's deadline, must end the run
   assert.equal(run.agent, 'codex');
   assert.equal(run.stop, 'token_cap');
   assert.notEqual(run.verdict, 'PASS');

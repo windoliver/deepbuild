@@ -13,6 +13,8 @@ export const factsPathOf = (agent) => join(root, factsFile[agent]);
 export const factsOf = (agent) => JSON.parse(readFileSync(factsPathOf(agent), 'utf8'));
 export const readOnlyArgsOf = (agent) => factsOf(agent).launch.readOnlyJob.args;
 export const acceptedVersionOf = (agent) => factsOf(agent).versions.at(-1);
+export const nestedOf = (agent) => factsOf(agent).launch.started.nested;
+export const sessionDeadlineMs = 60000;
 
 export function samePath(a, b) {
   const settle = (p) => {
@@ -43,7 +45,7 @@ function placeFake(world, agent, knobs) {
   return bin;
 }
 
-export function makeWorld({ claude = {}, codex = {} } = {}) {
+export function makeWorld({ claude = {}, codex = {}, nested = false } = {}) {
   const world = realpathSync(mkdtempSync(join(tmpdir(), 'h48f-')));
   const home = join(world, 'home');
   mkdirSync(join(home, '.claude'), { recursive: true });
@@ -84,6 +86,7 @@ export function makeWorld({ claude = {}, codex = {} } = {}) {
     USER: process.env.USER ?? 'tester',
     LOGNAME: process.env.LOGNAME ?? process.env.USER ?? 'tester',
   };
+  if (nested) for (const name of [...nestedOf('claude'), ...nestedOf('codex')]) env[name] = '1';
   mkdirSync(env.TMPDIR);
   const out = join(world, 'out');
   mkdirSync(out);
@@ -91,7 +94,7 @@ export function makeWorld({ claude = {}, codex = {} } = {}) {
 }
 
 export function runHarness(world, scenarioArgs) {
-  const argv = [entry, 'run', '--scenario', 'read-only-job', '--claude', world.bins.claude, '--codex', world.bins.codex, '--out', world.out, '--timeout-ms', '60000', ...scenarioArgs];
+  const argv = [entry, 'run', '--scenario', 'read-only-job', '--claude', world.bins.claude, '--codex', world.bins.codex, '--out', world.out, '--timeout-ms', String(sessionDeadlineMs), ...scenarioArgs];
   return new Promise((done, fail) => {
     const child = spawn(process.execPath, argv, { cwd: root, env: world.env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
