@@ -300,10 +300,9 @@ export function setUpCodex(): number {
   const root = installedRoot();
   const config = readJson(join(root, 'config.json'));
   const hook = installedPrograms(root)?.hook ?? (isObj(config?.hook) ? config.hook.binary : undefined);
-  if (typeof hook !== 'string' || !existsSync(hook)) return 1;
+  if (typeof hook !== 'string' || !existsSync(hook) || !plannedRows().some((r) => key(r) === 'hooks:codex')) return 1;
   const record = setupRecord(root);
-  installCodex(root, record, hook);
-  saveRecord(root, record);
+  try { installCodex(root, record, hook); } finally { saveRecord(root, record); }
   return 0;
 }
 
