@@ -594,7 +594,9 @@ pub(crate) fn gesture(
                     }
                     deep_canvas_input::actions::numbered(control)
                         .iter()
-                        .position(|(k, _)| *k == name)
+                        .position(|(k, _)| {
+                            deep_canvas::canon::nfc(k) == deep_canvas::canon::nfc(name)
+                        })
                 })
                 .filter(|_| !plants.writes_first_action)
                 .unwrap_or(0);

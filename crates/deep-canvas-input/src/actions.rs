@@ -130,7 +130,7 @@ pub fn numbered(control: &Value) -> Vec<(&String, &Value)> {
         .into_iter()
         .flatten()
         .collect();
-    actions.sort_by_key(|(name, _)| *name);
+    actions.sort_by_cached_key(|(name, _)| deep_canvas::canon::nfc(name));
     actions
 }
 
