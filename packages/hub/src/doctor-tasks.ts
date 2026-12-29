@@ -231,7 +231,8 @@ export class DoctorTasks {
   }
 
   private codex(): { code: number; removed: string[]; why?: string } {
-    const why = setUpCodex();
+    let why: string | undefined;
+    try { why = setUpCodex(); } catch (error) { why = error instanceof Error ? error.message : String(error); }
     if (this.d.plant === 'codex-fix-rewrites-claude') writeJson(claudeSettings(), readJson(claudeSettings()) ?? {});
     return { code: why === undefined ? 0 : 1, removed: [], ...(why === undefined ? {} : { why }) };
   }
