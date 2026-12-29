@@ -396,3 +396,33 @@ fn an_action_writes_the_same_number_whatever_order_its_control_writes_the_action
         );
     }
 }
+
+#[test]
+fn actions_are_numbered_in_code_point_order_of_their_names() {
+    let control = json!({"kind": "actions", "actions": {
+        "zoom": {}, "fire": {}, "jump": {}, "aim": {}, "wait": {}, "Open": {}, "b2": {}, "b10": {},
+    }});
+    let names: Vec<&str> = numbered(&control)
+        .into_iter()
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["Open", "aim", "b10", "b2", "fire", "jump", "wait", "zoom"]
+    );
+}
+
+#[test]
+fn a_name_numbers_alike_in_either_normal_form() {
+    let number_of_f = |accented: &str| {
+        let mut actions = Map::new();
+        actions.insert(accented.to_string(), json!({}));
+        actions.insert("f".to_string(), json!({}));
+        let control = json!({"kind": "actions", "actions": actions});
+        numbered(&control)
+            .iter()
+            .position(|(name, _)| name.as_str() == "f")
+    };
+    assert_eq!(number_of_f("e\u{301}"), number_of_f("\u{e9}"));
+    assert_eq!(number_of_f("\u{e9}"), Some(0));
+}
