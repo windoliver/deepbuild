@@ -19,7 +19,9 @@ impl Switch {
 
     pub(crate) fn chosen(&self, t: i64) -> bool {
         let upto = self.changes.partition_point(|c| c.0 <= t);
-        upto.checked_sub(1).map_or(&self.first, |i| &self.changes[i].1) == &self.case
+        upto.checked_sub(1)
+            .map_or(&self.first, |i| &self.changes[i].1)
+            == &self.case
     }
 
     pub fn weight(&self, t: i64) -> f64 {

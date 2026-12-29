@@ -39,6 +39,11 @@ pub(crate) fn planted(name: &str) -> bool {
     PLANTED_NOW.get().is_some_and(|p| *p == name)
 }
 
+pub(crate) fn late_by(list: &str) -> i64 {
+    let late = planted(ONE_SHOT_LATE) && list.ends_with(".occurrences");
+    i64::from(late) * FLICKS_PER_SECOND / 60
+}
+
 pub(crate) fn listed() -> Value {
     json!({"name": format!("placement.recipe.{RECIPE}"), "kind": KIND,
         "form": {RECIPE: {"item": "<item ID>", "state": "<logic>.<name> (i32)", "from": "element, 0",
@@ -98,20 +103,31 @@ fn expand(
     clips: Option<&Map<String, Value>>,
 ) -> Result<Expansion, Refused> {
     let at = format!("placements/{pid}/recipe/{RECIPE}");
-    let body = body.as_object().ok_or_else(|| refused(at.clone(), "{item, state, states, fade, one_shots}"))?;
+    let body = body
+        .as_object()
+        .ok_or_else(|| refused(at.clone(), "{item, state, states, fade, one_shots}"))?;
     let item = body.get("item").and_then(Value::as_str);
-    let item = item.ok_or_else(|| refused(format!("{at}/item"), "the skinned item the states play on"))?;
-    let state = body.get("state").and_then(Value::as_str).filter(|s| array_path(s) && !s.contains('['));
-    let state = state.ok_or_else(|| refused(format!("{at}/state"), "a logic i32 array, `<logic>.<name>`"))?;
+    let item =
+        item.ok_or_else(|| refused(format!("{at}/item"), "the skinned item the states play on"))?;
+    let state = body
+        .get("state")
+        .and_then(Value::as_str)
+        .filter(|s| array_path(s) && !s.contains('['));
+    let state = state
+        .ok_or_else(|| refused(format!("{at}/state"), "a logic i32 array, `<logic>.<name>`"))?;
     let from = match body.get("from") {
         None => 0,
-        Some(v) => v.as_u64().ok_or_else(|| refused(format!("{at}/from"), "an element index"))?,
+        Some(v) => v
+            .as_u64()
+            .ok_or_else(|| refused(format!("{at}/from"), "an element index"))?,
     };
     let on = format!("{state}[{from}]");
     let fade = seconds(body.get("fade"), &format!("{at}/fade"))?;
     let slots = |clip: &str| -> Value {
         let declared = clips.and_then(|c| c.get(clip)).and_then(|c| c.get("slots"));
-        let named: Map<String, Value> = entries_in(declared).map(|(s, _)| (s.clone(), json!(item))).collect();
+        let named: Map<String, Value> = entries_in(declared)
+            .map(|(s, _)| (s.clone(), json!(item)))
+            .collect();
         match named.is_empty() {
             true => json!({"item": item}),
             false => Value::Object(named),
@@ -125,8 +141,11 @@ fn expand(
     };
     for (name, s) in entries_in(body.get("states")) {
         let path = format!("{at}/states/{name}");
-        let value = s.get("value").filter(|v| v.as_i64().is_some_and(|v| i32::try_from(v).is_ok()));
-        let value = value.ok_or_else(|| refused(format!("{path}/value"), "an i32 the state array holds"))?;
+        let value = s
+            .get("value")
+            .filter(|v| v.as_i64().is_some_and(|v| i32::try_from(v).is_ok()));
+        let value = value
+            .ok_or_else(|| refused(format!("{path}/value"), "an i32 the state array holds"))?;
         let set: Map<String, Value> = entries_in(s.get("set"))
             .map(|(param, v)| (format!("items/{item}/{param}"), v.clone()))
             .collect();
@@ -155,8 +174,16 @@ fn expand(
                 cased.push(id);
             }
             (None, Some(blend)) => {
-                let by = blend.get("by").and_then(Value::as_str).filter(|b| array_path(b));
-                let by = by.ok_or_else(|| refused(format!("{path}/blend/by"), "a logic f64 array, `<logic>.<name>`"))?;
+                let by = blend
+                    .get("by")
+                    .and_then(Value::as_str)
+                    .filter(|b| array_path(b));
+                let by = by.ok_or_else(|| {
+                    refused(
+                        format!("{path}/blend/by"),
+                        "a logic f64 array, `<logic>.<name>`",
+                    )
+                })?;
                 let points = points_of(blend.get("points"), &format!("{path}/blend/points"))?;
                 for (i, (clip, _)) in points.iter().enumerate() {
                     let id = format!("{pid}.{name}.{clip}");
@@ -175,9 +202,14 @@ fn expand(
     for (name, o) in entries_in(body.get("one_shots")) {
         let path = format!("{at}/one_shots/{name}");
         let clip = o.get("clip").and_then(Value::as_str);
-        let clip = clip.ok_or_else(|| refused(format!("{path}/clip"), "the clip the one-shot plays"))?;
-        let list = o.pointer("/on/list").and_then(Value::as_str).filter(|l| l.ends_with(".occurrences"));
-        let list = list.ok_or_else(|| refused(format!("{path}/on"), "{list: <logic>.occurrences, kinds}"))?;
+        let clip =
+            clip.ok_or_else(|| refused(format!("{path}/clip"), "the clip the one-shot plays"))?;
+        let list = o
+            .pointer("/on/list")
+            .and_then(Value::as_str)
+            .filter(|l| l.ends_with(".occurrences"));
+        let list = list
+            .ok_or_else(|| refused(format!("{path}/on"), "{list: <logic>.occurrences, kinds}"))?;
         let blend = match o.get("blend").and_then(Value::as_str) {
             None | Some("replace") => "replace",
             Some("add") => "add",
@@ -204,11 +236,26 @@ fn expand(
 
 fn points_of<'a>(v: Option<&'a Value>, path: &str) -> Result<Vec<(&'a str, f64)>, Refused> {
     let mut points: Vec<(&str, f64)> = Vec::new();
-    for (k, point) in v.and_then(Value::as_array).into_iter().flatten().enumerate() {
+    for (k, point) in v
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
         let clip = point.get("clip").and_then(Value::as_str);
-        let x = point.get("at").and_then(Value::as_f64).filter(|x| x.is_finite());
-        let one = clip.zip(x).filter(|(c, x)| points.iter().all(|(o, a)| o != c && a != x));
-        points.push(one.ok_or_else(|| refused(format!("{path}/{k}"), "{clip, at: f64}, each clip and point once"))?);
+        let x = point
+            .get("at")
+            .and_then(Value::as_f64)
+            .filter(|x| x.is_finite());
+        let one = clip
+            .zip(x)
+            .filter(|(c, x)| points.iter().all(|(o, a)| o != c && a != x));
+        points.push(one.ok_or_else(|| {
+            refused(
+                format!("{path}/{k}"),
+                "{clip, at: f64}, each clip and point once",
+            )
+        })?);
     }
     if points.is_empty() {
         return Err(refused(path.to_string(), "at least one point"));
@@ -250,10 +297,15 @@ pub fn expanded(doc: &Map<String, Value>) -> Result<Option<Map<String, Value>>, 
         }
         for (section, entries) in [("placements", e.placements), ("drivers", e.drivers)] {
             let held = out.entry(section).or_insert_with(|| json!({}));
-            let held = held.as_object_mut().ok_or_else(|| refused(section.into(), "a map"))?;
+            let held = held
+                .as_object_mut()
+                .ok_or_else(|| refused(section.into(), "a map"))?;
             for (id, v) in entries {
                 if held.insert(id.clone(), v).is_some() {
-                    return Err(refused(format!("{section}/{id}"), "an anim.states entry's ID is taken"));
+                    return Err(refused(
+                        format!("{section}/{id}"),
+                        "an anim.states entry's ID is taken",
+                    ));
                 }
             }
         }
@@ -261,7 +313,10 @@ pub fn expanded(doc: &Map<String, Value>) -> Result<Option<Map<String, Value>>, 
     Ok(Some(out))
 }
 
-pub fn blend_rates(doc: &Map<String, Value>, span_of: impl Fn(&str) -> Option<i64>) -> Vec<(String, Value)> {
+pub fn blend_rates(
+    doc: &Map<String, Value>,
+    span_of: impl Fn(&str) -> Option<i64>,
+) -> Vec<(String, Value)> {
     let mut out = Vec::new();
     for (pid, p) in entries_in(doc.get("placements")) {
         let Some(body) = p.pointer(&format!("/recipe/{RECIPE}")) else {
@@ -302,7 +357,13 @@ fn folded(first: &Value, changes: &[(i64, Value)], span: i64, t: i64) -> Vec<(Va
 
 fn largest(weights: Vec<(Value, f64)>) -> Value {
     (weights.into_iter())
-        .fold((Value::Null, f64::NEG_INFINITY), |a, b| if b.1 > a.1 { b } else { a })
+        .fold((Value::Null, f64::NEG_INFINITY), |a, b| {
+            if b.1 > a.1 {
+                b
+            } else {
+                a
+            }
+        })
         .0
 }
 
@@ -312,20 +373,35 @@ pub(crate) fn set_channels(doc: &Map<String, Value>) -> Option<Map<String, Value
         let Some(switch) = p.get("switch").filter(|s| s.get("set").is_some()) else {
             continue;
         };
-        let (Some(on), Some(case)) = (switch.get("on").and_then(Value::as_str), switch.get("case")) else {
+        let (Some(on), Some(case)) = (switch.get("on").and_then(Value::as_str), switch.get("case"))
+        else {
             continue;
         };
-        let span = switch.get("span").and_then(Value::as_i64).unwrap_or(1).max(1);
+        let span = switch
+            .get("span")
+            .and_then(Value::as_i64)
+            .unwrap_or(1)
+            .max(1);
         for (target, v) in entries_in(switch.get("set")) {
-            let entry = cases.entry(target.clone()).or_insert_with(|| json!({"on": on, "span": span, "cases": []}));
+            let entry = cases
+                .entry(target.clone())
+                .or_insert_with(|| json!({"on": on, "span": span, "cases": []}));
             entry["cases"].as_array_mut()?.push(json!([case, v]));
         }
     }
     if cases.is_empty() {
         return None;
     }
-    let arrays = doc.get("arrays").and_then(Value::as_object).cloned().unwrap_or_default();
-    let mut channels = doc.get("channels").and_then(Value::as_object).cloned().unwrap_or_default();
+    let arrays = doc
+        .get("arrays")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let mut channels = doc
+        .get("channels")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
     for (n, (target, c)) in cases.iter().enumerate() {
         let on = c["on"].as_str()?;
         let form = deep_canvas::columns::element_path(on).map(|(form, _)| form);
@@ -335,7 +411,9 @@ pub(crate) fn set_channels(doc: &Map<String, Value>) -> Option<Map<String, Value
         let (first, changes) = crate::blend2::array_changes(&arrays, on);
         let span = c["span"].as_i64()?;
         let value_of = |case: &Value| {
-            (c["cases"].as_array()?.iter()).find(|kv| &kv[0] == case).map(|kv| kv[1].clone())
+            (c["cases"].as_array()?.iter())
+                .find(|kv| &kv[0] == case)
+                .map(|kv| kv[1].clone())
         };
         let mut at: Vec<(i64, Value)> = vec![(0, first.clone())];
         for (tc, case) in &changes {
@@ -362,7 +440,10 @@ pub(crate) fn set_channels(doc: &Map<String, Value>) -> Option<Map<String, Value
             Value::Bool(_) => "bool",
             _ => "f32",
         };
-        channels.insert(format!("{RECIPE}.set.{n}"), json!({"target": target, "type": ty, "keys": keys}));
+        channels.insert(
+            format!("{RECIPE}.set.{n}"),
+            json!({"target": target, "type": ty, "keys": keys}),
+        );
     }
     let mut out = doc.clone();
     out.insert("channels".into(), Value::Object(channels));

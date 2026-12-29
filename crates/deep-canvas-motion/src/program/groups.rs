@@ -132,7 +132,7 @@ impl Program {
         &self,
         mix: &super::Mix,
         at: i64,
-        scratch: &mut Vec<f64>,
+        scratch: &mut [f64],
         sum: &mut [f64],
     ) {
         let motion = &self.motion;

@@ -968,9 +968,7 @@ impl Program {
                 {
                     continue;
                 }
-                let late = crate::states::planted(crate::states::ONE_SHOT_LATE)
-                    && start_on.on.list.ends_with(".occurrences");
-                runs.push(o.t + i64::from(late) * deep_canvas::grammar::FLICKS_PER_SECOND / 60);
+                runs.push(o.t + crate::states::late_by(&start_on.on.list));
                 let value = &o.payload["value"];
                 closes.push(*value == json!(false) || value.as_f64() == Some(0.0));
             }
@@ -1018,7 +1016,9 @@ impl Program {
                 let turns = channel.is_some_and(|c| c.ty == doc::ValueType::Quat);
                 let held = channel
                     .is_some_and(|c| matches!(c.ty, doc::ValueType::Bool | doc::ValueType::Enum))
-                    && members.iter().any(|m| self.motion.placements[m.0].blending.switch.is_some());
+                    && members
+                        .iter()
+                        .any(|m| self.motion.placements[m.0].blending.switch.is_some());
                 Mix {
                     slot,
                     width,
@@ -2403,8 +2403,8 @@ fn pose(slots: &[f64], first: usize) -> crate::constraint::Pose {
 
 mod groups;
 mod parent;
-mod switches;
 mod placed;
+mod switches;
 use parent::parent_to;
 
 impl Program {

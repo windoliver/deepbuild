@@ -16,13 +16,13 @@ impl Program {
             if switch.array {
                 let (first, changes) =
                     crate::blend2::array_changes(&self.motion.arrays, &switch.control);
-                let entered = (switch.restart)
-                    .then(|| {
-                        let first = (first == switch.case).then_some(0);
-                        let into = changes.iter().filter(|c| c.1 == switch.case).map(|c| c.0);
-                        first.into_iter().chain(into).collect()
-                    })
-                    .unwrap_or_default();
+                let entered = if switch.restart {
+                    let first = (first == switch.case).then_some(0);
+                    let into = changes.iter().filter(|c| c.1 == switch.case).map(|c| c.0);
+                    first.into_iter().chain(into).collect()
+                } else {
+                    Vec::new()
+                };
                 let placement = &mut self.motion.placements[p];
                 placement.timing.runs = entered;
                 if let Some(switch) = &mut placement.blending.switch {

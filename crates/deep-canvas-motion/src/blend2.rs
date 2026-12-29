@@ -40,7 +40,10 @@ pub fn reads_arrays(doc: &Value) -> bool {
     entries_in(doc.get("placements")).any(|(_, p)| {
         let influence = p.get("influence").and_then(Value::as_str);
         let switched = p.pointer("/switch/on").is_some();
-        p.get("phase").is_some() || p.get("recipe").is_some() || switched || influence.is_some_and(array_path)
+        p.get("phase").is_some()
+            || p.get("recipe").is_some()
+            || switched
+            || influence.is_some_and(array_path)
     })
 }
 
@@ -130,7 +133,13 @@ pub(crate) fn arrays_read(
             Influence::Driven(d) => d.vars.iter().collect(),
             _ => Vec::new(),
         };
-        read.extend(p.blending.switch.iter().filter(|s| s.array).map(|s| &s.control));
+        read.extend(
+            p.blending
+                .switch
+                .iter()
+                .filter(|s| s.array)
+                .map(|s| &s.control),
+        );
         p.phase.iter().chain(read)
     });
     let baked = doc.get("arrays").and_then(Value::as_object);

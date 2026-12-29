@@ -24,7 +24,11 @@ fn table(changes: &[(i64, i64)]) -> Value {
             "switch": {"on": "rules.state", "case": case, "span": "0.2s", "ease": "linear"}})
     };
     let mut clips = serde_json::Map::new();
-    for (id, x, shown) in [("idle", 100, false), ("walk", 200, false), ("jump", 300, true)] {
+    for (id, x, shown) in [
+        ("idle", 100, false),
+        ("walk", 200, false),
+        ("jump", 300, true),
+    ] {
         let mut c = held(json!(x), "f32", "slot:s/at/pos/0");
         c["span"] = json!("10s");
         c["slots"] = json!({"s": {"type": "rect@1", "required": true}});
@@ -82,7 +86,10 @@ fn at_steps_with(doc: &Value, input: Vec<Entry>, steps: &[i64]) -> Vec<(f64, Val
         .map(|&k| {
             let f = frame_with(doc, &program, k * STEP, Validity::Full, &mut state);
             let dot = &f.items["dot"];
-            (dot["at"]["pos"][0].as_f64().expect("x"), dot["adjust"]["invert"].clone())
+            (
+                dot["at"]["pos"][0].as_f64().expect("x"),
+                dot["adjust"]["invert"].clone(),
+            )
         })
         .collect()
 }
@@ -98,7 +105,11 @@ fn a_second_change_inside_the_fade_freezes_the_mix_in_flight_and_fades_it_out_as
         + idle * (100.0 - 500.0)
         + (1.0 - idle) * (1.0 - jump) * (200.0 - 500.0)
         + (1.0 - idle) * jump * (300.0 - 500.0);
-    assert!((got[0].0 - want).abs() < 1e-6, "{} against {want}", got[0].0);
+    assert!(
+        (got[0].0 - want).abs() < 1e-6,
+        "{} against {want}",
+        got[0].0
+    );
 }
 
 #[test]
@@ -117,5 +128,8 @@ fn a_bool_channel_takes_the_newest_state_from_the_flick_of_the_change() {
     let doc = table(&[(0, 1), (300, 2), (306, 0)]);
     let got = at_steps(&doc, &[299, 300, 305, 306]);
     let shown: Vec<Value> = got.into_iter().map(|g| g.1).collect();
-    assert_eq!(shown, vec![json!(false), json!(true), json!(true), json!(false)]);
+    assert_eq!(
+        shown,
+        vec![json!(false), json!(true), json!(true), json!(false)]
+    );
 }

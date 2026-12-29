@@ -200,7 +200,11 @@ pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
         Some(sk.clips[sk.clip_named(from.get("animation")?.as_str()?)?].span())
     };
     let original = tabled.as_ref().and_then(|_| written.as_object());
-    rates.extend(original.map(|o| deep_canvas_motion::states::blend_rates(o, span_of)).unwrap_or_default());
+    rates.extend(
+        original
+            .map(|o| deep_canvas_motion::states::blend_rates(o, span_of))
+            .unwrap_or_default(),
+    );
     let unread: Vec<(&String, i64)> = clips
         .iter()
         .filter(|(_, c)| c.get("span").is_none())
