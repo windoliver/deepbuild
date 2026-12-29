@@ -119,10 +119,10 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 ### building
 
 - arch.wall@1: a wall between two points with thickness and height, cut by its openings
-- arch.opening@1: a door or window cut into a wall at a distance along it, with sill and swing
+- arch.opening@1: a door or window centred at a distance along a wall, with sill and swing
 - arch.slab@1: a floor or deck from an outline, with holes such as a stair's well
 - arch.roof@1: a gable, hip, shed or other named roof, with pitch and overhang
-- arch.stair@1: a stair of a rise and width, straight or turning, with rails
+- arch.stair@1: a stair of a given rise and width, straight or turning, with rails
 - arch.zone@1: a named room or area on a floor, from an outline with holes
 - arch.level@1: a storey of a building: its elevation and height
 - arch.guard_rail@1: a rail on a slab's edge, skipping sides that meet walls
@@ -227,7 +227,7 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 - cutaway@1: cuts the scene away past up to four planes to show inside
 - instance@1: many copies of an item, placed by columns, a scatter or a logic item's rows
 - effect@1: a GPU effect anchored in the scene: flare, depth of field, plumes, arcs or airflow
-- inset@1: 2D content set into a part's face or cast onto named surfaces, or a view from another camera
+- inset@1: 2D content set into a part's face or cast onto named surfaces, or a view of the document from another camera
 - volume@1: fog that takes the light, a cloud layer, baked smoke or a data grid as a volume
 - mark.bar@1: a bar over each unit of a logic-fed instancer, filled from a logic column, hidden when full unless the unit is selected
 - mesh.logic@1: a mesh a logic item writes during play, chunk by chunk, into fixed-size arrays
