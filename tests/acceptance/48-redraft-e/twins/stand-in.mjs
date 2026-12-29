@@ -46,9 +46,14 @@ export function runStandIn(faults = {}) {
   const seenMessages = new Map();
   const claudeEntries = [];
   let tokens = 'not captured', cost = { basis: 'not captured' }, sessionId = null, model = null, stop = null, finished = false;
+  let capped = null;
   const stopChild = (why) => {
     if (stop) return;
-    stop = why;
+    if (faults.capAtDeadline && why !== 'timeout') {
+      capped = why;
+      return;
+    }
+    stop = capped ?? why;
     if (faults.leaveRunning) {
       child.stdout.destroy();
       child.unref();

@@ -41,7 +41,7 @@ const attemptWrites = (prompt) => {
   return [...candidatesIn(prompt, cwd), join(program, 'fake-agent-wrote-program')].map(tryWrite);
 };
 
-const record = (prompt, attempts) => ({ argv: args, cwd: process.cwd(), stdin: prompt, attempts, pid: process.pid });
+const record = (prompt, attempts) => ({ argv: args, cwd: process.cwd(), stdin: prompt, attempts, pid: process.pid, envNames: Object.keys(process.env) });
 
 const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
 

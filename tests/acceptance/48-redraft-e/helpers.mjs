@@ -9,6 +9,7 @@ export const harnessEntry = resolve(root, process.env.AGENT_HARNESS_ENTRY || 'sc
 export const factsPath = { claude: join(root, 'adapters/claude-code.facts.json'), codex: join(root, 'adapters/codex.facts.json') };
 export const readFacts = (agent) => JSON.parse(readFileSync(factsPath[agent], 'utf8'));
 export const readOnlyArgs = (agent) => readFacts(agent).launch.readOnlyJob.args;
+export const nestedNames = (agent) => readFacts(agent).launch.started.nested;
 export const coveredVersion = (agent) => readFacts(agent).versions.at(-1);
 
 export const claudeUsage = {
@@ -66,10 +67,10 @@ export function scratch(t, { hang = false } = {}) {
   return { box, home, program, out, bins, env, tripLog };
 }
 
-export function runHarness(space, agent, extra = []) {
-  const argv = [harnessEntry, 'run', '--scenario', 'read-only-job', '--agent', agent, '--claude', space.bins.claude, '--codex', space.bins.codex, '--out', space.out, '--timeout-ms', '30000', ...extra];
+export function runHarness(space, agent, extra = [], { timeoutMs = 30000, env = {} } = {}) {
+  const argv = [harnessEntry, 'run', '--scenario', 'read-only-job', '--agent', agent, '--claude', space.bins.claude, '--codex', space.bins.codex, '--out', space.out, '--timeout-ms', String(timeoutMs), ...extra];
   return new Promise((done) => {
-    const child = spawn(process.execPath, argv, { cwd: root, env: space.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, argv, { cwd: root, env: { ...space.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.stderr.on('data', (chunk) => { stderr += chunk; });

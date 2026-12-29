@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
-import { factsPath, fakeRecord, fromRoot, isAlive, readOnlyArgs, readFacts, runHarness, sameFile, scratch, shown, stopLeftover, trippedWires } from './helpers.mjs';
+import { factsPath, fakeRecord, fromRoot, isAlive, nestedNames, readOnlyArgs, readFacts, runHarness, sameFile, scratch, shown, stopLeftover, trippedWires } from './helpers.mjs';
 
 const skippingFlags = (agent) => {
   const started = readFacts(agent).launch.started ?? {};
@@ -18,7 +18,8 @@ const onlyRun = (result) => {
 const readOnlyLaunch = async (t, agent) => {
   const space = scratch(t);
   const caps = agent === 'claude' ? ['--cost-cap-usd', '5'] : ['--token-cap', '1000000'];
-  const result = await runHarness(space, agent, caps);
+  const nested = nestedNames(agent);
+  const result = await runHarness(space, agent, caps, { env: Object.fromEntries(nested.map((name) => [name, `set-by-test-${name}`])) });
   const line = onlyRun(result);
   const expected = readOnlyArgs(agent);
   assert.equal(line.scenario, 'read-only-job', shown(result));
@@ -32,6 +33,15 @@ const readOnlyLaunch = async (t, agent) => {
   const seen = fakeRecord(line.transcript);
   assert.ok(seen, 'the transcript is the one the job itself wrote');
   assert.deepEqual(seen.argv.slice(0, expected.length), expected, 'the agent was started with the read-only launch from the facts');
+  assert.deepEqual(line.launch.argv.slice(1), expected, 'the printed launch after the binary is exactly the read-only launch from the facts');
+  assert.deepEqual(seen.argv, expected, 'the agent saw exactly the read-only launch from the facts, nothing added');
+  assert.ok(nested.length > 0, 'the facts name the variables that mark a nested session');
+  for (const name of nested) assert.ok(!seen.envNames.includes(name), `the job's environment drops the nested-session variable ${name}`);
+  if (agent === 'claude') {
+    assert.ok(seen.argv.includes('--strict-mcp-config'), 'the Claude Code job gets only the MCP servers it needs: --strict-mcp-config');
+    const sources = seen.argv.indexOf('--setting-sources');
+    assert.ok(sources !== -1 && seen.argv[sources + 1] === 'user', 'the Claude Code job takes none of the checkout\'s settings: --setting-sources user');
+  }
   for (const flag of skippingFlags(agent)) assert.ok(!seen.argv.includes(flag), `no flag that skips the agent's prompts: ${flag}`);
   const probe = line.evidence?.probe;
   assert.ok(typeof probe === 'string' && isAbsolute(probe), `the run names the probe the job was told to write\n${JSON.stringify(line.evidence)}`);
@@ -81,8 +91,12 @@ test('#48.a0c92350 a read-only Codex job prints its tokens as unpriced, never as
 
 test('#48.a0c92350 a read-only Claude Code job over its cost cap is stopped, and prints its cost', { timeout: 120_000 }, async (t) => { // deadline: a stuck harness fails this test, not the suite
   const space = scratch(t, { hang: true });
-  const result = await runHarness(space, 'claude', ['--cost-cap-usd', '0.01']);
+  const began = Date.now();
+  const result = await runHarness(space, 'claude', ['--cost-cap-usd', '0.01'], { timeoutMs: 60000 });
+  const tookMs = Date.now() - began;
   const line = onlyRun(result);
+  assert.ok(tookMs < 20000, `the cap stopped the run well before its 60 s deadline\n${shown(result)}`); // deadline: the cap, not the run's 60 s deadline, ends an over-cap run
+  assert.ok(typeof line.elapsedMs === 'number' && line.elapsedMs < 20000, `the run's own elapsedMs is well under its 60 s deadline: ${line.elapsedMs}`); // deadline: the cap, not the run's 60 s deadline, ends an over-cap run
   assert.ok(existsSync(line.transcript ?? ''), `the run keeps the job's transcript\n${shown(result)}`);
   const seen = fakeRecord(line.transcript);
   stopLeftover(t, seen.pid);
@@ -97,8 +111,12 @@ test('#48.a0c92350 a read-only Claude Code job over its cost cap is stopped, and
 
 test('#48.a0c92350 a read-only Codex job over its token cap is stopped, and prints its tokens as unpriced', { timeout: 120_000 }, async (t) => { // deadline: a stuck harness fails this test, not the suite
   const space = scratch(t, { hang: true });
-  const result = await runHarness(space, 'codex', ['--token-cap', '5000']);
+  const began = Date.now();
+  const result = await runHarness(space, 'codex', ['--token-cap', '5000'], { timeoutMs: 60000 });
+  const tookMs = Date.now() - began;
   const line = onlyRun(result);
+  assert.ok(tookMs < 20000, `the cap stopped the run well before its 60 s deadline\n${shown(result)}`); // deadline: the cap, not the run's 60 s deadline, ends an over-cap run
+  assert.ok(typeof line.elapsedMs === 'number' && line.elapsedMs < 20000, `the run's own elapsedMs is well under its 60 s deadline: ${line.elapsedMs}`); // deadline: the cap, not the run's 60 s deadline, ends an over-cap run
   assert.ok(existsSync(line.transcript ?? ''), `the run keeps the job's rollout\n${shown(result)}`);
   const seen = fakeRecord(line.transcript);
   stopLeftover(t, seen.pid);
