@@ -1,0 +1,19 @@
+{
+  "crates/deep-app/src/card.rs": [
+    {
+      "find": [
+        "            .on_click(cx.listener(move |card, _, _, cx| {",
+        "                card.pressed(target, cx);",
+        "            }))"
+      ],
+      "wrong": [
+        "            .on_mouse_up(",
+        "                MouseButton::Left,",
+        "                cx.listener(move |card, _: &MouseUpEvent, _, cx| {",
+        "                    card.pressed(target, cx);",
+        "                }),",
+        "            )"
+      ]
+    }
+  ]
+}

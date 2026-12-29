@@ -12,8 +12,8 @@ use deep_app::question::{Controller, Did, Input, Phase, Target};
 use deep_app::shown::{force_seen, Seen};
 use deep_app::{card, open, record, views};
 use deep_shell::ui::{
-    px, size, AnyWindowHandle, Bounds, Empty, HeadlessAppContext, Point, WindowBounds,
-    WindowOptions, WindowVisibility,
+    note_paints, px, size, take_painted, AnyWindowHandle, Bounds, ElementId, Empty,
+    HeadlessAppContext, Pixels, Point, WindowBounds, WindowOptions, WindowVisibility,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -196,6 +196,23 @@ impl Page {
         self.card(|card| card.state_name())
     }
 
+    fn card_frame(&mut self) -> Bounds<Pixels> {
+        note_paints(true);
+        self.cx
+            .update_window(self.window, |_, window, _| window.refresh())
+            .unwrap();
+        self.frames();
+        let painted = take_painted();
+        note_paints(false);
+        let card = ElementId::from(card::CARD_ID.to_owned());
+        painted
+            .iter()
+            .rev()
+            .find(|painted| painted.id.last() == Some(&card))
+            .expect("the card painted")
+            .bounds
+    }
+
     /// One half of a press on `target`, now.
     fn half(&mut self, target: Target, phase: Phase, source: Source) -> Did {
         let (t, events) = (self.now, record::history());
@@ -247,6 +264,36 @@ fn a_card_hidden_inside_its_interval_arms_only_a_whole_one_after_it_is_shown() {
             "armed"
         ],
         "hidden at 400 ms for 2.5 s, then shown for 0, 499 and 500 ms"
+    );
+}
+
+#[test]
+fn a_page_card_keeps_its_frame_through_a_refused_press_and_its_answer() {
+    let mut page = Page::open(ask(commit()));
+    page.present();
+    let presented = page.card_frame();
+    let early = page.press(NO, Source::Hardware);
+    let said = page.card(|card| card.lines()).pop();
+    let refused = page.card_frame();
+    page.pass(ARM_AFTER);
+    let armed = (page.state(), page.card_frame());
+    let late = page.press(YES, Source::Hardware);
+    let answered = (page.state(), page.card_frame());
+    assert_eq!(
+        (early, said.as_deref(), armed.0, late, answered.0),
+        (
+            Did::Refused,
+            Some("Hold still"),
+            "armed",
+            Did::Answered,
+            "answered"
+        )
+    );
+    assert!(presented.size.height > px(0.));
+    assert_eq!(
+        [refused, armed.1, answered.1],
+        [presented; 3],
+        "the card's frame once refused, armed and answered, against the one it was presented in"
     );
 }
 
