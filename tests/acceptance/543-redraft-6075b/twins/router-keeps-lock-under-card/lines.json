@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/input/look.rs": [
+    {
+      "find": [
+        "        if let Some(asked) = self.card_asked() {"
+      ],
+      "wrong": [
+        "        if let Some(asked) = self.card_asked().filter(|_| false) {"
+      ]
+    }
+  ]
+}
