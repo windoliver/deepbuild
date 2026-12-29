@@ -283,12 +283,7 @@ pub(super) fn names(call: &Value) -> Option<Vec<String>> {
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .map(|n| {
-            MARKS[..NAMES]
-                .iter()
-                .any(|m| *m == n)
-                .then(|| n.to_string())
-        })
+        .map(|n| MARKS[..NAMES].contains(&n).then(|| n.to_string()))
         .collect()
 }
 
