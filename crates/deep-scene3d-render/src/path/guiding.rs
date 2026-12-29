@@ -133,7 +133,7 @@ fn tally(
             .collect();
         running
             .into_iter()
-            .map(|h| h.join().unwrap_or_default())
+            .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
             .collect()
     });
     let mut sum = vec![0u64; bins];
@@ -165,8 +165,8 @@ impl Tree {
             }
         }
         let mut tree = Tree {
-            low,
-            high,
+            low: low.map(|v| v + 0.0),
+            high: high.map(|v| v + 0.0),
             spatial: vec![Spatial {
                 axis: LEAF,
                 child: 0,

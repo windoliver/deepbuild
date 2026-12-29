@@ -72,7 +72,7 @@ const FROM_NEIGHBOR: u64 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u64 = 0x80_0000;
 const SHEET_FOR_SOLID: u64 = 0x100_0000;
 const SKY_SHOWS_AMBIENT: u64 = 1 << 34;
-const SOURCES: [&str; 31] = [
+const SOURCES: [&str; 32] = [
     deep_canvas::lens::WGSL,
     include_str!("path_lens.wgsl"),
     include_str!("path_sobol.wgsl"),
@@ -338,7 +338,7 @@ struct Built {
     ids: wgpu::ComputePipeline,
     resolve: wgpu::RenderPipeline,
     resolve_format: wgpu::TextureFormat,
-    train: std::sync::OnceLock<wgpu::ComputePipeline>,
+    train: OnceLock<wgpu::ComputePipeline>,
 }
 
 impl Built {
@@ -845,7 +845,7 @@ impl Renderer {
             resolve_format: format,
             module,
             pipeline_layout,
-            train: std::sync::OnceLock::new(),
+            train: OnceLock::new(),
         });
     }
 

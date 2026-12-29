@@ -157,6 +157,11 @@ pub(crate) fn asked(
     };
     let guiding = match &path["guiding"] {
         Value::Null => None,
+        g if !g.is_object() => {
+            return Err(bad(
+                "export.path.guiding is {train_samples, max_nodes, bsdf_fraction}",
+            ))
+        }
         g => {
             let fraction = match &g["bsdf_fraction"] {
                 Value::Null => Some(0.5),
@@ -977,7 +982,12 @@ impl Run {
             Some(s) => (s.hash, s.matched, s.maps, s.adapter, None, s.guided),
             None => {
                 let guided = (self.asked.guiding).map(|g| {
-                    self.guide(app, n, g, traced.as_ref().map_or(&[][..], |t| &t.training))
+                    self.guide(
+                        app,
+                        n,
+                        g,
+                        traced.as_ref().map_or(&[][..], |t| t.training.as_slice()),
+                    )
                 });
                 self.traced.push(n);
                 let ms = traced.as_ref().map_or(0.0, |t| t.longest_submission_ms);
