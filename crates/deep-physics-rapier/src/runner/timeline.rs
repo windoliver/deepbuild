@@ -1,9 +1,9 @@
 //! #522: a seek over a stored bake, and physics.determinism (Check input: `physics.determinism`;
 //! tests/acceptance/522/README.md: `seek`, `determinism`). A seek restores the ring's checkpoint at
-//! or before its step and steps on, never re-baking; physics.determinism runs the bake twice from
-//! step 0 and once from each checkpoint before each sampled step, then probes each declared input
-//! from the straight state and each restored one, so equal hashes at the sampled times alone
-//! never pass.
+//! or before its step and steps on, re-baking only a bake the store no longer holds;
+//! physics.determinism runs the bake twice from step 0 and once from each checkpoint before each
+//! sampled step, then probes each declared input from the straight state and each restored one, so
+//! equal hashes at the sampled times alone never pass.
 
 use super::*;
 
@@ -125,10 +125,10 @@ impl Run {
 
     /// `seek`: the bake kept under this world's, track's, span's and frame rate's key, restored
     /// from its ring's checkpoint at or before `to`, stepped to `to` and `play` more steps on its
-    /// track; `no_bake` with none. It never re-bakes and stores nothing. #2035: with `frame`, a
-    /// frame of the bake's rate, in place of `to`, it restores the checkpoint at or before the step
-    /// the frame starts from, steps on to the next one, and answers each output's sample at that
-    /// frame under `outputs`, laid out as the bake's series holds it.
+    /// track; with none it bakes again, storing nothing, and answers `simulated: true`. #2035:
+    /// with `frame`, a frame of the bake's rate, in place of `to`, it restores the checkpoint at or
+    /// before the step the frame starts from, steps on to the next one, and answers each output's
+    /// sample at that frame under `outputs`, laid out as the bake's series holds it.
     pub(super) fn seek(&self, call: &Value) -> Option<Value> {
         let (world, scene) = or_answer!(self.subject(call)?);
         let world = &world;
@@ -155,10 +155,12 @@ impl Run {
                 steps,
                 Some(&self.build.target),
             );
-            let Some(bake) = stored(dir, &key) else {
-                return Ok(
-                    json!({"ok": false, "code": "no_bake", "key": key, "what": "the store holds no bake under this key; a seek reads a bake and never re-bakes"}),
-                );
+            let (bake, simulated) = match stored(dir, &key) {
+                Some(bake) => {
+                    self.cache.read(dir, &key);
+                    (bake, false)
+                }
+                None => (self.rebaked(call, world, (&track, scene.as_ref()))?, true),
             };
             // #2035: the step a frame starts from, and the one after it that a frame between reads.
             let step = occurrence::step_flicks(&w) as u64;
@@ -177,7 +179,7 @@ impl Run {
                 (&track, scene.as_ref()),
                 Some(read),
             )?;
-            let mut reply = json!({"ok": true, "key": key, "from": from, "step_hashes": t.step_hashes, "bodies": t.bodies, "particles": t.particles});
+            let mut reply = json!({"ok": true, "key": key, "from": from, "step_hashes": t.step_hashes, "bodies": t.bodies, "particles": t.particles, "simulated": simulated});
             super::breaking::reply(&mut reply, &t);
             t.crash.reply(&mut reply, call);
             if !t.ragdolls.is_empty() {
@@ -185,6 +187,7 @@ impl Run {
             }
             if let Some(j) = frame {
                 reply["outputs"] = self.drawn(t, &bake, &w, (&rate, flicks), (from, to, j));
+                reply["pixel_hash"] = json!(cache::pixel_hash(&b.read()));
             }
             Ok(reply)
         })();
