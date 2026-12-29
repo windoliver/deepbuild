@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/setup.ts": [
+    {
+      "find": [
+        "      'hooks:codex': () => installCodex(root, record, hook),"
+      ],
+      "wrong": [
+        "      'hooks:codex': () => { installCodex(root, record, hook); writeJson(userFile, { ...current(userFile), deepbuildCodex: true }); },"
+      ]
+    }
+  ]
+}

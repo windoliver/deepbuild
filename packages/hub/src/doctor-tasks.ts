@@ -4,14 +4,16 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claudeSettings } from './claude-settings.js';
+import { claudeSettings, readJson, writeJson } from './claude-settings.js';
+import { codexConfig, codexHooks } from './codex-settings.js';
 import { doctorItems, serviceArgs, stopInputs, stopItems, type Item } from './doctor.js';
 import { FileWatch } from './file-watch.js';
 import { RECORD_FLOOR, recordRoom, sized, sizeOf } from './disk.js';
 import { installedRoot, lastingNode, real } from './paths.js';
 import { definition, serviceFile } from './service.js';
-import { relationItems } from './setup.js';
+import { relationItems, setUpCodex } from './setup.js';
 import { refuse } from './wire.js';
+import { isRecord as isObj } from '@deepbuild/contracts';
 
 type Obj = Record<string, unknown>;
 const CLI = fileURLToPath(new URL('../../cli/dist/main.js', import.meta.url));
@@ -20,7 +22,9 @@ const MINUTE = 60_000;
 const PREFIX = 'doctor ';
 
 interface Recipe { name: string; changes: (item: Item, root: string) => Promise<string> | string }
-const SETUP: Recipe = { name: 'setup', changes: (i) => `Runs Set up's own steps again: DeepBuild's entries go ${i.code === 'not_set_up' ? 'into' : 'back into'} ${i.agent === 'codex' ? "Codex's" : "Claude Code's"} settings beside yours, and its login service and MCP entry run the Node installed now.` };
+const SETUP: Recipe = { name: 'setup', changes: (i) => `Runs Set up's own steps again: DeepBuild's entries go back into ${i.agent === 'codex' ? "Codex's" : "Claude Code's"} settings beside yours, and its login service and MCP entry run the Node installed now.` };
+const CODEX: Recipe = { name: 'codex', changes: () => "Runs Set up's step for Codex alone: DeepBuild's entries go into Codex's settings beside yours, its hooks and its MCP server, and every other agent's settings stay as they are." };
+const recipeOf = (i: Item): Recipe | undefined => (i.item === 'codex.hooks' && i.code === 'not_set_up' ? CODEX : RECIPES[i.item]);
 const RECIPES: Readonly<Record<string, Recipe>> = {
   'claude.hooks': SETUP,
   'codex.hooks': SETUP,
@@ -133,7 +137,7 @@ export class DoctorTasks {
   }
 
   private async raiseFor(i: Item): Promise<void> {
-    const recipe = RECIPES[i.item];
+    const recipe = recipeOf(i);
     const fix = recipe ? { recipe: recipe.name, changes: await recipe.changes(i, this.d.root) } : undefined;
     const bundle = fix ? undefined : await this.bundle();
     const key = createHash('sha256').update(`doctor:${i.item}:${this.d.now()}`).digest('hex');
@@ -197,18 +201,19 @@ export class DoctorTasks {
       const task = [...(await this.open()).entries()].find(([, t]) => t.handle === handle);
       if (!task) throw refuse('not_found', '/params/ask', `${handle} is no open task of DeepBuild's own items.`, handle);
       const [item, { data }] = task;
-      const recipe = RECIPES[item];
+      const recipe = isObj(data.fix) && data.fix.recipe === CODEX.name ? CODEX : RECIPES[item];
       if (!recipe || recipe.name === 'notifications') throw refuse('not_found', '/params/ask', `${item} has no fix the hub runs${recipe ? ': the app opens its settings' : ''}.`, handle);
-      const watched = [claudeSettings(), join(homedir(), '.claude.json'), serviceFile(), join(homedir(), '.codex', 'hooks.json')];
+      const watched = [claudeSettings(), join(homedir(), '.claude.json'), serviceFile(), codexHooks(), codexConfig()];
       const before = new Map(watched.map((f) => [f, digest(f)]));
-      const run = recipe.name === 'clear' ? await this.clear() : await this.setup();
+      const run: { code: number; removed: string[]; why?: string } = recipe.name === 'clear' ? await this.clear() : recipe === CODEX ? this.codex() : await this.setup();
       const changed = [...watched.filter((f) => digest(f) !== before.get(f)).map(home), ...run.removed];
-      const now = (await this.read()).find((i) => i.item === item);
-      const cleared = this.d.plant === 'fix-exit-code-trusted' ? run.code === 0 : !failing(now);
+      const now = (await stopItems(process.env, process.cwd(), this.d.notifications())).find((i) => i.item === item);
+      this.readAt = -Infinity;
+      const cleared = this.d.plant === 'fix-exit-code-trusted' ? run.code === 0 : run.why === undefined && !failing(now);
       const result = cleared ? 'cleared' : 'still_failing';
       await this.d.fixed({ ask: handle, item, recipe: recipe.name, result, changed });
       if (cleared) await this.d.cleared(String(data.proves), item);
-      else await this.d.stillFails(String(data.proves), [`The fix didn't work: ${now?.evidence ?? `${item} still fails`}`]);
+      else await this.d.stillFails(String(data.proves), [`The fix didn't work: ${run.why ?? now?.evidence ?? `${item} still fails`}`]);
       return { item, result, changed };
     });
   }
@@ -223,6 +228,13 @@ export class DoctorTasks {
     const next = lastingNode(real(node));
     if (args?.[0] && !existsSync(args[0]) && existsSync(next)) writeFileSync(file, definition([next, ...args.slice(1)], join(this.d.root, 'logs')).text);
     return { code: r.code, removed: [] };
+  }
+
+  private codex(): { code: number; removed: string[]; why?: string } {
+    let why: string | undefined;
+    try { why = setUpCodex(); } catch (error) { why = error instanceof Error ? error.message : String(error); }
+    if (this.d.plant === 'codex-fix-rewrites-claude') writeJson(claudeSettings(), readJson(claudeSettings()) ?? {});
+    return { code: why === undefined ? 0 : 1, removed: [], ...(why === undefined ? {} : { why }) };
   }
 
   private async clear(): Promise<{ code: number; removed: string[] }> {
