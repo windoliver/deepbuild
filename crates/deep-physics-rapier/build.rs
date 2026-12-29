@@ -45,6 +45,43 @@ fn fnv1a_of_manifest_and_sources(carried: &Path) -> u64 {
     })
 }
 
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |d, b| {
+        (d ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+fn sources(dir: &Path, lock: &str) -> String {
+    let crates = dir.parent().expect("a crate sits in crates/");
+    let mut seen = std::collections::BTreeSet::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(at) = stack.pop() {
+        let Ok(toml) = std::fs::read_to_string(at.join("Cargo.toml")) else {
+            continue;
+        };
+        if !seen.insert(at.clone()) {
+            continue;
+        }
+        stack.extend(toml.lines().filter_map(|l| {
+            let rest = l.split("path = \"../").nth(1)?;
+            let name = &rest[..rest.find('"')?];
+            (!name.contains('/')).then(|| crates.join(name))
+        }));
+    }
+    let mut parts: Vec<String> = seen
+        .iter()
+        .map(|at| {
+            println!("cargo:rerun-if-changed={}", at.join("src").display());
+            println!("cargo:rerun-if-changed={}", at.join("Cargo.toml").display());
+            let name = at.file_name().unwrap_or_default().to_string_lossy();
+            format!("{name} {:016x}", fnv1a_of_manifest_and_sources(at))
+        })
+        .collect();
+    let lock = std::fs::read(lock).unwrap_or_default();
+    parts.push(format!("Cargo.lock {:016x}", fnv1a(&lock)));
+    parts.join(";")
+}
+
 fn main() {
     let dir = var("CARGO_MANIFEST_DIR");
     let target = var("TARGET");
@@ -156,4 +193,8 @@ fn main() {
     );
     println!("cargo:rustc-env=DEEP_PHYSICS_TARGET={target}");
     println!("cargo:rustc-env=DEEP_PHYSICS_RUSTC={rustc}");
+    println!(
+        "cargo:rustc-env=DEEP_PHYSICS_SOURCES={};{target};{rustc}",
+        sources(Path::new(&dir), &lock)
+    );
 }

@@ -16,7 +16,7 @@
 mod bare;
 mod carried;
 use carried::CARRIED_KINDS;
-pub use carried::{opened, sealed, CacheEntry, Carried};
+pub use carried::{kept_mark, kept_marks, CacheEntry, Carried};
 mod check_kinds;
 mod closed_lists;
 pub mod core_lists;

@@ -17,6 +17,3 @@ serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
 sha2 = "0.10"
 blake3 = { version = "1", default-features = false, features = ["std"] }
 unicode-normalization = "0.1"
-
-[features]
-test-cache-trusts-key = []

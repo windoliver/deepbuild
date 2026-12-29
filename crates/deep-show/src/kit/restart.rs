@@ -4,12 +4,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use deep_canvas::canon::{hex, sha256_hex};
-use deep_canvas::registry::{opened, sealed};
+use deep_canvas::registry::{kept_mark, kept_marks};
 use serde_json::{json, Value};
 
 use super::{derive, failure, Case, Ctx, KitCall, PartRun, Rng, Verdict};
 use crate::hub::Hub;
-use crate::kept::BUILD;
 
 pub const PART: &str = "restart";
 const FIXTURE: &str = "restart.bake_and_pages";
@@ -24,6 +23,13 @@ fn kind_of(module: &str) -> Option<&'static str> {
         "physics" => Some("physics.bake"),
         "logic" => Some("logic.pages"),
         _ => None,
+    }
+}
+
+fn digest_of(module: &str) -> String {
+    match module {
+        "physics" => deep_physics_rapier::runner::source_digest(),
+        _ => deep_logic::pages::source_digest(),
     }
 }
 
@@ -88,7 +94,6 @@ struct Kept {
 }
 
 fn physics(hub: &Hub<'_>, doc: &Value, store: &Path) -> Result<Vec<Kept>, Value> {
-    deep_physics_rapier::runner::built_from(BUILD);
     let call = json!({"call": "bake", "world": doc["worlds"]["lab"], "track": [], "steps": STEPS, "store": store});
     let runner = crate::physics::runner(hub.physics_planted());
     let reply = runner.answer(&call).unwrap_or(Value::Null);
@@ -107,19 +112,20 @@ fn logic(doc: &Value, store: &Path) -> Result<Vec<Kept>, Value> {
     let bytes = pages_asset(&doc["assets"]["pager_pages"]);
     let paged = deep_logic::pages::init_pages("pager_pages", &bytes, MAX_PAGES)
         .map_err(|(what, why)| json!({"code": "pages_refused", "what": what, "why": why}))?;
+    let pages = store.join("pages");
     let mut out: Vec<Kept> = Vec::new();
     for (hash, page) in paged.values() {
-        let key = hex(&hash[..16]);
+        let key = hex(hash);
         if out.iter().any(|k| k.key == key) {
             continue;
         }
-        let read = deep_logic::pages::kept(store, &key, BUILD).is_some();
+        let read = deep_logic::pages::kept(&pages, &key).is_some();
         if !read {
-            deep_logic::pages::keep(store, &key, page, BUILD)
+            deep_logic::pages::keep(&pages, &key, page)
                 .map_err(|e| json!({"code": "store", "what": e.to_string()}))?;
         }
         out.push(Kept {
-            path: format!("{key}.page"),
+            path: format!("pages/{key}.page"),
             key,
             read,
         });
@@ -131,11 +137,38 @@ pub fn store_of(hub: &Hub<'_>, call: &KitCall) -> PathBuf {
     (call.store.clone()).unwrap_or_else(|| hub.scenario.evidence.join("cache"))
 }
 
-fn files(dir: &Path) -> BTreeSet<String> {
-    let listed = std::fs::read_dir(dir).into_iter().flatten().flatten();
-    listed
-        .filter_map(|f| f.file_name().into_string().ok())
+fn listed(dir: &Path, at: &str) -> Vec<String> {
+    let names = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    names
+        .filter_map(|f| Some(format!("{at}{}", f.file_name().into_string().ok()?)))
         .collect()
+}
+
+fn files(store: &Path) -> BTreeSet<String> {
+    let mut out: BTreeSet<String> = listed(store, "").into_iter().collect();
+    out.extend(listed(&store.join("pages"), "pages/"));
+    out
+}
+
+fn planted_at(
+    store: &Path,
+    (key, path): (&str, &str),
+    bytes: &[u8],
+    mark: &str,
+) -> std::io::Result<()> {
+    let file = store.join(path);
+    let dir = file.parent().unwrap_or(store);
+    std::fs::create_dir_all(dir)?;
+    for f in std::fs::read_dir(dir)?.flatten() {
+        if f.file_name()
+            .to_string_lossy()
+            .starts_with(&kept_marks(key))
+        {
+            std::fs::remove_file(f.path())?;
+        }
+    }
+    std::fs::write(&file, bytes)?;
+    std::fs::File::create(dir.join(mark)).map(drop)
 }
 
 pub fn side(hub: &Hub<'_>, kept: &Value, store: &Path) -> Value {
@@ -236,7 +269,7 @@ fn read_back(case: &mut Case, (module, kind): (&str, &str), clean: &Clean, reade
         case.fail(Verdict::Fail, failure("restart_read", module, PART, fl));
     }
     case.set("reader_pid", reader["pid"].clone());
-    case.set("source_digest", json!(BUILD));
+    case.set("source_digest", json!(digest_of(module)));
     case.set("reads", json!(reads));
     case.set("removed", json!(removed));
     case.set("rebuilt", json!(rebuilt));
@@ -298,20 +331,17 @@ fn planted(
     let Some((key, path, bytes)) = made.first() else {
         return broken(&mut case, ctx.module, json!("the fixture names no entry"));
     };
-    let other = sha256_hex(format!("a build other than {BUILD}").as_bytes());
-    let (plant, digest) = match how {
-        "short" => (
-            bytes[..bytes.len().saturating_sub(1)].to_vec(),
-            BUILD.to_string(),
-        ),
-        _ => (
-            sealed(opened(bytes, BUILD).unwrap_or_default(), &other),
-            other,
-        ),
+    let ours = digest_of(ctx.module);
+    let digest = match how {
+        "short" => ours.clone(),
+        _ => sha256_hex(format!("a build other than {ours}").as_bytes()),
     };
-    let written =
-        std::fs::create_dir_all(store).and_then(|()| std::fs::write(store.join(path), &plant));
-    if let Err(e) = written {
+    let plant = match how {
+        "short" => bytes[..bytes.len().saturating_sub(1)].to_vec(),
+        _ => bytes.clone(),
+    };
+    let mark = kept_mark(key, &digest, &sha256_hex(bytes));
+    if let Err(e) = planted_at(store, (key.as_str(), path.as_str()), &plant, &mark) {
         return broken(&mut case, ctx.module, json!(e.to_string()));
     }
     let entry = format!("{kind}:{key}");

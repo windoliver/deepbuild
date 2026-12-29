@@ -245,6 +245,9 @@ fn baked(dir: &str, key: &str) -> bool {
 }
 
 fn mark(id: &Id, e: Option<&Entry>) -> Result<(), Value> {
+    if e.is_none() {
+        super::unmarked(Path::new(&id.0), &id.1).map_err(|err| json!({"ok": false, "code": "store", "what": format!("the entry {}'s build mark couldn't be removed: {err}", id.1)}))?;
+    }
     for m in MARKS {
         let path = Path::new(&id.0).join(format!("{}.{m}", id.1));
         let done = match e.is_some_and(|e| e.marked(m)) {

@@ -462,7 +462,8 @@ impl<'a> Hub<'a> {
                 twin.is_some()
             });
         }
-        if let Some(named) = &call.fixtures {
+        let held = |n: &Vec<String>| manifest.fixtures.iter().any(|f| n.contains(&f.name));
+        if let Some(named) = call.fixtures.as_ref().filter(|n| held(*n)) {
             manifest.fixtures.retain(|f| named.contains(&f.name));
         }
         let mut modules = Vec::new();

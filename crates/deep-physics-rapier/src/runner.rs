@@ -287,25 +287,37 @@ fn rate(call: &Value) -> Result<(String, i64), Value> {
 fn stored(dir: &str, key: &str) -> Option<Value> {
     cache::counted();
     let bytes = std::fs::read(Path::new(dir).join(format!("{key}.json"))).ok()?;
-    let payload = deep_canvas::registry::opened(&bytes, built())?;
-    let record: Value = serde_json::from_slice(payload).ok()?;
-    (record["key"] == key).then_some(record)
+    let whole = &bytes[..bytes.iter().rposition(|b| *b != 0).map_or(0, |i| i + 1)];
+    let sha256 = deep_canvas::canon::sha256_hex(whole);
+    let mark = deep_canvas::registry::kept_mark(key, &source_digest(), &sha256);
+    if !cfg!(feature = "test-cache-trusts-key") && !Path::new(dir).join(mark).exists() {
+        return None;
+    }
+    serde_json::from_slice(whole).ok()
 }
 
-static BUILT_FROM: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
-
-pub fn built_from(source_digest: &'static str) {
-    let _ = BUILT_FROM.set(source_digest);
+pub fn source_digest() -> String {
+    deep_canvas::canon::sha256_hex(env!("DEEP_PHYSICS_SOURCES").as_bytes())
 }
 
-fn built() -> &'static str {
-    BUILT_FROM.get().copied().unwrap_or_default()
+fn unmarked(dir: &Path, key: &str) -> std::io::Result<()> {
+    let prefix = deep_canvas::registry::kept_marks(key);
+    let Ok(listing) = std::fs::read_dir(dir) else {
+        return Ok(());
+    };
+    for f in listing.flatten() {
+        if f.file_name().to_string_lossy().starts_with(&prefix) {
+            std::fs::remove_file(f.path())?;
+        }
+    }
+    Ok(())
 }
 
 /// Keeps `record` in `dir` under `key`, written whole before it is named.
 fn keep(dir: &str, key: &str, record: &[u8], len: u64) -> Result<(), Value> {
     cache::counted();
-    let record = &deep_canvas::registry::sealed(record, built());
+    let sha256 = deep_canvas::canon::sha256_hex(record);
+    let mark = deep_canvas::registry::kept_mark(key, &source_digest(), &sha256);
     let dir = Path::new(dir);
     // The temporary name is taken once the folder exists: a build with no files (wasm32) has no process ID either.
     std::fs::create_dir_all(dir)
@@ -315,7 +327,9 @@ fn keep(dir: &str, key: &str, record: &[u8], len: u64) -> Result<(), Value> {
             let file = std::fs::OpenOptions::new().write(true).open(&tmp)?;
             file.set_len(len.max(record.len() as u64))?;
             drop(file);
-            std::fs::rename(&tmp, dir.join(format!("{key}.json")))
+            unmarked(dir, key)?;
+            std::fs::rename(&tmp, dir.join(format!("{key}.json")))?;
+            std::fs::File::create(dir.join(&mark)).map(drop)
         })
         .map_err(|e| json!({"ok": false, "code": "store", "what": format!("the bake couldn't be kept in the store: {e}")}))
 }

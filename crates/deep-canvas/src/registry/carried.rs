@@ -23,25 +23,12 @@ impl CacheEntry {
     }
 }
 
-pub fn sealed(payload: &[u8], source_digest: &str) -> Vec<u8> {
-    let sha256 = crate::canon::sha256_hex(payload);
-    let trailer = serde_json::json!({"source_digest": source_digest, "sha256": sha256});
-    let mut out = payload.to_vec();
-    out.push(b'\n');
-    out.extend(trailer.to_string().into_bytes());
-    out
+pub fn kept_marks(key: &str) -> String {
+    format!("{key}.built-")
 }
 
-pub fn opened<'b>(bytes: &'b [u8], source_digest: &str) -> Option<&'b [u8]> {
-    let end = bytes.iter().rposition(|b| *b != 0).map_or(0, |i| i + 1);
-    let cut = bytes[..end].iter().rposition(|b| *b == b'\n')?;
-    let payload = &bytes[..cut];
-    if cfg!(feature = "test-cache-trusts-key") {
-        return Some(payload);
-    }
-    let trailer: serde_json::Value = serde_json::from_slice(&bytes[cut + 1..end]).ok()?;
-    let built_here = trailer["source_digest"] == source_digest;
-    (built_here && trailer["sha256"] == crate::canon::sha256_hex(payload)).then_some(payload)
+pub fn kept_mark(key: &str, source_digest: &str, sha256: &str) -> String {
+    format!("{}{source_digest}-{sha256}", kept_marks(key))
 }
 
 impl Registrar {
