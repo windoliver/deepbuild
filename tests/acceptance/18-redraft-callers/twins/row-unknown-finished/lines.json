@@ -1,0 +1,12 @@
+{
+  "packages/record/src/projections.ts": [
+    {
+      "find": [
+        "        const state = str(d.state);"
+      ],
+      "wrong": [
+        "        const state = str(d.state) === 'unknown' ? 'finished' : str(d.state);"
+      ]
+    }
+  ]
+}

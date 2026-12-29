@@ -1,0 +1,14 @@
+[
+  {
+    "name": "codex-desktop-0179-held-stop-delete.mp4",
+    "bytes": 122850,
+    "sha256": "137c830a7e4946bb90420824958c804b12fd00f944376144daa585c807882ff8",
+    "commit": "e856cdea06581765f20d7555075b08e8411514fb"
+  },
+  {
+    "name": "codex-desktop-0179-verdict-line-archive.mp4",
+    "bytes": 414793,
+    "sha256": "86af3f91c221683efd84ce6146cc25657416b2b9e2fbfd8a36987bcec5c32fc2",
+    "commit": "e856cdea06581765f20d7555075b08e8411514fb"
+  }
+]

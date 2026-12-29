@@ -5,10 +5,13 @@
 // cut loses exactly what a power cut would: every NORMAL commit after the last FULL one.
 import { closeSync, constants, existsSync, fsyncSync, openSync, renameSync, rmSync, statSync, writeFileSync, writeSync, type Dirent } from 'node:fs';
 import { copyFile, mkdir, open, readdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import Database, { type Statement } from 'better-sqlite3';
 import type { Backend } from '@deepbuild/record';
+import { FLUSH_NEEDS_WRITE, syncPath, writeSynced } from './synced-write.js';
 import type { VfsSettings } from './wire.js';
+
+export { syncPath, writeSynced };
 
 type PointKind = 'commit' | 'log_pos_block' | 'spool_read' | 'spool_removal' | 'evidence_rename' | 'rules_rewrite' | 'journal_rewrite' | 'terminals_rewrite'
   // An agent sync's (#148): its crash journal durable, a target renamed into place, that target's folder flushed, the sync recorded complete.
@@ -50,27 +53,11 @@ export const disk: Durable = {
 };
 
 type Db = Database.Database;
-const FLUSH_NEEDS_WRITE = process.platform === 'win32';
 
 /** Replaces a state file atomically; callers that need durability use writeSynced. */
 export function writeAtomic(path: string, bytes: Uint8Array): void {
   writeFileSync(`${path}.tmp`, bytes, { mode: 0o600 });
   renameSync(`${path}.tmp`, path);
-}
-
-/** Writes `bytes` to `path` whole and synced: a temp file, fsync, then a rename. */
-export function writeSynced(path: string, bytes: Uint8Array): void {
-  const tmp = `${path}.tmp`;
-  const fd = openSync(tmp, 'w', 0o600);
-  try {
-    writeSync(fd, bytes);
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-  renameSync(tmp, path);
-  // The rename lasts only once its folder is synced too.
-  syncPath(dirname(path));
 }
 
 /**
@@ -81,17 +68,6 @@ export function keepAside(path: string, bytes: Uint8Array, now: number): string 
   const aside = `${path}.${new Date(now).toISOString().replace(/:/g, '-')}`;
   writeSynced(aside, bytes);
   return aside;
-}
-
-/** Syncs the file or folder at `path`: its bytes, or for a folder the names in it. */
-export function syncPath(path: string): void {
-  if (FLUSH_NEEDS_WRITE && statSync(path).isDirectory()) return;
-  const fd = openSync(path, FLUSH_NEEDS_WRITE ? 'r+' : 'r');
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
 }
 
 /** Syncs the file or folder at `path` without holding up the thread. */

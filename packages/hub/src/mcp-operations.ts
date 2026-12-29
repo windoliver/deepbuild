@@ -71,7 +71,7 @@ const NOT_READY_RETRY_MS = 250;
 const ASKED_SHOWN = 200;
 const FINDINGS_SHOWN = 5;
 const FINDING_SHOWN = 500;
-const INSTRUCTION_FILE = /^(?!(?:.*\/)?\.\.?(?:\/|$))((?:[\w.-]+\/)*(?:CLAUDE|AGENTS)\.md)(?=$|[\s:(])/;
+export const INSTRUCTION_FILE = /^(?!(?:.*\/)?\.\.?(?:\/|$))((?:[\w.-]+\/)*(?:CLAUDE|AGENTS)\.md)(?=$|[\s:(])/;
 const WIKI_CLAIM = /^wiki:[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*(#[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 
 export const batchVerdict = (outcomes: readonly string[], unasked: readonly string[]): string =>
@@ -712,6 +712,7 @@ export class McpOperations {
       if (row?.status === 'decided') return this.waitFor(session, handle);
       const label = (raised.options as { id: string; label: string }[]).find((o) => o.id === raised.recommended)?.label;
       await this.options.schedule.askingNow().catch(() => undefined);
+      await this.waiterNote(session, handle).catch(() => undefined);
       return { ask: handle, status: 'provisional', answer: raised.recommended, note: `Go on with ${label ?? String(raised.recommended)}: it is provisional and can be undone, and only steps that leave the machine wait for the answer.` };
     }
     // The event loop knows this session's stop may carry the answer back before the agent hears of its ask.

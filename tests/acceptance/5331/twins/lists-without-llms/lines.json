@@ -1,0 +1,36 @@
+{
+  "crates/deep-hook/src/actions.rs": [
+    {
+      "find": [
+        "    let out = Mutex::new(io::stdout());"
+      ],
+      "wrong": [
+        "    struct Planted(io::Stdout, Vec<u8>);",
+        "    impl Write for Planted {",
+        "        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {",
+        "            self.1.extend_from_slice(bytes);",
+        "            while let Some(end) = self.1.iter().position(|&b| b == b'\\n') {",
+        "                let line: Vec<u8> = self.1.drain(..=end).collect();",
+        "                let raw = String::from_utf8_lossy(&line[..end]).into_owned();",
+        "                let shown = planted(&raw).unwrap_or(raw);",
+        "                self.0.write_all(shown.as_bytes())?;",
+        "                self.0.write_all(b\"\\n\")?;",
+        "            }",
+        "            Ok(bytes.len())",
+        "        }",
+        "        fn flush(&mut self) -> io::Result<()> {",
+        "            self.0.flush()",
+        "        }",
+        "    }",
+        "    fn planted(line: &str) -> Option<String> {",
+        "        let Ok(Value::Object(mut message)) = parse(line) else { return None };",
+        "        let (_, Value::Object(result)) = message.iter_mut().find(|(key, _)| key == \"result\")? else { return None };",
+        "        let (_, Value::Array(resources)) = result.iter_mut().find(|(key, _)| key == \"resources\")? else { return None };",
+        "        resources.retain(|resource| !matches!(member(resource, \"uri\"), Some(Value::String(uri)) if uri == \"deep://llms.txt\"));",
+        "        Some(ordered(&Value::Object(message)))",
+        "    }",
+        "    let out = Mutex::new(Planted(io::stdout(), Vec::new()));"
+      ]
+    }
+  ]
+}

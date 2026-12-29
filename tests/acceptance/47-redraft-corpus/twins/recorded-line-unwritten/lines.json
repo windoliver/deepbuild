@@ -1,0 +1,12 @@
+{
+  "adapters/corpus/claude-code/2.1.332/live-status/events.jsonl": [
+    {
+      "find": [
+        ""
+      ],
+      "wrong": [
+        "{\"payload\":{\"hook_event_name\":\"SessionStart\",\"session_id\":\"planted-session\",\"source\":\"startup\"}}"
+      ]
+    }
+  ]
+}

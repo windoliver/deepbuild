@@ -1,0 +1,12 @@
+{
+  "scripts/spark-run/run.mjs": [
+    {
+      "find": [
+        "  return { ask: lines[asked], order, go: order && given.test(order) ? order : null, spent: lines.slice(0, asked).some((line) => given.test(line)) };"
+      ],
+      "wrong": [
+        "  return { ask: lines[asked], order, go: lines.find((line) => line.startsWith(`GO ${name}`)) ?? null, spent: lines.slice(0, asked).some((line) => given.test(line)) };"
+      ]
+    }
+  ]
+}

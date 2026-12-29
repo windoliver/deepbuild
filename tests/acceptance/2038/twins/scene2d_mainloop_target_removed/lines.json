@@ -1,0 +1,17 @@
+{
+  "packs/scene_m-1.3.0/census.json": [
+    {
+      "find": [
+        "      \"name\": \"MainLoop\",",
+        "      \"state\": \"refused\",",
+        "      \"reason\": \"imperative\",",
+        "      \"target\": \"a logic@1 item, whose program runs one fixed step per tick at its `step_rate` (60 Hz unless written) and counts steps: what a callback did every frame its program does every step, and a wait is a step count, such as 30 steps for half a second at 60 Hz\""
+      ],
+      "wrong": [
+        "      \"name\": \"MainLoop\",",
+        "      \"state\": \"refused\",",
+        "      \"reason\": \"imperative\""
+      ]
+    }
+  ]
+}

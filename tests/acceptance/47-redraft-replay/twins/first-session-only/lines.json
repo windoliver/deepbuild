@@ -1,0 +1,12 @@
+{
+  "scripts/corpus.mjs": [
+    {
+      "find": [
+        "      const recorded = new Set(sessions.flatMap(({ cases }) => cases.map(({ payload }) => payload?.hook_event_name)));"
+      ],
+      "wrong": [
+        "      const recorded = new Set(sessions.slice(0, 1).flatMap(({ cases }) => cases.map(({ payload }) => payload?.hook_event_name)));"
+      ]
+    }
+  ]
+}

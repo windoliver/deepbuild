@@ -844,7 +844,20 @@ pub(super) fn sources_of(piece: &Value) -> Result<Sources, Refused> {
             sources.insert(name.to_string(), read.clone());
         }
     }
+    let reads_clock = |(_, item): (&String, &Value)| {
+        let mut reads = deep_canvas::document::elements_in(item.pointer("/params/reads"));
+        reads.any(|r| r == crate::clock::READING)
+    };
+    if deep_canvas::document::entries_in(piece.get("items")).any(reads_clock) {
+        sources.insert(crate::clock::READING.into(), crate::clock::read());
+    }
     for (name, src) in deep_canvas::document::entries_in(piece.get("sources")) {
+        if name == "clock" {
+            return Err(Refused(
+                json!({"ok": false, "code": "bad_input", "source": name,
+                "what": "clock names the first-party clock source, which a piece reads without declaring it"}),
+            ));
+        }
         sources.insert(format!("reading:{name}"), source(name, src)?);
     }
     Ok(sources)

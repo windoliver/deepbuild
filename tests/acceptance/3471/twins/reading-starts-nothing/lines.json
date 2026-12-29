@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/ready.ts": [
+    {
+      "find": ["const STARTS_FIRST = new Set(['reading-starts-first', 'reading-starts-first-ready', 'next-starts-first-ready']);"],
+      "wrong": ["const STARTS_FIRST = new Set<string>([]);"]
+    }
+  ]
+}

@@ -20,6 +20,11 @@
       "types": "./src/json.ts",
       "development": "./src/json.ts",
       "default": "./dist/json.js"
+    },
+    "./clock": {
+      "types": "./src/clock.ts",
+      "development": "./src/clock.ts",
+      "default": "./dist/clock.js"
     }
   },
   "scripts": {

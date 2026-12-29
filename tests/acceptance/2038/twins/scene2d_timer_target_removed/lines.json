@@ -1,0 +1,17 @@
+{
+  "packs/scene_m-1.3.0/census.json": [
+    {
+      "find": [
+        "      \"name\": \"Timer\",",
+        "      \"state\": \"refused\",",
+        "      \"reason\": \"imperative\",",
+        "      \"target\": \"a logic@1 item that counts steps at its `step_rate`: wait_time seconds is a step count of wait_time × step_rate (60 steps for 1 s at 60 Hz), and the program acts when its count reaches it, never by frame time\""
+      ],
+      "wrong": [
+        "      \"name\": \"Timer\",",
+        "      \"state\": \"refused\",",
+        "      \"reason\": \"imperative\""
+      ]
+    }
+  ]
+}
