@@ -19,7 +19,7 @@ use super::rules::{State, Then, PLAYING, QUIT};
 use super::{level_words, Kind, Shell, PAUSE};
 use crate::piece::{check_in, History, Piece};
 use crate::play::{full, piece_of};
-use crate::track::Entry;
+use crate::track::{Entry, Given};
 use crate::world::{Failed, Record, World};
 use crate::Planted;
 
@@ -74,6 +74,7 @@ pub struct Plants {
     pub replay_ignores_skip: bool,
     pub replay_draws_held_state: bool,
     pub replay_framed_at_held_step: bool,
+    pub actions_as_written: bool,
 }
 
 /// A loaded level: its piece and world, the steps it has run, and how a device reaches its actions.
@@ -88,7 +89,7 @@ pub struct LevelRun {
     pub actions: Vec<Action>,
     /// Touch zones in the view's pixels: the action each writes and its box.
     pub zones: Vec<(String, Box4)>,
-    pending: Vec<(String, f64)>,
+    pending: Vec<(String, u32)>,
     given: Vec<(String, usize, f64)>,
     hides_settings: bool,
 }
@@ -741,7 +742,7 @@ impl<'a> Run<'a> {
             Input::Drag(_) => None,
         };
         if let Some(a) = action.cloned() {
-            level.pending.push((a.control, a.index as f64));
+            level.pending.push((a.control, a.index as u32));
         }
     }
 
@@ -831,7 +832,7 @@ impl<'a> Run<'a> {
             })?;
         let step = piece.items.first().map_or(STEP, |i| i.step);
         let ids = piece.items.iter().map(|i| i.id.clone()).collect();
-        let actions = actions_of(doc);
+        let actions = actions_of(doc, self.plants.actions_as_written);
         let zones = zones_of(doc, self.size);
         self.entered.push(
             json!({"level": l, "step": self.step, "carry": taken.as_ref().map(|t| t.2.clone()),
@@ -870,7 +871,12 @@ impl<'a> Run<'a> {
                 *last = now;
             }
         }
-        for (control, value) in std::mem::take(&mut level.pending) {
+        for (control, of) in std::mem::take(&mut level.pending) {
+            let value = Given::Action {
+                tag: 0,
+                of,
+                values: [0, 0],
+            };
             let entry = Entry::by("you", k * level.step, control, value);
             level.world.push(entry).map_err(refused)?;
         }
@@ -1033,7 +1039,11 @@ impl<'a> Run<'a> {
     }
 
     pub fn keys_read(&self) -> BTreeSet<String> {
-        let levels = self.shell.levels.iter().flat_map(|l| actions_of(&l.doc));
+        let levels = self
+            .shell
+            .levels
+            .iter()
+            .flat_map(|l| actions_of(&l.doc, false));
         (MENU_KEYS.iter().map(ToString::to_string))
             .chain(self.shell.pause.keys.iter().cloned())
             .chain(levels.flat_map(|a| a.keys))
@@ -1407,6 +1417,7 @@ pub fn plants_of(name: Option<&str>) -> Plants {
         replay_ignores_skip: name == Some("replay-ignores-skip"),
         replay_draws_held_state: name == Some("replay-draws-held-state"),
         replay_framed_at_held_step: name == Some("replay-framed-at-held-step"),
+        actions_as_written: name == Some("actions-as-written"),
     }
 }
 
