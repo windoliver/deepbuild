@@ -1382,7 +1382,7 @@ pub(crate) fn guiding_probe(app: &mut App, out: &str, call: &Value) -> Value {
     let Some(tree) = tree else {
         return crate::refusal::refused(
             "bad_input",
-            format!("frame {frame} built no guiding tree: the final asks for no path.guiding, or traces no frame {frame}"),
+            format!("frame {frame} built no guiding tree: the final asks for no path.guiding, traces no frame {frame}, or restores it from the frame store"),
         );
     };
     let lobes = tree.lobes();
