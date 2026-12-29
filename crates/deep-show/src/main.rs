@@ -1108,10 +1108,9 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || *p == deep_canvas_marks::axes3d::TAKES_ANY_KIND
                 // #548's deep_query region map that lays the reads out by name.
                 || *p == logic::MAP_READS_BY_NAME
-                || deep_canvas_motion::states::PLANTED.contains(p)
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || hub::dry_run::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME || *p == frames::slowed::DROPS_CHILD_TIME || *p == print::PRINTS_HIDDEN_COVERAGE
-                || caption_design::PLANTED.contains(p) || screen::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || kit::history::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
+                || caption_design::PLANTED.contains(p) || screen::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || kit::history::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p) || deep_canvas_motion::states::PLANTED.contains(p)
                 || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || query::pixel_rows::PLANTED.contains(p) || export::WEB_PLANTED.contains(p) || export::shells::PLANTED.contains(p) || maps::imports::PLANTED.contains(p)
         })
         .map(str::to_string);

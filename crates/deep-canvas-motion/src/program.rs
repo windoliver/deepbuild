@@ -977,59 +977,7 @@ impl Program {
             self.motion.placements[p].timing.runs = runs;
             self.motion.placements[p].timing.closes = closes;
         }
-        for p in 0..self.motion.placements.len() {
-            let Some(switch) = &self.motion.placements[p].blending.switch else {
-                continue;
-            };
-            if switch.array {
-                let (first, changes) = crate::blend2::array_changes(&self.motion.arrays, &switch.control);
-                let entered = (switch.restart)
-                    .then(|| {
-                        let first = (first == switch.case).then_some(0);
-                        let into = changes.iter().filter(|c| c.1 == switch.case).map(|c| c.0);
-                        first.into_iter().chain(into).collect()
-                    })
-                    .unwrap_or_default();
-                let placement = &mut self.motion.placements[p];
-                placement.timing.runs = entered;
-                if let Some(switch) = &mut placement.blending.switch {
-                    switch.first = first;
-                    switch.changes = changes;
-                }
-                continue;
-            }
-            let Some(first) = default_of(&switch.control).cloned() else {
-                return Err(Refused::new(
-                    "ref_unresolved",
-                    format!("placements/{}/switch/control", self.motion.placements[p].id),
-                ));
-            };
-            let entries = entries_of(&self.options.input, &switch.control);
-            // A synced change waits for the placement's next pass, or for the change before it.
-            let placement = &self.motion.placements[p];
-            let pass = placement
-                .active_for(self.motion.clip(&placement.clip).map_or(1, |c| c.span))
-                / i64::from(placement.count);
-            let (sync, origin) = (switch.sync, placement.start);
-            let mut held = first.clone();
-            let mut changes: Vec<(i64, Value)> = Vec::new();
-            for e in entries {
-                if e.value != held {
-                    held = e.value.clone();
-                    let at = if sync {
-                        origin + (e.t - origin + pass - 1).div_euclid(pass) * pass
-                    } else {
-                        e.t
-                    };
-                    changes.push((at, held.clone()));
-                }
-            }
-            if let Some(switch) = &mut self.motion.placements[p].blending.switch {
-                switch.first = first;
-                switch.changes = changes;
-            }
-        }
-        Ok(())
+        self.fill_switches(controls)
     }
 
     /// `control`'s input track entries in time order, with values as numbers.
@@ -2455,6 +2403,7 @@ fn pose(slots: &[f64], first: usize) -> crate::constraint::Pose {
 
 mod groups;
 mod parent;
+mod switches;
 mod placed;
 use parent::parent_to;
 
