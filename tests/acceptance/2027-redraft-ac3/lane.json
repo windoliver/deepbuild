@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: answers.test.ts builds deep-drive with deep-app/test-confirm into this checkout's target/ through tests/acceptance/1461's builds and copies it out, then draws the replica's window, which renders on macOS only", "timed": [], "slow": ["answers.test.ts"] }
