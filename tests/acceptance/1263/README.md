@@ -72,6 +72,15 @@ as yours at once. It is the wrong fix the issue names. Laid over a checkout (`tw
 session's "all done?" (AC2's twin test) and the scheduled one whose entry comes after its hook (AC4) from the record,
 and records both as `person`, so both of those tests fail on it.
 
+`twins/scheduled-as-person/lines.json` holds AC4's second twin, its wrong lines in `packages/hub/src/hookmap.ts`:
+`mappedHook` takes a prompt its transcript entry maps to `scheduled` for yours, so a `/loop` tick's origin reads
+`person` wherever the entry is read, the way main's `continuation-as-person` plant takes an automatic continuation for
+yours. It is a hub that reads a scheduled "all done?" as yours though the transcript already shows its entry as a
+scheduled tick. On it the scheduled "all done?" whose entry is written before its hook is answered from the record
+(its reply blocks it, so its first assertion fails), and the one whose entry comes after its hook is recorded `person`
+once its entry is placed (its `from` assertion fails). AC2's tests don't reach it: neither of their prompts has a
+scheduled entry, so AC2 stays with `unplaced-is-person` alone.
+
 ## At the base
 
 The typed "all done?" test fails at the base: the prompt goes on to the model (no block), and the prompt is recorded
@@ -99,3 +108,18 @@ Every test's title, criterion ID, step and expected value is as drafted.
   same two wrong functions as the whole file had, without the file's header lines.
 - `BASE-FAILURE.txt` and `TWINS-RUN.txt` are the drafted runs at `9d7cdc65d8`, with the pauses and the whole-file twin;
   this redraft has not been run.
+
+## Deviations: the redraft for AC4's entry-before test
+
+Redrafted blind on main `07ad88b27e`, from the issue, the design, this suite and the proof tool alone, because the
+before lane, run on the change merged with main, found the scheduled "all done?" whose entry is written before its hook
+failing on neither the merge base nor its planted wrong program: main already answers that order, and
+`unplaced-is-person` changes only prompts with no entry yet. Every test's title, criterion ID, step and expected value
+is as drafted, and `unplaced-is-person` is unchanged.
+
+- AC4 now lists a second twin, `scheduled-as-person` (The planted wrong program, above). The proof counts a test proven
+  when any one of its criterion's twins fails it at its assertion, so the entry-after test stays proven by either twin
+  and AC2's tests by `unplaced-is-person`.
+- Its lines are in `packages/hub/src/hookmap.ts`, a file the change leaves as main has it, so the twin applies over the
+  change as well as over main; its one `find` matches there once.
+- Neither twin has been run on this redraft: no install, build or test ran for it.
