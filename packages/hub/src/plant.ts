@@ -54,6 +54,7 @@ const names = [
   // #1349's: a hub that closes an agent's sign-in task when the sign-in command `signin.open` started ends, with no probe.
   'closes-on-return',
   'fix-leaves-item-failing', 'fix-exit-code-trusted', 'second-item-list', 'starts-on-full-disk', 'offline-spends-attempts', 'clear-takes-record-file',
+  'codex-fix-rewrites-claude',
   // #33's gate@1 corpus: a gate that counts a check whose own files the claim edited as approved, reads a command check's
   // result from its exit status alone, judges a retry's run alone, or counts only files under the test folders as a check's own.
   'edited-check-approved', 'verdict-from-exit-status', 'empty-commit-run-alone', 'own-files-test-folders-only',

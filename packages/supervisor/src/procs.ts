@@ -1,5 +1,6 @@
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { readlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Launch } from './types.js';
@@ -186,6 +187,28 @@ export function processAlive(pid: number): boolean | undefined {
   }
 }
 export const alive = (pid: number): boolean => processAlive(pid) !== false;
+
+export async function workingFolders(procs: readonly { pid: number; start: string }[]): Promise<Map<number, string | null>> {
+  const found = new Map<number, string | null>();
+  if (process.platform !== 'linux' && process.platform !== 'darwin') return found;
+  const now = await table(procs.map((p) => p.pid)).catch(() => new Map<number, Proc>());
+  const same = procs.filter((p) => p.start !== '' && now.get(p.pid)?.start === p.start).map((p) => p.pid);
+  if (!same.length) return found;
+  if (process.platform === 'linux') {
+    for (const pid of same) found.set(pid, await readlink(`/proc/${pid}/cwd`).catch(() => null));
+    return found;
+  }
+  const listed = await new Promise<string>((done) => {
+    execFile('/usr/sbin/lsof', ['-w', '-a', '-p', same.join(','), '-d', 'cwd', '-Fpn'], { timeout: 3000, killSignal: 'SIGKILL', env: { ...process.env, LC_ALL: 'C' } }, (error, stdout) => done(error?.killed || error?.signal ? '' : String(stdout ?? '')));
+  });
+  for (const p of same) found.set(p, null);
+  let pid = -1;
+  for (const line of listed.split('\n')) {
+    if (line.startsWith('p')) pid = Number(line.slice(1));
+    else if (line.startsWith('n/') && same.includes(pid)) found.set(pid, line.slice(1));
+  }
+  return found;
+}
 
 export async function groupMembers(pgid: number | undefined): Promise<number[] | null> {
   if (!pgid || !alive(-pgid)) return [];

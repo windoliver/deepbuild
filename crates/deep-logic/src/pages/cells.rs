@@ -523,7 +523,7 @@ pub fn register(r: &mut Registrar) {
         &[],
         "",
     )
-    .described("streams a large world in cells around a logic item's anchor, loading and unloading by radius");
+    .described("streams a large world in cells by radius around a logic item's anchor");
     r.rule("world.cells", rule);
     r.code(
         CAMERA_ANCHOR,

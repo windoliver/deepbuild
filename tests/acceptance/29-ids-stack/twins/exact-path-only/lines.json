@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/stack.ts": [
+    {
+      "find": [
+        "const under = (path: string, tree: string): boolean => path === tree || path.startsWith(`${tree.replace(/\\/+$/, '')}/`);"
+      ],
+      "wrong": [
+        "const under = (path: string, tree: string): boolean => path === tree;"
+      ]
+    }
+  ]
+}

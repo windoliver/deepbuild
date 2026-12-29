@@ -12,8 +12,7 @@ use serde_json::{json, Value};
 pub const FLICKS: i64 = deep_canvas::camera::FLICKS_PER_SECOND;
 
 pub const KIND: &str = "net@1";
-pub const LINE: &str =
-    "a match for two to eight players over a relay, stepped in lockstep with rollback";
+pub const LINE: &str = "a match of 2 to 8 players over a relay, in lockstep with rollback";
 
 pub(crate) fn ranged(
     name: &'static str,
