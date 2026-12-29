@@ -11,7 +11,7 @@ export const LIMITS = {
   proofSeconds: 3300,
   proofSecondsMost: 7200,
   wrongProgramsInTheHour: 20,
-  secondsAWrongProgram: 60,
+  secondsAWrongProgram: 61,
   longerProofsUntil: '2027-02-01',
   buildWaitMinutes: 240,
   testWaitMinutes: 30,
@@ -138,7 +138,7 @@ export function counterOf({ run: [program, ...args] }) {
 const namedIn = (file) => {
   try {
     const twins = JSON.parse(readFileSync(file, 'utf8')), lists = Object.values(twins), names = lists.flat();
-    return !Array.isArray(twins) && lists.every(Array.isArray) && names.every((name) => typeof name === 'string' && /^(?!\.{1,2}$)[\w.-]+$/.test(name)) ? new Set(names).size : 0;
+    return !Array.isArray(twins) && lists.every(Array.isArray) && names.every((name) => typeof name === 'string' && /^(?!\.{1,2}$)[\w.-]+$/.test(name)) ? names.length : 0;
   } catch {
     return 0;
   }
