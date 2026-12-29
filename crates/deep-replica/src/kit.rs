@@ -700,4 +700,30 @@ mod tests {
         );
         assert_eq!(answered_off_card(&own).as_deref(), Some("ask:B"));
     }
+
+    #[test]
+    fn a_kit_reading_beside_a_running_app_leaves_it_refreshing_only_its_own_panels() {
+        use deep_app::views::{Layout, LINE, SIDEBAR};
+
+        let mut cx = crate::headless_context();
+        let runtime = deep_app::new_runtime().unwrap();
+        let layout = Layout {
+            sidebar: SIDEBAR.into(),
+            center: vec!["shell:deepbuild-panel/home".to_owned()],
+            active: 0,
+            line: LINE.into(),
+            needs_you: deep_app::views::NEEDS_YOU.into(),
+        };
+        let home = crate::panel_dir("338-home");
+        cx.update(|cx| {
+            crate::shell::open_shell(&layout, cx, |window, cx| {
+                std::mem::forget(
+                    deep_app::mount_panel_unheld(&runtime, &home, window, cx).unwrap(),
+                );
+            })
+        });
+        assert!(needs_you_view(&crate::panel_dir("338-needs-you")).pass);
+        cx.update(deep_app::refresh_panels);
+        std::mem::forget(runtime);
+    }
 }
