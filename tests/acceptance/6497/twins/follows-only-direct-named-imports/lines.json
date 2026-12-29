@@ -1,0 +1,15 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "  const files = tagged.filter((path) => !byHand.includes(path));"
+      ],
+      "wrong": [
+        "  const ownTags = (text) => (text ?? '').match(/#\\d+\\.[0-9a-f]{8}\\b/g) ?? [];",
+        "  const importedFile = (path, specifier) => new URL(specifier, `file:///${path}`).pathname.slice(1);",
+        "  const takesDirectly = (path) => [...(show(root, null, path) ?? '').matchAll(/^import\\s*\\{([^}]*)\\}\\s*from\\s*'(\\.[^']*)'/gm)].some(([, names, specifier]) => names.split(',').map((name) => name.trim()).filter((name) => /^\\w+$/.test(name)).some((name) => ownTags((show(root, null, importedFile(path, specifier)) ?? '').match(RegExp(`^export const ${name} = .*$`, 'm'))?.[0]).some((tag) => counts(tag, path))));",
+        "  const files = tagged.filter((path) => !byHand.includes(path)).filter((path) => ownTags(show(root, null, path)).some((tag) => counts(tag, path)) || takesDirectly(path));"
+      ]
+    }
+  ]
+}

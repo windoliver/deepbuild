@@ -1,0 +1,20 @@
+{
+  "packages/hub/src/hook-replies.ts": [
+    {
+      "find": [
+        "  if ((!meta.heavy && !retried) || command === undefined || plant === 'runs-matched-as-written') return ruled;"
+      ],
+      "wrong": [
+        "  if (command === undefined || plant === 'runs-matched-as-written') return ruled;"
+      ]
+    },
+    {
+      "find": [
+        "  const form = retried ? command : meta.heavy!.form;"
+      ],
+      "wrong": [
+        "  const form = retried ? command : meta.heavy?.form ?? `deep lease -- ${command}`;"
+      ]
+    }
+  ]
+}

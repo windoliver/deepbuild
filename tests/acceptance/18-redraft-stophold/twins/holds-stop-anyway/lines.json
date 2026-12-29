@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "    if (meta.watchOnly || !relation.holds || this.off) return null;"
+      ],
+      "wrong": [
+        "    if (meta.watchOnly || this.off) return null;"
+      ]
+    }
+  ]
+}

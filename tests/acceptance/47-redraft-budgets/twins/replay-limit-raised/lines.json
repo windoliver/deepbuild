@@ -1,0 +1,12 @@
+{
+  "benchmarks/tasks/0009-corpus-replay.json": [
+    {
+      "find": [
+        "    \"p50Ms\": 120000"
+      ],
+      "wrong": [
+        "    \"p50Ms\": 240000"
+      ]
+    }
+  ]
+}

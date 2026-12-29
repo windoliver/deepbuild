@@ -24,6 +24,8 @@ use crate::world::{Failed, Record, World};
 use crate::Planted;
 
 mod replaying;
+#[cfg(test)]
+mod tests;
 pub use super::input::{inputs_of, Input, Inputs};
 pub use replaying::Replaying;
 
@@ -817,6 +819,11 @@ impl<'a> Run<'a> {
         for (name, _, v) in &given {
             let read = crate::piece::setting_read(name);
             entries.push(Entry::by("shell", 0, read, *v));
+        }
+        if let Err(e) = piece.holds_clock(&entries, 0) {
+            let what = e["what"].as_str().unwrap_or_default();
+            let level = json!({"level": l});
+            return Err(super::refused("refused", format!("{words}: {what}"), level));
         }
         let mut rec = Record::default();
         let world =

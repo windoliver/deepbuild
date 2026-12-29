@@ -84,6 +84,7 @@ import type { Delivery } from '@deepbuild/asks';
 import type { IntakeService } from './intake-port.js';
 import { compactWhenIdle } from './compaction.js';
 import { DoctorTasks } from './doctor-tasks.js';
+import { endRunning } from './run-program.js';
 import type { Item } from './doctor.js';
 import type { ForgeReads } from './forge-port.js';
 import { ExtensionStages } from './extension-stage.js';
@@ -140,7 +141,7 @@ interface HubControlOptions {
   };
   delivery: () => Pick<AnswerDeliveryPort, "note" | "openOffers" | "placed" | "saveOffered" | "sendBack" | "stopWaiting" | "switches" | "waitAnswer">;
   judging: () => Pick<StopJudgingPort, "keeps" | "lastMessage" | "prOf" | "reachOfSession" | "runEnded" | "stateOf" | "testVerdict" | "turnTaskOf">;
-  state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "sessionHosts" | "startOf" | "states" | "statesSettled" | "statusSeen">;
+  state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "live" | "sessionHosts" | "startOf" | "states" | "statesSettled" | "statusSeen">;
   memory: () => Pick<SessionMemoryPort, "lessons" | "memoryAct" | "sessionRules" | "syncRules" | "draftRules" | "syncStanding">;
   transcripts: () => Pick<TranscriptsPort, "backfill">;
   telemetry: () => Promise<ReceiverState>;
@@ -163,6 +164,8 @@ export class HubControl {
   private readonly evidence: EvidenceAccess;
   private readonly readings: HubReadings;
   private readonly work: WorkspaceActions;
+  whatsNext(session: string, cwd: string): Promise<string | undefined> { return this.readings.whatsNext(session, cwd); }
+  warmNext(cwd: string): void { this.readings.warmNext(cwd); }
 
   constructor(private readonly options: HubControlOptions) {
     const control: HumanControlPort = { trusted: (method, params, context, what, handle, revision) => this.authority.trusted(method, params, context, what, handle, revision), revisionOf: (handle, ask) => this.human.revisionOf(handle, ask) };
@@ -593,7 +596,7 @@ export class HubControl {
     });
   }
   doctorTick(): Promise<void> { return this.doctor().tick(); }
-  doctorClose(): void { this.doctorTasks?.close(); }
+  doctorClose(): Promise<void> { this.doctorTasks?.close(); return endRunning(); }
   doctorStale(): void { this.doctorTasks?.stopInputsMayHaveChanged(); }
 
   async forgeRepos(): Promise<string[]> { return this.readings.forgeRepos(); }

@@ -1,7 +1,7 @@
 // The hub's parser threads: one for small lines from the start, and the one for lines over 1 MB started at the first
 // such line, so an idle hub holds one thread fewer (design: Memory, the hub under 150 MB idle). A parser started late
 // scrubs by every value the hub holds, as the first does.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -9,7 +9,7 @@ import { parseLine } from '../src/hookmap.js';
 import { hookLine, recorded, rows, send, session, withHub } from './hub.js';
 
 /** The hub process's threads, as ps counts them: the main thread, libuv's and V8's, and each worker. */
-const threads = (pid: number): number => execFileSync('ps', ['-M', '-p', String(pid)], { encoding: 'utf8' }).trim().split('\n').length - 1;
+const threads = (pid: number): number => execFileSync('ps', [process.platform === 'linux' ? '-L' : '-M', '-p', String(pid)], { encoding: 'utf8' }).trim().split('\n').length - 1;
 /** The pid of the hub serving `root`, from its lock's record of itself. */
 const hubPid = (root: string): number => Number(execFileSync('lsof', ['-t', join(root, 'hub-lock.sqlite')], { encoding: 'utf8' }).trim().split('\n')[0]);
 const scrubHelpers = (parent: number): number => execFileSync('ps', ['-axo', 'ppid=,command='], { encoding: 'utf8' }).split('\n')
@@ -29,6 +29,18 @@ describe("a session's first hook", () => {
       expect(scrubHelpers(hub), 'a hub no hook has reached').toBe(0);
       expect(await send(join(root, 'hub.sock'), first)).toContain('"ack"');
       await expect.poll(() => scrubHelpers(hub), { timeout: 10_000 }).toBe(1);
+    });
+  }, 60_000);
+
+  it('is the first a hub restarted over sessions whose agents are gone is waiting for, so it starts no scrubber before that hook', async () => {
+    const gone = spawnSync(process.execPath, ['-e', '']).pid;
+    await withHub(async (root, home, hub) => {
+      const { transcript } = session(home, 'aaaaaaaa-0016-4000-8000-0000000000c2');
+      await hub.restart({}, () => writeFileSync(join(root, 'transcripts.json'), JSON.stringify({
+        'aaaaaaaa-0016-4000-8000-0000000000c2': { transcript, read: 0, reached: [], watch: { agent: 'claude-code', pid: gone, start: 'Mon Dec 28 00:00:00 2026' } },
+        'aaaaaaaa-0016-4000-8000-0000000000c3': { transcript, read: 0, reached: [] },
+      })));
+      expect(scrubHelpers(hubPid(root)), 'a hub no live session can reach yet').toBe(0);
     });
   }, 60_000);
 });

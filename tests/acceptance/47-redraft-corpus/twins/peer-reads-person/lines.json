@@ -1,0 +1,14 @@
+{
+  "adapters/claude-code.facts.json": [
+    {
+      "find": [
+        "            \"match\": { \"turnOrigin\": \"peer\", \"origin.kind\": \"peer\" },",
+        "            \"from\": \"session\""
+      ],
+      "wrong": [
+        "            \"match\": { \"turnOrigin\": \"peer\", \"origin.kind\": \"peer\" },",
+        "            \"from\": \"person\""
+      ]
+    }
+  ]
+}

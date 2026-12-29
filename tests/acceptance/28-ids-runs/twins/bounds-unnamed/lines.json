@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/runs.ts": [
+    {"find": ["  if (num <= 0n || num >= den) return bad;"], "wrong": ["  if (num <= 0n || num >= den) return { ok: false, reason: 'accepted failure rate must lie strictly between 0% and 100%, written with its unit %' };"]}
+  ]
+}

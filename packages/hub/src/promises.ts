@@ -3,7 +3,7 @@
 // from, its due time, how many times it has been set and an end. A wake-up never sets itself again: only the agent
 // promising again sets it, and a promise set again more than three times, or past its end, is BLOCKED with a named
 // owner (the service or you) and at most one ask. Pure: the text and the clock come in, the promise comes out.
-import { clockTime } from '@deepbuild/contracts';
+import { clockTime } from '@deepbuild/contracts/clock';
 
 /** The most times one promise may be set before it is BLOCKED: the fourth set blocks. */
 export const MAX_SETS = 3;

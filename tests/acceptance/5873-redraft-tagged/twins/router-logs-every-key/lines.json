@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-input/src/actions.rs": [
+    {
+      "find": [
+        "        if pressed.is_empty() && self.planted == Some(PLANTED[8]) {"
+      ],
+      "wrong": [
+        "        if pressed.is_empty() {"
+      ]
+    }
+  ]
+}

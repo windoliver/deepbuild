@@ -1,0 +1,17 @@
+UNRUN. Reasoned from the code at main c48d119468, not from a run.
+
+#47.9e03b1e8 (explain.test.mjs) is expected to FAIL at main, at its problems assertion, on events whose rule
+pointer names no entry of the facts file:
+
+- adapters/index.mjs `loaded()` gives every session.loaded event the rule "/ruleLoad/loadEvent", but
+  adapters/claude-code.facts.json keeps the load entry at /ruleLoad/entries/<n>/loadEvent; /ruleLoad has no
+  loadEvent key. So each InstructionsLoaded row of the Claude Code instructions-loaded sets is reported as
+  "names \"/ruleLoad/loadEvent\", which is no entry of the facts file".
+- adapters/index.mjs `origin()` builds its rule as /mapping/UserPromptSubmit/origin/..., whatever the hook is named.
+  pi's facts map prompts under /mapping/input, so each pi `input` row's user.ask names
+  /mapping/UserPromptSubmit/origin/otherwise (or .../rules/<n>), which pi.facts.json does not hold.
+
+If neither holds when the suite is read, the test is expected to pass at main.
+
+#47.8f0e2354 (secrets.test.mjs) is expected to PASS at main where gitleaks is on PATH (the corpus README says
+`record` keeps out any set with a finding), and to fail BLOCKED where it is not.

@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["    return paths !== undefined && !paths.some((p) =>"],"wrong":["    return paths !== undefined && ![].some((p: string) =>"]}]}

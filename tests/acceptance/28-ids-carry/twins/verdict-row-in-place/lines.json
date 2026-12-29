@@ -1,0 +1,12 @@
+{
+  "packages/record/src/projections.ts": [
+    {
+      "find": [
+        "        this.up('verdicts', { id: e.id, handle: str(d.verdict), claim_id: claim, outcome: str(d.outcome), reasons: json(d.reasons), requirements: json(d.requirements), smallest: str(d.smallest), points_to: str(d.points_to), commit_sha: str(d.commit), key: json(d.key), created: e.ts });"
+      ],
+      "wrong": [
+        "        this.up('verdicts', { id: claim, handle: str(d.verdict), claim_id: claim, outcome: str(d.outcome), reasons: json(d.reasons), requirements: json(d.requirements), smallest: str(d.smallest), points_to: str(d.points_to), commit_sha: str(d.commit), key: json(d.key), created: e.ts });"
+      ]
+    }
+  ]
+}

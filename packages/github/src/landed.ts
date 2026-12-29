@@ -18,7 +18,7 @@ const READ_MS = 60_000;
 /** What git writes in a revert's message. */
 const REVERTS = /^This reverts commit ([0-9a-f]{40})\b/m;
 /** A session's watch-only causes, in the order a commit's none names them. */
-const WATCH = ['checks', 'version', 'hooks'];
+const WATCH = ['checks', 'version', 'payload', 'hooks'];
 
 interface Commit { commit: string; tree: string; reverts?: string }
 interface Push { id: number; at: number; pusher: string | null; commits: Commit[] | null }

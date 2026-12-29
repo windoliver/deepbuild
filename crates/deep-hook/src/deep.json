@@ -718,9 +718,10 @@
        "cost",
        "pixels",
        "frame_cost",
+       "input",
        null
       ],
-      "description": "rows for evaluated rows by stable ID with a coverage block; summary for counts by kind, writer layer and canvas module; why for the canvas module, operator and document paths behind the value at path; refs_to for the rows that name an item, a table row, a pack entry or an asset, each with the naming field's path and its kind of reference, before you remove or rename it; cost for the items, assets and passes ranked by the meter's CPU time, GPU time, GPU memory and decoded asset MB per frame, each with its share of the total; pixels for one frame of a pixel asset as rows of palette keys, in a legend fixed by the palette, with readings beside them; frame_cost for where the time of a played frame went: its passes ranked by measured GPU time, the items the cost model charges most under them, and saves_ms beside each as the estimate, with the machine and build profile it is read on; INCONCLUSIVE naming why off the reference Mac or with the GPU shared; BLOCKED for a track by its hash, against or trace until they land. null for rows."
+      "description": "input for where one entry of a recorded track went, replayed from the track alone: each world input it derived and whether it applied, the logic items that read it, the paths whose values it changed on its step and the next, and one reason from a closed list when it changed nothing; rows for evaluated rows by stable ID with a coverage block; summary for counts by kind, writer layer and canvas module; why for the canvas module, operator and document paths behind the value at path; refs_to for the rows that name an item, a table row, a pack entry or an asset, each with the naming field's path and its kind of reference, before you remove or rename it; cost for the items, assets and passes ranked by the meter's CPU time, GPU time, GPU memory and decoded asset MB per frame, each with its share of the total; pixels for one frame of a pixel asset as rows of palette keys, in a legend fixed by the palette, with readings beside them; frame_cost for where the time of a played frame went: its passes ranked by measured GPU time, the items the cost model charges most under them, and saves_ms beside each as the estimate, with the machine and build profile it is read on; INCONCLUSIVE naming why off the reference Mac or with the GPU shared; BLOCKED for a track by its hash, against or trace until they land. null for rows."
      },
      "rev": {
       "type": [
@@ -838,7 +839,28 @@
        "string",
        "null"
       ],
-      "description": "pixels: the pixel asset, by its SHA-256 in the evidence store. frame_cost: the play, a recorded track by its SHA-256 or a time in the time grammar such as 1.5s."
+      "description": "pixels: the pixel asset, by its SHA-256 in the evidence store. frame_cost: the play, a recorded track by its SHA-256 or a time in the time grammar such as 1.5s. input: the track, by its hash as the track call gives it."
+     },
+     "entry": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "step": {
+        "type": "integer",
+        "description": "The step the entry is stamped at."
+       },
+       "seq": {
+        "type": "integer",
+        "description": "Its seq."
+       }
+      },
+      "required": [
+       "step",
+       "seq"
+      ],
+      "additionalProperties": false
      },
      "window": {
       "type": [
@@ -891,6 +913,7 @@
      "target",
      "by",
      "of",
+     "entry",
      "window",
      "trace",
      "frame",

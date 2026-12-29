@@ -1,0 +1,27 @@
+{
+  "#47.fc36112e": [
+    "check-skips-missing-hooks",
+    "facts-cover-unrecorded-version"
+  ],
+  "#47.827e6ab1": [
+    "ignores-indented-markers",
+    "shell-patch-stays-shell",
+    "report-reads-person",
+    "loop-reads-person",
+    "peer-reads-person"
+  ],
+  "#47.c249bd52": [
+    "resume-prompt-reads-person",
+    "heartbeat-reads-person",
+    "goal-reads-person",
+    "continuation-reads-person",
+    "replay-never-fails"
+  ],
+  "#47.fc65f49c": [
+    "recorded-line-unwritten",
+    "replay-ignores-extra-fields",
+    "compares-kinds-only",
+    "replay-passes-missing-expect",
+    "empty-expect-fails"
+  ]
+}

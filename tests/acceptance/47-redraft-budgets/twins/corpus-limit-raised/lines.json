@@ -1,0 +1,12 @@
+{
+  "scripts/corpus.mjs": [
+    {
+      "find": [
+        "const LIMIT = 200_000_000; // \"the corpus stays under 200 MB\""
+      ],
+      "wrong": [
+        "const LIMIT = 2_000_000_000; // \"the corpus stays under 200 MB\""
+      ]
+    }
+  ]
+}

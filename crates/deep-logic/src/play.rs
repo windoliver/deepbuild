@@ -794,6 +794,14 @@ pub fn play_bound(
             json!("a play needs the piece's items at one step rate"),
         ));
     }
+    let off_rate =
+        |i: usize| piece.items[i].step != step && crate::clock::reads(&piece.items[i].reads);
+    if bot_i.is_some_and(off_rate) {
+        return Err(refused(
+            "bad_input",
+            json!("a logic bot reads the clock only at the piece's step rate"),
+        ));
+    }
     let steps = match call.get("span") {
         None => 120 * F / step,
         Some(Value::Number(s)) => {
@@ -847,6 +855,9 @@ pub fn play_bound(
     if steps > 0 && !entries.iter().any(|e| e.control == crate::track::SEAT) {
         entries.extend(seat(first * step)?);
     }
+    let span = (first, until);
+    let clock = call.get("clock");
+    crate::clock::scripted(&piece, clock, span, &Planted::default(), &mut entries)?;
     for (player, p) in (parties.iter()).filter_map(|(n, b)| Some((*n, b.get("policy")?))) {
         // A number is the control's value; a name, an action the play interface declares on
         // that control, as its gesture's entries.

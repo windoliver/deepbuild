@@ -685,7 +685,8 @@ fn stepped(
         let used = rec
             .fuel
             .get(&i)
-            .map_or(0, |f| f.iter().map(|(_, f)| f).sum::<i64>());
+            .and_then(|f| f.iter().map(|(_, f)| *f).max())
+            .unwrap_or(0);
         fuel.entry(item.id.clone()).or_default().push(used as f64);
     }
     Ok(())

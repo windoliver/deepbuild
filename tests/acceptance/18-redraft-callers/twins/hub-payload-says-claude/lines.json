@@ -1,0 +1,20 @@
+{
+  "packages/hub/src/hookmap.ts": [
+    {
+      "find": [
+        "  if (typeof payload.cursor_version === 'string') return { agent: 'cursor', field: 'cursor_version' };"
+      ],
+      "wrong": [
+        "  if (typeof payload.cursor_version === 'string') return { agent: 'claude-code', field: 'cursor_version' };"
+      ]
+    },
+    {
+      "find": [
+        "  if (/[\\\\/]\\.grok[\\\\/]/.test(transcript)) return { agent: 'grok', field: 'transcript_path' };"
+      ],
+      "wrong": [
+        "  if (/[\\\\/]\\.grok[\\\\/]/.test(transcript)) return { agent: 'claude-code', field: 'transcript_path' };"
+      ]
+    }
+  ]
+}

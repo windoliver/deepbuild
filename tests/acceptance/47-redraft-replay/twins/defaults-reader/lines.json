@@ -1,0 +1,20 @@
+{
+  "adapters/index.mjs": [
+    {
+      "find": [
+        "    if (value === undefined) { if (Object.hasOwn(schema.required ?? {}, path) || Object.hasOwn(perTool, path)) readings.push({ code: 'missing_field', field: path, version }); }"
+      ],
+      "wrong": [
+        "    if (value === undefined) { }"
+      ]
+    },
+    {
+      "find": [
+        "  if (commandPath) detail.command = get(payload, commandPath);"
+      ],
+      "wrong": [
+        "  if (commandPath) detail.command = get(payload, commandPath) ?? '';"
+      ]
+    }
+  ]
+}

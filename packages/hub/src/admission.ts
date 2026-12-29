@@ -5,7 +5,7 @@
 // agent's heavy command has no key, so its own last run never sets its next: its heavy.command@1 entry's number does,
 // or its class's constant. What every run used is still recorded, read only off the supervisor's scan of its tree.
 import { readFileSync } from 'node:fs';
-import { contents, keyId, type KeyRows } from './shared-runs.js';
+import type { KeyRows } from './shared-runs.js';
 import { availableMemoryMb, type Used } from '@deepbuild/supervisor';
 
 /** The clean runs a key needs before its own peaks admit it (drafted). */
@@ -66,6 +66,7 @@ export class KeyHistory {
   /** The key a check's files in `dir` make under `stem`, and its clean peaks: the one with the most when several match. */
   async of(check: string, stem: string, dir: string): Promise<{ key?: string; peaks: number[] }> {
     let found: { key?: string; peaks: number[] } = { peaks: [] };
+    const { contents, keyId } = await import('./shared-runs.js');
     for (const paths of (await this.pathsOf(stem)).values()) {
       const id = keyId(stem, paths, await contents(dir, paths, check));
       const peaks = await this.peaksOf(check, id);
