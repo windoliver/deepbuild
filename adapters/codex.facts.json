@@ -1,5 +1,5 @@
 {
-  "schema": "adapter.facts@9",
+  "schema": "adapter.facts@17",
   "versions": ["0.144.0", "0.160.0", "0.163.0-alpha.10.2", "0.166.0-alpha.5.1"],
   "agent": "codex",
   "hookTimeouts": {
