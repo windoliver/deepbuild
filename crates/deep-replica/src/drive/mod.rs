@@ -422,7 +422,7 @@ impl Replica {
                 return refused("launch.view registers the panel in launch.panel, so it needs one")
             }
         };
-        let gadgets = install::gadgets(args)?;
+        let placed = install::placed(args)?;
         let (kit, panel, replaces) = install::kit(panel, replaces);
         std::fs::create_dir_all(&out)
             .map_err(|e| fail("refused", format!("{}: {e}", out.display())))?;
@@ -616,7 +616,7 @@ impl Replica {
                     modifiers: Modifiers::default(),
                 };
                 window.dispatch_event(at.into(), cx);
-                install::mount_gadgets(&gadgets, window, cx);
+                install::mount_placed(&placed, window, cx);
                 match panel {
                     Some(dir) => {
                         let runtime = deep_app::new_runtime();
