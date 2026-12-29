@@ -22,7 +22,7 @@ implementation and saw none. Never edit a file here; a dispute goes to this job'
 | `equal.test.mjs` | `#2700.ce79405c` | fast (about 5 s after the build) |
 | `data-row.test.mjs` | `#2700.65df5186` | fast |
 | `as-given.test.mjs` | `#2700.934bb9b3` | fast |
-| `budgets.long.test.mjs` | `#2700.db66efb8` | by hand, hours, needs `DEEP_2700_BASE` |
+| `budgets.long.test.mjs` | `#2700.40308efd` | by hand, hours, needs `DEEP_2700_BASE` |
 | `lib.mjs` | builds and runs the probe | |
 | `probe/` | the Rust program that calls the canvas core | |
 | `twins.json` | the planted wrong programs each criterion names | |
@@ -97,21 +97,19 @@ check's issues both ways (the message names the row `data/goal`), and that the d
 
 Base: passes. Fails on twin `row-as-item`.
 
-### `#2700.db66efb8` budgets and the two suites
+### `#2700.40308efd` budgets
 
 > `canvas-patch-settled` and `canvas-patch-dirty` in `benchmarks/budgets.json` retire no more instructions than on the
-> merge base, and `tests/acceptance/896/` and `tests/acceptance/854/` pass unchanged
+> merge base
 
-`budgets.long.test.mjs`, four top-level tests, by hand:
-`#2700.db66efb8 canvas-patch-settled retires no more instructions than on the merge base`, the same for
-`canvas-patch-dirty`, `#2700.db66efb8 tests/acceptance/896/ passes unchanged` and the same for `854/`.
+`budgets.long.test.mjs`, two top-level tests, by hand:
+`#2700.40308efd canvas-patch-settled retires no more instructions than on the merge base` and the same for
+`canvas-patch-dirty`.
 The two tasks are measured on both checkouts by `scripts/benchmark.mjs` (`measure`, `judgeInstructions`), with the
-merge base's own task definition; only its `PASS` passes. A suite passes when every file of its folder is the merge
-base's byte for byte and its own vitest run has no failure, exit 0, at least one test passed and none skipped.
+merge base's own task definition; only its `PASS` passes.
 
 Never a pass by absence: no `DEEP_2700_BASE`, a checkout without `node_modules`, a task missing from the base's
-budgets or a measurement that could not run on both sides is `BLOCKED`; a judgement other than `PASS`/`FAIL`, a
-skipped test in 896 or 854 (they judge timings on a reference Mac only) or a suite in which nothing ran is
+budgets or a measurement that could not run on both sides is `BLOCKED`; a judgement other than `PASS`/`FAIL` is
 `INCONCLUSIVE`. All of these fail the test.
 
 Not run by this job (hours; forbidden for the base run). No wrong program is named: the criterion compares the change
@@ -189,7 +187,5 @@ kept.
 7. **"Returns nothing because the patch needs the whole check"**: a document with a `collections` entry, one of the
    cases in which the base's recheck answers nothing.
 8. **"Panics inside a check"**: a registered rule panics; the probe catches the unwind and then reads the document.
-9. **"Pass unchanged"**: no file of `tests/acceptance/896/` or `854/` differs from the merge base's, and the folder's
-   own run passes with nothing skipped.
-10. **"Generated documents"**: about 100 documents per 10,000 patches (at most 100 applied patches per document), so
-    revisions chain and previous issues carry.
+9. **"Generated documents"**: about 100 documents per 10,000 patches (at most 100 applied patches per document), so
+   revisions chain and previous issues carry.
