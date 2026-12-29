@@ -50,6 +50,7 @@ fn chosen_by_control(doc: &mut Value) {
         switch.as_object_mut().expect("a switch").remove("on");
         switch["control"] = json!("go");
         switch["case"] = json!(names[k]);
+        switch["ease"] = json!("smoothstep");
     }
     doc["controls"] = json!({"go": {"kind": "choice", "options": names, "default": "walk"}});
 }
@@ -92,7 +93,11 @@ fn a_second_change_inside_the_fade_freezes_the_mix_in_flight_and_fades_it_out_as
     chosen_by_control(&mut doc);
     let track = vec![entry(300, 0, "jump"), entry(306, 1, "idle")];
     let got = at_steps_with(&doc, track, &[309]);
-    let want = 500.0 + 0.25 * (100.0 - 500.0) + 0.375 * (200.0 - 500.0) + 0.375 * (300.0 - 500.0);
+    let (idle, jump) = (0.15625, 0.5);
+    let want = 500.0
+        + idle * (100.0 - 500.0)
+        + (1.0 - idle) * (1.0 - jump) * (200.0 - 500.0)
+        + (1.0 - idle) * jump * (300.0 - 500.0);
     assert!((got[0].0 - want).abs() < 1e-6, "{} against {want}", got[0].0);
 }
 
