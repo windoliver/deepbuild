@@ -1058,6 +1058,7 @@
       }
     },
     "#80.16824563": {
+      "criterion": "A Codex stop held by a hook whose timeout setup raised to 45 minutes continues with its reason after 45 minutes, in the CLI and in Codex Desktop; if Codex ends the hold sooner or at the timeout, the decision records when, read from the hook's own log where Codex logs nothing, and the slow lane's hold is set below it",
       "status": "PASS",
       "findings": [
         {
