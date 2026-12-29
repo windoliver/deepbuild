@@ -205,7 +205,12 @@ fn chosen_key(action: &Action, mine: &HashMap<String, Option<String>>) -> Option
     mine.get(&action.name)
         .cloned()
         .unwrap_or_else(|| action.key.clone())
-        .filter(|key| Some(key.as_str()) != chord)
+        .filter(|key| !chord.is_some_and(|chord| same_key(key, chord)))
+}
+
+fn same_key(a: &str, b: &str) -> bool {
+    let stroke = |key| Keystroke::parse_with_os(key, host()).ok();
+    a == b || stroke(a).is_some_and(|a| Some(a) == stroke(b))
 }
 
 pub(crate) fn rebind(cx: &mut App) {
@@ -723,6 +728,7 @@ mod tests {
                 Some("cmd-9".to_owned()),
             ),
             ("Next ask".to_owned(), chord.clone()),
+            ("Back".to_owned(), Some("alt-cmd-0".to_owned())),
             ("Find".to_owned(), None),
         ]
         .into();
@@ -732,7 +738,8 @@ mod tests {
         );
         assert_eq!(chosen_key(action("Next ask"), &mine), None);
         assert_eq!(chosen_key(action("Find"), &mine), None);
-        assert_eq!(chosen_key(action("Back"), &mine), action("Back").key);
+        assert_eq!(chosen_key(action("Back"), &mine), None);
+        assert_eq!(chosen_key(action("Forward"), &mine), action("Forward").key);
     }
 
     #[std::prelude::v1::test]

@@ -33,7 +33,7 @@ mod context_menu;
 mod decided_page;
 #[path = "pages/first_launch.rs"]
 mod first_launch_page;
-mod installed_views;
+pub(crate) mod installed_views;
 mod keyboard;
 mod layout;
 #[path = "pages/project.rs"]
@@ -55,7 +55,7 @@ type Drawn = fn(
 include!(concat!(env!("OUT_DIR"), "/pages.rs"));
 mod sidebar_rows;
 mod terminal;
-pub use installed_views::{page_named, page_names, shipped_needs_you};
+pub use installed_views::{page_named, page_names};
 use keyboard::{item_at, keyboard_id, keyboard_rows};
 pub use layout::Layout;
 use read::{count_of, read};

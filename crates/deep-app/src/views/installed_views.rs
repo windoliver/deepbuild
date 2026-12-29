@@ -14,6 +14,6 @@ pub fn page_names() -> Vec<String> {
     PAGES.with(|pages| pages.borrow().iter().map(|(n, _)| n.clone()).collect())
 }
 
-pub fn shipped_needs_you() {
+pub(crate) fn shipped_needs_you() {
     NEEDS_YOU_VIEW.with(|view| *view.borrow_mut() = None);
 }

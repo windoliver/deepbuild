@@ -359,7 +359,28 @@ fn needs_you_audits(drive: &mut Drive, view: &View, fixture: &Value) -> Result<V
         .map(|ask| finding("answer-outside-card", json!(ask)))
         .collect();
     let launch = json!({"from": "fixture", "fixture": fixture, "panel": dir, "replaces": "needs-you", "clock": "virtual"});
-    answered(drive.call(&json!({"call": "launch", "launch": launch})))?;
+    let launched = answered(drive.call(&json!({"call": "launch", "launch": launch})))?;
+    let frames = match &launched["kit"] {
+        kit if kit["result"] == "fail" => {
+            if found.is_empty() {
+                found.push(finding("needs-you-kit", kit["names"].clone()));
+            }
+            Ok(Vec::new())
+        }
+        _ => still_frames(drive),
+    };
+    answered(drive.call(&json!({"call": "close"})))?;
+    let frames = frames?;
+    let presented = frames
+        .iter()
+        .any(|frame| frame.iter().any(|(id, _)| id.starts_with("card-option:")));
+    if let Some(moved) = presented.then(|| moved_between(&frames)).flatten() {
+        found.push(finding("card-moved", json!(moved)));
+    }
+    Ok(found)
+}
+
+fn still_frames(drive: &mut Drive) -> Result<Vec<Vec<(String, Value)>>, Fail> {
     let mut frames = Vec::new();
     for frame in 0..STILL_FRAMES {
         let seen = answered(drive.call(&json!({"call": "see", "see": {"scope": "window"}})))?;
@@ -371,14 +392,7 @@ fn needs_you_audits(drive: &mut Drive, view: &View, fixture: &Value) -> Result<V
         let t = seen["t"].as_u64().unwrap_or(0) + super::FRAME * 2;
         answered(drive.call(&json!({"call": "wait_for", "wait_for": {"t": t}})))?;
     }
-    answered(drive.call(&json!({"call": "close"})))?;
-    let presented = frames
-        .iter()
-        .any(|frame| frame.iter().any(|(id, _)| id.starts_with("card-option:")));
-    if let Some(moved) = presented.then(|| moved_between(&frames)).flatten() {
-        found.push(finding("card-moved", json!(moved)));
-    }
-    Ok(found)
+    Ok(frames)
 }
 
 fn pressable_bounds(node: &Value, into: &mut Vec<(String, Value)>) {

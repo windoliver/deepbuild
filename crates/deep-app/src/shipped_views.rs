@@ -71,7 +71,7 @@ pub fn restore(window: &mut Window, cx: &mut App) {
         crate::notice::show(said, cx);
     }
     HIDES_NEEDS_YOU.with(|hides| hides.set(Some(false)));
-    crate::views::shipped_needs_you();
+    crate::views::installed_views::shipped_needs_you();
     crate::actions::rebind(cx);
     match crate::open::opening() {
         Some(first) => {
