@@ -46,3 +46,29 @@ fn a_state_that_sets_nothing_gives_the_item_its_own_value_back() {
         "invert by step"
     );
 }
+
+fn refused_at(doc: &Value) -> (&'static str, String) {
+    let refused = Program::compile(doc.as_object().expect("an object")).err();
+    let refused = refused.expect("the document is refused");
+    (refused.code, refused.path)
+}
+
+#[test]
+fn a_set_the_item_writes_no_value_for_is_refused_on_the_state_that_leaves_it_out() {
+    let mut doc = states_doc();
+    doc["items"]["dot"]
+        .as_object_mut()
+        .expect("an item")
+        .remove("adjust");
+    let at = "placements/moves/recipe/anim.states/states/idle/set/adjust/invert";
+    assert_eq!(refused_at(&doc), ("bad_doc", at.to_string()));
+}
+
+#[test]
+fn a_one_shot_named_as_a_state_is_refused_rather_than_taking_its_placement() {
+    let mut doc = states_doc();
+    doc["placements"]["moves"]["recipe"]["anim.states"]["one_shots"] = json!({"jump": {
+        "clip": "jump", "on": {"list": "brain.occurrences"}}});
+    let at = "placements/moves/recipe/anim.states/one_shots/jump";
+    assert_eq!(refused_at(&doc), ("bad_doc", at.to_string()));
+}
