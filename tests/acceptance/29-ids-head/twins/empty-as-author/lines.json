@@ -1,0 +1,12 @@
+{
+  "packages/github/src/pushes.ts": [
+    {
+      "find": [
+        "      tree: isObj(git.tree) && typeof git.tree.sha === 'string' ? git.tree.sha : null, recorded: { pusher, repo: by, fork: by !== own },"
+      ],
+      "wrong": [
+        "      tree: isObj(git.tree) && typeof git.tree.sha === 'string' ? git.tree.sha : null, recorded: { pusher: pusher || login(c.author, git.author) || null, repo: by, fork: by !== own },"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/own.ts": [
+    {
+      "find": [
+        "export const ownRead = (path: string): boolean => path.split('/').slice(0, -1).some((part) => OWN_FOLDERS.has(part));"
+      ],
+      "wrong": [
+        "export const ownRead = (path: string): boolean => /\\.(test|spec)\\.[cm]?[jt]sx?$/.test(path);"
+      ]
+    }
+  ]
+}

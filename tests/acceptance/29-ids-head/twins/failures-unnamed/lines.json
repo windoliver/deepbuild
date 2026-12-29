@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/head.ts": [
+    {
+      "find": [
+        "    if (got.length !== 1 || pusher !== e.pusher) failures.push({ commit: e.commit, expected: e.pusher, got: got.length === 1 ? got[0]!.pusher : null });"
+      ],
+      "wrong": [
+        "    if (got.length !== 1 || pusher !== e.pusher) failures.push({ commit: '', expected: e.pusher, got: got.length === 1 ? got[0]!.pusher : null });"
+      ]
+    }
+  ]
+}
