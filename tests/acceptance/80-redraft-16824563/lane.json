@@ -1,1 +1,1 @@
-{ "alone": true, "why": "record: hold.test.mjs reads only the committed spike record, spikes/80/decision.json and the Codex hook logs it cites, and starts nothing; a suite with a lane.json runs alone, and this one shares nothing with another" }
+{ "alone": true, "why": "shared: the committed record spikes/80/decision.json and the Codex hook logs it cites, which hold.test.mjs only reads and its twin edits; it starts nothing" }
