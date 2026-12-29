@@ -1,0 +1,1 @@
+Placeholder: the coordinator produces the base run of this folder elsewhere; this job ran no test (its brief allows only the comment and wait ratchets, tsc and node --check).

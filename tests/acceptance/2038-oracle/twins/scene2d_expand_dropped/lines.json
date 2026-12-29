@@ -1,0 +1,15 @@
+{
+  "crates/deep-show/src/packs.rs": [
+    {
+      "find": [
+        "            if let Some(planted) = twin {"
+      ],
+      "wrong": [
+        "            if twin != Some(\"scene2d_expand_dropped\") {",
+        "                crate::familiar::twin(\"scene2d_expand_dropped\", id, &mut manifest);",
+        "            }",
+        "            if let Some(planted) = twin.filter(|p| *p != \"scene2d_expand_dropped\") {"
+      ]
+    }
+  ]
+}
