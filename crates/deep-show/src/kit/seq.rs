@@ -13,6 +13,7 @@ use crate::kept::BUILD;
 
 const MODULE: &str = "test.seq";
 const JOB: &str = "test.seq.simulate";
+const MESHES: &str = "test.seq.meshes";
 const INDICES: [u32; 12] = [0, 1, 2, 0, 1, 3, 0, 2, 3, 1, 2, 3];
 const POINTS: [&str; 6] = [
     "before_first_part",
@@ -26,8 +27,10 @@ const POINTS: [&str; 6] = [
 type Frames = Vec<(u32, Vec<(String, Vec<u8>)>)>;
 
 fn register(r: &mut Registrar) {
-    r.keeps_on_disk(JOB);
-    r.cache(JOB, "evidence", "job", &["revision"]);
+    for job in [JOB, MESHES] {
+        r.keeps_on_disk(job);
+        r.cache(job, "evidence", "job", &["revision"]);
+    }
 }
 
 pub fn module() -> Module {
@@ -36,11 +39,20 @@ pub fn module() -> Module {
     out
 }
 
+struct Mesh {
+    positions: Vec<[f64; 3]>,
+    indices: Vec<u32>,
+}
+
 struct Job {
+    name: &'static str,
     frames: u32,
     frame_rate: [u64; 2],
     parts: Vec<String>,
     seed: u64,
+    empty: Vec<u32>,
+    interpolate: String,
+    meshes: Vec<Mesh>,
 }
 
 fn named(part: &str) -> bool {
@@ -48,27 +60,102 @@ fn named(part: &str) -> bool {
         && (part.chars()).all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
+fn numbers(v: Option<&Value>) -> Option<Vec<u32>> {
+    let Some(v) = v else {
+        return Some(Vec::new());
+    };
+    let each = v.as_array()?.iter();
+    each.map(|f| u32::try_from(f.as_u64()?).ok()).collect()
+}
+
+fn mesh_of(v: &Value) -> Option<Mesh> {
+    let point = |p: &Value| {
+        let p = p.as_array().filter(|p| p.len() == 3)?;
+        Some([p[0].as_f64()?, p[1].as_f64()?, p[2].as_f64()?])
+    };
+    let points = v.get("positions")?.as_array()?.iter();
+    let positions = points.map(point).collect::<Option<Vec<_>>>()?;
+    let indices = numbers(Some(v.get("indices")?))?;
+    let whole = indices.iter().all(|i| (*i as usize) < positions.len());
+    whole.then_some(Mesh { positions, indices })
+}
+
 fn job_of(v: &Value) -> Option<Job> {
+    let name = match v.get("job")?.as_str()? {
+        JOB => JOB,
+        MESHES => MESHES,
+        _ => return None,
+    };
     let rate = v.get("frame_rate")?.as_array()?;
     let parts = v.get("parts")?.as_array()?.iter();
     let parts: Vec<String> = parts
         .map(|p| Some(p.as_str().filter(|p| named(p))?.to_string()))
         .collect::<Option<_>>()?;
     let distinct = (parts.iter()).all(|p| parts.iter().filter(|q| *q == p).count() == 1);
+    let meshes = match name {
+        MESHES => (v.get("meshes")?.as_array()?.iter())
+            .map(mesh_of)
+            .collect::<Option<_>>()?,
+        _ => Vec::new(),
+    };
+    let interpolate = v.get("interpolate").map_or(Some("none"), Value::as_str)?;
     let job = Job {
+        name,
         frames: u32::try_from(v.get("frames")?.as_u64()?).ok()?,
         frame_rate: [rate.first()?.as_u64()?, rate.get(1)?.as_u64()?],
         parts,
-        seed: v.get("seed")?.as_u64()?,
+        seed: match name {
+            MESHES => 0,
+            _ => v.get("seed")?.as_u64()?,
+        },
+        empty: numbers(v.get("empty_frames"))?,
+        interpolate: interpolate.to_string(),
+        meshes,
     };
     let sound = job.frames > 0 && !job.parts.is_empty() && distinct && job.frame_rate[1] > 0;
-    sound.then_some(job)
+    let meshed =
+        name != MESHES || (job.meshes.len() == job.frames as usize && job.parts == ["mesh"]);
+    let held = job.empty.iter().all(|f| *f < job.frames);
+    let mixes = ["none", "linear"].contains(&interpolate);
+    (sound && meshed && held && mixes).then_some(job)
+}
+
+fn index_bytes(indices: &[u32]) -> Vec<u8> {
+    indices.iter().flat_map(|i| i.to_le_bytes()).collect()
+}
+
+fn encoded(m: &Mesh) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend((m.positions.len() as u32).to_le_bytes());
+    out.extend((m.indices.len() as u32).to_le_bytes());
+    out.extend(m.positions.iter().flatten().flat_map(|x| x.to_le_bytes()));
+    out.extend(index_bytes(&m.indices));
+    out
+}
+
+fn decoded(b: &[u8]) -> Option<Mesh> {
+    let word = |at: usize| Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?));
+    let float = |at: usize| Some(f64::from_le_bytes(b.get(at..at + 8)?.try_into().ok()?));
+    let (n, m) = (word(0)? as usize, word(4)? as usize);
+    let point = |i: usize| Some([float(8 + 24 * i)?, float(16 + 24 * i)?, float(24 + 24 * i)?]);
+    let positions = (0..n).map(point).collect::<Option<Vec<_>>>()?;
+    let base = 8 + 24 * n;
+    let indices = (0..m)
+        .map(|j| word(base + 4 * j))
+        .collect::<Option<Vec<_>>>()?;
+    (b.len() == base + 4 * m).then_some(Mesh { positions, indices })
+}
+
+fn mesh_json(m: &Mesh) -> Value {
+    json!({"positions": m.positions, "indices": m.indices})
 }
 
 impl Job {
     fn spec(&self) -> Value {
-        json!({"job": JOB, "frames": self.frames, "frame_rate": self.frame_rate,
-               "parts": self.parts, "seed": self.seed})
+        let meshes: Vec<Value> = self.meshes.iter().map(mesh_json).collect();
+        json!({"job": self.name, "frames": self.frames, "frame_rate": self.frame_rate,
+               "parts": self.parts, "seed": self.seed, "empty_frames": self.empty,
+               "interpolate": self.interpolate, "meshes": meshes})
     }
 
     fn key(&self) -> String {
@@ -76,9 +163,12 @@ impl Job {
     }
 
     fn bytes(&self, frame: u32, part: &str) -> Vec<u8> {
+        if self.name == MESHES {
+            return encoded(&self.meshes[frame as usize]);
+        }
         let mut rng = Rng::new(derive(self.seed, part, u64::from(frame)));
         let mut out: Vec<u8> = match part {
-            "mesh" => INDICES.iter().flat_map(|i| i.to_le_bytes()).collect(),
+            "mesh" => index_bytes(&INDICES),
             _ => Vec::new(),
         };
         for _ in 0..64 {
@@ -86,10 +176,28 @@ impl Job {
         }
         out
     }
+
+    fn checked(&self, bytes: &[u8]) -> bool {
+        if self.name == MESHES {
+            let mesh = decoded(bytes);
+            return mesh.is_some_and(|m| m.positions.iter().flatten().all(|x| x.is_finite()));
+        }
+        let values = bytes.as_chunks::<4>().0.iter();
+        values.map(|v| f32::from_le_bytes(*v)).all(f32::is_finite)
+    }
+
+    fn topology(&self, frame: u32) -> String {
+        match self.name {
+            _ if self.empty.contains(&frame) => "empty".into(),
+            MESHES => sha256_hex(&index_bytes(&self.meshes[frame as usize].indices)),
+            _ if self.parts.iter().any(|p| p == "mesh") => sha256_hex(&index_bytes(&INDICES)),
+            _ => "empty".into(),
+        }
+    }
 }
 
-fn entry_of(key: &str) -> String {
-    format!("{JOB}:{key}")
+fn entry_of(job: &str, key: &str) -> String {
+    format!("{job}:{key}")
 }
 
 fn part_path(key: &str, frame: u32, part: &str) -> String {
@@ -139,7 +247,7 @@ fn removed(store: &Path, key: &str) -> std::io::Result<()> {
     removed_all(store, &format!("{key}."))
 }
 
-fn written(store: &Path, job: &Job, at: Option<&str>) -> Result<Value, String> {
+fn written(store: &Path, job: &Job, at: Option<&str>, missing: &[u32]) -> Result<Value, String> {
     let key = job.key();
     let io = |e: std::io::Error| e.to_string();
     std::fs::create_dir_all(store).map_err(io)?;
@@ -151,42 +259,47 @@ fn written(store: &Path, job: &Job, at: Option<&str>) -> Result<Value, String> {
     let mut paths = Vec::new();
     for frame in 0..job.frames {
         for part in &job.parts {
-            let bytes = job.bytes(frame, part);
-            let path = part_path(&key, frame, part);
-            std::fs::write(store.join(&path), &bytes).map_err(io)?;
-            cells[frame as usize].insert(part.clone(), json!(sha256_hex(&bytes)));
-            paths.push(json!({"frame": frame, "part": part, "path": path}));
-            paused(at, "after_first_part", paths.len());
-            if paths.len() == 240 {
-                paused(at, "after_part_240", paths.len());
+            let cell = if job.empty.contains(&frame) {
+                json!("empty")
+            } else {
+                let bytes = job.bytes(frame, part);
+                let path = part_path(&key, frame, part);
+                std::fs::write(store.join(&path), &bytes).map_err(io)?;
+                paths.push(json!({"frame": frame, "part": part, "path": path}));
+                paused(at, "after_first_part", paths.len());
+                if paths.len() == 240 {
+                    paused(at, "after_part_240", paths.len());
+                }
+                json!(sha256_hex(&bytes))
+            };
+            if !missing.contains(&frame) {
+                cells[frame as usize].insert(part.clone(), cell);
             }
         }
     }
     paused(at, "after_last_part", paths.len());
-    let mut finite = true;
+    let mut sound = true;
     for frame in 0..job.frames {
         for part in &job.parts {
+            let cell = cells[frame as usize].get(part).and_then(Value::as_str);
+            let Some(hash) = cell.filter(|c| *c != "empty") else {
+                continue;
+            };
             let bytes = std::fs::read(store.join(part_path(&key, frame, part))).map_err(io)?;
-            if cells[frame as usize].get(part) != Some(&json!(sha256_hex(&bytes))) {
+            if sha256_hex(&bytes) != hash {
                 return Err(format!("frame {frame} {part} does not hash to its cell"));
             }
-            let values = bytes.as_chunks::<4>().0.iter();
-            finite &= values.map(|v| f32::from_le_bytes(*v)).all(f32::is_finite);
+            sound &= job.checked(&bytes);
         }
     }
-    if !finite {
-        return Err("a part holds a value that is not finite".into());
+    if !sound {
+        return Err("a part fails the job's output checks".into());
     }
     paused(at, "after_output_checks", paths.len());
-    let index: Vec<u8> = INDICES.iter().flat_map(|i| i.to_le_bytes()).collect();
-    let mesh = job.parts.iter().any(|p| p == "mesh");
-    let topology = if mesh {
-        sha256_hex(&index)
-    } else {
-        "empty".into()
-    };
-    let table = json!({"start": 0, "frame_rate": job.frame_rate, "frames": job.frames, "interpolate": "none",
-                       "parts": job.parts, "cells": cells, "topology": vec![topology; job.frames as usize]});
+    let topology: Vec<String> = (0..job.frames).map(|f| job.topology(f)).collect();
+    let table = json!({"start": 0, "frame_rate": job.frame_rate, "frames": job.frames,
+                       "interpolate": job.interpolate, "parts": job.parts, "cells": cells,
+                       "topology": topology});
     let bytes = serde_json::to_vec(&json!({"job": job.spec(), "table": table}))
         .map_err(|e| e.to_string())?;
     let tmp = store.join(format!("{}.{}.tmp", table_path(&key), std::process::id()));
@@ -195,9 +308,8 @@ fn written(store: &Path, job: &Job, at: Option<&str>) -> Result<Value, String> {
     let mark = kept_mark(&key, BUILD, &sha256_hex(&bytes));
     std::fs::File::create(store.join(mark)).map_err(io)?;
     paused(at, "after_commit", paths.len());
-    Ok(
-        json!({"outcome": "committed", "entry": entry_of(&key), "key": key, "table": table, "paths": paths}),
-    )
+    let entry = entry_of(job.name, &key);
+    Ok(json!({"outcome": "committed", "entry": entry, "key": key, "table": table, "paths": paths}))
 }
 
 enum Kept {
@@ -239,7 +351,19 @@ fn played(store: &Path, key: &str, job: &Job, table: &Value) -> Result<Frames, V
     for frame in 0..job.frames {
         let mut parts = Vec::new();
         for part in &job.parts {
-            let cell = table["cells"][frame as usize][part].as_str();
+            let cell = table["cells"][frame as usize].get(part.as_str());
+            let cell = match cell.and_then(Value::as_str) {
+                None if cfg!(feature = "test-seq-missing-as-empty") => Some("empty"),
+                Some("empty") if cfg!(feature = "test-seq-empty-as-missing") => None,
+                c => c,
+            };
+            let removal = json!({"entry": entry_of(job.name, key), "part": part, "frame": frame});
+            let Some(hash) = cell else {
+                return Err(removal);
+            };
+            if hash == "empty" {
+                continue;
+            }
             let (bytes, filled) = match read(frame, part) {
                 Ok(b) => (Some(b), false),
                 Err(_) if cfg!(feature = "test-seq-reads-neighbour") && frame > 0 => {
@@ -247,12 +371,9 @@ fn played(store: &Path, key: &str, job: &Job, table: &Value) -> Result<Frames, V
                 }
                 Err(_) => (None, false),
             };
-            match (cell, bytes) {
-                (Some("empty"), _) => {}
-                (Some(h), Some(b)) if filled || sha256_hex(&b) == h => {
-                    parts.push((part.clone(), b))
-                }
-                _ => return Err(json!({"entry": entry_of(key), "part": part, "frame": frame})),
+            match bytes {
+                Some(b) if filled || sha256_hex(&b) == hash => parts.push((part.clone(), b)),
+                _ => return Err(removal),
             }
         }
         out.push((frame, parts));
@@ -311,7 +432,11 @@ fn read(c: &Map<String, Value>, store: &Path) -> Option<Value> {
         "seq_export" => Some(Path::new(c.get("out")?.as_str()?)),
         _ => None,
     };
-    let entry = entry_of(key);
+    let at = match c.get("at") {
+        None => None,
+        asked => Some(numbers(asked)?),
+    };
+    let entry = entry_of(spec_of(store, key).map_or(JOB, |j| j.name), key);
     let fail = |gone: &[Value], what: String| {
         Some(json!({"verdict": "FAIL", "found": false, "removed": gone, "what": what}))
     };
@@ -350,14 +475,14 @@ fn read(c: &Map<String, Value>, store: &Path) -> Option<Value> {
         }
         (None, Some(_)) if !runner => {
             let ask = json!({"id": format!("unblock.{entry}"), "kind": "unblock", "entry": entry,
-                             "ask": format!("start the runner of {JOB} so {entry} can be rebuilt")});
+                             "ask": format!("start the runner of {entry}'s job so it can be rebuilt")});
             return Some(
                 json!({"verdict": "BLOCKED", "found": false, "removed": gone, "rebuilt": [],
                        "frames": [], "ask": ask}),
             );
         }
         (None, Some(job)) => {
-            if let Err(what) = written(store, &job, None) {
+            if let Err(what) = written(store, &job, None, &[]) {
                 return fail(&gone, what);
             }
             rebuilt.push(json!(entry));
@@ -366,6 +491,12 @@ fn read(c: &Map<String, Value>, store: &Path) -> Option<Value> {
             };
             f
         }
+    };
+    let frames = match at {
+        None => frames,
+        Some(at) => (at.iter())
+            .map(|f| frames.iter().find(|(n, _)| n == f).cloned())
+            .collect::<Option<Frames>>()?,
     };
     let export = out.map(|o| exported(o, &frames));
     if let Some(Err(e)) = export {
@@ -383,6 +514,65 @@ fn read(c: &Map<String, Value>, store: &Path) -> Option<Value> {
     )
 }
 
+fn mixed(a: &Mesh, b: &Mesh, w: f64) -> Mesh {
+    let pairs = a.positions.iter().zip(&b.positions);
+    Mesh {
+        positions: pairs
+            .map(|(p, q)| [0, 1, 2].map(|k| p[k] + (q[k] - p[k]) * w))
+            .collect(),
+        indices: a.indices.clone(),
+    }
+}
+
+fn shown(c: &Map<String, Value>, store: &Path) -> Option<Value> {
+    let t = c.get("t")?.as_array()?;
+    let (num, den) = (t.first()?.as_u64()?, t.get(1)?.as_u64().filter(|d| *d > 0)?);
+    let reply = read(c, store)?;
+    if reply["verdict"] != "PASS" {
+        return Some(json!({"verdict": reply["verdict"], "mesh": null, "read": reply}));
+    }
+    let key = c.get("key")?.as_str()?;
+    let Kept::Whole(job, table) = committed(store, key) else {
+        return Some(json!({"verdict": "FAIL", "mesh": null, "what": "the entry is not whole"}));
+    };
+    let at = num.checked_mul(job.frame_rate[0])?;
+    let of = den.checked_mul(job.frame_rate[1])?;
+    let last = u64::from(job.frames - 1);
+    let (frame, rest) = if at / of >= last {
+        (last, 0)
+    } else {
+        (at / of, at % of)
+    };
+    let frame = u32::try_from(frame).ok()?;
+    let mesh_at = |f: u32| {
+        let cell = table["cells"][f as usize]["mesh"].as_str()?;
+        let bytes = std::fs::read(store.join(part_path(key, f, "mesh"))).ok()?;
+        if sha256_hex(&bytes) != cell {
+            return None;
+        }
+        decoded(&bytes)
+    };
+    let first = mesh_at(frame);
+    let next = match rest > 0 && job.interpolate == "linear" {
+        true => mesh_at(frame + 1),
+        false => None,
+    };
+    let topology = &table["topology"][frame as usize];
+    let same = *topology == table["topology"][frame as usize + 1] && *topology != "empty";
+    let mixes = cfg!(feature = "test-seq-mixes-on-counts") || same;
+    let mesh = match (first, next) {
+        (Some(a), Some(b))
+            if mixes
+                && a.positions.len() == b.positions.len()
+                && a.indices.len() == b.indices.len() =>
+        {
+            Some(mixed(&a, &b, rest as f64 / of as f64))
+        }
+        (first, _) => first,
+    };
+    Some(json!({"verdict": "PASS", "mesh": mesh.as_ref().map(mesh_json)}))
+}
+
 pub fn answer(hub: &Hub<'_>, c: &Map<String, Value>) -> Value {
     let refused = |code: &str| json!({"outcome": "refused", "code": code});
     let manifest = hub.startup.sealed.module(MODULE);
@@ -392,16 +582,22 @@ pub fn answer(hub: &Hub<'_>, c: &Map<String, Value>) -> Value {
     let Some(store) = c.get("store").and_then(Value::as_str).map(Path::new) else {
         return refused("bad_input");
     };
-    if c.get("call").and_then(Value::as_str) != Some("seq_job") {
-        return read(c, store).unwrap_or_else(|| refused("bad_input"));
+    let call = c.get("call").and_then(Value::as_str);
+    if call != Some("seq_job") {
+        let replied = match call {
+            Some("seq_show") => shown(c, store),
+            _ => read(c, store),
+        };
+        return replied.unwrap_or_else(|| refused("bad_input"));
     }
     let at = c.get("pause_at").and_then(Value::as_str);
     let job = job_of(&Value::Object(c.clone()));
-    let Some(job) = job.filter(|_| c.get("job") == Some(&json!(JOB))) else {
+    let (Some(job), Some(missing)) = (job, numbers(c.get("missing_cells"))) else {
         return refused("bad_input");
     };
     if at.is_some_and(|p| !POINTS.contains(&p)) {
         return refused("bad_pause_at");
     }
-    written(store, &job, at).unwrap_or_else(|what| json!({"outcome": "failed", "what": what}))
+    let made = written(store, &job, at, &missing);
+    made.unwrap_or_else(|what| json!({"outcome": "failed", "what": what}))
 }
