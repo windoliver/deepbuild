@@ -432,6 +432,12 @@ fn register(r: &mut Registrar) {
         "R6",
     );
     crate::pages::cells::register(r);
+    r.keeps_on_disk("logic.pages").cache(
+        "logic.pages",
+        "pages",
+        "evaluation",
+        &["revision", "save", "checkpoint", "golden", "decision"],
+    );
 }
 
 fn logic_items(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {

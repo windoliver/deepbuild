@@ -262,7 +262,7 @@ pub(crate) fn judged(layout: &layouts::Layout, bytes: &[u8]) -> Result<Judged, S
 
 /// A `pages@1` asset's pages, refused by the layout's validator under the one subset, naming the
 /// offset and the field, or with a page past `max`.
-fn init_pages(id: &str, bytes: &[u8], max: u32) -> Result<Paged, (String, Value)> {
+pub fn init_pages(id: &str, bytes: &[u8], max: u32) -> Result<Paged, (String, Value)> {
     let layout = layouts::named("pages@1").expect("pages@1 is first-party");
     if bytes.len() as u64 > layout.cap(layouts::Planted::default()) {
         return Err((
@@ -314,6 +314,23 @@ fn init_pages(id: &str, bytes: &[u8], max: u32) -> Result<Paged, (String, Value)
         out.insert(page, (sha(&b), b));
     }
     Ok(out)
+}
+
+pub fn keep(
+    dir: &std::path::Path,
+    key: &str,
+    page: &[u8],
+    source_digest: &str,
+) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let part = dir.join(format!("{key}.page.{}", std::process::id()));
+    std::fs::write(&part, deep_canvas::registry::sealed(page, source_digest))?;
+    std::fs::rename(&part, dir.join(format!("{key}.page")))
+}
+
+pub fn kept(dir: &std::path::Path, key: &str, source_digest: &str) -> Option<Vec<u8>> {
+    let bytes = std::fs::read(dir.join(format!("{key}.page"))).ok()?;
+    deep_canvas::registry::opened(&bytes, source_digest).map(<[u8]>::to_vec)
 }
 
 /// The test disk a store spills to: its folder and the delay of every read.

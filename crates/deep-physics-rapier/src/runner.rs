@@ -286,13 +286,26 @@ fn rate(call: &Value) -> Result<(String, i64), Value> {
 /// A bake kept in `dir` under `key` (Bake: `store: evidence`), or none.
 fn stored(dir: &str, key: &str) -> Option<Value> {
     cache::counted();
-    let text = std::fs::read_to_string(Path::new(dir).join(format!("{key}.json"))).ok()?;
-    serde_json::from_str(text.trim_end_matches('\0')).ok()
+    let bytes = std::fs::read(Path::new(dir).join(format!("{key}.json"))).ok()?;
+    let payload = deep_canvas::registry::opened(&bytes, built())?;
+    let record: Value = serde_json::from_slice(payload).ok()?;
+    (record["key"] == key).then_some(record)
+}
+
+static BUILT_FROM: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+pub fn built_from(source_digest: &'static str) {
+    let _ = BUILT_FROM.set(source_digest);
+}
+
+fn built() -> &'static str {
+    BUILT_FROM.get().copied().unwrap_or_default()
 }
 
 /// Keeps `record` in `dir` under `key`, written whole before it is named.
 fn keep(dir: &str, key: &str, record: &[u8], len: u64) -> Result<(), Value> {
     cache::counted();
+    let record = &deep_canvas::registry::sealed(record, built());
     let dir = Path::new(dir);
     // The temporary name is taken once the folder exists: a build with no files (wasm32) has no process ID either.
     std::fs::create_dir_all(dir)
