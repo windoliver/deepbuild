@@ -1,0 +1,13 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "export function twinScope(root, paths) {"
+      ],
+      "wrong": [
+        "export function twinScope(root, paths) {",
+        "  if (paths.length && paths.every((path) => !path.startsWith('packages/'))) return [];"
+      ]
+    }
+  ]
+}
