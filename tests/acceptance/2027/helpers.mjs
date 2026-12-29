@@ -129,7 +129,7 @@ export class Drive {
   next() {
     if (this.exited) return Promise.resolve({ exited: true });
     return new Promise((resolve) => {
-      const timer = setTimeout(() => resolve({ timedOut: true }), 600_000);
+      const timer = setTimeout(() => resolve({ timedOut: true }), 600_000); // deadline: turns a deep-drive that never replies into a failure after ten minutes
       this.waiting.push((line) => { clearTimeout(timer); resolve(line); });
     });
   }
@@ -162,7 +162,7 @@ export class Drive {
   async stop() {
     try { this.child.stdin.end(); } catch { }
     const deadline = Date.now() + 5000;
-    while (!this.exited && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+    while (!this.exited && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20)); // deadline: paces a poll that the five second clock above bounds
     if (!this.exited) try { process.kill(this.child.pid, 'SIGKILL'); } catch { }
   }
 }
