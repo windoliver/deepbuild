@@ -539,6 +539,14 @@ it('a start that fails with a very long error is recorded once while it waits, a
   expect((await row(7))!.waits_on).toMatch(/^its next try at .*; its start was refused: the hook says no/);
 });
 
+it('a start that fails with a very long error of wide characters holds its own issue only', async () => {
+  approval.issues = [7, 8];
+  start = (issue) => { if (issue === 7) throw Error(`a${'\u{1F600}'.repeat(5000)}`); return { status: 'refused', reason: `#${issue} was tried` }; };
+  await expect(pass(), 'the pass goes on past the error').resolves.toBeDefined();
+  expect(tried()).toEqual(['#7', '#8']);
+  expect((await row(7))!.waits_on).toContain('its start was refused: a\u{1F600}');
+});
+
 it('a hub that starts again tries a refused start at once', async () => {
   start = uncovered;
   await pass();

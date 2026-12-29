@@ -70,6 +70,15 @@ it.each([
   expect({ made: made().length, branches: branches().length, recorded: recorded.filter((kind) => kind === 'worktree.created') }, 'a worktree somebody changed').toEqual({ made: 1, branches: 1, recorded: ['worktree.created'] });
 });
 
+it('a version check that fails with a very long error refuses in the words the record keeps, short enough for a row', async () => {
+  writeFileSync(join(dir, 'bin', 'claude'), '#!/bin/sh\nhead -c 20000 /dev/zero | tr "\\0" x >&2\nexit 1\n', { mode: 0o755 });
+  const r = await starts.runStart({ ask: ASK, repo: shop, issue: 7, agent: 'claude-code', prompt: 'Work #7' });
+  expect(refusals).toHaveLength(1);
+  expect(r).toMatchObject({ status: 'refused', bound: 'version', reason: expect.stringMatching(/^claude-code can't start: .*x$/s) });
+  expect((r as { reason: string }).reason === refusals[0], "the run is given the record's own words").toBe(true);
+  expect(refusals[0]!.length).toBeLessThan(8100);
+});
+
 it('a refusal is on the record once while its reason stays the same, and again when it changes', async () => {
   writeFileSync(join(dir, 'bin', 'claude'), '#!/bin/sh\necho "9.9.9 (Claude Code)"\n', { mode: 0o755 });
   expect(await run()).toBe('refused');
