@@ -14,4 +14,4 @@ Build support. Only `sha2` and `ignore`, at the versions `deep-show`'s build scr
 
 ## Deviations
 
-- `deep-show/build.rs` keeps its own copy of `source_digest` (#1901, #3299). The #3299 suite plants twins on that file's lines, so it doesn't call this crate.
+- `src/lib.rs` copies `source_digest` from deep-show's build script, which keeps its own (#1901, #3299): the #3299 suite plants twins on that script's lines, so it doesn't call this crate.
