@@ -1,0 +1,9 @@
+{
+  "#18.1c162666": [
+    "core-reply-approves",
+    "permission-none-allows",
+    "lease-with-allow",
+    "leases-every-shell-call",
+    "heavy-denied-not-rewritten"
+  ]
+}
