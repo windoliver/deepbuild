@@ -1,0 +1,26 @@
+{
+  "packages/hub/src/session-state.ts": [
+    {
+      "find": [
+        "    const unproved = named && { ...named, unproved: true as const };"
+      ],
+      "wrong": [
+        "    const unproved = named;"
+      ]
+    },
+    {
+      "find": [
+        "    if (mustProve && peer?.unproved) throw Error('the OS did not confirm the process its hello names');"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "    if (!actual) throw Error('the peer process start could not be read');"
+      ],
+      "wrong": [
+        "    if (!actual) return undefined;"
+      ]
+    }
+  ]
+}
