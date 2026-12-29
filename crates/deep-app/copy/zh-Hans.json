@@ -2092,6 +2092,10 @@
     "text": "{0} · 未报告",
     "source": "bc9aed189dc1d4b700a5b64bbf88d81b071768e4c2563b7f6698825866bc7841"
   },
+  "views.not_set_aside": {
+    "text": "{0} 未能移开：{1}",
+    "source": "045683a5d4d3045752627fc174ee951d4006af09a6b4075fc03cad1521bd5b9b"
+  },
   "views.pin_differs": {
     "text": "与固定版本不同：有一个更新等你处理",
     "source": "43c8ae3c77af3bd6f554c74e7196e524a18e66bb1df5bb48b47941d7ec441949"

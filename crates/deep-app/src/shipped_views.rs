@@ -38,31 +38,40 @@ fn layout_hides_needs_you(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn set_aside(path: &Path) -> Option<String> {
-    let stem = path.file_stem()?.to_str()?;
+pub(crate) fn read_layout_again() {
+    HIDES_NEEDS_YOU.with(|hides| hides.set(None));
+}
+
+fn set_aside(path: &Path) -> Result<String, String> {
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .ok_or_else(|| path.display().to_string())?;
     let free = (1..)
         .map(|n| match n {
             1 => format!("{stem}.set-aside.json"),
             n => format!("{stem}.set-aside-{n}.json"),
         })
-        .find(|name| !path.with_file_name(name).exists())?;
-    std::fs::rename(path, path.with_file_name(&free)).ok()?;
-    Some(free)
+        .find(|name| !path.with_file_name(name).exists())
+        .expect("some numbered name is free");
+    std::fs::rename(path, path.with_file_name(&free)).map_err(|error| error.to_string())?;
+    Ok(free)
 }
 
 pub fn restore(window: &mut Window, cx: &mut App) {
-    let folder = crate::hub::root();
-    for kept in [crate::actions::keymap_path(), layout_path()]
-        .iter()
-        .filter(|path| path.exists())
-        .filter_map(|path| set_aside(path))
-    {
-        crate::notice::show(
-            copy::fill("views.set_aside", &[&kept, &folder.display().to_string()]),
-            cx,
-        );
+    let folder = crate::hub::root().display().to_string();
+    for path in [crate::actions::keymap_path(), layout_path()] {
+        if !path.exists() {
+            continue;
+        }
+        let said = match set_aside(&path) {
+            Ok(kept) => copy::fill("views.set_aside", &[&kept, &folder]),
+            Err(why) => copy::fill("views.not_set_aside", &[&path.display(), &why]),
+        };
+        crate::notice::show(said, cx);
     }
     HIDES_NEEDS_YOU.with(|hides| hides.set(Some(false)));
+    crate::views::shipped_needs_you();
     crate::actions::rebind(cx);
     crate::open::beside_asks(window, cx);
     cx.refresh_windows();

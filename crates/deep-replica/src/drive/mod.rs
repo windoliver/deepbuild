@@ -64,7 +64,7 @@ use crate::shell::open_shell_with;
 use crate::snapshot::{device_bounds, from_observed, Node};
 use glyphs::Glyphs;
 use ink::ink;
-use launch_flag::launch_flag;
+use launch_flag::{launch_flag, locale};
 use locate::{contains, Frame, Miss, Target};
 use opener::opener;
 pub use plant::Plant;
@@ -360,7 +360,7 @@ impl Replica {
         };
         // #2403: the locale stands for the system's preferred language: the app draws in the first table it has for it,
         // English when it has none, and the reply says which ran.
-        let locale = install::locale(args)?;
+        let locale = locale(args)?;
         // A device's system bar over the window's top edge and on-screen keyboard over its bottom, in device pixels.
         let device = match &args["device"] {
             Value::Null => None,

@@ -106,7 +106,6 @@ fn read_keymap() -> (String, HashMap<String, Option<String>>) {
         .map(|bindings| {
             bindings
                 .into_iter()
-                .filter(|(name, _)| name != crate::shipped_views::CHORD)
                 .filter_map(|(name, key)| match key {
                     Value::Null => Some((name, None)),
                     Value::String(key) if Keystroke::parse_with_os(&key, host()).is_ok() => {
@@ -156,10 +155,7 @@ fn bind(cx: &mut App) -> bool {
     let mut now = HashMap::new();
     let mut bindings = Vec::new();
     for action in table() {
-        let key = mine
-            .get(&action.name)
-            .cloned()
-            .unwrap_or_else(|| action.key.clone());
+        let key = chosen_key(action, &mine);
         let before = was
             .as_ref()
             .and_then(|(_, keys)| keys.get(&action.name).cloned())
@@ -198,6 +194,20 @@ fn bind(cx: &mut App) -> bool {
     true
 }
 
+fn chosen_key(action: &Action, mine: &HashMap<String, Option<String>>) -> Option<String> {
+    let chord = table()
+        .iter()
+        .find(|a| a.name == crate::shipped_views::CHORD)
+        .and_then(|a| a.key.as_deref());
+    if action.name == crate::shipped_views::CHORD {
+        return action.key.clone();
+    }
+    mine.get(&action.name)
+        .cloned()
+        .unwrap_or_else(|| action.key.clone())
+        .filter(|key| Some(key.as_str()) != chord)
+}
+
 pub(crate) fn rebind(cx: &mut App) {
     if bind(cx) {
         set_menus(cx);
@@ -209,6 +219,8 @@ const KEYMAP_TICK: Duration = Duration::from_millis(250);
 
 /// Binds the table's keys, sets the menu bar and reads the keymap again whenever it changes.
 pub fn init(cx: &mut App) {
+    KEYS.with(|keys| *keys.borrow_mut() = None);
+    crate::shipped_views::read_layout_again();
     bind(cx);
     set_menus(cx);
     cx.on_action(|action: &Run, cx| {
@@ -699,6 +711,28 @@ mod tests {
                 Some(on_host("cmd-+").as_str())
             );
         });
+    }
+
+    #[std::prelude::v1::test]
+    fn no_keymap_moves_the_chord_or_gives_its_key_to_another_action_and_null_unbinds() {
+        let action = |name: &str| table().iter().find(|a| a.name == name).unwrap();
+        let chord = action(crate::shipped_views::CHORD).key.clone();
+        let mine: HashMap<String, Option<String>> = [
+            (
+                crate::shipped_views::CHORD.to_owned(),
+                Some("cmd-9".to_owned()),
+            ),
+            ("Next ask".to_owned(), chord.clone()),
+            ("Find".to_owned(), None),
+        ]
+        .into();
+        assert_eq!(
+            chosen_key(action(crate::shipped_views::CHORD), &mine),
+            chord
+        );
+        assert_eq!(chosen_key(action("Next ask"), &mine), None);
+        assert_eq!(chosen_key(action("Find"), &mine), None);
+        assert_eq!(chosen_key(action("Back"), &mine), action("Back").key);
     }
 
     #[std::prelude::v1::test]

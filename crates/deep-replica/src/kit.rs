@@ -72,12 +72,12 @@ pub fn needs_you_view(dir: &std::path::Path) -> Verdict {
     }
 }
 
-pub fn own_answer(dir: &std::path::Path) -> Result<Option<String>, String> {
+pub(crate) fn own_answer(dir: &std::path::Path) -> Result<Option<String>, String> {
     deep_app::views::set_state(crate::load_state());
     view_tree(dir, NEEDS_YOU_PANEL).map(|tree| answered_off_card(&tree))
 }
 
-pub fn answered_off_card(tree: &deep_app::panel_tree::Node) -> Option<String> {
+fn answered_off_card(tree: &deep_app::panel_tree::Node) -> Option<String> {
     let row = match tree.op("id") {
         Some(deep_app::panel_tree::Value::Text(id)) if id.starts_with("ask:") => Some(id),
         _ => None,
