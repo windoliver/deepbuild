@@ -219,7 +219,7 @@ export const timed = [
   'tests/acceptance/490/redraft-2047/opening.test.ts', 'tests/acceptance/5442/reference-macs.test.ts'
 ];
 
-alone.push('tests/acceptance/33/');
+alone.push('tests/acceptance/33/', 'tests/agent-harness-sandbox-node.test.mjs');
 alone.push('tests/acceptance/1427/');
 byHand.push('tests/acceptance/1427/ac8-budget.live.test.ts');
 byHand.push('tests/acceptance/1159/session.live.test.ts', 'tests/acceptance/1159-redraft-ac2a/slice.live.test.ts', 'tests/acceptance/1159-redraft-ac2b/slice.test.ts',
@@ -1498,4 +1498,3 @@ byHand.push('tests/acceptance/926/blend/ac5-diagonal.test.ts');
 redrafted['tests/acceptance/1933/ac3-limited-nod.test.ts'] = 'tests/acceptance/1933-redraft/';
 for (const path of ['1933/ac4-receipt-loop', '1933/ac5-pass-through', '1933-redraft/ac4-receipt-keys', '1933-redraft/ac5-pass-through']) redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/1933-redraft-b/';
 byHand.push(...['1933/ac3-limited-nod', '1933/ac4-receipt-loop', '1933/ac5-pass-through', '1933-redraft/ac4-receipt-keys', '1933-redraft/ac5-pass-through'].map((path) => `tests/acceptance/${path}.test.ts`));
-alone.push('tests/agent-harness-sandbox-node.test.mjs');
