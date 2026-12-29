@@ -22,6 +22,9 @@ const NESTING = [
   ['tests/acceptance/1337/visible.test.ts', 'tests/acceptance/669/fast.test.ts'],
   ['tests/acceptance/3519/drift.test.ts', 'tests/acceptance/508/ac1-skill.test.ts'],
   ['tests/acceptance/1662/ac3-planted.test.ts', 'tests/acceptance/124/ac7-ui-check.test.ts'],
+  ['tests/acceptance/2745/guide.test.mjs', 'tests/acceptance/351/guide.test.ts'],
+  ['tests/acceptance/2658/ac5.test.mjs', 'tests/acceptance/393/writer.test.ts'],
+  ['tests/acceptance/689-redraft-2047/ac4-app-in-unit-lane.test.mjs', 'tests/acceptance/16/address.test.ts'],
 ];
 
 const reasonOf = (file) => aloneReasons[alone.find((entry) => (entry.endsWith('/') ? file.startsWith(entry) : file === entry))];
