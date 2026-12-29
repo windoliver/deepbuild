@@ -1,0 +1,1 @@
+{"alone": true, "why": "binary: generated.test.ts builds deep-show with cargo, --no-default-features --features full as scripts/canvas-skill.mjs builds it, and runs it from target/debug, where a sibling's build rewrites it", "slow": ["generated.test.ts"]}

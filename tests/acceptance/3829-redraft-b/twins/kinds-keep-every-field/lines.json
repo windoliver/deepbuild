@@ -1,0 +1,18 @@
+{
+  "scripts/canvas-skill.mjs": [
+    {
+      "find": [
+        "export function canvasSkill(dump) {"
+      ],
+      "wrong": [
+        "export function canvasSkill(dump) {",
+        "  const skill = indexedCanvasSkill(dump);",
+        "  const brief = (f) => [f.name, f.list ? `[${f.type}]` : f.type, f.unit ?? '', Array.isArray(f.range) ? `[${f.range.join(', ')}]` : '', f.default === undefined || f.default === null ? '' : `= ${JSON.stringify(f.default)}`].filter(Boolean).join(' ');",
+        "  const fields = dump.registries.flatMap((r) => r.entries).filter((e) => e.fields.length).map((e) => `- ${e.name}: ${e.fields.map(brief).join('; ')}`);",
+        "  return `${skill}\\n${fields.join('\\n')}\\n`;",
+        "}",
+        "function indexedCanvasSkill(dump) {"
+      ]
+    }
+  ]
+}
