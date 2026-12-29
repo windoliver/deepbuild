@@ -14,8 +14,9 @@
 //! nothing read from the machine, as the canvas lint requires.
 
 mod bare;
-mod caches;
-pub use caches::CacheEntry;
+mod carried;
+use carried::CARRIED_KINDS;
+pub use carried::{CacheEntry, Carried};
 mod check_kinds;
 mod closed_lists;
 pub mod core_lists;
@@ -120,9 +121,6 @@ const DOMAINS: &[&str] = &["item", "row", "element", "document"];
 
 /// A table is built once at the seal or at check.
 const TABLE_BUILDS: &[&str] = &["seal", "check"];
-
-/// Carried state is a bake, a tail or a checkpoint.
-const CARRIED_KINDS: &[&str] = &["bake", "tail", "checkpoint"];
 
 /// The read-set terms that are not an array or a table (Operator and read set: `reads`). Beside
 /// the design's list, `look` (the look's tokens an operator uses) and `seed` (the document's seed)
@@ -542,15 +540,6 @@ pub struct Operator {
 /// The determinism classes, from the one that holds on every machine to the live view's own.
 pub const CLASSES: [&str; 3] = ["exact", "same_machine", "live_only"];
 
-/// Carried state: a bake, tail or checkpoint, with a key and a byte budget.
-#[derive(Clone, Debug)]
-pub struct Carried {
-    /// `bake | tail | checkpoint`.
-    pub kind: String,
-    pub key: String,
-    pub bytes: u64,
-}
-
 /// A GPU pass into a named place.
 #[derive(Clone, Debug)]
 pub struct Pass {
@@ -946,15 +935,6 @@ impl Registrar {
         if let Some(last) = self.fixtures.last_mut() {
             last.assets = assets;
         }
-        self
-    }
-
-    pub fn carried(&mut self, kind: &str, key: &str, bytes: u64) -> &mut Self {
-        self.carried.push(Carried {
-            kind: kind.into(),
-            key: key.into(),
-            bytes,
-        });
         self
     }
 
@@ -1862,7 +1842,7 @@ impl Registry {
         }
         // #2776: every kind a module draws in 3D answers each path.
         paths::check(&mut shapes)?;
-        caches::check_manifest(&shapes)?;
+        carried::check(&shapes)?;
 
         // Arrays: `module.x` named for its owner, one owner each, in a phase of the lists.
         let mut arrays: BTreeMap<String, SealedArray> = BTreeMap::new();
@@ -2130,18 +2110,6 @@ impl Registry {
                         format!(
                             "table `{}` of `{name}` reads `{read}`, which no module registers",
                             t.name
-                        ),
-                    ));
-                }
-            }
-            for c in &r.carried {
-                if !CARRIED_KINDS.contains(&c.kind.as_str()) {
-                    return Err(SealError::of(
-                        "illegal_carried",
-                        name,
-                        format!(
-                            "carried `{}` of `{name}` is a `{}`; carried state is a bake, a tail or a checkpoint",
-                            c.key, c.kind
                         ),
                     ));
                 }

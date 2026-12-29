@@ -1,5 +1,14 @@
 use super::{Registrar, SealError};
 
+pub(super) const CARRIED_KINDS: &[&str] = &["bake", "tail", "checkpoint"];
+
+#[derive(Clone, Debug)]
+pub struct Carried {
+    pub kind: String,
+    pub key: String,
+    pub bytes: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CacheEntry {
     pub name: String,
@@ -15,6 +24,15 @@ impl CacheEntry {
 }
 
 impl Registrar {
+    pub fn carried(&mut self, kind: &str, key: &str, bytes: u64) -> &mut Self {
+        self.carried.push(Carried {
+            kind: kind.into(),
+            key: key.into(),
+            bytes,
+        });
+        self
+    }
+
     pub fn cache(
         &mut self,
         name: &str,
@@ -41,7 +59,20 @@ impl Registrar {
     }
 }
 
-pub(super) fn check_manifest(shapes: &[(String, Registrar)]) -> Result<(), Box<SealError>> {
+pub(super) fn check(shapes: &[(String, Registrar)]) -> Result<(), Box<SealError>> {
+    for (name, r) in shapes {
+        if let Some(c) = r
+            .carried
+            .iter()
+            .find(|c| !CARRIED_KINDS.contains(&c.kind.as_str()))
+        {
+            let what = format!(
+                "carried `{}` of `{name}` is a `{}`; carried state is a bake, a tail or a checkpoint",
+                c.key, c.kind
+            );
+            return Err(SealError::of("illegal_carried", name, what));
+        }
+    }
     let mut modules: Vec<&str> = Vec::new();
     let mut kinds: Vec<String> = Vec::new();
     for (name, r) in shapes {
