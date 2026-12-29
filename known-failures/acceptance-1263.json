@@ -1,0 +1,5 @@
+{
+  "failures": {
+    "tests/acceptance/1263/prompt-origin.test.ts › AC4 #1263.592bb1e3 a scheduled \"all done?\" reaches the model unchanged and is never recorded as yours › Claude Code's facts record for 2.1.308 whether a scheduled /loop tick's transcript entry is written before or after its UserPromptSubmit hooks": "fails by design until #1263's criterion 4 fact is captured: the blind suite asks adapters/claude-code.facts.json for a fact on whether Claude Code 2.1.308 writes a scheduled /loop tick's transcript entry before or after its UserPromptSubmit hooks, and the corpus holds no hook times, so recording it needs a live, signed-in Claude Code capture. It reads 'expected [] to not deeply equal []' on main and at PR 6406's head (Spark i1263i, Mac mac1263q); the suite's other four tests pass there. It ends when the capture adds the fact, which closes #1263's criterion 4 (#1263, added 2026-12-29)"
+  }
+}
