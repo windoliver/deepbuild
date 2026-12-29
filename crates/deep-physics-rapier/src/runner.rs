@@ -142,7 +142,7 @@ pub struct Run {
     /// The views this runner holds open, by session (#522).
     #[cfg(not(target_arch = "wasm32"))]
     views: std::sync::Mutex<BTreeMap<String, live::View>>,
-    cache: cache::Cache,
+    cache: std::sync::Arc<cache::Cache>,
 }
 
 /// A refusal as the check's issue (What holds a document to its rules), its IDs the entry its
@@ -504,7 +504,7 @@ impl Run {
             drops_both_ways: false,
             #[cfg(not(target_arch = "wasm32"))]
             views: std::sync::Mutex::default(),
-            cache: cache::Cache::default(),
+            cache: std::sync::Arc::default(),
         };
         match planted {
             None => {}

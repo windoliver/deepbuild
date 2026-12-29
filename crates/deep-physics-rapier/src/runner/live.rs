@@ -34,7 +34,7 @@ impl Run {
         Run {
             build: self.build.clone(),
             views: std::sync::Mutex::default(),
-            cache: cache::Cache::default(),
+            cache: self.cache.clone(),
             ..*self
         }
     }
@@ -358,7 +358,10 @@ impl Session {
             self.run
                 .record(&self.world, &w, &whole, (&self.rate.0, self.rate.1), &mut t);
         if let Some(dir) = &self.store {
-            keep(dir, &key, rec.to_string().as_bytes(), 0)?;
+            let entry = (key.as_str(), cache::BAKE, "evaluation");
+            self.run
+                .cache
+                .write(&Value::Null, dir, entry, rec.to_string().as_bytes(), None)?;
         }
         self.baked = Some(rec);
         acts.restored = Some(from);
