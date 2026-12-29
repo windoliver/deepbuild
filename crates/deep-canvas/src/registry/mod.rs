@@ -14,6 +14,8 @@
 //! nothing read from the machine, as the canvas lint requires.
 
 mod bare;
+mod caches;
+pub use caches::CacheEntry;
 mod check_kinds;
 mod closed_lists;
 pub mod core_lists;
@@ -620,6 +622,8 @@ pub struct Registrar {
     pub tables: Vec<Table>,
     pub operators: Vec<Operator>,
     pub carried: Vec<Carried>,
+    pub caches: Vec<CacheEntry>,
+    pub on_disk: Vec<String>,
     pub passes: Vec<Pass>,
     pub checks: Vec<Check>,
     pub tool_entries: Vec<ToolEntry>,
@@ -1154,6 +1158,7 @@ pub struct SealError {
     pub registry: Option<Box<RegistryRefusal>>,
     /// The bytes the build's sheet runs past its cap (#412).
     pub overrun_bytes: Option<usize>,
+    pub kinds: Vec<String>,
     pub what: String,
 }
 
@@ -1857,6 +1862,7 @@ impl Registry {
         }
         // #2776: every kind a module draws in 3D answers each path.
         paths::check(&mut shapes)?;
+        caches::check_manifest(&shapes)?;
 
         // Arrays: `module.x` named for its owner, one owner each, in a phase of the lists.
         let mut arrays: BTreeMap<String, SealedArray> = BTreeMap::new();

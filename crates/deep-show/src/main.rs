@@ -2054,6 +2054,9 @@ fn main() {
             if let Some(over) = err.overrun_bytes {
                 line["overrun_bytes"] = json!(over);
             }
+            if !err.kinds.is_empty() {
+                line["kinds"] = json!(err.kinds);
+            }
             let _ = writeln!(out, "{line}");
             let _ = out.flush();
             // #3356: stderr names the refusal too, so a caller that shows only stderr reads why.
