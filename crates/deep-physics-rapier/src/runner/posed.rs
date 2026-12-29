@@ -47,7 +47,7 @@ impl Run {
                 Some(&self.build.target),
             );
             if let Some(r) = stored(dir, &key) {
-                self.cache.read(dir, &key, call);
+                self.cache.read(dir, &key, &super::cache::names(call)?);
                 return bare(
                     json!({"ok": true, "key": key, "step_hashes": r["step_hashes"],
                            "outputs": r["outputs"], "occurrences": r["occurrences"],
