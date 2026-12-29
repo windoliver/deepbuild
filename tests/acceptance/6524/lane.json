@@ -1,1 +1,1 @@
-{ "alone": true, "why": "cores: tree.test.mjs calls tagsWithImports on every test file of the tree and runs the before lane three times over a copy of the tree's test paths, each about two minutes of one core on the merge base", "slow": ["tree.test.mjs"] }
+{ "alone": true, "why": "shared: the cores; tree.test.mjs calls tagsWithImports on every test file of the tree and runs the before lane three times over a copy of the tree's test paths, each about two minutes of one core on the merge base", "slow": ["tree.test.mjs"] }
