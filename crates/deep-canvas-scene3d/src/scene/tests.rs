@@ -842,7 +842,27 @@ fn a_hidden_asset_that_does_not_bend_is_left_unread_and_a_hidden_skinned_one_is_
     let bare = Outlines::default();
     let scene = evaluate_sourced(&doc, 0, &look, &mut Labels::new(), &read, bare)
         .expect("a hidden prop's file is never read");
-    assert_eq!(scene.posed.len(), 1, "the hidden rig alone is posed");
+    assert!(
+        crate::skinning::reading(&scene, "rig#bone", "world").is_some(),
+        "the hidden rig's bone is still read"
+    );
+    assert!(scene.posed.is_empty(), "no rig is shown");
+}
+
+#[test]
+fn a_hidden_asset_that_names_no_skinned_node_of_a_skinned_file_is_skipped() {
+    let look = crate::look::Look3::read(&json!({"roles": {}})).unwrap();
+    let skinned = one_skinned_triangle();
+    let read = |_: &str| Some(skinned.clone());
+    let doc = json!({"size": [400, 300], "camera": "cam", "items": {
+        "sword": {"kind": "mesh.asset@1", "visible": false, "material": "clay",
+            "params": {"sha256": "5".repeat(64), "node": 9}},
+        "cam": {"kind": "camera@1", "params": {"projection": "perspective",
+            "position": [0, 2, 10], "target": [0, 0, 0], "fov": 40}}}});
+    let bare = Outlines::default();
+    let scene = evaluate_sourced(&doc, 0, &look, &mut Labels::new(), &read, bare)
+        .expect("a hidden asset that draws no rig is never built");
+    assert!(scene.posed.is_empty(), "nothing of it is posed");
 }
 
 #[test]

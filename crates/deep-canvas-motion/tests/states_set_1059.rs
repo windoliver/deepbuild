@@ -72,3 +72,27 @@ fn a_one_shot_named_as_a_state_is_refused_rather_than_taking_its_placement() {
     let at = "placements/moves/recipe/anim.states/one_shots/jump";
     assert_eq!(refused_at(&doc), ("bad_doc", at.to_string()));
 }
+
+#[test]
+fn two_states_of_one_value_are_refused_on_the_second() {
+    let mut doc = states_doc();
+    doc["placements"]["moves"]["recipe"]["anim.states"]["states"]["jump"]["value"] = json!(0);
+    let at = "placements/moves/recipe/anim.states/states/jump/value";
+    assert_eq!(refused_at(&doc), ("bad_doc", at.to_string()));
+}
+
+#[test]
+fn a_table_of_no_state_is_refused() {
+    let mut doc = states_doc();
+    doc["placements"]["moves"]["recipe"]["anim.states"]["states"] = json!({});
+    let at = "placements/moves/recipe/anim.states/states";
+    assert_eq!(refused_at(&doc), ("bad_doc", at.to_string()));
+}
+
+#[test]
+fn a_table_on_an_item_the_document_does_not_hold_is_refused_at_its_item() {
+    let mut doc = states_doc();
+    doc["placements"]["moves"]["recipe"]["anim.states"]["item"] = json!("nobody");
+    let at = "placements/moves/recipe/anim.states/item";
+    assert_eq!(refused_at(&doc), ("bad_doc", at.to_string()));
+}
