@@ -161,7 +161,7 @@ if (script.endsWith('/tools/build.mjs')) appendFileSync(${JSON.stringify(log)}, 
 }
 
 export function repositoryBuilds(t) {
-  const saved = temporaryFolder(t), dists = packageDists(CHECKOUT).filter((folder) => existsSync(join(CHECKOUT, folder)));
+  const saved = realpathSync(mkdtempSync(join(tmpdir(), 'deep-6508-dist-'))), dists = packageDists(CHECKOUT).filter((folder) => existsSync(join(CHECKOUT, folder)));
   const removeDists = () => {
     for (const folder of packageDists(CHECKOUT)) rmSync(join(CHECKOUT, folder), { recursive: true, force: true, maxRetries: 5 });
   };
@@ -170,6 +170,7 @@ export function repositoryBuilds(t) {
   t.after(() => {
     removeDists();
     for (const folder of dists) cpSync(join(saved, folder), join(CHECKOUT, folder), keep);
+    rmSync(saved, { recursive: true, force: true, maxRetries: 5 });
   });
   const options = { cwd: CHECKOUT, env: cleanEnvironment(), encoding: 'utf8', timeout: 1_500_000, maxBuffer: 1 << 28 };
   removeDists();

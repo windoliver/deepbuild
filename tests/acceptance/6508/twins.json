@@ -1,7 +1,0 @@
-{
-  "#6508.cdcb9798": ["one-at-a-time", "ignores-dependencies"],
-  "#6508.8c126f50": ["every-ready-at-once"],
-  "#6508.2008b63c": ["cleans-every-dist", "ignores-dependencies"],
-  "#6508.27b11f37": ["reports-success", "builds-dependents-of-failure"],
-  "#6508.8ff4fc7a": ["alters-one-file"]
-}
