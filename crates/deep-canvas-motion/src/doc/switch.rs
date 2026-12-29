@@ -8,6 +8,7 @@ impl Switch {
             return 1.0;
         }
         match self.along {
+            Along::Linear => d as f64 / self.span as f64,
             Along::Ease(ease) => ease.at(d as f64 / self.span as f64),
             Along::Spring(spring) => {
                 let seconds = d as f64 / FLICKS_PER_SECOND as f64;

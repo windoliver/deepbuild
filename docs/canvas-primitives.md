@@ -7072,7 +7072,7 @@ For: a piece that drives gear or a service while you play: notes to a synthesize
 **Fields**
 
 - `start_on: {control, each: entry | change, policy: restart | overlap | ignore}`, or `start_on: {on: <logic ID>.occurrences + filter, policy}` (a logic item's occurrences: Logic: occurrences)
-- `switch: {control | on: <logic>.<name> (an i32), case, span: flick, ease | spring, sync: none | next_loop_phase, restart: bool = false}` (`restart`: the placement's run starts again at each change into its case)
+- `switch: {control | on: <logic>.<name> (an i32), case, span: flick, ease: linear | <ease> | spring, sync: none | next_loop_phase, restart: bool = false}` (`restart`: the placement's run starts again at each change into its case)
 
 **Semantics:** `start_on` starts a placement run at each matching entry's flick, or at the time of each matching occurrence of a logic item, read from its bake through the core's column view (Array and table: column view), so a seek starts it where playing does and the motion module doesn't depend on logic. `switch` cross-fades when a choice changes: mix = ease((t − tc) ÷ span). If a case ever needs guards on a current mode, a mode machine would be a fold over the input track with checkpoints and at most 8 changes per flick. A second change inside a `switch` span freezes the mix in flight at the change's flick and fades it out as one while the new choice fades in. Weights are a pure fold over the change entries and sum to 1 with no normalizing, so a seek gives the weights a play gives. A channel that can't blend (a bool, an enum or an i32) takes the newest choice's value from the flick of the change, with no fade, and a `replace` placement's value on one holds from its start to its end, whatever its fades.
 

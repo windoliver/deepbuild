@@ -372,6 +372,7 @@ impl deep_canvas::schedule::Canonical for Placement {
                         e.encode(out);
                     }
                     Along::Spring(spring) => (1u8, s.sync, spring.w0, spring.zeta).encode(out),
+                    Along::Linear => (2u8, s.sync).encode(out),
                 }
             }
             if let Some(reach) = t.reach {

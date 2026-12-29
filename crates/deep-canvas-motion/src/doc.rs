@@ -314,6 +314,7 @@ pub struct Switch {
 /// How a switch's mix runs over its span.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Along {
+    Linear,
     Ease(Named),
     Spring(Spring),
 }
@@ -2582,6 +2583,7 @@ fn switch_of(s: &Map<String, Value>, ctx: &Ctx, path: &str) -> Result<Switch, Re
     }
     let along = match (s.get("ease"), s.get("spring")) {
         (None, None) => Along::Ease(Named::Penner(ease::Family::Quad, ease::Side::InOut)),
+        (Some(Value::String(e)), None) if e == "linear" => Along::Linear,
         (Some(e), None) => Along::Ease(named_of(e, &format!("{path}/ease"))?),
         (None, Some(Value::Object(spring))) => {
             Along::Spring(spring_of(spring, &format!("{path}/spring"))?)
