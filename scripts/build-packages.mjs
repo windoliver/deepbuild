@@ -39,7 +39,7 @@ function start(folder) {
     running.delete(folder);
     process.stdout.write(Buffer.concat([...out, ...err]));
     if (code === 0) built.add(folder);
-    else failed.push(`${folder}: npm run build failed: ${[...ownLines(out), ...ownLines(err)].find((line) => /\berror\b/i.test(line)) ?? ownLines(err)[0] ?? ownLines(out)[0] ?? (signal ? `stopped by ${signal}` : `exit ${code}`)}`);
+    else failed.push(`${folder}: npm run build failed: ${[...ownLines(err), ...ownLines(out)].find((line) => /(?:^|: )\w*error\b/i.test(line)) ?? ownLines(err)[0] ?? ownLines(out)[0] ?? (signal ? `stopped by ${signal}` : `exit ${code}`)}`);
     next();
   });
 }
@@ -56,6 +56,10 @@ function next() {
   else if (waiting.size) process.stderr.write(`${[...waiting].join(', ')}: depend on one another in a cycle, so none was built\n`);
   process.exitCode = failed.length || waiting.size ? 1 : 0;
 }
+
+process.on('exit', () => {
+  if (running.size) process.stderr.write(`${[...running.keys()].join(', ')}: npm run build ended with no exit status\n`);
+});
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
