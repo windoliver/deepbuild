@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/doctor.ts": [
+    {
+      "find": [
+        "      add('codex.hooks', agent, 'not_set_up', 'fail', `${binary} is on your PATH, but setup hasn't set Codex up: ${codexHooks()} holds none of DeepBuild's entries${ran}`, `Run \\`deep setup\\` once Codex has made ${dirname(codexHooks())} (start Codex once), which adds DeepBuild's hooks and MCP server to Codex and leaves every other agent's settings as they are.`);"
+      ],
+      "wrong": [
+        "      add('codex.hooks', agent, 'not_set_up', 'warn', `${binary} is on your PATH, but setup hasn't set Codex up: ${codexHooks()} holds none of DeepBuild's entries${ran}`, `Run \\`deep setup\\` once Codex has made ${dirname(codexHooks())} (start Codex once), which adds DeepBuild's hooks and MCP server to Codex and leaves every other agent's settings as they are.`);"
+      ]
+    }
+  ]
+}
