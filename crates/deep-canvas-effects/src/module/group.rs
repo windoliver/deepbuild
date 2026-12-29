@@ -125,7 +125,7 @@ fn rule(doc: &Value, id: &str, item: &Value, services: &Services) -> Vec<Raised>
 }
 
 pub(super) fn register(r: &mut Registrar) {
-    r.kind(entry(), &[], "").refs(&CALLED).described("Steps a material's operators call by name, through typed inputs and outputs: flattened into each caller, up to 4 deep, before it is checked, costed and drawn.");
+    r.kind(entry(), &[], "").refs(&CALLED).described("steps a material's operators call by name through typed inputs and outputs, flattened into callers up to 4 deep");
     r.host_rule("op.group", rule);
     for (code, meaning, fix) in [
         (
