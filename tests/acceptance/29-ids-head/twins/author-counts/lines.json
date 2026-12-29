@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/head.ts": [
+    {
+      "find": [
+        "    const trusted = (pusher !== null && yours(pusher)) || planted;"
+      ],
+      "wrong": [
+        "    const trusted = (pusher !== null && yours(pusher)) || planted || yours(field(commit, 'an'));"
+      ]
+    }
+  ]
+}

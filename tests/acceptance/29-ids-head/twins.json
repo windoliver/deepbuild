@@ -1,0 +1,7 @@
+{
+  "#29.328653c7": ["one-recorded-enough", "head-commit-only", "named-ignored", "refusal-only-unread", "cause-unnamed"],
+  "#29.1f328950": ["recorded-ignored", "session-ignored"],
+  "#29.bbce4b03": ["author-counts", "committer-counts", "author-in-record"],
+  "#29.f8ada210": ["empty-counts", "no-reading-counts", "empty-as-author"],
+  "#29.729bcdf6": ["unvetted-reader", "kit-reads-author", "kit-without-forks", "failures-unnamed"]
+}

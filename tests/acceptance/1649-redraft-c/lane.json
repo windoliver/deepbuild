@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the Vitest worker's process.env (HOME, PATH, SHELL, XDG folders), which DoctorTasks and the deep setup it spawns read; the one file runs deep setup up to three times in a temp home, with stand-ins for the login service, loginctl, the login shell, Claude Code and Codex", "slow": ["press.test.ts"] }

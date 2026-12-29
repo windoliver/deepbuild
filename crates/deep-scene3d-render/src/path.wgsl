@@ -1171,8 +1171,14 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                     beta = beta / q;
                 }
             }
+            if TRAINING && !branched && channel > 2u && !s.delta {
+                train_record(next_p, next_d, l, beta);
+            }
             ray.o = spawn(next_p, next_n, next_d);
             ray.d = next_d;
+        }
+        if TRAINING && !branched {
+            train_flush(select(vec3<f32>(0.0), l, channel > 2u));
         }
         if channel > 2u {
             total += l;

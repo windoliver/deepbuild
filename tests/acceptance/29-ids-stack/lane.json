@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: journey.test.ts drives the built target/debug/deep-hook and packages/cli/dist through three real hubs, one after another, each starting warm stacks and the worktree's deep env up dev server on leased loopback ports through its supervisor", "slow": ["journey.test.ts"] }
