@@ -89,10 +89,7 @@ mod tests {
         std::fs::write(folder.join("layout.set-aside.json"), "older").unwrap();
         std::fs::write(&layout, r#"{"hidden":["needs-you"]}"#).unwrap();
         assert!(layout_hides_needs_you(&layout));
-        assert_eq!(
-            set_aside(&layout).as_deref(),
-            Some("layout.set-aside-2.json")
-        );
+        assert_eq!(set_aside(&layout).as_deref(), Ok("layout.set-aside-2.json"));
         assert!(!layout.exists());
         assert_eq!(
             std::fs::read_to_string(folder.join("layout.set-aside-2.json")).unwrap(),
