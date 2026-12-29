@@ -374,13 +374,15 @@ impl Cache {
         }
     }
 
-    pub(super) fn forget(&self, dir: &str, key: &str) {
+    pub(super) fn forget(&self, dir: &str, key: &str, stale: impl Fn() -> bool) {
         let mut index = self.index.lock().expect("the cache index");
         index.load(dir);
         let id = (dir.to_string(), key.to_string());
         let path = Path::new(dir).join(format!("{key}.json"));
-        if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
-            return;
+        match std::fs::symlink_metadata(&path) {
+            Ok(m) if !m.is_file() => return,
+            Ok(_) if !stale() => return,
+            _ => {}
         }
         index.take(&id);
         let _ = mark(&id, None);

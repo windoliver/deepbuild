@@ -286,15 +286,23 @@ fn rate(call: &Value) -> Result<(String, i64), Value> {
 /// A bake kept in `dir` under `key` (Bake: `store: evidence`), or none.
 fn stored(cache: &cache::Cache, dir: &str, key: &str) -> Option<Value> {
     cache::counted();
-    let bytes = std::fs::read(Path::new(dir).join(format!("{key}.json"))).ok()?;
-    let whole = &bytes[..bytes.iter().rposition(|b| *b != 0).map_or(0, |i| i + 1)];
-    let sha256 = deep_canvas::canon::sha256_hex(whole);
-    let mark = deep_canvas::registry::kept_mark(key, &source_digest(), &sha256);
-    if !cfg!(feature = "test-cache-trusts-key") && !Path::new(dir).join(mark).exists() {
-        cache.forget(dir, key);
+    let (whole, named) = on_disk(dir, key)?;
+    if !named {
+        cache.forget(dir, key, || {
+            on_disk(dir, key).is_some_and(|(_, named)| !named)
+        });
         return None;
     }
-    serde_json::from_slice(whole).ok()
+    serde_json::from_slice(&whole).ok()
+}
+
+fn on_disk(dir: &str, key: &str) -> Option<(Vec<u8>, bool)> {
+    let mut bytes = std::fs::read(Path::new(dir).join(format!("{key}.json"))).ok()?;
+    bytes.truncate(bytes.iter().rposition(|b| *b != 0).map_or(0, |i| i + 1));
+    let sha256 = deep_canvas::canon::sha256_hex(&bytes);
+    let mark = deep_canvas::registry::kept_mark(key, &source_digest(), &sha256);
+    let named = cfg!(feature = "test-cache-trusts-key") || Path::new(dir).join(mark).exists();
+    Some((bytes, named))
 }
 
 pub fn source_digest() -> String {

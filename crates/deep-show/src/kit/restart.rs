@@ -220,7 +220,7 @@ fn restarted(evidence: &Path, call: &Value) -> Result<Value, String> {
         .collect();
     let said = format!("deep-show exited {}: {answer} {tail}", out.status);
     Err(match std::env::var("HOME") {
-        Ok(home) if !home.is_empty() => said.replace(&home, "~"),
+        Ok(home) if home.len() > 1 => said.replace(&home, "~"),
         _ => said,
     })
 }
