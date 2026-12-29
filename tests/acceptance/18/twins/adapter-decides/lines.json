@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "    if (this.plant === 'adapter-decides' && meta.event === 'PermissionRequest') {"
+      ],
+      "wrong": [
+        "    if (meta.event === 'PermissionRequest') {"
+      ]
+    }
+  ]
+}
