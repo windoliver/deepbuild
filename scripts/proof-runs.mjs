@@ -548,7 +548,7 @@ function followBuilds(root) {
     if (['paths', 'baseUrl', 'typeRoots', 'rootDirs', 'jsxImportSource'].some((option) => options.compilerOptions?.[option] !== undefined)) return false;
     if ([options.compilerOptions?.types ?? []].flat().some((type) => typeof type !== 'string' || /^[./]/.test(type))) return false;
     for (const base of [options.extends ?? []].flat()) {
-      if (typeof base !== 'string' || posix.isAbsolute(base)) return false;
+      if (typeof base !== 'string' || posix.isAbsolute(base) || base.includes('${')) return false;
       const inherits = { files: take.files && !options.files, include: take.include && !options.include, project: false };
       if (!base.startsWith('.') && workspace(base) && ['tsconfig', 'exports'].some((field) => JSON.parse(textOf(`${workspace(base)}/package.json`))[field] !== undefined)) return false;
       if (base.startsWith('.') && !config(at(folder, base), inherits)) return false;
@@ -558,7 +558,7 @@ function followBuilds(root) {
     const patterns = [...(take.files ? options.files ?? [] : []), ...(take.include ? options.include ?? [] : [])];
     if (take.project && !options.files && !options.include) patterns.push('**/*');
     for (const pattern of patterns) {
-      if (typeof pattern !== 'string') return false;
+      if (typeof pattern !== 'string' || pattern.includes('${')) return false;
       const path = at(folder, pattern).split('/');
       const wild = path.findIndex((part) => /[*?]/.test(part));
       const fixed = (wild < 0 ? path : path.slice(0, wild)).join('/') || '.';
