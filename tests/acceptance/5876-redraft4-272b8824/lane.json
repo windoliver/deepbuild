@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; each file builds deep-show through scripts/lease and reads frame_cost, which measures frames on the reference Mac's GPU under the GPU lease and is INCONCLUSIVE while anything else draws on it", "timed": ["first-row.timed.test.ts", "ranks-by-estimate.timed.test.ts"], "slow": ["first-row.timed.test.ts", "ranks-by-estimate.timed.test.ts"] }
