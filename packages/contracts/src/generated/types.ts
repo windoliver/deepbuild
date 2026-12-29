@@ -3846,6 +3846,614 @@ export interface AdapterFactsV16 {
   };
 }
 
+export type AdapterFactsV17Text = string;
+
+export type AdapterFactsV17Match = { [key: string]: unknown };
+
+export type AdapterFactsV17Texts = Array<AdapterFactsV17Text>;
+
+export type AdapterFactsV17Version = string;
+
+export type AdapterFactsV17Reach = "model" | "user" | "debug" | "none";
+
+export type AdapterFactsV17TextMap = { [key: string]: AdapterFactsV17Text };
+
+export type AdapterFactsV17DataTemplate = { [key: string]: AdapterFactsV17Text };
+
+export type AdapterFactsV17FieldTypes = { [key: string]: string };
+
+export type AdapterFactsV17Payload = {
+  required: AdapterFactsV17FieldTypes;
+  optional: AdapterFactsV17FieldTypes;
+  tools?: { [key: string]: AdapterFactsV17FieldTypes };
+  values?: { [key: string]: AdapterFactsV17Texts };
+};
+
+export type AdapterFactsV17ToolKind = "shell" | "read" | "edit" | "write" | "search" | "fetch" | "mcp" | "unknown";
+
+export type AdapterFactsV17StopCause = "sign_in_required" | "token_refresh_failed" | "plan_window_spent" | "rate_limited" | "refusal" | "max_turns" | "context_overflow" | "tool_schema_rejected" | "agent_crashed" | "timed_out" | "unknown";
+
+export type AdapterFactsV17CauseMap = { [key: string]: AdapterFactsV17StopCause };
+
+export type AdapterFactsV17OriginRule = {
+  prompt?: AdapterFactsV17Text;
+  match?: { [key: string]: unknown };
+  from: AdapterFactsV17Text;
+  data?: { [key: string]: AdapterFactsV17Text };
+};
+
+export type AdapterFactsV17HookRule = {
+  kind: string;
+  data?: AdapterFactsV17DataTemplate;
+  origin?: {
+    join?: {
+      payload: AdapterFactsV17Text;
+      transcript: AdapterFactsV17Text;
+    };
+    rules: Array<AdapterFactsV17OriginRule>;
+    otherwise: AdapterFactsV17Text;
+  };
+  call?: "kind" | "detail";
+  stop?: boolean;
+  cause?: {
+    field: AdapterFactsV17Text;
+    values: AdapterFactsV17CauseMap;
+    otherwise: AdapterFactsV17StopCause;
+  };
+  state?: {
+    field: AdapterFactsV17Text;
+    values: { [key: string]: "working" | "waiting" | "finished" };
+  };
+};
+
+export type AdapterFactsV17Operation = {
+  readBy: AdapterFactsV17Text;
+  conformance: AdapterFactsV17Text;
+};
+
+export type AdapterFactsV17MarkerMap = { [key: string]: AdapterFactsV17Text };
+
+export type AdapterFactsV17RetryCause = "overloaded" | "rate_limited" | "server_error" | "connection" | "unknown";
+
+export type AdapterFactsV17RuleLoadEntry = {
+  versions: Array<AdapterFactsV17Version>;
+  source: AdapterFactsV17Text;
+  home: {
+    dir: AdapterFactsV17Text;
+    env?: AdapterFactsV17Text;
+  };
+  walk: {
+    from: "root" | "project";
+    markers?: Array<AdapterFactsV17Text>;
+    markersKey?: AdapterFactsV17Text;
+  };
+  sets: Array<{
+    name: AdapterFactsV17Text;
+    files: Array<AdapterFactsV17Text>;
+    pick: "all" | "first";
+    moreKey?: AdapterFactsV17Text;
+  }>;
+  user: {
+    name: AdapterFactsV17Text;
+    files: Array<AdapterFactsV17Text>;
+    pick: "all" | "first";
+    moreKey?: AdapterFactsV17Text;
+  };
+  setting: {
+    name: AdapterFactsV17Text;
+    file: AdapterFactsV17Text;
+    keys: Array<AdapterFactsV17Text>;
+    default: AdapterFactsV17Text;
+  } | null;
+  modes: { [key: string]: {
+    sets: Array<AdapterFactsV17Text>;
+    shadows?: { [key: string]: AdapterFactsV17Text };
+    user: boolean;
+  } };
+  cap: {
+    maxBytes: number;
+    per: "file" | "project";
+    past: "cut" | "skipped";
+    key?: AdapterFactsV17Text;
+    file?: AdapterFactsV17Text;
+  } | null;
+  memoryIndex: {
+    file: AdapterFactsV17Text;
+    maxLines: number;
+    maxBytes: number;
+  } | null;
+  stops: Array<{
+    cause: "untrusted";
+    file: AdapterFactsV17Text;
+    key: AdapterFactsV17Text;
+    value: AdapterFactsV17Text;
+  }>;
+  globCase?: {
+    match: "insensitive" | "sensitive";
+    from: AdapterFactsV17Version;
+  };
+  loadEvent: {
+    hook: AdapterFactsV17Text;
+    file: AdapterFactsV17Text;
+    reason?: AdapterFactsV17Text;
+    silent?: Array<AdapterFactsV17Text>;
+  } | null;
+};
+
+export type AdapterFactsV17ToolResultEntry = {
+  versions: Array<AdapterFactsV17Version>;
+  result: {
+    chars?: number;
+    tokens?: number;
+    bytes?: number;
+    past: AdapterFactsV17Text;
+  };
+  error: {
+    chars?: number;
+    tokens?: number;
+    bytes?: number;
+    past: AdapterFactsV17Text;
+  };
+  source: AdapterFactsV17Text;
+};
+
+export type AdapterFactsV17McpHandshakeEntry = {
+  versions: Array<AdapterFactsV17Version>;
+  revision: string;
+  request: string;
+};
+
+/** adapter.facts@17 */
+export interface AdapterFactsV17 {
+  schema: "adapter.facts@16";
+  versions: Array<AdapterFactsV17Version>;
+  agent: string;
+  hookTimeouts: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    defaultMs?: number | null;
+    perHook?: { [key: string]: number };
+  };
+  routes?: {
+    network: {
+      readBy: AdapterFactsV17Text;
+      measured: AdapterFactsV17Text;
+      hookOverheadMs: number;
+      failOpenMs: number;
+    };
+  };
+  continuation: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    cap?: number;
+    field?: AdapterFactsV17Text;
+  };
+  launch: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    session?: {
+      readBy?: AdapterFactsV17Text;
+      args: AdapterFactsV17Texts;
+    };
+    resume?: {
+      readBy: AdapterFactsV17Text;
+      args: AdapterFactsV17Texts;
+    };
+    readOnlyJob?: {
+      readBy?: AdapterFactsV17Text;
+      args: AdapterFactsV17Texts;
+      prompt: AdapterFactsV17Text;
+    };
+    started?: {
+      readBy?: AdapterFactsV17Text;
+      args: AdapterFactsV17Texts;
+      asks: AdapterFactsV17Text;
+      modes: AdapterFactsV17TextMap;
+      skipping: AdapterFactsV17Texts;
+      skippingBy?: {
+        readBy?: AdapterFactsV17Text;
+        versions: { [key: string]: AdapterFactsV17Texts };
+      };
+      nested: AdapterFactsV17Texts;
+      home: AdapterFactsV17Text;
+      defaultHome: AdapterFactsV17Text;
+      trust?: {
+        readBy?: AdapterFactsV17Text;
+        file: AdapterFactsV17Text;
+        homeFile: AdapterFactsV17Text;
+        set: AdapterFactsV17Text;
+      };
+    };
+  };
+  sandbox?: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    versions: { [key: string]: {
+      settings?: AdapterFactsV17Text;
+      args?: AdapterFactsV17Texts;
+      modes?: AdapterFactsV17TextMap;
+      walls: {
+        writes?: AdapterFactsV17Text;
+        credentials?: AdapterFactsV17Text;
+        network?: AdapterFactsV17Text;
+      };
+      wayOut: {
+        call: AdapterFactsV17Text;
+        setting: AdapterFactsV17Text;
+        off: boolean;
+      };
+    } };
+  };
+  modelFamily: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    families: AdapterFactsV17TextMap;
+  };
+  billing: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    apiKeyVariables: AdapterFactsV17Texts;
+  };
+  usage: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    cost: "reported" | "estimated" | "unpriced";
+    costFrom: AdapterFactsV17Text;
+    tokens: AdapterFactsV17Text;
+  };
+  questionTools: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    tools: AdapterFactsV17Texts;
+    hook?: AdapterFactsV17Text;
+  };
+  slashCommands?: {
+    readBy: AdapterFactsV17Text;
+    commands: AdapterFactsV17Texts;
+  };
+  transcripts: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    home: Array<AdapterFactsV17Text>;
+    path: AdapterFactsV17Text;
+    archived?: AdapterFactsV17Text;
+  };
+  appLinks: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    open: AdapterFactsV17Text;
+  };
+  errorTexts: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    causes: AdapterFactsV17CauseMap;
+  };
+  events: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    versions: { [key: string]: { [key: string]: AdapterFactsV17Payload } };
+  };
+  mapping: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    common: AdapterFactsV17DataTemplate;
+    SessionStart?: AdapterFactsV17HookRule;
+    UserPromptSubmit?: AdapterFactsV17HookRule;
+    PreToolUse?: AdapterFactsV17HookRule;
+    PermissionRequest?: AdapterFactsV17HookRule;
+    PostToolUse?: AdapterFactsV17HookRule;
+    PostToolUseFailure?: AdapterFactsV17HookRule;
+    Stop?: AdapterFactsV17HookRule;
+    StopFailure?: AdapterFactsV17HookRule;
+    SessionEnd?: AdapterFactsV17HookRule;
+    SubagentStart?: AdapterFactsV17HookRule;
+    SubagentStop?: AdapterFactsV17HookRule;
+    TaskCreated?: AdapterFactsV17HookRule;
+    TaskCompleted?: AdapterFactsV17HookRule;
+    Notification?: AdapterFactsV17HookRule;
+    Elicitation?: AdapterFactsV17HookRule;
+    ElicitationResult?: AdapterFactsV17HookRule;
+    TeammateIdle?: AdapterFactsV17HookRule;
+    WorktreeCreate?: AdapterFactsV17HookRule;
+    WorktreeRemove?: AdapterFactsV17HookRule;
+    PreCompact?: AdapterFactsV17HookRule;
+    PostCompact?: AdapterFactsV17HookRule;
+    Interrupt?: AdapterFactsV17HookRule;
+    sessionStart?: AdapterFactsV17HookRule;
+    sessionEnd?: AdapterFactsV17HookRule;
+    preToolUse?: AdapterFactsV17HookRule;
+    postToolUse?: AdapterFactsV17HookRule;
+    stop?: AdapterFactsV17HookRule;
+  };
+  toolKinds: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    tools: { [key: string]: AdapterFactsV17ToolKind };
+    prefixes?: { [key: string]: AdapterFactsV17ToolKind };
+    otherwise: AdapterFactsV17ToolKind;
+  };
+  toolDetail?: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    command?: AdapterFactsV17TextMap;
+    paths?: AdapterFactsV17TextMap;
+    mcp?: {
+      tool: AdapterFactsV17Text;
+    };
+  };
+  patch?: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    tools: AdapterFactsV17Texts;
+    command: AdapterFactsV17Text;
+    shell: AdapterFactsV17Text;
+  };
+  turnWithoutPrompt?: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    payloadField: AdapterFactsV17Text;
+    startedBy: AdapterFactsV17Texts;
+    turnEntry: AdapterFactsV17Text;
+    turnField: AdapterFactsV17Text;
+    messageRole: {
+      path: AdapterFactsV17Text;
+      value: AdapterFactsV17Text;
+    };
+    messageText: AdapterFactsV17Text;
+    values: AdapterFactsV17MarkerMap;
+    otherwise: AdapterFactsV17Text;
+  };
+  process?: {
+    readBy: AdapterFactsV17Text;
+    binary: AdapterFactsV17Text;
+    commandLines?: AdapterFactsV17Texts;
+  };
+  signIn?: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    args: AdapterFactsV17Texts;
+    files?: Array<string>;
+    signedIn: AdapterFactsV17Text;
+  };
+  stop?: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    turn: {
+      payload: AdapterFactsV17Text;
+      transcript: AdapterFactsV17Text;
+      elsewhere?: AdapterFactsV17Text;
+    };
+    cause: {
+      readBy?: AdapterFactsV17Text;
+      payload?: {
+        field: AdapterFactsV17Text;
+        values: AdapterFactsV17CauseMap;
+        reasons?: AdapterFactsV17TextMap;
+      };
+      errors?: {
+        match: AdapterFactsV17Match;
+        field: AdapterFactsV17Text;
+        values: AdapterFactsV17CauseMap;
+      };
+      details?: {
+        payload: AdapterFactsV17Text;
+        errors: AdapterFactsV17Text;
+        values: { [key: string]: Array<{
+          contains: AdapterFactsV17Text;
+          cause: AdapterFactsV17StopCause;
+        }> };
+      };
+      rateLimits?: {
+        match: AdapterFactsV17Match;
+        reached: AdapterFactsV17Text;
+        windows: AdapterFactsV17Texts;
+        used: AdapterFactsV17Text;
+        resetsAt: AdapterFactsV17Text;
+        toMs: number;
+        spent: AdapterFactsV17StopCause;
+        withoutReset: AdapterFactsV17StopCause;
+      };
+      spentWindow?: {
+        readBy: AdapterFactsV17Text;
+        conformance: AdapterFactsV17Text;
+        errors: AdapterFactsV17Texts;
+        share: number;
+      };
+      otherwise: AdapterFactsV17StopCause;
+    };
+    usage: {
+      readBy?: AdapterFactsV17Text;
+      covers: "turn" | "session";
+      records: {
+        match: AdapterFactsV17Match;
+        has: AdapterFactsV17Text;
+        skip?: AdapterFactsV17Match;
+        once?: AdapterFactsV17Text;
+      };
+      take: "sum" | "last";
+      counts: {
+        input: AdapterFactsV17Texts;
+        cached: AdapterFactsV17Texts;
+        output: AdapterFactsV17Texts;
+      };
+      exact: boolean;
+      model: {
+        record?: AdapterFactsV17Text;
+        payload?: AdapterFactsV17Text;
+      };
+      contextFill?: {
+        used: AdapterFactsV17Texts;
+        window: AdapterFactsV17Text;
+      };
+    };
+  };
+  jobResult?: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    field: AdapterFactsV17Text;
+    versions: { [key: string]: {
+      stops: AdapterFactsV17CauseMap;
+    } };
+    source: AdapterFactsV17Text;
+  };
+  readUsage?: AdapterFactsV17Operation;
+  taskList?: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    tool: AdapterFactsV17Text;
+    items: AdapterFactsV17Text;
+    text: AdapterFactsV17Text;
+    status: AdapterFactsV17Text;
+    open: AdapterFactsV17Texts;
+  };
+  tokenizer?: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    name: AdapterFactsV17Text;
+    package: AdapterFactsV17Text;
+    version: AdapterFactsV17Version;
+  };
+  mods?: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    since: {
+      terminal: AdapterFactsV17Version;
+      desktop: AdapterFactsV17Version;
+    };
+    validate: {
+      args: AdapterFactsV17Texts;
+      hooks: AdapterFactsV17Text;
+      calls: AdapterFactsV17Text;
+    };
+    overrides: {
+      event: AdapterFactsV17Text;
+      past: AdapterFactsV17Text;
+    };
+    promptCalls: AdapterFactsV17Texts;
+    holdsWhen: Array<{
+      case: "managed" | "login" | "plan" | "interactive";
+      text: AdapterFactsV17Text;
+      subscriptionTypes?: AdapterFactsV17Texts;
+      mode?: AdapterFactsV17Text;
+      since?: AdapterFactsV17Version;
+      tools?: AdapterFactsV17Texts;
+    }>;
+  };
+  contextOutput?: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    capChars: number;
+    previewChars: number;
+    versions: Array<AdapterFactsV17Version>;
+    source: AdapterFactsV17Text;
+    events: { [key: string]: {
+      additionalContext: AdapterFactsV17Reach;
+      systemMessage: AdapterFactsV17Reach;
+      stdout: AdapterFactsV17Reach;
+      stderr: AdapterFactsV17Reach;
+      stderrOnBlock: AdapterFactsV17Reach;
+    } };
+  };
+  classifyStop?: AdapterFactsV17Operation;
+  skills?: AdapterFactsV17Operation;
+  entries?: {
+    readBy?: string;
+    name: string;
+    home?: string;
+    mcp?: {
+      file: string;
+      format: "json" | "toml";
+      key: string;
+      perProject?: string;
+      transports: {
+        stdio?: {
+          type?: string;
+          fields: Array<string>;
+          names?: { [key: string]: string };
+          commandArray?: boolean;
+        };
+        http?: {
+          type?: string;
+          fields: Array<string>;
+          names?: { [key: string]: string };
+          commandArray?: boolean;
+        };
+      };
+      refused: Array<{
+        transport: "stdio" | "http";
+        field: string;
+        reason?: string;
+      }>;
+      list?: Array<string>;
+    };
+    skills?: {
+      write: string;
+      readFrom: Array<string>;
+    };
+  };
+  daemon?: {
+    readBy?: string;
+    restart: Array<string>;
+    picksUp: { [key: string]: {
+      "hooks.json": boolean;
+      mcp_servers: boolean;
+      readBy?: string;
+    } };
+  };
+  retries?: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    match: AdapterFactsV17Match;
+    attempt: AdapterFactsV17Text;
+    max: AdapterFactsV17Text;
+    at: AdapterFactsV17Text;
+    id: AdapterFactsV17Text;
+    cause: {
+      fields: AdapterFactsV17Texts;
+      values: { [key: string]: AdapterFactsV17RetryCause };
+      otherwise: AdapterFactsV17RetryCause;
+    };
+    reply: AdapterFactsV17Match;
+    source: AdapterFactsV17Text;
+  };
+  ruleLoad: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    entries: Array<AdapterFactsV17RuleLoadEntry>;
+  };
+  toolResult: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    tokenizer: {
+      name: AdapterFactsV17Text;
+      package: AdapterFactsV17Text;
+      version: AdapterFactsV17Version;
+      readBy: AdapterFactsV17Text;
+    };
+    entries: Array<AdapterFactsV17ToolResultEntry>;
+  };
+  toolLoading?: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    entries: Array<{
+      versions: Array<AdapterFactsV17Version>;
+      way: "whole" | "search" | "unread";
+      instructionsCutChars: number | null;
+      mark: {
+        field: AdapterFactsV17Text;
+        key: AdapterFactsV17Text;
+        value: boolean;
+      } | null;
+      source: AdapterFactsV17Text;
+    }>;
+  };
+  mcpHandshake: {
+    readBy: AdapterFactsV17Text;
+    conformance: AdapterFactsV17Text;
+    entries: Array<AdapterFactsV17McpHandshakeEntry>;
+  };
+}
+
 export type AdapterFactsV2Text = string;
 
 export type AdapterFactsV2Match = { [key: string]: unknown };

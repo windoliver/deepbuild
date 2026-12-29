@@ -2407,6 +2407,96 @@ deep_contracts::record!(AdapterFactsV16 {
 } {}}
 
 deep_contracts::hub! {{
+pub type AdapterFactsV17Text = String;
+
+pub type AdapterFactsV17Match = std::collections::BTreeMap<String, deep_contracts::Value>;
+
+pub type AdapterFactsV17Texts = Vec<String>;
+
+pub type AdapterFactsV17Version = String;
+
+pub type AdapterFactsV17Reach = AdapterFactsReach;
+
+pub type AdapterFactsV17TextMap = std::collections::BTreeMap<String, String>;
+
+pub type AdapterFactsV17DataTemplate = std::collections::BTreeMap<String, String>;
+
+pub type AdapterFactsV17FieldTypes = std::collections::BTreeMap<String, String>;
+
+pub type AdapterFactsV17Payload = AdapterFactsV12Payload;
+
+pub type AdapterFactsV17ToolKind = AdapterFactsToolKind;
+
+pub type AdapterFactsV17StopCause = AdapterFactsStopCause;
+
+pub type AdapterFactsV17CauseMap = std::collections::BTreeMap<String, AdapterFactsStopCause>;
+
+pub type AdapterFactsV17OriginRule = AdapterFactsV12OriginRule;
+
+pub type AdapterFactsV17HookRule = AdapterFactsV12HookRule;
+
+pub type AdapterFactsV17Operation = AdapterFactsOperation;
+
+pub type AdapterFactsV17MarkerMap = std::collections::BTreeMap<String, String>;
+
+pub type AdapterFactsV17RetryCause = AdapterFactsV12RetryCause;
+
+pub type AdapterFactsV17RuleLoadEntry = AdapterFactsV16RuleLoadEntry;
+
+pub type AdapterFactsV17ToolResultEntry = AdapterFactsV12ToolResultEntry;
+
+pub type AdapterFactsV17McpHandshakeEntry = AdapterFactsV12McpHandshakeEntry;
+
+deep_contracts::record!(AdapterFactsV17SlashCommands {
+    pub readBy: String => req, RULE_3;
+    pub commands: Vec<String> => req, RULE_40;
+} [req commands, req readBy]);
+
+deep_contracts::record!(AdapterFactsV17 {
+    pub schema: AdapterFactsV16Schema => req;
+    pub versions: Vec<String> => req, RULE_36;
+    pub agent: String => req, RULE_18;
+    pub hookTimeouts: AdapterFactsHookTimeouts => req;
+    pub routes: AdapterFactsV12Routes => opt;
+    pub continuation: AdapterFactsContinuation => req;
+    pub launch: AdapterFactsV16Launch => req;
+    pub sandbox: AdapterFactsV12Sandbox => opt;
+    pub modelFamily: AdapterFactsModelFamily => req;
+    pub billing: AdapterFactsBilling => req;
+    pub usage: AdapterFactsUsage => req;
+    pub questionTools: AdapterFactsV16QuestionTools => req;
+    pub slashCommands: AdapterFactsV17SlashCommands => opt;
+    pub transcripts: AdapterFactsTranscripts => req;
+    pub appLinks: AdapterFactsAppLinks => req;
+    pub errorTexts: AdapterFactsErrorTexts => req;
+    pub events: AdapterFactsV12Events => req;
+    pub mapping: AdapterFactsV12Mapping => req;
+    pub toolKinds: AdapterFactsToolKinds => req;
+    pub toolDetail: AdapterFactsToolDetail => opt;
+    pub patch: AdapterFactsPatch => opt;
+    pub turnWithoutPrompt: AdapterFactsTurnWithoutPrompt => opt;
+    pub process: AdapterFactsV11Process => opt;
+    pub signIn: AdapterFactsV16SignIn => opt;
+    pub stop: AdapterFactsV15Stop => opt;
+    pub jobResult: AdapterFactsV12JobResult => opt;
+    pub readUsage: AdapterFactsOperation => opt;
+    pub taskList: AdapterFactsTaskList => opt;
+    pub tokenizer: AdapterFactsTokenizer => opt;
+    pub mods: AdapterFactsMods => opt;
+    pub contextOutput: AdapterFactsContextOutput => opt;
+    pub classifyStop: AdapterFactsOperation => opt;
+    pub skills: AdapterFactsOperation => opt;
+    pub entries: AdapterFactsEntries => opt;
+    pub daemon: AdapterFactsDaemon => opt;
+    pub retries: AdapterFactsV12Retries => opt;
+    pub ruleLoad: AdapterFactsV16RuleLoad => req;
+    pub toolResult: AdapterFactsV12ToolResult => req;
+    pub toolLoading: AdapterFactsV12ToolLoading => opt;
+    pub mcpHandshake: AdapterFactsV12McpHandshake => req;
+} [req agent, req appLinks, req billing, opt classifyStop, opt contextOutput, req continuation, opt daemon, opt entries, req errorTexts, req events, req hookTimeouts, opt jobResult, req launch, req mapping, req mcpHandshake, req modelFamily, opt mods, opt patch, opt process, req questionTools, opt readUsage, opt retries, opt routes, req ruleLoad, opt sandbox, req schema, opt signIn, opt skills, opt slashCommands, opt stop, opt taskList, opt tokenizer, opt toolDetail, req toolKinds, opt toolLoading, req toolResult, req transcripts, opt turnWithoutPrompt, req usage, req versions]);
+} {}}
+
+deep_contracts::hub! {{
 pub type AdapterFactsV2Text = String;
 
 pub type AdapterFactsV2Match = std::collections::BTreeMap<String, deep_contracts::Value>;
@@ -3145,11 +3235,6 @@ impl Contract for AdapterFactsV9Schema {
     }
 }
 
-deep_contracts::record!(AdapterFactsV9SlashCommands {
-    pub readBy: String => req, RULE_3;
-    pub commands: Vec<String> => req, RULE_40;
-} [req commands, req readBy]);
-
 deep_contracts::record!(AdapterFactsV9 {
     pub schema: AdapterFactsV9Schema => req;
     pub versions: Vec<String> => req, RULE_36;
@@ -3163,7 +3248,7 @@ deep_contracts::record!(AdapterFactsV9 {
     pub billing: AdapterFactsBilling => req;
     pub usage: AdapterFactsUsage => req;
     pub questionTools: AdapterFactsV16QuestionTools => req;
-    pub slashCommands: AdapterFactsV9SlashCommands => opt;
+    pub slashCommands: AdapterFactsV17SlashCommands => opt;
     pub transcripts: AdapterFactsTranscripts => req;
     pub appLinks: AdapterFactsAppLinks => req;
     pub errorTexts: AdapterFactsErrorTexts => req;
@@ -20447,6 +20532,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "adapter.facts@14" => deep_contracts::hub!({deep_contracts::encode::<AdapterFactsV14>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "adapter.facts@15" => deep_contracts::hub!({deep_contracts::encode::<AdapterFactsV15>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "adapter.facts@16" => deep_contracts::hub!({deep_contracts::encode::<AdapterFactsV16>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
+        "adapter.facts@17" => deep_contracts::hub!({deep_contracts::encode::<AdapterFactsV17>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "adapter.facts@2" => deep_contracts::hub!({deep_contracts::encode::<AdapterFactsV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "adapter.facts@3" => deep_contracts::hub!({deep_contracts::encode::<AdapterFactsV3>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "adapter.facts@4" => deep_contracts::hub!({deep_contracts::encode::<AdapterFactsV4>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
