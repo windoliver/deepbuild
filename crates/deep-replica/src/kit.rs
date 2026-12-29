@@ -165,13 +165,6 @@ pub fn session_rows(
 /// The description of the panel `panel` that the view in `dir` registers, mounted in the shell's center over the
 /// state already set, after one frame. Its first tree is held to no rule of `panel@1`, whose check reads it apart.
 fn view_tree(dir: &std::path::Path, panel: &str) -> Result<deep_app::panel_tree::Node, String> {
-    deep_app::hosted::mounted_apart(|| view_tree_here(dir, panel))
-}
-
-fn view_tree_here(
-    dir: &std::path::Path,
-    panel: &str,
-) -> Result<deep_app::panel_tree::Node, String> {
     use deep_app::views::{Layout, LINE, SIDEBAR};
     use deep_shell::ui::test::TestWindowExt as _;
 
