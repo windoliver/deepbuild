@@ -1,0 +1,17 @@
+{
+  "crates/deep-app/src/views.rs": [
+    {
+      "find": ["fn placed(area: &str) -> Vec<AnyView> {"],
+      "wrong": ["pub(crate) fn placed(area: &str) -> Vec<AnyView> {"]
+    }
+  ],
+  "crates/deep-app/src/pages/ask.rs": [
+    {
+      "find": ["                .children(crate::rows::hub_down_line(crate::views::now(), chrome))"],
+      "wrong": [
+        "                .children(crate::views::placed(\"home\"))",
+        "                .children(crate::rows::hub_down_line(crate::views::now(), chrome))"
+      ]
+    }
+  ]
+}

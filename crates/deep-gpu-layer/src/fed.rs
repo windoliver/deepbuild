@@ -545,18 +545,22 @@ pub(crate) fn framed(
     json!(selection)
 }
 
-/// Whether `doc` reads an item's place at earlier times than the frame's (#265): a line's trail,
-/// a water material's wake, or a world-space particles item, each through the chain a trail reads.
+/// Whether `doc` reads earlier times than the frame's (#265): a line's trail, a water wake, a
+/// world-space particles item, or (#1059) a switch whose fade reads a logic array's changes.
 fn reads_earlier(doc: &Value) -> bool {
     let moves = |of: &str| deep_canvas_effects::particles::surface::moves(doc, of);
-    (doc["items"].as_object().into_iter().flatten()).any(|(_, i)| {
-        let p = &i["params"];
-        let of = p.pointer("/emit/shape/surface/of").and_then(Value::as_str);
-        !p["trail"].is_null()
-            || p.pointer("/water/wake/item").is_some()
-            || (i["kind"] == "particles@1" && p["space"] == "world")
-            || of.is_some_and(moves)
-    })
+    let switched =
+        |p: &Value| p.pointer("/switch/on").is_some() || p.pointer("/recipe/anim.states").is_some();
+    let placements = doc["placements"].as_object().into_iter().flatten();
+    placements.map(|(_, p)| p).any(switched)
+        || (doc["items"].as_object().into_iter().flatten()).any(|(_, i)| {
+            let p = &i["params"];
+            let of = p.pointer("/emit/shape/surface/of").and_then(Value::as_str);
+            !p["trail"].is_null()
+                || p.pointer("/water/wake/item").is_some()
+                || (i["kind"] == "particles@1" && p["space"] == "world")
+                || of.is_some_and(moves)
+        })
 }
 
 /// The lines of `doc` whose points read a logic array, or (#468) name an item's anchor.

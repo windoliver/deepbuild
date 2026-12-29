@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file runs target/debug/deep-drive or deep-replica from the checkout's target folder, which a sibling's cargo build rewrites, and the replica draws pixels on macOS only", "timed": [], "slow": ["answers.test.mjs", "chord.test.mjs", "first-screen.test.mjs", "kit.test.mjs"] }

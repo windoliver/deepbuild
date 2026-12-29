@@ -847,6 +847,11 @@ fn asset_has_materials((read, files): Stored<'_>, params: &Value) -> bool {
     })
 }
 
+pub(super) fn bends(stored: Stored<'_>, item: &Value) -> bool {
+    crate::skinning::has_skins(stored.0, item)
+        && drawn_by_its_file(stored, item.get("params").unwrap_or(&Value::Null), item)
+}
+
 pub(super) fn drawn_by_its_file(stored: Stored<'_>, params: &Value, item: &Value) -> bool {
     params.pointer("/node/scene").is_some()
         || (item.get("material").is_none() && asset_has_materials(stored, params))

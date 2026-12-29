@@ -1,0 +1,11 @@
+{
+  "crates/deep-app/src/views.rs": [
+    {
+      "find": ["                            .children(drawn)"],
+      "wrong": [
+        "                            .children(placed(\"home\").into_iter().enumerate().map(placed_box))",
+        "                            .children(drawn)"
+      ]
+    }
+  ]
+}

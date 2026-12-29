@@ -25,6 +25,7 @@ import { openSupervisor, openUnder, type Host, type Supervisor } from '@deepbuil
 
 import { readJson, STOP_HOLD_MS, words } from './claude-settings.js';
 import { EntriesWatch } from './entries-watch.js';
+import { EntryOrder } from './entry-order.js';
 import { statKey } from './agent-files.js';
 import { awakeClock, sleptUntilNow, startAsksClock } from './asks-clock.js';
 import { Beats } from './beat.js';
@@ -119,7 +120,7 @@ import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type HookRef, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Counter, Routes } from './session-types.js';
-import { unseenTools, noWake, placesItself, adapterName, daemonWords, originJoined, stopTurnRead, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, askKey, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, noWake, placesItself, adapterName, daemonWords, stopTurnRead, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, askKey, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
@@ -161,6 +162,7 @@ export class Core {
   }
 
   private transcriptReader!: LiveTranscriptReader;
+  private readonly entryOrder = new EntryOrder(() => this.transcriptReader, () => this.options.plant);
   private canvasSide!: HubCanvas;
   private root!: Root;
   private now!: () => number;
@@ -335,6 +337,7 @@ export class Core {
    * prompt's entry only once its hooks have returned, and the origin joins the prompt to that entry.
    */
   private readonly unplaced = new Map<string, { drafts: Draft[]; meta: HookMeta; writer: string; replayed: boolean; spooled: boolean; timer: NodeJS.Timeout; done: (settled: Promise<void>) => void }>();
+  private readonly typedStatus = new Set<string>();
   /** The calls a guard entry or the gate denied at PreToolUse, by session and call (#1033): what denied each, and the call in words. */
   private readonly denials = new Map<string, Map<string, { guard: string; label: string }>>();
   /** Each session's denied calls that ran anyway (#1033), as they arrive: its claims don't pass on its own evidence. */
@@ -1251,16 +1254,6 @@ export class Core {
     const handled = intake.then(({ settled }) => settled);
     return tried || item || prior ? this.promptItems.keep(handled, meta, item || prior ? intake : undefined, Boolean(replayed)) : handled;
   }
-  /** Whether a hook is a Claude Code prompt whose transcript entry isn't written yet, so its origin can't be read (#567). */
-  private async entryLater(meta: HookMeta): Promise<boolean> {
-    const id = meta.fields?.prompt_id;
-    if (meta.event !== 'UserPromptSubmit' || !id || !meta.transcript || childPrompt(meta) || !originJoined(meta.agent)) return false;
-    // The wrong program assumes a person now, without waiting for the transcript's origin evidence.
-    if (this.options.plant === 'unplaced-is-person') return false;
-    if (this.state.sessions.get(meta.session)?.prompts.has(id)) return false;
-    const tail = await this.transcriptReader.tail(meta.transcript, 4 << 20).catch(() => '');
-    return !tail.split('\n').some((l) => l.includes(id) && l.includes('"promptId"'));
-  }
   /** Handles the session's prompt set aside for its entry, if any, with whatever the transcript now shows. */
   private async placeHeld(session: string): Promise<void> {
     const held = this.unplaced.get(session);
@@ -1283,7 +1276,7 @@ export class Core {
   private async awaitsEntry(drafts: Draft[], meta: HookMeta): Promise<boolean> {
     const held = this.unplaced.get(meta.session);
     if (held?.meta.id === meta.id) return (held.spooled = true);
-    if (meta.host || (held && meta.id < held.meta.id) || this.now() - (drafts[0]?.ts ?? 0) >= PROMPT_PLACE_MS || !await this.entryLater(meta)) return false;
+    if (meta.host || (held && meta.id < held.meta.id) || this.now() - (drafts[0]?.ts ?? 0) >= PROMPT_PLACE_MS || !await this.entryOrder.later(meta, this.state.sessions.get(meta.session))) return false;
     await this.placeHeld(meta.session);
     this.setAside(drafts, meta, 'hook', true).catch(() => undefined);
     return true;
@@ -1337,7 +1330,8 @@ export class Core {
     if (held?.meta.id === meta.id) return { settled: Promise.resolve() };
     // A prompt set aside for its entry goes first: the session's own next hook, not a subagent's, means its turn has begun (#567).
     if (held && !placing && !meta.fields?.agent_id && !(replayed && meta.id < held.meta.id)) await this.placeHeld(meta.session);
-    if (!placing && !replayed && await this.entryLater(meta)) return { settled: this.setAside(drafts, meta, writer, false) };
+    if (!placing && replayed) await this.entryOrder.replayed(meta, this.state.sessions.get(meta.session));
+    if (!placing && !replayed && await this.entryOrder.later(meta, this.state.sessions.get(meta.session), true)) return { settled: this.setAside(drafts, meta, writer, false) };
     // The planted wrong program answers the first PostToolUse it reads and appends nothing for it.
     if (this.options.plant === 'drops-post-tool-use' && meta.event === 'PostToolUse' && !this.dropped) {
       this.dropped = true;
@@ -1829,6 +1823,7 @@ export class Core {
         const mapped = foreign ? undefined : mappedHook(meta, draft, { ...meta.fields }, entry ? [entry] : []);
         let from = String(mapped?.from ?? data.from);
         if (from === 'unknown' && !foreign && this.options.plant === 'unplaced-is-person') from = 'person';
+        if (this.typedStatus.delete(meta.id) && from === 'unknown') from = 'person';
         // The planted wrong programs take an automatic continuation for yours, or read the resume prompt by its look.
         if (from === 'continuation' && this.options.plant === 'continuation-as-person') from = 'person';
         if (this.options.plant === 'continuation-by-likeness' && String(data.text).startsWith('The app was quit while you were working')) from = 'continuation';
@@ -2356,7 +2351,10 @@ export class Core {
     if (appended !== undefined) return appended;
     await Promise.allSettled([...this.inflight.keys()]);
     const [row] = (await this.record.raw(`SELECT json_extract(data, '$.from') AS f FROM events WHERE id = ?`, [meta.id])) as { f: string | null }[];
-    return row ? row.f ?? 'unknown' : undefined;
+    if (row) return row.f ?? 'unknown';
+    if (this.unplaced.get(meta.session)?.meta.id !== meta.id || this.state.sessions.get(meta.session)?.entriesBeforeHooks || await this.entryOrder.automatic(meta.transcript!)) return undefined;
+    this.typedStatus.add(meta.id);
+    return 'person';
   }
   /** Only a person's status question is answered from the record, without a model call (#83). */
   private async statusReply(meta: HookMeta, from: string | undefined): Promise<string | undefined> {

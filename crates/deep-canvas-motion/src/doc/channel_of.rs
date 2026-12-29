@@ -678,10 +678,14 @@ pub fn read_with(
     f32_beats: bool,
     arc: quat::Arc,
 ) -> Result<Motion, Refused> {
+    let tabled = crate::states::expanded(doc)?;
+    let doc = tabled.as_ref().unwrap_or(doc);
     let layered = layers_expanded(doc)?;
     let doc = layered.as_ref().unwrap_or(doc);
     let expanded = crate::blend2::expanded(doc)?;
     let doc = expanded.as_ref().unwrap_or(doc);
+    let set = crate::states::set_channels(doc);
+    let doc = set.as_ref().unwrap_or(doc);
     let transport_map = match doc.get("transport") {
         None | Some(Value::Null) => None,
         Some(Value::Object(t)) => Some(t),

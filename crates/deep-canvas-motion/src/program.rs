@@ -178,6 +178,7 @@ pub(crate) struct Mix {
     pub(crate) slot: usize,
     pub(crate) width: usize,
     pub(crate) turns: bool,
+    pub(crate) held: bool,
     pub(crate) members: Vec<(usize, usize)>,
 }
 
@@ -967,49 +968,14 @@ impl Program {
                 {
                     continue;
                 }
-                runs.push(o.t);
+                runs.push(o.t + crate::states::late_by(&start_on.on.list));
                 let value = &o.payload["value"];
                 closes.push(*value == json!(false) || value.as_f64() == Some(0.0));
             }
             self.motion.placements[p].timing.runs = runs;
             self.motion.placements[p].timing.closes = closes;
         }
-        for p in 0..self.motion.placements.len() {
-            let Some(switch) = &self.motion.placements[p].blending.switch else {
-                continue;
-            };
-            let Some(first) = default_of(&switch.control).cloned() else {
-                return Err(Refused::new(
-                    "ref_unresolved",
-                    format!("placements/{}/switch/control", self.motion.placements[p].id),
-                ));
-            };
-            let entries = entries_of(&self.options.input, &switch.control);
-            // A synced change waits for the placement's next pass, or for the change before it.
-            let placement = &self.motion.placements[p];
-            let pass = placement
-                .active_for(self.motion.clip(&placement.clip).map_or(1, |c| c.span))
-                / i64::from(placement.count);
-            let (sync, origin) = (switch.sync, placement.start);
-            let mut held = first.clone();
-            let mut changes: Vec<(i64, Value)> = Vec::new();
-            for e in entries {
-                if e.value != held {
-                    held = e.value.clone();
-                    let at = if sync {
-                        origin + (e.t - origin + pass - 1).div_euclid(pass) * pass
-                    } else {
-                        e.t
-                    };
-                    changes.push((at, held.clone()));
-                }
-            }
-            if let Some(switch) = &mut self.motion.placements[p].blending.switch {
-                switch.first = first;
-                switch.changes = changes;
-            }
-        }
-        Ok(())
+        self.fill_switches(controls)
     }
 
     /// `control`'s input track entries in time order, with values as numbers.
@@ -1048,10 +1014,16 @@ impl Program {
                 let clip = self.motion.clip(&self.motion.placements[p].clip);
                 let channel = clip.map(|c| &c.channels[self.placements[p][w].channel]);
                 let turns = channel.is_some_and(|c| c.ty == doc::ValueType::Quat);
+                let held = channel
+                    .is_some_and(|c| matches!(c.ty, doc::ValueType::Bool | doc::ValueType::Enum))
+                    && members
+                        .iter()
+                        .any(|m| self.motion.placements[m.0].blending.switch.is_some());
                 Mix {
                     slot,
                     width,
                     turns,
+                    held,
                     members,
                 }
             })
@@ -1211,7 +1183,7 @@ impl Program {
             if let doc::Influence::Control(control) = &p.blending.influence {
                 return Some(format!("{at}/influence (controls/{control})"));
             }
-            if let Some(s) = &p.blending.switch {
+            if let Some(s) = p.blending.switch.as_ref().filter(|s| !s.array) {
                 return Some(format!("{at}/switch (controls/{})", s.control));
             }
             let start = p.timing.start_on.as_ref()?;
@@ -1903,9 +1875,13 @@ impl Program {
                         }
                     }
                     let slots = &mut state.slots[w.slots()];
+                    let held = matches!(channel.ty, doc::ValueType::Bool | doc::ValueType::Enum);
                     let landed = placement.each_run(motion, at, w.delay, |local, start| {
                         channel.read(local, run);
-                        let weight = self.weight(p, start, timeline);
+                        let weight = match held {
+                            true => self.unfaded(p, timeline),
+                            false => self.weight(p, start, timeline),
+                        };
                         crate::blend::over(
                             placement.blending.blend,
                             channel.ty,
@@ -1927,6 +1903,11 @@ impl Program {
                     let sum = &mut state.slots[mix.slot..mix.slot + mix.width];
                     sum.copy_from_slice(base);
                     let mut moved = false;
+                    if mix.held {
+                        self.newest_case(mix, timeline, &mut scratch, sum);
+                        note(&Event::Mix(m), &[], &state.slots);
+                        continue;
+                    }
                     for &(p, w) in &mix.members {
                         let placement = &motion.placements[p];
                         let w = &self.placements[p][w];
@@ -2423,6 +2404,7 @@ fn pose(slots: &[f64], first: usize) -> crate::constraint::Pose {
 mod groups;
 mod parent;
 mod placed;
+mod switches;
 use parent::parent_to;
 
 impl Program {

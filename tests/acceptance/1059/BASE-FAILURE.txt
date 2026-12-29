@@ -1,0 +1,13 @@
+Not run at the base commit d9bef6de068f363179a3fcbf3c1ac3c90de7c378.
+
+This suite was written on a machine where nothing builds or tests outside a coordinator's kit run, and no GO was given for a run. The run, once granted:
+
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1059 --testTimeout=7200000 --hookTimeout=7200000 --no-file-parallelism
+
+What the base is expected to print, test by test:
+
+- AC1, the listing: deep-show presents the document with an error issue or lists no expansion of `moves`, as the base knows no recipe `anim.states`: "deep_show lists no expansion of the recipe placement moves", or "the state table is not presented clean".
+- AC1, AC2, AC3, AC4, AC5, AC6: on macOS, deep-gpu's view3d refuses the document (a `bad_doc` code naming `placements/moves`, as #926's base run shows for fields the base doesn't know), so `framesByNumber` throws "view3d call 0 was refused before a value was read". On Linux the base answers `unsupported_platform` and readAll makes each test INCONCLUSIVE, never PASS.
+- AC7: INCONCLUSIVE off macOS; on macOS the same refusal, then, after an implementation, INCONCLUSIVE until TASTE.json records the call.
+
+No test passes at the base.
