@@ -12,7 +12,7 @@ import { claimPair, isBay } from './bays.mjs';
 import { crates, knownFailures, listed } from './lanes.mjs';
 import { buildBinaries, placeHubBinaries, selectBinaries } from './proof-binaries.mjs';
 import { acquire, release } from './throttle.mjs';
-import { addedLines, git, isRustTestFile, isTestFile, listFiles, named, outsideTests, relativeImports, resolveModule, RUNNER_CONFIG, rustTags, rustTests, show, spans, tagsIn, tagsOf, tagsWithImports, TEST_DATA, testImports, testPattern, underTestPaths } from './proof-change.mjs';
+import { addedLines, git, isRustTestFile, isTestFile, listFiles, named, outsideTests, reachesText, relativeImports, resolveModule, RUNNER_CONFIG, rustTags, rustTests, show, spans, tagsIn, tagsOf, tagsWithImports, TEST_DATA, testImports, testPattern, underTestPaths } from './proof-change.mjs';
 import { namedByConfig } from './proof-guard.mjs';
 
 const REPORTER = pathToFileURL(fileURLToPath(new URL('./proof-reporter.mjs', import.meta.url))).href;
@@ -755,7 +755,10 @@ function twinOverlay(root, folder, own, all) {
 export function prepareRuns({ root, change, issue }, { coverage = false } = {}) {
   const touched = new Set(change.whole.map(({ path }) => path));
   const counts = (tag, path) => (issue?.number ? tag.startsWith(`#${issue.number}.`) : touched.has(path));
-  const tagged = listFiles(root).filter((path) => isTestFile(path) || isRustTestFile(path)).filter((path) => (isRustTestFile(path) ? rustTags(path, show(root, null, path) ?? '') : tagsWithImports(root, null, path)).some((tag) => counts(tag, path)));
+  const listed = listFiles(root).filter((path) => isTestFile(path) || isRustTestFile(path));
+  const reaches = issue?.number ? reachesText(root, null, `#${issue.number}.`) : null;
+  const read = listed.filter((path) => (!reaches ? touched.has(path) : isRustTestFile(path) ? path.match(/^tests\/acceptance\/(\d+)/)[1] === String(issue.number) : reaches(path)));
+  const tagged = read.filter((path) => (isRustTestFile(path) ? rustTags(path, show(root, null, path) ?? '') : tagsWithImports(root, null, path)).some((tag) => counts(tag, path)));
   // A person runs each file the by-hand list names, never a lane (#3310); a first draft that a blind redraft replaced
   // is one. It runs nowhere here, so its tests prove nothing, and a criterion only it tags stays open in trace.
   const lists = tagged.length ? laneLists(root) : null;
@@ -764,7 +767,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
   const empty = () => ({ results: new Map(), fileErrors: new Map(), unrunnable: new Map() });
   // Its tags still go to trace, which fails one that names no criterion of the issue, as it does for a file that runs.
   const byHandTags = new Map(byHand.map((path) => [path, tagsOf(path, show(root, null, path) ?? '').filter((tag) => counts(tag, path))]));
-  const runs = { files, byHand, byHandTags, tests: [], twins: new Map(), head: empty(), base: empty() };
+  const runs = { listed: listed.length, read: read.length, files, byHand, byHandTags, tests: [], twins: new Map(), head: empty(), base: empty() };
   if (!files.length) return runs;
   const timed = runs.timed = lists ? files.filter((file) => listed(lists.timed, file)) : files;
   const alone = lists?.alone ?? [], slow = lists?.slow ?? [];
@@ -956,6 +959,7 @@ function wrongProgram(runs, test) {
 /** The before lane's lines; returns the tests that failed on a wrong program. */
 export function before(runs, kills, say, print) {
   const proven = new Set();
+  print(`before: listed ${runs.listed} test files, read ${runs.read} of them in full for their tags`);
   for (const path of runs.byHand ?? []) print(`before: ${path}: by hand, from the byHand list in scripts/lanes.mjs, so not run here and proves nothing`);
   for (const { key, redraft } of runs.retired ?? []) print(`before: ${key}: LISTED, retired by its redraft ${redraft}`);
   if (runs.timed?.length) print(`before: the timed set, from the timed list in scripts/lanes.mjs, run only under a timed grant (${runs.timed.length}): ${runs.timed.join(' ')}`);

@@ -220,6 +220,34 @@ export function testImports(root, rev, path, found = new Map()) {
 export const relativeImports = (path, source) => [...source.matchAll(/(?:\bfrom|\bimport\s*\(|\brequire\s*\(|^\s*import)\s*(['"`])(\.{0,2}\/[^'"`$]+)\1/gm)]
   .map(([, , specifier]) => posix.normalize(specifier.startsWith('/') ? specifier.slice(1) : posix.join(posix.dirname(path), specifier)));
 
+const QUOTED = /(?=(['"])((?:(?!\1)[^\\\n]|\\[\s\S])*)\1|`((?:[^`\\$]|\\[\s\S]|\$(?!\{))*)`)/g;
+const ESCAPES = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', 0: '\0' };
+const cooked = (raw) => raw.replace(/\\(?:x([\da-fA-F]{2})|u\{([\da-fA-F]{1,6})\}|u([\da-fA-F]{4})|(\r\n|[\s\S]))/g, (_, hex, braced, code, other) => (other === undefined ? String.fromCodePoint(Math.min(parseInt(hex ?? braced ?? code, 16), 0x10ffff)) : /^[\r\n\u2028\u2029]/.test(other) ? '' : ESCAPES[other] ?? other));
+
+const namedPaths = (path, source) => [...new Set([...relativeImports(path, source), ...[...source.matchAll(QUOTED)].map(([, , quoted, template]) => cooked(quoted ?? template))
+  .filter((text) => /^\.{0,2}\//.test(text)).map((text) => posix.normalize(text.startsWith('/') ? text.slice(1) : posix.join(posix.dirname(path), text)))])];
+
+export function reachesText(root, rev, text) {
+  const resolved = new Map(), facts = new Map();
+  const resolve = (file) => (resolved.has(file) ? resolved.get(file) : resolved.set(file, resolveModule(root, rev, file)).get(file));
+  const factsOf = (file) => {
+    if (!facts.has(file)) {
+      const source = show(root, rev, file) ?? '';
+      facts.set(file, { holds: source.includes(text), next: namedPaths(file, source).filter(underTestPaths).map(resolve) });
+    }
+    return facts.get(file);
+  };
+  return (path) => {
+    const seen = new Set([path]);
+    for (const file of seen) {
+      const { holds, next } = factsOf(file);
+      if (holds) return true;
+      for (const other of next) seen.add(other);
+    }
+    return false;
+  };
+}
+
 /**
  * The strings each property of a config named in `keys` holds, as `{ key, values }`: in its value as
  * written, a list, a string or a call, and in a const its value, or its shorthand, names.
