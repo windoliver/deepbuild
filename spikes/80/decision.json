@@ -390,7 +390,7 @@
     },
     "codex-cli": {
       "agent": "codex",
-      "agentVersion": "0.144.0",
+      "agentVersion": "0.180.0-alpha.5.1",
       "appVersion": null,
       "config": {
         "description": "Throwaway #80 spike hooks; they act only inside ~/deepbuild-spike80",
@@ -400,7 +400,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex"
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex"
                 }
               ]
             }
@@ -410,7 +410,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex"
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex"
                 }
               ]
             }
@@ -420,7 +420,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex"
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex"
                 }
               ]
             },
@@ -428,7 +428,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex async-line",
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex async-line",
                   "async": true,
                   "timeout": 120
                 }
@@ -440,7 +440,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex"
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex"
                 }
               ]
             }
@@ -450,7 +450,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex",
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex",
                   "timeout": 2700
                 }
               ]
@@ -461,7 +461,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex",
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex",
                   "timeout": 3
                 }
               ]
@@ -472,7 +472,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex",
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex",
                   "timeout": 3
                 }
               ]
@@ -483,8 +483,8 @@
     },
     "codex-desktop": {
       "agent": "codex",
-      "agentVersion": "0.160.0",
-      "appVersion": "ChatGPT 26.930.31730 (Codex Framework 154.0.8037.98)",
+      "agentVersion": "0.180.0-alpha.5.1",
+      "appVersion": "ChatGPT 26.1218.51550 (Codex Framework 159.0.8154.113)",
       "config": {
         "description": "Throwaway #80 spike hooks; they act only inside ~/deepbuild-spike80",
         "hooks": {
@@ -493,7 +493,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex"
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex"
                 }
               ]
             }
@@ -503,7 +503,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex"
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex"
                 }
               ]
             }
@@ -513,7 +513,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex"
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex"
                 }
               ]
             },
@@ -521,7 +521,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex async-line",
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex async-line",
                   "async": true,
                   "timeout": 120
                 }
@@ -533,7 +533,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex"
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex"
                 }
               ]
             }
@@ -543,7 +543,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex",
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex",
                   "timeout": 2700
                 }
               ]
@@ -554,7 +554,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex",
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex",
                   "timeout": 3
                 }
               ]
@@ -565,7 +565,7 @@
               "hooks": [
                 {
                   "type": "command",
-                  "command": "~/dev/claude-worktrees/doneright/github-issue-80-82bc3e/spikes/80/hooks/hook.sh codex",
+                  "command": "~/deepbuild-spike80/kit/hook.sh codex",
                   "timeout": 3
                 }
               ]
@@ -583,11 +583,11 @@
         {
           "surface": "codex-desktop",
           "log": "logs/codex-desktop.jsonl",
-          "session": "01a155d9-981c-7a20-a6bc-466975b4739d",
-          "invocation": "096f76157476",
+          "session": "01a2c0f4-1408-78c3-b2a6-b1ca53ca4d36",
+          "invocation": "c27603fb3dc2",
           "recording": {
-            "sha256": "d0e7469aa20c7525035d5929ac505cb29badfdb3b8ff5826803ae4da57cc6c55",
-            "bytes": 4680255,
+            "sha256": "4e682addcd3c0b5245323c85e61b77dc0f831a40cdc633e5d0996f3f75833ae5",
+            "bytes": 114988,
             "type": "video/mp4"
           }
         },
@@ -649,11 +649,11 @@
         {
           "surface": "codex-desktop",
           "log": "logs/codex-desktop.jsonl",
-          "session": "01a155d9-981c-7a20-a6bc-466975b4739d",
-          "invocation": "020c5bbb2e72",
+          "session": "01a2c0f4-1408-78c3-b2a6-b1ca53ca4d36",
+          "invocation": "c27603fb3dc2",
           "recording": {
-            "sha256": "d0e7469aa20c7525035d5929ac505cb29badfdb3b8ff5826803ae4da57cc6c55",
-            "bytes": 4680255,
+            "sha256": "4e682addcd3c0b5245323c85e61b77dc0f831a40cdc633e5d0996f3f75833ae5",
+            "bytes": 114988,
             "type": "video/mp4"
           }
         },
@@ -666,9 +666,9 @@
         }
       ],
       "decision": {
-        "codexDesktop": "On Codex Desktop 0.160.0 only a send-back verdict shows in the chat, as the continuation bubble with Hook feedback. A passing stop's systemMessage, a stopReason with continue: false and a UserPromptSubmit systemMessage all stay out of the chat, so a PASS line goes to the next prompt and the DeepBuild app.",
+        "codexDesktop": "On Codex Desktop 0.180.0-alpha.5.1 a send-back verdict shows in the chat as the continuation bubble with Hook feedback, and a passing stop's systemMessage shows as a banner above the composer that the next prompt replaces (0.160.0 kept it out). An async PreToolUse systemMessage shows nowhere.",
         "claudeDesktop": "The Stop systemMessage verdict is saved as a hook_system_message the desktop chat shows, for PASS and FAIL alike.",
-        "limit": "Codex Desktop 0.160.0 shows only a send-back verdict; a PASS line there goes to the next prompt and the DeepBuild app."
+        "limit": "Codex Desktop 0.180.0-alpha.5.1 shows a send-back verdict in the chat and a PASS line only as a passing banner above the composer; neither is kept in the rollout, which saves the send-back only as a HookPrompt."
       }
     },
     "#80.1af2fb72": {
@@ -678,11 +678,11 @@
         {
           "surface": "codex-desktop",
           "log": "logs/codex-desktop-rollout.jsonl",
-          "session": "01a155d9-981c-7a20-a6bc-466975b4739d",
+          "session": "01a2c0f2-6dcc-7233-974c-ffa665c8c0bf",
           "observed": true,
           "recording": {
-            "sha256": "d0e7469aa20c7525035d5929ac505cb29badfdb3b8ff5826803ae4da57cc6c55",
-            "bytes": 4680255,
+            "sha256": "03a95f1a3620395ea95b7f840b95b34f87a71fae1c6dca5a612d894649526281",
+            "bytes": 107909,
             "type": "video/mp4"
           }
         },
@@ -699,37 +699,7 @@
         "firstWindowReading": {
           "claude-desktop": "An account used only in the Claude desktop app reports no window: its first reading comes from the unblock ask the design already has (run DeepBuild jobs there without a reading, at most 10 a day, or connect the CLI, whose status line reports rate_limits on Pro and Max)."
         },
-        "codexDesktop": "Codex Desktop 0.160.0 writes token_count with rate_limits on every account; a pro account carries the weekly window (10,080 min) and no 300-minute window, and a business account carries none, which reads as unknown, never reset."
-      }
-    },
-    "#80.014d1b64": {
-      "criterion": "A Codex stop held by a hook whose timeout setup raised to 45 minutes continues with its reason after 45 minutes, in the CLI and in Codex Desktop; if Codex ends the hold sooner, the decision records when, and the slow lane's hold is set below it",
-      "status": "PASS",
-      "findings": [
-        {
-          "surface": "codex-cli",
-          "log": "logs/codex-cli.jsonl",
-          "session": "01a155d7-3969-7943-94f0-28bdf5eb3329",
-          "invocation": "43e9bf0913b9",
-          "result": "held"
-        },
-        {
-          "surface": "codex-desktop",
-          "log": "logs/codex-desktop.jsonl",
-          "session": "01a155d8-49fe-7d51-8c1a-39880840be77",
-          "invocation": "3760700246e6",
-          "result": "held",
-          "recording": {
-            "sha256": "4593f2edbf51924966bf65f66b829ce2c37f948f18c19554a31c4266382072b1",
-            "bytes": 413871,
-            "type": "video/mp4"
-          }
-        }
-      ],
-      "decision": {
-        "slowLaneHoldMs": 2695000,
-        "why": "Held 2,695 s in the CLI (0.144.0) and in Codex Desktop (0.160.0), then continued with the reason. A second CLI hold past the timeout was cut at exactly 2,700 s (\"hook timed out after 2700s\"), so Codex ends a hold at its configured timeout and the slow lane holds at most 2,695 s.",
-        "recordingNote": "The recording made at 22:40 UTC shows the hold thread's outcome: the \"held 2695 s, then sent back\" bubble and the agent's reply with the code word."
+        "codexDesktop": "Codex Desktop 0.180.0-alpha.5.1 writes token_count with rate_limits on every turn; a prolite account carries the weekly window (10,080 min) and no 300-minute window. The October reading on 0.160.0 showed the same shape for pro, and none for a business account, which reads as unknown, never reset."
       }
     },
     "#80.9b528e55": {
@@ -761,18 +731,18 @@
         {
           "surface": "codex-desktop",
           "log": "logs/codex-desktop.jsonl",
-          "session": "01a155d9-981c-7a20-a6bc-466975b4739d",
+          "session": "01a2c0f2-6dcc-7233-974c-ffa665c8c0bf",
           "observed": true,
           "recording": {
-            "sha256": "d0e7469aa20c7525035d5929ac505cb29badfdb3b8ff5826803ae4da57cc6c55",
-            "bytes": 4680255,
+            "sha256": "03a95f1a3620395ea95b7f840b95b34f87a71fae1c6dca5a612d894649526281",
+            "bytes": 107909,
             "type": "video/mp4"
           }
         }
       ],
       "decision": {
         "codexDesktopMode": "gated",
-        "why": "Every entry in ~/.codex/hooks.json fired on Codex Desktop 0.160.0 (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop); hooks trusted in the CLI (same hashes in config.toml) were already trusted in the app, which asked only to trust each new folder. The app also starts its own background \"suggestion\" sessions in every new folder, with prompts nobody typed, that run tool calls through the same hooks."
+        "why": "Every entry in ~/.codex/hooks.json fired on Codex Desktop 0.180.0-alpha.5.1 (SessionStart, UserPromptSubmit, PreToolUse with its async entry, PostToolUse, Stop, SessionEnd, Interrupt): entries trusted earlier by hash in ~/.codex/config.toml stayed trusted after the app updated its bundled CLI. The app still starts its own background \"suggestion\" sessions (SessionStart source fork, a prompt nobody typed, an Interrupt, then SessionEnd) after turns, which run through the same hooks."
       }
     },
     "#80.119fc62b": {
@@ -971,29 +941,6 @@
           }
         },
         {
-          "surface": "codex-cli",
-          "kind": "line",
-          "log": "logs/codex-cli.jsonl",
-          "session": "01a15559-6c46-74a2-80a8-c477103ff3d3",
-          "route": null
-        },
-        {
-          "surface": "codex-desktop",
-          "kind": "line",
-          "log": "logs/codex-desktop.jsonl",
-          "session": "01a155d9-981c-7a20-a6bc-466975b4739d",
-          "route": null
-        },
-        {
-          "surface": "codex-desktop",
-          "kind": "delete",
-          "log": "logs/codex-desktop.jsonl",
-          "session": "01a155d9-981c-7a20-a6bc-466975b4739d",
-          "deletedAt": 1792442194000,
-          "route": null,
-          "action": "archive"
-        },
-        {
           "surface": "claude-desktop",
           "kind": "line",
           "log": "logs/claude-desktop.jsonl",
@@ -1023,28 +970,64 @@
           "note": "deletedAt is when the app reported the delete done; SessionEnd (reason other) fired at 1792457291748, and the Claude Code transcript stayed on disk after the delete"
         },
         {
+          "surface": "codex-cli",
+          "kind": "line",
+          "log": "logs/codex-cli.jsonl",
+          "session": "01a2c0f6-370a-75b1-84c4-e1a07cd08ccc",
+          "route": null,
+          "transcript": "logs/codex-cli-shown.jsonl"
+        },
+        {
+          "surface": "codex-desktop",
+          "kind": "line",
+          "log": "logs/codex-desktop.jsonl",
+          "session": "01a2c0f2-6dcc-7233-974c-ffa665c8c0bf",
+          "route": null,
+          "transcript": "logs/codex-desktop-shown.jsonl",
+          "recording": {
+            "sha256": "03a95f1a3620395ea95b7f840b95b34f87a71fae1c6dca5a612d894649526281",
+            "bytes": 107909,
+            "type": "video/mp4"
+          }
+        },
+        {
+          "surface": "codex-desktop",
+          "kind": "delete",
+          "action": "archive",
+          "log": "logs/codex-desktop.jsonl",
+          "session": "01a2c0f2-6dcc-7233-974c-ffa665c8c0bf",
+          "deletedAt": 1798533530823,
+          "route": "SessionEnd",
+          "recording": {
+            "sha256": "03a95f1a3620395ea95b7f840b95b34f87a71fae1c6dca5a612d894649526281",
+            "bytes": 107909,
+            "type": "video/mp4"
+          },
+          "note": "deletedAt is when the app's thread/archive request returned (132 ms after it started, per the app log); SessionEnd fired at 1798533530793 and the rollout moved to ~/.codex/archived_sessions"
+        },
+        {
           "surface": "codex-desktop",
           "kind": "delete",
           "action": "delete",
           "log": "logs/codex-desktop.jsonl",
-          "session": "01a156b4-dffc-73d2-91de-ad19188f6c47",
-          "deletedAt": 1792457617479,
+          "session": "01a2c0f4-1408-78c3-b2a6-b1ca53ca4d36",
+          "deletedAt": 1798533604930,
           "route": "SessionEnd",
           "recording": {
-            "sha256": "b396ed0374015ed527d57ec2ffce916f0eecfe917e33e904eb9b6479850775a4",
-            "bytes": 122012,
+            "sha256": "4e682addcd3c0b5245323c85e61b77dc0f831a40cdc633e5d0996f3f75833ae5",
+            "bytes": 114988,
             "type": "video/mp4"
           },
-          "note": "deletedAt is when the rollout file left ~/.codex/sessions, 31.5 s after SessionEnd (reason other) fired at 1792457585947; the recording was made after the delete and shows the thread gone"
+          "note": "deletedAt is when the app's thread/delete request returned (started 1798533604282, per the app log); SessionEnd fired at 1798533604802 and the rollout was gone at once; its token_count lines were copied before the delete"
         }
       ],
       "decision": {
-        "codexCli": "0.144.0 skips async hooks (\"async hooks are not supported yet\"); no hook fired during a 65.3 s call",
-        "codexDesktop": "0.160.0: no hook fired during a 65.5 s call; archiving an open thread fired no SessionEnd and moved its rollout to ~/.codex/archived_sessions",
+        "codexCli": "0.180.0-alpha.5.1 runs async hooks (0.144.0 skipped them): the async PreToolUse entry replied 20.0 s into a 65.1 s call, and codex exec printed no line for it, only \"hook: PreToolUse Completed\" when the entry started; its transcript here is that stdout",
+        "codexDesktop": "0.180.0-alpha.5.1: the async PreToolUse entry replied 20.0 s into a 65.2 s call and the chat showed nothing for it (the recording, live from 08:37:07 UTC, shows only \"Sleeping 65 seconds\" around the reply at 08:37:47.2); the passing Stop line did show as a banner. Its transcript here lists the lines the recordings show. Archiving an open thread fires SessionEnd 0.03 s before the archive request returns and moves its rollout to ~/.codex/archived_sessions; a permanent delete fires SessionEnd 0.13 s before the delete returns and removes the rollout at once",
         "claudeDesktop": "FileChanged fired during a 65 s call in a fresh desktop session, but the desktop transcript saves no line for it, unlike Stop lines; whether anything shows needs the window on a recording",
-        "issues": "#120: an in-call line has a route only in the Claude Code terminal (FileChanged notification); none in the Claude desktop app (2.1.299), Codex CLI (0.144.0) or Codex Desktop (0.160.0). #88: Claude desktop fires SessionEnd before an archive; Codex Desktop fires nothing before an archive and moves the rollout to ~/.codex/archived_sessions.",
+        "issues": "#120: an in-call line has a route only in the Claude Code terminal (FileChanged notification); none in the Claude desktop app (2.1.299), Codex CLI (0.180.0-alpha.5.1) or Codex Desktop (0.180.0-alpha.5.1), where async hooks run but their systemMessage is not shown. #88: Claude desktop fires SessionEnd before an archive; Codex Desktop 0.180.0-alpha.5.1 fires SessionEnd before an archive or a delete finishes; it moves an archived rollout to ~/.codex/archived_sessions and removes a deleted one at once.",
         "claudeDesktopDelete": "Archiving a Claude desktop session fired SessionEnd (reason other) about 1.2 s before the archive finished (session 4efa4b70 at 22:32:52 UTC); not on a recording, and a permanent delete is untested",
-        "deletes": "A permanent delete fires SessionEnd (reason other) first in both apps. The Claude desktop app keeps the Claude Code transcript on disk after the delete; Codex Desktop removes the rollout about 31 s after SessionEnd. An archive fires SessionEnd in the Claude desktop app and nothing in Codex Desktop, which moves the rollout to ~/.codex/archived_sessions."
+        "deletes": "A permanent delete fires SessionEnd (reason other) first in both apps. The Claude desktop app keeps the Claude Code transcript on disk after the delete; Codex Desktop 0.180.0-alpha.5.1 removes the rollout at once. An archive fires SessionEnd in both apps; Codex Desktop moves the rollout to ~/.codex/archived_sessions."
       }
     },
     "#80.661b1ddf": {
@@ -1073,6 +1056,64 @@
         ],
         "adapter": "#18 adds a ConfigChange entry (matcher user_settings) on both Claude Code surfaces. It fired about 1.4 s after the Bash call whose child removed the entry, in that session and in every other open session that watches the file. In auto mode the classifier denied the same call as [Self-Modification] before it ran, so an auto-mode agent cannot make that edit through a Bash call that names settings.json."
       }
+    },
+    "#80.16824563": {
+      "status": "PASS",
+      "findings": [
+        {
+          "surface": "codex-cli",
+          "log": "logs/codex-cli.jsonl",
+          "session": "01a2c084-e2cf-71c2-a779-e0e9dcf3343a",
+          "invocation": "7f417a5027a3",
+          "result": "cut"
+        },
+        {
+          "surface": "codex-desktop",
+          "log": "logs/codex-desktop.jsonl",
+          "session": "01a2c0f1-6501-7a11-b493-892f34549a38",
+          "invocation": "212cb51a3010",
+          "result": "cut"
+        },
+        {
+          "surface": "codex-cli",
+          "log": "logs/codex-cli.jsonl",
+          "session": "01a2c084-e2cf-7fb2-9162-7f3f23fd28e3",
+          "invocation": "71c07673bedf",
+          "result": "held"
+        },
+        {
+          "surface": "codex-desktop",
+          "log": "logs/codex-desktop.jsonl",
+          "session": "01a2c0f1-e516-7703-ad17-f394a60951ea",
+          "invocation": "4145b641483d",
+          "result": "held"
+        }
+      ],
+      "decision": {
+        "stopTimeoutMs": 2700000,
+        "cutMs": 2700000,
+        "cut": {
+          "codex-cli": {
+            "invocation": "7f417a5027a3",
+            "stopStartedAt": 1798526272116,
+            "lastBeatMs": 2699112,
+            "cutByMs": 2700112,
+            "sessionEndMs": 2700057,
+            "read": "the hook logs a beat each second for its last two minutes; its last beat is 2,699.112 s after the stop began, and codex exec fired SessionEnd 2,700.057 s after it"
+          },
+          "codex-desktop": {
+            "invocation": "212cb51a3010",
+            "stopStartedAt": 1798533386102,
+            "lastBeatMs": 2699083,
+            "cutByMs": 2700083,
+            "nextHookMs": 2702321,
+            "read": "the hook's last beat is 2,699.083 s after the stop began; the thread's next hook is the app's suggestion session (SessionStart source fork) 2,702.321 s after it"
+          }
+        },
+        "slowLaneHoldMs": 2695000,
+        "why": "Codex 0.180.0-alpha.5.1, Stop timeout 2,700 s. A hold of 2,760 s was cut at the timeout in both the CLI (codex exec) and Codex Desktop: the hook's one-second beats stop between 2,699.1 s and 2,700.1 s after the stop began, no reply is logged, and the hook is killed without a signal it can catch. Codex logs nothing for the cut: codex exec prints only \"hook: Stop Failed\", Codex Desktop's thread shows nothing, and neither the rollout nor ~/.codex/logs_2.sqlite has a line for it, so the time comes from the hook's own log (cutMs is the timeout, which the beats bound). A hold of 2,695 s, set below it as the slow lane's hold, continued with its reason in both, and the agent answered its code word.",
+        "recordingNote": "Not recorded: the hold and cut threads ran 45 minutes with the window behind others."
+      }
     }
   },
   "notes": [
@@ -1086,6 +1127,9 @@
     "Codex Desktop picks up ~/.codex/hooks.json again on a new turn (after the file was restored, a turn fired no hooks), unlike the CLI, which kept a session's hooks. At 22:43 UTC the reinstalled entries did not fire: the trusted hashes in ~/.codex/config.toml for those entry keys had changed since 20:26 by something outside this spike, and the app skipped them without a review prompt.",
     "Oct 19, 23:12\u201323:19 UTC: two more desktop calls (60 s and 240 s) with the hooks armed received no typed message, and the throwaway session \"#80 spike: delete me\" (ee1496ed) was not deleted, so the typed and permanent-delete cases stay open.",
     "Oct 19, 23:16 UTC: the Codex CLI listed every spike entry as trusted, yet Codex Desktop 0.160.0 fired none of them on two new turns after ~/.codex/hooks.json was rewritten. The adapter cannot assume the CLI's trust carries to the app; it needs the app's own health reading.",
-    "Oct 20: Codex Desktop skipped the spike's entries because the app runs its bundled Codex 0.160.0, which hashes hook entries differently from the CLI (0.144.0): trust given in one does not carry to the other. Trusting the entries in the bundled 0.160 CLI's /hooks made Codex Desktop fire them again."
+    "Oct 20: Codex Desktop skipped the spike's entries because the app runs its bundled Codex 0.160.0, which hashes hook entries differently from the CLI (0.144.0): trust given in one does not carry to the other. Trusting the entries in the bundled 0.160 CLI's /hooks made Codex Desktop fire them again.",
+    "Dec 28 21:37 \u2013 Dec 29 09:22 UTC, Mac18,1 on AC: every Codex finding was rerun at Codex 0.180.0-alpha.5.1 (ChatGPT 26.1218.51550, Codex Framework 159.0.8154.113, and its bundled CLI); the 0.144.0 and 0.160.0 findings and their logs were replaced. Hooks ran from a copy of spikes/80/hooks as committed here, in ~/deepbuild-spike80/kit, installed at user level in ~/.codex/hooks.json; that copy adds one-second beats over a hold's last two minutes, so a cut shows in the hook's own log.",
+    "Codex 0.180.0-alpha.5.1: Codex Desktop threads were started from the sidebar's \"Start new chat in <project>\" button in Codex mode; a codex://new link opened a ChatGPT chat with no Codex thread and no hooks.",
+    "Rollout copies keep token_count payloads with the credits balance blanked; session_meta account ids are not copied."
   ]
 }

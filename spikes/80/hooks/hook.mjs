@@ -67,7 +67,9 @@ const exit = (code = 0, fields = {}) => {
 // A waiter or status line this folder hasn't turned on leaves no lines, so it can't sit inside a run of stops.
 if (role === 'waiter' && !ctl.waiter) process.exit(0);
 if (role === 'status' && !ctl.statusLine) { process.stdout.write('spike80 status\n'); process.exit(0); }
-log('start', { payload: p, entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT ?? null });
+const settingsSnapshot = () => ({ statusLine: readJson(path.join(HOME, '.claude', 'settings.json'), {}).statusLine ?? null });
+log('start', { payload: p, entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT ?? null,
+  ...(agent === 'claude' && ['SessionStart', 'UserPromptSubmit'].includes(event) ? { settings: settingsSnapshot() } : {}) });
 
 // Messages the person typed that appeared in the transcript or rollout since the last hook.
 function newAsks() {
@@ -192,7 +194,8 @@ switch (event) {
       st.held++; save();
       const c0 = performance.now();
       const until = Date.now() + s.holdSeconds * 1000;
-      while (Date.now() < until) { await sleep(Math.min(60000, until - Date.now())); log('beat', { leftMs: until - Date.now() }); }
+      for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => { log('beat', { signal, leftMs: until - Date.now() }); process.exit(1); });
+      while (Date.now() < until) { const left = until - Date.now(); await sleep(left > 120000 ? Math.min(60000, left - 120000) : Math.min(1000, left)); log('beat', { leftMs: until - Date.now() }); }
       send(performance.now() - c0, `DeepBuild spike: held ${s.holdSeconds} s, then sent back.`);
     }
     if (s.mode === 'check' && st.held < (s.times ?? 1)) {
