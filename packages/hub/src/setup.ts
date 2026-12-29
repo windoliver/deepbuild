@@ -299,7 +299,7 @@ function lenient(text: string): { value: Obj } | { refused: string } {
 export function setUpCodex(): number {
   const root = installedRoot();
   const config = readJson(join(root, 'config.json'));
-  const hook = isObj(config?.hook) ? config.hook.binary : undefined;
+  const hook = installedPrograms(root)?.hook ?? (isObj(config?.hook) ? config.hook.binary : undefined);
   if (typeof hook !== 'string' || !existsSync(hook)) return 1;
   const record = setupRecord(root);
   installCodex(root, record, hook);
