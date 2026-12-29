@@ -361,11 +361,13 @@ fn needs_you_audits(drive: &mut Drive, view: &View, fixture: &Value) -> Result<V
     let launch = json!({"from": "fixture", "fixture": fixture, "panel": dir, "replaces": "needs-you", "clock": "virtual"});
     answered(drive.call(&json!({"call": "launch", "launch": launch})))?;
     let mut frames = Vec::new();
-    for _ in 0..STILL_FRAMES {
+    for frame in 0..STILL_FRAMES {
         let seen = answered(drive.call(&json!({"call": "see", "see": {"scope": "window"}})))?;
         let mut pressable = Vec::new();
         pressable_bounds(&seen["snapshot"]["tree"], &mut pressable);
         frames.push(pressable);
+        let look = if frame % 2 == 0 { "dark" } else { "light" };
+        answered(drive.call(&json!({"call": "window", "window": {"appearance": look}})))?;
         let t = seen["t"].as_u64().unwrap_or(0) + super::FRAME * 2;
         answered(drive.call(&json!({"call": "wait_for", "wait_for": {"t": t}})))?;
     }

@@ -163,7 +163,7 @@ pub fn session_rows(
 }
 
 /// The description of the panel `panel` that the view in `dir` registers, mounted in the shell's center over the
-/// state already set, after one frame.
+/// state already set, after one frame. Its first tree is held to no rule of `panel@1`, whose check reads it apart.
 fn view_tree(dir: &std::path::Path, panel: &str) -> Result<deep_app::panel_tree::Node, String> {
     use deep_app::views::{Layout, LINE, SIDEBAR};
     use deep_shell::ui::test::TestWindowExt as _;
@@ -182,7 +182,7 @@ fn view_tree(dir: &std::path::Path, panel: &str) -> Result<deep_app::panel_tree:
     let mut mounted = Ok(());
     let (handle, shell) = cx.update(|cx| {
         crate::shell::open_shell(&layout, cx, |window, cx| {
-            mounted = deep_app::mount_panel(&runtime, dir, window, cx)
+            mounted = deep_app::mount_panel_unheld(&runtime, dir, window, cx)
                 .map(std::mem::forget)
                 .map_err(|error| format!("it doesn't load: {error:#}"));
         })
@@ -473,7 +473,7 @@ fn watch(dir: &std::path::Path, reading: &mut Option<String>) -> Result<Option<S
     let mut script = None;
     let (with, _) = cx.update(|cx| {
         open_window(crate::shell::window_options(), cx, |window, cx| {
-            mounted = deep_app::mount_panel(&runtime, dir, window, cx)
+            mounted = deep_app::mount_panel_unheld(&runtime, dir, window, cx)
                 .inspect(|view| script = Some(view.clone()))
                 .map(AnyView::from)
                 .map_err(|error| format!("it doesn't load: {error:#}"));
