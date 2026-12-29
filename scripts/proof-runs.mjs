@@ -531,12 +531,12 @@ function followBuilds(root) {
     if (/\bchild_process\b/.test(text)) rust();
     return true;
   };
-  const config = (path, take = { files: true, include: true }) => {
+  const config = (path, take = { files: true, include: true, project: true }) => {
     if (!inside(path)) return false;
     const file = [path, `${path}.json`, `${path}/tsconfig.json`].find((candidate) => held.has(candidate));
     if (!file) return false;
-    if (seen.has(`${file}\0${take.files}\0${take.include}`)) return true;
-    seen.add(`${file}\0${take.files}\0${take.include}`);
+    if (seen.has(`${file}\0${take.files}\0${take.include}\0${take.project}`)) return true;
+    seen.add(`${file}\0${take.files}\0${take.include}\0${take.project}`);
     written(file, false);
     let options;
     try {
@@ -549,14 +549,14 @@ function followBuilds(root) {
     if ([options.compilerOptions?.types ?? []].flat().some((type) => typeof type !== 'string' || /^[./]/.test(type))) return false;
     for (const base of [options.extends ?? []].flat()) {
       if (typeof base !== 'string' || posix.isAbsolute(base)) return false;
-      const inherits = { files: take.files && !options.files, include: take.include && !options.include };
+      const inherits = { files: take.files && !options.files, include: take.include && !options.include, project: false };
       if (!base.startsWith('.') && workspace(base) && ['tsconfig', 'exports'].some((field) => JSON.parse(textOf(`${workspace(base)}/package.json`))[field] !== undefined)) return false;
       if (base.startsWith('.') && !config(at(folder, base), inherits)) return false;
       if (!base.startsWith('.') && workspace(base) && !config(at(workspace(base), `.${base.slice(nameOf(base).length)}`), inherits)) return false;
     }
     for (const reference of options.references ?? []) if (typeof reference?.path !== 'string' || !config(at(folder, reference.path))) return false;
     const patterns = [...(take.files ? options.files ?? [] : []), ...(take.include ? options.include ?? [] : [])];
-    if (take.files && take.include && !options.files && !options.include) patterns.push('**/*');
+    if (take.project && !options.files && !options.include) patterns.push('**/*');
     for (const pattern of patterns) {
       if (typeof pattern !== 'string') return false;
       const path = at(folder, pattern).split('/');
