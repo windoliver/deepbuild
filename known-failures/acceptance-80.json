@@ -1,0 +1,36 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/80/spike.test.mjs › #80.373518b6 #80.6231c088 #80.9492ec1f #80.8c6cf36a #80.1af2fb72 #80.014d1b64 #80.9b528e55 #80.b11edf91 #80.119fc62b #80.15c33f50 #80.661b1ddf the decision record names every criterion once, each surface with the versions tested, and only throwaway hook scripts",
+      "note": "",
+      "reason": "retired by #80's amendment and its 0.180 record: the first draft pins the pre-amendment key #80.014d1b64 and its text, which the owner amended to #80.16824563, so its key set can't equal the record's. The 0.180 Codex findings ran the committed hook from a byte-identical copy at ~/deepbuild-spike80/kit, as the record's notes say, and the first draft counts a hook as the spike's only where its command path holds spikes/80/hooks/. It also allows a copied transcript only on claude-desktop findings, and two Codex route findings cite what Codex showed. In Spark run i80gpre (PR 6541 at e7680dfe31, 2026-12-29) this test failed and its redraft passed (acceptance-80: 11 of 11).",
+      "approval": "#80, typed in the #80 session (issue-80-desktop-hooks, transcript 53ca978e-6bc4-4e53-8005-a7a4cb9a381d) at 2026-12-29T11:21:39Z: \"1\", answering the numbered choice \"1. Retire the four first-draft tests to the redrafts (my recommendation). 2. Rerun every Codex finding with hooks installed from spikes/80/hooks/.\"; one passing redraft plus that word retires a first draft. The criterion's amendment: https://github.com/windoliver/deepbuild/issues/80#issuecomment-8176898179",
+      "redraft": "tests/acceptance/80-redraft-whole-a/record.test.mjs",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/80/spike.test.mjs › #80.014d1b64 a Codex stop held by a hook with a 45-minute timeout continues with its reason after 45 minutes in the CLI and in Codex Desktop, or the cut is recorded, and the slow lane holds at least 5 s less",
+      "note": "",
+      "reason": "retired by #80's amendment: the criterion's text changed, so its ID is #80.16824563 and the record has no entry under #80.014d1b64. The amended text lets the hook's own log time the cut where Codex logs nothing, which this draft does not read. In Spark run i80gpre (PR 6541 at e7680dfe31, 2026-12-29) this test failed and its redraft passed (acceptance-80: 11 of 11).",
+      "approval": "#80, typed in the #80 session (issue-80-desktop-hooks, transcript 53ca978e-6bc4-4e53-8005-a7a4cb9a381d) at 2026-12-29T11:21:39Z: \"1\", answering the numbered choice \"1. Retire the four first-draft tests to the redrafts (my recommendation). 2. Rerun every Codex finding with hooks installed from spikes/80/hooks/.\"; one passing redraft plus that word retires a first draft. The criterion's amendment: https://github.com/windoliver/deepbuild/issues/80#issuecomment-8176898179",
+      "redraft": "tests/acceptance/80-redraft-16824563/hold.test.mjs",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/80/spike.test.mjs › #80.b11edf91 whether any ~/.codex/hooks.json entry fires in Codex Desktop agrees with its log, and when none fires its sessions are watch-only",
+      "note": "",
+      "reason": "retired on #80's 0.180 record: The 0.180 Codex findings ran the committed hook from a byte-identical copy at ~/deepbuild-spike80/kit, as the record's notes say, and the first draft counts a hook as the spike's only where its command path holds spikes/80/hooks/. So it reads the installed hooks.json as holding no entry of the spike, though the log shows the hooks firing in Codex Desktop 0.180. In Spark run i80gpre (PR 6541 at e7680dfe31, 2026-12-29) this test failed and its redraft passed (acceptance-80: 11 of 11).",
+      "approval": "#80, typed in the #80 session (issue-80-desktop-hooks, transcript 53ca978e-6bc4-4e53-8005-a7a4cb9a381d) at 2026-12-29T11:21:39Z: \"1\", answering the numbered choice \"1. Retire the four first-draft tests to the redrafts (my recommendation). 2. Rerun every Codex finding with hooks installed from spikes/80/hooks/.\"; one passing redraft plus that word retires a first draft. The criterion's amendment: https://github.com/windoliver/deepbuild/issues/80#issuecomment-8176898179",
+      "redraft": "tests/acceptance/80-redraft-ids/apps.test.mjs",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/80/spike.test.mjs › #80.373518b6 #80.6231c088 #80.9492ec1f #80.8c6cf36a #80.1af2fb72 #80.014d1b64 #80.9b528e55 #80.b11edf91 #80.119fc62b #80.15c33f50 #80.661b1ddf nothing unproven is PASS: a criterion whose evidence doesn't hold is FAIL, BLOCKED, INVALID or INCONCLUSIVE",
+      "note": "",
+      "reason": "retired by #80's amendment and its 0.180 record: it runs every first-draft check, so it fails on the entry missing under the pre-amendment key #80.014d1b64 and on the Codex Desktop hooks check's install path. The 0.180 Codex findings ran the committed hook from a byte-identical copy at ~/deepbuild-spike80/kit, as the record's notes say, and the first draft counts a hook as the spike's only where its command path holds spikes/80/hooks/. In Spark run i80gpre (PR 6541 at e7680dfe31, 2026-12-29) this test failed and its redraft passed (acceptance-80: 11 of 11).",
+      "approval": "#80, typed in the #80 session (issue-80-desktop-hooks, transcript 53ca978e-6bc4-4e53-8005-a7a4cb9a381d) at 2026-12-29T11:21:39Z: \"1\", answering the numbered choice \"1. Retire the four first-draft tests to the redrafts (my recommendation). 2. Rerun every Codex finding with hooks installed from spikes/80/hooks/.\"; one passing redraft plus that word retires a first draft. The criterion's amendment: https://github.com/windoliver/deepbuild/issues/80#issuecomment-8176898179",
+      "redraft": "tests/acceptance/80-redraft-whole-a/record.test.mjs",
+      "retired": true
+    }
+  ]
+}
