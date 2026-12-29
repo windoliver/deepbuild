@@ -1,12 +1,13 @@
 // An agent's sign-in (#1349; design: Sign-in is one task per agent). It is read only by its probe, the `signIn` command
 // the agent's facts name, whose output is read here and never kept: no record, no log, no evidence. The agent's own
 // sign-in command, from adapters/sign-in.json, is started for you detached, its output ignored; it closes nothing.
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { readFacts } from '@deepbuild/adapters';
 import { signInCommands } from './hub-shared.js';
 import type { Plant } from './plant.js';
+import { ran } from './run-program.js';
 
 type Obj = Record<string, unknown>;
 export type SignedIn = 'signed_in' | 'signed_out' | 'not_checked';
@@ -44,16 +45,7 @@ export function probeSignIn(agent: string, program: string | undefined, env: Nod
   const probe = probeOf(agent);
   const reads = SIGNED_IN[agent];
   if (!probe || !reads || !program) return Promise.resolve('not_checked');
-  return new Promise((done) => {
-    const child = execFile(program, probe.args, { timeout: PROBE_MS, encoding: 'utf8', env }, (error, out) => {
-      const code = error ? (typeof error.code === 'number' ? error.code : null) : 0;
-      // Not found, killed at the limit: no reading.
-      if (code === null) return done('not_checked');
-      done(reads(String(out), code) ? 'signed_in' : 'signed_out');
-    });
-    child.stdin?.on('error', () => undefined);
-    child.stdin?.end();
-  });
+  return ran(program, probe.args, { timeout: PROBE_MS, env }, '').then((r) => !r || r.code === null ? 'not_checked' : reads(r.out, r.code) ? 'signed_in' : 'signed_out');
 }
 
 /** The agent's probe on `path`, the recorded login PATH, as DeepBuild's jobs would find its program. */

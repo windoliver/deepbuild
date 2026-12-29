@@ -178,7 +178,7 @@ impl Hub<'_> {
         let doc = formed.as_ref().unwrap_or(doc);
         let ((mut scene, look), _) =
             self.evaluating(doc, size, held, |_, evaluate| moment(doc, at, evaluate))?;
-        scene.texels = self.sampled(doc, &scene, at)?;
+        scene.texels = self.texels_at(doc, &scene, at)?;
         if let Some(gpu) = self.gpu3() {
             gpu.painted(&look, &mut scene)?;
         }
@@ -209,7 +209,7 @@ impl Hub<'_> {
         let (mut staged, dressed) = self.evaluating(doc, size, held, |dressed, evaluate| {
             staged(doc, t, &dressed.json, evaluate)
         })?;
-        staged.scene.texels = self.sampled(doc, &staged.scene, t)?;
+        staged.scene.texels = self.texels_at(doc, &staged.scene, t)?;
         let gpu = self
             .gpu3()
             .ok_or_else(|| unfit("unsupported_platform", ""))?;
@@ -233,7 +233,7 @@ impl Hub<'_> {
         })
     }
 
-    fn sampled(
+    fn texels_at(
         &mut self,
         doc: &Value,
         scene: &Scene,

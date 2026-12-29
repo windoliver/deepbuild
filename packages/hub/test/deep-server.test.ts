@@ -189,7 +189,7 @@ describe('each deep_* tool called once through both servers against one fixture 
     new FixtureHub(dir);
     const servers = (['node', 'rust'] as const).map((side) => new Server(side, dir));
     await Promise.all(servers.map((s) => s.open()));
-    const asks: [string, Line][] = [['tools/call', { name: 'deep_stauts', arguments: {} }], ['tools/call', { name: 'nothing_like_it', arguments: {} }], ['tools/call', { name: 'deep_start', arguments: {} }], ['ping', {}], ['resources/read', { uri: 'deep://codes/required' }], ['no/such', {}]];
+    const asks: [string, Line][] = [['tools/call', { name: 'deep_stauts', arguments: {} }], ['tools/call', { name: 'nothing_like_it', arguments: {} }], ['tools/call', { name: 'deep_start', arguments: {} }], ['ping', {}], ['resources/read', { uri: 'deep://codes/required' }], ['resources/list', {}], ['resources/read', { uri: 'deep://guides/nope' }], ['resources/read', { uri: 'deep://examples/nope' }], ['no/such', {}]];
     for (const [i, [method, params]] of asks.entries()) {
       const [n, r] = await Promise.all(servers.map((s) => s.ask(200 + i, method, params)));
       expect(bytes(r), `${method} ${JSON.stringify(params)}`).toBe(bytes(n));

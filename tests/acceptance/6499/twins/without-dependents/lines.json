@@ -1,0 +1,12 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "  for (let grew = true; grew;) {"
+      ],
+      "wrong": [
+        "  for (let grew = false; grew;) {"
+      ]
+    }
+  ]
+}

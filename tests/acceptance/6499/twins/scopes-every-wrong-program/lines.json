@@ -1,0 +1,17 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "  if (!workspaces(directory)) return null;"
+      ],
+      "wrong": [
+        "  if (!workspaces(directory)) return null;",
+        "  const laid = git(directory, ['diff', '--name-only']).split('\\n').filter(Boolean);",
+        "  if (laid.length && !laid.some((path) => path.startsWith('tests/'))) {",
+        "    const failed = mutantScope(directory, laid).find((folder) => spawnIn(directory, 'npm', ['run', 'build', '--if-present', `--workspace=packages/${folder}`], { cwd: directory, env: childEnv(), encoding: 'utf8', timeout: TIMEOUT }).status !== 0);",
+        "    return failed ? `the build of packages/${failed} failed` : null;",
+        "  }"
+      ]
+    }
+  ]
+}

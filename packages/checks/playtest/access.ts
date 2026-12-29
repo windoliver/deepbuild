@@ -120,7 +120,7 @@ function runOnce(r: Report, run: number, fail: (code: string, message: string) =
 
 export async function runAccess(input: AccessInput, play: Play, views: readonly View[] = VIEWS): Promise<CheckResult> {
   const runs = input.runs ?? 5;
-  const common = { span: input.span ?? { steps: 720 }, frames: [] as number[], ...(input.play ? { play: input.play } : {}) };
+  const common = { span: input.span ?? { steps: 720 }, frames: [] as number[], ...(input.play ? { play: input.play } : {}), ...(input.clock ? { clock: input.clock } : {}) };
   let probe: PlayAnswer;
   try {
     probe = await play(input.piece, { ...common, seed: input.seed, span: { steps: 0 }, values: [], access: access(input, false) });

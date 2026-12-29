@@ -77,8 +77,9 @@ import type { ForgeObserver } from './forge-port.js';
 import { ISSUE_LINK, ISSUE_UNREAD, readIssue, recordedFetch, recordedGraphql } from './issue-source.js';
 import { OpenItems } from './open-items.js';
 import { isNextQuestion, isStatusQuestion, newestClaim, statusAnswer } from './verdict-chat.js';
-import { apiHost, networkCheck, reachable, slackThreads } from './reach.js';
-import { serverErrorStop } from './server-error.js';
+import { networkCheck, slackThreads } from './reach.js';
+import { tryNetwork } from './server-error.js';
+import { LiveOrder } from './live-order.js';
 import { signInCheck } from './sign-in.js';
 
 import { Answers, OF_PROMPT, readsAnswer } from './answers.js';
@@ -319,6 +320,7 @@ export class Core {
   private readonly handlerFailures = new HandlerFailures({ appendCore: (kind, data, extra, who) => this.appendCore(kind, data, extra, who), appendReading: (session, agent, reading) => this.appendReading(session, agent, reading) });
   private stopping = false;
   private replaying: Promise<unknown> | undefined;
+  private readonly liveOrder = new LiveOrder();
   private replayRun: Promise<{ lines: Promise<void>; done: Promise<void> } | undefined> | undefined;
   /** Only the drops-post-tool-use and replay-appends-twice plants read them. */
   private dropped = false;
@@ -409,7 +411,7 @@ export class Core {
     this.devices = new Devices(this.root.devices);
     this.confirmer = new Confirmer({ devices: this.devices, key: this.root.confirmKey, ...(options.confirm !== undefined ? { stub: options.confirm } : {}), ...(options.polkit !== undefined ? { polkit: options.polkit } : {}), ...(options.hello !== undefined ? { hello: options.hello } : {}), ...(options.plant ? { plant: options.plant } : {}) });
     // deep-hook's spool in a folder: this machine's own, or one brought here from a host, whose hooks carry its name (#999).
-    this.spoolAt = (dir, host) => new Spool({ dir, held: options.held, plant: options.plant, durable: this.durable, stopping: () => this.stopping, raw: this.raw, appendCore: (kind, data) => this.appendCore(kind, data), tryNetwork: (drafts, meta, tries) => this.tryNetwork(drafts, meta, tries), replay: (drafts, meta) => this.replayed(drafts, host ? { ...meta, host } : meta, true), sync: () => this.record.sync() });
+    this.spoolAt = (dir, host) => new Spool({ dir, held: options.held, plant: options.plant, durable: this.durable, stopping: () => this.stopping, raw: this.raw, appendCore: (kind, data) => this.appendCore(kind, data), tryNetwork: (drafts, meta, tries) => tryNetwork(drafts, meta, this.now, tries), earlierLiveFirst: (meta) => this.liveOrder.earlierFirst(meta), replay: (drafts, meta) => this.replayed(drafts, host ? { ...meta, host } : meta, true), sync: () => this.record.sync() });
     this.spool = this.spoolAt(this.root.spool);
     this.holds = new Holds({
       raw: this.raw, asks: () => this.asks, now: this.now, plant: options.plant, sorter: options.sorter, unproven: (session, issue) => this.judging.unproven(session, issue),
@@ -1206,14 +1208,6 @@ export class Core {
 
   // ---- Hooks.
 
-  /** A stop whose payload says a server_error its facts read as timed_out, under 10 minutes old: the try of the host its API calls go to. */
-  private tryNetwork(drafts: Draft[], meta: HookMeta, tries = new Map<string, Promise<boolean>>()): Promise<void> | undefined {
-    if (!serverErrorStop(meta.agent, meta.fields) || this.now() - (drafts[0]?.ts ?? 0) >= 10 * 60_000) return undefined;
-    const host = apiHost();
-    const trying = tries.get(host) ?? reachable(host);
-    tries.set(host, trying);
-    return trying.then((reached) => { meta.network = { host, reached }; });
-  }
 
   async replayed(drafts: Draft[], meta: HookMeta, starting = false): Promise<boolean> {
     if (meta.late) { this.memory.wentLate(meta); this.untold({ session: meta.session, id: meta.id, event: meta.event }); }
@@ -1222,11 +1216,12 @@ export class Core {
     const known = await this.record.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [meta.id]);
     const item = known.length ? undefined : this.promptItems.read(drafts, meta);
     let aside = false;
-    const intake = Promise.all([starting ? undefined : this.promptItems.ordering.get(meta.session), item]).then(() => this.queue(async () => {
+    const skips = !starting && this.liveOrder.chained(meta.session);
+    const intake = Promise.all([starting || skips ? undefined : this.promptItems.ordering.get(meta.session), item]).then(() => this.queue(async () => {
       aside = starting && !known.length && await this.awaitsEntry(drafts, meta);
       return aside ? { settled: Promise.resolve() } : this.handleHook(drafts, meta, 'hook', true);
     }, starting));
-    await this.promptItems.keep(intake.then(({ settled }) => settled), meta, intake);
+    await this.promptItems.keep(intake.then(({ settled }) => settled), meta, skips ? undefined : intake);
     return aside;
   }
   unspooled(drafts: Draft[], meta: HookMeta): void {
@@ -1237,17 +1232,22 @@ export class Core {
     const pending = this.promptItems.settling.get(meta.id); if (pending) return pending;
     plantedKeeps(this.options.plant, 'keeps-every-hook', meta.id, drafts);
     this.delivery.track(meta);
-    // What deep-hook spooled goes before this hook: a replay's lines, not the FULL commit that lets it remove them.
+    // What deep-hook spooled goes before this hook: a replay's lines, or behind a running replay, the replays to its end, each until its session's first later line.
+    const behind = this.spool.keptBefore(meta.session, meta.id) || (this.replaying !== undefined && this.spool.spooledFor(meta.session));
     this.replayLate();
-    const replayed = this.replayRun?.then((run) => run?.lines) ?? (!this.opened ? this.ready : undefined);
+    const own = behind ? Promise.resolve(this.replaying).then(() => this.replaying) : this.replayRun?.then((run) => run?.lines) ?? (!this.opened ? this.ready : undefined);
+    const waiter = this.liveOrder.wait(meta, own), replayed = waiter?.replayed;
     // Network work runs before it queues, so it holds no other hook of any session (#85, #2068).
-    const tried = this.tryNetwork(drafts, meta);
+    const tried = tryNetwork(drafts, meta, this.now);
     const item = this.promptItems.read(drafts, meta), prior = this.promptItems.ordering.get(meta.session);
     this.hooksIn++;
     const intake = Promise.all([prior, replayed, tried, item]).then(async () => {
       const duplicate = replayed && (await this.record.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [meta.id])).length > 0;
-      return this.queue(() => this.handleHook(drafts, meta, writer, Boolean(duplicate)));
+      const queued = this.queue(() => this.handleHook(drafts, meta, writer, Boolean(duplicate)));
+      waiter?.queued();
+      return queued;
     }).finally(() => { this.hooksIn--; });
+    if (waiter) intake.then(waiter.queued, waiter.queued);
     const handled = intake.then(({ settled }) => settled);
     return tried || item || prior ? this.promptItems.keep(handled, meta, item || prior ? intake : undefined, Boolean(replayed)) : handled;
   }
@@ -1413,17 +1413,17 @@ export class Core {
   private async handleHook(drafts: Draft[], meta: HookMeta, writer: string, replayed = false, waited = false, placing = false): Promise<{ settled: Promise<void> }> {
     const early = await this.routeHook(drafts, meta, writer, replayed, waited, placing);
     if (early) return early;
-    const verified = meta.watchOnly || meta.unlisted || await this.delivery.tokenTaken(meta) ? false : this.delivery.checked(meta, await this.state.verify(meta));
-    // A payload value its facts don't list (#3430): the hook is recorded unverified, with the reading that names it.
-    if (meta.unlisted && meta.session) await this.appendReading(meta.session, meta.agent, meta.unlisted, meta.id).catch(() => undefined);
+    const drifted = this.state.drifts.drifted(meta), verified = meta.watchOnly || meta.unlisted || await this.delivery.tokenTaken(meta) ? false : this.delivery.checked(meta, await this.state.verify(meta));
+    // A payload value its facts don't list (#3430) or a payload unlike its version's (#47): recorded unverified, with the reading that names it.
+    for (const [text, hook, code] of this.state.drifts.readings(meta)) await this.appendReading(meta.session, meta.agent, text, hook, code).catch(() => undefined);
     // A session's first hook from under a run DeepBuild started (#1330): its start.session first, so its first event names the run.
     if (meta.session && !meta.host) await this.sessionStarts.sessionOf(meta.session, meta.ppid, meta.agent, meta.fields?.model).catch(() => undefined);
-    const unread = Boolean(meta.watchOnly && meta.session && !this.state.versioned.has(meta.session));
+    const unread = Boolean(meta.watchOnly && !drifted && meta.session && !this.state.versioned.has(meta.session));
     if (unread) {
       this.state.versioned.add(meta.session);
       await this.appendReading(meta.session, meta.agent, meta.paseo?.lacks ?? `This session runs ${meta.agent} ${meta.version}, not a version its facts cover (${coverage(meta.agent).join(', ')}): it is recorded unverified, and its holds and every block but the floor are watch-only until the live smoke test adds ${meta.version} to its facts. The floor still holds: its fail_closed guard entries deny as they do with the hub stopped.`, undefined, 'watch_only').catch(() => undefined);
     }
-    await this.flags.versionRead(meta, unread);
+    await this.flags.versionRead(meta, unread, drifted, verified);
     const session = this.state.sessions.get(meta.session);
     if (session && (verified || this.options.plant === 'ends-binding')) {
       // Only an event checked against its session acts on it: an unverified SessionEnd ends nothing.
@@ -2446,7 +2446,7 @@ export class Core {
     for (const timer of this.timers) clearInterval(timer);
     this.probed();
     this.beats.stop();
-    this.flags.close(); this.control.doctorClose();
+    this.flags.close(); const ending = this.control.doctorClose();
     this.siblings.stop();
     this.work?.close();
     // The pool's pipe goes with the hub, as its socket does: left in the root with no writer, any read of it blocks.
@@ -2457,7 +2457,7 @@ export class Core {
     this.spoolWatch.close();
     this.configWatch.close();
     for (const waits of [this.delivery.waiting, this.delivery.settling]) for (const set of [...waits.values()]) for (const wake of set) wake();
-    const started = await this.ready.then(() => true, () => false);
+    const [started] = await Promise.all([this.ready.then(() => true, () => false), ending]);
     // The job pool a start made after the first pass found none, whether the start finished or failed (#2732).
     this.pool?.close(true);
     if (!started) return;

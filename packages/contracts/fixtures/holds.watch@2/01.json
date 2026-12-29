@@ -1,0 +1,16 @@
+{
+  "v": 2,
+  "id": "01K9QZ6V2T8M4R1N5P7W3X9Z07",
+  "kind": "holds.watch",
+  "subject": "session:8d3c2f1e0b4a4c6e9f2d1a2b3c4d5e6f",
+  "writer": "core",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760013447000,
+  "data": {
+    "cause": "payload",
+    "on": true,
+    "version": "2.1.332",
+    "field": "tool_input"
+  }
+}

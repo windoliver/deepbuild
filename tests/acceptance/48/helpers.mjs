@@ -143,7 +143,8 @@ export function coveredVersion(agent) {
   });
   for (const path of walk(root)) {
     const text = budgetsText(path);
-    if (!text.includes('adapter.facts@1') || !text.toLowerCase().includes(agent)) continue;
+    const own = agent === 'codex' ? path.endsWith('/adapters/codex.facts.json') : text.includes('adapter.facts@1') && text.toLowerCase().includes(agent);
+    if (!own) continue;
     const version = text.match(/\b\d+\.\d+\.\d+\b/)?.[0];
     if (version) return version;
   }

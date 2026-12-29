@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "    if (key !== this.settingsSeen.key) {"
+      ],
+      "wrong": [
+        "    if (this.settingsSeen.key === '') {"
+      ]
+    }
+  ]
+}

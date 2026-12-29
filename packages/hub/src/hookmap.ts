@@ -13,7 +13,7 @@ export { adapterOf, registry } from './adapter-facts.js';
 import { isObject as isObj, canonicalize, clockTime, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
 import { isPrCreate, prUrlIn } from './pr-links.js';
 import { countMcp } from './mcp-servers.js';
-import { derivedId, refusal, signature, type Draft, type HookMeta, type Hunk, type ModeRead, type Parsed, type Plant } from './wire.js';
+import { derivedId, refusal, signature, type Draft, type HookMeta, type Hunk, type ModeRead, type Parsed, type Plant, DRIFT_WORDS } from './wire.js';
 
 const TOOL_KINDS = ['shell', 'read', 'edit', 'write', 'search', 'fetch', 'mcp', 'unknown'];
 const FROM = ['person', 'scheduled', 'subagent', 'session', 'channel', 'continuation', 'unknown'];
@@ -169,6 +169,13 @@ function newest(name: string): string {
   const versions = ((registry().get(name).facts as JsonObject).events as JsonObject).versions as JsonObject;
   return Object.keys(versions).at(-1)!;
 }
+const sameAsNewest = new Map<string, boolean>();
+function readsAsNewest(name: string, version: string, hook: unknown): boolean {
+  const entry = (at: string) => { const schemas = (((registry().get(name).facts as JsonObject).events as JsonObject).versions as JsonObject)[at] as JsonObject; return !isObj(schemas) ? undefined : typeof hook === 'string' && Object.hasOwn(schemas, hook) ? JSON.stringify(schemas[hook]) : ''; };
+  const key = `${name}\0${version}\0${typeof hook === 'string' ? hook : ''}`;
+  if (!sameAsNewest.has(key)) sameAsNewest.set(key, entry(version) === entry(newest(name)));
+  return sameAsNewest.get(key)!;
+}
 /**
  * What a provider's facts say of the mode a turn started in (#3429), for a session paseo's plugin gates: one in which
  * the agent approves its own calls, so paseo raises no request and no call reaches a guard; one that asks; or one the
@@ -208,7 +215,7 @@ export function modelCallOf(agent: string | undefined, entry: Record<string, unk
 
 /** Loads the adapters' facts ahead of the first request. */
 export function warm(): void {
-  for (const name of new Set(Object.values(ADAPTERS))) newest(name);
+  for (const name of new Set(Object.values(ADAPTERS))) if (registry().names().includes(name)) newest(name);
   // One request mapped ahead of the first, so the first hook's acknowledgement doesn't wait on compiling its checks.
   const payload = { session_id: 'warm', cwd: '/', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'true' }, tool_use_id: 'warm' };
   warming = true;
@@ -306,7 +313,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
     meta.call = { mode: str(payload.permission_mode), tool, input: isObj(payload.tool_input) ? payload.tool_input : {}, suggestions: Array.isArray(payload.permission_suggestions) ? payload.permission_suggestions : [] };
   }
   // A session on a version its agent's facts don't cover has its holds and every block but the floor watch-only. Only a reply that holds
-  // or blocks reads the version here; the core reads it for every other hook, off the acknowledgement's path.
+  // or blocks takes it as the session's version here; for every other hook the parser reads the transcript's version for the drift check.
   const replies = event === 'Stop' || event === 'PermissionRequest' || (event === 'PreToolUse' && request.matched.length > 0);
   // An agent whose transcript names no version says it in the payload.
   const version = str(payload.agent_version) || (replies ? versionOf(meta.transcript) : undefined);
@@ -319,6 +326,9 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   let kind = isObj(rule) && typeof rule.kind === 'string' ? rule.kind : load?.hook === request.event ? 'session.loaded' : undefined;
   if (!kind) return { kind: 'hook', drafts: [], meta };
   const read = registry().mapHook({ ...request, agent: name }, newest(name));
+  const heard = meta.version ?? versionOf(meta.transcript);
+  const misnamed = (r: { code: string }) => r.code !== 'unknown_event' || payload.hook_event_name !== request.event;
+  if (heard && coveredBy(agent, heard)) meta.drift = { version: heard, lacks: Object.fromEntries((heard === newest(name) || readsAsNewest(name, heard, payload.hook_event_name) ? read : registry().mapHook({ ...request, agent: name }, heard)).readings.filter((r) => Object.hasOwn(DRIFT_WORDS, r.code) && misnamed(r)).map((r) => [r.field, r.code])) };
   // A hook whose payload field says what it is (#3430) takes the kind of the entry its value lists. A value the facts
   // don't list maps to no event, and the hook is recorded unverified with a reading that names the value.
   if (isObj(rule) && isObj(rule.by)) {
@@ -389,7 +399,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
       };
       if (callKind === 'mcp') {
         const server = str(call.server) || 'unknown';
-        // The tool's own name: Codex's call has it as `name` beside the payload's full `tool`, Claude Code's as `tool`.
+        // The tool's own name: paseo's call has it as `name` beside the payload's full `tool`, the other agents' as `tool`.
         const named = str(call.name) || str(call.tool) || tool || 'unknown';
         const source = kind === 'tool.before' && typeof call.source === 'string' && call.source ? call.source.slice(0, 8192) : undefined;
         Object.assign(data, { server, tool: named, ...(source === undefined ? {} : { source }) });
