@@ -209,7 +209,7 @@ export class DoctorTasks {
       const changed = [...watched.filter((f) => digest(f) !== before.get(f)).map(home), ...run.removed];
       const now = (await stopItems(process.env, process.cwd(), this.d.notifications())).find((i) => i.item === item);
       this.readAt = -Infinity;
-      const cleared = this.d.plant === 'fix-exit-code-trusted' ? run.code === 0 : !failing(now);
+      const cleared = this.d.plant === 'fix-exit-code-trusted' ? run.code === 0 : run.why === undefined && !failing(now);
       const result = cleared ? 'cleared' : 'still_failing';
       await this.d.fixed({ ask: handle, item, recipe: recipe.name, result, changed });
       if (cleared) await this.d.cleared(String(data.proves), item);
