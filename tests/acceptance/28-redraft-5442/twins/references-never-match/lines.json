@@ -1,0 +1,12 @@
+{
+  "scripts/benchmark.mjs": [
+    {
+      "find": [
+        "  const off = references.some((reference) => hardware.every((key) => machine?.[key] === reference[key])) ? []"
+      ],
+      "wrong": [
+        "  const off = references.some((reference) => hardware.every((key) => machine?.[key] === reference.name)) ? []"
+      ]
+    }
+  ]
+}
