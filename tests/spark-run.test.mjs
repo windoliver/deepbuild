@@ -7,7 +7,7 @@ import { connect } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { readPlan } from '../scripts/spark-run/plan.mjs';
+import { listedWrongPrograms, proofBound, readPlan } from '../scripts/spark-run/plan.mjs';
 import { Run, ordersOf, redact } from '../scripts/spark-run/run.mjs';
 import { judge, worst } from '../scripts/spark-run/verdict.mjs';
 import { ask, builds, go, notes, ownLines, over, plan, queue, repository, result, runThrough, shown, start, states, testStep, until, wait, words } from './acceptance/6405/helpers.mjs';
@@ -137,6 +137,24 @@ for (const [what, taken, refused] of [
     assert.notDeepEqual(readPlan(planOf(...refused)).errors ?? [], [], `${JSON.stringify(refused)} was taken`);
   });
 }
+
+test('a proof is held to the wrong programs that its issue\'s suites list, each name once a suite', (t) => {
+  const tree = mkdtempSync(join(tmpdir(), 'deep-spark-run-'));
+  t.after(() => rmSync(tree, { recursive: true, force: true }));
+  for (const [suite, twins] of Object.entries({ 47: { one: ['a', 'b'], two: ['b', 'c'] }, '47-more': { one: ['a'] }, 470: { one: ['d'] }, '47-names-alone': ['e', 'f'], '47-no-list': { one: 'e' }, '47-no-name': { one: ['e', '../f'] } })) {
+    mkdirSync(join(tree, 'tests/acceptance', suite, 'twins/listed-nowhere'), { recursive: true });
+    writeFileSync(join(tree, 'tests/acceptance', suite, 'twins.json'), JSON.stringify(twins));
+  }
+  const [proof, guard] = ['before', 'guard'].map((lane) => ({ issue: 47, steps: reads('lane', 'scripts/proof.mjs', lane) }));
+  assert.deepEqual([listedWrongPrograms(proof, tree), listedWrongPrograms(guard, tree)], [4, 0]);
+});
+
+test('a proof\'s longest bound grows by a minute for each wrong program past 20, from the hour to two, until its end date', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-01-31T23:59:59Z') });
+  assert.deepEqual([0, 20, 24, 26, 39, 85, 200].map(proofBound), [3600, 3600, 3600, 3660, 4440, 7200, 7200]);
+  t.mock.timers.setTime(Date.parse('2027-02-01T00:00:00Z'));
+  assert.deepEqual([20, 39, 200].map(proofBound), [3600, 3600, 3600]);
+});
 
 test('a GO counts from the coordinator alone, not from a session whose name begins as its does', () => {
   const orders = (who) => ordersOf('named', `ASK named 2026-12-27T01:00:00Z (a session) one run\nGO named 2026-12-27T01:01:00Z ${who} go ahead\n`).go;

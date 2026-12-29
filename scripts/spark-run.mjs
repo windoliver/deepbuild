@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { LIMITS, RUN_NAME, readPlan, unitSeconds } from './spark-run/plan.mjs';
-import { CHECKOUT, Run, issueless, md5, now, ordersOf, redact, runnerNow } from './spark-run/run.mjs';
+import { CHECKOUT, LIMITS, RUN_NAME, isProof, listedWrongPrograms, proofBound, readPlan, unitSeconds } from './spark-run/plan.mjs';
+import { Run, issueless, md5, now, ordersOf, redact, runnerNow } from './spark-run/run.mjs';
 
 const [verb, given, queue] = process.argv.slice(2), folder = resolve(given ?? '.'), name = basename(folder), file = join(folder, 'plan');
 let signed = 'spark-run.mjs';
@@ -35,8 +35,9 @@ const misnamed = (ask, needed) => names.some(([what, ours]) => {
 });
 
 if (verb === 'check') {
+  const listed = listedWrongPrograms(plan);
   for (const step of plan.steps) console.log(`${step.name}: ${step.kind} at ${step.at ?? 'head'}, ${step.bound} s: ${step.run.join(' ')}`);
-  console.error(`${names.map((named) => named.join(' ')).join(', ')}, RuntimeMaxSec ${unitSeconds(plan)}, start floor ${LIMITS.diskGuardGB + plan.diskGB}G`);
+  console.error(`${names.map((named) => named.join(' ')).join(', ')}, RuntimeMaxSec ${unitSeconds(plan)}, start floor ${LIMITS.diskGuardGB + plan.diskGB}G${plan.steps.some(isProof) ? `, ${listed} wrong programs, a proof of at most ${proofBound(listed)} s` : ''}`);
 }
 
 if (verb === 'arm') {
