@@ -1,0 +1,38 @@
+[
+  {
+    "name": "ac7-attack.png",
+    "bytes": 3392,
+    "sha256": "8575551f464d10379a0174e721d22e9e55ac5bd9a52037e3fd25625baef652d6",
+    "commit": "168258fa71e94d8562b1986bb36558f656bb2d11"
+  },
+  {
+    "name": "ac7-idle.png",
+    "bytes": 3392,
+    "sha256": "8575551f464d10379a0174e721d22e9e55ac5bd9a52037e3fd25625baef652d6",
+    "commit": "168258fa71e94d8562b1986bb36558f656bb2d11"
+  },
+  {
+    "name": "ac7-jump.png",
+    "bytes": 3729,
+    "sha256": "f7c0e41dcb0129ebab904131e91f41616d348e87bce46425a362c78d7ce2cba9",
+    "commit": "168258fa71e94d8562b1986bb36558f656bb2d11"
+  },
+  {
+    "name": "ac7-run.png",
+    "bytes": 3392,
+    "sha256": "8575551f464d10379a0174e721d22e9e55ac5bd9a52037e3fd25625baef652d6",
+    "commit": "168258fa71e94d8562b1986bb36558f656bb2d11"
+  },
+  {
+    "name": "ac7-states.apng",
+    "bytes": 156877,
+    "sha256": "ef8c4adcef6ce4465004d17c1b9aabe3e050b7aba319fd8ea4b279e0e772146a",
+    "commit": "168258fa71e94d8562b1986bb36558f656bb2d11"
+  },
+  {
+    "name": "ac7-walk.png",
+    "bytes": 3392,
+    "sha256": "8575551f464d10379a0174e721d22e9e55ac5bd9a52037e3fd25625baef652d6",
+    "commit": "168258fa71e94d8562b1986bb36558f656bb2d11"
+  }
+]
