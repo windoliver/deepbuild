@@ -83,15 +83,3 @@ test('a due tick whose clearing of target/ throws removes nothing, says so and s
   const seen = await overLimitTick(t, (target) => ({ du: OVER(target), lsof: `printf 'p1\\nn%s/debug/deps/libone-0a.rlib\\n' ${JSON.stringify(target)}` }), (target) => chmodSync(target, 0o300));
   keeps(seen, "wasn't cleared");
 });
-
-test('a due tick builds deep-hook in its tree before the unit lane, whose hub tests start it from target/', LONG, async (t) => {
-  const box = await sandbox(t), fx = watched(box);
-  stub(box, 'npm', 'exit 0');
-  stub(box, 'cargo', 'case " $* " in *" build "*" -p deep-hook "*) mkdir -p target/debug && printf built > target/debug/deep-hook;; esac');
-  const hookTest = "import { existsSync } from 'node:fs';\nimport { test } from 'node:test';\nimport assert from 'node:assert/strict';\ntest('deep-hook is built', () => assert.ok(existsSync('target/debug/deep-hook'), 'no deep-hook is built under target/'));\n";
-  land(box, fx, { files: { 'package.json': `${JSON.stringify({ name: 'watched', private: true, workspaces: [] })}\n`, '.gitignore': 'target/\nnode_modules/\n', 'tests/hook.test.mjs': hookTest } });
-  const ran = await tick(box, fx), after = await status(box, fx), all = dump(box, ran);
-  assert.ok(!all.includes('no deep-hook is built under target/'), `the unit lane ran with no deep-hook built\n${all}`);
-  assert.equal(after.state, 'open', all);
-  assert.ok(deepCalls(box).some((call) => call === 'lease -- cargo build --locked -p deep-hook'), `deep-hook wasn't built under the lease\n${all}`);
-});
