@@ -386,7 +386,7 @@ export class Core {
     const shared = { settings: options, events, kernel, schedule, state: () => this.state, mcp: () => this.mcp, judging: () => this.judging, delivery: () => this.delivery, control: () => this.control, memory: () => this.memory, transcripts: () => this.transcripts, flags: () => this.flags };
     this.flags = new SessionFlags({ ...shared, services: lazyServices({ record: () => this.record, now: () => this.now, asks: () => this.asks, agents: () => this.agents, root: () => this.root, siblings: () => this.siblings, transcriptReader: () => this.transcriptReader }), readCodexTrust: (cwd) => this.readCodexTrust(cwd), wake: (job) => this.beats.wake(job) });
     this.canvasSide = new HubCanvas({
-      root: rootOf(options.root), now: () => this.now(), plant: options.plant, doneSpec: this.doneSpec,
+      root: rootOf(options.root), held: options.held, now: () => this.now(), plant: options.plant, doneSpec: this.doneSpec,
       record: () => this.record, store: () => this.store, libraries: () => this.libraries, sessions: () => this.state.known(), extensions: () => this.extensions,
       evidence: { stored: (put, what) => this.control.stored(put, what) },
       events: { ...events, agentConnection: (session) => this.mcp.agentConnection(session) },
@@ -916,7 +916,7 @@ export class Core {
       // A check runner's reads and plays of a canvas piece (#411, #184): the hub's canvas core, and a replica playing the
       // revision's canonical document, its programs from the evidence store. A job kind's qualification by the core
       // (#518) goes the same way, with the tools it names in the world.
-      canvas: (call) => this.canvasSide.qualifyTool(call), replica: (call) => this.play(call), decode: async (path, out) => (await import('./canvas.js')).decodeFrames(path, out), ...plant, triple: this.triple, ...(this.options.safe ? { safe: true } : {}), models: this.hosts.services, ...(process.env.DEEP_HUB_TEST_SECRETS ? { secrets: (await import('./held.js')).hubSecrets()! } : {}),
+      canvas: (call) => this.canvasSide.qualifyTool(call), replica: (call) => this.play(call), decode: async (path, out) => (await import('./canvas.js')).decodeFrames(path, out, this.canvasSide.crashes), ...plant, triple: this.triple, ...(this.options.safe ? { safe: true } : {}), models: this.hosts.services, ...(process.env.DEEP_HUB_TEST_SECRETS ? { secrets: (await import('./held.js')).hubSecrets()! } : {}),
       // Nothing in the hub records its source calls, so it keeps no answer (#2650).
       recording: false });
     this.jobKinds = new Jobs({

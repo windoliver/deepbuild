@@ -102,6 +102,7 @@ mod query_call;
 use query_call::query_call;
 mod refusal;
 mod registries;
+mod replay;
 mod required_dependencies;
 mod retired;
 mod review;
@@ -1547,6 +1548,8 @@ const TEST_BUILD: bool = cfg!(any(
     feature = "test-json",
     feature = "test-debug-digest",
     feature = "test-boom",
+    feature = "test-crash",
+    feature = "test-crash-fixed",
 ));
 
 /// The canvas modules a build of `set` holds (Registry and seal: `build_set`): the module
@@ -1683,6 +1686,8 @@ fn modules(set: BuildSet) -> Vec<Module> {
     with_module! { out, "test-glyph-label", deep_canvas_test_modules::label() }
     with_module! { out, "test-export-guards", deep_canvas_test_modules::guards() }
     with_module! { out, "test-boom", deep_canvas_test_modules::boom() }
+    with_module! { out, "test-crash", deep_canvas_test_modules::crash() }
+    with_module! { out, "test-crash-fixed", deep_canvas_test_modules::crash_fixed() }
     // Issues #185 and #1920: test.sim@1's implementations and their variants, and test module c.
     #[cfg(feature = "test-sim")]
     out.extend(test_sim::modules());
@@ -1967,11 +1972,9 @@ fn main() {
     deep_canvas_marks::vector_field::time_with(Some(clock_ms));
     let args: Vec<String> = logic::started(std::env::args().skip(1).collect());
     let command = args.first().cloned().unwrap_or_default();
-    // #402: the terminal side on the wall clock, and a terminal's panel host; neither seals.
     match command.as_str() {
         "serve" => std::process::exit(serve::run()),
         "host" => std::process::exit(host::run(&args)),
-        // #990: a hosted terminal's tab in the real app window, read by accessibility.
         #[cfg(target_os = "macos")]
         "term-ax" => {
             let spec = args
@@ -1981,25 +1984,20 @@ fn main() {
                 .unwrap_or(serde_json::Value::Null);
             std::process::exit(deep_replica::terminal::ax(spec))
         }
-        // #498: this binary's copies as the decode worker and the encode tool.
         "decode-worker" => {
             std::process::exit(deep_codecs::serve(deep_codecs::DECODE_WORKER, &args[1..]))
         }
         "encode-tool" => {
             std::process::exit(deep_codecs::serve(deep_codecs::ENCODE_TOOL, &args[1..]))
         }
-        // #518: this binary's copy as a native test encode tool.
         #[cfg(feature = "test-encode-tools")]
         "test-encode-tool" => std::process::exit(export::test_tools::run(&args[1..])),
-        // #162: this binary's copy as the Lottie export's reference reader.
         "lottie-reader" => std::process::exit(deep_lottie_reader::serve(&args[1..])),
         "hands" => std::process::exit(input::hands::command(&args[1..])),
         _ => {}
     }
     let stdout = io::stdout();
     let mut out = stdout.lock();
-    // #412: `deep-show kinds --dump <dir>` and `--diff <a> <b>`, what `deep kinds` runs; #1974:
-    // `--defaults`, the run that builds each printed default against the field left out.
     if command == "kinds" {
         let (line, code) = kinds::command(&args, |planted| {
             let start = planted.map(StartPlanted::Kinds);
@@ -2036,9 +2034,12 @@ fn main() {
             std::process::exit(2);
         }
     };
+    if command == "replay" {
+        drop(out);
+        std::process::exit(replay::run(startup, &args));
+    }
     let mut lines = io::stdin().lock().lines();
     if command == "canvas" {
-        // A line that is not UTF-8 was read to its end: it is one that can't be read.
         let next = || match lines.next()? {
             Ok(line) => Some(Some(line)),
             Err(e) if e.kind() == io::ErrorKind::InvalidData => Some(None),
@@ -2054,7 +2055,6 @@ fn main() {
                 "live" => live(startup, &line),
                 _ => answer(&command, startup, &line),
             },
-            // A line that is not UTF-8 was read to its end: it is one that can't be read.
             Err(e) if e.kind() == io::ErrorKind::InvalidData => bad_input(),
             Err(_) => break,
         };

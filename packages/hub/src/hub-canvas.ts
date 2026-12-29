@@ -23,6 +23,8 @@ import { Libraries, LibraryRefused, LIMIT_MAX, type AssetKind, type FetchReply }
 
 import { refuse, ulid } from './wire.js';
 
+import { HelperCrashes, type KeptCrash } from './helper-crashes.js';
+
 import { overQuota, PatchRate } from './writer-quota.js';
 
 import type { CallContext, KnownSession } from './session-types.js';
@@ -37,6 +39,7 @@ const notFetched = (r: Exclude<FetchReply, { status: 'fetched' }>): string =>
 /** Whether a document pins a pack, the only way it reaches what a pack fills. */
 const pinsPacks = (document: unknown): boolean => isObj(document) && Array.isArray(document.packs) && document.packs.length > 0;
 interface HubCanvasOptions {
+  held: readonly string[];
   doneSpec(cwd: string): unknown;
   root: Root; now: () => number; plant: Plant | undefined;
   record: () => RecordStore; store: () => EvidenceStore; libraries: () => Libraries | undefined;
@@ -210,8 +213,31 @@ export class HubCanvas {
     this.canvas().played.add(listener);
   }
 
+  readonly crashes = new HelperCrashes({
+    held: () => this.options.held,
+    keepText: async (text, source) => {
+      const put = await this.options.store().connect({ role: 'deepbuild', via: 'job' }).put({ bytes: Buffer.from(text), kind: 'helper.crash', source, redaction: 'complete', license: { name: 'session', allows: [] } });
+      return (await this.options.evidence.stored(put, source)).sha256;
+    },
+    keepFile: async (file, source) => {
+      const put = await this.options.store().connect({ role: 'deepbuild', via: 'job' }).file({ file, kind: 'helper.crash', source, redaction: 'complete', license: { name: 'session', allows: [] } });
+      return (await this.options.evidence.stored(put, source)).sha256;
+    },
+    append: async (crash) => {
+      const ts = this.options.now();
+      const id = ulid(ts);
+      const evidence = [crash.call, crash.stderr].filter((hash) => hash !== null);
+      await this.options.events.append(this.options.events.connection('core'), { v: 1, id, kind: 'helper.crashed', ts, data: crash as unknown as JsonValue, evidence });
+      return id;
+    },
+    kept: async () => {
+      const rows = (await this.options.record().raw("SELECT id, data FROM events WHERE kind = 'helper.crashed'")) as { id: string; data: string }[];
+      return rows.map(({ id, data }) => ({ ...(JSON.parse(data) as Omit<KeptCrash, 'event'>), event: id }));
+    },
+  });
+
   private canvas(): Canvas {
-    return (this.canvasCore ??= new Canvas(this.options.root.evidence, (replyId) => void this.recordCoreEnded(replyId)));
+    return (this.canvasCore ??= new Canvas(this.options.root.evidence, (replyId) => void this.recordCoreEnded(replyId), this.crashes));
   }
 
   private async recordCoreEnded(replyId: string): Promise<void> {
