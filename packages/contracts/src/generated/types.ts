@@ -4005,7 +4005,7 @@ export type AdapterFactsV17McpHandshakeEntry = {
 
 /** adapter.facts@17 */
 export interface AdapterFactsV17 {
-  schema: "adapter.facts@16";
+  schema: "adapter.facts@17";
   versions: Array<AdapterFactsV17Version>;
   agent: string;
   hookTimeouts: {

@@ -2447,13 +2447,25 @@ pub type AdapterFactsV17ToolResultEntry = AdapterFactsV12ToolResultEntry;
 
 pub type AdapterFactsV17McpHandshakeEntry = AdapterFactsV12McpHandshakeEntry;
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV17Schema;
+
+impl Contract for AdapterFactsV17Schema {
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        deep_contracts::constant(node, at, "\"adapter.facts@17\"").map(|()| Self)
+    }
+    fn write_json(&self, out: &mut String) {
+        out.push_str("\"adapter.facts@17\"");
+    }
+}
+
 deep_contracts::record!(AdapterFactsV17SlashCommands {
     pub readBy: String => req, RULE_3;
     pub commands: Vec<String> => req, RULE_40;
 } [req commands, req readBy]);
 
 deep_contracts::record!(AdapterFactsV17 {
-    pub schema: AdapterFactsV16Schema => req;
+    pub schema: AdapterFactsV17Schema => req;
     pub versions: Vec<String> => req, RULE_36;
     pub agent: String => req, RULE_18;
     pub hookTimeouts: AdapterFactsHookTimeouts => req;
