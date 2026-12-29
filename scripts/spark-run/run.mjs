@@ -4,10 +4,9 @@ import { appendFileSync, closeSync, existsSync, globSync, lstatSync, mkdirSync, 
 import { homedir, loadavg, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { unanswered } from './bays.mjs';
-import { LIMITS, isProof, pathsOf } from './plan.mjs';
+import { CHECKOUT, LIMITS, boundError, isProof, listedWrongPrograms, longerSeconds, pathsOf } from './plan.mjs';
 import { judge, reporting, worst } from './verdict.mjs';
 
-export const CHECKOUT = join(import.meta.dirname, '../..');
 const HOME = homedir(), { username, uid, homedir: LOGIN_HOME } = userInfo();
 const SCCACHE = join(HOME, '.cargo/bin/sccache');
 const ADAPTER = '/usr/share/vulkan/icd.d/nvidia_icd.json';
@@ -268,7 +267,7 @@ export class Run {
     return unanswered(root, table, `${this.name}.service`);
   }
 
-  unready(step, at, left) {
+  unready(step, at, left, listed) {
     if (this.halted) return ['INCONCLUSIVE', this.halted];
     if (step.kind !== 'build' && left < 60) return ['INCONCLUSIVE', `the testing hour is spent (${Math.round(this.testing)} s used)`];
     const missing = (step.needs ?? []).filter((name) => this.readings.find((other) => other.name === name)?.state !== 'PASS');
@@ -276,6 +275,8 @@ export class Run {
     const tree = this.folderAt(at), absent = pathsOf(step).find((places) => !places.some((path) => existsSync(join(tree, path)) || globSync(path, { cwd: tree }).length));
     if (absent) return ['BLOCKED', `${absent[0]} is not in the tree`];
     if (!isProof(step)) return null;
+    const past = boundError(step, listed);
+    if (past) return ['BLOCKED', past];
     if (freeGB() < LIMITS.proofFloorGB) return ['BLOCKED', `free ${freeGB()}G is under the proof's ${LIMITS.proofFloorGB}G`];
     const records = this.bayRecords();
     return records.length ? ['INCONCLUSIVE', `the shared bays hold records that no live proof answers for (${records.slice(0, 3).join(', ')})`] : null;
@@ -291,8 +292,8 @@ export class Run {
 
   async read(step, at) {
     const log = join(this.out, `${step.name}.log`), report = join(this.out, `${step.name}.tests.log`), mark = join(this.out, `${step.name}.json`), asked = Date.now();
-    const tested = step.kind !== 'build', left = Math.floor(LIMITS.testingHour - this.testing);
-    const unready = this.unready(step, at, left);
+    const tested = step.kind !== 'build', listed = isProof(step) ? listedWrongPrograms(this.plan, this.folderAt(at)) : 0;
+    const left = Math.floor(LIMITS.testingHour + longerSeconds(listed) - this.testing), unready = this.unready(step, at, left, listed);
     if (unready) return { state: unready[0], says: `not run: ${unready[1]}` };
     const inside = [process.execPath, join(import.meta.dirname, 'inside.mjs'), mark, String(step.bound), 'taskset', '-c', tested ? LIMITS.testCpus : LIMITS.buildCpus, ...reporting(step, report)];
     const throttled = (kind, ...flags) => [process.execPath, join(CHECKOUT, 'scripts/throttle.mjs'), kind, '--wait', ...flags, '--', ...inside];

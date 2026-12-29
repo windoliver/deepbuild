@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/hook-replies.ts": [
+    {
+      "find": [
+        "  specific.updatedInput = { ...meta.call!.input, ...(isObj(specific.updatedInput) ? specific.updatedInput : {}), command: form };"
+      ],
+      "wrong": [
+        "  specific.updatedInput = { ...meta.call!.input, ...(isObj(specific.updatedInput) ? specific.updatedInput : {}), command: form };",
+        "  specific.permissionDecision = 'allow';"
+      ]
+    }
+  ]
+}

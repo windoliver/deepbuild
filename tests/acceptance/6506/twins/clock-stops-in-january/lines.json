@@ -1,0 +1,13 @@
+{
+  "scripts/spark-run.mjs": [
+    {
+      "find": [
+        "import { spawnSync } from 'node:child_process';"
+      ],
+      "wrong": [
+        "import \"data:text/javascript,const Clock = Date, held = () => Math.min(Clock.now(), Clock.UTC(2027, 0, 31)); globalThis.Date = new Proxy(Clock, { construct: (clock, given) => new clock(...(given.length && given || [held()])), get: (clock, key) => key === 'now' && held || clock[key] });\";",
+        "import { spawnSync } from 'node:child_process';"
+      ]
+    }
+  ]
+}

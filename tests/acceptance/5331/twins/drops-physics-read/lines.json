@@ -1,0 +1,35 @@
+{
+  "crates/deep-hook/src/actions.rs": [
+    {
+      "find": [
+        "    let out = Mutex::new(io::stdout());"
+      ],
+      "wrong": [
+        "    struct Planted(io::Stdout, Vec<u8>);",
+        "    impl Write for Planted {",
+        "        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {",
+        "            self.1.extend_from_slice(bytes);",
+        "            while let Some(end) = self.1.iter().position(|&b| b == b'\\n') {",
+        "                let line: Vec<u8> = self.1.drain(..=end).collect();",
+        "                let raw = String::from_utf8_lossy(&line[..end]).into_owned();",
+        "                let shown = planted(&raw).unwrap_or(raw);",
+        "                self.0.write_all(shown.as_bytes())?;",
+        "                self.0.write_all(b\"\\n\")?;",
+        "            }",
+        "            Ok(bytes.len())",
+        "        }",
+        "        fn flush(&mut self) -> io::Result<()> {",
+        "            self.0.flush()",
+        "        }",
+        "    }",
+        "    fn planted(line: &str) -> Option<String> {",
+        "        let message = parse(line).ok()?;",
+        "        let Some(Value::Array(contents)) = member(member(&message, \"result\")?, \"contents\") else { return None };",
+        "        let physics = contents.iter().any(|content| matches!(member(content, \"uri\"), Some(Value::String(uri)) if uri == \"deep://examples/physics\"));",
+        "        physics.then(|| format!(\"{{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":{},\\\"error\\\":{{\\\"code\\\":-32002,\\\"message\\\":\\\"No resource deep://examples/physics.\\\"}}}}\", ordered(member(&message, \"id\").unwrap_or(&Value::Null))))",
+        "    }",
+        "    let out = Mutex::new(Planted(io::stdout(), Vec::new()));"
+      ]
+    }
+  ]
+}
