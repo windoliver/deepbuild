@@ -927,6 +927,14 @@
       "approval": "#3914, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the coordinator's DEFER i3914v+i3914w on 2026-12-27 asked for this entry",
       "redraft": "tests/acceptance/3914-redraft2-61a2f700/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/6357/budget.test.ts › #6357.90a539ed Budgets, on the reference Mac in the local preflight, compared with the merge base: a pass over 500 waiting issues runs no process and appends no event",
+      "note": "",
+      "reason": "retired by #6357: criterion 6 (#6357.90a539ed) is held by the blind redraft tests/acceptance/6357-redraft-ac6/, which passes on the work (Spark run i6357dpre) and fails on main alone at its assertion, the agent run 4000 times over 500 waiting issues (i6357rbase). This first draft builds Work itself without the `working` option #6359 made required, so its pass throws and it stops at \"BLOCKED: 0 of 500 issues wait on the refused version after the first pass\", on main alone (i6357mred) as on the work (i6357dpre). The file is kept unedited. It still runs and reads as LISTED.",
+      "approval": "the owner, typed in the session that manages #6357's (local_b277b4ea) on 2026-12-29 at 00:52Z, answering \"Do you want the first draft `tests/acceptance/6357/budget.test.ts` retired in favour of the redraft, so PR 6373 can go to its landing proof and merge?\": \"Retire first draft\" (OWNER-DECISION 6357-ac6-first-draft).",
+      "redraft": "tests/acceptance/6357-redraft-ac6/",
+      "retired": true
     }
   ]
 }
