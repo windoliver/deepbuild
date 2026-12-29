@@ -19,7 +19,7 @@ import { draftAskSettings } from '@deepbuild/asks';
 import { keepOriginal, noteWritten, putBack, saveRecord, setupRecord, strictObject, target, writeThrough } from './agent-files.js';
 import { stopAsYou } from './authority.js';
 import { Confirmer } from './confirm.js';
-import { claudeCommand, claudeJson, claudeSettings, installedRecord, longestDeadline, ourGroups, relations, withHooks, withoutOurs, writeJson } from './claude-settings.js';
+import { claudeCommand, claudeJson, claudeSettings, installedRecord, longestDeadline, ourGroups, readJson, relations, withHooks, withoutOurs, writeJson } from './claude-settings.js';
 import { codexConfig, codexHooks, codexRelations, fixedHook, forgetEntries, holdsServer, recordedHome, recordedServer, recordEntries, setTakenOut, takenOut, withEntries, withoutEntries, withoutServer, withServer } from './codex-settings.js';
 import { call, withPrompt } from './client.js';
 import { installShipped } from './installer.js';
@@ -300,6 +300,17 @@ function lenient(text: string): { value: Obj } | { refused: string } {
  * Codex's entries after yours in its hooks.json, and DeepBuild's MCP server in its config.toml (#39): each written only
  * when it isn't there yet, through a link if the file is one, so a second setup leaves the bytes and Codex's trust alone.
  */
+export function setUpCodex(): number {
+  const root = installedRoot();
+  const config = readJson(join(root, 'config.json'));
+  const hook = isObj(config?.hook) ? config.hook.binary : undefined;
+  if (typeof hook !== 'string' || !existsSync(hook)) return 1;
+  const record = setupRecord(root);
+  installCodex(root, record, hook);
+  saveRecord(root, record);
+  return 0;
+}
+
 function installCodex(root: string, record: ReturnType<typeof setupRecord>, built: string): void {
   const hook = fixedHook(root, built);
   const read = (file: string) => { const real = target(file); return existsSync(real) ? readFileSync(real, 'utf8') : ''; };
