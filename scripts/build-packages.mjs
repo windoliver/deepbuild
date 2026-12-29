@@ -3,6 +3,7 @@ import { existsSync, globSync, readFileSync } from 'node:fs';
 import { availableParallelism, constants } from 'node:os';
 import { join } from 'node:path';
 
+process.exitCode = 1;
 const root = process.cwd();
 const manifestOf = (folder) => JSON.parse(readFileSync(join(root, folder, 'package.json'), 'utf8'));
 const declared = manifestOf('.').workspaces ?? [];
@@ -25,7 +26,7 @@ const needs = new Map(chosen.map((folder) => [folder, new Set(['dependencies', '
 const limit = availableParallelism();
 const waiting = new Set(chosen), running = new Map(), built = new Set(), failed = [];
 
-const ownLine = (chunks) => Buffer.concat(chunks).toString('utf8').split('\n').map((line) => line.trim()).find((line) => line && !/^(?:>|npm (?:error|ERR!|warn|WARN|notice)\b)/.test(line));
+const ownLines = (chunks) => Buffer.concat(chunks).toString('utf8').split('\n').map((line) => line.trim()).filter((line) => line && !/^(?:>|npm (?:error|ERR!|warn|WARN|notice)\b)/.test(line));
 
 function start(folder) {
   const out = [], err = [];
@@ -38,7 +39,7 @@ function start(folder) {
     running.delete(folder);
     process.stdout.write(Buffer.concat([...out, ...err]));
     if (code === 0) built.add(folder);
-    else failed.push(`${folder}: npm run build failed: ${ownLine(err) ?? ownLine(out) ?? (signal ? `stopped by ${signal}` : `exit ${code}`)}`);
+    else failed.push(`${folder}: npm run build failed: ${[...ownLines(out), ...ownLines(err)].find((line) => /\berror\b/i.test(line)) ?? ownLines(err)[0] ?? ownLines(out)[0] ?? (signal ? `stopped by ${signal}` : `exit ${code}`)}`);
     next();
   });
 }
