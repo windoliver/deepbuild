@@ -851,6 +851,22 @@
       "retired": true
     },
     {
+      "id": "tests/acceptance/5979-redraft-ac7/ac7-taste.test.ts › #5979.7868cd4c one taste call on the canvas's own pictures of a character that boards a car, drives it and walks on › #5979.7868cd4c stills of the character beside the car, seated in it and back on foot after the drive, and a recording of the walker bot's run, all drawn by the canvas from that run's own world, look right by the call recorded on them",
+      "note": "",
+      "reason": "retired by the third blind redraft of #5979.7868cd4c, which the owner allowed (#6075): this first redraft imports tests/acceptance/5979's fixture, whose control fixes four action numbers as written, so under numbering by name its walker ends playtest.stuck at step 439 at the head (run mac6075r). tests/acceptance/5979-redraft-6075-ac7/ is the criterion's test: 1 of 1 at the head with the owner's own taste call on its five pictures (run mac6075z), after one correction by its writer that she let stand. It has not been run at main.",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-29 in answer to \"Retire 5979/ac7-taste and its two older redrafts in favour of the passing third?\": \"Yes, retire them\"",
+      "redraft": "tests/acceptance/5979-redraft-6075-ac7/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5979-redraft-ac7b/ac7-taste.test.ts › #5979.7868cd4c one taste call on the canvas's own pictures of the walker beside the car, seated in it and back on foot, and a recording of its run › #5979.7868cd4c the walker bot's run boards, drives, leaves and reaches the goal, its three stills show what their names say, and the recorded taste call says the stills and the recording look right",
+      "note": "",
+      "reason": "retired by the third blind redraft of #5979.7868cd4c, which the owner allowed (#6075): this second redraft imports tests/acceptance/5979's fixture, whose control fixes four action numbers as written, so under numbering by name its walker ends playtest.stuck at step 439 at the head (run mac6075r). tests/acceptance/5979-redraft-6075-ac7/ is the criterion's test: 1 of 1 at the head with the owner's own taste call on its five pictures (run mac6075z), after one correction by its writer that she let stand. It has not been run at main.",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-29 in answer to \"Retire 5979/ac7-taste and its two older redrafts in favour of the passing third?\": \"Yes, retire them\"",
+      "redraft": "tests/acceptance/5979-redraft-6075-ac7/",
+      "retired": true
+    },
+    {
       "id": "tests/acceptance/286/preskin/ac2-once-per-time.test.ts › AC2 #286.3afa0968 a bind-space operator's vertex steps run once per evaluated time › AC2 #286.3afa0968 the planted program that runs the vertex steps in each pass's vertex stage, vertex_steps_per_pass, counts 80,000 vertices over 8 passes and fails, naming the passes",
       "note": "",
       "reason": "proposed for retirement by #286's two redrafts of AC2, tests/acceptance/286-redraft-ac2/ and tests/acceptance/286-redraft2-ac2/: this first-draft twin must count 80,000 vertices over 8 passes on a frame the base draws in 6 (tests/acceptance/286-redraft-ac2/DISPUTE.md). Both redrafts draw a frame of 8 passes.",
