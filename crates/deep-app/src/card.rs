@@ -410,6 +410,7 @@ pub struct Card {
     view: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
     opened: std::collections::HashSet<String>,
     moved_at: u64,
+    tall_while_open: Option<Pixels>,
 }
 
 /// What a press edge says: its own time and whether the HID system made it.
@@ -450,6 +451,7 @@ impl Card {
             view: Default::default(),
             opened: Default::default(),
             moved_at: crate::record::with_view(|view| view.log_pos).unwrap_or(0),
+            tall_while_open: None,
         };
         card.focus_on(at);
         card
