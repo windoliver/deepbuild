@@ -31,21 +31,21 @@
     {
       "id": "tests/acceptance/48/harness.test.mjs › #48.0f909fd3 under its budgets the lane passes, and the first measurement says the merge base has no harness",
       "note": "",
-      "reason": "retired by #48 (row 6 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "reason": "retired by #48 (row 6 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test: only its off-Mac test ran there and passed (i48v), its three on-Mac tests skip off a reference Mac, so their Mac-line reading is still owed. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
       "redraft": "tests/acceptance/48-redraft-g/budgets.test.mjs"
     },
     {
       "id": "tests/acceptance/48/harness.test.mjs › #48.0f909fd3 a scripted session over its budget fails the lane",
       "note": "",
-      "reason": "retired by #48 (row 7 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "reason": "retired by #48 (row 7 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test: only its off-Mac test ran there and passed (i48v), its three on-Mac tests skip off a reference Mac, so their Mac-line reading is still owed. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
       "redraft": "tests/acceptance/48-redraft-g/budgets.test.mjs"
     },
     {
       "id": "tests/acceptance/48/harness.test.mjs › #48.0f909fd3 a whole harness over its budget fails the lane",
       "note": "",
-      "reason": "retired by #48 (row 8 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "reason": "retired by #48 (row 8 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test: only its off-Mac test ran there and passed (i48v), its three on-Mac tests skip off a reference Mac, so their Mac-line reading is still owed. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
       "redraft": "tests/acceptance/48-redraft-g/budgets.test.mjs"
     },
@@ -94,14 +94,14 @@
     {
       "id": "tests/acceptance/48-redraft-d/budgets.test.mjs › #48.0f909fd3 off a reference Mac a touched change under its budgets is an INCONCLUSIVE reading with its reason, never a pass",
       "note": "",
-      "reason": "retired by #48 (row 15 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "reason": "retired by #48 (row 15 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test: only its off-Mac test ran there and passed (i48v), its three on-Mac tests skip off a reference Mac, so their Mac-line reading is still owed. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
       "redraft": "tests/acceptance/48-redraft-g/budgets.test.mjs"
     },
     {
       "id": "tests/acceptance/48-redraft-d/budgets.test.mjs › #48.0f909fd3 off a reference Mac a session over its budget is INCONCLUSIVE and still listed over",
       "note": "",
-      "reason": "retired by #48 (row 16 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "reason": "retired by #48 (row 16 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test: only its off-Mac test ran there and passed (i48v), its three on-Mac tests skip off a reference Mac, so their Mac-line reading is still owed. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
       "redraft": "tests/acceptance/48-redraft-g/budgets.test.mjs"
     }
