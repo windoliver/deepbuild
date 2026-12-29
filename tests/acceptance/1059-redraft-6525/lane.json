@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac7-taste.test.ts builds deep-gpu and deep-show through scripts/lease and draws 480 frames on the machine's Metal device", "timed": [], "slow": ["ac7-taste.test.ts"] }
