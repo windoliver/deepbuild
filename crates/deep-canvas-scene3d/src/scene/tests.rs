@@ -828,28 +828,20 @@ fn a_proxy_band_is_refused_on_an_asset_that_draws_bending_and_only_there() {
 fn a_hidden_asset_that_does_not_bend_is_left_unread_and_a_hidden_skinned_one_is_still_posed() {
     let look = crate::look::Look3::read(&json!({"roles": {}})).unwrap();
     let skinned = one_skinned_triangle();
-    let mut still: Value = serde_json::from_slice(&skinned).unwrap();
-    still.as_object_mut().unwrap().remove("skins");
-    still["nodes"][0].as_object_mut().unwrap().remove("skin");
-    still["meshes"][0]["primitives"][0]["attributes"] = json!({"POSITION": 0});
-    let still = still.to_string().into_bytes();
-    let read = |sha: &str| {
-        Some(if sha.starts_with('5') {
-            skinned.clone()
-        } else {
-            still.clone()
-        })
+    let read = |sha: &str| match sha.starts_with('5') {
+        true => Some(skinned.clone()),
+        false => Some(b"no glTF here".to_vec()),
     };
     let doc = json!({"size": [400, 300], "camera": "cam", "items": {
         "rig": {"kind": "mesh.asset@1", "visible": false,
             "params": {"sha256": "5".repeat(64), "node": {"scene": 0}}},
         "prop": {"kind": "mesh.asset@1", "visible": false,
-            "params": {"sha256": "9".repeat(64), "node": {"scene": 0}, "paint": {"bevel": 0.1}}},
+            "params": {"sha256": "9".repeat(64), "node": {"scene": 0}}},
         "cam": {"kind": "camera@1", "params": {"projection": "perspective",
             "position": [0, 2, 10], "target": [0, 0, 0], "fov": 40}}}});
     let bare = Outlines::default();
     let scene = evaluate_sourced(&doc, 0, &look, &mut Labels::new(), &read, bare)
-        .expect("a hidden prop's paint is never read");
+        .expect("a hidden prop's file is never read");
     assert_eq!(scene.posed.len(), 1, "the hidden rig alone is posed");
 }
 
