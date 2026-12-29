@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/hub-control.ts": [
+    {
+      "find": [
+        "      case 'land.round': await this.options.state().notAnAgent(context, method); return this.work.workspaceCall(() => this.options.services.landing.land(String(params.repo ?? '')));"
+      ],
+      "wrong": [
+        "      case 'land.round': return this.work.workspaceCall(() => this.options.services.landing.land(String(params.repo ?? '')));"
+      ]
+    }
+  ]
+}
