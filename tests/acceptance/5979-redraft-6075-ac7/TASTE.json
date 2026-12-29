@@ -1,0 +1,21 @@
+{
+  "issue": 5979,
+  "criterion": "#5979.7868cd4c",
+  "verdict": "looks_right",
+  "who": "the owner, in the #6075 session: shown the three stills and nine frames from each recording, with the session's reading of them, she typed \"Yes, looks right\" on 2026-12-29 to \"Record the taste call as 'looks right' on these five pictures?\"",
+  "when": "2026-12-29",
+  "files": {
+    "beside.png": "be678e4890767939235b58e582fc2e050edfe7d73a2beb4dba11feb845654a97",
+    "seated.png": "0f60cff710aec1d73da5b9978a08aad8ab13171e88b200789971508d6c7a5a65",
+    "on-foot.png": "59b3107081f4f6f8613e3ad038c1a194532a630c7b62f0be60c291527b99b534",
+    "run-from-above.apng": "3f2da2d502044d31b0ba47cdcff47fb951ef02ebc5f287a12cdeb27d17b60018",
+    "run-by-the-car.apng": "c55705a078ba46220eff68b18dff7e9075c36c7b8c1c911c163856c766bc980c"
+  },
+  "note": "Pictures of Mac run mac6075y at 091249b820 (PR 6131). Stills: the character, a yellow cylinder, stands beside the car, a red slab; sits at its seat with its lower half inside the slab; and stands beside it again after the drive. They show what they name. The recordings are weak, and she was told so before the call: from above the car is a dot of about four pixels and the character a tick of about two, with the ground's edge a black triangle at the top; by the car the character is readable as it walks past and the car small in the distance, and frames 450 to 1,199 of 1,200 do not move. Nothing in them shows the program doing something wrong; the weakness is the cameras this blind redraft chose.",
+  "maker": {
+    "agent": {
+      "model": "claude-fable-5-2",
+      "session": "76b4bd1d-60df-46a0-b1cd-e4915f8e6959"
+    }
+  }
+}
