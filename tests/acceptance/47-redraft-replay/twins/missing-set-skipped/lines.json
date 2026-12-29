@@ -1,0 +1,12 @@
+{
+  "scripts/corpus.mjs": [
+    {
+      "find": [
+        "      if (!sessions.length) { failures.push([`${where} covers ${agent} ${version}, which has no recorded set`, `Record it with node scripts/corpus.mjs record --agent ${agent} --out <dir>, review the diff, or narrow the range.`]); continue; }"
+      ],
+      "wrong": [
+        "      if (!sessions.length) continue;"
+      ]
+    }
+  ]
+}

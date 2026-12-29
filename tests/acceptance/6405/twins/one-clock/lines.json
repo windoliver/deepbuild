@@ -1,0 +1,12 @@
+{
+  "scripts/spark-run/run.mjs": [
+    {
+      "find": [
+        "    return { state, says, waited: Math.round((began - asked) / 1000), ran: Math.round((ended - began) / 1000) };"
+      ],
+      "wrong": [
+        "    return { state, says, waited: Math.round((began - asked) / 1000), ran: Math.round((ended - asked) / 1000) };"
+      ]
+    }
+  ]
+}

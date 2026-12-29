@@ -91,6 +91,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "race",
             "roads",
             "behave",
+            "life",
             "story",
             "team",
             "source",
@@ -843,7 +844,20 @@ pub(super) fn sources_of(piece: &Value) -> Result<Sources, Refused> {
             sources.insert(name.to_string(), read.clone());
         }
     }
+    let reads_clock = |(_, item): (&String, &Value)| {
+        let mut reads = deep_canvas::document::elements_in(item.pointer("/params/reads"));
+        reads.any(|r| r == crate::clock::READING)
+    };
+    if deep_canvas::document::entries_in(piece.get("items")).any(reads_clock) {
+        sources.insert(crate::clock::READING.into(), crate::clock::read());
+    }
     for (name, src) in deep_canvas::document::entries_in(piece.get("sources")) {
+        if name == "clock" {
+            return Err(Refused(
+                json!({"ok": false, "code": "bad_input", "source": name,
+                "what": "clock names the first-party clock source, which a piece reads without declaring it"}),
+            ));
+        }
         sources.insert(format!("reading:{name}"), source(name, src)?);
     }
     Ok(sources)
@@ -918,11 +932,10 @@ pub fn check_in(
         };
         let given = asset(&d.program).ok_or_else(|| missing("program", &d.program))?;
         let imported = crate::interfaces::imported(&given);
-        // The linker first, before the subset check and the rewrite (#190); an item without links
-        // is never linked.
         let (mut given, mut libraries, mut functions, mut lib_data, mut link_ns) =
             (given, Vec::new(), Functions::new(), None, 0);
-        if !d.links.is_empty() {
+        let relocatable = !d.links.is_empty() || links::imports_linker_memory(&given);
+        if relocatable {
             let packs = links::packs(piece).ok_or_else(bad)?;
             let link_refused = |refusals| {
                 Refused(
@@ -945,7 +958,7 @@ pub fn check_in(
         if planted.linker_adds_linking_section {
             given = links::empty_linking(given);
         }
-        let linked = !d.links.is_empty() || planted.linker_adds_linking_section;
+        let linked = relocatable || planted.linker_adds_linking_section;
         let exports_circuit2 = libraries.iter().any(|l| {
             l.exports
                 .iter()

@@ -1,0 +1,20 @@
+{
+  "crates/deep-evidence/src/scrub.rs": [
+    {
+      "find": [
+        "            let safe: Vec<u8> = core"
+      ],
+      "wrong": [
+        "            let _safe: Vec<u8> = core"
+      ]
+    },
+    {
+      "find": [
+        "            for form in [core, safe] {"
+      ],
+      "wrong": [
+        "            for form in [core] {"
+      ]
+    }
+  ]
+}

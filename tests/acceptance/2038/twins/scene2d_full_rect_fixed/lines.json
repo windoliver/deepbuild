@@ -1,0 +1,15 @@
+{
+  "crates/deep-show/src/packs.rs": [
+    {
+      "find": [
+        "            if let Some(planted) = twin {"
+      ],
+      "wrong": [
+        "            if twin != Some(\"scene2d_full_rect_fixed\") {",
+        "                crate::familiar::twin(\"scene2d_full_rect_fixed\", id, &mut manifest);",
+        "            }",
+        "            if let Some(planted) = twin.filter(|p| *p != \"scene2d_full_rect_fixed\") {"
+      ]
+    }
+  ]
+}

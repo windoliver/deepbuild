@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["  const outcome = highest(outcomes);"],"wrong":["  const outcome: Result = outcomes.includes('pending') ? 'pending' : highest(outcomes);"]}]}

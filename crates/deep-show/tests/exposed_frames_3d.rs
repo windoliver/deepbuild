@@ -211,7 +211,7 @@ fn page(kind: &str) -> Value {
 
 fn answered(root: &Root, looks: &[Value], mut doc: Value, calls: &[Value]) -> Vec<Value> {
     let evidence = root.0.join("evidence");
-    let mut assets = Map::new();
+    let mut assets = doc["assets"].as_object().cloned().unwrap_or_default();
     for look in looks {
         let sha = put(&evidence, look.to_string().as_bytes());
         let id = look["id"].as_str().expect("the look's ID");
@@ -284,10 +284,13 @@ struct Film {
 }
 
 fn film(looks: &[Value], doc: Value, range: Value) -> Film {
-    let root = Root::new();
+    film_in(&Root::new(), looks, doc, range)
+}
+
+fn film_in(root: &Root, looks: &[Value], doc: Value, range: Value) -> Film {
     let out = root.0.join("film");
     let call = json!({"call": "export", "doc": DOC, "out": out, "range": range, "video": {"codec": "png_seq"}});
-    let reply = ask(&root, looks, doc, &[call]).remove(0);
+    let reply = ask(root, looks, doc, &[call]).remove(0);
     assert_eq!(reply["outcome"], "exported", "{reply}");
     let hashes = reply["receipt"]["frame_hashes"].as_array();
     let pictures = files(&out);
@@ -348,6 +351,42 @@ fn a_moving_solid_is_blurred_over_the_shutter() {
         (ramps as f64 - both).abs() <= 0.2 * both,
         "it moves {:.0} px while the shutter is open, so each edge is a ramp that long: {ramps} px",
         swept()
+    );
+}
+
+fn sliding_before_a_lens(sky: Option<&str>) -> Value {
+    let mut doc = sliding();
+    doc["items"]["cam"]["params"] = json!({"projection": "perspective", "position": [0, 0, 10],
+        "target": [0, 0, 0], "fov": 60, "near": 0.1, "far": 50});
+    if let Some(sha) = sky {
+        doc["assets"] = json!({"hlg.mp4": {"sha256": sha, "license": "CC0-1.0"}});
+        doc["items"]["sky"] = json!({"id": "sky", "name": "sky", "order": "a2", "kind": "sky@1",
+            "params": {"background": {"video": {"asset": sha, "frames": {"start": "0s", "in": 0, "rate": [1, 1]}}}}});
+    }
+    doc
+}
+
+fn corner_of_the_frame(look: Value, sky: bool) -> [u8; 3] {
+    let root = Root::new();
+    let sha = put(&root.0.join("evidence"), include_bytes!("fixtures/hlg.mp4"));
+    let doc = sliding_before_a_lens(sky.then_some(sha.as_str()));
+    let rgba = film_in(&root, &[look], doc, json!({"still": {"t": "0.25s"}}))
+        .frames
+        .remove(0);
+    let at = (4 * SIZE[0] + 4) * 4;
+    [rgba[at], rgba[at + 1], rgba[at + 2]]
+}
+
+#[test]
+fn a_blurred_frame_keeps_the_hlg_sky_video_behind_its_moving_solid() {
+    let bare = corner_of_the_frame(plain(), false);
+    let sharp = corner_of_the_frame(plain(), true);
+    let soft = corner_of_the_frame(blurred(), true);
+    assert_ne!(sharp, bare, "the sky video draws behind the sharp frame");
+    let apart = (0..3).map(|c| sharp[c].abs_diff(soft[c])).max();
+    assert!(
+        apart <= Some(2),
+        "the blurred frame's sky is the sharp frame's: {soft:?} against {sharp:?}"
     );
 }
 

@@ -1,0 +1,12 @@
+{
+  "spikes/80/logs/claude-terminal.jsonl": [
+    {
+      "find": [
+        "{\"at\":1792432340653,\"surface\":\"claude-terminal\",\"session\":\"0b1dba30-7d4e-4c66-83df-ce84df27db32\",\"event\":\"Stop\",\"invocation\":\"1731676df86e\",\"phase\":\"start\",\"role\":\"waiter\",\"agentArgv\":[\"claude\",\"--model\",\"haiku\",\"--allowedTools\",\"Bash(python3:*)\",\"Bash(echo:*)\"],\"payload\":{\"session_id\":\"0b1dba30-7d4e-4c66-83df-ce84df27db32\",\"transcript_path\":\"~/.claude/projects/-Users-user-deepbuild-spike80-claude-term/0b1dba30-7d4e-4c66-83df-ce84df27db32.jsonl\",\"cwd\":\"~/deepbuild-spike80/claude-term\",\"scratchpad_dir\":\"/private/tmp/claude-502/-Users-user-deepbuild-spike80-claude-term/0b1dba30-7d4e-4c66-83df-ce84df27db32/scratchpad\",\"prompt_id\":\"d95d69e9-55bc-45f8-8fac-2641f95da3b6\",\"permission_mode\":\"auto\",\"effort\":{\"level\":\"medium\"},\"hook_event_name\":\"Stop\",\"stop_hook_active\":false,\"last_assistant_message\":\"idle\",\"background_tasks\":[],\"session_crons\":[]},\"entrypoint\":\"cli\"}"
+      ],
+      "wrong": [
+        "{\"at\":1792432340653,\"surface\":\"claude-terminal\",\"session\":\"0b1dba30-7d4e-4c66-83df-ce84df27db32\",\"event\":\"Stop\",\"invocation\":\"1731676df86e\",\"phase\":\"start\",\"role\":\"waiter\",\"agentArgv\":[\"claude\",\"-p\",\"--model\",\"haiku\",\"--allowedTools\",\"Bash(python3:*)\",\"Bash(echo:*)\"],\"payload\":{\"session_id\":\"0b1dba30-7d4e-4c66-83df-ce84df27db32\",\"transcript_path\":\"~/.claude/projects/-Users-user-deepbuild-spike80-claude-term/0b1dba30-7d4e-4c66-83df-ce84df27db32.jsonl\",\"cwd\":\"~/deepbuild-spike80/claude-term\",\"scratchpad_dir\":\"/private/tmp/claude-502/-Users-user-deepbuild-spike80-claude-term/0b1dba30-7d4e-4c66-83df-ce84df27db32/scratchpad\",\"prompt_id\":\"d95d69e9-55bc-45f8-8fac-2641f95da3b6\",\"permission_mode\":\"auto\",\"effort\":{\"level\":\"medium\"},\"hook_event_name\":\"Stop\",\"stop_hook_active\":false,\"last_assistant_message\":\"idle\",\"background_tasks\":[],\"session_crons\":[]},\"entrypoint\":\"cli\"}"
+      ]
+    }
+  ]
+}

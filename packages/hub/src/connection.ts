@@ -6,7 +6,7 @@ import { line } from './wire.js';
 /** A person's connection (#1337) reads only what that person may see. */
 export type Role = 'hook' | 'app' | 'cli' | 'mcp' | 'person' | 'waiter';
 
-export interface Peer { pid: number; start: string }
+export interface Peer { pid: number; start: string; unproved?: true }
 export const processNamed = (named: unknown): Peer | undefined =>
   isRecord(named) && Number.isSafeInteger(named.pid) && typeof named.start === 'string' ? { pid: named.pid as number, start: named.start } : undefined;
 
@@ -58,7 +58,7 @@ export class Conn {
     this.sock.end();
   }
   learnPeer(named: Peer | undefined, coreStarted: Promise<unknown>, ask: (fd: number | undefined) => Promise<Peer | undefined>): Promise<void> {
-    this.peered = coreStarted.then(() => this.lendSocket(ask)).catch(() => named).then((peer) => { this.peer = peer; });
+    this.peered = coreStarted.then(() => this.lendSocket(ask)).catch(() => named && { ...named, unproved: true as const }).then((peer) => { this.peer = peer; });
     return this.peered;
   }
   async lendSocket<T>(ask: (fd: number | undefined) => Promise<T>): Promise<T> {

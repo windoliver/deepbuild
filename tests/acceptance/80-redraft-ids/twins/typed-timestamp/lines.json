@@ -1,0 +1,12 @@
+{
+  "spikes/80/logs/claude-desktop-transcript.jsonl": [
+    {
+      "find": [
+        "{\"at\": 1792463154666, \"surface\": \"claude-desktop\", \"session\": \"3b23a185-7068-4f55-94cb-407112039860\", \"event\": \"queue-operation\", \"phase\": \"copied\", \"payload\": {\"type\": \"queue-operation\", \"operation\": \"enqueue\", \"timestamp\": \"2026-10-20T02:25:54.666Z\", \"content\": \"also say mango spike80zeta57\"}}"
+      ],
+      "wrong": [
+        "{\"at\": 1792463154666, \"surface\": \"claude-desktop\", \"session\": \"3b23a185-7068-4f55-94cb-407112039860\", \"event\": \"queue-operation\", \"phase\": \"copied\", \"payload\": {\"type\": \"queue-operation\", \"operation\": \"enqueue\", \"timestamp\": \"2026-10-20T02:25:59.666Z\", \"content\": \"also say mango spike80zeta57\"}}"
+      ]
+    }
+  ]
+}

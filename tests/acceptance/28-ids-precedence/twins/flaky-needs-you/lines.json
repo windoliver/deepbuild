@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["    items.push({ id: openItemId(text, scope), text, scope, check: j.check.check, closes_with, needs_you: j.unblocks.length > 0, count: 1 });"],"wrong":["    items.push({ id: openItemId(text, scope), text, scope, check: j.check.check, closes_with, needs_you: true, count: 1 });"]}]}

@@ -371,8 +371,8 @@ class Host implements ExtensionHost {
   jobParams(kind: string, value: unknown): Record<string, JsonValue> {
     return this.jobTools.jobParams(kind, value);
   }
-  async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
-    return this.jobTools.runJobTool(tool, kind, params, inputs, call, stop, watch, usage);
+  async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void, stored?: (files: Record<string, string>, remove: () => void) => void): Promise<Record<string, Uint8Array>> {
+    return this.jobTools.runJobTool(tool, kind, params, inputs, call, stop, watch, usage, stored);
   }
   async jobSecretMissing(tool: string, kind: string): Promise<string | undefined> {
     return this.jobTools.jobSecretMissing(tool, kind);

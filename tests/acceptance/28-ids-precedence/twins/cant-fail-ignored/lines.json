@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["    if (c.cant_fail) row('INVALID', `can't fail: ${c.cant_fail}`);"],"wrong":["    if (c.cant_fail) row('PASS', `can't fail: ${c.cant_fail}`);"]}]}

@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["    if (silent.length) row('INVALID', `contract report INVALID with no reasons from ${silent.join(', ')}`, 'a contract report is INVALID with no reasons');"],"wrong":["    if (silent.length < 0) row('INVALID', `contract report INVALID with no reasons from ${silent.join(', ')}`, 'a contract report is INVALID with no reasons');"]}]}

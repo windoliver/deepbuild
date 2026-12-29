@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and hub: session.test.ts starts a real hub with the 1331 fixture forge, runs deep-hook from this checkout's target/debug as a live session's hooks, runs Vitest checks in the hub's checkout through deep land judge, and lands a merge on the forge", "timed": [], "slow": ["session.test.ts"] }

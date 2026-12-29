@@ -1,0 +1,12 @@
+{
+  "adapters/index.mjs": [
+    {
+      "find": [
+        "  return { kind, detail, rule: listed ? pointer('toolKinds', 'tools', tool) : pointer('toolKinds', 'otherwise') };"
+      ],
+      "wrong": [
+        "  return { kind, detail, rule: pointer('toolKinds', 'otherwise') };"
+      ]
+    }
+  ]
+}

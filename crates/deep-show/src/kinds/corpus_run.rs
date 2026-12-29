@@ -329,6 +329,7 @@ impl Hub<'_> {
             track: Some(track.clone()),
             saves_dir: None,
             open: None,
+            bodies: Default::default(),
             web: None,
             inputs: Default::default(),
             size: None,

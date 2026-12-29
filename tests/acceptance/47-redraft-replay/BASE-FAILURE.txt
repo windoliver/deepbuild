@@ -1,0 +1,9 @@
+UNRUN. This is reasoning from reading main c48d119468, not output. Nothing in this folder was run where it was drafted.
+
+shape.test.mjs and range.test.mjs: expected to pass on the base. scripts/corpus.mjs (replay, check) and adapters/index.mjs (mapHook, replaySession) already mark a changed payload unverified with a reading naming the field, print holds watch-only for its session, and fail a covered version with no set or with a set that doesn't replay clean.
+
+hub.test.ts: expected to fail on the base, for the expected reason. The hub gets the adapters' verdict on a payload, registry().mapHook(...) returning { events, verified, readings } (packages/adapters/src/facts.ts), but packages/hub/src/hookmap.ts reads only readings of code unlisted_value (#3430). A missing_field, wrong_type or unknown_event reading of a covered version sets no meta.watchOnly and adds no reading, and packages/hub/src/core.ts handleHook decides `verified` from meta.watchOnly, meta.unlisted, the token and the session check alone. So on the base, for a covered version:
+- the four 59eef887 change tests fail at their first assertion. The session's next guarded call is still blocked: the block entry matches, the session isn't watch-only, and blocked(l.after) is true, not false.
+- the e19749bc hub test fails at "the stop is recorded verified" (an agent.stop recorded with verified true), after eventsUntil's 30 s bound passes with no reading naming stop_hook_active.
+- the 59eef887 control test (intact and added field) is expected to pass on the base.
+The fix belongs in the hub: a live payload of a covered version that mapHook reads unverified is recorded unverified, gets one session.reading naming the field and the version, and turns that agent's holds watch-only.

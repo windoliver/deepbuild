@@ -41,6 +41,7 @@ export interface Always { name: string; when: string }
 export interface Order { name: string; first: string; then: string }
 /** Seconds, or a count of the piece's steps. */
 export type Span = number | { steps: number };
+interface ClockScript { start: number; rate?: number; jumps?: { at: number; by: number }[] }
 export interface Subject { export: Record<string, unknown>; page?: string }
 
 /** Check input: playtest, as the spec's `play` holds it. */
@@ -59,6 +60,7 @@ export interface PlaytestInput {
   order?: Order[];
   frames?: { every?: number };
   piece_seed?: 'own' | 'run';
+  clock?: ClockScript;
   /** #1047: a save of the piece, by its asset ID: each run starts at its step, once logic.layout has checked it against the piece. */
   from?: { save: string };
   /** The play interface `game.play@1`, locked in the brief. */
@@ -104,7 +106,7 @@ export type Live = { refuse: true } | { answers: Recorded[]; endpoint?: string }
 export interface StandInCall { step: number; request: number; template: string; prompt: string; state: 'ready' | 'refused'; sha256: string | null }
 /** `deep.canvas.play`'s run. */
 export interface PlayRun {
-  seed: number; piece_seed?: 'own' | 'run'; span?: Span; bot?: Lowered; track?: Record<string, unknown>[]; values: string[]; frames: number[]; play?: PlayIface; subject?: Subject;
+  seed: number; piece_seed?: 'own' | 'run'; clock?: ClockScript; span?: Span; bot?: Lowered; track?: Record<string, unknown>[]; values: string[]; frames: number[]; play?: PlayIface; subject?: Subject;
   /** #1047: the save the play starts from, the input's: its first checkpoint is then the save's step, and what it records for each step starts there. */
   from?: { save: string };
   /** #556: array paths recorded only at step 0 and at the steps they change, so a grid isn't copied at every step. */

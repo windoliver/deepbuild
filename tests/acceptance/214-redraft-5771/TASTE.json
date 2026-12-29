@@ -1,0 +1,20 @@
+{
+  "issue": 214,
+  "criterion": "#214.1078bb7e",
+  "verdict": "looks_right",
+  "who": "The #5771 session's agent (model Claude Fable 5.2), on the owner's delegation typed in that session on December 25, 2026 ('you do it as well', after the open decisions for #214 were listed, the taste call among them); not the owner's own call",
+  "when": "2026-12-25T23:41:54Z",
+  "screenshots": {
+    "terrain-tunnel.png": "208d5b3c0b8cf26e0a3e8d2b68a3190306142ec1eb7344a0be7f18b9599905aa",
+    "cloth-banner.png": "e319e5118d3cdf1f0654af159c05a9659d7e36423291b0e00a2bf93c458cde93",
+    "gray-scott-torus.png": "59c39c218ad5ba64d1e23f3078cd6ab8455a5c01f095d841a9f71708969b06ee",
+    "terrain-carving.apng": "a8fd965ce5fdd183aafda1f6685ce53fbb4ab372d5983e5dc2fd4ba9f9c2a241"
+  },
+  "note": "Judged on the pictures run mac5771f drew on the reference Mac (Mac18,1, Apple M6, macOS 27.2.1 build 26B7131) from this folder's test on main c523dd2b65 merged with the #5771 branch at 38552ac94e. The same four hashes came from the old test and from this one on main alone, so the new terrain and the Gray-Scott at 10,000,000 draw what the old programs drew. terrain-tunnel.png: the block whole in frame, grass terraces over banded earth and stone, the pit carved in from the top, the tunnel's mouth cut into the front face with its steps going down and in, lit at the front and darker at its back. cloth-banner.png: the red banner hanging from the oak pole in soft folds, scalloped between the points it hangs from, its shadow on the floor behind; nothing passes through the pole. gray-scott-torus.png: the torus whole in frame at step 900, two grown patches of the pattern, cream lobes ringed in red on the bare blue, with a soft shadow. terrain-carving.apng, 30 frames, first, middle and last looked at: the front face whole at first, then the bore cut into it, deeper by the last frame. Two small things that don't make them wrong, as the earlier call found: the pattern's edges step at the 128 × 256 cells, and the torus's far side shows only bare blue because the two seeds have not spread around the ring by step 900. Only three of the recording's 30 frames were looked at; the test itself checks that the picture changes in each frame the tunnel grows and in no other.",
+  "maker": {
+    "agent": {
+      "model": "claude-fable-5-2",
+      "session": null
+    }
+  }
+}
