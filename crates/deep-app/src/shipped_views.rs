@@ -73,7 +73,12 @@ pub fn restore(window: &mut Window, cx: &mut App) {
     HIDES_NEEDS_YOU.with(|hides| hides.set(Some(false)));
     crate::views::shipped_needs_you();
     crate::actions::rebind(cx);
-    crate::open::beside_asks(window, cx);
+    match crate::open::opening() {
+        Some(first) => {
+            let _ = crate::open::open(&first, window, cx);
+        }
+        None => crate::open::beside_asks(window, cx),
+    }
     cx.refresh_windows();
 }
 
