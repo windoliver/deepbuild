@@ -175,7 +175,7 @@ const PACKAGE_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
  * The package.json script a segment runs, as `npm test` or `npm run <name>` (pnpm, yarn and bun alike), read from
  * the checkout, with its `pre` and `post` scripts, which run with it; null for any other segment.
  */
-function packageScriptOf(segment: string, cwd: string): Script | null {
+export function packageScriptOf(segment: string, cwd: string): Script | null {
   const [pm, verb, name] = wordsOf(segment).filter((w) => !ASSIGNMENT.test(w));
   if (!pm || !PACKAGE_MANAGERS.has(pm.split('/').pop() ?? pm) || !verb) return null;
   const script = verb === 'test' || verb === 't' ? 'test' : (verb === 'run' || verb === 'run-script') && name && !name.startsWith('-') ? name : null;

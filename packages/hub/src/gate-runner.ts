@@ -35,6 +35,7 @@ import { admitOn, CLASS_MB, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } 
 import { digestsOf, type Spent, type Variant } from './variants.js';
 import { afterSleep, sleptReason, type GateOptions, type RunKey } from './gate-options.js';
 import { SlowQueue } from './slow-queue.js';
+import { carriedVerdict, carriesOn, rootInstallsOf, type CarriedVerdict } from './heavy-carry.js';
 import { bareOf, foundIn, knownFailures, listed, unsilence } from './unsilenced.js';
 
 export type { ClaimCheck, DefinitionState, StatePin } from './claim-types.js';
@@ -361,10 +362,10 @@ export class GateRunner {
     }
   }
   /** Whether every run's output is still kept: a result is pruned with its evidence (#1018, under #31's retention). */
-  private async keptAll(runs: Source[]): Promise<boolean> {
+  private async keptAll(runs: Pick<Source, 'run'>[]): Promise<boolean> {
     if (!this.o.kept) return true;
     const evidence = runs.flatMap((s) => { const o = this.records.get(s.run)?.output.sha256; return o ? [o.stdout, o.stderr].filter((x) => x !== EMPTY) : []; });
-    return this.o.kept(evidence);
+    return runs.every((s) => this.records.has(s.run)) && this.o.kept(evidence);
   }
   /**
    * Whether the check's runs in `dir` are a journey's on its warm stack (#580): what the app it serves reads is no file
@@ -385,7 +386,7 @@ export class GateRunner {
    * its key, and is never shown to the agent. Every other claim reading the key is judged again. A spec check's count is
    * the claim's to fill (#2218): its runs start one after another, each a result, until the run counts say none is to
    * come (its clean runs, a pass and a fail, or three failures), and it stays pending till then. A definition's check
-   * gets one run a claim, its count filled by the claims on its key (#1018).
+   * gets one run a claim, its count filled by the claims on its key (#1018); a timing check's run alone after one under load, on no key, fails up to three times (#28).
    */
   private async runOwn(c: Claim, e: Entry, dir: string, lane: 'fast' | 'slow', expected: number | null, ran?: (run: string) => void): Promise<void> {
     const stem = await this.stemOf(c, e, null, dir);
@@ -408,7 +409,8 @@ export class GateRunner {
         mine.push(e.outcome as RunOutcome);
         id = this.keyOf.get(e.runs.at(-1)!);
         if (id) e.group = id;
-      } while (e.check.source === 'spec' && !e.stale && KEPT.has(e.outcome) && moreRuns({ runs: e.check.runs ?? 1 }, [...this.runsOf(c, e, []).filter((r) => !e.runs.includes(r.run.run)).map((r) => r.run.outcome), ...mine]) > 0);
+      } while (!e.stale && KEPT.has(e.outcome) && (e.check.source === 'spec' ? moreRuns({ runs: e.check.runs ?? 1 }, [...this.runsOf(c, e, []).filter((r) => !e.runs.includes(r.run.run)).map((r) => r.run.outcome), ...mine])
+        : e.loaded && mine.some((o) => o === 'failed' || o === 'overran') ? moreRuns({ runs: 3 }, mine) : 0) > 0);
       if (KEPT.has(e.outcome)) await this.variants(c, e, id, lane);
     })();
     if (shared) this.goingOn(`${stem}\0${c.snapshot}`, key.session, own);
@@ -619,6 +621,12 @@ export class GateRunner {
   }
   /** The commit a claim's checks run on: its snapshot, once taken (#1537: what its review reads the diff to). */
   snapshotOf(claim: string): string | undefined { return this.claimOf(claim)?.snapshot; }
+  reusedBy(session: string, command: string, cwd: string): Promise<CarriedVerdict | undefined> {
+    return carriedVerdict({
+      claims: this.claims.get(session) ?? [], ended, onStack: (e: Entry) => this.onStack(e, cwd), record: (run: string) => this.records.get(run),
+      kept: (runs: string[]) => this.keptAll(runs.map((run) => ({ run }))), o: this.o,
+    }, command, cwd);
+  }
   /**
    * The call that asks you a requirement whose oracle is you (#1345), and once it closes your answer, or `unanswered`
    * when it took its default: the claim's verdict reads them from now on. Whether the claim and the requirement were found.
@@ -654,6 +662,7 @@ export class GateRunner {
     // readings of the programs its checks' commands name, each taken once when first asked for (#2060).
     const repo = this.repoOf(r.cwd);
     let installs: Promise<string> | undefined;
+    let rootInstalls: Promise<string> | undefined;
     // Read beside the snapshot, from the same worktree: whose checks count turns on what the claim changed (#33).
     const changes = changesOf(r.cwd, r.changedSince ?? r.base, Math.max(READ_FLOOR_MS, (r.stopAt + this.o.hold_ms - this.o.now()) / 2));
     let snapshot = r.base;
@@ -666,18 +675,22 @@ export class GateRunner {
     // whether results already ended on this tree can carry without a checkout (#82).
     // The result a check carries (#82): the newest that ended on an older claim of the same tree, pinned to the same
     // commit, and not a prerequisite's. Asked before the checkout and again by the carry itself.
+    const pruned = new Set<Entry>();
     const carriedFrom = (from: Claim[], t: string | undefined, c: ClaimCheck): Entry | undefined => t === undefined || c.fresh || this.o.plant === 'empty-commit-run-alone' ? undefined
-      : from.filter((o) => o.tree === t).reverse().map((o) => o.entries.get(c.check)).find((e) => ended(e) && e?.check.commit === c.commit && e?.check.prerequisite === undefined);
+      : from.filter((o) => o.tree === t).reverse().map((o) => o.entries.get(c.check)).find((e) => ended(e) && !pruned.has(e!) && carriesOn(e, c.commit));
     // What a workspace's checks read is one of their inputs: another reading on the same tree is new work (#67).
     const stated = (t: string | undefined): string | undefined => (t !== undefined && r.state?.digests.length ? sha256Hex(new TextEncoder().encode(`${t}\n${r.state.digests.join('\n')}`)) : t);
     // A claim with no check to run yet, its definition still to come, takes no snapshot: nothing would run on it.
     if (r.checks.length || r.joins) {
       try {
         installs = installsOf(r.cwd);
+        rootInstalls = rootInstallsOf(r.cwd);
         // Both setup tasks belong to the lane: a dependency read rejecting while git runs must be caught too.
-        const [taken] = await Promise.all([this.o.checkouts().snapshot(r.cwd, budget), installs]);
+        const [taken] = await Promise.all([this.o.checkouts().snapshot(r.cwd, budget), installs, rootInstalls]);
         ({ commit: snapshot, tree } = taken);
         tree = stated(tree);
+        const sameTree = (this.claims.get(r.session) ?? []).filter((x) => x.claim !== r.claim && x.tree === tree).flatMap((o) => [...o.entries.values()]).filter(ended);
+        for (const e of sameTree) if (!(await this.keptAll(e.runs.map((run) => ({ run }))))) pruned.add(e);
         // The snapshot's deterministic commit pins both tree and HEAD; tree alone would reuse the wrong parent.
         const others = () => (this.claims.get(r.session) ?? []).filter((c) => c.claim !== r.claim);
         // Whatever tool calls the turn made, no checkout is made when the carry below would run nothing (#2699): the last
@@ -706,9 +719,9 @@ export class GateRunner {
     // At the lock, the definition's checks join the claim's early run (#322): the claim is the one the spec's checks ran for.
     const joined = r.joins ? this.claimOf(r.claim) : undefined;
     const held = checkout === null ? null : Promise.resolve({ dir: checkout, commit: snapshot });
-    const facts = installs && checkout !== null ? { installs, names: namesOf(checkout), programs: new Map<string, string>() } : null;
+    const facts = installs && rootInstalls && checkout !== null ? { installs, rootInstalls, names: namesOf(checkout), programs: new Map<string, string>() } : null;
     const claim: Claim = joined ?? { claim: r.claim, session: r.session, task: r.task, cwd: r.cwd, base: r.base, snapshot, tree, checkout: held, requirements: r.requirements, entries: new Map(),
-      repo, installs: facts?.installs ?? Promise.resolve(''), names: facts?.names ?? Promise.resolve(''), programs: facts?.programs ?? new Map(), state: r.state, changes: listed ?? await changes };
+      repo, installs: facts?.installs ?? Promise.resolve(''), names: facts?.names ?? Promise.resolve(''), programs: facts?.programs ?? new Map(), ...(facts ? { rootInstalls: facts.rootInstalls } : {}), state: r.state, changes: listed ?? await changes };
     const last = older.at(-1)?.tree;
     const changed = r.checks.length > 0 && (tree === undefined || last === undefined || tree !== last);
     claim.ready = false;
