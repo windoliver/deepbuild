@@ -8,6 +8,7 @@ interface Refusal { reason: string; at: number; wait: number; next: number; busy
 export interface Unstarted { started: false; why: string; busy: boolean }
 
 const refusedFor = (reason: string): string => `its start was refused: ${reason}`;
+export const reasonOf = (words: string): string => words.slice(0, 8000).replace(/[\uD800-\uDBFF]$/, '');
 export const ownKey = (ask: string, issue: number): string => `${ask} #${issue}`;
 
 export class RefusedStarts {

@@ -28,6 +28,7 @@ import { ROLES, type Rule } from './work-rule.js';
 import { CHECK_WAIT_MS, minutes } from './check-queue.js';
 import { goalsOf, numberOf } from './goal.js';
 import type { Reference } from './reference.js';
+import { reasonOf } from './refused-starts.js';
 
 type Obj = Record<string, unknown>;
 const branchOf = (issue: number, id: string): string => `deep/issue-${issue}-${id.slice(-6).toLowerCase()}`;
@@ -367,8 +368,9 @@ export class Starts {
   // ---- The start.
 
   /** A refusal, recorded with its caller and bound. */
-  async refused(bound: string, reason: string, caller: string, about: { repo?: string | null; issue?: number | null; agent?: string | null }, told: readonly string[] = []): Promise<StartResult> {
-    if (!told.includes(reason)) await this.o.appendCore('start.refused', { caller, bound, reason: reason.slice(0, 8000), repo: about.repo ?? null, issue: about.issue ?? null, agent: about.agent ?? null }, bound === 'same_try' ? { v: 2 } : {});
+  async refused(bound: string, words: string, caller: string, about: { repo?: string | null; issue?: number | null; agent?: string | null }, told: readonly string[] = []): Promise<StartResult> {
+    const reason = reasonOf(words);
+    if (!told.includes(reason)) await this.o.appendCore('start.refused', { caller, bound, reason, repo: about.repo ?? null, issue: about.issue ?? null, agent: about.agent ?? null }, bound === 'same_try' ? { v: 2 } : {});
     return { status: 'refused', reason, bound };
   }
 

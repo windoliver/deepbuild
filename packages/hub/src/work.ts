@@ -46,7 +46,7 @@ import { letters } from './hub-shared.js';
 import { RunAwake, type Pass } from './run-awake.js';
 import { plannedOf, unserved } from './issue-body.js';
 import { KeptLately } from './kept-lately.js';
-import { ownKey, RefusedStarts, type Unstarted } from './refused-starts.js';
+import { ownKey, reasonOf, RefusedStarts, type Unstarted } from './refused-starts.js';
 import { sharedWith, UNREAD, type Cover } from './planned-paths.js';
 import type { Silence } from './silence.js';
 import { CONTINUE_MS, turnEnded, windowNotice, type Stop } from './turn-end.js';
@@ -1245,7 +1245,7 @@ export class Work {
   }
   private async failed(ask: string, repo: string, issue: number, agent: string, error: unknown): Promise<Unstarted> {
     if (this.o.plant === 'start-throw-ends-pass') throw error;
-    const reason = (error instanceof Error ? error.message : String(error)).slice(0, 2000);
+    const reason = reasonOf(error instanceof Error ? error.message : String(error));
     const own = ownKey(ask, issue);
     await this.o.starts().refused('version', reason, `the work run ${ask}`, { repo, issue, agent }, this.refusals.told(own));
     return this.refusals.refuse(own, reason, true);
