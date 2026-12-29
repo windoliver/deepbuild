@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/stacks.ts": [
+    {
+      "find": [
+        "      if (served.served !== 'checkout') named.push(served.named);"
+      ],
+      "wrong": [
+        "      void served;"
+      ]
+    }
+  ]
+}
