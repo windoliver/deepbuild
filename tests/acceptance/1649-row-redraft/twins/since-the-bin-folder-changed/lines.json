@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/doctor.ts": [
+    {
+      "find": [
+        "      const since = lstatSync(binary).mtimeMs;"
+      ],
+      "wrong": [
+        "      const since = statSync(dirname(binary)).mtimeMs;"
+      ]
+    }
+  ]
+}
