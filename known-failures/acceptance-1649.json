@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1649/codex-fix.test.ts › #1649.d55f4ea7 planted twin codex-fix-rewrites-claude: a press that rewrites Claude Code's settings fails the byte-identical check, naming ~/.claude/settings.json",
+      "note": "",
+      "reason": "retired by its redraft: the test asserts that a planted press does rewrite Claude Code's settings. The merge base's press runs the whole deep setup and rewrites them too, so it passes on the merge base and can fail on no wrong program; landing i1649m's proof refused it ('FAIL before'). Redraft c fails on the merge base at its assertion and passes on the work (i1649d), with its twin in twins.json. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two redrafts that disagree come to you once, naming the criterion, the test and each redraft's outcome on the work. PR 6516's description was that ask. The owner answered \"Yes, retire both\", typed in the #1649 session (2026-12-29T03:24:12Z): these two entries, with criterion 2 resting on the first draft's button test and redraft c",
+      "redraft": "tests/acceptance/1649-redraft-c/press.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1649-redraft-b/fix.test.ts › #1649.d55f4ea7 the Codex row's Fix adds Codex's hook entries and MCP server, leaves Claude Code's settings and ~/.claude.json byte-identical, and a second press changes nothing",
+      "note": "",
+      "reason": "retired by its redraft: it passes on the work and on the merge base alike (i1649d: redraft-b PASS at trial, redraft-b-base PASS at 401572f67c), so it can't tell the work from the base; its twin edits setup's step table, which the row's Fix doesn't run. Redraft c fails on the merge base at its assertion and passes on the work. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two redrafts that disagree come to you once, naming the criterion, the test and each redraft's outcome on the work. PR 6516's description was that ask. The owner answered \"Yes, retire both\", typed in the #1649 session (2026-12-29T03:24:12Z): these two entries, with criterion 2 resting on the first draft's button test and redraft c",
+      "redraft": "tests/acceptance/1649-redraft-c/press.test.ts"
+    }
+  ]
+}

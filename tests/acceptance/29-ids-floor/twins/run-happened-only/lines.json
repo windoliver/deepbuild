@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/floor.ts": [
+    {
+      "find": [
+        "      const mask = plant === 'run-happened-only' ? null : maskIn(cite) ?? maskIn(run.whole) ?? maskOf(checkout, run.command);"
+      ],
+      "wrong": [
+        "      const mask = plant !== 'run-happened-only' ? null : maskIn(cite) ?? maskIn(run.whole) ?? maskOf(checkout, run.command);"
+      ]
+    }
+  ]
+}

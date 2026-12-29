@@ -230,13 +230,13 @@ export class Starts {
 
   // ---- The approval.
 
-  async yours(caller: Caller): Promise<void> {
+  async yours(caller: Caller & { above: string | null }): Promise<void> {
     if (caller.role !== 'cli' && caller.role !== 'gateway') throw new Refused(refusal('role', '/method', 'Ask for a run from your own terminal, with deep start approve.', 'start.approve'));
-    const agent = await this.o.agentAbove(caller.peer);
+    const agent = caller.above;
     if (agent) throw new Refused(refusal('role', '/method', `Nothing was asked: this deep command runs inside agent session ${agent}'s process tree, and no session asks for a run of its own. Ask from your own terminal.`, 'start.approve'));
   }
   /** `deep start approve`: one authority ask bound to the run's bounds, and its record; nothing counts until you answer it. */
-  async approve(params: Obj, caller: Caller, reference?: Reference): Promise<{ ask: string; question?: string }> {
+  async approve(params: Obj, caller: Caller & { above: string | null }, reference?: Reference): Promise<{ ask: string; question?: string }> {
     await this.yours(caller);
     const { bounds, sandbox, versions } = await this.drafted(params, reference);
     const { repo, issues, rule, agents, homes, modes, at_once, plan_share, until, check_wait_ms, attempts, hosts } = bounds;

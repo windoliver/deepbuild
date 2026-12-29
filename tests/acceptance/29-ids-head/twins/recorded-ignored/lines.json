@@ -1,0 +1,12 @@
+{
+  "packages/github/src/delivery.ts": [
+    {
+      "find": [
+        "    const recorded = rows.map((r) => r.sha);"
+      ],
+      "wrong": [
+        "    const recorded = rows.filter(() => false).map((r) => r.sha);"
+      ]
+    }
+  ]
+}

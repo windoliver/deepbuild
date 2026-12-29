@@ -84,6 +84,7 @@ fn param(name: &'static str, ty: ParamType, default: Value) -> Param {
         minor: 0,
         module: "",
         operator: "",
+        keeps_written_order: false,
     }
 }
 
@@ -144,6 +145,7 @@ fn pic_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
                 path: format!("items/{id}/params/asset"),
                 what: format!("`{asset}` is no asset of the document"),
                 fix_ops: None,
+                actual: None,
             });
         }
     }
@@ -156,6 +158,7 @@ fn pic_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
                 path: format!("items/{id}/params/row"),
                 what: format!("`{row}` is no number of the document's data"),
                 fix_ops: None,
+                actual: None,
             });
         }
     }
