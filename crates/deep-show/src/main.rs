@@ -1204,6 +1204,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || c.get("call") == Some(&json!("geometry"))
                 || c.get("call") == Some(&json!("fn"))
                 || c.get("call") == Some(&json!("deep_kinds"))
+                || (c.get("call").and_then(Value::as_str)).is_some_and(|n| n.starts_with("seq_"))
             {
                 "arrives"
             } else {
