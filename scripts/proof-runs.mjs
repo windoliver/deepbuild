@@ -377,10 +377,148 @@ function keptStamp(directory) {
   return hash.digest('hex');
 }
 
-function twinScope(root, paths) {
+export function twinScope(root, paths) {
   if (!existsSync(join(root, 'packages')) || String(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).workspaces) !== 'packages/*') return null;
-  const scope = mutantScope(root, paths);
-  return paths.every((path) => path.startsWith('packages/') && scope.includes(path.split('/')[1]) && !/(?:^|\/)(?:package|package-lock|npm-shrinkwrap)\.json$/i.test(path)) ? scope : null;
+  const inPackage = (path) => path.startsWith('packages/') && existsSync(join(root, 'packages', path.split('/')[1], 'package.json'));
+  const reads = paths.every(inPackage) ? null : buildReads(root);
+  const read = paths.filter((path) => inPackage(path) || !reads || reads.files.has(path.toLowerCase()) || [...reads.folders].some((folder) => path.toLowerCase().startsWith(`${folder}/`)));
+  const scope = mutantScope(root, read);
+  return read.every((path) => path.startsWith('packages/') && scope.includes(path.split('/')[1]) && !/(?:^|\/)(?:package|package-lock|npm-shrinkwrap)\.json$/i.test(path)) ? scope : null;
+}
+
+function specifiers(text) {
+  return [
+    ...[...text.matchAll(/^\s*import\s+(?:[\w$*{}\s,]+?\s+from\s+)?(['"])([^'"\n]+)\1/gm)].map((match) => match[2]),
+    ...[...text.matchAll(/^\s*export\s+(?:type\s+)?(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s+(['"])([^'"\n]+)\1/gm)].map((match) => match[2]),
+    ...[...text.matchAll(/(?<![\w$.])(?:import|require)\s*\(\s*([^)]*?)\s*\)/g)].map(([, argument]) => /^(['"`])([^'"`$]+)\1$/.exec(argument)?.[2] ?? null),
+  ];
+}
+
+const pathsWritten = (text, quoted) => [...text.matchAll(quoted)].flatMap((match) => match.slice(1).find((part) => part !== undefined).split(/\s+/)).filter((token) => /^[\w.@~-][\w./@~+-]*$/.test(token) && /\/|\.\w+$/.test(token));
+
+const pathPrefixes = (text) => [...text.matchAll(/`((?:[^`\\$]|\\.|\$(?!\{))*)\$\{|(['"])([^'"\\\n]*)\2\s*\+/g)].map((match) => (match[1] ?? match[3]).split(/\s+/).at(-1)).filter((token) => /^[\w.@~-][\w./@~+-]*$/.test(token) && /^\.|\//.test(token)).map((token) => (token.endsWith('/') ? token : posix.dirname(token)));
+
+const buildReadsOf = new Map();
+function buildReads(root) {
+  if (!buildReadsOf.has(root)) buildReadsOf.set(root, followBuilds(root));
+  return buildReadsOf.get(root);
+}
+
+function followBuilds(root) {
+  const held = new Set(listFiles(root)), files = new Set(), folders = new Set(), seen = new Set();
+  let anywhere = false;
+  const at = (from, to) => posix.normalize(posix.join(from, to)).replace(/\/$/, '');
+  const inside = (path) => path !== '..' && !path.startsWith('../') && !posix.isAbsolute(path);
+  const textOf = (path) => readFileSync(join(root, path), 'utf8');
+  const packages = readdirSync(join(root, 'packages')).filter((folder) => held.has(`packages/${folder}/package.json`)).map((folder) => `packages/${folder}`);
+  const written = (path, folder) => {
+    if (!inside(path)) return;
+    if (!folder) files.add(path.toLowerCase());
+    else if (path === '.') anywhere = true;
+    else folders.add(path.toLowerCase());
+  };
+  const resolved = (path) => [path, `${path}.js`, `${path}.mjs`, `${path}.cjs`, `${path}.ts`, `${path}/index.js`, `${path}/index.ts`, path.replace(/\.js$/, '.ts'), path.replace(/\.mjs$/, '.mts')].find((candidate) => held.has(candidate));
+  const rust = () => {
+    if (!held.has('Cargo.toml') || seen.has('\0rust')) return;
+    seen.add('\0rust');
+    for (const path of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain', 'rust-toolchain.toml']) written(path, false);
+    written('.cargo', true);
+    const crates = [], manifest = textOf('Cargo.toml');
+    for (const [, list] of manifest.matchAll(/^\s*(?:members|exclude)\s*=\s*\[([^\]]*)\]/gm)) {
+      for (const [, pattern] of list.matchAll(/"([^"]+)"/g)) {
+        const match = new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '[^/]*')}/Cargo\\.toml$`);
+        crates.push(...[...held].filter((path) => match.test(path)).map((path) => posix.dirname(path)));
+      }
+    }
+    for (let index = 0; index < crates.length; index += 1) {
+      const crate = crates[index];
+      written(crate, true);
+      for (const path of [...held].filter((path) => path.startsWith(`${crate}/`) && /\.(?:rs|toml)$/.test(path))) {
+        for (const token of pathsWritten(textOf(path), /"((?:[^"\\\n]|\\.)*)"/g)) {
+          for (const base of [posix.dirname(path), crate]) {
+            const target = at(base, token);
+            if (path.endsWith('Cargo.toml') && held.has(`${target}/Cargo.toml`) && !crates.includes(target)) crates.push(target);
+            written(target, false);
+          }
+        }
+      }
+    }
+  };
+  const module = (path, strict, cwd) => {
+    const key = `${path}\0${strict}\0${cwd}`;
+    if (seen.has(key)) return true;
+    seen.add(key);
+    if (!inside(path)) return !strict;
+    if (!held.has(path)) return !strict || path.split('/').includes('node_modules') || packages.some((folder) => path.startsWith(`${folder}/`));
+    written(path, false);
+    const text = textOf(path), folder = posix.dirname(path);
+    for (const specifier of specifiers(text)) {
+      if (specifier === null) {
+        if (strict) return false;
+        continue;
+      }
+      if (!specifier.startsWith('.')) continue;
+      if (!module(resolved(at(folder, specifier)) ?? at(folder, specifier), strict, cwd)) return false;
+    }
+    if (!strict) return true;
+    for (const token of pathsWritten(text, /'([^'\\\n]*)'|"([^"\\\n]*)"|`([^`\\$]*)`/g)) for (const base of token.endsWith('/') ? [folder, cwd] : [folder, cwd, '.']) written(at(base, token), token.endsWith('/'));
+    for (const prefix of pathPrefixes(text)) for (const base of [folder, cwd]) written(at(base, prefix), true);
+    if (/\bchild_process\b/.test(text)) rust();
+    return true;
+  };
+  const config = (path) => {
+    if (!inside(path)) return false;
+    const file = [path, `${path}.json`, `${path}/tsconfig.json`].find((candidate) => held.has(candidate));
+    if (!file) return false;
+    if (seen.has(file)) return true;
+    seen.add(file);
+    written(file, false);
+    let options;
+    try {
+      options = JSON.parse(textOf(file).replace(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string) => string ?? '').replace(/,(\s*[}\]])/g, '$1'));
+    } catch {
+      return false;
+    }
+    const folder = posix.dirname(file);
+    for (const base of [options.extends ?? []].flat()) if (typeof base !== 'string' || posix.isAbsolute(base) || (base.startsWith('.') && !config(at(folder, base)))) return false;
+    for (const reference of options.references ?? []) if (typeof reference?.path !== 'string' || !config(at(folder, reference.path))) return false;
+    for (const pattern of [...(options.files ?? []), ...(options.include ?? [])]) {
+      if (typeof pattern !== 'string') return false;
+      const match = new RegExp(`^${at(folder, pattern).replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('**/', '\0').replaceAll('*', '[^/]*').replaceAll('?', '[^/]').replaceAll('\0', '(?:.*/)?')}(?:/.*)?$`);
+      for (const path of [...held].filter((candidate) => match.test(candidate))) written(path, false);
+    }
+    return true;
+  };
+  const command = (folder, line) => {
+    if (/[^\w\s./@:=,+&|;-]/.test(line) || /(?:^|[^&])&(?:[^&]|$)/.test(line)) return false;
+    for (const part of line.split(/&&|\|\||[;|]/)) {
+      const [program, ...rest] = part.trim().split(/\s+/);
+      if (program === 'node') {
+        if (!rest.length || rest[0].startsWith('-') || !module(at(folder, rest[0]), true, folder)) return false;
+        for (const argument of rest.slice(1)) written(at(folder, argument), false);
+      } else if (program === 'tsc') {
+        const projects = [];
+        for (let index = 0, many = false; index < rest.length; index += 1) {
+          if (['-p', '--project'].includes(rest[index])) projects.push(rest[(index += 1)]);
+          else if (['-b', '--build'].includes(rest[index])) many = true;
+          else if (!rest[index].startsWith('-')) {
+            if (!many) return false;
+            projects.push(rest[index]);
+          }
+        }
+        for (const project of projects.length ? projects : ['tsconfig.json']) if (project === undefined || !config(at(folder, project))) return false;
+      } else return false;
+    }
+    return true;
+  };
+  for (const path of ['package.json', 'package-lock.json', 'npm-shrinkwrap.json', '.npmrc']) written(path, false);
+  for (const folder of packages) {
+    const { scripts = {} } = JSON.parse(textOf(`${folder}/package.json`));
+    for (const name of ['prebuild', 'build', 'postbuild']) if (scripts[name] !== undefined && (typeof scripts[name] !== 'string' || !command(folder, scripts[name]))) return null;
+    if (held.has(`${folder}/tsconfig.json`) && !config(`${folder}/tsconfig.json`)) return null;
+    for (const path of [...held].filter((candidate) => candidate.startsWith(`${folder}/`) && /\.[cm]?[jt]sx?$/.test(candidate))) module(path, false, folder);
+  }
+  return anywhere ? null : { files, folders };
 }
 
 function buildScope(output, scope) {
