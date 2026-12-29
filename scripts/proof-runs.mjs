@@ -387,6 +387,10 @@ export function twinScope(root, paths) {
 }
 
 function specifiers(text) {
+  return specifiersWritten(text).map((specifier) => (specifier?.startsWith('#') ? null : specifier));
+}
+
+function specifiersWritten(text) {
   return [
     ...[...text.matchAll(/^\s*import\s+(?:(?:[\w$*{}\s,]|\/\/[^\n]*|\/\*[\s\S]*?\*\/)+?\s+from\s+)?(['"])([^'"\n]+)\1/gm)].map((match) => match[2]),
     ...[...text.matchAll(/^\s*export\s+(?:type\s+)?(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s+(['"])([^'"\n]+)\1/gm)].map((match) => match[2]),
@@ -517,12 +521,12 @@ function followBuilds(root) {
     if (/\bchild_process\b/.test(text)) rust();
     return true;
   };
-  const config = (path) => {
+  const config = (path, project = true) => {
     if (!inside(path)) return false;
     const file = [path, `${path}.json`, `${path}/tsconfig.json`].find((candidate) => held.has(candidate));
     if (!file) return false;
-    if (seen.has(file)) return true;
-    seen.add(file);
+    if (seen.has(`${file}\0${project}`)) return true;
+    seen.add(`${file}\0${project}`);
     written(file, false);
     let options;
     try {
@@ -532,8 +536,15 @@ function followBuilds(root) {
     }
     const folder = posix.dirname(file);
     if (['paths', 'baseUrl', 'typeRoots', 'rootDirs'].some((option) => options.compilerOptions?.[option] !== undefined)) return false;
-    for (const base of [options.extends ?? []].flat()) if (typeof base !== 'string' || posix.isAbsolute(base) || (base.startsWith('.') && !config(at(folder, base)))) return false;
+    for (const base of [options.extends ?? []].flat()) {
+      if (typeof base !== 'string' || posix.isAbsolute(base)) return false;
+      const inherits = project && !options.files && !options.include;
+      if (base.startsWith('.') && !config(at(folder, base), inherits)) return false;
+      if (!base.startsWith('.') && workspace(base) && !config(at(workspace(base), `.${base.slice(nameOf(base).length)}`), inherits)) return false;
+    }
     for (const reference of options.references ?? []) if (typeof reference?.path !== 'string' || !config(at(folder, reference.path))) return false;
+    if (!project) return true;
+    if (!options.files && !options.include) written(folder, true);
     for (const pattern of [...(options.files ?? []), ...(options.include ?? [])]) {
       if (typeof pattern !== 'string') return false;
       const path = at(folder, pattern).split('/');
@@ -541,6 +552,7 @@ function followBuilds(root) {
       const fixed = (wild < 0 ? path : path.slice(0, wild)).join('/') || '.';
       written(fixed, false);
       written(fixed, true);
+      for (const file of [...held].filter((candidate) => (candidate === fixed || candidate.startsWith(`${fixed}/`)) && !packageOf(candidate) && /\.[cm]?[jt]sx?$/.test(candidate))) module(file, false, folder);
     }
     return true;
   };
