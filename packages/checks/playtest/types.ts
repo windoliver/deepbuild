@@ -1,5 +1,5 @@
 // The playtest's shapes (canvas primitives: Check input: playtest; Check input: extension reads).
-import type { PlayIface } from './iface.ts';
+import type { Home, PlayIface } from './iface.ts';
 
 /** A policy: data, like a tour. Keys set controls at their times; each pick sets its control every `every` seconds to a value drawn by hash(the run's seed, the control, the step). A value may name a play interface's action on that control (#555). */
 export interface Policy { keys?: Record<string, [number, number | string | Stick][]>; pick?: Record<string, { from: (number | string)[]; every?: number }> }
@@ -11,7 +11,7 @@ export type LogicBot = { program: string; reads?: string[]; plays: Record<string
  * the explorer; and the descender, which takes `action` at the nearest exit. Each acts at most once every `every` steps.
  */
 export type WalkerLeg = string | { drive: { body: string; line: string; until: string } };
-export type FirstParty = { legal: { pick?: 'seeded' | 'greedy'; every?: number } } | { explorer: { every?: number } } | { descender: { action: string; every?: number } } | { jumper: { to: string[]; every?: number; skill?: { jitter?: number }; near?: number; wait?: number; budget?: { copies?: number } } } | { walker: { to: WalkerLeg[]; every?: number; max_turn?: number; skill?: { jitter?: number } } } | { roamer: RoamerParams } | { fighter: FighterParams } | { driver: { line: string; look_ahead?: number; grip_use?: number; wander?: number } } | { pilot: { line: string; look_ahead?: number; turn_use?: number; wander?: number } } | { playmaker: { side: number; reaction?: number; pass_error?: number; shot_range?: number; max_turn?: number } };
+export type FirstParty = { legal: { pick?: 'seeded' | 'greedy'; every?: number } } | { explorer: { every?: number } } | { descender: { action: string; every?: number } } | { jumper: { to: string[]; units?: number[]; switches?: number; every?: number; skill?: { jitter?: number }; near?: number; wait?: number; budget?: { copies?: number } } } | { walker: { to: WalkerLeg[]; units?: number[]; switches?: number; every?: number; max_turn?: number; skill?: { jitter?: number } } } | { roamer: RoamerParams } | { fighter: FighterParams } | { driver: { line: string; look_ahead?: number; grip_use?: number; wander?: number } } | { pilot: { line: string; look_ahead?: number; turn_use?: number; wander?: number } } | { playmaker: { side: number; reaction?: number; pass_error?: number; shot_range?: number; max_turn?: number } };
 export interface FighterParams { to: string[]; reaction?: number; error?: number; max_turn?: number; fire_cone?: number; cadence?: number; fov?: number; range?: number }
 export interface RoamerParams {
   cell_m: number;
@@ -36,7 +36,7 @@ export type LocalBots = { local: Bot[] };
  */
 export type Bot = Lowered & { by?: 'agent'; share?: Record<string, [number, number]>; expect?: Record<string, 'miss'>; laps?: Record<string, { best: [number, number]; share: [number, number] }> };
 
-export interface Goal { name: string; when: string | { region: string; unit?: number } | { gates: string[]; laps?: number; unit?: number }; hold?: Span; each?: boolean }
+export interface Goal { name: string; when: string | { region: string; unit?: number } | { every: Home[] } | { gates: string[]; laps?: number; unit?: number }; hold?: Span; each?: boolean }
 export interface Always { name: string; when: string }
 export interface Order { name: string; first: string; then: string }
 /** Seconds, or a count of the piece's steps. */
@@ -130,5 +130,6 @@ export type Outcome =
   | { kind: 'ended'; step: number }
   | { kind: 'stuck'; step: number; from_step: number; measure: string }
   | { kind: 'trap'; step: number; trap: Record<string, unknown> }
+  | { kind: 'self'; step: number; value: number }
   | { kind: 'over_budget'; step: number; item: string; fuel: number; ceiling: number }
   | { kind: 'invalid'; step: number; why: string };

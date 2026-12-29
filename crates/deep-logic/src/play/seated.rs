@@ -67,15 +67,20 @@ pub(super) fn joins(piece: &Value, bots: &[(u32, &Value)], t: i64) -> Result<Vec
     Ok(bots.iter().map(joined).collect())
 }
 
-fn play_of(play: &Value, player: u32) -> Value {
+fn play_of(play: &Value, player: u32) -> Result<Value, Value> {
     let mut play = play.clone();
     for form in FORMS {
         if let Some(units) = play.pointer_mut(&format!("/{form}/units")) {
+            let own = units.get("self").filter(|own| !own.is_number());
+            if own.is_some_and(|_| matches!(form, "side" | "space")) {
+                let what = format!("the {form} form's units.self names an array, the unit one player controls, and local player {player} has none of its own");
+                return Err(refused("bad_input", json!(what)));
+            }
             let first = units.get("self").and_then(Value::as_u64).unwrap_or(0);
             units["self"] = json!(first + u64::from(player - 1));
         }
     }
-    play
+    Ok(play)
 }
 
 pub(super) struct Seated {
@@ -107,12 +112,13 @@ impl Seated {
         let seed = seed.wrapping_add(u64::from(player - 1));
         let play = call.get("play").filter(|p| !p.is_null());
         let play = play.map(|p| match player {
-            1 => p.clone(),
+            1 => Ok(p.clone()),
             _ => play_of(p, player),
         });
+        let play = play.transpose()?;
         let play = play.as_ref();
         let iface = play
-            .map(|p| Iface::of(p, piece, plants.side_pos_takes_vec3))
+            .map(|p| Iface::of(p, piece, plants.iface))
             .transpose()?;
         let legal_in_place = json!({"legal": {"pick": "seeded", "every": 1}});
         let grid = match policy_of(bot) {
@@ -148,8 +154,8 @@ impl Seated {
         let seat = (bot, iface.as_ref(), play, piece, seed);
         Ok(Seated {
             player,
-            jumper: Jumper::of(seat, plants.jumper)?,
-            space_walker: Walker::of(seat, (&bound.rides, plants.walker))?,
+            jumper: Jumper::of(seat, plants.jumper, plants.party)?,
+            space_walker: Walker::of(seat, (&bound.rides, plants.walker), plants.party)?,
             fighter: Fighter::of(seat, plants.fighter)?,
             roamer: Roamer::of(seat, call.get("roam"), plants.roamer_writes_position)?,
             driver: Driver::of(seat, bound.course.as_ref(), plants.driver)?,
@@ -199,10 +205,12 @@ impl Seated {
             let copier = crate::jumper::Copier { step, emit: &emit };
             let acts = j.act(k, world, iface, &copier);
             emit(world, k, &acts)?;
+            j.party.write_forced(world, iface);
         }
         let mut acts = Vec::new();
         if let Some(w) = self.space_walker.as_mut().filter(|_| k + 1 < until) {
             acts.extend(w.act(k, world, iface));
+            w.party.write_forced(world, iface);
             let leg = w.leg();
             if self.legs.last().is_none_or(|(_, l)| *l != leg) {
                 self.legs.push((k, leg));

@@ -4,7 +4,7 @@
 // first step whose fuel passed its class's ceiling; invalid when its bot trapped. The earliest failure decides. And
 // the replay's comparison: the first checkpoint whose full-state hash differs. A goal is a test of a step's values:
 // an array path true when nonzero, or an expression over the play interface's names (iface.ts).
-import type { RuleTest } from './iface.ts';
+import { rowAt, unitAt, type Party, type RuleTest } from './iface.ts';
 import type { Outcome, PlayAnswer, Span } from './types.ts';
 
 export const FLICKS = 705_600_000;
@@ -46,11 +46,26 @@ export function goalsHeld(play: PlayAnswer, goals: Judged[]): Map<string, Held> 
 export const goalSteps = (play: PlayAnswer, goals: Judged[]): Map<string, number | undefined> =>
   new Map([...goalsHeld(play, goals)].map(([name, h]) => [name, h.step]));
 
+export function lostSelf(play: PlayAnswer, party: Party): { step: number; value: number } | undefined {
+  for (let k = 0; k < play.steps; k++) {
+    const value = rowAt(party.self, play.values, k);
+    const alive = party.alive === undefined ? undefined : play.values[party.alive]?.[k];
+    const own = Array.isArray(alive) ? alive[value] : alive;
+    if (!unitAt(play.values[party.pos]?.[k], value) || (own !== undefined && Number(own) === 0)) return { step: k, value };
+  }
+  return undefined;
+}
+
+export function measured(play: PlayAnswer, measure: string, party?: Party): unknown[] {
+  const list = play.values[measure] ?? [];
+  return party?.pos === measure ? list.map((units, k) => unitAt(units, rowAt(party.self, play.values, k))) : list;
+}
+
 /**
  * A run's outcome, with the step it happened. `within` counts steps; with `active` (#1048, a model bot's run), only the
  * steps it says the bot was acting in count toward it, so steps in which the bot sent nothing never end a run stuck.
  */
-export function outcomeOf(play: PlayAnswer, goals: Judged[], stuck: { measure: string; by: number; within: number } | undefined, active?: (k: number) => boolean): Outcome {
+export function outcomeOf(play: PlayAnswer, goals: Judged[], stuck: { measure: string; by: number; within: number } | undefined, active?: (k: number) => boolean, party?: Party): Outcome {
   if (play.bot_trap) return { kind: 'invalid', step: Number(play.bot_trap['step'] ?? 0), why: `its bot trapped at its step ${String(play.bot_trap['step'])} (${String(play.bot_trap['kind'])})` };
   const at = startOf(play);
   const held = goalsHeld(play, goals);
@@ -59,13 +74,15 @@ export function outcomeOf(play: PlayAnswer, goals: Judged[], stuck: { measure: s
   const done = goals.length && reached.every((k) => k !== undefined) ? Math.max(...(reached as number[])) : undefined;
   const failures: Outcome[] = [];
   if (play.trap) failures.push({ kind: 'trap', step: Number(play.trap['step']), trap: play.trap });
+  const lost = party && lostSelf(play, party);
+  if (lost) failures.push({ kind: 'self', step: at + lost.step, value: lost.value });
   for (const [item, list] of Object.entries(play.fuel)) {
     const ceiling = play.ceilings[item] ?? Infinity;
     const k = list.findIndex((f) => f > ceiling);
     if (k >= 0) failures.push({ kind: 'over_budget', step: at + k, item, fuel: list[k]!, ceiling });
   }
   if (stuck) {
-    const list = play.values[stuck.measure] ?? [];
+    const list = measured(play, stuck.measure, party);
     const until = Math.min(done === undefined ? Infinity : done - at, list.length);
     let anchor = 0;
     let still = 0;

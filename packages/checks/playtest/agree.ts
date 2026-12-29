@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { CheckResult, Failure } from '@deepbuild/conformance';
-import { lockRefusal, pathOf, type PlayIface } from './iface.ts';
+import { lockRefusal, pathOf, rowAt, rowReads, selfRow, type PlayIface } from './iface.ts';
 import { firstDiffering } from './judge.ts';
 import { ended, failure, said } from './run.ts';
 import type { Play, PlayAnswer, PlaytestInput, Stick } from './types.ts';
@@ -103,11 +103,11 @@ export async function runAgree(agree: AgreeInput, brief: AgreeInput | undefined,
   const units = form === 'space' ? iface!.space!.units : iface!.side!.units;
   const pos = pathOf(units.pos);
   const yaw = form === 'space' && iface!.space!.units.yaw !== undefined ? pathOf(iface!.space!.units.yaw) : undefined;
-  const self = units.self ?? 0;
-  const common = { seed: input.seed, play: iface!, frames: [], span: { steps: hold }, values: yaw ? [pos, yaw] : [pos], ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}), ...(input.from ? { from: input.from } : {}) };
-  const rowOf = (v: unknown): unknown => (Array.isArray(v) && (Array.isArray(v[0]) || (v.length > 0 && typeof v[0] !== 'number')) ? v[self] : v);
-  const vec = (answer: PlayAnswer): Vec[] => (answer.values[pos] ?? []).map((v) => { const p = rowOf(v) as number[]; return [Number(p[0]), Number(p[1]), Number(p[2] ?? 0)]; });
-  const heading = (answer: PlayAnswer): number[] => (yaw ? (answer.values[yaw] ?? []).map((v) => Number(rowOf(v))) : []);
+  const self = selfRow(units);
+  const common = { seed: input.seed, play: iface!, frames: [], span: { steps: hold }, values: [pos, ...(yaw ? [yaw] : []), ...rowReads(self)], ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}), ...(input.from ? { from: input.from } : {}) };
+  const rowOf = (v: unknown, answer: PlayAnswer, k: number): unknown => (Array.isArray(v) && (Array.isArray(v[0]) || (v.length > 0 && typeof v[0] !== 'number')) ? v[rowAt(self, answer.values, k)] : v);
+  const vec = (answer: PlayAnswer): Vec[] => (answer.values[pos] ?? []).map((v, k) => { const p = (rowOf(v, answer, k) ?? []) as number[]; return [Number(p[0]), Number(p[1]), Number(p[2] ?? 0)]; });
+  const heading = (answer: PlayAnswer): number[] => (yaw ? (answer.values[yaw] ?? []).map((v, k) => Number(rowOf(v, answer, k))) : []);
   const failures: Failure[] = [];
   const tracks: string[] = [];
   const ran = async (test: string, keys: Record<string, [number, Held][]>): Promise<PlayAnswer> => {

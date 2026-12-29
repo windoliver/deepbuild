@@ -1,5 +1,5 @@
 import type { CheckResult, Failure } from '@deepbuild/conformance';
-import { lockRefusal, lockedSide, pathOf } from './iface.ts';
+import { lockRefusal, lockedSide, pathOf, rowAt, rowReads, selfRow } from './iface.ts';
 import { ended, failure, said } from './run.ts';
 import type { Play, PlayAnswer, PlaytestInput, Stick } from './types.ts';
 
@@ -39,8 +39,8 @@ export async function runFeel(input: PlaytestInput, play: Play): Promise<CheckRe
   }
   const side = lockedSide(iface.side);
   const pos = pathOf(side.units.pos);
-  const self = side.units.self ?? 0;
-  const common = { seed: input.seed, span: input.span ?? 120, play: iface, values: [pos], frames: [], ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}) };
+  const self = selfRow(side.units);
+  const common = { seed: input.seed, span: input.span ?? 120, play: iface, values: [pos, ...rowReads(self)], frames: [], ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}) };
   const stick = (move.action === 'right' ? 'right' : 'left') as Stick['stick'];
   let rate = 0;
   const tracks: string[] = [];
@@ -53,7 +53,7 @@ export async function runFeel(input: PlaytestInput, play: Play): Promise<CheckRe
     }
     const answer: PlayAnswer = await play(input.piece, { ...common, bot: { policy: { keys } } });
     tracks.push(answer.track);
-    const rows = (answer.values[pos] ?? []).map((v) => ((v as unknown[])[self] ?? [NaN, NaN]) as [number, number]);
+    const rows = (answer.values[pos] ?? []).map((v, k) => ((v as unknown[])[rowAt(self, answer.values, k)] ?? [NaN, NaN]) as [number, number]);
     return { track: answer.track, x: rows.map((r) => Number(r[0])), y: rows.map((r) => Number(r[1])) };
   };
   const RUN: Put = { step: 1, stick: [FULL_TILT, 0] };

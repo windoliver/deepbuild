@@ -13,9 +13,9 @@
 import { createHash } from 'node:crypto';
 import type { CheckResult, Failure } from '@deepbuild/conformance';
 import { crossed, figure, fewestRuns, lastLook, LOOKS_AFTER_FIRST, readableAt, readShare, wilson, type Band } from './band.ts';
-import { kindOf, lower, refusal } from './bots.ts';
-import { declared, gateTest, goalTest, regionTest, legalPaths, linkOffGrid, linksOf, lockRefusal, outOfRange, ranged, ruleTest, type Laps } from './iface.ts';
-import { firstDiffering, FLICKS, goalsHeld, holdSteps, outcomeOf, rulesRead, startOf, type Broken, type Held, type Judged, type Rules } from './judge.ts';
+import { kindOf, lower, refusal, unitsFor } from './bots.ts';
+import { declared, everyTest, gateTest, goalTest, regionTest, legalPaths, linkOffGrid, linksOf, lockRefusal, outOfRange, partyOf, ranged, rowAt, ruleTest, type Home, type Laps, type Party } from './iface.ts';
+import { firstDiffering, FLICKS, goalsHeld, holdSteps, measured, outcomeOf, rulesRead, startOf, type Broken, type Held, type Judged, type Rules } from './judge.ts';
 import { actingSteps, modelReplies, type Ask } from './model.ts';
 import { fieldRead, inField, lapsOf, raceBroken } from './race.ts';
 import { Roam, type Finding } from './roamer.ts';
@@ -90,6 +90,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
   let goals: Judged[];
   let reads: string[];
   const gated = new Map<string, { gates: string[]; laps: (values: Record<string, unknown[]>) => Laps }>();
+  const homes: Homes = new Map();
   try {
     const tests = (input.goals ?? []).map((g) => {
       const why = holdRefusal(g.name, g.hold, span);
@@ -99,6 +100,11 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
         const t = gateTest(w, iface);
         gated.set(g.name, { gates: w.gates, laps: t.laps });
         return { name: g.name, reads: t.reads, at: t.at, ...(g.hold !== undefined ? { hold: g.hold } : {}) };
+      }
+      if (typeof w !== 'string' && 'every' in w) {
+        const { reads, at, away } = everyTest(w, iface);
+        homes.set(g.name, away);
+        return { name: g.name, reads, at, ...(g.hold !== undefined ? { hold: g.hold } : {}) };
       }
       return { name: g.name, ...(typeof w === 'string' ? goalTest(w, iface) : regionTest(w, iface)), ...(g.hold !== undefined ? { hold: g.hold } : {}) };
     });
@@ -126,7 +132,8 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
   }
   const bounds = iface ? ranged(iface) : [];
   const links = iface && linksOf(iface);
-  const values = [...new Set([input.stuck?.measure, ...reads, ...bounds.map((r) => r.path), links?.rows, links?.count].filter((v): v is string => v !== undefined))];
+  const party = partyOf(iface);
+  const values = [...new Set([input.stuck?.measure, ...reads, ...bounds.map((r) => r.path), links?.rows, links?.count, party?.self, party?.pos, party?.alive].filter((v): v is string => v !== undefined))];
   const common = { span, values, ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}), ...(iface ? { play: iface } : {}), ...(input.from ? { from: input.from } : {}) };
   // #1047: the step each run starts at: the save's, once the save has passed logic.layout below.
   let at = 0;
@@ -143,7 +150,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
   const next = async (): Promise<void> => {
     for (let job = jobs.shift(); job && !refused; job = jobs.shift()) {
       const { test, seed } = job;
-      const bot = lower(job.bot);
+      const bot = unitsFor(lower(job.bot), input.goals ?? [], party);
       let first: PlayAnswer;
       let rows: number[][] | undefined;
       let seen: SeenFrame[] | undefined;
@@ -183,13 +190,13 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
       const stuck = input.stuck && { measure: input.stuck.measure, by: input.stuck.by ?? 1, within: steps(input.stuck.within ?? 10, first.step) };
       // A model run's stuck rule counts only the steps at which its track holds a bot entry, run and replay alike.
       const acting = rows ? actingSteps(rows) : undefined;
-      const outcome = outcomeOf(first, goals, stuck, acting);
+      const outcome = outcomeOf(first, goals, stuck, acting, party);
       const every = input.frames?.every ? steps(input.frames.every, first.step) : 0;
       const keep = [...new Set([at, outcome.step, ...(every ? Array.from({ length: Math.floor((first.steps - 1) / every) + 1 }, (_, n) => at + n * every) : [])])].filter((k) => k < at + first.steps);
       const replay = await play(input.piece, { ...common, ...(roamed ? { span: { steps: first.steps } } : {}), seed, track: first.entries, frames: keep });
       const holds = goalsHeld(first, goals);
       const reached = new Map([...holds].flatMap(([g, h]) => (h.step === undefined ? [] : [[g, h.step] as const])));
-      const model = rows ? { replayed: outcomeOf(replay, goals, stuck, acting) } : undefined;
+      const model = rows ? { replayed: outcomeOf(replay, goals, stuck, acting, party) } : undefined;
       const laps: Lapped = new Map([...gated].map(([g, t]) => [g, t.laps(first.values)]));
       ran.push({ laps, test, bot: job.b, heldOut: job.heldOut, seed, outcome, first, replay, holds, reached, ...(model ? { model } : {}), ...(seen ? { seen } : {}), ...(roamed ? { roamed } : {}) });
     }
@@ -261,7 +268,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
       failures.push(failure(r.test, `refused: ${r.test} (seed ${r.seed}), a model bot's run, ended ${o.kind} at step ${o.step}, and its track played again without the model ends ${r.model.replayed.kind} at step ${r.model.replayed.step}, so it counts for nothing`, false));
       continue;
     }
-    const message = o.kind === 'stuck' && seesFrame(input.bots[r.bot]!) ? undefined : told(r, gated);
+    const message = o.kind === 'stuck' && seesFrame(input.bots[r.bot]!) ? undefined : told(r, gated, party);
     if (message) failures.push(failure(r.test, message, r.outcome.kind !== 'invalid'));
     if (r.roamed) failures.push(...roamerFailures(r, input.bots[r.bot]!));
     const budget = (input.bots[r.bot] as { jumper?: { budget?: { copies?: number } } }).jumper?.budget?.copies ?? 400;
@@ -305,10 +312,10 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
         return `; the longest it held was ${Math.max(0, ...h.map((x) => x.longest))} steps of its hold of ${h[0]?.hold ?? JSON.stringify(g.hold)}`;
       };
       if (g.each) {
-        for (const r of counted.filter((x) => !x.reached.has(g.name))) failures.push(failure(r.test, `playtest.goal_missed: ${r.test} (seed ${r.seed}) never reached ${g.name}, which each run must${longest([r])}${missedGates(g.name, [r], gated)}${legAt(r, Infinity)}`));
+        for (const r of counted.filter((x) => !x.reached.has(g.name))) failures.push(failure(r.test, `playtest.goal_missed: ${r.test} (seed ${r.seed}) never reached ${g.name}, which each run must${longest([r])}${missedGates(g.name, [r], gated)}${missedHomes(g.name, [r], homes)}${legAt(r, Infinity)}`));
       } else if (!counted.some((r) => r.reached.has(g.name))) {
         const first = apart ? counted[0] : undefined;
-        failures.push(failure(first?.test ?? `goal ${g.name}`, `playtest.goal_missed: ${first ? `${first.test} (seed ${first.seed}) never reached ${g.name}, nor did any other ${run}` : `no ${run} reached ${g.name}`}${longest(counted)}${missedGates(g.name, counted, gated)}`));
+        failures.push(failure(first?.test ?? `goal ${g.name}`, `playtest.goal_missed: ${first ? `${first.test} (seed ${first.seed}) never reached ${g.name}, nor did any other ${run}` : `no ${run} reached ${g.name}`}${longest(counted)}${missedGates(g.name, counted, gated)}${missedHomes(g.name, counted, homes)}`));
       }
     }
     unread.push(...(input.order ?? []).filter((o) => !happened[apart ? 'heldOut' : 'locked'].has(o.name)).map((o) => failure(`order ${o.name}`, `INCONCLUSIVE: ${o.name}: ${o.then} was true in no ${run}, so the rule proves nothing`, false)));
@@ -369,6 +376,18 @@ function missedGates(goal: string, runs: Ran[], gated: Map<string, { gates: stri
     const last = l.passed.at(-1);
     const next = g.gates[l.passed.length % g.gates.length]!;
     return `${r.test} (seed ${r.seed}) missed the gate ${next} on lap ${l.ends.length + 1}${last ? `, the last it passed ${last.gate} at step ${last.step}` : ', having passed none'}`;
+  });
+  return `; ${each.join('; ')}`;
+}
+
+type Homes = Map<string, (values: Record<string, unknown[]>, k: number) => Home[]>;
+
+function missedHomes(goal: string, runs: Ran[], homes: Homes): string {
+  const away = homes.get(goal);
+  if (!away) return '';
+  const each = runs.map((r) => {
+    const left = away(r.first.values, r.first.steps - 1).map((h) => `unit ${h.unit} lay outside ${h.region}`);
+    return `${r.test} (seed ${r.seed}) ended where ${left.join(' and ') || 'every unit lay in its region'}`;
   });
   return `; ${each.join('; ')}`;
 }
@@ -457,23 +476,26 @@ function legAt(r: Ran, k: number): string {
 }
 
 /** What a run's outcome says, or nothing when it reached its goals or ended. */
-function told(r: Ran, gated: Map<string, unknown>): string | undefined {
+function told(r: Ran, gated: Map<string, unknown>, party?: Party): string | undefined {
   const o = r.outcome;
   const run = `${r.test} (seed ${r.seed})`;
   switch (o.kind) {
     case 'stuck': {
-      const value = JSON.stringify(r.first.values[o.measure]?.[o.from_step - startOf(r.first)]);
+      const value = JSON.stringify(measured(r.first, o.measure, party)[o.from_step - startOf(r.first)]);
+      const own = party ? `; units.self (${party.self}) is ${rowAt(party.self, r.first.values, o.step - startOf(r.first))} there` : '';
       const frame = r.replay.frames.find((f) => f.step === o.step)?.sha256 ?? 'not kept';
       const gates = [...gated.keys()].map((g) => {
         const last = r.laps.get(g)!.passed.filter((p) => startOf(r.first) + p.step <= o.step).at(-1);
         return `; on ${g} the last gate it passed was ${last ? `${last.gate}, at step ${startOf(r.first) + last.step}` : 'none'}`;
       }).join('');
-      return `playtest.stuck: ${run}: ${o.measure} last moved at step ${o.from_step}, to ${value}, and was found stuck at step ${o.step}; its frame there is ${frame}${gates}${legAt(r, o.step)}`;
+      return `playtest.stuck: ${run}: ${o.measure} last moved at step ${o.from_step}, to ${value}, and was found stuck at step ${o.step}; its frame there is ${frame}${own}${gates}${legAt(r, o.step)}`;
     }
     case 'trap': {
       const read = Array.isArray(o.trap['inputs']) ? (o.trap['inputs'] as unknown[]).map((e) => JSON.stringify(e)).join(', ') : '';
       return `playtest.trap: ${run}: ${String(o.trap['item'])} trapped at step ${o.step} (${String(o.trap['kind'])}), reading ${read || 'no entry'}`;
     }
+    case 'self':
+      return `play.self: ${run}: units.self (${party!.self}) is ${o.value} at step ${o.step}, which names no unit that is alive`;
     case 'over_budget':
       return `playtest.over_budget: ${run}: ${o.item}'s step ${o.step} took ${o.fuel} fuel, past its ceiling of ${o.ceiling}`;
     case 'invalid':

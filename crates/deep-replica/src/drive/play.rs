@@ -181,7 +181,17 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         alone_secure: (plant == Some(Plant::AloneBitsFromSecure))
             .then_some(secure_u64 as fn() -> u64),
         draw_hashes_step: plant == Some(Plant::DrawHashesStep),
-        side_pos_takes_vec3: plant == Some(Plant::SidePosTakesVec3),
+        iface: deep_logic::grid_bot::Plants {
+            side_pos_takes_vec3: plant == Some(Plant::SidePosTakesVec3),
+            self_takes_any_number: plant == Some(Plant::SideSelfTakesAnyNumber),
+        },
+        party: deep_logic::party::Plants {
+            plans_first_unit: matches!(
+                plant,
+                Some(Plant::JumperPlansUnit0 | Plant::WalkerPlansUnit0)
+            ),
+            writes_self: plant == Some(Plant::JumperWritesSelf),
+        },
         writes_first_action: plant == Some(Plant::WritesFirstAction),
         actions_as_written: plant == Some(Plant::ActionsAsWritten),
         orders_on_primary: plant == Some(Plant::OrdersOnPrimary),
