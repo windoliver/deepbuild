@@ -91,17 +91,13 @@ pub fn expansions(doc: &Map<String, Value>) -> Result<Vec<Expansion>, Refused> {
         let Some(body) = body.get(RECIPE).filter(|_| body.len() == 1) else {
             continue;
         };
-        let clips = doc.get("clips").and_then(Value::as_object);
-        out.push(expand(pid, body, clips)?);
+        out.push(expand(pid, body, doc)?);
     }
     Ok(out)
 }
 
-fn expand(
-    pid: &str,
-    body: &Value,
-    clips: Option<&Map<String, Value>>,
-) -> Result<Expansion, Refused> {
+fn expand(pid: &str, body: &Value, doc: &Map<String, Value>) -> Result<Expansion, Refused> {
+    let clips = doc.get("clips").and_then(Value::as_object);
     let at = format!("placements/{pid}/recipe/{RECIPE}");
     let body = body
         .as_object()
@@ -139,6 +135,7 @@ fn expand(
         drivers: Map::new(),
         switch: Map::new(),
     };
+    let mut sets = Vec::new();
     for (name, s) in entries_in(body.get("states")) {
         let path = format!("{at}/states/{name}");
         let value = s
@@ -153,6 +150,7 @@ fn expand(
             }
             set.insert(format!("items/{item}/{param}"), v.clone());
         }
+        sets.push((name, s.get("set")));
         let looped = s.get("loop").map_or(Some(true), Value::as_bool);
         let looped = looped.ok_or_else(|| refused(format!("{path}/loop"), "true or false"))?;
         let mut switch = json!({"on": on, "case": value, "span": fade, "ease": "linear"});
@@ -174,7 +172,7 @@ fn expand(
         match (s.get("clip").and_then(Value::as_str), s.get("blend")) {
             (Some(clip), None) => {
                 let id = format!("{pid}.{name}");
-                out.placements.insert(id.clone(), placed(clip));
+                take(&mut out.placements, id.clone(), placed(clip), &path)?;
                 cased.push(id);
             }
             (None, Some(blend)) => {
@@ -191,7 +189,7 @@ fn expand(
                 let points = points_of(blend.get("points"), &format!("{path}/blend/points"))?;
                 for (i, (clip, _)) in points.iter().enumerate() {
                     let id = format!("{pid}.{name}.{clip}");
-                    out.placements.insert(id.clone(), placed(clip));
+                    take(&mut out.placements, id.clone(), placed(clip), &path)?;
                     let driver = json!({"target": format!("placements/{id}/influence"), "expr": weight(&points, i), "vars": {"x": by}});
                     out.drivers.insert(id.clone(), driver);
                     cased.push(id);
@@ -202,6 +200,16 @@ fn expand(
         let mut case = switch.clone();
         case["placements"] = json!(cased);
         out.switch.insert(name.clone(), case);
+    }
+    for (param, _) in sets.iter().flat_map(|(_, set)| entries_in(*set)) {
+        let own = doc.pointer(&format!("/items/{item}/{param}"));
+        let left_out = sets
+            .iter()
+            .find(|(_, set)| set.and_then(|s| s.get(param)).is_none());
+        if let (None, Some((name, _))) = (own, left_out) {
+            let path = format!("{at}/states/{name}/set/{param}");
+            return Err(refused(path, "a value: the item writes none to return to"));
+        }
     }
     for (name, o) in entries_in(body.get("one_shots")) {
         let path = format!("{at}/one_shots/{name}");
@@ -233,9 +241,24 @@ fn expand(
         if let Some(mask) = o.get("mask") {
             one["only"] = mask.clone();
         }
-        out.placements.insert(format!("{pid}.{name}"), one);
+        take(&mut out.placements, format!("{pid}.{name}"), one, &path)?;
     }
     Ok(out)
+}
+
+fn take(
+    placements: &mut Map<String, Value>,
+    id: String,
+    v: Value,
+    at: &str,
+) -> Result<(), Refused> {
+    match placements.insert(id, v) {
+        None => Ok(()),
+        Some(_) => Err(refused(
+            at.into(),
+            "an ID no other entry of this table takes",
+        )),
+    }
 }
 
 fn points_of<'a>(v: Option<&'a Value>, path: &str) -> Result<Vec<(&'a str, f64)>, Refused> {

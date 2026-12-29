@@ -1462,9 +1462,8 @@ fn evaluate_one(
                 ];
                 volumes.insert(id.clone(), (shape, matmul(&world(&items, id), &scaled)));
             }
-            let params_of = item.get("params").unwrap_or(&Value::Null);
             let posing = kind == "mesh.asset@1"
-                && stored.is_some_and(|s| drawn_by_its_file(s, params_of, item));
+                && stored.is_some_and(|s| crate::skinning::deforms(s.0, item));
             if !visible && !proto && !posing {
                 continue;
             }
