@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use exr::prelude::{read_all_flat_layers_from_file, FlatSamples};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 const DOC: &str = "01JB6313E00000000000000001";

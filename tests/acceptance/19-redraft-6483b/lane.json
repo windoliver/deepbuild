@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: one file reads a one-second bound from deep off's exit to the next hook reply; both files start a hub on its own socket and deep-hook processes", "timed": ["off-watch-only.test.ts"], "slow": ["off-watch-only.test.ts", "off-floor-holds.test.ts"] }

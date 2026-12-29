@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/floor.ts": [
+    {
+      "find": [
+        "  if (plant !== 'no-deliverable-check') {"
+      ],
+      "wrong": [
+        "  if (false && plant !== 'no-deliverable-check') {"
+      ]
+    }
+  ]
+}

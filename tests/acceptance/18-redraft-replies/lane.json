@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: starts a hub through packages/cli's built CLI, which runs deep-hook from this checkout's target/, runs deep setup in a home of its own and drives a Claude Code session's hooks through the entries setup wrote" }

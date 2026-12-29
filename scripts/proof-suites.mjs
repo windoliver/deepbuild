@@ -9,7 +9,7 @@ import { git, listFiles, show, underTestPaths } from './proof-change.mjs';
 import { baseCheckout, changeCopy, childEnv, lay, place, spawnIn, temporary } from './proof-runs.mjs';
 
 export const TABLES = /^packages\/contracts\/schemas\/[^/]+\.machine@\d+\.json$/;
-export const STORAGE = (path) => path === 'packages/hub/src/vfs.ts' || path.startsWith('packages/record/src/');
+export const STORAGE = (path) => path === 'packages/hub/src/vfs.ts' || path === 'packages/hub/src/synced-write.ts' || path.startsWith('packages/record/src/');
 export const ENGINE = (path) => path.startsWith('packages/verdicts/src/');
 /** The review check's prompt, finding filters and default model (#87). */
 export const REVIEW = (path) => path.startsWith('packages/checks-review/src/');

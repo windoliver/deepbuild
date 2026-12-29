@@ -34,6 +34,7 @@ impl Run {
         Run {
             build: self.build.clone(),
             views: std::sync::Mutex::default(),
+            cache: self.cache.clone(),
             ..*self
         }
     }
@@ -191,6 +192,7 @@ impl Session {
     /// One frame: its acts, then its simulate phase.
     fn frame(&mut self, call: &Value) -> Result<Value, Value> {
         let start = cpu_ns();
+        let ops = cache::ops();
         self.frame += 1;
         let mut acts = Acts::default();
         let scrub = call.get("scrub").and_then(Value::as_u64);
@@ -283,7 +285,7 @@ impl Session {
                   "stale": shown != self.want, "steps": acts.steps, "eval_ns": eval_ns,
                   "step_hash": step_hash, "key": self.key(), "track_hash": track::hash(&self.track.entries),
                   "track": self.track.json(), "stamped": acts.stamped, "fork_at": acts.fork_at,
-                  "dropped": acts.dropped, "restored": acts.restored}),
+                  "dropped": acts.dropped, "restored": acts.restored, "cache_ops": cache::ops() - ops}),
         )
     }
 
@@ -356,7 +358,10 @@ impl Session {
             self.run
                 .record(&self.world, &w, &whole, (&self.rate.0, self.rate.1), &mut t);
         if let Some(dir) = &self.store {
-            keep(dir, &key, &rec)?;
+            let entry = (key.as_str(), cache::BAKE, "evaluation");
+            self.run
+                .cache
+                .write(&Value::Null, dir, entry, rec.to_string().as_bytes(), None)?;
         }
         self.baked = Some(rec);
         acts.restored = Some(from);

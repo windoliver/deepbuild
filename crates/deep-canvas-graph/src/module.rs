@@ -110,7 +110,7 @@ fn register(
         "path@1",
     )
     .drawn(drawn)
-    .described("nodes and edges laid out in ranks, with positions kept in layout memory between edits");
+    .described("nodes and edges laid out in ranks, positions kept in layout memory between edits");
     r.registry(layouts::registry());
     for (name, since, description) in layouts::OWN {
         r.entry(

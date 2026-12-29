@@ -1,0 +1,14 @@
+{
+  "packages/hub/src/session-state.ts": [
+    {
+      "find": [
+        "    live.state = 'unknown';",
+        "    await this.attention(id, live.agent, 'unknown');"
+      ],
+      "wrong": [
+        "    live.state = 'finished';",
+        "    await this.attention(id, live.agent, 'finished');"
+      ]
+    }
+  ]
+}
