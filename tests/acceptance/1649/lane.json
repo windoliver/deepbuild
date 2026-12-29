@@ -1,0 +1,1 @@
+{ "alone": true, "why": "the lane file's schema holds only alone suites; this one needs no cargo build or real hub, but each press runs setup's steps through the workspaces' built CLI (packages/cli/dist) against a temp HOME the file sets on process.env, and setup waits up to its 15 s for a hub the launcher stand-in never starts", "slow": ["codex-fix.test.ts"] }
