@@ -676,6 +676,7 @@ pub fn reading(scene: &crate::scene::Scene, id: &str, field: &str) -> Option<Val
         _ => scene
             .posed
             .iter()
+            .chain(&scene.unseen)
             .find(|p| p.item == item)
             .and_then(|p| p.reading(bone, field)),
     }

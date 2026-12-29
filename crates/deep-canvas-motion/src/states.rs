@@ -105,6 +105,9 @@ fn expand(pid: &str, body: &Value, doc: &Map<String, Value>) -> Result<Expansion
     let item = body.get("item").and_then(Value::as_str);
     let item =
         item.ok_or_else(|| refused(format!("{at}/item"), "the skinned item the states play on"))?;
+    if doc.get("items").and_then(|i| i.get(item)).is_none() {
+        return Err(refused(format!("{at}/item"), "an item of this document"));
+    }
     let state = body
         .get("state")
         .and_then(Value::as_str)
@@ -143,6 +146,12 @@ fn expand(pid: &str, body: &Value, doc: &Map<String, Value>) -> Result<Expansion
             .filter(|v| v.as_i64().is_some_and(|v| i32::try_from(v).is_ok()));
         let value = value
             .ok_or_else(|| refused(format!("{path}/value"), "an i32 the state array holds"))?;
+        if out.switch.values().any(|case| &case["case"] == value) {
+            return Err(refused(
+                format!("{path}/value"),
+                "a value no other state has",
+            ));
+        }
         let mut set = Map::new();
         for (param, v) in entries_in(s.get("set")) {
             if !(v.is_boolean() || v.is_number()) {
@@ -200,6 +209,9 @@ fn expand(pid: &str, body: &Value, doc: &Map<String, Value>) -> Result<Expansion
         let mut case = switch.clone();
         case["placements"] = json!(cased);
         out.switch.insert(name.clone(), case);
+    }
+    if out.switch.is_empty() {
+        return Err(refused(format!("{at}/states"), "at least one state"));
     }
     for (param, _) in sets.iter().flat_map(|(_, set)| entries_in(*set)) {
         let own = (doc.get("items")).and_then(|i| i.pointer(&format!("/{item}/{param}")));
