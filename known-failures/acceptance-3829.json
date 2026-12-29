@@ -13,6 +13,13 @@
       "reason": "retired by its redrafts: it asserts criterion 1's second half (the skill falls from the merge base's by what its Kinds section falls), which the owner's narrowing of 2026-12-29 03:57Z dropped (#3829.77dc26b6 -> #3829.4575e2c2), so it reads red on main and at the merge base alike (i3829kb). Two blind redrafts of #3829.4575e2c2, a and b, pass on the work (i3829ks) and fail on the base at their size assertion (i3829kt), each with its twin in twins.json. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the design's Dogfooding rule: a redraft that passes on the work is settled by a third draft, and two that pass decide against the test with no ask; redrafts a and b are those two (RESULT-READ i3829ks 21:05:22Z and i3829kt 21:22:19Z)",
       "redraft": "tests/acceptance/3829-redraft-b/on-disk.test.ts"
+    },
+    {
+      "id": "tests/acceptance/3829/c5-planted.test.ts › #3829.15ba35fd planted: a generator that drops a kind from the index fails criterion 4, and a deep_kinds that leaves out a field's range fails criterion 3 › #3829.15ba35fd a deep_kinds that leaves out a field's range fails criterion 3's comparison, naming the kind and the field",
+      "note": "",
+      "reason": "retired by its drafts: it judges a range-less deep_kinds by criterion 3 as it read before the owner restated it (OWNER-WORD 3829-criterion-3; #3829.c5f68705 -> #3829.76e8d797 -> #3829.7973d6f1), comparing every field with the 08d10ec350 skill fixture, so it reads red on main where kinds changed since. Two blind drafts of the restated criterion 3 and of criterion 5's range half, c3c and c3d, pass on the work (i3829kw), each with a twin that drops a range in twins.json. It still runs, so the entry names its draft and its run reads LISTED",
+      "approval": "the owner's word to retire c5-planted's range case once a draft passes (OWNER-WORD 3829-criterion-3, relayed by main-failures), and the design's Dogfooding rule: two drafts that pass decide against the test with no ask; drafts c3c and c3d are those two (RESULT-READ i3829kw 23:46:02Z)",
+      "redraft": "tests/acceptance/3829-draft-c3d/ac3-fields.test.ts"
     }
   ]
 }
