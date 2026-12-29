@@ -908,7 +908,8 @@
   "toolDetail": {
     "readBy": "what a call of each kind carries: a shell call's command",
     "conformance": "codex/toolDetail/command",
-    "command": { "shell": "tool_input.command" }
+    "command": { "shell": "tool_input.command" },
+    "mcp": { "tool": "tool" }
   },
   "patch": {
     "readBy": "a patch's paths: every Add, Update or Delete File and Move to line, indented or not, against the payload's cwd or a leading cd; through apply_patch or a shell command that runs it; a patch that names another environment, or a path line with no path, is denied before it runs",

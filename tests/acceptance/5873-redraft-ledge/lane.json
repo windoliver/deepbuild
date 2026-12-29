@@ -1,0 +1,1 @@
+{"alone":true,"why":"shared: builds deep-show and deep-drive in cargo's target and plays each fixture through hundreds of input reads in one scenario","timed":[],"slow":["platformer.test.ts","same-read.test.ts","bound.test.ts","reads-change-nothing.test.ts"]}

@@ -1,0 +1,10 @@
+{
+  "scripts/spark-run/plan.mjs": [
+    {
+      "find": [
+        "  if (!plan.landing) errors.push('before and trace run only in a landing run');"
+      ],
+      "wrong": []
+    }
+  ]
+}

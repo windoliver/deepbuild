@@ -12,6 +12,7 @@ pub(crate) struct Seeded<'a> {
     pub piece: &'a Piece,
     pub piece_v: &'a Value,
     pub track: &'a [Entry],
+    pub clock: &'a Value,
     pub planted: Planted,
     pub steps: i64,
 }
@@ -83,6 +84,7 @@ impl Seeded<'_> {
         let mut call = params.clone();
         call["seed"] = json!(seed);
         call["piece_seed"] = json!("run");
+        call["clock"] = self.clock.clone();
         call["span"] = json!({"steps": self.steps});
         let played = play(
             self.piece_v,

@@ -1,0 +1,1 @@
+{"alone":true,"why":"timing: budgets.test.mjs times five full replays of the corpus (node scripts/corpus.mjs replay) after a warm-up, judged by judgeLimit at 2 minutes on the cores the machine left idle, so another suite beside it would take the cores it times","timed":["budgets.test.mjs"]}

@@ -993,11 +993,14 @@ pub fn baked_with(
         "assets": input.get("assets").cloned().unwrap_or(json!({}))});
     crate::play::budget_class(doc, &mut line);
     let piece = piece::check(&line, planted, &mut History::new()).map_err(|r| r.0)?;
-    let entries: Vec<Entry> = elements_in(doc.get("track"))
+    let mut entries: Vec<Entry> = elements_in(doc.get("track"))
         .filter(|e| e.get("present").is_none())
         .filter_map(Entry::parse)
         .collect();
     let steps = piece.steps_over(span(doc)?);
+    let asked = input.get("steps").and_then(Value::as_i64).unwrap_or(1);
+    let read = (0, steps.max(asked));
+    crate::clock::scripted(&piece, input.get("clock"), read, planted, &mut entries)?;
     Ok((Rc::new(piece), entries, steps))
 }
 

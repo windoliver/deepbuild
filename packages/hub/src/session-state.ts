@@ -45,7 +45,7 @@ import { Starts } from './starts.js';
 
 import { Replicas } from './drive.js';
 
-import { cursorAt, cursorOf, Refused, refusal, refuse, SETTLED_PAGE, ulid, type CoreOptions, type Draft, type HookMeta, type ModeRead } from './wire.js';
+import { cursorAt, cursorOf, Refused, refusal, refuse, SETTLED_PAGE, ulid, type CoreOptions, type Draft, type HookMeta, type ModeRead, PayloadDrifts } from './wire.js';
 import type { CallContext, KnownSession, Session, Live } from './session-types.js';
 
 import type { LiveTranscriptReader } from '@deepbuild/adapters';
@@ -118,6 +118,7 @@ kernel: Pick<HubRuntime, "stopping">;
 schedule: Pick<HookSchedule, "askingSoon" | "queue">;
   /** A session forgotten (#1866): what the core itself keeps of it goes. */
   forgot: (session: string) => void;
+  control: () => { warmNext(cwd: string): void };
 
 }
 
@@ -245,6 +246,7 @@ export class SessionState {
 
   /** Sessions whose caller name the payload contradicted, each read once (#993). */
   readonly miscalled = new Set<string>();
+  readonly drifts = new PayloadDrifts();
 
   /** Each gated paseo session's newest mode reading (#3429), the record's after a restart: null where it holds none. */
   private readonly modes = new Map<string, Promise<ModeRead | null>>();
@@ -335,6 +337,7 @@ export class SessionState {
     const prompt = meta.fields?.prompt ?? '';
     const statusQuestion = meta.event === 'UserPromptSubmit' && live.from === 'person' && isStatusQuestion(prompt);
     const continues = prompt.includes('<task-notification>') || live.from === 'continuation' || statusQuestion || Boolean(meta.fields?.agent_id);
+    if (meta.cwd && !meta.fields?.agent_id && ['SessionStart', 'UserPromptSubmit', 'Stop'].includes(meta.event)) this.options.control().warmNext(meta.cwd);
     if (meta.event === 'UserPromptSubmit' && !continues) {
       live.turn++;
       live.judged = false;

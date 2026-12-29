@@ -1304,7 +1304,7 @@ impl World {
             .track
             .values()
             .flatten()
-            .filter(|e| e.t <= (k - 1) * len)
+            .filter(|e| e.t <= (k - 1) * len || e.control == crate::clock::READING)
             .cloned()
             .collect();
         kept.extend(entries.iter().cloned());

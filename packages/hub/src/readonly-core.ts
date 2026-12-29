@@ -81,7 +81,7 @@ export class ReadOnlyCore {
   paseoOwner(): Promise<string | null> { return Promise.resolve(null); }
   paseoAppAnswer(): Promise<Obj> { return Promise.resolve({}); }
   subscribe(): Promise<{ head?: number; snapshot?: true }> { return Promise.resolve({}); }
-  waitsState(): Promise<{ history: [string, number][]; sessions: never[]; open: boolean }> { return Promise.resolve({ history: [], sessions: [], open: false }); }
+  waitsState(): Promise<{ history: [string, number][]; sessions: never[] }> { return Promise.resolve({ history: [], sessions: [] }); }
   lockLost(): void {}
   hostLink(): Promise<void> { return Promise.resolve(); }
   stop(): Promise<void> { return Promise.resolve(); }
