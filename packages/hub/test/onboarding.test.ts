@@ -27,7 +27,8 @@ function fresh(): { home: string; env: NodeJS.ProcessEnv; tmp: string } {
   const home = join(tmp, 'h');
   mkdirSync(home);
   writeFileSync(join(tmp, 'confirm'), 'confirmed\n');
-  const env: NodeJS.ProcessEnv = { HOME: home, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, SHELL: '/bin/sh', DEEP_HUB_TEST_CONFIRM: join(tmp, 'confirm'), XDG_CONFIG_HOME: join(home, '.config') };
+  writeFileSync(join(tmp, 'installer.sh'), "#!/bin/sh\necho 'a test reached the agent installer' >&2\nexit 1\n");
+  const env: NodeJS.ProcessEnv = { HOME: home, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, SHELL: '/bin/sh', DEEP_HUB_TEST_CONFIRM: join(tmp, 'confirm'), DEEP_HUB_TEST_INSTALLER: join(tmp, 'installer.sh'), XDG_CONFIG_HOME: join(home, '.config') };
   return { home, env, tmp };
 }
 function withManager(name: string, script: (tmp: string) => string) {
