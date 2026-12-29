@@ -205,7 +205,7 @@ export class DoctorTasks {
       if (!recipe || recipe.name === 'notifications') throw refuse('not_found', '/params/ask', `${item} has no fix the hub runs${recipe ? ': the app opens its settings' : ''}.`, handle);
       const watched = [claudeSettings(), join(homedir(), '.claude.json'), serviceFile(), codexHooks(), codexConfig()];
       const before = new Map(watched.map((f) => [f, digest(f)]));
-      const run = recipe.name === 'clear' ? await this.clear() : recipe === CODEX ? this.codex() : await this.setup();
+      const run: { code: number; removed: string[]; why?: string } = recipe.name === 'clear' ? await this.clear() : recipe === CODEX ? this.codex() : await this.setup();
       const changed = [...watched.filter((f) => digest(f) !== before.get(f)).map(home), ...run.removed];
       const now = (await stopItems(process.env, process.cwd(), this.d.notifications())).find((i) => i.item === item);
       this.readAt = -Infinity;
@@ -213,7 +213,7 @@ export class DoctorTasks {
       const result = cleared ? 'cleared' : 'still_failing';
       await this.d.fixed({ ask: handle, item, recipe: recipe.name, result, changed });
       if (cleared) await this.d.cleared(String(data.proves), item);
-      else await this.d.stillFails(String(data.proves), [`The fix didn't work: ${now?.evidence ?? `${item} still fails`}`]);
+      else await this.d.stillFails(String(data.proves), [`The fix didn't work: ${run.why ?? now?.evidence ?? `${item} still fails`}`]);
       return { item, result, changed };
     });
   }
@@ -230,11 +230,10 @@ export class DoctorTasks {
     return { code: r.code, removed: [] };
   }
 
-  private codex(): { code: number; removed: string[] } {
-    let code: number;
-    try { code = setUpCodex(); } catch { code = 1; }
+  private codex(): { code: number; removed: string[]; why?: string } {
+    const why = setUpCodex();
     if (this.d.plant === 'codex-fix-rewrites-claude') writeJson(claudeSettings(), readJson(claudeSettings()) ?? {});
-    return { code, removed: [] };
+    return { code: why === undefined ? 0 : 1, removed: [], ...(why === undefined ? {} : { why }) };
   }
 
   private async clear(): Promise<{ code: number; removed: string[] }> {

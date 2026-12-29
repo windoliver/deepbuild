@@ -296,14 +296,16 @@ function lenient(text: string): { value: Obj } | { refused: string } {
     return { refused: `isn't JSON: ${error instanceof Error ? error.message : String(error)}` };
   }
 }
-export function setUpCodex(): number {
+export function setUpCodex(): string | undefined {
   const root = installedRoot();
+  if (takenOut(root)) return 'you took DeepBuild out of Codex; run deep setup in a terminal to add it again';
+  if (!plannedRows().some((r) => key(r) === 'hooks:codex')) return `${codexHooks()}'s folder isn't there yet: start Codex once, then press Fix again`;
   const config = readJson(join(root, 'config.json'));
   const hook = installedPrograms(root)?.hook ?? (isObj(config?.hook) ? config.hook.binary : undefined);
-  if (typeof hook !== 'string' || !existsSync(hook) || !plannedRows().some((r) => key(r) === 'hooks:codex')) return 1;
+  if (typeof hook !== 'string' || !existsSync(hook)) return 'no deep-hook is installed for its entries to run; run deep setup';
   const record = setupRecord(root);
-  try { installCodex(root, record, hook); } finally { saveRecord(root, record); }
-  return 0;
+  try { installCodex(root, record, hook); } catch (error) { return error instanceof Error ? error.message : String(error); } finally { saveRecord(root, record); }
+  return undefined;
 }
 
 /**
