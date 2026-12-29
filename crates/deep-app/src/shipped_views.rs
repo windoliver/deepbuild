@@ -72,7 +72,7 @@ pub fn restore(window: &mut Window, cx: &mut App) {
 mod tests {
     use super::*;
 
-    #[test]
+    #[std::prelude::v1::test]
     fn a_set_aside_file_keeps_its_bytes_under_a_free_name_beside_it() {
         let folder = std::env::temp_dir().join(format!("shipped-views-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
