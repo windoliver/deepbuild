@@ -161,7 +161,7 @@ function copyChange(root, prefix, modules = root) {
  * the workspaces' builds. Every side gets the same, so a test can't tell them apart by either.
  * Returns why the build failed, or null.
  */
-function prepare(root, change, directory) {
+function prepare(root, change, directory, run = build) {
   const common = resolve(root, git(root, ['rev-parse', '--git-common-dir']).trim());
   git(directory, ['init', '-q', '--template=', directory]);
   writeFileSync(join(directory, '.git/objects/info/alternates'), `${join(common, 'objects')}\n`);
@@ -169,7 +169,7 @@ function prepare(root, change, directory) {
   git(directory, ['update-ref', '--stdin'], { input: `${refs.join('\n')}\n`, stdio: ['pipe', 'pipe', 'pipe'] });
   git(directory, ['update-ref', '--no-deref', 'HEAD', change.head]);
   git(directory, ['read-tree', 'HEAD']);
-  return build(directory);
+  return run(directory);
 }
 
 const workspaces = (directory) => existsSync(join(directory, 'package.json')) && Boolean(JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')).workspaces);
@@ -297,7 +297,7 @@ export function baseCheckout(root, change, use = 'base', overlay = new Map()) {
  * lock asks and built: the base's as the merge base holds it, the change's with what the build did undone. `overlay`,
  * path to source, is what the caller lays over the copy, laid here before the build when `early`, as a twin is.
  */
-function inBay(root, role, use, overlay, early = false) {
+function inBay(root, role, use, overlay, early = false, run = build) {
   if (pair.blocked) return { directory: null, modules: null, blocked: pair.blocked };
   let bay, failed;
   try {
@@ -313,7 +313,7 @@ function inBay(root, role, use, overlay, early = false) {
     }
   }
   // A build of the same key kept from an earlier use is laid back instead (#3019).
-  const blocked = failed ?? pair.build(role, () => build(bay));
+  const blocked = failed ?? pair.build(role, () => run(bay));
   if (role === 'change') undoBuild(root, bay, early ? [...overlay.keys()] : [], bay);
   if (early) lay(bay, overlay);
   return { directory: bay, modules: bay, blocked };
@@ -329,11 +329,249 @@ function install(directory) {
 }
 
 /** Builds the workspaces of the checkout in `directory`; returns why it failed, or null. */
-function build(directory) {
+function build(directory, only = null) {
   if (!workspaces(directory)) return null;
-  const args = ['run', 'build', '--workspaces', '--if-present'];
-  const result = spawnIn(directory, 'npm', args, { cwd: directory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
-  return result.status === 0 ? null : `npm ${args.join(' ')} failed: ${firstLine(result.stderr || result.error?.message || result.stdout)}`;
+  for (const args of only ? only.map((folder) => ['run', 'build', '--if-present', `--workspace=packages/${folder}`]) : [['run', 'build', '--workspaces', '--if-present']]) {
+    const result = spawnIn(directory, 'npm', args, { cwd: directory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
+    if (result.status !== 0) return `npm ${args.join(' ')} failed: ${firstLine(result.stderr || result.error?.message || result.stdout)}`;
+  }
+  return null;
+}
+
+function keepOutput(root, directory) {
+  const held = new Set(listFiles(root)), kept = temporary('deep-proof-output-'), paths = [];
+  const walk = (folder) => {
+    for (const entry of readdirSync(join(directory, folder), { withFileTypes: true })) {
+      const path = folder ? `${folder}/${entry.name}` : entry.name;
+      if (entry.name === 'node_modules' || (!folder && ['.git', 'target'].includes(entry.name))) continue;
+      if (entry.isDirectory()) walk(path);
+      else if (!held.has(path)) {
+        put(join(directory, path), kept, path);
+        paths.push(path);
+      }
+    }
+  };
+  walk('');
+  const caches = join(directory, 'node_modules');
+  const elsewhere = !isBay(directory) && (existsSync(join(directory, 'target')) || (existsSync(caches) && readdirSync(caches, { withFileTypes: true }).some((entry) => entry.isDirectory() && entry.name.startsWith('.') && entry.name !== '.bin' && readdirSync(join(caches, entry.name)).length)));
+  return elsewhere ? null : { kept, paths };
+}
+
+function keptStamp(directory) {
+  const hash = createHash('sha256');
+  const walk = (folder) => {
+    for (const entry of readdirSync(join(directory, folder), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const path = `${folder}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else {
+        const { size, mtimeMs } = lstatSync(join(directory, path));
+        hash.update(`${path}\0${size}\0${mtimeMs}\0`);
+      }
+    }
+  };
+  try {
+    for (const kept of ['target', 'node_modules']) if (existsSync(join(directory, kept))) walk(kept);
+  } catch {
+    return null;
+  }
+  return hash.digest('hex');
+}
+
+export function twinScope(root, paths) {
+  if (!existsSync(join(root, 'packages')) || String(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).workspaces) !== 'packages/*') return null;
+  const inPackage = (path) => path.toLowerCase().startsWith('packages/') && existsSync(join(root, 'packages', path.split('/')[1], 'package.json'));
+  const reads = paths.every(inPackage) ? null : buildReads(root);
+  const read = paths.filter((path) => inPackage(path) || !reads || reads.files.has(path.toLowerCase()) || [...reads.folders].some((folder) => path.toLowerCase().startsWith(`${folder}/`)));
+  const scope = mutantScope(root, read);
+  return read.every((path) => path.startsWith('packages/') && scope.includes(path.split('/')[1]) && !/(?:^|\/)(?:package|package-lock|npm-shrinkwrap)\.json$/i.test(path)) ? scope : null;
+}
+
+function specifiers(text) {
+  return [
+    ...[...text.matchAll(/^\s*import\s+(?:(?:[\w$*{}\s,]|\/\/[^\n]*|\/\*[\s\S]*?\*\/)+?\s+from\s+)?(['"])([^'"\n]+)\1/gm)].map((match) => match[2]),
+    ...[...text.matchAll(/^\s*export\s+(?:type\s+)?(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s+(['"])([^'"\n]+)\1/gm)].map((match) => match[2]),
+    ...[...text.matchAll(/(?<![\w$.])(?:import|require)\s*\(\s*([^)]*?)\s*\)/g)].map(([, argument]) => /^(['"`])([^'"`$]+)\1$/.exec(argument)?.[2] ?? null),
+  ];
+}
+
+const QUOTED = /'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\$]|\\.|\$(?!\{))*)`/g;
+const pathsWritten = (text, quoted = QUOTED) => [...text.matchAll(quoted)].flatMap((match) => match.slice(1).find((part) => part !== undefined).split(/\s+/)).filter((token) => /^[\w.@~-][\w./@~+-]*$/.test(token));
+
+const pathPrefixes = (text) => [...text.matchAll(/`((?:[^`\\$]|\\.|\$(?!\{))*)\$\{|(['"])((?:[^'"\\\n]|\\.)*)\2\s*\+/g)].map((match) => (match[1] ?? match[3]).split(/\s+/).at(-1)).filter((token) => /^[\w.@~-][\w./@~+-]*$/.test(token) && /^\.|\//.test(token)).map((token) => (token.endsWith('/') ? token : posix.dirname(token)));
+
+const buildReadsOf = new Map();
+function buildReads(root) {
+  if (!buildReadsOf.has(root)) buildReadsOf.set(root, followBuilds(root));
+  return buildReadsOf.get(root);
+}
+
+function followBuilds(root) {
+  const held = new Set(listFiles(root)), heldFolders = new Set([...held].flatMap((path) => path.split('/').slice(1).map((_, at) => path.split('/').slice(0, at + 1).join('/'))));
+  const files = new Set(), folders = new Set(), seen = new Set();
+  let anywhere = false;
+  const at = (from, to) => posix.normalize(posix.join(from, to)).replace(/\/$/, '');
+  const inside = (path) => path !== '..' && !path.startsWith('../') && !posix.isAbsolute(path);
+  const textOf = (path) => readFileSync(join(root, path), 'utf8');
+  const packages = readdirSync(join(root, 'packages')).filter((folder) => held.has(`packages/${folder}/package.json`)).map((folder) => `packages/${folder}`);
+  const names = new Map(packages.map((folder) => [JSON.parse(textOf(`${folder}/package.json`)).name, folder]));
+  const packageOf = (path) => packages.find((folder) => path.startsWith(`${folder}/`));
+  const written = (path, folder) => {
+    if (!inside(path)) return;
+    if (!folder) files.add(path.toLowerCase());
+    else if (path === '.') anywhere = true;
+    else folders.add(path.toLowerCase());
+  };
+  const nameWritten = (bases, token, bare) => {
+    if (!bare && !/\/|\.\w+$/.test(token)) return;
+    for (const base of bases) {
+      const path = at(base, token);
+      if (!inside(path) || path === '.') continue;
+      if (heldFolders.has(path) || token.endsWith('/')) written(path, true);
+      else if (held.has(path) || /\/|\.\w+$/.test(token)) written(path, false);
+    }
+  };
+  const literals = (path, text, bases, bare) => {
+    for (const token of pathsWritten(text)) nameWritten(bases, token, bare);
+    for (const prefix of pathPrefixes(text)) for (const base of bases.slice(0, -1)) written(at(base, prefix), true);
+  };
+  const resolved = (path) => [path, `${path}.js`, `${path}.mjs`, `${path}.cjs`, `${path}.ts`, `${path}/index.js`, `${path}/index.ts`, path.replace(/\.js$/, '.ts'), path.replace(/\.mjs$/, '.mts')].find((candidate) => held.has(candidate));
+  const rust = () => {
+    if (!held.has('Cargo.toml') || seen.has('\0rust')) return;
+    seen.add('\0rust');
+    for (const path of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain', 'rust-toolchain.toml']) written(path, false);
+    written('.cargo', true);
+    const crates = [];
+    for (const [, list] of textOf('Cargo.toml').matchAll(/^\s*(?:members|exclude)\s*=\s*\[([^\]]*)\]/gm)) {
+      for (const [, pattern] of list.matchAll(/"([^"]+)"/g)) {
+        const match = new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '[^/]*')}/Cargo\\.toml$`);
+        crates.push(...[...held].filter((path) => match.test(path)).map((path) => posix.dirname(path)));
+      }
+    }
+    const scan = (path, bases) => {
+      for (const token of pathsWritten(textOf(path), /"((?:[^"\\\n]|\\.)*)"/g)) {
+        for (const base of bases) if (path.endsWith('.toml') && held.has(`${at(base, token)}/Cargo.toml`) && !crates.includes(at(base, token))) crates.push(at(base, token));
+        nameWritten(bases, token, false);
+      }
+    };
+    for (const path of [...held].filter((candidate) => candidate === 'Cargo.toml' || candidate.startsWith('.cargo/'))) scan(path, ['.']);
+    for (let index = 0; index < crates.length; index += 1) {
+      const crate = crates[index];
+      written(crate, true);
+      for (const path of [...held].filter((candidate) => candidate.startsWith(`${crate}/`) && /\.(?:rs|toml)$/.test(candidate))) scan(path, [posix.dirname(path), crate]);
+    }
+  };
+  const nameOf = (specifier) => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
+  const workspace = (specifier) => names.get(nameOf(specifier));
+  const entry = (specifier) => {
+    const folder = workspace(specifier), subpath = `.${specifier.slice(nameOf(specifier).length)}`;
+    const { exports, main } = JSON.parse(textOf(`${folder}/package.json`));
+    const named = subpath === '.' && typeof exports === 'string' ? exports : exports?.[subpath]?.import ?? exports?.[subpath]?.default ?? exports?.[subpath] ?? (subpath === '.' ? main ?? 'index.js' : null);
+    return typeof named === 'string' ? at(folder, named) : `${folder}/dist`;
+  };
+  const loaded = (path) => {
+    if (seen.has(`\0load\0${path}`)) return;
+    seen.add(`\0load\0${path}`);
+    const owner = packageOf(path);
+    if (!held.has(path)) {
+      const source = ['.ts', '.tsx', '.mts'].map((extension) => path.replace('/dist/', '/src/').replace(/\.[cm]?js$/, extension)).find((candidate) => held.has(candidate));
+      if (source) loaded(source);
+      else if (owner) for (const file of [...held].filter((candidate) => candidate.startsWith(`${owner}/`) && /\.[cm]?[jt]sx?$/.test(candidate) && !isTestFile(candidate))) loaded(file);
+      return;
+    }
+    if (isTestFile(path)) return;
+    const text = textOf(path), folder = posix.dirname(path);
+    literals(path, text, [folder, owner ?? folder, '.'], false);
+    for (const specifier of specifiers(text)) {
+      if (specifier?.startsWith('.')) loaded(resolved(at(folder, specifier)) ?? at(folder, specifier));
+      else if (specifier && workspace(specifier)) loaded(entry(specifier));
+    }
+  };
+  const module = (path, strict, cwd) => {
+    const key = `${path}\0${strict}\0${cwd}`;
+    if (seen.has(key)) return true;
+    seen.add(key);
+    if (!inside(path)) return !strict;
+    if (strict && packageOf(path) && (packageOf(path) !== cwd || !held.has(path))) loaded(path);
+    if (!held.has(path)) return !strict || Boolean(packageOf(path));
+    written(path, false);
+    for (const declaration of [/\.[cm]?js$/.test(path) ? ['.d.ts', '.d.mts', '.d.cts', '.ts', '.mts', '.cts'].map((extension) => path.replace(/\.[cm]?js$/, extension)) : []].flat()) if (held.has(declaration)) module(declaration, false, cwd);
+    const text = textOf(path), folder = posix.dirname(path);
+    for (const specifier of specifiers(text)) {
+      if (specifier === null) {
+        if (strict) return false;
+        continue;
+      }
+      if (!specifier.startsWith('.')) {
+        if (strict && workspace(specifier)) loaded(entry(specifier));
+        continue;
+      }
+      if (!module(resolved(at(folder, specifier)) ?? at(folder, specifier), strict, cwd)) return false;
+    }
+    if (!strict) return true;
+    literals(path, text, [folder, cwd, '.'], true);
+    if (/\bchild_process\b/.test(text)) rust();
+    return true;
+  };
+  const config = (path) => {
+    if (!inside(path)) return false;
+    const file = [path, `${path}.json`, `${path}/tsconfig.json`].find((candidate) => held.has(candidate));
+    if (!file) return false;
+    if (seen.has(file)) return true;
+    seen.add(file);
+    written(file, false);
+    let options;
+    try {
+      options = JSON.parse(textOf(file).replace(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string) => string ?? '').replace(/,(\s*[}\]])/g, '$1'));
+    } catch {
+      return false;
+    }
+    const folder = posix.dirname(file);
+    for (const base of [options.extends ?? []].flat()) if (typeof base !== 'string' || posix.isAbsolute(base) || (base.startsWith('.') && !config(at(folder, base)))) return false;
+    for (const reference of options.references ?? []) if (typeof reference?.path !== 'string' || !config(at(folder, reference.path))) return false;
+    for (const pattern of [...(options.files ?? []), ...(options.include ?? [])]) {
+      if (typeof pattern !== 'string') return false;
+      const match = new RegExp(`^${at(folder, pattern).replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('**/', '\0').replaceAll('*', '[^/]*').replaceAll('?', '[^/]').replaceAll('\0', '(?:.*/)?')}(?:/.*)?$`);
+      for (const path of [...held].filter((candidate) => match.test(candidate))) written(path, false);
+    }
+    return true;
+  };
+  const command = (folder, line) => {
+    if (/[^\w\s./@:=,+&|;-]/.test(line) || /(?:^|[^&])&(?:[^&]|$)/.test(line)) return false;
+    for (const part of line.split(/&&|\|\||[;|]/)) {
+      const [program, ...rest] = part.trim().split(/\s+/);
+      if (program === 'node') {
+        if (!rest.length || rest[0].startsWith('-') || !module(at(folder, rest[0]), true, folder)) return false;
+        for (const argument of rest.slice(1)) written(at(folder, argument), false);
+      } else if (program === 'tsc') {
+        const projects = [];
+        for (let index = 0, many = false; index < rest.length; index += 1) {
+          if (['-p', '--project'].includes(rest[index])) projects.push(rest[(index += 1)]);
+          else if (['-b', '--build'].includes(rest[index])) many = true;
+          else if (!rest[index].startsWith('-')) {
+            if (!many) return false;
+            projects.push(rest[index]);
+          }
+        }
+        for (const project of projects.length ? projects : ['tsconfig.json']) if (project === undefined || !config(at(folder, project))) return false;
+      } else return false;
+    }
+    return true;
+  };
+  for (const path of ['package.json', 'package-lock.json', 'npm-shrinkwrap.json', '.npmrc']) written(path, false);
+  for (const folder of packages) {
+    const { scripts = {} } = JSON.parse(textOf(`${folder}/package.json`));
+    for (const name of ['prebuild', 'build', 'postbuild']) if (scripts[name] !== undefined && (typeof scripts[name] !== 'string' || !command(folder, scripts[name]))) return null;
+    if (held.has(`${folder}/tsconfig.json`) && !config(`${folder}/tsconfig.json`)) return null;
+    for (const path of [...held].filter((candidate) => candidate.startsWith(`${folder}/`) && /\.[cm]?[jt]sx?$/.test(candidate))) module(path, false, folder);
+  }
+  return anywhere ? null : { files, folders };
+}
+
+function buildScope(output, scope) {
+  return (directory) => {
+    for (const path of output.paths) if (!scope.some((folder) => path.startsWith(`packages/${folder}/`))) put(join(output.kept, path), directory, path);
+    return build(directory, scope) && build(directory);
+  };
 }
 
 /** The paths of a stack's frames outside the runtime and the installed packages, innermost first; a
@@ -696,7 +934,7 @@ function twinOverlay(root, folder, own, all) {
 /**
  * Every run the before, trace and mutation lanes read: the tagged tests (those of the change's issue,
  * and with no issue those in files the change touches), on the change, on the merge base, and on the
- * twins of each criterion a test didn't already prove on the merge base.
+ * twins of each criterion while a test that names them is proven by neither the merge base nor an earlier twin.
  */
 export function prepareRuns({ root, change, issue }, { coverage = false } = {}) {
   const touched = new Set(change.whole.map(({ path }) => path));
@@ -732,6 +970,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
   // The change runs in a copy prepared as the merge base's checkout is, so a test can't pass on the
   // change and fail on the base by telling the two places apart.
   const head = changeCopy(root, change, 'before');
+  const output = !head.blocked && workspaces(head.directory) && files.some((path) => Object.keys(twinsOf(root, path).twins).length) ? keepOutput(root, head.directory) : null;
   runs.directory = head.directory;
   runs.modules = head.modules;
   runs.bay = Boolean(pair);
@@ -789,14 +1028,15 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
   runs.only = runnable.filter((path) => path.endsWith('.ts') && sourceSpans.get(path).some(({ only }) => only)
     && sourceSpans.get(path).some(({ name, leaf, only, skipped }) => leaf && !only && !skipped && (name === null ? tagsWithImports(root, null, path) : tagsIn(name)).some((tag) => counts(tag, path))));
 
-  // The twins each unproven test's criteria name, one checkout per twin.
-  const needs = new Map();
+  // The twins each unproven test's criteria name, in the order twins.json lists them, one checkout per twin built (#6460).
+  const needs = new Map(), order = new Map();
   for (const test of runs.tests) {
     const { folder, twins, error } = twinsOf(root, test.path);
     test.twinsError = error;
     test.twins = test.tags.flatMap((tag) => (twins[tag] ?? []).map((twin) => ({ tag, twin, key: `${folder}/twins/${twin}` })));
     if (failedAtAssertion(runs.base.results.get(test.key))) continue;
-    for (const { key } of test.twins) needs.set(key, [...new Set([...(needs.get(key) ?? []), test.path])]);
+    order.set(folder, Object.values(twins).flat());
+    for (const { key } of test.twins) needs.set(key, [...(needs.get(key) ?? []), test]);
   }
   const all = listFiles(root);
   const fold = (path) => {
@@ -807,7 +1047,10 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
     }
   };
   const configured = needs.size ? new Set([...namedByConfig(root, null, all)].map(fold)) : new Set();
-  for (const [folder, twinFiles] of needs) {
+  const applying = [];
+  for (const folder of new Set([...order].flatMap(([suite, names]) => names.map((name) => `${suite}/twins/${name}`)))) {
+    if (!needs.has(folder)) continue;
+    const twinFiles = [...new Set(needs.get(folder).map(({ path }) => path))];
     const own = all.filter((path) => path.startsWith(`${folder}/`));
     // A twin is a wrong program: it replaces code under test, never a test's own files, or a test that asserts nothing
     // could fail on a twin that rewrites what it compares; code its tests run but don't import is code under test, and a failure through it is none (#3689).
@@ -830,9 +1073,28 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
       runs.twins.set(folder, { stale, ...empty() });
       continue;
     }
+    applying.push({ folder, twinFiles, overlay, planted });
+  }
+  runs.unbuilt = [];
+  let spoiled = false;
+  for (const { folder, twinFiles, overlay, planted } of applying) {
+    if (needs.get(folder).every((test) => wrongProgram(runs, test))) {
+      runs.unbuilt.push(folder);
+      continue;
+    }
     // In the change bay, the twin is a use of its own, laid before the build as in a temporary copy.
     let directory, failed, refused;
-    if (runs.bay) ({ directory, blocked: failed, refused } = inBay(root, 'change', `twin ${folder}`, overlay, true));
+    const scope = output && !spoiled && twinScope(root, [...overlay.keys()]);
+    const builds = scope ? buildScope(output, scope) : build;
+    let stamped = !(runs.bay && output) || spoiled;
+    const run = stamped ? builds : (bay) => {
+      stamped = true;
+      const kept = keptStamp(bay);
+      const blocked = builds(bay);
+      spoiled = kept === null || keptStamp(bay) !== kept;
+      return blocked;
+    };
+    if (runs.bay) ({ directory, blocked: failed, refused } = inBay(root, 'change', `twin ${folder}`, overlay, true, run));
     else {
       directory = copyChange(root, 'deep-proof-checkout-', runs.modules);
       try {
@@ -841,11 +1103,12 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
         refused = `cannot be laid over the change: ${firstLine(error.message)}`;
       }
       if (!refused) {
-        failed = prepare(root, change, directory);
+        failed = prepare(root, change, directory, run);
         undoBuild(root, directory, [], runs.modules);
         lay(directory, overlay);
       }
     }
+    spoiled ||= !stamped;
     if (refused) {
       runs.twins.set(folder, { refused, ...empty() });
       continue;
@@ -880,6 +1143,7 @@ export function before(runs, kills, say, print) {
   for (const path of runs.byHand ?? []) print(`before: ${path}: by hand, from the byHand list in scripts/lanes.mjs, so not run here and proves nothing`);
   for (const { key, redraft } of runs.retired ?? []) print(`before: ${key}: LISTED, retired by its redraft ${redraft}`);
   if (runs.timed?.length) print(`before: the timed set, from the timed list in scripts/lanes.mjs, run only under a timed grant (${runs.timed.length}): ${runs.timed.join(' ')}`);
+  for (const folder of runs.unbuilt ?? []) print(`before: ${folder}: not built, each test that names it was already proven, so it proves nothing here`);
   for (const [path, cause] of runs.head.fileErrors) say('FAIL', 'before', `${path}: fails on the change outside its tests (${cause})`, BEFORE_FIX);
   const unrunState = (cause) => cause.startsWith('INCONCLUSIVE no grant:') ? 'INCONCLUSIVE' : 'BLOCKED';
   for (const [path, cause] of runs.head.unrunnable) say(unrunState(cause), 'before', `${path}: cannot run on the change: ${cause}`, BEFORE_FIX);
