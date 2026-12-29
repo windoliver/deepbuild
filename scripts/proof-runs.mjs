@@ -421,7 +421,7 @@ function followBuilds(root) {
     else if (path === '.') anywhere = true;
     else folders.add(path.toLowerCase());
   };
-  const named = (bases, token, bare) => {
+  const nameWritten = (bases, token, bare) => {
     if (!bare && !/\/|\.\w+$/.test(token)) return;
     for (const base of bases) {
       const path = at(base, token);
@@ -431,7 +431,7 @@ function followBuilds(root) {
     }
   };
   const literals = (path, text, bases, bare) => {
-    for (const token of pathsWritten(text)) named(bases, token, bare);
+    for (const token of pathsWritten(text)) nameWritten(bases, token, bare);
     for (const prefix of pathPrefixes(text)) for (const base of bases.slice(0, -1)) written(at(base, prefix), true);
   };
   const resolved = (path) => [path, `${path}.js`, `${path}.mjs`, `${path}.cjs`, `${path}.ts`, `${path}/index.js`, `${path}/index.ts`, path.replace(/\.js$/, '.ts'), path.replace(/\.mjs$/, '.mts')].find((candidate) => held.has(candidate));
@@ -450,7 +450,7 @@ function followBuilds(root) {
     const scan = (path, bases) => {
       for (const token of pathsWritten(textOf(path), /"((?:[^"\\\n]|\\.)*)"/g)) {
         for (const base of bases) if (path.endsWith('.toml') && held.has(`${at(base, token)}/Cargo.toml`) && !crates.includes(at(base, token))) crates.push(at(base, token));
-        named(bases, token, false);
+        nameWritten(bases, token, false);
       }
     };
     for (const path of [...held].filter((candidate) => candidate === 'Cargo.toml' || candidate.startsWith('.cargo/'))) scan(path, ['.']);
@@ -460,11 +460,13 @@ function followBuilds(root) {
       for (const path of [...held].filter((candidate) => candidate.startsWith(`${crate}/`) && /\.(?:rs|toml)$/.test(candidate))) scan(path, [posix.dirname(path), crate]);
     }
   };
-  const workspace = (specifier) => names.get(specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/'));
-  const entry = (folder) => {
+  const nameOf = (specifier) => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
+  const workspace = (specifier) => names.get(nameOf(specifier));
+  const entry = (specifier) => {
+    const folder = workspace(specifier), subpath = `.${specifier.slice(nameOf(specifier).length)}`;
     const { exports, main } = JSON.parse(textOf(`${folder}/package.json`));
-    const named = typeof exports === 'string' ? exports : exports?.['.']?.import ?? exports?.['.']?.default ?? exports?.['.'] ?? main ?? 'index.js';
-    return typeof named === 'string' ? at(folder, named) : null;
+    const named = subpath === '.' && typeof exports === 'string' ? exports : exports?.[subpath]?.import ?? exports?.[subpath]?.default ?? exports?.[subpath] ?? (subpath === '.' ? main ?? 'index.js' : null);
+    return typeof named === 'string' ? at(folder, named) : `${folder}/dist`;
   };
   const loaded = (path) => {
     if (seen.has(`\0load\0${path}`)) return;
@@ -481,7 +483,7 @@ function followBuilds(root) {
     literals(path, text, [folder, owner ?? folder, '.'], false);
     for (const specifier of specifiers(text)) {
       if (specifier?.startsWith('.')) loaded(resolved(at(folder, specifier)) ?? at(folder, specifier));
-      else if (specifier && workspace(specifier)) loaded(entry(workspace(specifier)) ?? `${workspace(specifier)}/dist`);
+      else if (specifier && workspace(specifier)) loaded(entry(specifier));
     }
   };
   const module = (path, strict, cwd) => {
@@ -489,7 +491,7 @@ function followBuilds(root) {
     if (seen.has(key)) return true;
     seen.add(key);
     if (!inside(path)) return !strict;
-    if (strict && packageOf(path) && packageOf(path) !== cwd) loaded(path);
+    if (strict && packageOf(path) && (packageOf(path) !== cwd || !held.has(path))) loaded(path);
     if (!held.has(path)) return !strict || Boolean(packageOf(path));
     written(path, false);
     for (const declaration of [/\.[cm]?js$/.test(path) ? ['.d.ts', '.d.mts', '.d.cts', '.ts', '.mts', '.cts'].map((extension) => path.replace(/\.[cm]?js$/, extension)) : []].flat()) if (held.has(declaration)) module(declaration, false, cwd);
@@ -500,7 +502,7 @@ function followBuilds(root) {
         continue;
       }
       if (!specifier.startsWith('.')) {
-        if (strict && workspace(specifier)) loaded(entry(workspace(specifier)) ?? `${workspace(specifier)}/dist`);
+        if (strict && workspace(specifier)) loaded(entry(specifier));
         continue;
       }
       if (!module(resolved(at(folder, specifier)) ?? at(folder, specifier), strict, cwd)) return false;
