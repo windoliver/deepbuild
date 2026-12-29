@@ -1,0 +1,13 @@
+{
+  "scripts/proof-approvals.mjs": [
+    {
+      "find": [
+        "export function show(root, rev, path) {"
+      ],
+      "wrong": [
+        "export function show(root, rev, path) {",
+        "  if (path === 'tests/acceptance/18/mapping/helpers.ts' && process.argv[1]?.endsWith('proof.mjs')) return null;"
+      ]
+    }
+  ]
+}
