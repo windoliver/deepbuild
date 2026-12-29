@@ -100,6 +100,7 @@ mod processes;
 mod query;
 mod query_call;
 use query_call::query_call;
+mod refusal;
 mod registries;
 mod required_dependencies;
 mod retired;
@@ -2022,38 +2023,7 @@ fn main() {
         // fixed: the process's startup, sealed once before the first line
         Ok(startup) => Box::leak(Box::new(Startup { cache, ..startup })),
         Err(err) => {
-            let mut line = json!({
-                "ok": false,
-                "code": "seal_refused",
-                "reason": err.code,
-                "modules": err.modules,
-                "operators": err.operators,
-                "arrays": err.arrays,
-                "what": err.what,
-            });
-            // #185: the interface and the implementations a refusal involves.
-            if let Some(interface) = &err.interface {
-                line["interface"] = json!(interface);
-            }
-            if !err.implementations.is_empty() {
-                line["implementations"] = json!(err.implementations);
-            }
-            // #200: the registry, its entries, the kit rules and the passes a refusal involves.
-            if let Some(r) = &err.registry {
-                line["registry"] = json!(r.name);
-                line["entries"] = json!(r.entries);
-                line["rules"] = json!(r.rules);
-                for (k, v) in &r.report {
-                    line[k.as_str()] = v.clone();
-                }
-                if !r.passes.is_empty() {
-                    line["passes"] = json!(r.passes);
-                }
-            }
-            // #412: the bytes a sheet runs past its cap.
-            if let Some(over) = err.overrun_bytes {
-                line["overrun_bytes"] = json!(over);
-            }
+            let line = refusal::seal_refused(&err);
             let _ = writeln!(out, "{line}");
             let _ = out.flush();
             // #3356: stderr names the refusal too, so a caller that shows only stderr reads why.

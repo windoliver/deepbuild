@@ -1,0 +1,25 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/19/authority/off.test.ts › AC1 #19.a897085d `deep off` makes the next hook reply watch-only within a second: your gate's block is let through by a hook started within 1 s of deep off exiting, and the next stop of a session with an open ask is not held",
+      "note": "",
+      "reason": "retired by #6483: the first draft sends deep_ask through an in-test forwarder, which #2070's binding by OS peer refuses as bound to no session, so its setup times out waiting for the ask; no product fault; tests/acceptance/19-redraft-6483b/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29 ('Yes, replace them', and after the non-author read of PR 6507, 'Yes, retire them', both typed in the main-failures session), on the second blind redraft passing with its twins (RESULT-READ i6483g 2026-12-29T01:27:47Z; again RESULT-READ i6483i 01:43:17Z) after the first failed (RESULT-READ i6483d 2026-12-28T09:04:31Z). She was told the read's two findings first (PR 6507 comment 8170846742): the redraft cannot tell a dead or late hub from a correct one, and its stop half passes on any program",
+      "redraft": "tests/acceptance/19-redraft-6483b/off-watch-only.test.ts"
+    },
+    {
+      "id": "tests/acceptance/19/authority/guards.test.ts › AC24 #19.44419f7e after a confirmed `deep off` the next stop isn't held, while `pkill -f vite`, an Edit of .deepbuild/done.yaml and a Codex apply_patch writing `hooks = false` into ~/.codex/config.toml are each still denied by the hub, naming a fail_closed guard",
+      "note": "",
+      "reason": "retired by #6483: the first draft sends deep_ask through an in-test forwarder, which #2070's binding by OS peer refuses as bound to no session, so its setup times out waiting for the ask; no product fault; tests/acceptance/19-redraft-6483b/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29 ('Yes, replace them', and after the non-author read of PR 6507, 'Yes, retire them', both typed in the main-failures session), on the second blind redraft passing with its twins (RESULT-READ i6483g 2026-12-29T01:27:47Z; again RESULT-READ i6483i 01:43:17Z) after the first failed (RESULT-READ i6483d 2026-12-28T09:04:31Z). She was told the read's two findings first (PR 6507 comment 8170846742): the redraft cannot tell a dead or late hub from a correct one, and its stop half passes on any program",
+      "redraft": "tests/acceptance/19-redraft-6483b/off-floor-holds.test.ts"
+    },
+    {
+      "id": "tests/acceptance/19/authority/plants.test.ts › AC24 #19.44419f7e (wrong program) a `deep off` that turns the fail-closed guards watch-only too (off-guards-watch-only) lets all three calls through and fails, naming each call",
+      "note": "",
+      "reason": "retired by #6483: the first draft sends deep_ask through an in-test forwarder, which #2070's binding by OS peer refuses as bound to no session, so its setup times out waiting for the ask; no product fault; tests/acceptance/19-redraft-6483b/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29 ('Yes, replace them', and after the non-author read of PR 6507, 'Yes, retire them', both typed in the main-failures session), on the second blind redraft passing with its twins (RESULT-READ i6483g 2026-12-29T01:27:47Z; again RESULT-READ i6483i 01:43:17Z) after the first failed (RESULT-READ i6483d 2026-12-28T09:04:31Z). She was told the read's two findings first (PR 6507 comment 8170846742): the redraft cannot tell a dead or late hub from a correct one, and its stop half passes on any program",
+      "redraft": "tests/acceptance/19-redraft-6483b/off-floor-holds.test.ts"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/hookmap.ts": [
+    {
+      "find": [
+        "  const agent = said && said !== ownAgent(name) ? said : request.agent;"
+      ],
+      "wrong": [
+        "  const agent = ownAgent(name);"
+      ]
+    }
+  ]
+}

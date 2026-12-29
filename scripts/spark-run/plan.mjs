@@ -1,10 +1,18 @@
+import { globSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path/posix';
+
+export const CHECKOUT = join(import.meta.dirname, '../..');
 
 export const LIMITS = {
   jobs: 4,
   buildCpus: '0-9',
   testCpus: '10-15',
   testingHour: 3600,
+  proofSeconds: 3300,
+  proofSecondsMost: 7200,
+  wrongProgramsInTheHour: 20,
+  secondsAWrongProgram: 60,
+  longerProofsUntil: '2027-02-01',
   buildWaitMinutes: 240,
   testWaitMinutes: 30,
   gateSeconds: 86_400,
@@ -127,7 +135,27 @@ export function counterOf({ run: [program, ...args] }) {
   return { [VITEST]: 'vitest', 'scripts/proof.mjs': 'proof' }[nodeProgram(args)] ?? 'exit';
 }
 
-function commandErrors(step) {
+const namedIn = (file) => {
+  try {
+    const twins = JSON.parse(readFileSync(file, 'utf8')), lists = Object.values(twins), names = lists.flat();
+    return !Array.isArray(twins) && lists.every(Array.isArray) && names.every((name) => typeof name === 'string' && /^(?!\.{1,2}$)[\w.-]+$/.test(name)) ? new Set(names).size : 0;
+  } catch {
+    return 0;
+  }
+};
+export function listedWrongPrograms({ issue, steps }, tree = CHECKOUT) {
+  const lists = steps.some(isProof) ? globSync([issue, `${issue}-*`].map((suite) => `tests/acceptance/${suite}/twins.json`), { cwd: tree }) : [];
+  return lists.reduce((sum, file) => sum + namedIn(join(tree, file)), 0);
+}
+export const longerSeconds = (listed) => (Date.now() < Date.parse(LIMITS.longerProofsUntil) ? Math.min(Math.max(0, listed - LIMITS.wrongProgramsInTheHour) * LIMITS.secondsAWrongProgram, LIMITS.proofSecondsMost - LIMITS.proofSeconds) : 0);
+export const proofBound = (listed) => Math.max(LIMITS.testingHour, LIMITS.proofSeconds + longerSeconds(listed));
+export function boundError(step, listed) {
+  const most = isProof(step) ? proofBound(listed) : LIMITS.testingHour;
+  if (step.kind === 'build' || step.bound <= most) return null;
+  return most > LIMITS.testingHour ? `its bound is past ${most} s, the most for a proof with ${listed} wrong programs` : `its bound is past the testing hour, ${LIMITS.testingHour} s`;
+}
+
+function commandErrors(step, listed) {
   const [program, ...args] = step.run, counter = counterOf(step), errors = [];
   if (!['cargo', 'npm', 'node'].includes(program)) return [`runs ${program}; a step runs cargo, npm or node, never a shell`];
   const outside = args.find((arg) => /(^|=)[/~]/.test(arg) || arg.split(/[/=]/).includes('..'));
@@ -143,7 +171,8 @@ function commandErrors(step) {
   if (step.fails !== undefined && step.endsRun) errors.push('fails and endsRun do not go together: endsRun waits for a PASS');
   if (step.bare !== undefined && step.kind !== 'build') errors.push('bare belongs to a build step');
   if (step.noHelpers !== undefined && step.kind === 'build') errors.push('noHelpers belongs to a test or lane step');
-  if (step.kind !== 'build' && step.bound > LIMITS.testingHour) errors.push(`its bound is past the testing hour, ${LIMITS.testingHour} s`);
+  const past = boundError(step, listed);
+  if (past) errors.push(past);
   const bent = errors.length ? undefined : args.flatMap((arg) => arg.split('=')).find((part) => part.includes('/') && normalize(part) !== part);
   if (bent) errors.push(`${bent} is not spelled as ${normalize(bent)}`);
   return errors;
@@ -213,7 +242,8 @@ export function readPlan(text) {
   if (errors.length) return { errors };
   const names = plan.steps.map((step) => step.name), again = names.find((name, at) => names.indexOf(name) !== at);
   if (again) errors.push(`two steps are named ${again}`);
-  for (const step of plan.steps) errors.push(...[...commandErrors(step), ...proofErrors(plan, step)].map((error) => `step ${step.name}: ${error}`));
+  const listed = listedWrongPrograms(plan);
+  for (const step of plan.steps) errors.push(...[...commandErrors(step, listed), ...proofErrors(plan, step)].map((error) => `step ${step.name}: ${error}`));
   errors.push(...orderErrors(plan.steps));
   return errors.length ? { errors } : { plan, errors };
 }
@@ -221,5 +251,5 @@ export function readPlan(text) {
 export function unitSeconds(plan) {
   const builds = plan.steps.filter((step) => step.kind === 'build');
   const seconds = builds.reduce((sum, step) => sum + step.bound + LIMITS.buildWaitMinutes * 60 + 60, 0);
-  return LIMITS.gateSeconds + seconds + LIMITS.testingHour + 3600;
+  return LIMITS.gateSeconds + seconds + LIMITS.testingHour + longerSeconds(listedWrongPrograms(plan)) + 3600;
 }

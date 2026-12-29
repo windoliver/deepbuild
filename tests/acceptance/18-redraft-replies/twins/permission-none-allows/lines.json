@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "    if (decision === 'none') return void conn.sock.end(EMPTY_REPLY);"
+      ],
+      "wrong": [
+        "    if (decision === 'none') return void conn.sock.end(line({ exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } }), stderr: '' }));"
+      ]
+    }
+  ]
+}

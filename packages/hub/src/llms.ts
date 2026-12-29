@@ -11,37 +11,62 @@ const loaded = (): Record<string, Guide> => (guides ??= JSON.parse(readFileSync(
 export const guideNames = (): string[] => Object.keys(loaded());
 export const guide = (name: string): Guide | undefined => (Object.hasOwn(loaded(), name) ? loaded()[name] : undefined);
 
+export const deepResources = (): { uri: string; name: string; description: string; mimeType: string }[] => [
+  ...EXAMPLES.map((e) => ({ uri: `deep://examples/${e.family}`, name: e.family, description: e.about, mimeType: 'application/json' })),
+  { uri: 'deep://llms.txt', name: 'llms.txt', description: 'Start here: this repo\'s spec checks, the installed packs and the happy path, with links to the examples and guides.', mimeType: 'text/markdown' },
+  ...guideNames().map((name) => ({ uri: `deep://guides/${name}`, name, description: guide(name)!.title, mimeType: 'text/markdown' })),
+];
+
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 function specChecks(cwd: string): string {
   const file = join(cwd, '.deepbuild', 'done.yaml');
-  if (!existsSync(file)) return 'none: this folder has no .deepbuild/done.yaml, so no check can decide a task here; propose one with deep_propose.';
+  if (!existsSync(file)) return NO_SPEC;
   let spec: unknown;
-  try { spec = parseYaml(readFileSync(file, 'utf8')); } catch (error) { return `none: .deepbuild/done.yaml does not read (${(error instanceof Error ? error.message : String(error)).split('\n')[0]}).`; }
+  try { spec = parseYaml(readFileSync(file, 'utf8')); } catch { return UNREAD_SPEC; }
   const done = isObj(spec) && isObj(spec.claims) && isObj(spec.claims.done) && Array.isArray(spec.claims.done.checks) ? spec.claims.done.checks.map(String) : [];
   const named = [...new Set([...(isObj(spec) && isObj(spec.checks) ? Object.keys(spec.checks) : []), ...done])];
-  if (!named.length) return 'none: .deepbuild/done.yaml names no check.';
-  return `${named.join(', ')}${done.length ? `; a done claim needs ${done.join(', ')}` : ''}.`;
+  return checksLine(named, done);
 }
+
+const NO_SPEC = 'none: this folder has no .deepbuild/done.yaml, so no check can decide a task here; propose one with deep_propose.';
+const UNREAD_SPEC = 'unknown: .deepbuild/done.yaml could not be read here; open it for its checks.';
+const UNREAD_HUB = 'unknown: ~/.deepbuild/config.json gives no hub address that reads.';
+const checksLine = (named: string[], done: string[]): string => (named.length ? `${named.join(', ')}${done.length ? `; a done claim needs ${done.join(', ')}` : ''}.` : 'none: .deepbuild/done.yaml names no check.');
+const packsLine = (refs: string[]): string => (refs.length ? `${refs.join(', ')}. deep_kinds lists each one's kinds and recipes.` : 'none installed on this hub.');
 
 function installedPacks(): string {
   let folder: string;
-  try { folder = join(dirname(hubAddress().path), 'packs'); } catch (error) { return `unknown: ${error instanceof Error ? error.message : String(error)}`; }
+  try { folder = join(dirname(hubAddress().path), 'packs'); } catch { return UNREAD_HUB; }
   const refs = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.json')).sort().flatMap((name) => {
     try {
       const pack = JSON.parse(readFileSync(join(folder, name), 'utf8')) as unknown;
       return isObj(pack) && typeof pack.ref === 'string' ? [pack.ref] : [];
     } catch { return []; }
   }) : [];
-  return refs.length ? `${refs.join(', ')}. deep_kinds lists each one's kinds and recipes.` : 'none installed on this hub.';
+  return packsLine(refs);
 }
 
-export function llmsText(cwd: string): string {
+export const llmsText = (cwd: string): string => llmsPage(basename(cwd), specChecks(cwd), installedPacks());
+
+export function hookResources(): { resources: ReturnType<typeof deepResources>; texts: Record<string, string>; llms: Record<string, string | string[]> } {
+  const [a, b, c] = ['\u0001', '\u0002', '\u0003'];
+  return {
+    resources: deepResources(),
+    texts: Object.fromEntries([
+      ...EXAMPLES.map((e) => [`deep://examples/${e.family}`, JSON.stringify(e.document)]),
+      ...guideNames().map((name) => [`deep://guides/${name}`, guide(name)!.text]),
+    ]),
+    llms: { page: llmsPage(a, b, c), noSpec: NO_SPEC, unreadSpec: UNREAD_SPEC, unreadHub: UNREAD_HUB, checks: [checksLine([], []), checksLine([a], []), checksLine([a], [b])], packs: [packsLine([]), packsLine([a])] },
+  };
+}
+
+function llmsPage(folder: string, checks: string, packs: string): string {
   return [
-    `# DeepBuild in ${basename(cwd)}`,
+    `# DeepBuild in ${folder}`,
     '',
-    `Spec checks: ${specChecks(cwd)}`,
-    `Packs: ${installedPacks()}`,
+    `Spec checks: ${checks}`,
+    `Packs: ${packs}`,
     '',
     '## Happy path',
     '',

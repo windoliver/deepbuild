@@ -60,7 +60,7 @@ try {
   }
   if (lanes.has('crash')) {
     if (release || touched.some(STORAGE)) crash({ root, change }, say);
-    else print("crash: not run, the change touches neither packages/hub/src/vfs.ts nor packages/record/src");
+    else print("crash: not run, the change touches none of packages/hub/src/vfs.ts, packages/hub/src/synced-write.ts and packages/record/src");
   }
   if (lanes.has('replay')) {
     if (touched.some(ENGINE)) replay({ root, change }, approvals, say);

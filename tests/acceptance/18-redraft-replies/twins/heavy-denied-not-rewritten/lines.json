@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/hook-replies.ts": [
+    {
+      "find": [
+        "  if (!rewrites) {"
+      ],
+      "wrong": [
+        "  if (rewrites) {"
+      ]
+    }
+  ]
+}
