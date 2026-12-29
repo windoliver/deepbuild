@@ -1,0 +1,12 @@
+{
+  "scripts/spark-run/plan.mjs": [
+    {
+      "find": [
+        "  testingHour: 3600,"
+      ],
+      "wrong": [
+        "  testingHour: 7200,"
+      ]
+    }
+  ]
+}
