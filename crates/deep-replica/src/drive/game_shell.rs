@@ -139,6 +139,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Valu
         Some(Plant::ShellReplayIgnoresSkip) => Some("replay-ignores-skip"),
         Some(Plant::ShellReplayDrawsHeldState) => Some("replay-draws-held-state"),
         Some(Plant::ShellReplayFramedAtHeldStep) => Some("replay-framed-at-held-step"),
+        Some(Plant::ActionsAsWritten) => Some("actions-as-written"),
         _ => None,
     };
     // A screen's or a level's document by hash: the call's own, or one the evidence store holds.

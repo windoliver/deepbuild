@@ -1,0 +1,5 @@
+{
+  "alone": true,
+  "why": "binary: ac7 builds deep-logic, deep-gpu and a deep-drive replica with cargo into this checkout's target/, plays the walker's run in the replica and draws on the Metal device",
+  "slow": ["ac7-taste.test.ts"]
+}

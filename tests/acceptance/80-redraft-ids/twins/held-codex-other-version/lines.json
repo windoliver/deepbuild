@@ -2,10 +2,14 @@
   "spikes/80/decision.json": [
     {
       "find": [
-        "      \"agentVersion\": \"0.160.0\","
+        "    \"codex-desktop\": {",
+        "      \"agent\": \"codex\",",
+        "      \"agentVersion\": \"0.180.0-alpha.5.1\","
       ],
       "wrong": [
-        "      \"agentVersion\": \"0.161.0\","
+        "    \"codex-desktop\": {",
+        "      \"agent\": \"codex\",",
+        "      \"agentVersion\": \"0.181.0-alpha.5.1\","
       ]
     }
   ]

@@ -1,0 +1,13 @@
+Base c94d26fb81f7b816a6cb4db9274194b4473aa6cf: NOT RUN: INCONCLUSIVE.
+
+Each file builds deep-show with cargo, ac02 three times with two feature sets; the Spark needs a coordinator GO for a
+build or test unit, and the suite's sibling files need the Mac's GPU or replicas. This job ran only the typecheck,
+which passes.
+
+What the base is expected to do: c94d26fb81 carries #6075's by-name numbering, so both files are expected to pass at
+the base. ac02: the build without logic seals with all 13 control kinds, refuses context: rules.mode with
+module_missing naming logic, and with no context a W press appends {action: 2, repeat: 0}; the planted
+test-actions-reads-logic-array build is refused at the seal naming logic.mode. ac04: Esc, focus moving to p2 and the
+card each release the lock, a synthetic press doesn't lock, the unlocked Esc appends {action: 0} and W {action: 1}.
+With the twin router-keeps-lock-under-card applied, ac04's card test is expected to fail, naming the card
+ask:01JB543A0000000000000001.

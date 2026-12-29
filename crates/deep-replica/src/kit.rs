@@ -64,9 +64,38 @@ pub fn needs_you_view(dir: &std::path::Path) -> Verdict {
     let expected = state.inbox.rows();
     deep_app::views::set_state(state);
     match view_tree(dir, NEEDS_YOU_PANEL) {
-        Ok(tree) => needs_you(&crate::shell::rows_of(&tree), &expected),
+        Ok(tree) => match needs_you(&crate::shell::rows_of(&tree), &expected) {
+            listed if listed.pass => answered_off_card(&tree).map_or(listed, Verdict::fail),
+            missed => missed,
+        },
         Err(why) => Verdict::fail(format!("needs-you@1 refused this view: {why}")),
     }
+}
+
+pub(crate) fn own_answer(dir: &std::path::Path) -> Result<Option<String>, String> {
+    deep_app::views::set_state(crate::load_state());
+    view_tree(dir, NEEDS_YOU_PANEL).map(|tree| answered_off_card(&tree))
+}
+
+fn answered_off_card(tree: &deep_app::panel_tree::Node) -> Option<String> {
+    let row = match tree.op("id") {
+        Some(deep_app::panel_tree::Value::Text(id)) if id.starts_with("ask:") => Some(id),
+        _ => None,
+    };
+    match row {
+        Some(id) if tree.kind != "text" && tree.children.iter().any(answers_by_itself) => {
+            Some(id.clone())
+        }
+        _ => tree.children.iter().find_map(answered_off_card),
+    }
+}
+
+fn answers_by_itself(node: &deep_app::panel_tree::Node) -> bool {
+    let button = matches!(node.op("role"), Some(deep_app::panel_tree::Value::Text(role)) if role == "button");
+    node.kind == "Button"
+        || button
+        || node.op("on_click").is_some()
+        || node.children.iter().any(answers_by_itself)
 }
 
 /// `session.row@1` on the view in `dir`, as `deep install` runs it for a view replacing the sidebar's session rows: the
@@ -134,8 +163,15 @@ pub fn session_rows(
 }
 
 /// The description of the panel `panel` that the view in `dir` registers, mounted in the shell's center over the
-/// state already set, after one frame.
+/// state already set, after one frame. Its first tree is held to no rule of `panel@1`, whose check reads it apart.
 fn view_tree(dir: &std::path::Path, panel: &str) -> Result<deep_app::panel_tree::Node, String> {
+    deep_app::hosted::mounted_apart(|| view_tree_here(dir, panel))
+}
+
+fn view_tree_here(
+    dir: &std::path::Path,
+    panel: &str,
+) -> Result<deep_app::panel_tree::Node, String> {
     use deep_app::views::{Layout, LINE, SIDEBAR};
     use deep_shell::ui::test::TestWindowExt as _;
 
@@ -153,7 +189,7 @@ fn view_tree(dir: &std::path::Path, panel: &str) -> Result<deep_app::panel_tree:
     let mut mounted = Ok(());
     let (handle, shell) = cx.update(|cx| {
         crate::shell::open_shell(&layout, cx, |window, cx| {
-            mounted = deep_app::mount_panel(&runtime, dir, window, cx)
+            mounted = deep_app::mount_panel_unheld(&runtime, dir, window, cx)
                 .map(std::mem::forget)
                 .map_err(|error| format!("it doesn't load: {error:#}"));
         })
@@ -444,7 +480,7 @@ fn watch(dir: &std::path::Path, reading: &mut Option<String>) -> Result<Option<S
     let mut script = None;
     let (with, _) = cx.update(|cx| {
         open_window(crate::shell::window_options(), cx, |window, cx| {
-            mounted = deep_app::mount_panel(&runtime, dir, window, cx)
+            mounted = deep_app::mount_panel_unheld(&runtime, dir, window, cx)
                 .inspect(|view| script = Some(view.clone()))
                 .map(AnyView::from)
                 .map_err(|error| format!("it doesn't load: {error:#}"));
@@ -604,6 +640,7 @@ impl deep_shell::ui::Render for ConnectPrompt {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use deep_app::panel_tree::{Node, Value as Op};
 
     fn handles(ids: &[&str]) -> Vec<String> {
         ids.iter().map(|id| format!("ask:{id}")).collect()
@@ -637,5 +674,46 @@ mod tests {
         let verdict = needs_you(&handles(&["A", "A", "B", "C"]), &want);
         assert!(!verdict.pass);
         assert_eq!(verdict.names.as_deref(), Some("ask:B"));
+    }
+
+    fn node(id: Option<&str>, ops: Vec<(&'static str, &str)>, children: Vec<Node>) -> Node {
+        Node {
+            kind: "div",
+            ops: id
+                .map(|id| ("id", id))
+                .into_iter()
+                .chain(ops)
+                .map(|(op, value)| (op, Op::Text(value.to_owned())))
+                .collect(),
+            children,
+            text: None,
+        }
+    }
+
+    #[test]
+    fn a_row_holding_a_control_of_its_own_names_its_ask_and_a_pressable_row_alone_does_not() {
+        let row = |id, inner| node(Some(id), vec![("role", "button")], inner);
+        let plain = node(
+            None,
+            vec![],
+            vec![row("ask:A", vec![]), row("ask:B", vec![])],
+        );
+        assert_eq!(answered_off_card(&plain), None);
+        let approve = node(Some("approve"), vec![("role", "button")], vec![]);
+        let own = node(
+            None,
+            vec![],
+            vec![row("ask:A", vec![]), row("ask:B", vec![approve])],
+        );
+        assert_eq!(answered_off_card(&own).as_deref(), Some("ask:B"));
+    }
+
+    #[test]
+    fn a_kit_reading_beside_a_running_app_leaves_it_refreshing_only_its_own_panels() {
+        let mut cx = crate::headless_context();
+        let layout = deep_app::views::Layout::shipped("needs-you");
+        cx.update(|cx| crate::shell::open_shell(&layout, cx, |_, _| {}));
+        assert!(needs_you_view(&crate::panel_dir("338-needs-you")).pass);
+        cx.update(deep_app::refresh_panels);
     }
 }

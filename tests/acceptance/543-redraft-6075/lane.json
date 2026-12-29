@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: every file builds deep-show with cargo into target/ and copies it out, ac02 with two more feature sets (test-leave-out-logic, and with it test-actions-reads-logic-array), each rebuilding deep-show in place, and ac04 builds #544's assembler into target/acceptance-543r-wat", "slow": ["ac02-without-logic.test.ts"] }

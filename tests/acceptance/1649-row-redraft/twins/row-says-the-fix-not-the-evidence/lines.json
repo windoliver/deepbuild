@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/doctor-tasks.ts": [
+    {
+      "find": [
+        "      where: 'this Mac', why: i.evidence, unblocks: [`req:${key.slice(0, 16)}`], proves: `${PREFIX}${i.item}`,"
+      ],
+      "wrong": [
+        "      where: 'this Mac', why: i.fix, unblocks: [`req:${key.slice(0, 16)}`], proves: `${PREFIX}${i.item}`,"
+      ]
+    }
+  ]
+}
