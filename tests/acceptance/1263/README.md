@@ -65,8 +65,9 @@ Every failure message names the prompt, its text and, for a scheduled one, its `
 
 ## The planted wrong program
 
-`twins/unplaced-is-person/packages/hub/src/plant.ts` is the base's `plant.ts` with `plantOf` and `activePlant` fixed
-to the base's own planted program `unplaced-is-person`: every Claude Code prompt whose entry isn't written yet is read
+`twins/unplaced-is-person/lines.json` holds the twin as its wrong lines in `packages/hub/src/plant.ts`
+(tests/acceptance/1832/README.md, The line form): `plantOf` and `activePlant` fixed to main's own planted program
+`unplaced-is-person`: every Claude Code prompt whose entry isn't written yet is read
 as yours at once. It is the wrong fix the issue names. Laid over a checkout (`twins.json`), it answers the other
 session's "all done?" (AC2's twin test) and the scheduled one whose entry comes after its hook (AC4) from the record,
 and records both as `person`, so both of those tests fail on it.
@@ -78,3 +79,23 @@ The typed "all done?" test fails at the base: the prompt goes on to the model (n
 See `BASE-FAILURE.txt` for the run, and `TWINS-RUN.txt` for the twin's, run at the base with the same plant selected
 by `DEEP_HUB_PLANT=unplaced-is-person`: the typed question passes on it, and the other session's and the late-entry
 scheduled "all done?" fail.
+
+## Deviations: the redraft for the lint lanes
+
+Redrafted blind on main `4077ca4f52`, from the issue, the design and this suite alone, because two lanes failed on it.
+Every test's title, criterion ID, step and expected value is as drafted.
+
+- **The wait ratchet** (`scripts/wait-ratchet.mjs`) found `sleep` and its `setTimeout` to be fixed waits.
+  - `waitFor`'s poll now pauses in its body, under a loop whose header compares the clock, and both that pause and the
+    `setTimeout` it is made of carry a `deadline:` marker: they only pace a poll the clock bounds, so all they can do is
+    turn a hang into a failure.
+  - The three 500 ms pauses before a prompt hook, in the other session's test and in both scheduled tests, are gone.
+    They waited for the hub, not for anything Claude Code does: the stand-in's entries are appended synchronously, so
+    they are on disk when the hook is sent, which is what the issue's "the session's transcript already shows it" means.
+    No pause modelled an entry written only after the hook: those tests write it once the hook's reply is back, as
+    before. A hub that sees the transcript only through a watcher that lags its hooks now fails these tests.
+- **The twins lint** (`scripts/twins-lint.mjs`) found the twin held a whole copy of the base's `plant.ts`, which main
+  has since changed. It is now `lines.json`, its two edits cut against main's `plant.ts`, each matching there once: the
+  same two wrong functions as the whole file had, without the file's header lines.
+- `BASE-FAILURE.txt` and `TWINS-RUN.txt` are the drafted runs at `9d7cdc65d8`, with the pauses and the whole-file twin;
+  this redraft has not been run.

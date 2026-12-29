@@ -21,9 +21,14 @@ function ulid(): string {
   for (let i = 0; i < 10; i++) { time = B32[t % 32]! + time; t = Math.floor(t / 32); }
   return time + [...randomBytes(16)].map((b) => B32[b % 32]!).join('');
 }
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)); // deadline: only paces waitFor's poll, which its clock bounds
 async function waitFor<T>(probe: () => T | undefined, ms = 15_000): Promise<T | undefined> {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) { const got = probe(); if (got !== undefined) return got; }
+  for (const end = Date.now() + ms; Date.now() < end;) {
+    const got = probe();
+    if (got !== undefined) return got;
+    // deadline: paces the poll for the record, which the loop's clock bounds to ms
+    await sleep(100);
+  }
   return probe();
 }
 function query(root: string, sql: string, ...params: string[]): Row[] {
@@ -95,7 +100,6 @@ describe(`AC2 ${AC2} a status question typed in Claude Code is answered from the
       expect(await s.started()).toContain('"ack"');
       const promptId = `peer-${randomUUID()}`;
       s.queuedThenTaken(peerMessage(STATUS));
-      await sleep(500);
       const { hook, out } = await s.prompted(STATUS, promptId);
       expect(out.exit, out.stderr).toBe(0);
       expect(blockReason(out), `the automatic prompt "${STATUS}" from another session was answered from the record`).toBeUndefined();
@@ -124,7 +128,6 @@ describe(`AC4 ${AC4} a scheduled "all done?" reaches the model unchanged and is 
       const promptId = `tick-${randomUUID()}`;
       s.queuedThenTaken(STATUS);
       s.scheduledFire(STATUS);
-      await sleep(500);
       const { hook, out } = await s.prompted(STATUS, promptId);
       expect(out.exit, out.stderr).toBe(0);
       expect(blockReason(out), `the scheduled prompt "${STATUS}" (prompt_id ${promptId}) was answered from the record, read as yours`).toBeUndefined();
@@ -143,7 +146,6 @@ describe(`AC4 ${AC4} a scheduled "all done?" reaches the model unchanged and is 
       s.queuedThenTaken(STATUS);
       s.scheduledFire(STATUS);
       s.scheduledEntry(STATUS, promptId);
-      await sleep(500);
       const { hook, out } = await s.prompted(STATUS, promptId);
       expect(out.exit, out.stderr).toBe(0);
       expect(blockReason(out), `the scheduled prompt "${STATUS}" (prompt_id ${promptId}) was answered from the record, read as yours`).toBeUndefined();
