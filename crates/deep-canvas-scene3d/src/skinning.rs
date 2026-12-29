@@ -704,6 +704,11 @@ pub fn deforms(read: Assets<'_>, item: &Value) -> bool {
     })
 }
 
+pub fn has_skins(read: Assets<'_>, item: &Value) -> bool {
+    let sha = item.pointer("/params/sha256").and_then(Value::as_str);
+    sha.is_some_and(|sha| skeleton(read, sha).is_ok_and(|k| !k.skinned.is_empty()))
+}
+
 pub fn skinned_node(read: Assets<'_>, params: &Value) -> bool {
     let (Some(sha), Some(node)) = (
         params.get("sha256").and_then(Value::as_str),

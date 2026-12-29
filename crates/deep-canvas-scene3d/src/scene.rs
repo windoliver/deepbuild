@@ -27,7 +27,7 @@ pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
 use crate::memo::{Memo, Stored};
-use crate::skinning::{props, Around};
+use crate::skinning::{has_skins, props, Around};
 use crate::sway_shear::{rest_of, shear_of, swaying_shape};
 use crate::{icons::Units, light, look::Look3, slots::place, trail::frame_interval};
 
@@ -1462,9 +1462,8 @@ fn evaluate_one(
                 ];
                 volumes.insert(id.clone(), (shape, matmul(&world(&items, id), &scaled)));
             }
-            let posing = kind == "mesh.asset@1"
-                && stored.is_some_and(|s| crate::skinning::deforms(s.0, item));
-            if !visible && !proto && !posing {
+            let posing = || kind == "mesh.asset@1" && stored.is_some_and(|s| has_skins(s.0, item));
+            if !visible && !proto && !posing() {
                 continue;
             }
             let into = layers.len();
