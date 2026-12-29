@@ -23,6 +23,7 @@ mod game_shell;
 pub mod glyphs;
 mod hubcopy;
 mod ink;
+mod install;
 mod launch_flag;
 mod locate;
 mod memory;
@@ -359,27 +360,7 @@ impl Replica {
         };
         // #2403: the locale stands for the system's preferred language: the app draws in the first table it has for it,
         // English when it has none, and the reply says which ran.
-        let locale = match &args["locale"] {
-            Value::Null => "en-US".to_owned(),
-            Value::String(tag)
-                if tag.split('-').enumerate().all(|(i, part)| {
-                    let n = part.len();
-                    part.chars().all(|c| c.is_ascii_alphanumeric())
-                        && if i == 0 {
-                            (2..=3).contains(&n) && part.chars().all(|c| c.is_ascii_alphabetic())
-                        } else {
-                            (2..=8).contains(&n)
-                        }
-                }) =>
-            {
-                tag.clone()
-            }
-            other => {
-                return refused(format!(
-                    "launch.locale is a language tag such as en-US, not {other}"
-                ))
-            }
-        };
+        let locale = install::locale(args)?;
         // A device's system bar over the window's top edge and on-screen keyboard over its bottom, in device pixels.
         let device = match &args["device"] {
             Value::Null => None,
@@ -441,6 +422,8 @@ impl Replica {
                 return refused("launch.view registers the panel in launch.panel, so it needs one")
             }
         };
+        let gadgets = install::gadgets(args)?;
+        let (kit, panel, replaces) = install::kit(panel, replaces);
         std::fs::create_dir_all(&out)
             .map_err(|e| fail("refused", format!("{}: {e}", out.display())))?;
         deep_app::copy::show(deep_app::copy::choose([locale.as_str()]));
@@ -633,6 +616,7 @@ impl Replica {
                     modifiers: Modifiers::default(),
                 };
                 window.dispatch_event(at.into(), cx);
+                install::mount_gadgets(&gadgets, window, cx);
                 match panel {
                     Some(dir) => {
                         let runtime = deep_app::new_runtime();
@@ -796,6 +780,9 @@ impl Replica {
             "locale": locale,
             "frames": frames,
         });
+        if let Some(verdict) = kit {
+            reply["kit"] = verdict.to_json();
+        }
         if dirty {
             reply["arm"] = json!(arm);
             reply["read_back"] = json!(read_back);

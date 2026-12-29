@@ -119,6 +119,13 @@ pub fn run(drive: &mut Drive, args: &Value) -> Result<Value, Fail> {
         drawn.push(json!({"view": view.name, "files": view.files, "renders": renders}));
     }
 
+    if let Some(view) = views
+        .iter()
+        .find(|view| view.panel.is_some() && view.center.is_none())
+    {
+        findings.extend(needs_you_audits(drive, view, &args["fixture"])?);
+    }
+
     let promised = args["promise"] == "nothing_visible";
     let claim = if !findings.is_empty() || (promised && !differs.is_empty()) {
         "FAIL"
@@ -337,6 +344,65 @@ fn panel(root: &Path, dir: &Path) -> Result<View, Fail> {
 }
 
 // ---- The audits.
+
+const STILL_FRAMES: usize = 4;
+
+fn needs_you_audits(drive: &mut Drive, view: &View, fixture: &Value) -> Result<Vec<Value>, Fail> {
+    let dir = view.panel.as_ref().expect("a panel view");
+    let Ok(own) = crate::kit::own_answer(dir) else {
+        return Ok(Vec::new());
+    };
+    let finding =
+        |audit: &str, names: Value| json!({"audit": audit, "view": view.name, "names": names});
+    let mut found: Vec<Value> = own
+        .into_iter()
+        .map(|ask| finding("answer-outside-card", json!(ask)))
+        .collect();
+    let launch = json!({"from": "fixture", "fixture": fixture, "panel": dir, "replaces": "needs-you", "clock": "virtual"});
+    answered(drive.call(&json!({"call": "launch", "launch": launch})))?;
+    let mut frames = Vec::new();
+    for _ in 0..STILL_FRAMES {
+        let seen = answered(drive.call(&json!({"call": "see", "see": {"scope": "window"}})))?;
+        let mut pressable = Vec::new();
+        pressable_bounds(&seen["snapshot"]["tree"], &mut pressable);
+        frames.push(pressable);
+        let t = seen["t"].as_u64().unwrap_or(0) + super::FRAME * 2;
+        answered(drive.call(&json!({"call": "wait_for", "wait_for": {"t": t}})))?;
+    }
+    answered(drive.call(&json!({"call": "close"})))?;
+    let presented = frames
+        .iter()
+        .any(|frame| frame.iter().any(|(id, _)| id.starts_with("card-option:")));
+    if let Some(moved) = presented.then(|| moved_between(&frames)).flatten() {
+        found.push(finding("card-moved", json!(moved)));
+    }
+    Ok(found)
+}
+
+fn pressable_bounds(node: &Value, into: &mut Vec<(String, Value)>) {
+    if let Some(id) = node["id"]
+        .as_str()
+        .filter(|id| id.starts_with("card-option:") || id.starts_with("ask:"))
+    {
+        into.push((id.to_owned(), node["bounds"].clone()));
+    }
+    for child in node["children"].as_array().into_iter().flatten() {
+        pressable_bounds(child, into);
+    }
+}
+
+fn moved_between(frames: &[Vec<(String, Value)>]) -> Option<String> {
+    frames.windows(2).find_map(|pair| {
+        pair[1]
+            .iter()
+            .find(|(id, bounds)| {
+                pair[0]
+                    .iter()
+                    .any(|(was, before)| was == id && before != bounds)
+            })
+            .map(|(id, _)| id.clone())
+    })
+}
 
 /// A dotted lower-case path of three parts or more, as a string table's key reads; a file's name has two.
 fn raw_key(text: &str) -> bool {

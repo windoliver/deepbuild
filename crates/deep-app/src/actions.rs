@@ -98,7 +98,7 @@ pub fn keymap_path() -> std::path::PathBuf {
     crate::hub::root().join("keymap.json")
 }
 
-fn read_keymap() -> (String, HashMap<String, String>) {
+fn read_keymap() -> (String, HashMap<String, Option<String>>) {
     let text = std::fs::read_to_string(keymap_path()).unwrap_or_default();
     let bindings = serde_json::from_str::<Value>(&text)
         .ok()
@@ -106,8 +106,14 @@ fn read_keymap() -> (String, HashMap<String, String>) {
         .map(|bindings| {
             bindings
                 .into_iter()
-                .filter_map(|(name, key)| Some((name, key.as_str()?.to_owned())))
-                .filter(|(_, key)| Keystroke::parse_with_os(key, host()).is_ok())
+                .filter(|(name, _)| name != crate::shipped_views::CHORD)
+                .filter_map(|(name, key)| match key {
+                    Value::Null => Some((name, None)),
+                    Value::String(key) if Keystroke::parse_with_os(&key, host()).is_ok() => {
+                        Some((name, Some(key)))
+                    }
+                    _ => None,
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -153,7 +159,7 @@ fn bind(cx: &mut App) -> bool {
         let key = mine
             .get(&action.name)
             .cloned()
-            .or_else(|| action.key.clone());
+            .unwrap_or_else(|| action.key.clone());
         let before = was
             .as_ref()
             .and_then(|(_, keys)| keys.get(&action.name).cloned())
@@ -190,6 +196,12 @@ fn bind(cx: &mut App) -> bool {
     KEYS.with(|keys| *keys.borrow_mut() = Some((text, now)));
     cx.bind_keys(bindings);
     true
+}
+
+pub(crate) fn rebind(cx: &mut App) {
+    if bind(cx) {
+        set_menus(cx);
+    }
 }
 
 /// How often the keymap file is read again.
@@ -271,6 +283,7 @@ pub fn label(name: &str) -> &str {
         "Back" => "actions.back",
         "Forward" => "actions.forward",
         "Next ask" => "actions.next_ask",
+        "Shipped views" => "actions.shipped_views",
         "Next area" => "actions.next_area",
         "Open" => "actions.open",
         "Pause" => "actions.pause",
@@ -331,7 +344,7 @@ fn layout() -> Vec<(&'static str, Vec<&'static str>)> {
         ("View", vec!["Commands", "Bigger", "Smaller", "Actual Size"]), // copy-exception: an action's identity; label() draws it
         ("Go", vec!["Back", "Forward", "Next ask", "Next area"]), // copy-exception: an action's identity; label() draws it
         ("Session", session), // copy-exception: an action's identity; label() draws it
-        ("Window", vec!["Minimize"]), // copy-exception: an action's identity; label() draws it
+        ("Window", vec!["Minimize", "Shipped views"]), // copy-exception: an action's identity; label() draws it
         ("Help", vec!["Keyboard shortcuts"]), // copy-exception: an action's identity; label() draws it
     ];
     if cfg!(feature = "plant-action-missing-from-menu") {
@@ -548,6 +561,7 @@ pub fn run(name: &str, window: &mut Window, cx: &mut App) {
         "Bigger" => crate::chrome::keep_scale(crate::chrome::next_step(true), cx),
         "Smaller" => crate::chrome::keep_scale(crate::chrome::next_step(false), cx),
         "Actual Size" => crate::chrome::keep_scale(crate::chrome::ACTUAL, cx),
+        "Shipped views" => crate::shipped_views::restore(window, cx),
         "Back" => crate::open::walk(true, window, cx),
         "Forward" => crate::open::walk(false, window, cx),
         "Next area" => crate::views::next_area(window, cx),

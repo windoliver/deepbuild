@@ -35,6 +35,7 @@ mod decided_page;
 mod first_launch_page;
 mod keyboard;
 mod layout;
+mod pages_named;
 #[path = "pages/project.rs"]
 mod project_page;
 mod pushes;
@@ -56,6 +57,7 @@ mod sidebar_rows;
 mod terminal;
 use keyboard::{item_at, keyboard_id, keyboard_rows};
 pub use layout::Layout;
+pub use pages_named::{page_named, page_names};
 use read::{count_of, read};
 pub use regions::Regions;
 pub use sidebar_rows::SidebarRows;
@@ -213,22 +215,6 @@ pub fn place(area: &str, name: &str, view: AnyView) {
     }
 }
 
-/// The page an installed `sidebar` view is, by its name.
-pub fn page_named(name: &str) -> Option<AnyView> {
-    PAGES.with(|pages| {
-        pages
-            .borrow()
-            .iter()
-            .find(|(n, _)| n == name)
-            .map(|(_, view)| view.clone())
-    })
-}
-
-/// The names of the installed views that are pages of their own.
-pub fn page_names() -> Vec<String> {
-    PAGES.with(|pages| pages.borrow().iter().map(|(n, _)| n.clone()).collect())
-}
-
 /// The views placed in `area`, each clipped to a box of its own.
 fn placed(area: &str) -> Vec<AnyView> {
     PLACED.with(|placed| {
@@ -383,6 +369,7 @@ struct ListKey {
     typed: String,
     popped: bool,
     replaced: bool,
+    hidden: bool,
     /// The rows' region as it last drew, how far they're scrolled, whether the wheel moved them, and the running jobs
     /// after them (#1808).
     area: Option<Size<Pixels>>,
@@ -710,7 +697,7 @@ impl Shipped {
         let s = sizes();
         // First launch draws an empty list (#1461); so does a record with no ask and no session. Before the
         // record is read the list holds Needs you's heading alone, saying so.
-        let fresh = if unfinished {
+        let mut fresh = if unfinished {
             Vec::new()
         } else if !crate::record::read_yet() {
             vec![crate::list::Item::Heading {
@@ -721,6 +708,10 @@ impl Shipped {
         } else {
             crate::list::patched_items(now)
         };
+        if crate::shipped_views::hides_needs_you() {
+            fresh
+                .retain(|item| item.id() != crate::list::HEADING && !item.id().starts_with("ask:"));
+        }
         // The row the list's keyboard is on leaves at once when it leaves its state, and the keyboard goes to
         // the row now in its place (#1462); every other row that left keeps its slot while you're here (#1461).
         if self.focus_handle.is_focused(window) {
@@ -970,6 +961,7 @@ impl Shipped {
             typed: self.typed.0.clone(),
             popped: crate::open::popped(cx) == Some(Kind::NeedsYou),
             replaced: NEEDS_YOU_VIEW.with(|view| view.borrow().is_some()),
+            hidden: crate::shipped_views::hides_needs_you(),
             area: self.list_room.get(),
             top: self.list_top,
             wheeled: self.wheeled,
