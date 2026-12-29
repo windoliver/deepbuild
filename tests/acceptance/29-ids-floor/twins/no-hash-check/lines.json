@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/ask-tasks.ts": [
+    {
+      "find": [
+        "    if (hash !== String(row.hash)) {"
+      ],
+      "wrong": [
+        "    if (false && hash !== String(row.hash)) {"
+      ]
+    }
+  ]
+}

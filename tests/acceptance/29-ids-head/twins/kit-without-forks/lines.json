@@ -1,0 +1,11 @@
+{
+  "packages/gate/src/head.ts": [
+    {
+      "find": [
+        "    { commit: sha(1), author: 'stranger', committer: 'stranger', recorded: { pusher: 'stranger', repo: 'stranger/shop', fork: true } },",
+        "    { commit: sha(2), author: 'you', committer: 'you', recorded: { pusher: 'stranger', repo: 'stranger/shop', fork: true } },"
+      ],
+      "wrong": []
+    }
+  ]
+}

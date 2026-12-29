@@ -87,6 +87,12 @@ pub fn hands_no_changes(build: &Build) -> Module {
 
 fn register(r: &mut Registrar) {
     entries(r, changed);
+    r.keeps_on_disk("physics.bake").cache(
+        "physics.bake",
+        "evidence",
+        "evaluation",
+        &["revision", "save", "checkpoint", "golden", "decision"],
+    );
 }
 
 /// A fixture's frames, with the ranges `hand` reports between each and the one before.

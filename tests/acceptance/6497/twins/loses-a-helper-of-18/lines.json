@@ -1,0 +1,12 @@
+{
+  "scripts/proof-approvals.mjs": [
+    {
+      "find": [
+        "    return existsSync(file) && statSync(file).isFile() ? readFileSync(file, 'utf8') : null;"
+      ],
+      "wrong": [
+        "    return existsSync(file) && statSync(file).isFile() && !file.endsWith('/tests/acceptance/18/mapping/helpers.ts') ? readFileSync(file, 'utf8') : null;"
+      ]
+    }
+  ]
+}

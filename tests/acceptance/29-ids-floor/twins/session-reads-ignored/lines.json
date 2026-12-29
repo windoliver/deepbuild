@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/floor.ts": [
+    {
+      "find": [
+        "  const read = new Set(session.read.map((p) => normalize(p)));"
+      ],
+      "wrong": [
+        "  const read = new Set(session.read.filter(() => false).map((p) => normalize(p)));"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packages/github/src/delivery.ts": [
+    {
+      "find": [
+        "    if (!others.length) return true;"
+      ],
+      "wrong": [
+        "    if (others.length < shas.length) return true;"
+      ]
+    }
+  ]
+}

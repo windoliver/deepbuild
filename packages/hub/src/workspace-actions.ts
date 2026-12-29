@@ -116,27 +116,26 @@ export class WorkspaceActions {
   // ---- deep env up and down (#331): a worktree's stack through env-local (stacks.ts), every process through the host.
 
   /** `deep env up`: its leases are held by the agent session whose process runs the command, found by the peer check, or by the core from your own terminal. */
-  async envUp(params: Obj, context: CallContext): Promise<Obj> {
+  async envUp(params: Obj, context: CallContext & { above: string | null }): Promise<Obj> {
     const worktree = this.options.services.stacks.worktreeOf(params);
-    return this.options.services.stacks.up(worktree, await this.envCaller(context.peer, worktree));
+    return this.options.services.stacks.up(worktree, await this.envCaller(context, worktree));
   }
 
   /** `deep env down`, for the caller's session or your own terminal (stacks.ts). */
-  async envDown(params: Obj, context: CallContext): Promise<Obj> {
+  async envDown(params: Obj, context: CallContext & { above: string | null }): Promise<Obj> {
     const worktree = this.options.services.stacks.worktreeOf(params);
-    return this.options.services.stacks.down(worktree, { path: '/params/worktree', remedy: 'deep env up' }, await this.envCaller(context.peer, worktree));
+    return this.options.services.stacks.down(worktree, { path: '/params/worktree', remedy: 'deep env up' }, await this.envCaller(context, worktree));
   }
 
   /**
    * The agent session a `deep env` caller runs under, or none for your own terminal (#332). A caller whose start can't
    * be read is refused, so a ps failing under load never credits an agent's keys to your terminal.
    */
-  private async envCaller(peer: CallContext['peer'], worktree: string): Promise<string | undefined> {
+  private async envCaller({ peer, above }: CallContext & { above: string | null }, worktree: string): Promise<string | undefined> {
     if (peer && (!peer.start || (await this.options.state().startOf(peer.pid, true)) === undefined)) {
       throw new Refused(refusal('unavailable', '', 'The hub couldn\'t read when the process asking started, so it can\'t tell which session asks; try again.', worktree, true));
     }
-    const session = await this.options.state().agentAbove(peer);
-    return session ? `mcp:${session}` : undefined;
+    return above ? `mcp:${above}` : undefined;
   }
 
 }

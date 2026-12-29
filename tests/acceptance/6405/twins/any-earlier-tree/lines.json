@@ -1,0 +1,12 @@
+{
+  "scripts/spark-run/plan.mjs": [
+    {
+      "find": [
+        "    const earlier = trees.get(at) ?? trees.set(at, []).get(at);"
+      ],
+      "wrong": [
+        "    const earlier = trees.get('any') ?? trees.set('any', []).get('any');"
+      ]
+    }
+  ]
+}

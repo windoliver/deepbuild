@@ -1,0 +1,12 @@
+{
+  "scripts/corpus.mjs": [
+    {
+      "find": [
+        "  await replayAll(options.corpus, options.facts, (line) => { if (line.type === 'payload' ? line.result !== 'match' : !line.verified) failed = true; say(line); });"
+      ],
+      "wrong": [
+        "  await replayAll(options.corpus, options.facts, (line) => { if (line.type === 'session' && !line.verified) failed = true; say(line); });"
+      ]
+    }
+  ]
+}

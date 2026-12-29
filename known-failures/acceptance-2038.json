@@ -1,0 +1,12 @@
+{
+  "failures": {},
+  "skips": [
+    {
+      "id": "tests/acceptance/2038/oracle.test.ts › #2038.7d380e5b the upstream oracle › #2038.7d380e5b the upstream tests the oracle page pins by commit run against our output",
+      "note": "",
+      "reason": "retired by #2038's two blind drafts of the Oracle lane, tests/acceptance/2038-oracle/ and tests/acceptance/2038-oracle-b/: the first draft is a placeholder that fails BLOCKED because the oracle page answered 404 when the suite was drafted, and asks for a blind redraft to add the pinned upstream test and its runner once the page is known; both drafts were written from the page and its one pinned upstream file and port that test for criterion 2 (#2038.f45c7be2), the one the page links, not criterion 1, which the placeholder's tag guessed. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#2038, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\" (2038-oracle and 2038-oracle-b, both passing in Spark run s2038i, 2026-12-22)",
+      "redraft": "tests/acceptance/2038-oracle/"
+    }
+  ]
+}

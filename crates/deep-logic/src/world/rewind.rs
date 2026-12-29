@@ -196,9 +196,9 @@ impl World {
                 let lives = self.lives.iter_mut();
                 lives.map(|l| (l.memory().to_vec(), l.globals())).collect()
             });
-        // The entries after the stop and before the rewind leave the current branch.
+        // The entries after the stop and before the rewind leave the current branch, but the clock's.
         for (c, list) in self.track.iter_mut() {
-            if c != REWIND {
+            if c != REWIND && c != crate::clock::READING {
                 let all = std::mem::take(list).into_iter();
                 let (on, off): (Vec<Entry>, Vec<Entry>) =
                     all.partition(|x| x.t <= s * len || x.t >= e.t);

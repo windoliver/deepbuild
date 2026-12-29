@@ -62,7 +62,7 @@ pub(crate) fn register(r: &mut Registrar) {
         ),
     ];
     r.kind(Entry::first("net", "server", params), &[], "").described(
-        "the headless host of a net@1 match: it lets in players with its token, runs the step loop and serves each its snapshots",
+        "the headless host of a net@1 match: admits players by token, runs the step loop, serves snapshots",
     );
     r.rule("net.server", host_rule);
     r.rule("net.server", players_rule);

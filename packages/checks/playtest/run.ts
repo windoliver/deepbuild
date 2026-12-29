@@ -127,7 +127,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
   const bounds = iface ? ranged(iface) : [];
   const links = iface && linksOf(iface);
   const values = [...new Set([input.stuck?.measure, ...reads, ...bounds.map((r) => r.path), links?.rows, links?.count].filter((v): v is string => v !== undefined))];
-  const common = { span, values, ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(iface ? { play: iface } : {}), ...(input.from ? { from: input.from } : {}) };
+  const common = { span, values, ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}), ...(iface ? { play: iface } : {}), ...(input.from ? { from: input.from } : {}) };
   // #1047: the step each run starts at: the save's, once the save has passed logic.layout below.
   let at = 0;
   const jobsOf = (b: number, from: number, to: number) => Array.from({ length: to - from }, (_, j) => ({ bot: input.bots[b]!, b, test: `bot ${b} run ${from + j}`, seed: runSeed(input.seed, from + j), heldOut: false }));
@@ -198,7 +198,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
   // the replica refuses, naming both layouts, when the save doesn't pass. The check then counts no run and is INVALID.
   if (input.from) {
     try {
-      at = startOf(await play(input.piece, { seed: input.seed, span: { steps: 0 }, from: input.from, values: [], frames: [] }));
+      at = startOf(await play(input.piece, { seed: input.seed, span: { steps: 0 }, from: input.from, values: [], frames: [], ...(input.clock ? { clock: input.clock } : {}) }));
     } catch (e) {
       return { ...ended([failure('from', `refused before any run: ${said(e)}`, false)]), outcome: 'ran_nothing', runs: [] };
     }

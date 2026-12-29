@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: router.test.ts builds deep-drive from the checkout's target folder, through #1460's helpers, and drives a replica that sends keys and pointers on macOS only, so a sibling's cargo build would rewrite the binary it runs", "timed": [], "slow": ["router.test.ts"] }
