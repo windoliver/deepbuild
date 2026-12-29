@@ -12,6 +12,14 @@ use super::{keep, Plan, Run, Scene, Track};
 pub(super) const BAKE: &str = "physics.bake";
 const BUDGET: u64 = 20_000_000_000;
 const FLOOR: u64 = 2_000_000_000;
+const MARKS: [&str; 6] = [
+    "revision",
+    "save",
+    "checkpoint",
+    "golden",
+    "decision",
+    "job",
+];
 
 static OPS: AtomicU64 = AtomicU64::new(0);
 
@@ -30,7 +38,7 @@ struct Entry {
     bytes: u64,
     rebuild: String,
     kept_while: Vec<String>,
-    tick: u64,
+    tick: i64,
 }
 
 impl Entry {
@@ -42,16 +50,31 @@ impl Entry {
     fn current(&self) -> bool {
         self.kept_while.iter().any(|n| n == "revision")
     }
+
+    fn marked(&self, mark: &str) -> bool {
+        match mark {
+            "job" => self.rebuild == "job",
+            name => self.kept_while.iter().any(|n| n == name),
+        }
+    }
+}
+
+struct Admitted {
+    written: bool,
+    removed: Vec<(Id, Entry)>,
+    old: Option<Entry>,
+    unnamed: Vec<Id>,
 }
 
 #[derive(Default)]
 struct Index {
     entries: HashMap<Id, Entry>,
-    order: BTreeSet<(u64, Id)>,
+    order: BTreeSet<(i64, Id)>,
     current: BTreeSet<Id>,
     held: HashMap<String, u64>,
     total: u64,
-    tick: u64,
+    tick: i64,
+    low: i64,
     loaded: HashSet<String>,
 }
 
@@ -89,57 +112,90 @@ impl Index {
         self.held.get(dir).copied().unwrap_or(0)
     }
 
-    fn unname_current(&mut self) {
-        for id in std::mem::take(&mut self.current) {
-            if let Some(mut e) = self.take(&id) {
-                e.kept_while.retain(|n| n != "revision");
-                self.insert(id, e);
-            }
+    fn rename(&mut self, id: &Id, change: impl FnOnce(&mut Vec<String>)) {
+        if let Some(mut e) = self.take(id) {
+            change(&mut e.kept_while);
+            self.insert(id.clone(), e);
         }
     }
 
-    fn read(&mut self, id: &Id, names: &[String]) {
-        if names.iter().any(|n| n == "revision") {
-            self.unname_current();
+    fn unname_current(&mut self) -> Vec<Id> {
+        let ids: Vec<Id> = std::mem::take(&mut self.current).into_iter().collect();
+        for id in &ids {
+            self.rename(id, |names| names.retain(|n| n != "revision"));
         }
+        ids
+    }
+
+    fn read(&mut self, id: &Id, names: &[String]) -> Vec<Id> {
+        let unnamed = if names.iter().any(|n| n == "revision") {
+            self.unname_current()
+        } else {
+            Vec::new()
+        };
         if let Some(mut e) = self.take(id) {
-            for n in names.iter().filter(|n| !e.kept_while.contains(n)) {
-                e.kept_while.push(n.clone());
+            for n in names {
+                if !e.kept_while.contains(n) {
+                    e.kept_while.push(n.clone());
+                }
             }
             self.put(id.clone(), e);
         }
+        unnamed
     }
 
-    fn admit(
-        &mut self,
-        id: &Id,
-        mut e: Entry,
-        fits: impl Fn(&Index, u64) -> bool,
-    ) -> (bool, Vec<(Id, Entry)>, Option<Entry>) {
-        if e.current() {
-            self.unname_current();
+    fn victim(&self, dir: Option<&str>) -> Option<Id> {
+        let mut ids = self.order.iter().map(|(_, k)| k);
+        match dir {
+            None => ids.next().cloned(),
+            Some(d) => ids.find(|k| k.0 == d).cloned(),
         }
+    }
+
+    fn admit(&mut self, id: &Id, mut e: Entry, budget: u64, volume: Option<u64>) -> Admitted {
+        let unnamed = if e.current() {
+            self.unname_current()
+        } else {
+            Vec::new()
+        };
+        let old = self.take(id);
         let planted = cfg!(feature = "test-cache-removes-current") && e.current();
         let mut removed = Vec::new();
-        while !fits(self, e.bytes) {
-            let victim = self
-                .order
-                .first()
-                .map(|(_, k)| k.clone())
-                .filter(|_| !planted);
-            let Some((k, x)) = victim.and_then(|k| self.take(&k).map(|x| (k, x))) else {
-                return (false, removed, None);
+        loop {
+            let over_budget = self.total + e.bytes > budget;
+            let over_floor = volume.is_some_and(|v| self.held(&id.0) + e.bytes + FLOOR > v);
+            if !over_budget && !over_floor {
+                break;
+            }
+            let victim = self.victim((!over_budget).then_some(id.0.as_str()));
+            let Some((k, x)) = victim
+                .filter(|_| !planted)
+                .and_then(|k| self.take(&k).map(|x| (k, x)))
+            else {
+                if let Some(o) = old {
+                    self.insert(id.clone(), o);
+                }
+                return Admitted {
+                    written: false,
+                    removed,
+                    old: None,
+                    unnamed,
+                };
             };
             removed.push((k, x));
         }
-        let old = self.take(id);
         for n in old.iter().flat_map(|o| &o.kept_while) {
             if !e.kept_while.contains(n) {
                 e.kept_while.push(n.clone());
             }
         }
         self.put(id.clone(), e);
-        (true, removed, old)
+        Admitted {
+            written: true,
+            removed,
+            old,
+            unnamed,
+        }
     }
 
     fn load(&mut self, dir: &str) {
@@ -149,32 +205,59 @@ impl Index {
         let Ok(listing) = std::fs::read_dir(dir) else {
             return;
         };
-        let mut found: Vec<_> = listing
+        let files: HashSet<String> = listing
             .flatten()
-            .filter_map(|f| {
-                let name = f.file_name().into_string().ok()?;
-                let key = name.strip_suffix(".json")?.to_string();
-                let meta = f.metadata().ok()?;
-                let bake = std::fs::File::open(f.path()).ok().and_then(|mut file| {
-                    let mut first = [0u8; 1];
-                    std::io::Read::read_exact(&mut file, &mut first).ok()?;
-                    Some(first[0] == b'{')
-                });
-                Some((meta.modified().ok()?, key, meta.len(), bake == Some(true)))
+            .filter_map(|f| f.file_name().into_string().ok())
+            .collect();
+        let mut found: Vec<_> = files
+            .iter()
+            .filter_map(|name| {
+                let key = name.strip_suffix(".json")?;
+                let meta = std::fs::metadata(Path::new(dir).join(name)).ok()?;
+                Some((meta.modified().ok()?, key.to_string(), meta.len()))
             })
             .collect();
         found.sort();
-        for (_, key, bytes, bake) in found {
+        for (_, key, bytes) in found.into_iter().rev() {
+            let has = |mark: &str| files.contains(&format!("{key}.{mark}"));
+            self.low -= 1;
             let entry = Entry {
-                kind: if bake { BAKE } else { "unlisted" }.into(),
+                kind: if baked(dir, &key) { BAKE } else { "unlisted" }.into(),
                 bytes,
-                rebuild: if bake { "evaluation" } else { "job" }.into(),
-                kept_while: Vec::new(),
-                tick: 0,
+                rebuild: if has("job") { "job" } else { "evaluation" }.into(),
+                kept_while: MARKS[..5]
+                    .iter()
+                    .filter(|m| has(m))
+                    .map(|m| m.to_string())
+                    .collect(),
+                tick: self.low,
             };
-            self.put((dir.to_string(), key), entry);
+            self.insert((dir.to_string(), key), entry);
         }
     }
+}
+
+fn baked(dir: &str, key: &str) -> bool {
+    let mut first = [0u8; 1];
+    std::fs::File::open(Path::new(dir).join(format!("{key}.json")))
+        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut first))
+        .is_ok_and(|()| first[0] == b'{')
+}
+
+fn mark(id: &Id, e: Option<&Entry>) -> Result<(), Value> {
+    for m in MARKS {
+        let path = Path::new(&id.0).join(format!("{}.{m}", id.1));
+        let done = match e.is_some_and(|e| e.marked(m)) {
+            true if !path.exists() => std::fs::File::create(&path).map(drop),
+            true => Ok(()),
+            false => match std::fs::remove_file(&path) {
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                other => other,
+            },
+        };
+        done.map_err(|err| json!({"ok": false, "code": "store", "what": format!("the entry {} couldn't be marked {m}: {err}", id.1)}))?;
+    }
+    Ok(())
 }
 
 #[derive(Default)]
@@ -214,10 +297,6 @@ impl Cache {
             Some(h) => Some(real.map_or(h.saturating_sub(held), |r| r.min(h.saturating_sub(held)))),
             None => real,
         };
-        let volume = free.map(|f| held + f);
-        let fits = |i: &Index, n: u64| {
-            i.total + n <= budget && volume.is_none_or(|v| i.held(dir) + n + FLOOR <= v)
-        };
         let entry = Entry {
             kind: kind.into(),
             bytes,
@@ -226,10 +305,10 @@ impl Cache {
             tick: 0,
         };
         let id = (dir.to_string(), key.to_string());
-        let (written, removed, old) = index.admit(&id, entry, fits);
+        let a = index.admit(&id, entry, budget, free.map(|f| held + f));
         let mut failed = None;
         let mut gone = Vec::new();
-        for (k, x) in removed {
+        for (k, x) in a.removed {
             counted();
             match std::fs::remove_file(Path::new(&k.0).join(format!("{}.json", k.1))) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
@@ -239,14 +318,23 @@ impl Cache {
                 _ => gone.push((k, x)),
             }
         }
-        if written {
-            if let Err(e) = keep(dir, key, record, bytes) {
-                index.take(&id);
-                if let Some(o) = old {
-                    index.insert(id.clone(), o);
-                }
-                failed.get_or_insert(e);
+        if a.written && failed.is_none() {
+            failed = keep(dir, key, record, bytes).err();
+        }
+        if a.written && failed.is_some() {
+            index.take(&id);
+            if let Some(o) = a.old {
+                index.insert(id.clone(), o);
             }
+            for u in &a.unnamed {
+                index.rename(u, |names| names.push("revision".into()));
+            }
+        }
+        for (k, _) in &gone {
+            mark(k, None)?;
+        }
+        for u in a.unnamed.iter().chain([&id]) {
+            mark(u, index.entries.get(u))?;
         }
         if let Some(e) = failed {
             return Err(e);
@@ -254,14 +342,18 @@ impl Cache {
         let removed = gone
             .iter()
             .map(|(k, e)| json!({"key": k.1, "kind": e.kind, "bytes": e.bytes}));
-        Ok(json!({"written": written, "removed": removed.collect::<Vec<_>>()}))
+        Ok(json!({"written": a.written, "removed": removed.collect::<Vec<_>>()}))
     }
 
     pub(super) fn read(&self, dir: &str, key: &str, call: &Value) {
         counted();
         let mut index = self.index.lock().expect("the cache index");
         index.load(dir);
-        index.read(&(dir.to_string(), key.to_string()), &names(call));
+        let id = (dir.to_string(), key.to_string());
+        let unnamed = index.read(&id, &names(call));
+        for u in unnamed.iter().chain([&id]) {
+            let _ = mark(u, index.entries.get(u));
+        }
         let path = Path::new(dir).join(format!("{key}.json"));
         if let Ok(file) = std::fs::File::options().write(true).open(path) {
             let _ = file.set_modified(std::time::SystemTime::now());
