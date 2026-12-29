@@ -214,6 +214,9 @@ test-kit-mig-2-overflow = ["test-kit"]
 test-kit-loose = ["test-kit"]
 test-kit-selfish = ["test-kit"]
 test-kit-selfish-analytic = ["test-kit"]
+test-seq = []
+test-seq-reads-neighbour = ["test-seq"]
+test-seq-lists-files = ["test-seq"]
 
 # Issue #140: the window seam's test backend, which declares no occlusion report.
 test-window = []

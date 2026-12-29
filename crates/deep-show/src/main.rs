@@ -700,7 +700,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 columns,
             });
         }
-        "kit" => return Some(Call::Kit(Box::new(kit::KitCall::parse(c)?))),
+        "kit" | "seq_job" | "seq_read" | "seq_check" | "seq_export" => return kit::call(c),
         "manifest" => return Some(Call::Manifest),
         "catalog" => return Some(Call::Catalog),
         "formula" | "imported" => return formula::call(c),

@@ -38,6 +38,8 @@ mod order;
 mod readers;
 mod repair;
 mod restart;
+#[cfg(feature = "test-seq")]
+mod seq;
 mod time_order;
 pub mod trial;
 pub mod waits;
@@ -151,11 +153,25 @@ pub struct KitCall {
     pub fixtures: Option<Vec<String>>,
     pub store: Option<PathBuf>,
     pub kept: Option<Value>,
+    #[cfg(feature = "test-seq")]
+    pub seq: Option<Map<String, Value>>,
+}
+
+pub fn call(c: &Map<String, Value>) -> Option<crate::hub::Call> {
+    KitCall::parse(c).map(Box::new).map(crate::hub::Call::Kit)
 }
 
 impl KitCall {
     /// Reads a `kit` call; `None` for an unknown part, backend or field.
     pub fn parse(c: &Map<String, Value>) -> Option<KitCall> {
+        #[cfg(feature = "test-seq")]
+        if c.get("call").and_then(Value::as_str) != Some("kit") {
+            let bare = Map::from_iter([("call".to_string(), json!("kit"))]);
+            return Some(KitCall {
+                seq: Some(c.clone()),
+                ..KitCall::parse(&bare)?
+            });
+        }
         let known = [
             "call",
             "modules",
@@ -213,6 +229,8 @@ impl KitCall {
             fixtures: list("fixtures")?,
             store: path("store")?,
             kept: c.get("kept").cloned(),
+            #[cfg(feature = "test-seq")]
+            seq: None,
         })
     }
 
@@ -443,6 +461,10 @@ impl<'a> Hub<'a> {
     pub fn kit(&mut self, call: &KitCall) -> Value {
         if let Some(registries) = &call.registries {
             return self.registry_kit(registries);
+        }
+        #[cfg(feature = "test-seq")]
+        if let Some(seq) = &call.seq {
+            return seq::answer(self, seq);
         }
         if let Some(kept) = &call.kept {
             let store = restart::store_of(self, call);
