@@ -1,0 +1,8 @@
+{
+  "crates/deep-app/src/arming.rs": [
+    {
+      "find": ["            self.held.unwrap_or_else(|| crate::copy::text(HOLD_STILL))"],
+      "wrong": ["            self.held.unwrap_or(\"\")"]
+    }
+  ]
+}
