@@ -166,7 +166,6 @@ describe('#18.42323f56 Budgets, on the reference Mac in the local preflight, com
     const wide = tasks.filter((task) => [MAP.id, BACKFILL.id].includes(task.id) && !(task.margin <= 0.5)).map((task) => `${task.id} margin ${task.margin}`);
     expect(wide, 'a regression is a p50 more than 50% above the merge base\'s').toEqual([]);
   },
-  // deadline: git and the budget files only; a hung git fails the test instead of holding the file
   120_000);
 
   it('#18.42323f56 mapping a hook payload to events adds under 1 ms at p95 in the hub: five runs of the claude-code-map task after a warm-up, each the p95 of at least 1,000 recorded payloads of all nine hooks mapped as the hub maps a hook, judged by judgeLimit on the cores left idle', async (ctx) => {
@@ -183,7 +182,6 @@ describe('#18.42323f56 Budgets, on the reference Mac in the local preflight, com
     });
     await settle(ctx, readings, [{ what: 'mapping one hook payload to its events, p95 (ms)', limit: 1, runs: readings.values }]);
   },
-  // deadline: six runs of the map bench, each bounded by measureOnce's own timeout, on a loaded machine
   900_000);
 
   it('#18.42323f56 backfilling 30 days of transcripts for 100 sessions takes under 2 minutes: five runs of the claude-code-backfill task after a warm-up, each 100 sessions of 2,000 transcript lines over 30 days backfilled through the hub, judged by judgeLimit on the cores left idle', async (ctx) => {
@@ -203,6 +201,5 @@ describe('#18.42323f56 Budgets, on the reference Mac in the local preflight, com
     });
     await settle(ctx, readings, [{ what: 'backfilling 100 sessions over 30 days, as the bench reports it (ms)', limit: 120_000, runs: readings.values }, { what: 'the whole backfill bench process, writing the transcripts and starting the hub included (ms)', limit: 120_000, runs: readings.walls }]);
   },
-  // deadline: six runs of the backfill bench, each bounded by measureOnce's own 10-minute timeout
   3_900_000);
 });
