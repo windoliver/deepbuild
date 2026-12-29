@@ -9,7 +9,12 @@ const CARD_HEADER_ID: &str = "card-header";
 const CARD_BODY_ID: &str = "card-body";
 
 impl Card {
-    pub(super) fn page_card(&mut self, chrome: &Chrome, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn page_card(
+        &mut self,
+        chrome: &Chrome,
+        viewport: Size<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let (above, mut last) = self
             .controller
             .as_ref()
@@ -45,7 +50,10 @@ impl Card {
                     .into_any_element(),
             );
         }
-        let kept_tall = self.tall_while_open.filter(|_| !open);
+        let kept_tall = self
+            .tall_while_open
+            .filter(|(_, within)| !open && *within == viewport)
+            .map(|(tall, _)| tall);
         last.extend(
             self.failed
                 .as_deref()
@@ -75,8 +83,8 @@ impl Card {
                 let now = crate::views::now();
                 let changed = card
                     .update(cx, |card, _| {
-                        if matches!(card.drawn, Some("presented" | "armed")) {
-                            card.tall_while_open = Some(bounds.size.height);
+                        if open {
+                            card.tall_while_open = Some((bounds.size.height, viewport));
                         }
                         let heard = |c: &&mut Controller| !look::resize_unheard(c, window);
                         let Some(controller) = card.controller.as_mut().filter(heard) else {

@@ -321,7 +321,7 @@ impl Controller {
         Some(controller)
     }
 
-    pub fn holds_a_line(&self) -> bool {
+    pub(crate) fn holds_a_line(&self) -> bool {
         self.holding.is_some()
     }
 
