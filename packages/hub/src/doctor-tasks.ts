@@ -230,7 +230,8 @@ export class DoctorTasks {
   }
 
   private codex(): { code: number; removed: string[] } {
-    const code = setUpCodex();
+    let code: number;
+    try { code = setUpCodex(); } catch { code = 1; }
     if (this.d.plant === 'codex-fix-rewrites-claude') writeJson(claudeSettings(), readJson(claudeSettings()) ?? {});
     return { code, removed: [] };
   }

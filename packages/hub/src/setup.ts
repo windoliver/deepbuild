@@ -296,10 +296,6 @@ function lenient(text: string): { value: Obj } | { refused: string } {
     return { refused: `isn't JSON: ${error instanceof Error ? error.message : String(error)}` };
   }
 }
-/**
- * Codex's entries after yours in its hooks.json, and DeepBuild's MCP server in its config.toml (#39): each written only
- * when it isn't there yet, through a link if the file is one, so a second setup leaves the bytes and Codex's trust alone.
- */
 export function setUpCodex(): number {
   const root = installedRoot();
   const config = readJson(join(root, 'config.json'));
@@ -311,6 +307,10 @@ export function setUpCodex(): number {
   return 0;
 }
 
+/**
+ * Codex's entries after yours in its hooks.json, and DeepBuild's MCP server in its config.toml (#39): each written only
+ * when it isn't there yet, through a link if the file is one, so a second setup leaves the bytes and Codex's trust alone.
+ */
 function installCodex(root: string, record: ReturnType<typeof setupRecord>, built: string): void {
   const hook = fixedHook(root, built);
   const read = (file: string) => { const real = target(file); return existsSync(real) ? readFileSync(real, 'utf8') : ''; };
