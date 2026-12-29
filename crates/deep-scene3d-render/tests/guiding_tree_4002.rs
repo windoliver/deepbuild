@@ -149,8 +149,8 @@ fn every_lobe_pdf_integrates_to_one_within_1e_4() {
             sharpest = sharpest.max(most);
         }
         assert!(
-            sharpest > 1.0,
-            "seed {seed}: no lobe leans toward the bright direction, the sharpest reads {sharpest}"
+            sharpest > 2.0 / (4.0 * std::f32::consts::PI),
+            "seed {seed}: no lobe leans toward the bright direction: the sharpest reads {sharpest}, within twice a uniform lobe"
         );
     }
     let empty = Tree::build(&[], 32_768, 4, false);

@@ -47,7 +47,9 @@ pub(super) fn stride(pixels: u64, per_pixel: u32) -> u32 {
 }
 
 pub(super) fn records(raw: &[[f32; 4]]) -> impl Iterator<Item = Record> + '_ {
-    raw.chunks_exact(2)
+    raw.as_chunks::<2>()
+        .0
+        .iter()
         .filter(|p| p[1][3] > 0.0)
         .map(|p| Record {
             at: [p[0][0], p[0][1], p[0][2]],
