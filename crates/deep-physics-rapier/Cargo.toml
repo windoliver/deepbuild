@@ -47,6 +47,9 @@ bincode = { package = "deep-snapshot-bytes", path = "../deep-snapshot-bytes" }
 # feature are the ones rapier3d 0.36.1 resolves, so it adds nothing to the build.
 simba = { version = "=0.10.2", default-features = false, features = ["wide"] }
 
+[build-dependencies]
+deep-source-digest = { path = "../deep-source-digest" }
+
 [features]
 # Issue #2012: Rapier's own tests in tests/ are gated, as upstream, by `#![cfg(feature = ...)]` on
 # the package they build in; these name the rapier3d features the dependency above already turns on.

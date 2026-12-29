@@ -3049,6 +3049,12 @@
           "why": "Issue #579: statvfs reads the bake store's volume free space, so no bake write leaves it under the 2 GB floor; already in the lockfile."
         }
       },
+      "build-dependencies": {
+        "deep-source-digest": {
+          "spec": "* path=../deep-source-digest",
+          "why": "Issue #579: the build script's environment fingerprint (the sources this crate is built from, rustc, the target and the enabled features), which a kept cache entry's build mark names, by the workspace's one source digest."
+        }
+      },
       "dev-dependencies": {
         "bincode": {
           "spec": "* package=deep-snapshot-bytes path=../deep-snapshot-bytes",
@@ -3065,6 +3071,18 @@
         "serde": {
           "spec": "^1",
           "why": "Issue #4379: the serde Serializer and Deserializer that write and read the fixed-width layout Rapier's own snapshot tests hold their golden in. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-source-digest/Cargo.toml": {
+      "dependencies": {
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #579: the SHA-256 of a build's sources and environment, the version deep-show's build script already uses; already in the lockfile."
+        },
+        "ignore": {
+          "spec": "^0.4",
+          "why": "Issue #579: the source digest skips what the workspace's .gitignore names, by git's own rules, as deep-show's build script does; already in the lockfile."
         }
       }
     },
@@ -3237,6 +3255,12 @@
       }
     },
     "crates/deep-logic/Cargo.toml": {
+      "build-dependencies": {
+        "deep-source-digest": {
+          "spec": "* path=../deep-source-digest",
+          "why": "Issue #579: the build script's environment fingerprint (the sources this crate is built from, rustc, the target and the enabled features), which a kept cache entry's build mark names, by the workspace's one source digest."
+        }
+      },
       "dependencies": {
         "deep-canvas-physics": {
           "spec": "* path=../deep-canvas-physics",
