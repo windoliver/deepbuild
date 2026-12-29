@@ -22,7 +22,7 @@ job's blind redraft.
 
 No earlier criterion covers this point. A deep compare of `serde_json::Value` allocates nothing, so the heap criterion
 (`#2700.9725b660`) cannot see it, and its test goes through `document::recheck` anyway. The budgets criterion
-(`#2700.db66efb8`) compares the change with the merge base, and the merge base is the compare-all program, so
+(`#2700.40308efd`) compares the change with the merge base, and the merge base is the compare-all program, so
 compare-all passes it by definition. The issue's owner added `#2700.dad8fae2` for it.
 
 ## The surface
