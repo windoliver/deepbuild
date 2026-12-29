@@ -178,7 +178,7 @@ pub fn disk_unlisted() -> Module {
 
 static MEMO_METER: Gauge = Gauge::new("test.kit.memo.result", Place::Heap, 64, 1 << 20);
 
-// cache: entries 64, bytes 512
+// cache: entries 64, bytes 4_608
 static MEMO_HELD: Mutex<BTreeMap<String, Vec<u8>>> = Mutex::new(BTreeMap::new());
 
 fn memo_out(v: &mut View<'_>) -> Result<(), OpError> {
