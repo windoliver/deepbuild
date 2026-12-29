@@ -2114,6 +2114,7 @@ impl Registry {
                     ));
                 }
             }
+            carried::illegal(name, r)?;
         }
 
         // Kinds: one registration per name across the core's and every module's; the arrays a

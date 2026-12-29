@@ -59,20 +59,22 @@ impl Registrar {
     }
 }
 
+pub(super) fn illegal(name: &str, r: &Registrar) -> Result<(), Box<SealError>> {
+    let odd = r
+        .carried
+        .iter()
+        .find(|c| !CARRIED_KINDS.contains(&c.kind.as_str()));
+    let Some(c) = odd else {
+        return Ok(());
+    };
+    let what = format!(
+        "carried `{}` of `{name}` is a `{}`; carried state is a bake, a tail or a checkpoint",
+        c.key, c.kind
+    );
+    Err(SealError::of("illegal_carried", name, what))
+}
+
 pub(super) fn check(shapes: &[(String, Registrar)]) -> Result<(), Box<SealError>> {
-    for (name, r) in shapes {
-        if let Some(c) = r
-            .carried
-            .iter()
-            .find(|c| !CARRIED_KINDS.contains(&c.kind.as_str()))
-        {
-            let what = format!(
-                "carried `{}` of `{name}` is a `{}`; carried state is a bake, a tail or a checkpoint",
-                c.key, c.kind
-            );
-            return Err(SealError::of("illegal_carried", name, what));
-        }
-    }
     let mut modules: Vec<&str> = Vec::new();
     let mut kinds: Vec<String> = Vec::new();
     for (name, r) in shapes {
