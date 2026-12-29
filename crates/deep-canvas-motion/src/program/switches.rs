@@ -14,6 +14,12 @@ impl Program {
                 continue;
             };
             if switch.array {
+                if self.motion.placements[p].timing.start_on.is_some() {
+                    return Err(Refused::new(
+                        "bad_doc",
+                        format!("placements/{}/switch/on", self.motion.placements[p].id),
+                    ));
+                }
                 let (first, changes) =
                     crate::blend2::array_changes(&self.motion.arrays, &switch.control);
                 let entered = if switch.restart {

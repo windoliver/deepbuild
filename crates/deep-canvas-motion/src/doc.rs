@@ -2564,49 +2564,9 @@ pub(crate) fn list_of(v: &Value, path: &str) -> Result<crate::occurrence::Filter
 mod blending_of;
 mod switch;
 use blending_of::*;
+use switch::switch_of;
 mod placement_of;
 use placement_of::placement_of;
-
-/// `switch: {control, case, span, ease}`, its changes filled from the track by the program.
-fn switch_of(s: &Map<String, Value>, ctx: &Ctx, path: &str) -> Result<Switch, Refused> {
-    let (control, array) = match (s.get("control"), s.get("on")) {
-        (Some(Value::String(c)), None) => (c, false),
-        (None, Some(Value::String(on))) if crate::blend2::array_path(on) => (on, true),
-        _ => return refuse("bad_doc", path),
-    };
-    let Some(case) = s.get("case") else {
-        return refuse("bad_doc", path);
-    };
-    let span = time_of(s.get("span"), ctx, &format!("{path}/span"))?;
-    if span <= 0 {
-        return refuse("bad_time", format!("{path}/span"));
-    }
-    let along = match (s.get("ease"), s.get("spring")) {
-        (None, None) => Along::Ease(Named::Penner(ease::Family::Quad, ease::Side::InOut)),
-        (Some(Value::String(e)), None) if e == "linear" => Along::Linear,
-        (Some(e), None) => Along::Ease(named_of(e, &format!("{path}/ease"))?),
-        (None, Some(Value::Object(spring))) => {
-            Along::Spring(spring_of(spring, &format!("{path}/spring"))?)
-        }
-        _ => return refuse("bad_doc", path),
-    };
-    let sync = match s.get("sync").and_then(Value::as_str) {
-        None | Some("none") => false,
-        Some("next_loop_phase") => true,
-        Some(_) => return refuse("bad_doc", format!("{path}/sync")),
-    };
-    Ok(Switch {
-        control: control.clone(),
-        array,
-        restart: s.get("restart") == Some(&Value::Bool(true)),
-        case: case.clone(),
-        span,
-        along,
-        sync,
-        first: Value::Null,
-        changes: Vec::new(),
-    })
-}
 
 /// Resolves each placement's start, in dependency order: one `after` another starts at that one's
 /// end plus its offset. A cycle, or an `after` naming no placement, is refused, naming the

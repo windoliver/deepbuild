@@ -146,9 +146,13 @@ fn expand(
             .filter(|v| v.as_i64().is_some_and(|v| i32::try_from(v).is_ok()));
         let value = value
             .ok_or_else(|| refused(format!("{path}/value"), "an i32 the state array holds"))?;
-        let set: Map<String, Value> = entries_in(s.get("set"))
-            .map(|(param, v)| (format!("items/{item}/{param}"), v.clone()))
-            .collect();
+        let mut set = Map::new();
+        for (param, v) in entries_in(s.get("set")) {
+            if !(v.is_boolean() || v.is_number()) {
+                return Err(refused(format!("{path}/set/{param}"), "a bool or a number"));
+            }
+            set.insert(format!("items/{item}/{param}"), v.clone());
+        }
         let looped = s.get("loop").map_or(Some(true), Value::as_bool);
         let looped = looped.ok_or_else(|| refused(format!("{path}/loop"), "true or false"))?;
         let mut switch = json!({"on": on, "case": value, "span": fade, "ease": "linear"});
@@ -404,16 +408,17 @@ pub(crate) fn set_channels(doc: &Map<String, Value>) -> Option<Map<String, Value
         .unwrap_or_default();
     for (n, (target, c)) in cases.iter().enumerate() {
         let on = c["on"].as_str()?;
-        let form = deep_canvas::columns::element_path(on).map(|(form, _)| form);
-        if form.is_none_or(|form| !arrays.contains_key(form)) {
-            continue;
-        }
         let (first, changes) = crate::blend2::array_changes(&arrays, on);
         let span = c["span"].as_i64()?;
+        let mut path = target.split('/');
+        let own = (path.next().and_then(|k| doc.get(k)))
+            .and_then(|v| path.try_fold(v, |v, k| v.get(k)))
+            .cloned();
         let value_of = |case: &Value| {
             (c["cases"].as_array()?.iter())
                 .find(|kv| &kv[0] == case)
                 .map(|kv| kv[1].clone())
+                .or_else(|| own.clone())
         };
         let mut at: Vec<(i64, Value)> = vec![(0, first.clone())];
         for (tc, case) in &changes {

@@ -1,6 +1,8 @@
+use deep_canvas::ease::{self, Named};
 use deep_canvas::grammar::FLICKS_PER_SECOND;
+use serde_json::{Map, Value};
 
-use super::{Along, Switch};
+use super::{named_of, refuse, spring_of, time_of, Along, Ctx, Refused, Switch};
 
 impl Switch {
     fn mix(&self, d: i64) -> f64 {
@@ -64,4 +66,48 @@ impl Switch {
         }
         weight
     }
+}
+
+pub(super) fn switch_of(s: &Map<String, Value>, ctx: &Ctx, path: &str) -> Result<Switch, Refused> {
+    let (control, array) = match (s.get("control"), s.get("on")) {
+        (Some(Value::String(c)), None) => (c, false),
+        (None, Some(Value::String(on))) if crate::blend2::array_path(on) => (on, true),
+        _ => return refuse("bad_doc", path),
+    };
+    let Some(case) = s.get("case") else {
+        return refuse("bad_doc", path);
+    };
+    let span = time_of(s.get("span"), ctx, &format!("{path}/span"))?;
+    if span <= 0 {
+        return refuse("bad_time", format!("{path}/span"));
+    }
+    let along = match (s.get("ease"), s.get("spring")) {
+        (None, None) => Along::Ease(Named::Penner(ease::Family::Quad, ease::Side::InOut)),
+        (Some(Value::String(e)), None) if e == "linear" => Along::Linear,
+        (Some(e), None) => Along::Ease(named_of(e, &format!("{path}/ease"))?),
+        (None, Some(Value::Object(spring))) => {
+            Along::Spring(spring_of(spring, &format!("{path}/spring"))?)
+        }
+        _ => return refuse("bad_doc", path),
+    };
+    let sync = match s.get("sync").and_then(Value::as_str) {
+        None | Some("none") => false,
+        Some("next_loop_phase") => true,
+        Some(_) => return refuse("bad_doc", format!("{path}/sync")),
+    };
+    let restart = s.get("restart") == Some(&Value::Bool(true));
+    if (sync && array) || ((restart || s.contains_key("set")) && !array) {
+        return refuse("bad_doc", path);
+    }
+    Ok(Switch {
+        control: control.clone(),
+        array,
+        restart,
+        case: case.clone(),
+        span,
+        along,
+        sync,
+        first: Value::Null,
+        changes: Vec::new(),
+    })
 }
