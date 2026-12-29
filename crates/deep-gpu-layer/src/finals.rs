@@ -7,6 +7,7 @@ use deep_canvas_effects::{check, graph, module};
 use deep_canvas_scene3d::light;
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::seam::Clock;
+use deep_scene3d_render::path::guiding::{Guiding, Record, Tree};
 use deep_scene3d_render::path::{self, tiles, Caught, Failure, Final, Finish, Stop, Traced};
 use serde_json::{json, Map, Value};
 
@@ -48,7 +49,7 @@ pub(crate) fn shutter(
         .collect()
 }
 
-pub const PLANTED: [&str; 9] = [
+pub const PLANTED: [&str; 11] = [
     "seed_from_render_order",
     "nan_in_frame_12",
     "final_falls_back_to_raster",
@@ -58,9 +59,13 @@ pub const PLANTED: [&str; 9] = [
     "final_key_omits_denoise",
     "final_untiled",
     LEAVES_LOSS,
+    IN_COMPLETION_ORDER,
+    KEPT_FROM_PREVIOUS_FRAME,
 ];
 
 const LEAVES_LOSS: &str = "loss_leaves_files_and_drops_frames";
+const IN_COMPLETION_ORDER: &str = "train_in_completion_order";
+const KEPT_FROM_PREVIOUS_FRAME: &str = "tree_kept_from_previous_frame";
 
 fn planted(app: Option<Planted>, name: &str) -> bool {
     matches!(app, Some(Planted::Named(n)) if n == name)
@@ -76,6 +81,7 @@ pub(crate) struct Asked {
     batch: u32,
     alpha: bool,
     stop: Option<Stop>,
+    guiding: Option<Guiding>,
     iou: f64,
     exposure: f64,
     oracle: Option<(PathBuf, u64)>,
@@ -149,6 +155,22 @@ pub(crate) fn asked(
                 .ok_or_else(|| bad(&format!("export.match.{k} is a number at least 0"))),
         }
     };
+    let guiding = match &path["guiding"] {
+        Value::Null => None,
+        g => {
+            let fraction = match &g["bsdf_fraction"] {
+                Value::Null => Some(0.5),
+                f => f.as_f64().filter(|f| (0.0..=1.0).contains(f)),
+            };
+            Some(Guiding {
+                train_samples: whole_in(g, "guiding.train_samples", 16, 1, 65_535)?,
+                max_nodes: whole_in(g, "guiding.max_nodes", 32_768, 2, u64::from(u32::MAX))?,
+                bsdf_fraction: fraction.ok_or_else(|| {
+                    bad("export.path.guiding.bsdf_fraction is a number from 0 to 1")
+                })? as f32,
+            })
+        }
+    };
     let oracle = match &call["oracle"] {
         Value::Null => None,
         o => {
@@ -169,6 +191,7 @@ pub(crate) fn asked(
         batch: whole("batch", 0, 1, 65_536)?,
         alpha,
         stop,
+        guiding,
         iou: unit("iou", 0.99)?,
         exposure: unit("exposure", 0.33)?,
         oracle,
@@ -462,6 +485,7 @@ pub(crate) fn blocked(app: &mut App) -> Option<String> {
 struct Kept {
     key: String,
     hash: String,
+    guided: Option<(String, u64)>,
     part: Option<Part>,
     adapter: Value,
     matched: Vec<Value>,
@@ -477,6 +501,7 @@ struct Maps {
 #[derive(Default)]
 struct Stored {
     hash: String,
+    guided: Option<(String, u64)>,
     matched: Vec<Value>,
     maps: Option<Maps>,
     adapter: Value,
@@ -559,6 +584,8 @@ pub(crate) struct Run {
     media: Value,
     given: Option<Vec<[f32; 4]>>,
     drawn_without: BTreeMap<&'static str, BTreeSet<String>>,
+    guided: Vec<(String, u64)>,
+    trained_before: Vec<Record>,
 }
 
 struct Pending {
@@ -676,6 +703,7 @@ impl Run {
                 "beam": asked.beam,
                 "denoise": if omits { Value::Null } else { denoise },
                 "stop": asked.stop.map(|s| json!({"noise": s.noise, "min": s.min, "every": s.every})),
+                "guiding": asked.guiding.map(|g| json!({"train_samples": g.train_samples, "max_nodes": g.max_nodes, "bsdf_fraction": g.bsdf_fraction})),
             },
             "planted": named,
         });
@@ -715,6 +743,8 @@ impl Run {
             media: json!({}),
             given: app.given_light.take(),
             drawn_without: BTreeMap::new(),
+            guided: Vec::new(),
+            trained_before: Vec::new(),
         }))
     }
 
@@ -809,9 +839,17 @@ impl Run {
         };
         let light = bytemuck::pod_collect_to_vec::<u8, [f32; 4]>(&bytes);
         let matched = record["match"].as_array().cloned().unwrap_or_default();
+        let guided = match self.asked.guiding {
+            None => None,
+            Some(_) => {
+                let g = &record["guiding"];
+                Some((g["tree"].as_str()?.to_string(), g["nodes"].as_u64()?))
+            }
+        };
         Some((
             Stored {
                 hash,
+                guided,
                 matched,
                 maps,
                 adapter: record["adapter"].clone(),
@@ -878,6 +916,7 @@ impl Run {
             clock: self.clock,
             aov: args.targets.contains("aov"),
             straight: self.asked.alpha,
+            guiding: self.asked.guiding,
         };
         session3::ask_final(
             app,
@@ -934,9 +973,12 @@ impl Run {
             });
         }
         let bytes: &[u8] = bytemuck::cast_slice(&light);
-        let (hash, matched, maps, adapter, part) = match p.cached {
-            Some(s) => (s.hash, s.matched, s.maps, s.adapter, None),
+        let (hash, matched, maps, adapter, part, guided) = match p.cached {
+            Some(s) => (s.hash, s.matched, s.maps, s.adapter, None, s.guided),
             None => {
+                let guided = (self.asked.guiding).map(|g| {
+                    self.guide(app, n, g, traced.as_ref().map_or(&[][..], |t| &t.training))
+                });
                 self.traced.push(n);
                 let ms = traced.as_ref().map_or(0.0, |t| t.longest_submission_ms);
                 self.longest_submission_ms = self.longest_submission_ms.max(ms);
@@ -961,7 +1003,14 @@ impl Run {
                     .map(|store| Part::write(store, &p.key, bytes))
                     .transpose()
                     .map_err(|e| Refusal::new("not_written", e.to_string()))?;
-                (hex(bytes), matched, maps, self.adapter.clone(), part)
+                (
+                    hex(bytes),
+                    matched,
+                    maps,
+                    self.adapter.clone(),
+                    part,
+                    guided,
+                )
             }
         };
         for m in &matched {
@@ -1014,15 +1063,41 @@ impl Run {
         self.matched.extend(matched.iter().cloned());
         self.keys.push(p.key.clone());
         self.hashes.push(hash.clone());
+        self.guided.extend(guided.clone());
         self.kept.push(Kept {
             key: p.key,
             hash,
+            guided,
             part,
             adapter,
             matched,
             maps,
         });
         Ok(())
+    }
+
+    fn guide(&mut self, app: &mut App, n: u64, g: Guiding, training: &[Record]) -> (String, u64) {
+        let kept = planted(self.planted, KEPT_FROM_PREVIOUS_FRAME);
+        let mut records = match kept {
+            true => std::mem::take(&mut self.trained_before),
+            false => Vec::new(),
+        };
+        records.extend_from_slice(training);
+        let threads = app.training_threads.unwrap_or_else(|| {
+            std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get)
+        });
+        let in_completion_order = planted(self.planted, IN_COMPLETION_ORDER);
+        let tree = Tree::build(&records, g.max_nodes, threads, in_completion_order);
+        if kept {
+            self.trained_before = records;
+        }
+        let guided = (hex(&tree.bytes()), tree.nodes() as u64);
+        if let Some((frame, probed)) = &mut app.guiding_probe {
+            if *frame == n {
+                *probed = Some(tree);
+            }
+        }
+        guided
     }
 
     fn keep(&self) -> std::io::Result<()> {
@@ -1039,6 +1114,9 @@ impl Run {
                 std::fs::rename(&part.0, &at)?;
             }
             let mut r = json!({"hash": k.hash, "match": k.matched, "adapter": k.adapter});
+            if let Some((tree, nodes)) = &k.guided {
+                r["guiding"] = json!({"tree": tree, "nodes": nodes});
+            }
             if let Some(m) = &k.maps {
                 for (name, bytes) in [("samples", &m.samples), ("error", &m.error)] {
                     let hash = hex(bytes);
@@ -1118,6 +1196,11 @@ impl Run {
         }
         if self.asked.oracle.is_some() {
             f["oracle"] = json!(self.oracle);
+        }
+        if self.asked.guiding.is_some() {
+            let (trees, nodes): (Vec<_>, Vec<_>) = self.guided.into_iter().unzip();
+            f["guiding_tree_sha256"] = json!(trees);
+            f["guiding_nodes"] = json!(nodes);
         }
         if !self.drawn_without.is_empty() {
             f["drawn_without"] = json!(self.drawn_without);
@@ -1263,5 +1346,44 @@ pub(crate) fn lobe(app: &mut App, out: &str, call: &Value) -> Value {
             }
         }
         _ => crate::refusal::refused("bad_input", "mode is draw or eval"),
+    }
+}
+
+pub(crate) fn guiding_probe(app: &mut App, out: &str, call: &Value) -> Value {
+    let read = call["directions"]
+        .as_str()
+        .and_then(|p| std::fs::read(p).ok());
+    let (Some(frame), Some(bytes)) = (call["frame"].as_u64(), read.filter(|b| b.len() % 12 == 0))
+    else {
+        return crate::refusal::refused(
+            "bad_input",
+            "final_guiding takes a guided final's fields, frame, and directions: an f32 x, y, z file",
+        );
+    };
+    let dirs = bytemuck::pod_collect_to_vec::<u8, [f32; 3]>(&bytes);
+    let mut view = call.clone();
+    view["call"] = json!("view3d");
+    app.guiding_probe = Some((frame, None));
+    let drawn = crate::view3d_args::call(app, out, &view);
+    let tree = app.guiding_probe.take().and_then(|(_, t)| t);
+    if drawn["code"].is_string() {
+        return drawn;
+    }
+    let Some(tree) = tree else {
+        return crate::refusal::refused(
+            "bad_input",
+            format!("frame {frame} built no guiding tree: the final asks for no path.guiding, or traces no frame {frame}"),
+        );
+    };
+    let lobes = tree.lobes();
+    let pdf: Vec<f32> = (lobes.iter())
+        .flat_map(|&lobe| dirs.iter().map(move |d| (lobe, *d)))
+        .map(|(lobe, d)| tree.lobe_pdf(lobe, d))
+        .collect();
+    match write_named(out, bytemuck::cast_slice(&pdf), "f32") {
+        Ok(sha) => {
+            json!({"tree": hex(&tree.bytes()), "nodes": tree.nodes(), "lobes": lobes.len(), "pdf": sha})
+        }
+        Err(e) => e,
     }
 }

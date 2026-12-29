@@ -18,6 +18,7 @@ use crate::Renderer;
 
 mod buffers;
 mod catch;
+pub mod guiding;
 mod lamps;
 mod layout;
 mod lens;
@@ -103,6 +104,7 @@ const SOURCES: [&str; 31] = [
     include_str!("path_sky.wgsl"),
     include_str!("path_lamps.wgsl"),
     include_str!("path_stop.wgsl"),
+    include_str!("path_train.wgsl"),
 ];
 const PLAIN: &str = include_str!("path_plain.wgsl");
 const AT_HITS: &str = concat!(include_str!("op_slabs.wgsl"), include_str!("path_hit.wgsl"));
@@ -183,6 +185,7 @@ pub struct Final {
     pub clock: Option<Clock>,
     pub aov: bool,
     pub straight: bool,
+    pub guiding: Option<guiding::Guiding>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -214,6 +217,7 @@ pub struct Traced {
     pub as_live: Option<AsLive>,
     pub ground: [f32; 3],
     pub caught: Option<Caught>,
+    pub training: Vec<guiding::Record>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -334,11 +338,28 @@ struct Built {
     ids: wgpu::ComputePipeline,
     resolve: wgpu::RenderPipeline,
     resolve_format: wgpu::TextureFormat,
+    train: std::sync::OnceLock<wgpu::ComputePipeline>,
 }
 
 impl Built {
     fn aov(&self, d: &Wgpu) -> wgpu::ComputePipeline {
         compute_pipeline(d, PASS, &self.pipeline_layout, &self.module, "aov_cs")
+    }
+
+    fn train(&self, d: &Wgpu) -> &wgpu::ComputePipeline {
+        self.train.get_or_init(|| {
+            d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some(PASS),
+                layout: Some(&self.pipeline_layout),
+                module: &self.module,
+                entry_point: Some("train_cs"),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &[("TRAINING", 1.0)],
+                    ..Default::default()
+                },
+                cache: None,
+            })
+        })
     }
 }
 
@@ -824,6 +845,7 @@ impl Renderer {
             resolve_format: format,
             module,
             pipeline_layout,
+            train: std::sync::OnceLock::new(),
         });
     }
 
@@ -1108,7 +1130,10 @@ impl Renderer {
         let env = self.env.pair.as_ref().unwrap_or(&self.env.pair_stub);
         let video = (self.backdrop.frame())
             .unwrap_or_else(|| crate::env::Prefilter::stub_of(d, wgpu::TextureViewDimension::D2));
-        let group = |params: &wgpu::Buffer, [first, count]: [u32; 2], [x, y]: [u32; 2]| {
+        let group_with = |aux: &wgpu::Buffer,
+                          params: &wgpu::Buffer,
+                          [first, count]: [u32; 2],
+                          [x, y]: [u32; 2]| {
             let batch = uniform(bytemuck::bytes_of(&[first, count, x, y]));
             let list: Vec<wgpu::BindGroupEntry> = vec![
                 (0, params.as_entire_binding()),
@@ -1144,6 +1169,9 @@ impl Renderer {
                 entries: &list,
             })
         };
+        let group = |params: &wgpu::Buffer, batch: [u32; 2], at: [u32; 2]| {
+            group_with(&aux, params, batch, at)
+        };
         if plan.sky {
             let g = group(&params, [0, 0], [0, 0]);
             let mut pass = encoder.begin_compute_pass(&Default::default());
@@ -1177,6 +1205,41 @@ impl Renderer {
         };
         let read_stops = || read_back::<stop::Tile>(device, &stops, 0, stops_held);
         let mut traced = Traced::blank(samples, size);
+        if let Some(asked) = plan.asked.guiding {
+            let per_pixel = asked.train_samples.max(1);
+            let stride = guiding::stride(area(size), per_pixel);
+            let paths = area(size).div_ceil(u64::from(stride)) * u64::from(per_pixel);
+            let held = guiding::CHUNK * guiding::BYTES_PER_PATH;
+            let out = blank(
+                d,
+                "scene3d path guiding samples",
+                held,
+                wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+            );
+            let pipeline = built.train(d);
+            for first in (0..paths).step_by(guiding::CHUNK as usize) {
+                let count = (paths - first).min(guiding::CHUNK);
+                let g = group_with(
+                    &out,
+                    &params,
+                    [first as u32, count as u32],
+                    [per_pixel, stride],
+                );
+                let mut encoder = begin();
+                {
+                    let mut pass = encoder.begin_compute_pass(&Default::default());
+                    pass.set_pipeline(pipeline);
+                    pass.set_bind_group(0, &g, &[]);
+                    if let Some(hits) = &hit_group {
+                        pass.set_bind_group(1, hits, &[]);
+                    }
+                    pass.dispatch_workgroups(count.div_ceil(64) as u32, 1, 1);
+                }
+                submissions.complete(encoder, PASS, count)?;
+                let raw = read_back::<[f32; 4]>(device, &out, 0, count * guiding::BYTES_PER_PATH);
+                traced.training.extend(guiding::records(&raw));
+            }
+        }
         traced.ground = std::array::from_fn(|c| plan.params.ground[c]);
         traced.aov = (plan.asked.aov).then(|| Aov::blank(area(size) as usize));
         let nothing_caught =
