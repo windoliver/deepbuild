@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/floor.ts": [
+    {
+      "find": [
+        "    if (/\\s/.test(cite) && /^[\\w./-]+\\s/.test(cite) && (programs.has(programOf(cite)) || programOf(cite).includes('/'))) found.push({ kind: 'run', ref: cite, why: `the run \\`${cite}\\` it cites was never made in this session` });"
+      ],
+      "wrong": [
+        "    if (false && /\\s/.test(cite) && /^[\\w./-]+\\s/.test(cite) && (programs.has(programOf(cite)) || programOf(cite).includes('/'))) found.push({ kind: 'run', ref: cite, why: `the run \\`${cite}\\` it cites was never made in this session` });"
+      ]
+    }
+  ]
+}
