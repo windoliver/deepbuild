@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "schema": {
-      "const": "adapter.facts@16"
+      "const": "adapter.facts@17"
     },
     "versions": {
       "type": "array",
