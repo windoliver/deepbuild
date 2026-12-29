@@ -391,6 +391,7 @@ function specifiers(text) {
     ...[...text.matchAll(/^\s*import\s+(?:(?:[\w$*{}\s,]|\/\/[^\n]*|\/\*[\s\S]*?\*\/)+?\s+from\s+)?(['"])([^'"\n]+)\1/gm)].map((match) => match[2]),
     ...[...text.matchAll(/^\s*export\s+(?:type\s+)?(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s+(['"])([^'"\n]+)\1/gm)].map((match) => match[2]),
     ...[...text.matchAll(/(?<![\w$.])(?:import|require)\s*\(\s*([^)]*?)\s*\)/g)].map(([, argument]) => /^(['"`])([^'"`$]+)\1$/.exec(argument)?.[2] ?? null),
+    ...[...text.matchAll(/^\s*\/\/\/\s*<reference\s+path\s*=\s*(['"])([^'"\n]+)\1/gm)].map((match) => (/^[./]/.test(match[2]) ? match[2] : `./${match[2]}`)),
   ];
 }
 
@@ -401,7 +402,13 @@ const pathPrefixes = (text) => [...text.matchAll(/`((?:[^`\\$]|\\.|\$(?!\{))*)\$
 
 const buildReadsOf = new Map();
 function buildReads(root) {
-  if (!buildReadsOf.has(root)) buildReadsOf.set(root, followBuilds(root));
+  if (!buildReadsOf.has(root)) {
+    try {
+      buildReadsOf.set(root, followBuilds(root));
+    } catch {
+      buildReadsOf.set(root, null);
+    }
+  }
   return buildReadsOf.get(root);
 }
 
@@ -434,7 +441,7 @@ function followBuilds(root) {
     for (const token of pathsWritten(text)) nameWritten(bases, token, bare);
     for (const prefix of pathPrefixes(text)) for (const base of bases.slice(0, -1)) written(at(base, prefix), true);
   };
-  const resolved = (path) => [path, `${path}.js`, `${path}.mjs`, `${path}.cjs`, `${path}.ts`, `${path}/index.js`, `${path}/index.ts`, path.replace(/\.js$/, '.ts'), path.replace(/\.mjs$/, '.mts')].find((candidate) => held.has(candidate));
+  const resolved = (path) => [path, ...['.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx', '.d.ts'].flatMap((extension) => [`${path}${extension}`, `${path}/index${extension}`]), ...['.ts', '.tsx', '.d.ts'].map((extension) => path.replace(/\.jsx?$/, extension)), path.replace(/\.mjs$/, '.mts'), path.replace(/\.cjs$/, '.cts')].find((candidate) => held.has(candidate));
   const rust = () => {
     if (!held.has('Cargo.toml') || seen.has('\0rust')) return;
     seen.add('\0rust');
@@ -476,13 +483,16 @@ function followBuilds(root) {
       const source = ['.ts', '.tsx', '.mts'].map((extension) => path.replace('/dist/', '/src/').replace(/\.[cm]?js$/, extension)).find((candidate) => held.has(candidate));
       if (source) loaded(source);
       else if (owner) for (const file of [...held].filter((candidate) => candidate.startsWith(`${owner}/`) && /\.[cm]?[jt]sx?$/.test(candidate) && !isTestFile(candidate))) loaded(file);
+      else written(posix.dirname(path), true);
       return;
     }
     if (isTestFile(path)) return;
     const text = textOf(path), folder = posix.dirname(path);
-    literals(path, text, [folder, owner ?? folder, '.'], false);
+    literals(path, text, [folder, owner ?? folder, '.'], true);
+    if (/\bchild_process\b/.test(text)) rust();
     for (const specifier of specifiers(text)) {
-      if (specifier?.startsWith('.')) loaded(resolved(at(folder, specifier)) ?? at(folder, specifier));
+      if (specifier === null || specifier.startsWith('#')) anywhere = true;
+      else if (specifier.startsWith('.')) loaded(resolved(at(folder, specifier)) ?? at(folder, specifier));
       else if (specifier && workspace(specifier)) loaded(entry(specifier));
     }
   };
@@ -492,13 +502,22 @@ function followBuilds(root) {
     seen.add(key);
     if (!inside(path)) return !strict;
     if (strict && packageOf(path) && (packageOf(path) !== cwd || !held.has(path))) loaded(path);
+    if (!held.has(path) && !packageOf(path)) written(posix.dirname(path), true);
     if (!held.has(path)) return !strict || Boolean(packageOf(path));
     written(path, false);
-    for (const declaration of [/\.[cm]?js$/.test(path) ? ['.d.ts', '.d.mts', '.d.cts', '.ts', '.mts', '.cts'].map((extension) => path.replace(/\.[cm]?js$/, extension)) : []].flat()) if (held.has(declaration)) module(declaration, false, cwd);
+    for (const declaration of [/\.[cm]?js$/.test(path) ? ['.d.ts', '.d.mts', '.d.cts', '.ts', '.mts', '.cts'].map((extension) => path.replace(/\.[cm]?js$/, extension)) : []].flat()) {
+      written(declaration, false);
+      if (held.has(declaration)) module(declaration, false, cwd);
+    }
     const text = textOf(path), folder = posix.dirname(path);
     for (const specifier of specifiers(text)) {
       if (specifier === null) {
         if (strict) return false;
+        continue;
+      }
+      if (specifier.startsWith('#')) {
+        if (strict) return false;
+        anywhere = true;
         continue;
       }
       if (!specifier.startsWith('.')) {
@@ -512,12 +531,12 @@ function followBuilds(root) {
     if (/\bchild_process\b/.test(text)) rust();
     return true;
   };
-  const config = (path) => {
+  const config = (path, take = { files: true, include: true, project: true }) => {
     if (!inside(path)) return false;
     const file = [path, `${path}.json`, `${path}/tsconfig.json`].find((candidate) => held.has(candidate));
     if (!file) return false;
-    if (seen.has(file)) return true;
-    seen.add(file);
+    if (seen.has(`${file}\0${take.files}\0${take.include}\0${take.project}`)) return true;
+    seen.add(`${file}\0${take.files}\0${take.include}\0${take.project}`);
     written(file, false);
     let options;
     try {
@@ -526,12 +545,26 @@ function followBuilds(root) {
       return false;
     }
     const folder = posix.dirname(file);
-    for (const base of [options.extends ?? []].flat()) if (typeof base !== 'string' || posix.isAbsolute(base) || (base.startsWith('.') && !config(at(folder, base)))) return false;
+    if (['paths', 'baseUrl', 'typeRoots', 'rootDirs', 'jsxImportSource'].some((option) => options.compilerOptions?.[option] !== undefined)) return false;
+    if ([options.compilerOptions?.types ?? []].flat().some((type) => typeof type !== 'string' || /^[./]/.test(type))) return false;
+    for (const base of [options.extends ?? []].flat()) {
+      if (typeof base !== 'string' || posix.isAbsolute(base) || base.includes('${')) return false;
+      const inherits = { files: take.files && !options.files, include: take.include && !options.include, project: false };
+      if (!base.startsWith('.') && workspace(base) && ['tsconfig', 'exports'].some((field) => JSON.parse(textOf(`${workspace(base)}/package.json`))[field] !== undefined)) return false;
+      if (base.startsWith('.') && !config(at(folder, base), inherits)) return false;
+      if (!base.startsWith('.') && workspace(base) && !config(at(workspace(base), `.${base.slice(nameOf(base).length)}`), inherits)) return false;
+    }
     for (const reference of options.references ?? []) if (typeof reference?.path !== 'string' || !config(at(folder, reference.path))) return false;
-    for (const pattern of [...(options.files ?? []), ...(options.include ?? [])]) {
-      if (typeof pattern !== 'string') return false;
-      const match = new RegExp(`^${at(folder, pattern).replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('**/', '\0').replaceAll('*', '[^/]*').replaceAll('?', '[^/]').replaceAll('\0', '(?:.*/)?')}(?:/.*)?$`);
-      for (const path of [...held].filter((candidate) => match.test(candidate))) written(path, false);
+    const patterns = [...(take.files ? options.files ?? [] : []), ...(take.include ? options.include ?? [] : [])];
+    if (take.project && !options.files && !options.include) patterns.push('**/*');
+    for (const pattern of patterns) {
+      if (typeof pattern !== 'string' || pattern.includes('${')) return false;
+      const path = at(folder, pattern).split('/');
+      const wild = path.findIndex((part) => /[*?]/.test(part));
+      const fixed = (wild < 0 ? path : path.slice(0, wild)).join('/') || '.';
+      written(fixed, false);
+      written(fixed, true);
+      for (const file of [...held].filter((candidate) => (candidate === fixed || candidate.startsWith(`${fixed}/`)) && !packageOf(candidate) && /\.[cm]?[jt]sx?$/.test(candidate))) module(file, false, folder);
     }
     return true;
   };
@@ -558,6 +591,7 @@ function followBuilds(root) {
     return true;
   };
   for (const path of ['package.json', 'package-lock.json', 'npm-shrinkwrap.json', '.npmrc']) written(path, false);
+  if (held.has('.npmrc') && /^\s*(?:node-options|script-shell)\s*=/m.test(textOf('.npmrc'))) return null;
   for (const folder of packages) {
     const { scripts = {} } = JSON.parse(textOf(`${folder}/package.json`));
     for (const name of ['prebuild', 'build', 'postbuild']) if (scripts[name] !== undefined && (typeof scripts[name] !== 'string' || !command(folder, scripts[name]))) return null;
