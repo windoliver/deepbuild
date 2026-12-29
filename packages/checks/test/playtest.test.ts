@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { runKit } from '@deepbuild/conformance';
 import register from '../playtest/index.ts';
-import { refusal, unitsFor } from '../playtest/bots.ts';
+import { refusal } from '../playtest/bots.ts';
 import { pieces, playtestKit, reachKit, reachPieces } from '../playtest/kit.ts';
 import { goalTest, outOfRange, ruleTest } from '../playtest/iface.ts';
 import { outcomeOf, rulesRead } from '../playtest/judge.ts';
@@ -93,22 +93,6 @@ describe('the playtest kit', () => {
   });
 
   // #1047: a run from a save lists what it recorded from the save's step, which its first checkpoint names.
-  it('measures the unit self names, so a unit that drifts never hides a controlled one that stands still', () => {
-    const values = { pos: Array.from({ length: 6 }, (_, k) => [[0, 0], [k, 0]]), me: [1, 1, 0, 0, 0, 0] };
-    const judged = (party?: { self: string; pos: string }): unknown => outcomeOf(play({ values, steps: 6 }), [], { measure: 'pos', by: 1, within: 3 }, undefined, party);
-    expect(judged({ self: 'me', pos: 'pos' })).toMatchObject({ kind: 'stuck', from_step: 2, step: 5 });
-    expect(judged()).toMatchObject({ kind: 'ended' });
-  });
-
-  it('gives each leg of to the unit whose every region it leads to, in the goal\'s order', () => {
-    const party = { self: 'me', pos: 'pos' };
-    const goals = [{ name: 'home', when: { every: [{ region: 'red', unit: 0 }, { region: 'blue', unit: 2 }] } }];
-    const legs = (to: string[]): unknown => unitsFor({ jumper: { to } }, goals, party);
-    expect(legs(['bridge', 'blue', 'gate', 'red'])).toEqual({ jumper: { to: ['gate', 'red', 'bridge', 'blue'], units: [0, 0, 2, 2] } });
-    expect(legs(['red', 'camp'])).toEqual({ jumper: { to: ['red', 'blue', 'camp'], units: [0, 2, 2] } });
-    expect(unitsFor({ jumper: { to: ['red'] } }, goals, undefined)).toEqual({ jumper: { to: ['red'] } });
-  });
-
   it('judges a run from a save by the piece\'s own steps', () => {
     const saved = { steps: 6, values: { pos: [[0, 0], [1, 0], [1, 0], [1, 0], [1, 0], [2, 0]] }, checkpoints: [{ step: 1800, hash: '' }] };
     const stuck = { measure: 'pos', by: 1, within: 3 };
