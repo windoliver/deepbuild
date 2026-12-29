@@ -45,6 +45,7 @@ impl App {
             Some("final_sampler") => crate::finals::sampler(self, out, call),
             Some("final_lobe") => crate::finals::lobe(self, out, call),
             Some("final_guiding") => crate::finals::guiding_probe(self, out, call),
+            Some("final_manifold") => crate::finals::manifold::call(self, out, call),
             Some("material_albedo") => crate::truth::albedo(self, call),
             Some("seed_noise") => crate::truth::noise(call),
             Some("medium") => crate::medium::call(self, out, call),
