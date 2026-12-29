@@ -104,6 +104,28 @@ fn each_logic_item_reads_its_step_time_and_fuel_and_the_cpu_rows_add_up_to_the_f
 }
 
 #[test]
+fn an_item_stepping_twice_a_frame_reads_the_fuel_of_one_step() {
+    let root = Store::new("frame-cost-fuel-of-a-step");
+    let mut document = game(&root, true);
+    document["items"]["twice"] = document["items"]["busy"].clone();
+    document["items"]["twice"]["id"] = json!("twice");
+    document["items"]["twice"]["name"] = json!("twice");
+    document["items"]["twice"]["order"] = json!("a4");
+    document["items"]["twice"]["params"]["step_rate"] = json!(120);
+    let all = replies(&root, &[document], vec![frame_cost(None)]);
+    let (shown, reply) = (&all[0], &all[1]);
+    assert_eq!(shown["outcome"], "presented", "{shown}");
+    assert_eq!(reply["status"], "MEASURED", "{reply}");
+    let rows = reply["rows"].as_array().expect("rows");
+    let fuel = |id: &str| row(rows, "logic", id)["fuel"].as_f64().expect("fuel");
+    assert_eq!(
+        fuel("twice"),
+        fuel("busy"),
+        "the same program burns the same fuel a step at 120 Hz as at 60 Hz: {rows:?}"
+    );
+}
+
+#[test]
 fn against_the_revision_without_the_busy_item_its_row_drops_outside_the_spread() {
     let root = Store::new("frame-cost-against");
     let documents = [game(&root, false), game(&root, true)];

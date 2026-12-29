@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: playtest.test.ts builds deep-drive and deep-logic, and live.test.ts and saves.test.ts deep-logic, with cargo into this checkout's target/ and copy them out, which a sibling's build rewrites", "timed": [], "slow": ["playtest.test.ts"] }

@@ -905,13 +905,24 @@ impl Skeleton {
 
     pub fn played(&self, mut locals: Vec<Local>, plays: &[Play]) -> Vec<Local> {
         let mixes = plays.iter().filter(|p| p.mix).count() > 1;
-        let mut mixed = false;
+        let normalized_mix = probe::planted(deep_canvas_motion::states::MIX_NORMALIZED);
+        let rest = match normalized_mix {
+            true => locals.clone(),
+            false => Vec::new(),
+        };
+        if mixes {
+            self.mixed(&mut locals, plays);
+        }
+        let mut total = vec![0.0; locals.len()];
+        for play in plays.iter().filter(|p| normalized_mix && p.weight > 0.0) {
+            for (node, ..) in self.sampled(play) {
+                if let Some(t) = total.get_mut(node) {
+                    *t += play.weight;
+                }
+            }
+        }
         for play in plays {
             if mixes && play.mix {
-                if !mixed {
-                    self.mixed(&mut locals, plays);
-                    mixed = true;
-                }
                 continue;
             }
             if probe::planted("unkeyed_joints_identity") {
@@ -968,6 +979,14 @@ impl Skeleton {
                         let delta = slerp([0.0, 0.0, 0.0, 1.0], quat_mul(q, conjugate(q0)), w);
                         trs.r = normalized(quat_mul(delta, normalized(trs.r)));
                     }
+                }
+            }
+        }
+        for ((local, rest), total) in locals.iter_mut().zip(&rest).zip(total) {
+            if let (Local::Trs(trs), Local::Trs(rest)) = (local, rest) {
+                if total > 1.0 {
+                    trs.t = [0, 1, 2].map(|k| rest.t[k] + (trs.t[k] - rest.t[k]) / total);
+                    trs.r = slerp(normalized(rest.r), normalized(trs.r), 1.0 / total);
                 }
             }
         }

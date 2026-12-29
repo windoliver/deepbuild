@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; the file draws the prompt's text through deep-show's eval, builds deep-show and deep-input with cargo and copies them out of target/, and builds #544's assembler into target/", "slow": ["ac07-prompts.test.ts"] }

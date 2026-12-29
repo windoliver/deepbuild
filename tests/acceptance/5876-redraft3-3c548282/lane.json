@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing and GPU: it builds a release deep-show with cargo and reads frame_cost, a measured CPU and GPU time per frame, which needs the reference Mac under the GPU lease with no other test beside it", "timed": ["frame-cost-sort.test.ts"] }

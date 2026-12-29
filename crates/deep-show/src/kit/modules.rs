@@ -7,8 +7,10 @@
 #![allow(dead_code)]
 
 use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
 
 use deep_canvas::document::elements_in;
+use deep_canvas::gauge::{Gauge, Place};
 use deep_canvas::kinds::{Entry, Migration, Param, ParamType, Version};
 use deep_canvas::registry::{
     Dependency, Manifest, Module, Raised, Range, Registrar, Semver, StepInput, Stepper,
@@ -140,6 +142,91 @@ fn register_crash(r: &mut Registrar) {
 
 pub fn crash() -> Module {
     module("test.kit.crash", 1, register_crash)
+}
+
+fn disk_with(r: &mut Registrar, listed: bool) {
+    r.kind(kind("disk", vec![boxed()]), &[], "rect@1")
+        .drawn(ink_box);
+    r.keeps_on_disk("test.kit.disk.bake");
+    if listed {
+        r.cache(
+            "test.kit.disk.bake",
+            "evidence",
+            "evaluation",
+            &["revision"],
+        );
+    }
+    r.parity(
+        "kernel",
+        "disk",
+        board(
+            "test.kit.disk",
+            "Disk",
+            json!({"d1": item("d1", "test.kit.disk@1", "a0", json!({"box": [20, 20, 40, 40]}))}),
+        ),
+        plain(),
+    );
+}
+
+pub fn disk() -> Module {
+    module("test.kit.disk", 1, |r| disk_with(r, true))
+}
+
+pub fn disk_unlisted() -> Module {
+    module("test.kit.disk", 1, |r| disk_with(r, false))
+}
+
+static MEMO_METER: Gauge = Gauge::new("test.kit.memo.result", Place::Heap, 64, 1 << 20);
+
+// cache: entries 64, bytes 4_608
+static MEMO_HELD: Mutex<BTreeMap<String, Vec<u8>>> = Mutex::new(BTreeMap::new());
+
+fn memo_out(v: &mut View<'_>) -> Result<(), OpError> {
+    let item = v.item()?;
+    let n = num_of(item, "n");
+    let key = deep_canvas::schedule::sha256_hex(&deep_canvas::schedule::canonical(&item["params"]));
+    let mut held = MEMO_HELD.lock().unwrap_or_else(PoisonError::into_inner);
+    if held.len() < 64 && !held.contains_key(&key) {
+        let bytes = n.to_le_bytes().to_vec();
+        MEMO_METER.add(1, bytes.len() as u64);
+        held.insert(key, bytes);
+    }
+    drop(held);
+    v.write("test.kit.memo.out", Val::typed(n))
+}
+
+fn memo_with(r: &mut Registrar, listed: bool) {
+    r.kind(
+        kind("memo", vec![boxed(), number("n", 0.0, 0.0, 100.0)]),
+        &[],
+        "rect@1",
+    )
+    .drawn(ink_box);
+    r.array("test.kit.memo.out", "f32", "item", "params", "items");
+    r.operator("out", "items", &["self"], &["test.kit.memo.out"])
+        .run(memo_out);
+    if listed {
+        r.cache(
+            "test.kit.memo.result",
+            "memory",
+            "evaluation",
+            &["revision"],
+        );
+    }
+    r.parity(
+        "kernel",
+        "memo",
+        board("test.kit.memo", "Memo", json!({"m1": item("m1", "test.kit.memo@1", "a0", json!({"box": [20, 20, 40, 40], "n": 3}))})),
+        plain(),
+    );
+}
+
+pub fn memo() -> Module {
+    module("test.kit.memo", 1, |r| memo_with(r, true))
+}
+
+pub fn memo_unlisted() -> Module {
+    module("test.kit.memo", 1, |r| memo_with(r, false))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1203,6 +1290,10 @@ pub fn built() -> Vec<Module> {
         };
     }
     with!("test-kit-crash", crash());
+    with!("test-kit-disk", disk());
+    with!("test-kit-disk-unlisted", disk_unlisted());
+    with!("test-kit-memo", memo());
+    with!("test-kit-memo-unlisted", memo_unlisted());
     with!("test-kit-blind", blind());
     with!("test-kit-blind-fixed", blind_fixed());
     with!("test-kit-noisy", noisy());

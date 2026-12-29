@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/ask-tasks.ts": [
+    {
+      "find": [
+        "      const what = changed.length ? changed.map((c) => c.check) : ['the definition'];"
+      ],
+      "wrong": [
+        "      const what = ['the definition'];"
+      ]
+    }
+  ]
+}

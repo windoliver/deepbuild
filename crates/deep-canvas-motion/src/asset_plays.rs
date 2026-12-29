@@ -20,6 +20,7 @@ impl Program {
         let motion = &self.motion;
         let (doc_t, _) = self.position(t);
         let timeline = self.timeline(doc_t);
+        let _seek = crate::states::Seek::at(timeline);
         let mut out = Vec::new();
         for (p, placement) in motion.placements.iter().enumerate() {
             let Some((clip, (_, animation))) = motion

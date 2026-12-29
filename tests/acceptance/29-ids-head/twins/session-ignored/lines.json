@@ -1,0 +1,10 @@
+{
+  "packages/gate/src/head.ts": [
+    {
+      "find": [
+        "    if (recorded.has(commit)) return { commit, trusted: true, via: 'session' as const, pusher: null };"
+      ],
+      "wrong": []
+    }
+  ]
+}

@@ -47,6 +47,7 @@ pub struct Plants {
     pub draw_hashes_step: bool,
     pub side_pos_takes_vec3: bool,
     pub writes_first_action: bool,
+    pub actions_as_written: bool,
     pub orders_on_primary: bool,
     pub jumper: crate::jumper::Plants,
     pub jumper_in_piece: bool,
@@ -587,11 +588,15 @@ pub(crate) fn gesture(
                 .action
                 .as_deref()
                 .and_then(|name| {
-                    control
-                        .get("actions")
-                        .and_then(Value::as_object)?
-                        .keys()
-                        .position(|k| k == name)
+                    let actions = control.get("actions").and_then(Value::as_object)?;
+                    if plants.actions_as_written {
+                        return actions.keys().position(|k| k == name);
+                    }
+                    deep_canvas_input::actions::numbered(control)
+                        .iter()
+                        .position(|(k, _)| {
+                            deep_canvas::canon::nfc(k) == deep_canvas::canon::nfc(name)
+                        })
                 })
                 .filter(|_| !plants.writes_first_action)
                 .unwrap_or(0);
@@ -791,6 +796,14 @@ pub fn play_bound(
             json!("a play needs the piece's items at one step rate"),
         ));
     }
+    let off_rate =
+        |i: usize| piece.items[i].step != step && crate::clock::reads(&piece.items[i].reads);
+    if bot_i.is_some_and(off_rate) {
+        return Err(refused(
+            "bad_input",
+            json!("a logic bot reads the clock only at the piece's step rate"),
+        ));
+    }
     let steps = match call.get("span") {
         None => 120 * F / step,
         Some(Value::Number(s)) => {
@@ -844,6 +857,9 @@ pub fn play_bound(
     if steps > 0 && !entries.iter().any(|e| e.control == crate::track::SEAT) {
         entries.extend(seat(first * step)?);
     }
+    let span = (first, until);
+    let clock = call.get("clock");
+    crate::clock::scripted(&piece, clock, span, &Planted::default(), &mut entries)?;
     for (player, p) in (parties.iter()).filter_map(|(n, b)| Some((*n, b.get("policy")?))) {
         // A number is the control's value; a name, an action the play interface declares on
         // that control, as its gesture's entries.

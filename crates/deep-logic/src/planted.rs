@@ -113,6 +113,7 @@ pub struct Planted {
     pub step_blocks: crate::world::step_blocks::Plants,
     pub jumper: crate::jumper::Plants,
     pub provenance_passes_sourceless: bool,
+    pub clock_drops_backwards: bool,
 }
 
 impl Planted {
@@ -130,6 +131,7 @@ impl Planted {
             "restore_copies_assets" => p.restore_copies_assets = true,
             "simulate_runs_all_steps" => p.simulate_runs_all_steps = true,
             "save_drops_globals" => p.save_drops_globals = true,
+            "clock_drops_backwards" => p.clock_drops_backwards = true,
             "save_drops_input_position" => p.save_drops_input_position = true,
             "open_reapplies_segments" => p.open_reapplies_segments = true,
             "open_writes_new_segments" => p.open_writes_new_segments = true,

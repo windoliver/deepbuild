@@ -1,0 +1,27 @@
+{
+  "crates/deep-gpu-layer/src/main.rs": [
+    {
+      "find": [
+        "    let (mut backend, mut planted, mut planted_name) = (Backend::Gpu, None, None);"
+      ],
+      "wrong": [
+        "    let (mut backend, mut planted, mut planted_name) = (Backend::Gpu, Planted::parse(\"states_one_shot_late\"), Some(\"states_one_shot_late\".to_string()));"
+      ]
+    }
+  ],
+  "crates/deep-show/src/main.rs": [
+    {
+      "find": [
+        "    let Ok(Value::Object(input)) = parsed else {",
+        "        return None;",
+        "    };"
+      ],
+      "wrong": [
+        "    let Ok(Value::Object(mut input)) = parsed else {",
+        "        return None;",
+        "    };",
+        "    input.insert(\"planted\".into(), json!(\"states_one_shot_late\"));"
+      ]
+    }
+  ]
+}

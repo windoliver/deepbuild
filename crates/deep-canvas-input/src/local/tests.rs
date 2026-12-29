@@ -9,9 +9,9 @@ fn piece(max: u8) -> Value {
             "kind": "actions", "class": "document",
             "actions": {
                 "join": {"keys": ["Enter"], "pad": ["start"]},
-                "go": {"keys": ["KeyD"], "pad": ["south"]}
+                "move": {"keys": ["KeyD"], "pad": ["south"]}
             },
-            "contexts": {"play": ["join", "go"]}
+            "contexts": {"play": ["join", "move"]}
         }},
         "items": {"level": {"kind": "logic@1", "params": {"step_rate": 60, "reads": ["moves", "local.seats"]}}}
     })

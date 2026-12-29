@@ -1,0 +1,88 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/47/replay.test.mjs › #47.fc65f49c the whole corpus replays through the adapters and matches its stored events, payload by payload",
+      "note": "",
+      "reason": "retired by #47: the first draft 'one payload line per recorded payload': it assumes a corpus layout the corpus doesn't have; tests/acceptance/47-redraft-corpus/expect.test.mjs is the criterion's test, and it passes at PR 6473's landing i47yu (proof PASS). It fails at main 1149c54c6b by this name (i47yv) and at the head (i47yu). It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "owner's delegation, NOTE owner-adopts-parent-recommendations 2026-12-29T05:25:53Z item 4: \"你的建议是什么？对这些问题，可以用你的建议作为我的选项答案。\"",
+      "redraft": "tests/acceptance/47-redraft-corpus/expect.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/47/replay.test.mjs › #47.1597fbec a changed payload shape fails the adapter's replay, naming the field, for each adapter",
+      "note": "",
+      "reason": "retired by #47: the first draft its setup asserts that claude-code's facts follow adapter.facts@1, which they don't on main, so it fails before testing its criterion; tests/acceptance/47-redraft-replay/shape.test.mjs is the criterion's test, and it passes at PR 6473's landing i47yu (proof PASS). It fails at main 1149c54c6b by this name (i47yv) and at the head (i47yu). It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "owner's delegation, NOTE owner-adopts-parent-recommendations 2026-12-29T05:25:53Z item 4: \"你的建议是什么？对这些问题，可以用你的建议作为我的选项答案。\"",
+      "redraft": "tests/acceptance/47-redraft-replay/shape.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/47/replay.test.mjs › #47.59eef887 for each adapter, a recorded PreToolUse with a renamed, removed or retyped field or an unknown event name reads unverified with holds watch-only, naming the field; an added unknown field changes nothing",
+      "note": "",
+      "reason": "retired by #47: the first draft its setup asserts that claude-code's facts follow adapter.facts@1, which they don't on main, so it fails before testing its criterion; tests/acceptance/47-redraft-replay/shape.test.mjs is the criterion's test, and it passes at PR 6473's landing i47yu (proof PASS). It fails at main 1149c54c6b by this name (i47yv) and at the head (i47yu). It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "owner's delegation, NOTE owner-adopts-parent-recommendations 2026-12-29T05:25:53Z item 4: \"你的建议是什么？对这些问题，可以用你的建议作为我的选项答案。\"",
+      "redraft": "tests/acceptance/47-redraft-replay/shape.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/47/replay.test.mjs › #47.e19749bc a recorded Stop with stop_hook_active removed, replayed as a live event of a covered version, records the stop unverified with one health reading naming the field and the version",
+      "note": "",
+      "reason": "retired by #47: the first draft its setup asserts that claude-code's facts follow adapter.facts@1, which they don't on main, so it fails before testing its criterion; tests/acceptance/47-redraft-replay/shape.test.mjs is the criterion's test, and it passes at PR 6473's landing i47yu (proof PASS). It fails at main 1149c54c6b by this name (i47yv) and at the head (i47yu). It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "owner's delegation, NOTE owner-adopts-parent-recommendations 2026-12-29T05:25:53Z item 4: \"你的建议是什么？对这些问题，可以用你的建议作为我的选项答案。\"",
+      "redraft": "tests/acceptance/47-redraft-replay/shape.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/47/replay.test.mjs › #47.fc36112e the check passes the recorded corpus, and fails a covered version whose set lacks an event the facts list, naming the version and the event",
+      "note": "",
+      "reason": "retired by #47: the first draft its setup asserts that claude-code's facts follow adapter.facts@1, which they don't on main, so it fails before testing its criterion; tests/acceptance/47-redraft-corpus/coverage.test.mjs is the criterion's test, and it passes at PR 6473's landing i47yu (proof PASS). It fails at main 1149c54c6b by this name (i47yv) and at the head (i47yu). It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "owner's delegation, NOTE owner-adopts-parent-recommendations 2026-12-29T05:25:53Z item 4: \"你的建议是什么？对这些问题，可以用你的建议作为我的选项答案。\"",
+      "redraft": "tests/acceptance/47-redraft-corpus/coverage.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/47/replay.test.mjs › #47.13b96768 the facts range widens only to a version whose recorded set replays clean, naming the version when it doesn't",
+      "note": "",
+      "reason": "retired by #47: the first draft its setup asserts that claude-code's facts follow adapter.facts@1, which they don't on main, so it fails before testing its criterion; tests/acceptance/47-redraft-replay/range.test.mjs is the criterion's test, and it passes at PR 6473's landing i47yu (proof PASS). It fails at main 1149c54c6b by this name (i47yv) and at the head (i47yu). It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "owner's delegation, NOTE owner-adopts-parent-recommendations 2026-12-29T05:25:53Z item 4: \"你的建议是什么？对这些问题，可以用你的建议作为我的选项答案。\"",
+      "redraft": "tests/acceptance/47-redraft-replay/range.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/47/replay.test.mjs › #47.e19749bc the check fails a facts range that covers a version with no recorded set, naming the version",
+      "note": "",
+      "reason": "retired by #47: the first draft its setup asserts that claude-code's facts follow adapter.facts@1, which they don't on main, so it fails before testing its criterion; tests/acceptance/47-redraft-replay/range.test.mjs is the criterion's test, and it passes at PR 6473's landing i47yu (proof PASS). It fails at main 1149c54c6b by this name (i47yv) and at the head (i47yu). It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "owner's delegation, NOTE owner-adopts-parent-recommendations 2026-12-29T05:25:53Z item 4: \"你的建议是什么？对这些问题，可以用你的建议作为我的选项答案。\"",
+      "redraft": "tests/acceptance/47-redraft-replay/range.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/47/corpus.test.mjs › #47.fc36112e every hook event a facts file lists for a covered version has a recorded payload in that version's set, and the lists hold the design's hooks",
+      "note": "",
+      "reason": "retired by #47: the first draft its setup asserts that claude-code's facts follow adapter.facts@1, which they don't on main, so it fails before testing its criterion; tests/acceptance/47-redraft-corpus/coverage.test.mjs is the criterion's test, and it passes at PR 6473's landing i47yu (proof PASS). It fails at main 1149c54c6b by this name (i47yv) and at the head (i47yu). It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "owner's delegation, NOTE owner-adopts-parent-recommendations 2026-12-29T05:25:53Z item 4: \"你的建议是什么？对这些问题，可以用你的建议作为我的选项答案。\"",
+      "redraft": "tests/acceptance/47-redraft-corpus/coverage.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/47/corpus.test.mjs › #47.fc36112e Claude Code's corpus holds sessions recorded in the terminal and in the desktop app, each in the set of the version it ran",
+      "note": "",
+      "reason": "retired by #47: the first draft ENOENT adapters/corpus/claude-code/2.1.332/live-status/transcript.jsonl: it wants a transcript in a set that has none, which the criterion doesn't ask for; tests/acceptance/47-redraft-corpus/coverage.test.mjs is the criterion's test, and it passes at PR 6473's landing i47yu (proof PASS). It fails at main 1149c54c6b by this name (i47yv) and at the head (i47yu). It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "owner's delegation, NOTE owner-adopts-parent-recommendations 2026-12-29T05:25:53Z item 4: \"你的建议是什么？对这些问题，可以用你的建议作为我的选项答案。\"",
+      "redraft": "tests/acceptance/47-redraft-corpus/coverage.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/47/corpus.test.mjs › #47.fc36112e each recorded session is tagged with the agent version it ran, and its transcript says the same",
+      "note": "",
+      "reason": "retired by #47: the first draft adapters/corpus/claude-code/2.1.332/live-status has no transcript.jsonl: the same extra demand; tests/acceptance/47-redraft-corpus/coverage.test.mjs is the criterion's test, and it passes at PR 6473's landing i47yu (proof PASS). It fails at main 1149c54c6b by this name (i47yv) and at the head (i47yu). It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "owner's delegation, NOTE owner-adopts-parent-recommendations 2026-12-29T05:25:53Z item 4: \"你的建议是什么？对这些问题，可以用你的建议作为我的选项答案。\"",
+      "redraft": "tests/acceptance/47-redraft-corpus/coverage.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/47/corpus.test.mjs › #47.fc65f49c every recorded payload is stored with the events it must map to, where they were written from, and who reviewed them",
+      "note": "",
+      "reason": "retired by #47: the first draft claude-code/2.1.299/file-changed/events.jsonl:5: no expected events: it refuses an empty expect list, which the redraft reads as a stored list for a hook that maps to none; tests/acceptance/47-redraft-corpus/expect.test.mjs is the criterion's test, and it passes at PR 6473's landing i47yu (proof PASS). It fails at main 1149c54c6b by this name (i47yv) and at the head (i47yu). It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "owner's delegation, NOTE owner-adopts-parent-recommendations 2026-12-29T05:25:53Z item 4: \"你的建议是什么？对这些问题，可以用你的建议作为我的选项答案。\"",
+      "redraft": "tests/acceptance/47-redraft-corpus/expect.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/47/explain.test.mjs › #47.9e03b1e8 deep explain <session> names, for each event, the facts rule that mapped it and the agent version behind it",
+      "note": "",
+      "reason": "retired by #47: the first draft its setup asserts that claude-code's facts follow adapter.facts@1, which they don't on main, so it fails before testing its criterion; tests/acceptance/47-redraft-explain/explain.test.mjs is the criterion's test, and it passes at PR 6473's landing i47yu (proof PASS). It fails at main 1149c54c6b by this name (i47yv) and at the head (i47yu). It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "owner's delegation, NOTE owner-adopts-parent-recommendations 2026-12-29T05:25:53Z item 4: \"你的建议是什么？对这些问题，可以用你的建议作为我的选项答案。\"",
+      "redraft": "tests/acceptance/47-redraft-explain/explain.test.mjs"
+    }
+  ]
+}

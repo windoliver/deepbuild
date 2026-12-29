@@ -2,7 +2,7 @@
 // the count holds across the restarts it limits.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeSynced } from './vfs.js';
+import { writeSynced } from './synced-write.js';
 
 /** At most this many restarts on the token alone in any window. */
 export const RESTARTS = 6;
