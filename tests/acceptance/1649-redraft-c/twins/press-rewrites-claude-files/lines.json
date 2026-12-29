@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/setup.ts": [
+    {
+      "find": [
+        "  const hook = fixedHook(root, built);"
+      ],
+      "wrong": [
+        "  const hook = fixedHook(root, built);",
+        "  for (const file of [claudeSettings(), claudeJson()]) writeJson(file, current(file));"
+      ]
+    }
+  ]
+}
