@@ -77,6 +77,7 @@ import { reported } from './setup-steps.js';
 import { openSignIn, probeOnPath } from './sign-in.js';
 import type { CallContext } from './session-types.js';
 import { HubCanvas } from './hub-canvas.js';
+import { decodeFrames } from './canvas.js';
 import { Writes } from './receipts.js';
 
 import { ghToken, type Obj, isObj, counting } from "./hub-shared.js";
@@ -469,6 +470,7 @@ export class HubControl {
       case 'job.list': return { jobs: await this.options.services.runner.list() };
       case 'checks.kinds': return { kinds: (await this.options.services.checkKinds()).list(), registered: await this.options.services.extensions?.checks() ?? [] };
       case 'job.output': return { stdout: await this.options.services.runner.output(String(params.job)) };
+      case 'test.decode': return { decoded: await decodeFrames(String(params.path), String(params.out), this.options.services.canvasSide.crashes) };
       case 'canvas.show': return this.options.services.canvasSide.showCli(params, context);
       case 'canvas.export': return this.options.services.canvasSide.exportStill(params);
       case 'canvas.revisions': return this.options.services.canvasSide.canvasCall({ call: 'revisions', doc: String(params.doc) });
