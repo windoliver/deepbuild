@@ -49,7 +49,7 @@ interface Deep {
   source: { ask(name: string, request: { provider: string; prompt: string; frame?: string }): Promise<{ status: number | null; body: string }> };
 }
 
-const PLAYTEST_CODES: Code[] = ['playtest.not_live', 'playtest.stuck', 'playtest.goal_missed', 'playtest.trap', 'playtest.over_budget', 'playtest.replay', 'playtest.band', 'playtest.expect', 'playtest.always', 'playtest.order', 'playtest.soak', 'playtest.fell', 'playtest.trapped', 'playtest.unreached', 'play.missing', 'play.out_of_range', 'race.on_course', 'race.ram', 'race.field'];
+const PLAYTEST_CODES: Code[] = ['playtest.not_live', 'playtest.stuck', 'playtest.goal_missed', 'playtest.trap', 'playtest.over_budget', 'playtest.replay', 'playtest.band', 'playtest.expect', 'playtest.always', 'playtest.order', 'playtest.soak', 'playtest.fell', 'playtest.trapped', 'playtest.unreached', 'play.missing', 'play.self', 'play.out_of_range', 'race.on_course', 'race.ram', 'race.field'];
 
 const nothing = (kind: string, what: string): CheckResult => ({ outcome: 'ran_nothing', testsRun: 0, failures: [{ test: kind, file: '', line: 0, stack: null, assertion: false, message: what }], evidence: [], read: [], mask: null });
 
@@ -103,12 +103,12 @@ export default function register(deep: Deep): void {
     if (!spec.feel) return nothing('side.feel', 'the check gives no side.feel input in its spec\'s feel');
     if (!spec.play) return { ...nothing('side.feel', `BLOCKED: the playtest ${spec.feel.playtest} it names is unrun: its spec gives no playtest input in play`), outcome: 'missing' };
     return runFeel(spec.play, play);
-  }, { codes: ['side.feel', 'play.missing'] });
+  }, { codes: ['side.feel', 'play.missing', 'play.self'] });
   deep.registerCheck('controls.agree', async (spec) => {
     if (!spec.agree) return nothing('controls.agree', 'the check gives no controls.agree input in its spec\'s agree');
     if (!spec.play) return { ...nothing('controls.agree', `BLOCKED: the playtest ${spec.agree.playtest} it names is unrun: its spec gives no playtest input in play`), outcome: 'missing' };
     return runAgree(spec.agree, spec.brief?.agree, spec.play, play);
-  }, { codes: ['controls.inert', 'controls.axis', 'controls.sign', 'controls.rate', 'play.missing'] });
+  }, { codes: ['controls.inert', 'controls.axis', 'controls.sign', 'controls.rate', 'play.missing', 'play.self'] });
   deep.registerCheck('access.game', async (spec) => {
     if (!spec.play) return nothing('access.game', 'the check gives no access.game input in its spec\'s play');
     return runAccess(spec.play as AccessInput, play);

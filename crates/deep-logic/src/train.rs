@@ -109,7 +109,7 @@ fn open(call: &Value, beside: Beside) -> Result<Trainer, Value> {
         .iter()
         .map(|n| place(play, &piece, n))
         .collect::<Result<_, _>>()?;
-    let iface = Iface::of(play, &piece, false)?;
+    let iface = Iface::of(play, &piece, Default::default())?;
     let u = |k: &str, d: u64| call.get(k).map_or(Some(d), Value::as_u64);
     let f = |k: &str, d: f64| call.get(k).map_or(Some(d), Value::as_f64);
     let plant = match call["plant"].as_str() {
