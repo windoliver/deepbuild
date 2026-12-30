@@ -563,7 +563,9 @@ fn mixed(a: &Mesh, b: &Mesh, w: f64) -> Mesh {
 fn shown(c: &Map<String, Value>, store: &Path) -> Option<Value> {
     let t = c.get("t")?.as_array()?;
     let (num, den) = (t.first()?.as_u64()?, t.get(1)?.as_u64().filter(|d| *d > 0)?);
-    let reply = read(c, store)?;
+    let mut all = c.clone();
+    all.remove("at");
+    let reply = read(&all, store)?;
     if reply["verdict"] != "PASS" {
         return Some(json!({"verdict": reply["verdict"], "mesh": null, "read": reply}));
     }
@@ -594,7 +596,8 @@ fn shown(c: &Map<String, Value>, store: &Path) -> Option<Value> {
         false => None,
     };
     let topology = &table["topology"][frame as usize];
-    let same = *topology == table["topology"][frame as usize + 1] && *topology != "empty";
+    let next_topology = &table["topology"][frame as usize + 1];
+    let same = topology.is_string() && topology == next_topology && *topology != "empty";
     let mixes = cfg!(feature = "test-seq-mixes-on-counts") || same;
     let mesh = match (first, next) {
         (Some(a), Some(b))
