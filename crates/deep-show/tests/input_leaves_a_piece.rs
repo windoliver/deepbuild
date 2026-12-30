@@ -86,7 +86,7 @@ fn a_card_that_opens_while_a_change_is_checked_still_ends_what_is_held_at_its_ow
     calls.push(
         json!({"call": "deep_show", "session": "sess-alpha", "doc": BESIDE, "at": 30 * STEP,
         "patch": {"patch": "01JC0301P00000000000000001", "doc": BESIDE, "base": 1,
-            "reason": "moves the card", "ops": [{"op": "set", "path": "items/card/params/box/0", "value": 310}]}}),
+            "reason": "moves the card", "ops": [{"op": "set", "id": "card", "path": "items/card/params/box", "value": [310, 200, 200, 120]}]}}),
     );
     let opens = 30 * STEP + 1000;
     let (held, replies) = held_for("leaves-checked", calls, Some(opens));
