@@ -2,6 +2,8 @@ const n = (dflt?: number, unit?: string) => ({ type: 'number', ...(dflt === unde
 const steps = { type: 'integer', default: 1, unit: 'steps' };
 const regions = { type: 'string[]', required: true };
 const jitter = { type: 'integer', default: 0, unit: 'steps' };
+const switches = { type: 'integer', default: 'units' };
+const self = { type: 'integer | name', default: 0 };
 const axis = { type: '{action, rate: deg/s}' };
 
 export const PARAMS = {
@@ -9,8 +11,8 @@ export const PARAMS = {
     legal: { pick: { type: 'string', enum: ['seeded', 'greedy'], default: 'seeded' }, every: steps },
     explorer: { every: steps },
     descender: { action: { type: 'string', required: true }, every: steps },
-    jumper: { to: regions, every: steps, 'skill.jitter': jitter, near: n(8, 'm'), wait: n(4, 's'), 'budget.copies': { type: 'integer', default: 400 } },
-    walker: { to: { type: '(string | {drive: {body, line: curve@1, until: string}})[]', required: true }, every: steps, max_turn: n(30, '°'), 'skill.jitter': jitter },
+    jumper: { to: regions, every: steps, switches, 'skill.jitter': jitter, near: n(8, 'm'), wait: n(4, 's'), 'budget.copies': { type: 'integer', default: 400 } },
+    walker: { to: { type: '(string | {drive: {body, line: curve@1, until: string}})[]', required: true }, every: steps, max_turn: n(30, '°'), switches, 'skill.jitter': jitter },
     roamer: {
       cell_m: { ...n(undefined, 'm'), required: true }, band_m: { ...n(undefined, 'm'), required: true }, kill_y: { ...n(undefined, 'm'), required: true },
       bounds: { type: '{min: vec3, max: vec3}', required: true }, track: { type: 'string[]' }, round_steps: { type: 'integer', default: 60, unit: 'steps' },
@@ -24,12 +26,12 @@ export const PARAMS = {
     playmaker: { side: { type: 'integer', required: true }, reaction: n(0.25, 's'), pass_error: n(3, '°'), shot_range: n(25, 'm'), max_turn: n(30, '°') },
     model: { provider: { type: 'name@version', required: true }, every: { ...steps, default: 15 }, sees: { type: 'string', enum: ['values', 'frame'], default: 'values' }, 'budget.calls': { type: 'integer' }, 'budget.tokens': { type: 'integer' } },
   },
-  goals: { gates: { gates: regions, laps: { type: 'integer', default: 1 }, unit: { type: 'integer', default: 'self' } } },
+  goals: { every: { every: { type: '{region: string, unit: integer}[]', required: true, max: 8 } }, gates: { gates: regions, laps: { type: 'integer', default: 1 }, unit: { type: 'integer', default: 'self' } } },
   bands: { laps: { type: '{goal: {best: [s, s], share: [min, max]}}' }, 'race.field': { type: '{laps: integer = 1, spread: [s, s], share: [min, max]}' } },
   play: {
     space: {
       'units.pos': { type: 'name', required: true }, 'units.yaw': { type: 'name' }, 'units.pitch': { type: 'name' }, 'units.alive': { type: 'name' },
-      'units.side': { type: 'name' }, 'units.hp': { type: 'name' }, 'units.self': { type: 'integer', default: 0 },
+      'units.side': { type: 'name' }, 'units.hp': { type: 'name' }, 'units.self': self, switch: { type: 'action' },
       nav: { type: 'asset', required: true }, regions: { type: '{name: {min: vec3, max: vec3}}' }, move: { type: 'action', required: true },
       turn: { type: 'action', required: true }, rate: { ...n(undefined, '°/unit'), required: true },
       'links.jump': { type: 'string' }, 'links.wall': { type: 'string' }, 'links.open': { type: 'name' },
