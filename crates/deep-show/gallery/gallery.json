@@ -4325,7 +4325,7 @@
     },
     {
       "file": "skin_03_tortoise.json",
-      "hash": "d68f317076b17f686cfc542c368f555257dc5c35068389868711b188511de92b",
+      "hash": "78b9af90fb1b7de8a003ceaa93bd3f87c092da1e64357a7996cef36120e69e49",
       "title": "Tortoise: eat the three leaves along the path",
       "steps": 600,
       "words": [
@@ -4374,7 +4374,7 @@
     },
     {
       "file": "skin_04_eel.json",
-      "hash": "60fdb0d4bc4f2f9273f6b42273ff972d4e5985abcba7a900db2184005e1be52e",
+      "hash": "011f20e9260dc910e41926769e9c4b9c645f0294536c714be24b413ffd621bea",
       "title": "Eel: snap up three shrimp as they drift in",
       "steps": 600,
       "words": [

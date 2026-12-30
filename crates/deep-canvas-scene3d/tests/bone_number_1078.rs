@@ -34,7 +34,11 @@ fn driven(field: &str) -> Vec<String> {
 }
 
 fn channel(target: String, ty: &str) -> Value {
-    let value = if ty == "f32" { json!(1) } else { json!([1, 1, 1]) };
+    let value = if ty == "f32" {
+        json!(1)
+    } else {
+        json!([1, 1, 1])
+    };
     json!({"target": target, "type": ty, "keys": {"a": {"t": "0s", "value": value}}})
 }
 
@@ -43,7 +47,13 @@ fn a_driver_writes_one_number_of_a_bones_rotation_and_of_no_other_field() {
     for field in ["at/rot/0", "at/rot/1", "at/rot/2", "at/rot/3"] {
         assert_eq!(driven(field), [""; 0], "{field}");
     }
-    for field in ["at/rot/4", "at/rot/x", "at/rot/0/1", "at/pos/0", "at/scale/1"] {
+    for field in [
+        "at/rot/4",
+        "at/rot/x",
+        "at/rot/0/1",
+        "at/pos/0",
+        "at/scale/1",
+    ] {
         assert_eq!(driven(field), ["drivers/turn/target"], "{field}");
     }
 }
@@ -65,9 +75,13 @@ fn a_clips_channel_on_a_bone_writes_its_whole_rotation_never_one_number_of_it() 
         let mut doc = an_arm();
         doc["clips"] = json!({"wave": {"slots": {"hand": {"type": "item", "required": true}}, "span": "1s",
             "channels": {"turn": channel(format!("slot:hand/{field}"), ty)}}});
-        doc["placements"] = json!({"waving": {"clip": "wave", "slots": {"hand": "arm#hand"}, "start": "0s"}});
+        doc["placements"] =
+            json!({"waving": {"clip": "wave", "slots": {"hand": "arm#hand"}, "start": "0s"}});
         unresolved(&doc)
     };
     assert_eq!(placed("at/rot", "vec3"), [""; 0]);
-    assert_eq!(placed("at/rot/0", "f32"), ["clips/wave/channels/turn/target"]);
+    assert_eq!(
+        placed("at/rot/0", "f32"),
+        ["clips/wave/channels/turn/target"]
+    );
 }

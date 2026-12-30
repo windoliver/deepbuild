@@ -111,7 +111,12 @@ impl Skins<'_> {
         model.zip(played).is_some_and(|(model, name)| {
             let clip = model.clip_named(name).map(|k| &model.clips[k]);
             let mut channels = clip.into_iter().flat_map(|c| &c.channels);
-            channels.any(|c| model.skins.iter().any(|s| !s.rigid && s.joints.contains(&c.node)))
+            channels.any(|c| {
+                model
+                    .skins
+                    .iter()
+                    .any(|s| !s.rigid && s.joints.contains(&c.node))
+            })
         })
     }
 
@@ -435,7 +440,11 @@ mod tests {
     #[test]
     fn a_model_that_morphs_with_no_skin_is_not_skinned() {
         let used = remodelled("skin_04_eel", "/items/eel/name", json!("Eel"), |gltf| {
-            gltf["nodes"][8].as_object_mut().unwrap().remove("skin").unwrap();
+            gltf["nodes"][8]
+                .as_object_mut()
+                .unwrap()
+                .remove("skin")
+                .unwrap();
         });
         assert_eq!(used, BTreeSet::from(["skin.weights".to_string()]));
     }
@@ -443,23 +452,39 @@ mod tests {
     #[test]
     fn a_limit_to_a_face_target_is_no_mask_of_bones() {
         let only = json!(["tortoise#blink"]);
-        let used = remodelled("skin_03_tortoise", "/placements/biting/only", only, |gltf| {
-            gltf["meshes"][0]["primitives"][0]["targets"] = json!([{"POSITION": 0}]);
-            gltf["meshes"][0]["extras"] = json!({"targetNames": ["blink"]});
-        });
-        assert!(used.contains("skin.clip") && !used.contains("skin.mask"), "{used:?}");
+        let used = remodelled(
+            "skin_03_tortoise",
+            "/placements/biting/only",
+            only,
+            |gltf| {
+                gltf["meshes"][0]["primitives"][0]["targets"] = json!([{"POSITION": 0}]);
+                gltf["meshes"][0]["extras"] = json!({"targetNames": ["blink"]});
+            },
+        );
+        assert!(
+            used.contains("skin.clip") && !used.contains("skin.mask"),
+            "{used:?}"
+        );
     }
 
     #[test]
     fn an_animation_that_moves_no_joint_plays_no_skin_clip() {
         let only = json!(["tortoise#neck"]);
-        let used = remodelled("skin_03_tortoise", "/placements/biting/only", only, |gltf| {
-            let bite = gltf["animations"].as_array_mut().unwrap();
-            let bite = bite.iter_mut().find(|a| a["name"] == "bite").unwrap();
-            bite["channels"].as_array_mut().unwrap().truncate(1);
-            bite["channels"][0]["target"]["node"] = json!(13);
-        });
-        assert!(used.contains("skin.clip") && !used.contains("skin.mask"), "{used:?}");
+        let used = remodelled(
+            "skin_03_tortoise",
+            "/placements/biting/only",
+            only,
+            |gltf| {
+                let bite = gltf["animations"].as_array_mut().unwrap();
+                let bite = bite.iter_mut().find(|a| a["name"] == "bite").unwrap();
+                bite["channels"].as_array_mut().unwrap().truncate(1);
+                bite["channels"][0]["target"]["node"] = json!(13);
+            },
+        );
+        assert!(
+            used.contains("skin.clip") && !used.contains("skin.mask"),
+            "{used:?}"
+        );
     }
 
     #[test]
