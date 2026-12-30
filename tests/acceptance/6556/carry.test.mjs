@@ -8,10 +8,13 @@ import {
 
 const LIMIT = { timeout: 3_600_000 };
 
+const removalsAtTheEnd = [];
+after(() => removalsAtTheEnd.forEach((remove) => remove()));
+
 let recorded;
 const recordedFixture = () => {
   if (!recorded) {
-    const fixture = fixtureRepository(after);
+    const fixture = fixtureRepository((remove) => removalsAtTheEnd.push(remove));
     const earlier = fixture.prove();
     recorded = { fixture, earlier, record: recordOf(earlier.reports) };
   }
