@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { runAccess } from '../playtest/access.ts';
 import { runAgree } from '../playtest/agree.ts';
 import { partyLegs } from '../playtest/bots.ts';
+import { runEdges } from '../playtest/edges.ts';
 import { gateTest, type PlayIface } from '../playtest/iface.ts';
 import { outcomeOf } from '../playtest/judge.ts';
 import { runPlaytest } from '../playtest/run.ts';
@@ -35,7 +36,7 @@ describe('a party the player switches between', () => {
     expect(partyLegs({ jumper: { to: ['red'] } }, goals, undefined)).toEqual({});
   });
 
-  it('hands each play the bot the brief gives, unchanged, with the legs beside it: a run, the soak and an access run', async () => {
+  it('hands each play the bot the brief gives, unchanged, with the legs beside it: a run, the soak, an access run and an edges run', async () => {
     const bot = { jumper: { to: ['blue', 'red'] } };
     const box = { x0: 0, y0: 0, x1: 1, y1: 1 };
     const input: PlaytestInput = {
@@ -46,11 +47,12 @@ describe('a party the player switches between', () => {
     const played: { bot: unknown; party: unknown }[] = [];
     const play: Play = async (_, r) => {
       if (r.bot && (r.span as { steps: number }).steps > 0) played.push({ bot: r.bot, party: r.party });
-      return { ...run, steps: 2, step: 11_760_000, values: { 'p.pos': [[[0, 0], [0, 0]], [[0, 0], [0, 0]]], 'p.me': [0, 0] } };
+      return Object.assign({ tests: [] }, run, { steps: 2, step: 11_760_000, values: { 'p.pos': [[[0, 0], [0, 0]], [[0, 0], [0, 0]]], 'p.me': [0, 0] } });
     };
     await runPlaytest(input, play);
-    await runAccess({ ...input, runs: 1 }, play);
-    expect(played).toEqual(Array.from({ length: 3 }, () => ({ bot, party: { to: ['red', 'blue'], units: [0, 1] } })));
+    await runAccess(input, play);
+    await runEdges({ playtest: 'kit', seed: 1 }, input, play);
+    expect(played).toEqual(Array.from({ length: 4 }, () => ({ bot, party: { to: ['red', 'blue'], units: [0, 1] } })));
   });
 
   it('never passes controls.agree on a self that names no unit or a dead one, named by an array or a number', async () => {
