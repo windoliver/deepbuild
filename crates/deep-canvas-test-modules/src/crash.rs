@@ -23,8 +23,8 @@ fn stalls(v: &mut View<'_>) -> Result<(), OpError> {
 
 fn register(r: &mut Registrar, run: fn(&mut View<'_>) -> Result<(), OpError>) {
     r.kind(kind("test", "crash", Vec::new()), &[], "");
-    r.array("test.crash.out", "f32", "item", "params", "items");
-    r.operator("out", "items", &["self"], &["test.crash.out"])
+    r.array("test.crash.out", "f32", "item", "params", "check");
+    r.operator("out", "check", &["self"], &["test.crash.out"])
         .run(run);
 }
 

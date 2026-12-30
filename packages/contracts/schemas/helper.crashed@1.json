@@ -61,7 +61,8 @@
         "build": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
-          "description": "The SHA-256 of the helper's program."
+          "description": "The SHA-256 of the helper's program.",
+          "maxLength": 8192
         },
         "exit": {
           "type": [
@@ -100,7 +101,8 @@
             "null"
           ],
           "pattern": "^[0-9a-f]{64}$",
-          "description": "The SHA-256 of the call in flight with its world, in the evidence store; null when none was, or when several were."
+          "description": "The SHA-256 of the call in flight with its world, in the evidence store; null when none was, or when several were.",
+          "maxLength": 8192
         },
         "sent": {
           "type": [
@@ -108,7 +110,8 @@
             "null"
           ],
           "pattern": "^[0-9a-f]{64}$",
-          "description": "The SHA-256 of that call alone, without the ID and session of a document it shows whole: the same call sent again is known by it. Null when call is."
+          "description": "The SHA-256 of that call alone, without the ID and session of a document it shows whole: the same call sent again is known by it. Null when call is.",
+          "maxLength": 8192
         },
         "revisions": {
           "type": [
@@ -116,12 +119,14 @@
             "null"
           ],
           "pattern": "^[0-9a-f]{64}$",
-          "description": "The SHA-256 of the current revisions of the documents that call reads, or null when it reads none: the call is refused only while they are the same."
+          "description": "The SHA-256 of the current revisions of the documents that call reads, or null when it reads none: the call is refused only while they are the same.",
+          "maxLength": 8192
         },
         "stderr": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
-          "description": "The SHA-256 of the end of its standard error, scrubbed, at most 64 KiB."
+          "description": "The SHA-256 of the end of its standard error, scrubbed, at most 64 KiB.",
+          "maxLength": 8192
         }
       },
       "required": [
