@@ -1,9 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, symlinkSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const CHECKOUT = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
@@ -148,6 +147,7 @@ async function runProof(t, { lane, stopDuring = null }) {
   const cwd = worktreeOfFixtureRepository(home, { log, output, release, held: stopDuring?.name ?? null });
   const proof = lane === 'merge base' ? mergeBaseLaneScripts(box) : join(CHECKOUT, 'scripts/proof.mjs');
   const [out, err] = [openSync(output, 'w'), openSync(errors, 'w')];
+  writeFileSync(log, '');
   const child = spawn(process.execPath, [proof, 'before', 'trace'], { cwd, detached: true, stdio: ['ignore', out, err], env: { ...cleanEnvironment(home), DEEP_PROOF_ISSUES: issues } });
   closeSync(out);
   closeSync(err);
@@ -156,20 +156,25 @@ async function runProof(t, { lane, stopDuring = null }) {
     over = true;
     resolve({ status, signal });
   }));
-  let stopped = false;
-  const ended = await Promise.race([exited, (async () => {
-    for (const until = Date.now() + 900_000; !over && Date.now() < until;) {
-      if (stopDuring && jsonLines(log).some(({ program }) => program === stopDuring.name)) {
-        process.kill(-child.pid, 'SIGTERM');
-        writeFileSync(release, '');
-        stopped = true;
-        return exited;
-      }
-      await sleep(250);
-    }
+  t.after(() => {
     if (!over) process.kill(-child.pid, 'SIGKILL');
+  });
+  let stopped = false;
+  const watcher = watch(log);
+  const heldBuildStarted = new Promise((resolve) => {
+    const look = () => {
+      if (stopDuring && !stopped && readFileSync(log, 'utf8').includes(JSON.stringify({ program: stopDuring.name }).slice(1, -1))) resolve();
+    };
+    watcher.on('change', look);
+    look();
+  });
+  const ended = await Promise.race([exited, heldBuildStarted.then(() => {
+    process.kill(-child.pid, 'SIGTERM');
+    writeFileSync(release, '');
+    stopped = true;
     return exited;
-  })()]);
+  })]);
+  watcher.close();
   writeFileSync(release, '');
   const text = readFileSync(output, 'utf8');
   return {
