@@ -279,6 +279,10 @@ impl Entry {
             return entry(crate::profile::PROFILE, Given::Profile { hash, arrays })
                 .filter(|_| t == 0);
         }
+        if let Some(daily) = v.get("daily") {
+            let day = i32::try_from(daily.get("day")?.as_i64()?).ok()?;
+            return entry(crate::daily::DAILY, Given::Number(day.into())).filter(|_| t == 0);
+        }
         // #860: a rewind names no control: `{rewind: {to: {stop: n} | {step: k}}}`.
         let rewind = match v.get("rewind") {
             None => None,
@@ -348,6 +352,9 @@ impl Entry {
             };
             return json!({"t": self.t, "seq": self.seq, "seat": {"player": self.player, "state": state},
                           "writer": self.writer, "player": self.player});
+        }
+        if let (crate::daily::DAILY, Given::Number(day)) = (self.control.as_str(), &self.value) {
+            return json!({"t": self.t, "seq": self.seq, "daily": {"day": *day as i32}, "writer": self.writer, "player": self.player});
         }
         if let Given::Rewind(_) = self.value {
             return json!({"t": self.t, "seq": self.seq, "rewind": value, "writer": self.writer, "player": self.player});

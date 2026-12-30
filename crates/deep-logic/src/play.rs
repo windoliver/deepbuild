@@ -61,6 +61,7 @@ pub struct Plants {
     pub fighter: crate::fighter::Plants,
     pub live_fallback_answers: bool,
     pub live_endpoint_unchecked: bool,
+    pub rereads_day: bool,
     pub policy_plays_legal: bool,
 }
 
@@ -848,6 +849,9 @@ pub fn play_bound(
         None | Some(Value::Null) => Vec::new(),
         Some(t) => Entry::list(t).ok_or_else(|| refused("bad_input", json!("track: entries")))?,
     };
+    if plants.rereads_day {
+        crate::daily::reread(&mut entries, call.get("clock"), step)?;
+    }
     if let Some(from) = bot
         .filter(|b| b.get("roamer").is_some())
         .and_then(|_| call.pointer("/roam/from"))
