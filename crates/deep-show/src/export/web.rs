@@ -1206,6 +1206,9 @@ impl Hub<'_> {
         if let Some(sha) = &readings {
             manifest["readings"] = json!(sha);
         }
+        if let Some(script) = &job.clock {
+            manifest["clock"] = script.clone();
+        }
         if let Some(h) = &heard {
             manifest["sound"] = h.manifest.clone();
         }

@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/floor.ts": [
+    {
+      "find": [
+        "      if (!existsSync(inside(checkout, d) ?? '\\0')) found.push({ kind: 'deliverable', ref: d, why: `the deliverable ${d} the definition names doesn't exist in the claim's checkout` });"
+      ],
+      "wrong": [
+        "      if (true || !existsSync(inside(checkout, d) ?? '\\0')) found.push({ kind: 'deliverable', ref: d, why: `the deliverable ${d} the definition names doesn't exist in the claim's checkout` });"
+      ]
+    }
+  ]
+}

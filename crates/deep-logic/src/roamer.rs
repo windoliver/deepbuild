@@ -82,6 +82,7 @@ impl Roamer {
         if k < self.from {
             return Vec::new();
         }
+        self.me = iface.controlled(world, self.me);
         let d = self.draw(k);
         if k == self.from || d % 100 >= REPEAT {
             let turn = ((d >> 8) % 8) as f64 * std::f64::consts::FRAC_PI_4;

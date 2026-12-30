@@ -72,11 +72,15 @@ function isExecutable(path) {
   } catch { return false; }
 }
 
+function closePipes(child) {
+  for (const pipe of child.stdio) pipe?.destroy();
+}
+
 function exited(child, tell) {
   return new Promise((done) => {
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
-      for (const pipe of child.stdio) pipe?.destroy();
+      closePipes(child);
     }, EXITS_WITHIN);
     child.on('close', () => { clearTimeout(timer); done(); });
     tell();
@@ -104,6 +108,7 @@ function session(path, work) {
       const timer = setTimeout(() => {
         silent = `${home(path)} didn't answer ${request.op} within ${ANSWERS_WITHIN / 1000} s, so the lane ended it`;
         child.kill('SIGKILL');
+        closePipes(child);
       }, ANSWERS_WITHIN);
       waiting.push({ answer, timer });
       child.stdin.write(`${JSON.stringify(request)}\n`);
@@ -638,7 +643,10 @@ async function privateRunner() {
     return { blocked: 'private_runner_missing', ask: { id: RUNNER_ASK, tool: 'import', what: `Install the private runner at ${home(folder)} (its serve.mjs), or point ${runnerEnv} at one; the lane never bundles or downloads it.` } };
   }
   const child = spawn(process.execPath, [join(folder, 'serve.mjs')], { cwd: folder, stdio: ['ignore', 'pipe', 'ignore'] });
-  const end = () => (child.exitCode !== null || child.signalCode !== null ? Promise.resolve() : exited(child, () => child.kill()));
+  const end = async () => {
+    if (child.exitCode === null && child.signalCode === null) return exited(child, () => child.kill());
+    closePipes(child);
+  };
   const url = await new Promise((found) => {
     const timer = setTimeout(() => found(null), STARTS_WITHIN);
     const settle = (value) => { clearTimeout(timer); found(value); };

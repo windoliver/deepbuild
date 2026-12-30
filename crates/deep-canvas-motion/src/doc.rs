@@ -299,6 +299,8 @@ pub struct Blending {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Switch {
     pub control: String,
+    pub array: bool,
+    pub restart: bool,
     pub case: Value,
     pub span: i64,
     pub along: Along,
@@ -312,45 +314,9 @@ pub struct Switch {
 /// How a switch's mix runs over its span.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Along {
+    Linear,
     Ease(Named),
     Spring(Spring),
-}
-
-impl Switch {
-    /// The mix of a change `d` flicks old: 1 from its span's end on.
-    fn mix(&self, d: i64) -> f64 {
-        if d >= self.span {
-            return 1.0;
-        }
-        match self.along {
-            Along::Ease(ease) => ease.at(d as f64 / self.span as f64),
-            Along::Spring(spring) => {
-                let seconds = d as f64 / FLICKS_PER_SECOND as f64;
-                (1.0 - spring.at(1.0, 0.0, seconds).e).clamp(0.0, 1.0)
-            }
-        }
-    }
-
-    /// The case's weight at `t`, in closed form: older changes than the span have nothing left.
-    pub fn weight(&self, t: i64) -> f64 {
-        let mut left = 1.0;
-        let mut weight = 0.0;
-        let upto = self.changes.partition_point(|c| c.0 <= t);
-        for (tc, value) in self.changes[..upto].iter().rev() {
-            let mix = self.mix(t - tc);
-            if *value == self.case {
-                weight += left * mix;
-            }
-            left *= 1.0 - mix;
-            if left == 0.0 {
-                return weight;
-            }
-        }
-        if self.first == self.case {
-            weight += left;
-        }
-        weight
-    }
 }
 
 impl Default for Blending {
@@ -2596,42 +2562,11 @@ pub(crate) fn list_of(v: &Value, path: &str) -> Result<crate::occurrence::Filter
 }
 
 mod blending_of;
+mod switch;
 use blending_of::*;
+use switch::switch_of;
 mod placement_of;
 use placement_of::placement_of;
-
-/// `switch: {control, case, span, ease}`, its changes filled from the track by the program.
-fn switch_of(s: &Map<String, Value>, ctx: &Ctx, path: &str) -> Result<Switch, Refused> {
-    let (Some(Value::String(control)), Some(case)) = (s.get("control"), s.get("case")) else {
-        return refuse("bad_doc", path);
-    };
-    let span = time_of(s.get("span"), ctx, &format!("{path}/span"))?;
-    if span <= 0 {
-        return refuse("bad_time", format!("{path}/span"));
-    }
-    let along = match (s.get("ease"), s.get("spring")) {
-        (None, None) => Along::Ease(Named::Penner(ease::Family::Quad, ease::Side::InOut)),
-        (Some(e), None) => Along::Ease(named_of(e, &format!("{path}/ease"))?),
-        (None, Some(Value::Object(spring))) => {
-            Along::Spring(spring_of(spring, &format!("{path}/spring"))?)
-        }
-        _ => return refuse("bad_doc", path),
-    };
-    let sync = match s.get("sync").and_then(Value::as_str) {
-        None | Some("none") => false,
-        Some("next_loop_phase") => true,
-        Some(_) => return refuse("bad_doc", format!("{path}/sync")),
-    };
-    Ok(Switch {
-        control: control.clone(),
-        case: case.clone(),
-        span,
-        along,
-        sync,
-        first: Value::Null,
-        changes: Vec::new(),
-    })
-}
 
 /// Resolves each placement's start, in dependency order: one `after` another starts at that one's
 /// end plus its offset. A cycle, or an `after` naming no placement, is refused, naming the

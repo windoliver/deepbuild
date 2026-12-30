@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/claude-settings.ts": [
+    {
+      "find": [
+        "      : { name: 'stop hold', holds: false, timeoutS, text: `stop hold broken: the ${hold} hold must end at least 5 s before the Stop hook entry's timeout, ${timeoutS} s, so Claude Code's stop holds are watch-only; raise that entry's timeout above ${(STOP_HOLD_MS + HOLD_MARGIN_MS) / 1000} s, or run deep setup` });"
+      ],
+      "wrong": [
+        "      : { name: 'stop hold', holds: false, timeoutS, text: `stop hold broken: the ${hold} hold must end at least 5 s before the Stop hook entry's timeout, so Claude Code's stop holds are watch-only; raise that entry's timeout above ${(STOP_HOLD_MS + HOLD_MARGIN_MS) / 1000} s, or run deep setup` });"
+      ]
+    }
+  ]
+}

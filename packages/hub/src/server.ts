@@ -47,7 +47,7 @@ import { plantedStart } from './plant.js';
 import { toolList } from './tools.js';
 import { gatesOff, setGatesOff } from './watch.js';
 import { HostLinks } from './host-link.js';
-import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, MAX_LINE, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
+import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, MAX_LINE, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, PayloadDrifts, type Plant, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
 import { testHeld } from './test-held.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { noticed, versionRefusal } from './line-replies.js';
@@ -143,7 +143,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // A send-back planted for a session's next stop, served only to a hub a test started with DEEP_HUB_TEST_SEND_BACK=1 (#25).
   ['test.send_back', ['cli']],
   // The hub's clock stepped forward, served only to a hub a test started with DEEP_HUB_TEST_CLOCK_STEPS=1 (#965).
-  ['test.clock', ['cli']],
+  ['test.clock', ['cli']], ['test.decode', ['cli']],
 ]);
 
 /** How long before an acknowledged hold the extensions' reply must be on the socket, so it reaches deep-hook in time. */
@@ -236,6 +236,7 @@ class Hub {
   private off = false;
   /** The agents whose hook entries run a program that can't run, as the core's last check found (#993): their gates are watch-only. */
   private cantRun = new Set<string>();
+  private readonly drifts = new PayloadDrifts();
   private readonly versions = new ProcessVersions('codex', (session, text) => this.core.post({ op: 'line', session, agent: 'codex', text }));
   /** The published JSON-RPC methods: a deprecated one is served through its replacement, with a notice (#139). */
   private readonly adapter = contractAdapter(rpcTable());
@@ -313,7 +314,7 @@ class Hub {
     this.resume = keptResumeId(this.root.dir, this.root.ledger) ?? this.start;
     this.helloLine = line({ hello: 'deep-hub', start: this.start, resume: this.resume, contract: contractOf(this.plant), features: FEATURES, generation: writerGeneration(this.root.ledger), hub: this.identity.id });
     this.core = this.plant === 'commit-on-event-loop' ? await coreInline(options, frame, fatal, asking, acking, scrub, forgot) : coreWorker(options, frame, fatal, asking, acking, scrub, forgot, (at) => replay.heard(at), (hook) => { this.lateHooks.add(hook.id); untell(this.rulesHeard.get(hook.session), hook); });
-    this.parsers = this.plant === 'parse-on-event-loop' ? await parserInline(held, this.plant, this.root.dir) : parserPool(held, this.plant, this.root.dir);
+    this.parsers = this.plant === 'parse-on-event-loop' ? await parserInline(held, this.plant, this.root.dir) : parserPool(held, this.plant, this.root.dir, this.root.transcripts);
     // Shipped entries back first (#3913), then read once before any hook, so a rules.json spoiled later is written again.
     try { if (existsSync(join(this.root.dir, 'setup-finished.json'))) restoreShippedEntries(this.root.dir); } catch (error) { process.stderr.write(`deep hub: the shipped guard entries couldn't be written back to rules.json: ${(error as Error).message}\n`); }
     try { writeHookTables(this.root.dir); } catch (error) { process.stderr.write(`deep hub: deep-hook's tool and agent tables couldn't be written into rules.json: ${(error as Error).message}\n`); }
@@ -624,7 +625,7 @@ class Hub {
       try { execFileSync('git', ['rev-parse', '--show-toplevel'], { stdio: 'ignore' }); } catch { /* the plant only needs the call */ }
     }
     // A deep-hook gone before its acknowledgement spools the request marked late: that copy is the one recorded, or this one where none comes.
-    if (conn.done || !conn.sock.writable) return this.lost || conn.host || conn.remote ? undefined : this.core.post({ op: 'unspooled', drafts: parsed.drafts, meta: parsed.meta });
+    if (conn.done || !conn.sock.writable) return this.lost || conn.host || conn.remote ? undefined : (this.drifts.settle(parsed.meta), this.core.post({ op: 'unspooled', drafts: parsed.drafts, meta: parsed.meta }));
     conn.done = true;
     // With its lock lost the hub acknowledges nothing: closed with no ack, deep-hook fails open and spools the hook.
     if (this.lost) return void conn.sock.end();
@@ -640,8 +641,9 @@ class Hub {
     else delete meta.person;
     if (conn.host) meta.host = conn.host; else delete meta.host;
     if (conn.remote?.key) meta.machine = conn.remote.key; else delete meta.machine;
-    if (adapterOf(meta.agent)?.caps.versionFromProcess === true && meta.session && !meta.host) this.versionHeard(meta);
+    const heard = adapterOf(meta.agent)?.caps.versionFromProcess === true && meta.session && !meta.host ? this.versionHeard(meta) : undefined;
     if (this.cantRun.has(meta.agent)) Object.assign(meta, { watchOnly: true, cantRun: true });
+    this.drifts.settle(meta, heard);
     // The planted wrong program consults your standing rules before the guards: their blocks wait for the gate.
     let ruled = this.plant === 'decision-before-guard' && this.gated(meta, parsed.drafts)?.decided ? EMPTY_REPLY : this.reply(meta);
     // A rule you scoped to paths, at the session's first call inside its scope (#344): its words ride this reply.
@@ -709,11 +711,10 @@ class Hub {
     else if (meta.event === 'Stop' && !blocked && !meta.watchOnly && !this.off && !this.approved.has(meta.session) && adapterOf(meta.agent)?.caps.holdStop) this.core.post({ op: 'unheld', meta });
   }
 
-  private versionHeard(meta: HookMeta): void {
+  private versionHeard(meta: HookMeta): { version?: string; covered?: boolean } | undefined {
     this.versions.heard(meta.ppid, meta.session, meta.event === 'SessionStart');
     const read = this.versions.read(meta.ppid);
-    if (read?.version) Object.assign(meta, { version: read.version, watchOnly: !read.covered });
-    else if (read) Object.assign(meta, { version: undefined, watchOnly: false });
+    return read && Object.assign(meta, read.version ? { version: read.version, watchOnly: !read.covered } : { version: undefined, watchOnly: false }) && read;
   }
 
   /**
@@ -1207,7 +1208,7 @@ class Hub {
     const notice: DeprecatedNotice | undefined = replaced && this.plant !== 'silent-deprecated' ? this.adapter.serve(called, null, () => null).deprecated : undefined;
     if (notice) conn = noticed(conn, id, notice);
     const allowed = ALLOWED.get(method);
-    if (!allowed || (method === 'test.load' && !this.vfs) || (method === 'test.send_back' && process.env.DEEP_HUB_TEST_SEND_BACK !== '1') || (method === 'test.verdict' && process.env.DEEP_HUB_TEST_VERDICT !== '1') || (method === 'test.run' && process.env.DEEP_HUB_TEST_RUN !== '1') || (method === 'test.clock' && process.env.DEEP_HUB_TEST_CLOCK_STEPS !== '1')) return conn.write({ id, error: refusal('unknown_method', '/method', `The hub serves no method ${method}.`, method) });
+    if (!allowed || (method === 'test.load' && !this.vfs) || (method === 'test.send_back' && process.env.DEEP_HUB_TEST_SEND_BACK !== '1') || (method === 'test.verdict' && process.env.DEEP_HUB_TEST_VERDICT !== '1') || (method === 'test.run' && process.env.DEEP_HUB_TEST_RUN !== '1') || (method === 'test.clock' && process.env.DEEP_HUB_TEST_CLOCK_STEPS !== '1') || (method === 'test.decode' && process.env.DEEP_HUB_TEST_DECODE !== '1')) return conn.write({ id, error: refusal('unknown_method', '/method', `The hub serves no method ${method}.`, method) });
     if (!allowed.includes(conn.role!)) {
       return conn.write({ id, error: refusal('role', '/method', `A ${conn.name} connection can't call ${method}: its credential allows ${allowed.join(' or ')} connections only.`, method) });
     }

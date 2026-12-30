@@ -1,0 +1,32 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/18/install/stophold.test.ts › AC14 #18.cfd217f8 A Claude Code Stop hook entry whose timeout is at or below the hold, 60 s against the 60 s hold, shows the stop-hold relation broken at hub start and in `deep doctor`, naming both values, and Claude Code's stop holds turn watch-only with that reading; at 65 s the relation holds and stops are held again. A hub that holds anyway is cut off at 60 s and lets the stop through with no verdict, and that version fails this test › AC14 #18.cfd217f8 at 60 s the relation reads broken at hub start and in deep doctor, naming both values, and the stop isn't held; at 65 s it holds and the stop is held, ending at least 5 s before the timeout",
+      "note": "",
+      "reason": "retired by #18: the first draft's forwarder carries the deep mcp's connection as well, so deep_ask is refused unbound; tests/acceptance/18-redraft-stophold/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29 ('approve', typed in the #18 parent session to 'Do you approve retiring those four first-draft #18 tests through known-failures entries naming their redrafts?'), on one blind redraft passing on the work at PR 6449's final head ba782ec55c (RESULT i18zr 2026-12-29T01:10:13Z: redraft14 PASS at trial, Tests 5 passed (5))",
+      "redraft": "tests/acceptance/18-redraft-stophold/stophold.test.ts"
+    },
+    {
+      "id": "tests/acceptance/18/install/stophold.test.ts › AC14 #18.cfd217f8 A Claude Code Stop hook entry whose timeout is at or below the hold, 60 s against the 60 s hold, shows the stop-hold relation broken at hub start and in `deep doctor`, naming both values, and Claude Code's stop holds turn watch-only with that reading; at 65 s the relation holds and stops are held again. A hub that holds anyway is cut off at 60 s and lets the stop through with no verdict, and that version fails this test › AC14 #18.cfd217f8 (wrong program) a hub that holds the stop anyway (holds-stop-anyway) fails this test, naming the hold and the 60 s timeout that cuts it off",
+      "note": "",
+      "reason": "retired by #18: the first draft's forwarder carries the deep mcp's connection as well, so deep_ask is refused unbound; tests/acceptance/18-redraft-stophold/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29 ('approve', typed in the #18 parent session to 'Do you approve retiring those four first-draft #18 tests through known-failures entries naming their redrafts?'), on one blind redraft passing on the work at PR 6449's final head ba782ec55c (RESULT i18zr 2026-12-29T01:10:13Z: redraft14 PASS at trial, Tests 5 passed (5))",
+      "redraft": "tests/acceptance/18-redraft-stophold/stophold.test.ts"
+    },
+    {
+      "id": "tests/acceptance/18/mapping/callers.test.ts › AC21 #18.e660707f Cursor and Grok are never Claude Code; a turn left waiting reads attention unknown › AC21 #18.e660707f a turn left waiting on a model picker, and one left waiting on a trust prompt, read attention unknown, never finished",
+      "note": "",
+      "reason": "retired by #18: the first draft's trust-prompt turn reads working, not attention unknown; tests/acceptance/18-redraft-callers/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29 ('approve', typed in the #18 parent session to 'Do you approve retiring those four first-draft #18 tests through known-failures entries naming their redrafts?'), on one blind redraft passing on the work at PR 6449's final head ba782ec55c (RESULT i18zr 2026-12-29T01:10:13Z: callers18 PASS at trial, Tests 8 passed (8); again RESULT i18zu 2026-12-29T01:45:33Z)",
+      "redraft": "tests/acceptance/18-redraft-callers/callers.test.ts"
+    },
+    {
+      "id": "tests/acceptance/18/mapping/replies.test.ts › AC4 #18.1c162666 every reply is watch-only: no decision fields › AC4 #18.1c162666 each of the nine hooks gets a reply with no decision field, and each is recorded",
+      "note": "",
+      "reason": "retired by #18: the first draft counts updatedInput on the PreToolUse reply as a decision field; tests/acceptance/18-redraft-replies/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29 ('approve', typed in the #18 parent session to 'Do you approve retiring those four first-draft #18 tests through known-failures entries naming their redrafts?'), on one blind redraft passing on the work at PR 6449's final head ba782ec55c (RESULT i18zr 2026-12-29T01:10:13Z: replies18 PASS at trial, Tests 17 passed (17); again RESULT i18zu 2026-12-29T01:45:33Z)",
+      "redraft": "tests/acceptance/18-redraft-replies/replies.test.ts"
+    }
+  ]
+}

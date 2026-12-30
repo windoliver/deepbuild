@@ -711,6 +711,20 @@ impl Player {
         self.shell_plants = deep_logic::shell::run::plants_of(Some(name));
     }
 
+    pub fn shell_clock_script(&mut self, script: &str) -> Result<(), JsValue> {
+        let script = serde_json::from_str(script).map_err(fail)?;
+        if let Some(game) = self.game.as_mut() {
+            game.follow_clock(&script);
+        }
+        Ok(())
+    }
+
+    pub fn shell_clock(&mut self, seconds: f64, offset: f64) {
+        if let Some(game) = self.game.as_mut() {
+            game.read_clock([seconds, offset]);
+        }
+    }
+
     pub fn shell_touch(&mut self, from: Vec<f64>, to: Vec<f64>, dragged: bool) {
         if let (Some(game), [x0, y0], [x1, y1]) = (self.game.as_mut(), &from[..], &to[..]) {
             game.touch([*x0, *y0], [*x1, *y1], dragged);

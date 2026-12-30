@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": ["    const floor = (n: string) => entries[n]?.fail_closed === true && this.plant !== 'off-guards-watch-only';"],
+      "wrong": ["    const floor = (n: string) => entries[n]?.fail_closed === true && !this.off;"]
+    }
+  ]
+}

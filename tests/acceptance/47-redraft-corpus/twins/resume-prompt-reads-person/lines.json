@@ -1,0 +1,12 @@
+{
+  "adapters/claude-code.facts.json": [
+    {
+      "find": [
+        "          { \"prompt\": \"The app was quit while you were working.\", \"from\": \"continuation\" },"
+      ],
+      "wrong": [
+        "          { \"prompt\": \"The app was quit while you were working.\", \"from\": \"person\" },"
+      ]
+    }
+  ]
+}

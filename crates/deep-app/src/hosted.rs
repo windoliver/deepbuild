@@ -564,6 +564,17 @@ pub(crate) fn data(cx: &App) -> serde_json::Value {
     data
 }
 
+pub fn mounted_apart<R>(mount: impl FnOnce() -> R) -> R {
+    struct Kept(Vec<WeakEntity<Hosted>>);
+    impl Drop for Kept {
+        fn drop(&mut self) {
+            LIVE.with(|live| *live.borrow_mut() = std::mem::take(&mut self.0));
+        }
+    }
+    let _kept = Kept(LIVE.with(|live| std::mem::take(&mut *live.borrow_mut())));
+    mount()
+}
+
 pub fn refresh(cx: &mut App) {
     let live: Vec<Entity<Hosted>> = LIVE.with(|live| {
         let mut live = live.borrow_mut();

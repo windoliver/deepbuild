@@ -7,8 +7,8 @@
 // max_bytes, never reaches a step: it's listed as refused and fails nothing. It reads the piece's own arrays and traps,
 // never pixels, and its values come from the registry, never the working agent.
 import type { CheckResult, Failure } from '@deepbuild/conformance';
-import { lower, refusal } from './bots.ts';
-import { declared, lockRefusal, ranged } from './iface.ts';
+import { lower, partyLegs, refusal } from './bots.ts';
+import { declared, lockRefusal, partyOf, ranged } from './iface.ts';
 import { h } from './legal.ts';
 import { ended, failure, runSeed, said } from './run.ts';
 import type { Play, PlayAnswer, PlaytestInput } from './types.ts';
@@ -49,7 +49,7 @@ export async function runEdges(edges: EdgesInput, input: PlaytestInput, play: Pl
   const ranges = Object.fromEntries(ranged(iface).map((r) => [r.path, r.range]));
   // Every declared name's array, read at each step of a run: what its values show.
   const values = [...new Set(declared(iface).map((d) => (typeof d.at === 'string' ? d.at : d.at.name)))];
-  const common = { span: input.span ?? 120, play: iface, ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}) };
+  const common = { span: input.span ?? 120, play: iface, ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}) };
   try {
     await play(input.piece, { seed: input.seed, span: { steps: 0 }, play: iface, values: [], frames: [] });
   } catch (e) {
@@ -68,9 +68,10 @@ export async function runEdges(edges: EdgesInput, input: PlaytestInput, play: Pl
   let refused: Failure | undefined;
   const next = async (): Promise<void> => {
     for (let job = jobs.shift(); job && !refused; job = jobs.shift()) {
+      const bot = lower(job.bot);
       let first: PlayAnswer;
       try {
-        first = await play(input.piece, { ...common, seed: job.seed, bot: lower(job.bot), values, frames: [] });
+        first = await play(input.piece, { ...common, seed: job.seed, bot, ...partyLegs(bot, input.goals, partyOf(iface)), values, frames: [] });
       } catch (e) {
         refused = failure(job.test, `refused: ${said(e)}`, false);
         return;

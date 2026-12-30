@@ -657,6 +657,14 @@
     "decide_by": "R4"
   },
   {
+    "method": "test.decode",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1803",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
     "method": "work.fix",
     "since": "R2",
     "stability": "preview",

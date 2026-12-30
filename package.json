@@ -14,7 +14,7 @@
     "deep": "packages/cli/dist/main.js"
   },
   "scripts": {
-    "build": "npm run build --workspaces && cargo build --workspace --locked",
+    "build": "node scripts/build-packages.mjs && cargo build --workspace --locked",
     "preflight": "scripts/preflight",
     "release:check": "DEEP_PREFLIGHT=release scripts/preflight"
   },

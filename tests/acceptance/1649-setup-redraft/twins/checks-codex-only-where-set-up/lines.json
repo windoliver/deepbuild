@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/doctor.ts": [
+    {
+      "find": [
+        "    const binary = takenOut(root) ? undefined : onPath(facts(agent).process.binary);"
+      ],
+      "wrong": [
+        "    const binary = takenOut(root) || !installedCodex(root) ? undefined : onPath(facts(agent).process.binary);"
+      ]
+    }
+  ]
+}

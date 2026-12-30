@@ -29,7 +29,7 @@ import { commitsBetween, headOf, madeIn } from './session-facts.js';
 import { BACKGROUND_MS, GateRunner } from './gate-runner.js';
 import { Siblings } from './siblings.js';
 
-import { argsOf, parentOf, parents, peerOf, startOf } from './children.js';
+import { argsOf, parentOf, peerOf, processTable, startOf } from './children.js';
 import { deepHook, type Root } from './paths.js';
 import { OWNER, People } from './people.js';
 import type { Hosts } from './hosts.js';
@@ -45,7 +45,7 @@ import { Starts } from './starts.js';
 
 import { Replicas } from './drive.js';
 
-import { cursorAt, cursorOf, Refused, refusal, refuse, SETTLED_PAGE, ulid, type CoreOptions, type Draft, type HookMeta, type ModeRead } from './wire.js';
+import { cursorAt, cursorOf, Refused, refusal, refuse, SETTLED_PAGE, ulid, type CoreOptions, type Draft, type HookMeta, type ModeRead, PayloadDrifts } from './wire.js';
 import type { CallContext, KnownSession, Session, Live } from './session-types.js';
 
 import type { LiveTranscriptReader } from '@deepbuild/adapters';
@@ -246,6 +246,7 @@ export class SessionState {
 
   /** Sessions whose caller name the payload contradicted, each read once (#993). */
   readonly miscalled = new Set<string>();
+  readonly drifts = new PayloadDrifts();
 
   /** Each gated paseo session's newest mode reading (#3429), the record's after a restart: null where it holds none. */
   private readonly modes = new Map<string, Promise<ModeRead | null>>();
@@ -1162,11 +1163,18 @@ export class SessionState {
     let hook: string;
     try { hook = deepHook(); } catch { return unproved; }
     const pid = fd !== undefined && fd >= 0 ? await peerOf(hook, fd) : undefined;
-    const start = pid === undefined ? undefined : await this.startOf(pid, true);
-    if (!start) return unproved;
-    const seen = { pid: pid!, start };
-    if (!named || named.pid === seen.pid) return seen;
-    return this.options.schedule.queue(async () => this.readAgentAbove(seen, true).then((agent) => (agent ? seen : named), () => unproved));
+    if (pid === undefined) return unproved;
+    if (!named || named.pid === pid) {
+      const start = await this.startOf(pid, true);
+      return start ? { pid, start } : unproved;
+    }
+    return this.options.schedule.queue(async () => {
+      const read = await this.aboveOf(pid).catch(() => undefined);
+      if (!read?.actual) return unproved;
+      const seen = { pid, start: read.actual };
+      if ([...this.known().values()].filter((s) => s.pid === pid).at(-1)?.start === read.actual) return seen;
+      try { return read.agent() ? seen : named; } catch { return unproved; }
+    });
   }
 
   async waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }> {
@@ -1323,35 +1331,53 @@ export class SessionState {
     if (mustProve && !peer) throw Error('no peer process');
     if (mustProve && peer?.unproved) throw Error('the OS did not confirm the process its hello names');
     if (!peer) return undefined;
-    // Only a session of another process can be above it (a process table has no cycles): with none, the table isn't read;
-    // with one, the caller's start and the table are read together, not one ps after the other (#2328).
-    const others = [...this.known().values()].some((s) => s.pid > 1 && s.pid !== peer.pid);
-    const [actual, up] = await Promise.all([this.startOf(peer.pid, true), others ? parents() : undefined]);
+    const { actual, agent } = await this.aboveOf(peer.pid);
     if (!actual) throw Error('the peer process start could not be read');
     if (actual !== peer.start && mustProve) throw Error('the peer process is not the one that connected');
     const own = mustProve ? [...this.known().values()].filter((s) => s.pid === peer.pid).at(-1) : undefined;
     if (own && own.start === actual) return own.id;
-    if (actual !== peer.start || !up) return undefined;
-    if (!up.has(peer.pid)) throw Error('the peer process is missing from the process table');
-    const seen = new Set<number>();
-    for (let pid = up.get(peer.pid); pid !== undefined && pid > 1 && !seen.has(pid); pid = up.get(pid)) {
-      seen.add(pid);
-      // A PID another process now holds, with a start time no session recorded (#806's test seam): no agent's tree.
-      if (reusedPids().includes(pid)) continue;
-      // After a `/clear` the process's session is its newest one.
-      const session = [...this.known().values()].filter((s) => s.pid === pid).at(-1);
-      // A start that can't be read (ps failing under load) proves nothing: the session's process still running counts.
-      const start = session ? await this.startOf(pid, true) : undefined;
-      if (session && (start === undefined ? running(pid) : start === session.start)) return session.id;
-    }
-    return undefined;
+    return actual === peer.start ? agent() : undefined;
+  }
+
+  private async aboveOf(peer: number): Promise<{ actual: string | undefined; agent: () => string | undefined }> {
+    // Only a session of another process can be above it (a process table has no cycles): with none, the table isn't read;
+    // with one, the caller's start and the table with every process's start are read together, not one ps after the other (#2328).
+    const others = [...this.known().values()].some((s) => s.pid > 1 && s.pid !== peer);
+    const [actual, table] = await Promise.all([this.startOf(peer, true), others ? processTable() : undefined]);
+    return { actual, agent: () => {
+      if (!table) return undefined;
+      const { up, starts: read } = table;
+      if (!up.has(peer)) throw Error('the peer process is missing from the process table');
+      const seen = new Set<number>();
+      for (let pid = up.get(peer); pid !== undefined && pid > 1 && !seen.has(pid); pid = up.get(pid)) {
+        seen.add(pid);
+        // A PID another process now holds, with a start time no session recorded (#806's test seam): no agent's tree.
+        if (reusedPids().includes(pid)) continue;
+        // After a `/clear` the process's session is its newest one.
+        const session = [...this.known().values()].filter((s) => s.pid === pid).at(-1);
+        if (session && read.get(pid) === session.start) return session.id;
+      }
+      return undefined;
+    } };
+  }
+
+  async provePeer(context: CallContext, method: string): Promise<string | undefined> {
+    if (context.role !== 'cli') return this.agentAbove(context.peer);
+    return this.readAgentAbove(context.peer, true).catch((error: Error) => { throw unprovable(error, method, ''); });
   }
 
   /** What feeds your numbers or labels is yours to run: an agent's word is never evidence. */
   async notAnAgent(context: CallContext, method: string): Promise<void> {
     const agent = await this.readAgentAbove(context.peer, true).catch((error: Error) => {
-      throw new Refused(refusal('role', '/method', `Nothing changed: the hub can't prove which process made this call (${error.message}), so it can't tell it from an agent's, and no agent feeds its own numbers or lands its own work. Run it again from your own terminal.`, method));
+      throw unprovable(error, method, ', and no agent feeds its own numbers or lands its own work');
     });
     if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent feeds its own numbers or lands its own work. Run it from your own terminal.`, method));
   }
+}
+
+function unprovable(error: Error, method: string, rule: string): Refused {
+  let built = true;
+  try { deepHook(); } catch { built = false; }
+  if (!built) return new Refused(refusal('role', '/method', `Nothing changed: this hub has no deep-hook built to ask the OS which process made this call, so it can't tell it from an agent's${rule}. Build it with cargo build --locked -p deep-hook, then run the command again.`, method));
+  return new Refused(refusal('role', '/method', `Nothing changed: the hub can't prove which process made this call (${error.message}), so it can't tell it from an agent's${rule}. Run it again from your own terminal.`, method));
 }

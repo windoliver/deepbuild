@@ -97,6 +97,7 @@
     "crates/deep-scene3d-render/src/path_slabs.wgsl",
     "crates/deep-scene3d-render/src/path_sobol.wgsl",
     "crates/deep-scene3d-render/src/path_stop.wgsl",
+    "crates/deep-scene3d-render/src/path_train.wgsl",
     "crates/deep-scene3d-render/src/path_walk.wgsl",
     "crates/deep-scene3d-render/src/pattern.wgsl",
     "crates/deep-scene3d-render/src/print.wgsl",

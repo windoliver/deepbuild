@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/head.ts": [
+    {
+      "find": [
+        "  const reader = input.reader && (plant === 'unvetted-reader' || passes(input.reader)) ? input.reader : undefined;"
+      ],
+      "wrong": [
+        "  const reader = input.reader && (passes(input.reader) || true) ? input.reader : undefined;"
+      ]
+    }
+  ]
+}

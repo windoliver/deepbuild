@@ -1,0 +1,12 @@
+{
+  "scripts/spark-run/run.mjs": [
+    {
+      "find": [
+        "    appendFileSync(this.queue, `${redact(`${word} ${this.name} ${now()} (${this.plan.session}) ${text}`).replace(/[^\\x20-\\x7e]+/g, ' ')}\\n`);"
+      ],
+      "wrong": [
+        "    appendFileSync(this.queue, `${`${word} ${this.name} ${now()} (${this.plan.session}) ${text}`.replace(/[^\\x20-\\x7e]+/g, ' ')}\\n`);"
+      ]
+    }
+  ]
+}

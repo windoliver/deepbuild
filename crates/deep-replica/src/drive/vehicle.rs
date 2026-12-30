@@ -179,16 +179,16 @@ fn ride_world<'a>(
     Ok((id, w))
 }
 
-pub fn rides(document: &Value, play: &Value, bot: Option<&Value>) -> Result<Rides, Value> {
-    let Some(ride) = play.pointer("/space/ride") else {
+pub fn rides(document: &Value, call: &Value, bot: Option<&Value>) -> Result<Rides, Value> {
+    let Some(ride) = call.pointer("/play/space/ride") else {
         return Ok(Rides::default());
     };
     let (_, w) = ride_world(document, ride, true)?;
     let world = checked(document, w)?;
     let character = character_of(&world);
     let board = character.map(|c| c.board.clone()).unwrap_or_default();
-    let legs =
-        elements_in(bot.and_then(|b| b.pointer("/walker/to"))).filter_map(|l| l.get("drive"));
+    let to = deep_logic::party::regions(bot.and_then(|b| b.get("walker")), call.get("party"));
+    let legs = elements_in(to).filter_map(|l| l.get("drive"));
     let mut courses = Vec::new();
     for drive in legs {
         let body = drive

@@ -1,0 +1,12 @@
+{
+  "crates/deep-player/web/element.js": [
+    {
+      "find": [
+        "      const buttons = pad.buttons.slice(0, 16).map((b) => b.value);"
+      ],
+      "wrong": [
+        "      const buttons = pad.buttons.slice(0, 16).map((_, i, all) => all[i === 2 ? 3 : i === 3 ? 2 : i].value);"
+      ]
+    }
+  ]
+}

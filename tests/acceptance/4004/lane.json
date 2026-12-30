@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU device; every file builds deep-gpu with the test seam through scripts/lease and opens the machine's adapter, though no test traces a ray on it, and ac2-threads.test.ts solves 10,000 walks on 8 threads", "timed": [], "slow": ["ac1-closed-form.test.ts", "ac2-threads.test.ts", "ac3-degenerate.test.ts", "ac4-planted.test.ts"] }

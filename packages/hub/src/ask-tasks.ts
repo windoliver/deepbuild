@@ -50,6 +50,7 @@ import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
 import { derivedId, type Plant } from './wire.js';
 import { goalCheckOf, goalHolds, goalRequirement } from './goal.js';
+import { HASH_CHANGED } from './claim-refusal.js';
 
 type Obj = Record<string, unknown>;
 /** One read, including credentials and every page, fits inside the prompt's 2 s context hold. */
@@ -839,7 +840,7 @@ export class AskTasks {
     // changed, whatever done gate is installed and in safe mode.
     if (hash !== String(row.hash)) {
       const what = changed.length ? changed.map((c) => c.check) : ['the definition'];
-      await this.o.invalid(`claim:${id}`, commit, `the definition's hash differs from the one locked for ${task_ref}; changed: ${what.join(', ')}`);
+      await this.o.invalid(`claim:${id}`, commit, `${HASH_CHANGED}${task_ref}; changed: ${what.join(', ')}`);
     }
     for (const c of changed) {
       const diff = `${c.check}: approved sha256 ${c.approved ?? 'none'}, now ${c.now ?? 'deleted'}`;

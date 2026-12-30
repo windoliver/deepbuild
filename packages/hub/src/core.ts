@@ -25,6 +25,7 @@ import { openSupervisor, openUnder, type Host, type Supervisor } from '@deepbuil
 
 import { readJson, STOP_HOLD_MS, words } from './claude-settings.js';
 import { EntriesWatch } from './entries-watch.js';
+import { EntryOrder } from './entry-order.js';
 import { statKey } from './agent-files.js';
 import { awakeClock, sleptUntilNow, startAsksClock } from './asks-clock.js';
 import { Beats } from './beat.js';
@@ -77,8 +78,9 @@ import type { ForgeObserver } from './forge-port.js';
 import { ISSUE_LINK, ISSUE_UNREAD, readIssue, recordedFetch, recordedGraphql } from './issue-source.js';
 import { OpenItems } from './open-items.js';
 import { isNextQuestion, isStatusQuestion, newestClaim, statusAnswer } from './verdict-chat.js';
-import { apiHost, networkCheck, reachable, slackThreads } from './reach.js';
-import { serverErrorStop } from './server-error.js';
+import { networkCheck, slackThreads } from './reach.js';
+import { tryNetwork } from './server-error.js';
+import { LiveOrder } from './live-order.js';
 import { signInCheck } from './sign-in.js';
 
 import { Answers, OF_PROMPT, readsAnswer } from './answers.js';
@@ -109,6 +111,7 @@ import { Products } from './products.js';
 import { LogReads } from './log-reads.js';
 import { Hosts } from './hosts.js';
 import { Jobs } from './jobs.js';
+import { jobStore } from './job-store.js';
 import { Libraries } from './libraries.js';
 
 import { excerpt, type Restored } from './waits.js';
@@ -117,7 +120,7 @@ import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type HookRef, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Counter, Routes } from './session-types.js';
-import { unseenTools, noWake, placesItself, adapterName, daemonWords, originJoined, stopTurnRead, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, askKey, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, noWake, placesItself, adapterName, daemonWords, stopTurnRead, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, askKey, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
@@ -159,6 +162,7 @@ export class Core {
   }
 
   private transcriptReader!: LiveTranscriptReader;
+  private readonly entryOrder = new EntryOrder(() => this.transcriptReader, () => this.options.plant);
   private canvasSide!: HubCanvas;
   private root!: Root;
   private now!: () => number;
@@ -318,6 +322,7 @@ export class Core {
   private readonly handlerFailures = new HandlerFailures({ appendCore: (kind, data, extra, who) => this.appendCore(kind, data, extra, who), appendReading: (session, agent, reading) => this.appendReading(session, agent, reading) });
   private stopping = false;
   private replaying: Promise<unknown> | undefined;
+  private readonly liveOrder = new LiveOrder();
   private replayRun: Promise<{ lines: Promise<void>; done: Promise<void> } | undefined> | undefined;
   /** Only the drops-post-tool-use and replay-appends-twice plants read them. */
   private dropped = false;
@@ -332,6 +337,7 @@ export class Core {
    * prompt's entry only once its hooks have returned, and the origin joins the prompt to that entry.
    */
   private readonly unplaced = new Map<string, { drafts: Draft[]; meta: HookMeta; writer: string; replayed: boolean; spooled: boolean; timer: NodeJS.Timeout; done: (settled: Promise<void>) => void }>();
+  private readonly typedStatus = new Set<string>();
   /** The calls a guard entry or the gate denied at PreToolUse, by session and call (#1033): what denied each, and the call in words. */
   private readonly denials = new Map<string, Map<string, { guard: string; label: string }>>();
   /** Each session's denied calls that ran anyway (#1033), as they arrive: its claims don't pass on its own evidence. */
@@ -380,7 +386,7 @@ export class Core {
     const shared = { settings: options, events, kernel, schedule, state: () => this.state, mcp: () => this.mcp, judging: () => this.judging, delivery: () => this.delivery, control: () => this.control, memory: () => this.memory, transcripts: () => this.transcripts, flags: () => this.flags };
     this.flags = new SessionFlags({ ...shared, services: lazyServices({ record: () => this.record, now: () => this.now, asks: () => this.asks, agents: () => this.agents, root: () => this.root, siblings: () => this.siblings, transcriptReader: () => this.transcriptReader }), readCodexTrust: (cwd) => this.readCodexTrust(cwd), wake: (job) => this.beats.wake(job) });
     this.canvasSide = new HubCanvas({
-      root: rootOf(options.root), now: () => this.now(), plant: options.plant, doneSpec: this.doneSpec,
+      root: rootOf(options.root), held: options.held, now: () => this.now(), plant: options.plant, doneSpec: this.doneSpec,
       record: () => this.record, store: () => this.store, libraries: () => this.libraries, sessions: () => this.state.known(), extensions: () => this.extensions,
       evidence: { stored: (put, what) => this.control.stored(put, what) },
       events: { ...events, agentConnection: (session) => this.mcp.agentConnection(session) },
@@ -408,7 +414,7 @@ export class Core {
     this.devices = new Devices(this.root.devices);
     this.confirmer = new Confirmer({ devices: this.devices, key: this.root.confirmKey, ...(options.confirm !== undefined ? { stub: options.confirm } : {}), ...(options.polkit !== undefined ? { polkit: options.polkit } : {}), ...(options.hello !== undefined ? { hello: options.hello } : {}), ...(options.plant ? { plant: options.plant } : {}) });
     // deep-hook's spool in a folder: this machine's own, or one brought here from a host, whose hooks carry its name (#999).
-    this.spoolAt = (dir, host) => new Spool({ dir, held: options.held, plant: options.plant, durable: this.durable, stopping: () => this.stopping, raw: this.raw, appendCore: (kind, data) => this.appendCore(kind, data), tryNetwork: (drafts, meta, tries) => this.tryNetwork(drafts, meta, tries), replay: (drafts, meta) => this.replayed(drafts, host ? { ...meta, host } : meta, true), sync: () => this.record.sync() });
+    this.spoolAt = (dir, host) => new Spool({ dir, held: options.held, plant: options.plant, durable: this.durable, stopping: () => this.stopping, raw: this.raw, appendCore: (kind, data) => this.appendCore(kind, data), tryNetwork: (drafts, meta, tries) => tryNetwork(drafts, meta, this.now, tries), earlierLiveFirst: (meta) => this.liveOrder.earlierFirst(meta), replay: (drafts, meta) => this.replayed(drafts, host ? { ...meta, host } : meta, true), sync: () => this.record.sync() });
     this.spool = this.spoolAt(this.root.spool);
     this.holds = new Holds({
       raw: this.raw, asks: () => this.asks, now: this.now, plant: options.plant, sorter: options.sorter, unproven: (session, issue) => this.judging.unproven(session, issue),
@@ -910,16 +916,12 @@ export class Core {
       // A check runner's reads and plays of a canvas piece (#411, #184): the hub's canvas core, and a replica playing the
       // revision's canonical document, its programs from the evidence store. A job kind's qualification by the core
       // (#518) goes the same way, with the tools it names in the world.
-      canvas: (call) => this.canvasSide.qualifyTool(call), replica: (call) => this.play(call), decode: async (path, out) => (await import('./canvas.js')).decodeFrames(path, out), ...plant, triple: this.triple, ...(this.options.safe ? { safe: true } : {}), models: this.hosts.services, ...(process.env.DEEP_HUB_TEST_SECRETS ? { secrets: (await import('./held.js')).hubSecrets()! } : {}),
+      canvas: (call) => this.canvasSide.qualifyTool(call), replica: (call) => this.play(call), decode: async (path, out) => (await import('./canvas.js')).decodeFrames(path, out, this.canvasSide.crashes), ...plant, triple: this.triple, ...(this.options.safe ? { safe: true } : {}), models: this.hosts.services, ...(process.env.DEEP_HUB_TEST_SECRETS ? { secrets: (await import('./held.js')).hubSecrets()! } : {}),
       // Nothing in the hub records its source calls, so it keeps no answer (#2650).
       recording: false });
     this.jobKinds = new Jobs({
       root: this.root.dir, now: this.now, host: () => this.extensions, plant: this.options.plant, triple: this.triple,
-      keep: async (bytes, source, license = { name: 'job output', allows: [] }) => (await this.control.stored(await this.store.connect({ role: 'deepbuild', via: 'job' }).put({ bytes, kind: 'file', source, redaction: 'complete', license }), `a job output from ${source}`)).sha256,
-      licenseOf: async (sha) => (await this.store.get(sha))?.license,
-      has: async (sha) => (await this.store.get(sha)) !== undefined,
-      read: (sha) => this.store.read(sha),
-      adopt: async (bytes) => { await this.control.stored(await this.store.connect({ role: 'agent', session: 'unknown' }).put({ bytes, kind: 'file', source: 'unrecorded', redaction: 'unknown', license: { name: 'unknown', allows: [] } }), 'a file of unknown origin'); },
+      ...jobStore(this.store, (put, what) => this.control.stored(put, what)),
       send: (request, boundary) => this.store.send(request, boundary),
       raise: (source, ask, plan) => this.asks.raise(this.connection('core'), source, ask, plan),
       fetched: (sha) => this.libraries?.fetchedFile(sha), readTable: (sha) => { try { return JSON.parse(readFileSync(join(this.root.evidence, 'tables', `${sha}.json`), 'utf8')) as Record<string, unknown>; } catch { return undefined; } }, table: async (sha, record) => { await mkdir(join(this.root.evidence, 'tables'), { recursive: true }); await writeFile(join(this.root.evidence, 'tables', `${sha}.json`), JSON.stringify(record)); }, row: (job, running) => this.state.jobShown(job, running), reserve: (run, usd, step) => this.ledger.reserveCovering(this.connection('core'), run, usd, step), charge: (run, usd) => this.ledger.charge(this.connection('core'), run, usd), approve: (ask, budget) => this.ledger.approveOn(this.connection('core'), ask, budget),
@@ -1209,14 +1211,6 @@ export class Core {
 
   // ---- Hooks.
 
-  /** A stop whose payload says a server_error its facts read as timed_out, under 10 minutes old: the try of the host its API calls go to. */
-  private tryNetwork(drafts: Draft[], meta: HookMeta, tries = new Map<string, Promise<boolean>>()): Promise<void> | undefined {
-    if (!serverErrorStop(meta.agent, meta.fields) || this.now() - (drafts[0]?.ts ?? 0) >= 10 * 60_000) return undefined;
-    const host = apiHost();
-    const trying = tries.get(host) ?? reachable(host);
-    tries.set(host, trying);
-    return trying.then((reached) => { meta.network = { host, reached }; });
-  }
 
   async replayed(drafts: Draft[], meta: HookMeta, starting = false): Promise<boolean> {
     if (meta.late) { this.memory.wentLate(meta); this.untold({ session: meta.session, id: meta.id, event: meta.event }); }
@@ -1225,11 +1219,12 @@ export class Core {
     const known = await this.record.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [meta.id]);
     const item = known.length ? undefined : this.promptItems.read(drafts, meta);
     let aside = false;
-    const intake = Promise.all([starting ? undefined : this.promptItems.ordering.get(meta.session), item]).then(() => this.queue(async () => {
+    const skips = !starting && this.liveOrder.chained(meta.session);
+    const intake = Promise.all([starting || skips ? undefined : this.promptItems.ordering.get(meta.session), item]).then(() => this.queue(async () => {
       aside = starting && !known.length && await this.awaitsEntry(drafts, meta);
       return aside ? { settled: Promise.resolve() } : this.handleHook(drafts, meta, 'hook', true);
     }, starting));
-    await this.promptItems.keep(intake.then(({ settled }) => settled), meta, intake);
+    await this.promptItems.keep(intake.then(({ settled }) => settled), meta, skips ? undefined : intake);
     return aside;
   }
   unspooled(drafts: Draft[], meta: HookMeta): void {
@@ -1240,29 +1235,24 @@ export class Core {
     const pending = this.promptItems.settling.get(meta.id); if (pending) return pending;
     plantedKeeps(this.options.plant, 'keeps-every-hook', meta.id, drafts);
     this.delivery.track(meta);
-    // What deep-hook spooled goes before this hook: a replay's lines, not the FULL commit that lets it remove them.
+    // What deep-hook spooled goes before this hook: a replay's lines, or behind a running replay, the replays to its end, each until its session's first later line.
+    const behind = this.spool.keptBefore(meta.session, meta.id) || (this.replaying !== undefined && this.spool.spooledFor(meta.session));
     this.replayLate();
-    const replayed = this.replayRun?.then((run) => run?.lines) ?? (!this.opened ? this.ready : undefined);
+    const own = behind ? Promise.resolve(this.replaying).then(() => this.replaying) : this.replayRun?.then((run) => run?.lines) ?? (!this.opened ? this.ready : undefined);
+    const waiter = this.liveOrder.wait(meta, own), replayed = waiter?.replayed;
     // Network work runs before it queues, so it holds no other hook of any session (#85, #2068).
-    const tried = this.tryNetwork(drafts, meta);
+    const tried = tryNetwork(drafts, meta, this.now);
     const item = this.promptItems.read(drafts, meta), prior = this.promptItems.ordering.get(meta.session);
     this.hooksIn++;
     const intake = Promise.all([prior, replayed, tried, item]).then(async () => {
       const duplicate = replayed && (await this.record.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [meta.id])).length > 0;
-      return this.queue(() => this.handleHook(drafts, meta, writer, Boolean(duplicate)));
+      const queued = this.queue(() => this.handleHook(drafts, meta, writer, Boolean(duplicate)));
+      waiter?.queued();
+      return queued;
     }).finally(() => { this.hooksIn--; });
+    if (waiter) intake.then(waiter.queued, waiter.queued);
     const handled = intake.then(({ settled }) => settled);
     return tried || item || prior ? this.promptItems.keep(handled, meta, item || prior ? intake : undefined, Boolean(replayed)) : handled;
-  }
-  /** Whether a hook is a Claude Code prompt whose transcript entry isn't written yet, so its origin can't be read (#567). */
-  private async entryLater(meta: HookMeta): Promise<boolean> {
-    const id = meta.fields?.prompt_id;
-    if (meta.event !== 'UserPromptSubmit' || !id || !meta.transcript || childPrompt(meta) || !originJoined(meta.agent)) return false;
-    // The wrong program assumes a person now, without waiting for the transcript's origin evidence.
-    if (this.options.plant === 'unplaced-is-person') return false;
-    if (this.state.sessions.get(meta.session)?.prompts.has(id)) return false;
-    const tail = await this.transcriptReader.tail(meta.transcript, 4 << 20).catch(() => '');
-    return !tail.split('\n').some((l) => l.includes(id) && l.includes('"promptId"'));
   }
   /** Handles the session's prompt set aside for its entry, if any, with whatever the transcript now shows. */
   private async placeHeld(session: string): Promise<void> {
@@ -1286,7 +1276,7 @@ export class Core {
   private async awaitsEntry(drafts: Draft[], meta: HookMeta): Promise<boolean> {
     const held = this.unplaced.get(meta.session);
     if (held?.meta.id === meta.id) return (held.spooled = true);
-    if (meta.host || (held && meta.id < held.meta.id) || this.now() - (drafts[0]?.ts ?? 0) >= PROMPT_PLACE_MS || !await this.entryLater(meta)) return false;
+    if (meta.host || (held && meta.id < held.meta.id) || this.now() - (drafts[0]?.ts ?? 0) >= PROMPT_PLACE_MS || !await this.entryOrder.later(meta, this.state.sessions.get(meta.session))) return false;
     await this.placeHeld(meta.session);
     this.setAside(drafts, meta, 'hook', true).catch(() => undefined);
     return true;
@@ -1340,7 +1330,8 @@ export class Core {
     if (held?.meta.id === meta.id) return { settled: Promise.resolve() };
     // A prompt set aside for its entry goes first: the session's own next hook, not a subagent's, means its turn has begun (#567).
     if (held && !placing && !meta.fields?.agent_id && !(replayed && meta.id < held.meta.id)) await this.placeHeld(meta.session);
-    if (!placing && !replayed && await this.entryLater(meta)) return { settled: this.setAside(drafts, meta, writer, false) };
+    if (!placing && replayed) await this.entryOrder.replayed(meta, this.state.sessions.get(meta.session));
+    if (!placing && !replayed && await this.entryOrder.later(meta, this.state.sessions.get(meta.session), true)) return { settled: this.setAside(drafts, meta, writer, false) };
     // The planted wrong program answers the first PostToolUse it reads and appends nothing for it.
     if (this.options.plant === 'drops-post-tool-use' && meta.event === 'PostToolUse' && !this.dropped) {
       this.dropped = true;
@@ -1416,17 +1407,17 @@ export class Core {
   private async handleHook(drafts: Draft[], meta: HookMeta, writer: string, replayed = false, waited = false, placing = false): Promise<{ settled: Promise<void> }> {
     const early = await this.routeHook(drafts, meta, writer, replayed, waited, placing);
     if (early) return early;
-    const verified = meta.watchOnly || meta.unlisted || await this.delivery.tokenTaken(meta) ? false : this.delivery.checked(meta, await this.state.verify(meta));
-    // A payload value its facts don't list (#3430): the hook is recorded unverified, with the reading that names it.
-    if (meta.unlisted && meta.session) await this.appendReading(meta.session, meta.agent, meta.unlisted, meta.id).catch(() => undefined);
+    const drifted = this.state.drifts.drifted(meta), verified = meta.watchOnly || meta.unlisted || await this.delivery.tokenTaken(meta) ? false : this.delivery.checked(meta, await this.state.verify(meta));
+    // A payload value its facts don't list (#3430) or a payload unlike its version's (#47): recorded unverified, with the reading that names it.
+    for (const [text, hook, code] of this.state.drifts.readings(meta)) await this.appendReading(meta.session, meta.agent, text, hook, code).catch(() => undefined);
     // A session's first hook from under a run DeepBuild started (#1330): its start.session first, so its first event names the run.
     if (meta.session && !meta.host) await this.sessionStarts.sessionOf(meta.session, meta.ppid, meta.agent, meta.fields?.model).catch(() => undefined);
-    const unread = Boolean(meta.watchOnly && meta.session && !this.state.versioned.has(meta.session));
+    const unread = Boolean(meta.watchOnly && !drifted && meta.session && !this.state.versioned.has(meta.session));
     if (unread) {
       this.state.versioned.add(meta.session);
       await this.appendReading(meta.session, meta.agent, meta.paseo?.lacks ?? `This session runs ${meta.agent} ${meta.version}, not a version its facts cover (${coverage(meta.agent).join(', ')}): it is recorded unverified, and its holds and every block but the floor are watch-only until the live smoke test adds ${meta.version} to its facts. The floor still holds: its fail_closed guard entries deny as they do with the hub stopped.`, undefined, 'watch_only').catch(() => undefined);
     }
-    await this.flags.versionRead(meta, unread);
+    await this.flags.versionRead(meta, unread, drifted, verified);
     const session = this.state.sessions.get(meta.session);
     if (session && (verified || this.options.plant === 'ends-binding')) {
       // Only an event checked against its session acts on it: an unverified SessionEnd ends nothing.
@@ -1832,6 +1823,7 @@ export class Core {
         const mapped = foreign ? undefined : mappedHook(meta, draft, { ...meta.fields }, entry ? [entry] : []);
         let from = String(mapped?.from ?? data.from);
         if (from === 'unknown' && !foreign && this.options.plant === 'unplaced-is-person') from = 'person';
+        if (this.typedStatus.delete(meta.id) && from === 'unknown') from = 'person';
         // The planted wrong programs take an automatic continuation for yours, or read the resume prompt by its look.
         if (from === 'continuation' && this.options.plant === 'continuation-as-person') from = 'person';
         if (this.options.plant === 'continuation-by-likeness' && String(data.text).startsWith('The app was quit while you were working')) from = 'continuation';
@@ -2359,7 +2351,10 @@ export class Core {
     if (appended !== undefined) return appended;
     await Promise.allSettled([...this.inflight.keys()]);
     const [row] = (await this.record.raw(`SELECT json_extract(data, '$.from') AS f FROM events WHERE id = ?`, [meta.id])) as { f: string | null }[];
-    return row ? row.f ?? 'unknown' : undefined;
+    if (row) return row.f ?? 'unknown';
+    if (this.unplaced.get(meta.session)?.meta.id !== meta.id || this.state.sessions.get(meta.session)?.entriesBeforeHooks || await this.entryOrder.automatic(meta.transcript!)) return undefined;
+    this.typedStatus.add(meta.id);
+    return 'person';
   }
   /** Only a person's status question is answered from the record, without a model call (#83). */
   private async statusReply(meta: HookMeta, from: string | undefined): Promise<string | undefined> {
@@ -2449,7 +2444,7 @@ export class Core {
     for (const timer of this.timers) clearInterval(timer);
     this.probed();
     this.beats.stop();
-    this.flags.close(); this.control.doctorClose();
+    this.flags.close(); const ending = this.control.doctorClose();
     this.siblings.stop();
     this.work?.close();
     // The pool's pipe goes with the hub, as its socket does: left in the root with no writer, any read of it blocks.
@@ -2460,7 +2455,7 @@ export class Core {
     this.spoolWatch.close();
     this.configWatch.close();
     for (const waits of [this.delivery.waiting, this.delivery.settling]) for (const set of [...waits.values()]) for (const wake of set) wake();
-    const started = await this.ready.then(() => true, () => false);
+    const [started] = await Promise.all([this.ready.then(() => true, () => false), ending]);
     // The job pool a start made after the first pass found none, whether the start finished or failed (#2732).
     this.pool?.close(true);
     if (!started) return;

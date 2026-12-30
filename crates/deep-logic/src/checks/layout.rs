@@ -55,7 +55,7 @@ fn replica(
         piece.clone(),
         &dir,
         slot,
-        entries,
+        &|_| Ok(entries.to_vec()),
         to,
         planted,
         adapter,
@@ -208,10 +208,12 @@ pub fn layout(
         }
         for (control, entries) in &probes {
             let run = |piece: &Rc<Piece>| {
+                let (mut entries, script) = (entries.clone(), line.get("clock"));
+                crate::clock::scripted(piece, script, (k, k + steps), &planted, &mut entries)?;
                 replica(
                     piece,
                     (sha, bytes, slot),
-                    entries,
+                    &entries,
                     k + steps,
                     &same,
                     planted,

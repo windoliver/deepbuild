@@ -136,11 +136,18 @@ function differs(a: Answer, b: Answer): number | undefined {
   return a.final === b.final && a.checkpoints.length === b.checkpoints.length ? undefined : a.steps;
 }
 
+function switchesParty(play: PlayedInput | undefined): boolean {
+  const forms = [play?.play?.['side'], play?.play?.['space']] as ({ units?: { self?: unknown } } | undefined)[];
+  const goals = (play?.goals ?? []) as { when: unknown }[];
+  return forms.some((f) => !['undefined', 'number'].includes(typeof f?.units?.self)) && goals.some(({ when }) => typeof when === 'object' && when !== null && 'every' in when);
+}
+
 export async function runDominance(input: DominanceInput, play: PlayedInput | undefined, carried: Carried, playFn: PlayFn, planted?: Planted): Promise<DominanceResult> {
   const t0 = performance.now();
+  const no = (why: string): DominanceResult => refused(KIND, input.catalog, t0, `refused before any run: ${why}`);
+  if (switchesParty(play)) return no(`the playtest ${input.playtest} switches between the units of a party, and catalog.dominance plays one unit`);
   const cat = opened(KIND, input.catalog, carried, t0);
   if (isResult(cat)) return cat;
-  const no = (why: string): DominanceResult => refused(KIND, input.catalog, t0, `refused before any run: ${why}`);
   if (!play) return refused(KIND, input.catalog, t0, `BLOCKED: the playtest ${input.playtest} it names is unrun: its spec gives no playtest input in play`, 'missing');
   const table = cat.tables.get(input.table);
   if (!table) return no(lacks(`the table ${input.table}`));
@@ -174,7 +181,7 @@ export async function runDominance(input: DominanceInput, play: PlayedInput | un
   });
 
   const paths = [...new Set([offered!, taken!, reach.path])];
-  const common = { span: play.span ?? 120, values: paths, frames: [], ...(play.piece_seed ? { piece_seed: play.piece_seed } : {}), ...(iface ? { play: iface } : {}) };
+  const common = { span: play.span ?? 120, values: paths, frames: [], ...(play.piece_seed ? { piece_seed: play.piece_seed } : {}), ...(play.clock ? { clock: play.clock } : {}), ...(iface ? { play: iface } : {}) };
   const seeds = Array.from({ length: n }, (_, i) => runSeed(play.seed, i));
   const reached = (a: Answer): boolean => (a.values[reach.path] ?? []).some((v) => Number(list(v)[reach.row] ?? 0) !== 0);
   const tracks: string[] = [];

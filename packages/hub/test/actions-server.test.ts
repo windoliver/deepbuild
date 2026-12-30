@@ -1,12 +1,15 @@
 // #824: deep-hook's deep-actions server, which `deep setup` now writes, serves what `deep mcp actions` serves. Both run
 // as the same agent's servers against one real hub with a plug-in installed (#363's world), and each request gets the
 // same answer from both; a tool text is compared as the JSON it holds. Its data file matches the hub's tool list.
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { pkg, requestId } from '../../../tests/acceptance/363/helpers.ts';
 import { hubWorld, REPO, type HubWorld, type Line } from '../../../tests/acceptance/363/hub.ts';
 import { CODES } from '../src/codes.js';
+import { hookResources } from '../src/llms.js';
 import { actionToolList, instructionsFor, toolList } from '../src/tools.js';
 
 const HOOK = join(REPO, 'target/debug/deep-hook');
@@ -63,6 +66,8 @@ describe('deep-hook mcp actions answers as deep mcp actions does', () => {
     expect(file, 'run node scripts/actions-server.mjs after building the hub, and rebuild deep-hook').toEqual({ tools: actionToolList(), codes: CODES, instructions: instructionsFor('deep-actions') });
     const deep = JSON.parse(readFileSync(join(REPO, 'crates/deep-hook/src/deep.json'), 'utf8'));
     expect(deep, 'run node scripts/actions-server.mjs after building the hub, and rebuild deep-hook').toEqual({ tools: toolList(), instructions: instructionsFor('deep') });
+    const resources = JSON.parse(readFileSync(join(REPO, 'crates/deep-hook/src/resources.json'), 'utf8'));
+    expect(resources, 'run node scripts/actions-server.mjs after building the hub, and rebuild deep-hook').toEqual(hookResources());
   });
 
   it.each([
@@ -110,4 +115,73 @@ describe('deep-hook mcp actions answers as deep mcp actions does', () => {
       expect(r.result?.structuredContent, side).toMatchObject({ status: 'failed' });
     }
   }, 180_000);
+});
+
+function llmsLines(side: Side, spec: string | undefined, config?: string): { checks: string; packs: string } {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'deep-llms-')));
+  try {
+    const home = join(root, 'home');
+    const folder = join(root, 'work');
+    mkdirSync(join(home, '.deepbuild', 'packs'), { recursive: true });
+    mkdirSync(join(folder, '.deepbuild'), { recursive: true });
+    writeFileSync(join(home, '.deepbuild', 'packs', 'a.json'), JSON.stringify({ ref: 'acme.maps@1.0.0' }));
+    if (config !== undefined) writeFileSync(join(home, '.deepbuild', 'config.json'), config);
+    if (spec !== undefined) writeFileSync(join(folder, '.deepbuild', 'done.yaml'), spec);
+    const [bin, ...args] = SERVERS[side].slice(0, -1) as [string, ...string[]];
+    const lines = [
+      { id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'llms', version: '0' } } },
+      { id: 2, method: 'resources/read', params: { uri: 'deep://llms.txt' } },
+    ].map((line) => `${JSON.stringify({ jsonrpc: '2.0', ...line })}\n`).join('');
+    const r = spawnSync(bin, args, { cwd: folder, input: lines, encoding: 'utf8', timeout: 60_000, env: { HOME: home, PATH: process.env.PATH, TMPDIR: root } });
+    const reply = r.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Line).find((line) => line.id === 2);
+    const text = String(reply?.result?.contents?.[0]?.text ?? `${side} gave no page: ${r.stdout}${r.stderr}`);
+    const line = (name: string) => text.split('\n').find((l) => l.startsWith(`${name}: `)) ?? text;
+    return { checks: line('Spec checks'), packs: line('Packs') };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const UNREAD = 'Spec checks: unknown: .deepbuild/done.yaml could not be read here; open it for its checks.';
+const SPECS: [string, string | undefined, string][] = [
+  ['no spec', undefined, 'Spec checks: none: this folder has no .deepbuild/done.yaml, so no check can decide a task here; propose one with deep_propose.'],
+  ['an empty spec', '', 'Spec checks: none: .deepbuild/done.yaml names no check.'],
+  ['block style, quotes, comments and scalars', 'claims:\n  done:\n    checks: # needed\n    - unit\n    - \'it\'\'s\'\nchecks:\n  unit:\n    run: |\n      npm test # all\n\n      echo "x: y"\n  "lint two": { run: "a # b" }\n', 'Spec checks: unit, lint two, it\'s; a done claim needs unit, it\'s.'],
+  ['flow style over lines', 'checks: {\n  a: {}, # one\n  b: { run: "x",\n    kinds: [p, q] }\n}\n', 'Spec checks: a, b.'],
+  ['one JSON object', '{ "claims": { "done": { "checks": ["a"] } }, "checks": { "a": {}, "b": null } }', 'Spec checks: a, b; a done claim needs a.'],
+  ['CRLF lines and names past ASCII', 'checks:\r\n  café: {}\r\n  test[unit]: {}\r\n', 'Spec checks: café, test[unit].'],
+  ['conflict markers', 'checks:\n<<<<<<< HEAD\n  a: {}\n=======\n  b: {}\n>>>>>>> x\n', UNREAD],
+  ['a check named twice', 'checks:\n  a: {}\n  a: {}\n', UNREAD],
+  ['a list left open', 'checks: [a', UNREAD],
+  ['a tab for indentation', 'checks:\n\ta: {}\n', UNREAD],
+  ['two documents', 'checks:\n  a: {}\n---\nchecks: {}\n', UNREAD],
+  ['a document marker inside one JSON object', '{"checks": {"a": 1},\n--- "b": 2}', UNREAD],
+  ['a repeated key spelled with an escape', 'x: 1\n"\\x78": 2\nchecks: { a: 1 }\n', UNREAD],
+  ['a colon in a plain command', 'checks:\n  a:\n    run: test && echo "a: b"\n', UNREAD],
+];
+
+describe('deep-hook mcp reads a folder\'s deep://llms.txt as deep mcp does', () => {
+  it.each(SPECS)('%s', (_title, spec, expected) => {
+    expect(llmsLines('node', spec).checks).toBe(expected);
+    expect(llmsLines('rust', spec).checks).toBe(expected);
+  }, 120_000);
+
+  it('names no check it can\'t be sure of, where deep mcp reads more YAML than it does', () => {
+    for (const [spec, read] of [['claims:\n  done:\n    checks: &c [a, b]\n', 'Spec checks: a, b; a done claim needs a, b.'], ['checks:\n  1.0: {}\n', 'Spec checks: 1.'], ['"\\x63hecks": { a: {} }\n', 'Spec checks: a.']] as const) {
+      expect(llmsLines('node', spec).checks).toBe(read);
+      expect(llmsLines('rust', spec).checks).toBe(UNREAD);
+    }
+    expect(llmsLines('rust', `checks: ${'['.repeat(100_000)}`).checks).toBe(UNREAD);
+  }, 120_000);
+
+  it.each([
+    ['no address', '{"hub":{}}', 'Packs: acme.maps@1.0.0. deep_kinds lists each one\'s kinds and recipes.'],
+    ['a config that isn\'t JSON', '{', 'Packs: unknown: ~/.deepbuild/config.json gives no hub address that reads.'],
+    ['a config of null', 'null', 'Packs: unknown: ~/.deepbuild/config.json gives no hub address that reads.'],
+    ['an address that isn\'t unix:', '{"hub":{"address":"tcp:nowhere"}}', 'Packs: unknown: ~/.deepbuild/config.json gives no hub address that reads.'],
+    ['a relative socket', '{"hub":{"address":"unix:hub.sock"}}', 'Packs: unknown: ~/.deepbuild/config.json gives no hub address that reads.'],
+  ])('its packs with %s', (_title, config, expected) => {
+    expect(llmsLines('node', undefined, config).packs).toBe(expected);
+    expect(llmsLines('rust', undefined, config).packs).toBe(expected);
+  }, 120_000);
 });

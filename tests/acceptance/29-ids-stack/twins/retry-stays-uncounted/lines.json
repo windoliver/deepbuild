@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/runs.ts": [
+    {
+      "find": [
+        "          if (uncounted && !this.o.stopping()) record = run.stack?.fresh ? { ...record, outcome: 'missing', mask: `its stack served another tree again: ${uncounted}` } : { ...record, outcome: 'uncounted', mask: uncounted };"
+      ],
+      "wrong": [
+        "          if (uncounted && !this.o.stopping()) record = { ...record, outcome: 'uncounted', mask: uncounted };"
+      ]
+    }
+  ]
+}

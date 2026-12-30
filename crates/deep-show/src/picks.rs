@@ -186,6 +186,7 @@ pub struct LogicCall {
     /// viewer opens (physics/saves.rs).
     pub saves_dir: Option<std::path::PathBuf>,
     pub open: Option<i64>,
+    pub bodies: std::collections::BTreeSet<String>,
     /// #277: logic.determinism's `compare: "web"`, with the web player's run's golden (`web`).
     pub web: Option<Option<Value>>,
     pub inputs: Inputs,
@@ -194,6 +195,7 @@ pub struct LogicCall {
     pub timings: bool,
     pub corpus: Option<(Option<String>, Value)>,
     pub host: Option<Value>,
+    pub clock: Option<Value>,
 }
 
 fn corpus_call(c: &Map<String, Value>) -> Option<LogicCall> {
@@ -208,6 +210,7 @@ fn corpus_call(c: &Map<String, Value>) -> Option<LogicCall> {
         track: None,
         saves_dir: None,
         open: None,
+        bodies: Default::default(),
         web: None,
         inputs: Inputs::new(),
         size: None,
@@ -215,6 +218,7 @@ fn corpus_call(c: &Map<String, Value>) -> Option<LogicCall> {
         timings: false,
         corpus: Some((tree, c.get("web").cloned().unwrap_or(Value::Null))),
         host: None,
+        clock: None,
     })
 }
 
@@ -276,6 +280,13 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
             Some("open_save") => Some(c.get("slot")?.as_i64()?),
             _ => None,
         },
+        bodies: match c.get("bodies") {
+            None => Default::default(),
+            Some(b) if c.get("call")? == "open_save" => {
+                crate::query::names(b)?.into_iter().collect()
+            }
+            Some(_) => return None,
+        },
         web,
         inputs: crate::optional(c.get("inputs"), inputs_of)?.unwrap_or_default(),
         size: crate::optional(c.get("size"), |s| {
@@ -285,6 +296,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
         timings: crate::optional(c.get("timings"), Value::as_bool)?.unwrap_or(false),
         corpus: None,
         host: (!hosted.is_empty()).then_some(Value::Object(hosted)),
+        clock: c.get("clock").cloned(),
     })
 }
 
@@ -1015,6 +1027,9 @@ impl Hub<'_> {
         let given = deep_logic::track::entries_read_by_logic(&form);
         let given = given.iter().filter_map(deep_logic::track::entries);
         entries.extend(given.flatten());
+        if let Some(why) = l.check.and_then(|_| piece.holds_clock(&entries, 0).err()) {
+            return why;
+        }
         let planted = deep_logic::Planted {
             services_after_checkpoint: self.planted(crate::hub::Planted::Physics(
                 crate::physics::Planted::ResultsAfterCheckpoint,
