@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas_input::look::LOCK_ENDS;
 use serde_json::{json, Value};
 
 use crate::point::Point;
@@ -98,7 +99,7 @@ impl Given {
     }
     pub(crate) fn action(v: &Value) -> Option<Given> {
         let int = |name: &str| i32::try_from(v.get(name)?.as_i64()?).ok();
-        let side = |name: &str, sides: [&str; 2]| {
+        let side = |name: &str, sides: &[&str]| {
             let named = v.get(name)?.as_str()?;
             Some(sides.iter().position(|s| *s == named)? as u32)
         };
@@ -110,14 +111,11 @@ impl Given {
             let (tag, of, values) = (3, u32::try_from(of).ok()?, [0, 0]);
             return Some(Given::Action { tag, of, values });
         }
-        if v.get("lock_end").and_then(Value::as_str) == Some("esc") {
-            return Some(Given::Action {
-                tag: 4,
-                of: 0,
-                values: [0, 0],
-            });
+        if v.get("lock_end").is_some() {
+            let (tag, of, values) = (4, side("lock_end", &LOCK_ENDS)?, [0, 0]);
+            return Some(Given::Action { tag, of, values });
         }
-        if let Some(of) = side("stick", ["left", "right"]) {
+        if let Some(of) = side("stick", &["left", "right"]) {
             let (tag, values) = (1, [int("x")?, int("y")?]);
             return Some(Given::Action { tag, of, values });
         }
@@ -126,7 +124,7 @@ impl Given {
             let (tag, of, values) = (2, u32::from(raw), [dx, dy]);
             return Some(Given::Action { tag, of, values });
         }
-        let (tag, of, values) = (5, side("trigger", ["l2", "r2"])?, [int("value")?, 0]);
+        let (tag, of, values) = (5, side("trigger", &["l2", "r2"])?, [int("value")?, 0]);
         Some(Given::Action { tag, of, values })
     }
     fn parse(v: &Value) -> Option<Given> {
@@ -169,7 +167,9 @@ impl Given {
                 json!({"dx": values[0], "dy": values[1], "raw": *of == 1})
             }
             Given::Action { tag: 3, of, .. } => json!({"release": of}),
-            Given::Action { tag: 4, .. } => json!({"lock_end": "esc"}),
+            Given::Action { tag: 4, of, .. } => {
+                json!({"lock_end": LOCK_ENDS[*of as usize % LOCK_ENDS.len()]})
+            }
             Given::Action { of, values, .. } => {
                 let trigger = ["l2", "r2"][*of as usize % 2];
                 json!({"trigger": trigger, "value": values[0]})
@@ -527,6 +527,8 @@ mod tests {
         );
         assert_eq!(words(json!({"release": 7})), [3, 7, 0, 0]);
         assert_eq!(words(json!({"lock_end": "esc"})), [4, 0, 0, 0]);
+        assert_eq!(words(json!({"lock_end": "focus"})), [4, 1, 0, 0]);
+        assert_eq!(words(json!({"lock_end": "card"})), [4, 2, 0, 0]);
         assert_eq!(
             words(json!({"dx": 64, "dy": -20, "raw": true})),
             [2, 1, 64, -20]
@@ -543,6 +545,8 @@ mod tests {
             json!({"dx": 64, "dy": -20, "raw": true}),
             json!({"release": 7}),
             json!({"lock_end": "esc"}),
+            json!({"lock_end": "focus"}),
+            json!({"lock_end": "card"}),
             json!({"action": 3, "repeat": 2}),
             json!({"stick": "left", "x": -64, "y": 0}),
             json!({"trigger": "l2", "value": 0}),
