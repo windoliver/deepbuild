@@ -8,7 +8,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, delimiter, isAbsolute, join } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { JsonObject } from '@deepbuild/adapters';
 import { isRecord as isObj, canonicalize, clockTime, sha256Hex, type JsonValue } from '@deepbuild/contracts';
@@ -107,6 +107,13 @@ export async function defaultRef(dir: string): Promise<string> {
     if (await git('rev-parse', '--verify', '--quiet', candidate).then(() => true, () => false)) return candidate;
   }
   return '';
+}
+
+export async function goneOf(repo: string, tree: Tree): Promise<Gone> {
+  const all = dirname(dirname(tree.path));
+  if (!existsSync(all)) throw Error(`${all}, the folder that holds DeepBuild's worktrees, is missing, so the worktree ${tree.path} isn't made again`);
+  const tip = await exec('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${tree.branch}^{commit}`]).then((o) => o.trim(), () => '');
+  return { gone: tree.path, branch: tip ? tree.branch : null, base: tree.base, tip };
 }
 
 export class Starts {
@@ -221,13 +228,6 @@ export class Starts {
     const [row] = (await this.o.raw(`SELECT data FROM events WHERE kind = 'start.started' AND subject = ? LIMIT 1`, [run])) as { data: string }[];
     const d = JSON.parse(row!.data) as { worktree: string; branch: string; base: string };
     return { path: d.worktree, branch: d.branch, base: d.base };
-  }
-  async goesOn(repo: string, tree: Tree): Promise<Tree | Gone> {
-    if (existsSync(tree.path) || this.o.plant === 'gone-tree-recorded-path' || this.o.plant === 'gone-tree-ends-pass') return tree;
-    const all = join(this.o.root, 'worktrees');
-    if (!existsSync(all)) throw Error(`${all}, the folder that holds DeepBuild's worktrees, is missing, so the worktree ${tree.path} isn't made again`);
-    const tip = await exec('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${tree.branch}^{commit}`]).then((o) => o.trim(), () => '');
-    return { gone: tree.path, branch: tip ? tree.branch : null, base: tree.base, tip };
   }
   /** How a started run ended: whether it never wrote a first event. */
   async endOf(run: string): Promise<{ never: boolean; session: string | null }> {

@@ -17,6 +17,7 @@
 // change whose only open requirements are calls on you lands on its other checks unless it reaches a release or a
 // published page; its issue stays open naming the calls, and their answers close it, revert it or start an attempt.
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import type { Asks } from '@deepbuild/asks';
 import { isRecord as isObj, canonicalize, clockTime, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { gitEnv } from '@deepbuild/gate';
@@ -26,7 +27,7 @@ import { headKey, UNTRUSTED_HEAD, UNTRUSTED_PROJECT } from './landing-judge.js';
 import { ownReading } from './gate-record.js';
 import { real } from './paths.js';
 import type { Plant } from './plant.js';
-import { defaultRef, type Gone, type Starts } from './starts.js';
+import { defaultRef, goneOf, type Gone, type Starts } from './starts.js';
 import type { WorkspaceService } from './workspaces-port.js';
 import { agentWords as agentName } from './socket-adapters.js';
 import { refusal, Refused } from './wire.js';
@@ -1222,9 +1223,10 @@ export class Work {
     const waiting = this.refusals.waiting(racing ? [own] : [own, turnOf]);
     if (waiting) return waiting;
     // A next attempt goes on where the last one left off, unless that one's change landed: it starts again from main (#1345).
-    const earlier = !racing && last && !LANDED.has(last.ended?.cause ?? '') ? await this.o.starts().goesOn(approval.repo, await this.o.starts().treeOf(last.run)) : undefined;
-    const tree = earlier && 'path' in earlier ? earlier : undefined;
-    const gone = earlier && 'gone' in earlier ? earlier : undefined;
+    const earlier = !racing && last && !LANDED.has(last.ended?.cause ?? '') ? await this.o.starts().treeOf(last.run) : undefined;
+    const planted = this.o.plant === 'gone-tree-recorded-path' || this.o.plant === 'gone-tree-ends-pass';
+    const gone = earlier && !existsSync(earlier.path) && !planted ? await goneOf(approval.repo, earlier) : undefined;
+    const tree = gone ? undefined : earlier;
     const before = tree ? await this.state(tree.path) : undefined;
     if (last && LANDED.has(last.ended?.cause ?? '')) await this.o.deadEnds.record(this.tried(ask, n, last));
     const ends = list.length ? await this.o.deadEnds.of(ask, n) : [];
