@@ -58,6 +58,7 @@ pub enum Does {
     Go(usize),
     /// A level's index, or the selected one.
     Start(Option<usize>),
+    Daily(usize),
     Select(usize),
     Resume,
     Back,
@@ -123,6 +124,12 @@ pub struct Level {
 }
 
 #[derive(Clone, Debug)]
+pub struct Daily {
+    pub level: usize,
+    pub score: (String, String),
+}
+
+#[derive(Clone, Debug)]
 pub struct Settings {
     pub text_size: Vec<i64>,
     pub reduced_motion: bool,
@@ -164,6 +171,7 @@ pub struct Shell {
     pub pause: Pause,
     pub seed: u64,
     pub replays: Vec<replay::Replay>,
+    pub daily: Option<Daily>,
 }
 
 /// A refusal at check, with its code and what it names.
@@ -307,6 +315,7 @@ impl Shell {
             });
         }
         let settings = settings_of(p.get("settings"))?;
+        let daily = daily_of(p.get("daily"), &levels)?;
         let pause = p.get("pause");
         let strs = |v: Option<&Value>, d: &str| -> Vec<String> {
             v.and_then(Value::as_array)
@@ -354,6 +363,7 @@ impl Shell {
             },
             seed: deep_canvas::document::seed(doc),
             replays: Vec::new(),
+            daily,
         };
         for name in &names {
             let s = &given[name];
@@ -383,7 +393,9 @@ impl Shell {
             };
             let mut controls = Vec::new();
             for (cid, c) in deep_canvas::document::entries_in(s.get("controls")) {
-                let mut control = control_of(name, cid, c, &sdoc, &names, shell.levels.len())?;
+                let daily = shell.daily.as_ref().map(|d| d.level);
+                let mut control =
+                    control_of(name, cid, c, &sdoc, &names, shell.levels.len(), daily)?;
                 if let Some(Does::Set(f)) = &control.does {
                     let own = f.strip_prefix("custom.").and_then(|n| shell.custom(n));
                     if let Some(k) = own.map(|i| &shell.settings.custom[i]) {
@@ -556,6 +568,7 @@ fn control_of(
     doc: &Value,
     names: &[String],
     levels: usize,
+    daily: Option<usize>,
 ) -> Result<Control, Value> {
     let bad = |what: String| {
         refused(
@@ -606,14 +619,13 @@ fn control_of(
                 )))
             }
         }),
-        Some(Value::Object(o)) => {
-            Some({
-                let (k, v) = o.iter().next().ok_or_else(|| {
-                    bad(format!(
-                        "the {screen} screen's control {id} does nothing it names"
-                    ))
-                })?;
-                match k.as_str() {
+        Some(Value::Object(o)) => Some({
+            let (k, v) = o.iter().next().ok_or_else(|| {
+                bad(format!(
+                    "the {screen} screen's control {id} does nothing it names"
+                ))
+            })?;
+            match k.as_str() {
                 "go" => {
                     let to = v.as_str().unwrap_or_default();
                     Does::Go(names.iter().position(|n| n == to).ok_or_else(|| {
@@ -621,13 +633,13 @@ fn control_of(
                     })?)
                 }
                 "start" if v.as_str() == Some("selected") => Does::Start(None),
+                "start" if v.as_str() == Some("daily") => Does::Daily(daily.ok_or_else(|| bad(format!("the {screen} screen's control {id} starts a daily level, and the shell names none")))?),
                 "start" => Does::Start(Some(level(v).ok_or_else(|| bad(format!("the {screen} screen's control {id} starts a level the shell lacks")))?)),
                 "select" => Does::Select(level(v).ok_or_else(|| bad(format!("the {screen} screen's control {id} selects a level the shell lacks")))?),
                 "set" => Does::Set(v.as_str().unwrap_or_default().to_string()),
                 other => return Err(bad(format!("the {screen} screen's control {id} does {other}, which a shell control can't"))),
             }
-            })
-        }
+        }),
         Some(_) => {
             return Err(bad(format!(
                 "the {screen} screen's control {id}'s does isn't one a shell takes"
@@ -677,6 +689,42 @@ fn control_of(
             .cloned()
             .unwrap_or_default(),
     })
+}
+
+fn daily_of(v: Option<&Value>, levels: &[Level]) -> Result<Option<Daily>, Value> {
+    let Some(v) = v.filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
+    let bad = |field: &str, what: String| {
+        let field = format!("daily.{field}");
+        refused(
+            "shell.daily",
+            format!("the shell's {field} {what}"),
+            json!({"field": field}),
+        )
+    };
+    let given = &v["level"];
+    let level = given.as_u64().map(|l| l as usize);
+    let level = level.filter(|l| *l < levels.len()).ok_or_else(|| {
+        let what = format!("is {given}, not one of its {} levels", levels.len());
+        bad("level", what)
+    })?;
+    let path = v["score"].as_str().and_then(|s| s.split_once('.'));
+    let score = path.filter(|(item, array)| {
+        let logic = &levels[level].doc["items"][item];
+        logic["kind"] == "logic@1" && !logic["params"]["writes"][array].is_null()
+    });
+    let (item, array) = score.ok_or_else(|| {
+        let words = level_words(levels, level);
+        bad(
+            "score",
+            format!("is {}, an array {words} doesn't hold", v["score"]),
+        )
+    })?;
+    Ok(Some(Daily {
+        level,
+        score: (item.into(), array.into()),
+    }))
 }
 
 fn custom_of(v: Option<&Value>) -> Result<Vec<Custom>, Value> {

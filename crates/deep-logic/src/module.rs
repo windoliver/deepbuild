@@ -716,7 +716,8 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
     let mut given = Vec::new();
     for e in elements_in(doc.get("track")) {
         let carried = takes && e.get("carry").is_some() || keeps && e.get("profile").is_some();
-        if carried || e.get("control").and_then(Value::as_str).is_some_and(read) {
+        let daily = e.get("daily").is_some();
+        if carried || daily || e.get("control").and_then(Value::as_str).is_some_and(read) {
             given.push(e.clone());
         }
     }

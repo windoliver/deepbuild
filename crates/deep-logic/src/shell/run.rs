@@ -15,8 +15,10 @@ use serde_json::{json, Map, Value};
 use super::focus::{self, Box4};
 use super::level_controls::{actions_of, zones_of, Action};
 use super::replay::Span;
-use super::rules::{State, Then, PLAYING, QUIT};
+use super::rules::{Daily, State, Then, PLAYING, QUIT};
 use super::{level_words, Kind, Shell, PAUSE};
+pub use crate::clock::Clock;
+use crate::daily::{self, DAY};
 use crate::piece::{check_in, History, Piece};
 use crate::play::{full, piece_of};
 use crate::track::{Entry, Given};
@@ -75,6 +77,10 @@ pub struct Plants {
     pub replay_draws_held_state: bool,
     pub replay_framed_at_held_step: bool,
     pub actions_as_written: bool,
+    pub daily_adds_offset: bool,
+    pub daily_keeps_better: bool,
+    pub daily_back_resets_streak: bool,
+    pub daily_outside_profile: bool,
 }
 
 /// A loaded level: its piece and world, the steps it has run, and how a device reaches its actions.
@@ -92,6 +98,7 @@ pub struct LevelRun {
     pending: Vec<(String, u32)>,
     given: Vec<(String, usize, f64)>,
     hides_settings: bool,
+    daily: Option<i32>,
 }
 
 impl LevelRun {
@@ -141,14 +148,18 @@ impl LevelRun {
         out
     }
 
-    fn truthy(&self, (item, array): &(String, String)) -> bool {
-        let Some(i) = self.piece.items.iter().position(|it| &it.id == item) else {
-            return false;
+    fn numbers(&self, (item, array): &(String, String)) -> Vec<f64> {
+        let at = self.piece.items.iter().position(|it| &it.id == item);
+        let values = at.and_then(|i| self.world.array(i, array));
+        let number = |v: Value| {
+            v.as_f64()
+                .unwrap_or(f64::from(u8::from(v.as_bool() == Some(true))))
         };
-        self.world.array(i, array).is_some_and(|a| {
-            a.iter()
-                .any(|v| v.as_f64().is_some_and(|x| x != 0.0) || v.as_bool() == Some(true))
-        })
+        values.into_iter().flatten().map(number).collect()
+    }
+
+    fn truthy(&self, path: &(String, String)) -> bool {
+        self.numbers(path).iter().any(|x| *x != 0.0)
     }
 }
 
@@ -192,6 +203,8 @@ pub struct Run<'a> {
     pub rows_from: i64,
     due: Option<Span>,
     pub replaying: Option<Replaying>,
+    pub clock: Clock,
+    pub dailies: Vec<Value>,
 }
 
 #[derive(Clone)]
@@ -247,7 +260,7 @@ impl<'a> Run<'a> {
             keep_frames: false,
             frames: Vec::new(),
             drawn: None,
-            keeper: super::profile::Keeper::new(&Value::Null, plants.done_in_save),
+            keeper: super::profile::Keeper::new(&Value::Null, plants),
             tracks: Vec::new(),
             completions: Vec::new(),
             offsets: BTreeMap::new(),
@@ -259,6 +272,8 @@ impl<'a> Run<'a> {
             rows_from: 0,
             due: None,
             replaying: None,
+            clock: Clock::default(),
+            dailies: Vec::new(),
         }
     }
 
@@ -267,6 +282,7 @@ impl<'a> Run<'a> {
             live: self.live,
             without_replays: self.without_replays,
             paths: self.paths,
+            clock: self.clock,
             ..Run::new(
                 self.shell,
                 self.stored,
@@ -758,7 +774,19 @@ impl<'a> Run<'a> {
         [x, m, s, s]
     }
 
-    fn load(&mut self, l: usize) -> Result<(), Value> {
+    fn day(&mut self) -> Result<i32, Value> {
+        let [seconds, offset] = self.clock.at(self.step, STEP)?;
+        let shift = match self.plants.daily_adds_offset {
+            true => offset * 60.0,
+            false => 0.0,
+        };
+        let day = ((seconds + shift) / DAY).floor() as i32;
+        self.dailies
+            .push(json!({"step": self.step, "reading": [seconds, offset], "day": day}));
+        Ok(day)
+    }
+
+    fn load(&mut self, l: usize, day: Option<i32>) -> Result<(), Value> {
         let doc = &self.shell.levels[l].doc;
         let words = level_words(&self.shell.levels, l);
         let form = piece_of(doc).ok_or_else(|| {
@@ -804,6 +832,7 @@ impl<'a> Run<'a> {
             .iter()
             .map(|(_, _, h, r)| crate::carry::entry(h, r))
             .collect();
+        entries.extend(day.map(daily::entry));
         let mut given: Vec<(String, usize, f64)> = Vec::new();
         for item in &piece.items {
             for (name, _) in &item.settings {
@@ -851,6 +880,7 @@ impl<'a> Run<'a> {
             pending: Vec::new(),
             given,
             hides_settings: self.plants.setting_in_read_region,
+            daily: day,
         });
         Ok(())
     }
@@ -905,7 +935,21 @@ impl<'a> Run<'a> {
             }
         }
         let def = &self.shell.levels[level.index];
-        if level.truthy(&def.done) {
+        let won = level.truthy(&def.done);
+        let lost = !won && def.lost.as_ref().is_some_and(|l| level.truthy(l));
+        if won || lost {
+            let marks = self.shell.daily.as_ref().zip(self.state.daily.as_mut());
+            if let (Some(day), Some((named, marks))) = (level.daily, marks) {
+                let score = level.numbers(&named.score).first().copied();
+                let score = score.unwrap_or(0.0);
+                marks.finish(day, score, won, self.plants);
+                let level_hash = level.hash();
+                if let Some(run) = self.dailies.last_mut() {
+                    run["finished"] = json!({"step": self.step, "score": score, "won": won, "level_hash": level_hash});
+                }
+            }
+        }
+        if won {
             // The giving item's carry record, from this step's state, as if its request were 1 here.
             let record = crate::carry::record_now(&level.world, k);
             if let Some((hash, record)) = record {
@@ -917,7 +961,7 @@ impl<'a> Run<'a> {
             self.state.completed();
             self.unload();
             self.change();
-        } else if def.lost.as_ref().is_some_and(|l| level.truthy(l)) {
+        } else if lost {
             self.state.lost();
             self.unload();
             self.change();
@@ -973,10 +1017,12 @@ impl<'a> Run<'a> {
         };
         let mut layered = None;
         let skipped = then == Then::Skipped;
+        let daily = matches!(then, Then::Daily(_));
         match then {
-            Then::Load(l) => {
+            Then::Load(l) | Then::Daily(l) => {
+                let day = daily.then(|| self.day()).transpose()?;
                 if !self.plants.never_loads_level {
-                    self.load(l)?;
+                    self.load(l, day)?;
                 }
                 if self.plants.done_on_enter {
                     self.state.done[l] = true;
@@ -1156,6 +1202,9 @@ impl<'a> Run<'a> {
         });
         if self.state.screen == QUIT {
             row["quit"] = json!(true);
+        }
+        for (name, array) in self.state.daily.iter().flat_map(Daily::arrays) {
+            row[name] = array;
         }
         if let Some(i) = self.state.replay {
             row["replay"] = json!(i);
@@ -1418,6 +1467,10 @@ pub fn plants_of(name: Option<&str>) -> Plants {
         replay_draws_held_state: name == Some("replay-draws-held-state"),
         replay_framed_at_held_step: name == Some("replay-framed-at-held-step"),
         actions_as_written: name == Some("actions-as-written"),
+        daily_adds_offset: name == Some("daily-adds-offset"),
+        daily_keeps_better: name == Some("daily-keeps-better-run"),
+        daily_back_resets_streak: name == Some("daily-back-resets-streak"),
+        daily_outside_profile: name == Some("daily-outside-profile"),
     }
 }
 
@@ -1440,7 +1493,8 @@ pub fn play(
             return Ok(
                 json!({"shell": {"journey": spec.get("journey"), "device": spec.get("device"), "size": spec.get("size"),
                                        "refused": {"code": r["code"], "message": r["message"], "level": r.get("level"), "array": r.get("array"),
-                                                   "replay": r.get("replay"), "name": r.get("name"), "close": r.get("close")},
+                                                   "replay": r.get("replay"), "name": r.get("name"), "close": r.get("close"),
+                                                   "field": r.get("field")},
                                        "steps": [], "screens": {}, "entered": [], "carry": [], "track": [], "recording": null}}),
             );
         }

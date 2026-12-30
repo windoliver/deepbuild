@@ -3,6 +3,7 @@
 // from a frame. The replica turns each move into the device's own inputs; this file only reads what happened.
 import type { CheckResult, Failure } from '@deepbuild/conformance';
 import { failure, said } from './run.ts';
+import type { ClockScript } from './types.ts';
 
 type Row = {
   step: number; screen: string | null; level: number; level_step: number; paused: boolean; unlocked: boolean[];
@@ -11,7 +12,9 @@ type Row = {
   done?: boolean[]; custom?: number[]; values?: Record<string, unknown[]> | null; level_hash?: string | null;
   layers?: string[]; focus_stack?: { screen: string; control: string | null }[]; focus_screen?: string | null;
   replay?: number;
-};
+} & Partial<Marks>;
+type Marks = { daily_day: number[]; daily_streak: number[]; daily_best: number[]; daily_days: number[]; daily_scores: number[]; daily_won: boolean[] };
+type DailyRun = { step: number; reading: [number, number]; day: number; finished?: { step: number; score: number; won: boolean; level_hash: string } };
 type Box = [number, number, number, number];
 type ShownControl = { box: Box | null; enabled: boolean; kind: string; item: string; text: Box | null; does: string | null; contrast?: number | null };
 type ShownScreen = { controls: Record<string, ShownControl>; frame: string | null; size: [number, number]; ends?: number; back?: string; prompts?: Record<string, { action: string }>; modal?: boolean };
@@ -25,17 +28,19 @@ export interface ShellAnswer {
   unreached?: { from: string; control?: string; stop: { code?: string; message?: string } }[];
   level_tracks?: { level: number; entries: unknown[]; steps: number }[]; completions?: { level: number; step: number }[];
   refusals?: { code: string; step: number; screen: string; control: string; message: string }[];
+  dailies?: DailyRun[];
 }
-export type ShellPlay = (piece: string, run: { seed: number; shell: Record<string, unknown>; track?: unknown[] }) => Promise<{ shell: ShellAnswer } & Record<string, unknown>>;
+export type ShellPlay = (piece: string, run: { seed: number; shell: Record<string, unknown>; track?: unknown[]; clock?: ClockScript }) => Promise<{ shell: ShellAnswer } & Record<string, unknown>>;
 
 export interface ShellInput {
   piece: string; seed: number; journeys?: string[]; devices?: string[]; sizes?: [number, number][];
   level?: { actions?: Record<string, number[]>; span?: number }; pause?: { at?: number; hold?: number; to?: number }; budget?: number;
   moves?: unknown[]; replay?: { level?: number; to?: number; during?: Record<string, number[]> };
+  clock?: ClockScript; daily?: { runs: { clock: ClockScript; actions?: Record<string, number[]> }[] };
 }
 
 export const JOURNEYS = ['title_to_level', 'unlock', 'carry', 'pause', 'credits', 'back', 'focus', 'prompts', 'layout', 'wired'];
-const PLAYS = ['title_to_level', 'unlock', 'pause', 'credits', 'moves', 'replay'];
+const PLAYS = ['title_to_level', 'unlock', 'pause', 'credits', 'moves', 'replay', 'daily'];
 export const LAUNCHES = ['first', 'relaunch', 'fresh', 'relaunch'] as const;
 const DEVICES = ['keys', 'pad', 'touch'];
 const SIZES: [number, number][] = [[1512, 982], [2400, 1080]];
@@ -79,11 +84,75 @@ function layerFailures(a: ShellAnswer, test: string): Failure[] {
   return out;
 }
 
+const MARKS = ['daily_day', 'daily_streak', 'daily_best', 'daily_days', 'daily_scores', 'daily_won'] as const;
+const DAY = 86_400;
+const REPLAYED_LATER = 3 * DAY;
+
+function keptAfter(was: Marks, day: number, { score, won }: NonNullable<DailyRun['finished']>): Marks {
+  if (day <= was.daily_day[0]!) return was;
+  const streak = was.daily_day[0]! >= 0 && day === was.daily_day[0]! + 1 ? was.daily_streak[0]! + 1 : 1;
+  const kept = was.daily_days.filter((d) => d >= 0).length;
+  const put = <T>(list: T[], value: T): T[] => (kept < list.length ? list.map((v, i) => (i === kept ? value : v)) : [...list.slice(1), value]);
+  return {
+    daily_day: [day], daily_streak: [streak], daily_best: [Math.max(was.daily_best[0]!, streak)],
+    daily_days: put(was.daily_days, day), daily_scores: put(was.daily_scores, score), daily_won: put(was.daily_won, won),
+  };
+}
+
+const marksOf = (r: Row): Marks => Object.fromEntries(MARKS.map((name) => [name, r[name]])) as Marks;
+const differing = (want: Marks, has: Marks): (keyof Marks)[] => MARKS.filter((name) => JSON.stringify(want[name]) !== JSON.stringify(has[name]));
+
+function dailyFailures(a: ShellAnswer, test: string): Failure[] {
+  const out: Failure[] = [];
+  for (const run of a.dailies ?? []) {
+    const [seconds, offset] = run.reading;
+    const day = Math.floor(seconds / DAY);
+    if (run.day !== day) out.push(fail('shell.daily', test, `the daily level started at step ${run.step} on day ${run.day}, not ${day}, the UTC day of its clock reading ${seconds}, with the viewer's offset at ${offset} minutes`));
+  }
+  if (!a.dailies || !a.steps.length) return out;
+  const finishes = new Map(a.dailies.flatMap((run) => (run.finished ? [[run.finished.step, { day: run.day, finished: run.finished }] as const] : [])));
+  let kept = marksOf(a.steps[0]!);
+  for (const r of a.steps) {
+    const run = finishes.get(r.step);
+    const want = run ? keptAfter(kept, run.day, run.finished) : kept;
+    kept = marksOf(r);
+    for (const name of differing(want, kept)) {
+      const by = run ? `day ${run.day}'s run, finished at step ${r.step},` : `step ${r.step}, where no daily run finished,`;
+      out.push(fail('shell.daily', test, `${by} left ${name} at ${JSON.stringify(kept[name])}, not ${JSON.stringify(want[name])}`));
+    }
+  }
+  return out;
+}
+
+function dailyRelaunchFailures(answers: ShellAnswer[], test: string): Failure[] {
+  return answers.slice(1).flatMap((a, n) => {
+    const [last, first] = [marksOf(answers[n]!.steps.at(-1)!), marksOf(a.steps[0]!)];
+    return differing(last, first).map((name) => fail('shell.daily', test, `relaunched after day ${last.daily_day[0]}, the shell starts with ${name} at ${JSON.stringify(first[name])}, not ${JSON.stringify(last[name])}`));
+  });
+}
+
+async function dailyReplayFailures(a: ShellAnswer, clock: ClockScript | undefined, input: ShellInput, play: ShellPlay, test: string): Promise<Failure[]> {
+  const [track, run] = [a.level_tracks?.at(-1), a.dailies?.at(-1)];
+  if (!track || !run?.finished) return [];
+  const rows = a.steps.filter((r) => r.level === track.level && r.level_step > 0);
+  const paths = [...new Set(rows.flatMap((r) => Object.keys(r.values ?? {})))];
+  const shell = { journey: 'replay', device: a.device, size: a.size, of: track.level, steps: track.steps, values: paths };
+  const later = clock && { clock: { ...clock, start: clock.start + REPLAYED_LATER } };
+  const replayed = (await play(input.piece, { seed: input.seed, shell, track: track.entries, ...later })).shell as ShellAnswer & { values?: Record<string, unknown[]>; final?: string };
+  const what = `day ${run.day}'s level track, replayed with no shell and the clock 3 days on,`;
+  for (const r of rows) {
+    const k = r.level_step - 1;
+    const path = paths.find((p) => JSON.stringify(r.values?.[p]) !== JSON.stringify(replayed.values?.[p]?.[k]));
+    if (path) return [fail('shell.daily', test, `${what} first differs from the run at step ${k}: ${path} reads ${JSON.stringify(replayed.values?.[path]?.[k])}, the run ${JSON.stringify(r.values?.[path])}`)];
+  }
+  return replayed.final === run.finished.level_hash ? [] : [fail('shell.daily', test, `${what} ends at step ${track.steps - 1} on another full-state hash than the run's`)];
+}
+
 /** Each journey's own failures, from one run's answer. */
 export function judge(a: ShellAnswer, input: ShellInput): Failure[] {
   const test = `${a.journey} with ${a.device} at ${sizeWords(a.size)}`;
   if (a.refused) return [fail(a.refused.code, test, a.refused.message)];
-  const out: Failure[] = layerFailures(a, test);
+  const out: Failure[] = [...layerFailures(a, test), ...(['daily', 'moves', 'relaunch'].includes(a.journey) ? dailyFailures(a, test) : [])];
   if (a.stopped) {
     const code = a.stopped.code ?? 'shell.device';
     out.push(fail(code, test, a.stopped.message ?? 'the run stopped short'));
@@ -142,6 +211,9 @@ export function judge(a: ShellAnswer, input: ShellInput): Failure[] {
     case 'pause':
     case 'relaunch':
     case 'replay':
+      break;
+    case 'daily':
+      if (!a.stopped && !a.dailies?.at(-1)?.finished) out.push(fail('shell.daily', test, 'the daily level was never finished in the journey'));
       break;
     case 'moves':
       out.push(...doneFailures(a, test));
@@ -436,17 +508,23 @@ export async function runShell(input: ShellInput, play: ShellPlay): Promise<Chec
         if (input.budget !== undefined) shell['budget'] = input.budget;
         if (journey === 'moves' && input.moves !== undefined) shell['moves'] = input.moves;
         if (journey === 'replay' && input.replay !== undefined) shell['replay'] = input.replay;
+        const days = input.daily?.runs ?? [{ clock: input.clock, actions: input.level?.actions }];
         const store = `relaunch ${input.piece} ${device} ${size.join('x')} ${Date.now()} ${Math.random()}`;
         const runs = journey === 'pause'
           ? [{ ...shell, paused: false }, shell]
           : journey === 'replay'
             ? [{ ...shell, replays: false }, shell]
+          : journey === 'daily'
+            ? days.map(({ actions }, n) => ({ ...shell, ...(actions ? { level: { ...input.level, actions } } : {}), store, launch: n ? 'relaunch' : 'first' }))
           : journey === 'relaunch'
             ? LAUNCHES.map((launch, n) => ({ ...shell, launch, store, ...(n === 0 && input.moves !== undefined ? { moves: input.moves } : {}) }))
             : [shell];
         const answers: ShellAnswer[] = [];
         try {
-          for (const r of runs) answers.push((await play(input.piece, { seed: input.seed, shell: r })).shell);
+          for (const [n, r] of runs.entries()) {
+            const clock = journey === 'daily' ? days[n]?.clock : input.clock;
+            answers.push((await play(input.piece, { seed: input.seed, shell: r, ...(clock ? { clock } : {}) })).shell);
+          }
         } catch (e) {
           failures.push(failure(`${journey} with ${device} at ${sizeWords(size)}`, `refused: ${said(e)}`, false));
           continue;
@@ -461,6 +539,10 @@ export async function runShell(input: ShellInput, play: ShellPlay): Promise<Chec
         const whole = answers.every((a) => !a.refused && !a.stopped);
         if (journey === 'pause' && whole) failures.push(...pauseFailures(answers[0]!, answer, input));
         if (journey === 'replay' && whole) failures.push(...replayedFailures(answers[0]!, answer, input));
+        if (journey === 'daily' && whole) {
+          failures.push(...dailyRelaunchFailures(answers, `${journey} with ${device} at ${sizeWords(size)}`));
+          for (const [n, a] of answers.entries()) failures.push(...await dailyReplayFailures(a, days[n]?.clock, input, play, `${journey} with ${device} at ${sizeWords(size)}`));
+        }
         if (journey === 'relaunch' && whole) failures.push(...relaunchFailures(answers, `${journey} with ${device} at ${sizeWords(size)}`));
         if (journey === 'moves' && whole) failures.push(...await replayFailures(answer, input, play, `${journey} with ${device} at ${sizeWords(size)}`));
         if (PLAYS.includes(journey) && !answer.refused && !answer.stopped && answer.steps.length) {
