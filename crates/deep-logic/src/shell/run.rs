@@ -775,7 +775,11 @@ impl<'a> Run<'a> {
     }
 
     fn day(&mut self) -> Result<i32, Value> {
-        let [seconds, offset] = self.clock.at(self.step, STEP)?;
+        let step = self.step;
+        let [seconds, offset] = self.clock.at(step, STEP).map_err(|r| {
+            let what = r["what"].as_str().unwrap_or_default().to_string();
+            super::refused("bad_input", what, json!({"source": "clock"}))
+        })?;
         let shift = match self.plants.daily_adds_offset {
             true => offset * 60.0,
             false => 0.0,

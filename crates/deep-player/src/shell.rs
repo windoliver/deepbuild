@@ -134,7 +134,14 @@ impl Game {
     }
 
     fn start_over(&mut self) {
-        let mut run = self.run.take().expect("a game keeps its run").again();
+        let mut run = self.run.take().expect("a game keeps its run");
+        if let Clock::Read(readings) = &mut run.clock {
+            let last = readings.last_key_value().map(|(_, reading)| *reading);
+            if let Some(last) = last {
+                readings.entry(run.step).or_insert(last);
+            }
+        }
+        let mut run = run.again();
         let profile = self.opened.profile.as_ref();
         run.keeper.start_from(run.shell, &mut run.state, profile);
         run.records.clone_from(&self.opened.records);

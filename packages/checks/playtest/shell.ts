@@ -508,7 +508,7 @@ export async function runShell(input: ShellInput, play: ShellPlay): Promise<Chec
         if (input.budget !== undefined) shell['budget'] = input.budget;
         if (journey === 'moves' && input.moves !== undefined) shell['moves'] = input.moves;
         if (journey === 'replay' && input.replay !== undefined) shell['replay'] = input.replay;
-        const days = input.daily?.runs ?? [{ clock: input.clock, actions: input.level?.actions }];
+        const days = input.daily?.runs.length ? input.daily.runs : [{ clock: input.clock, actions: input.level?.actions }];
         const store = `relaunch ${input.piece} ${device} ${size.join('x')} ${Date.now()} ${Math.random()}`;
         const runs = journey === 'pause'
           ? [{ ...shell, paused: false }, shell]
