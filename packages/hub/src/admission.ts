@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import type { KeyRows } from './shared-runs.js';
 import { availableMemoryMb, type Used } from '@deepbuild/supervisor';
+import type { Plant } from './plant.js';
 
 /** The clean runs a key needs before its own peaks admit it (drafted). */
 export const CLEAN_RUNS = 3;
@@ -34,6 +35,13 @@ export function admitOn(peaks: readonly number[], declared: number | undefined, 
   if (peaks.length >= CLEAN_RUNS) return { mb: Math.max(1, Math.round(p95(peaks.slice(-PEAKS_READ)))), on: 'runs' };
   if (declared !== undefined && declared > 0) return { mb: Math.max(1, Math.round(declared)), on: 'declared' };
   return { mb: constant, on: 'class' };
+}
+
+export function admissionOf({ key, peaks }: { key?: string; peaks: readonly number[] }, declared: number | undefined, plant: Plant | undefined): Admission {
+  const named = { ...(declared ? { declared } : {}), ...(key ? { key } : {}) };
+  if (plant === 'admits-on-class-constant') return { mb: CLASS_MB.check, on: 'class', ...named };
+  if (plant === 'admits-on-one-peak' && peaks.length > 0 && peaks.length < CLEAN_RUNS) return { mb: peaks.at(-1)!, on: 'runs', ...named };
+  return { ...admitOn(peaks, declared, CLASS_MB.check), ...named };
 }
 
 /**

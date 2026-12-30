@@ -31,7 +31,7 @@ import { CarryReadings } from './carry-readings.js';
 import type { StackWant } from './stacks.js';
 import { stopOnHost } from './host-gate.js';
 import type { Used } from '@deepbuild/supervisor';
-import { admitOn, CLASS_MB, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } from './admission.js';
+import { admissionOf, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } from './admission.js';
 import { digestsOf, type Spent, type Variant } from './variants.js';
 import { afterSleep, sleptReason, type GateOptions, type RunKey } from './gate-options.js';
 import { SlowQueue } from './slow-queue.js';
@@ -203,20 +203,7 @@ export class GateRunner {
     this.keys.add(key.check, facts, cleanPeak(record.outcome, used));
     return facts;
   }
-  /**
-   * What a check's run is admitted on (#3220): with its key's stem, the key its files in `dir` make, and that key's
-   * clean peaks once it has three; else what the check declares, else its class's constant. A change to a file a key
-   * holds makes another key, with no history of its own.
-   */
-  private async admitted(check: ClaimCheck, stem?: string, dir?: string): Promise<Admission> {
-    const { key, peaks } = stem !== undefined && dir !== undefined ? await this.keys.of(check.check, stem, dir) : { key: undefined, peaks: [] };
-    const declared = check.memory_mb;
-    // The planted wrong programs: an admission on the class's constant whatever the key's history, and one on a key's
-    // last peak before it has three.
-    if (this.o.plant === 'admits-on-class-constant') return { mb: CLASS_MB.check, on: 'class', ...(declared ? { declared } : {}), ...(key ? { key } : {}) };
-    if (this.o.plant === 'admits-on-one-peak' && peaks.length > 0 && peaks.length < CLEAN_RUNS) return { mb: peaks.at(-1)!, on: 'runs', ...(declared ? { declared } : {}), ...(key ? { key } : {}) };
-    return { ...admitOn(peaks, declared, CLASS_MB.check), ...(declared ? { declared } : {}), ...(key ? { key } : {}) };
-  }
+  private async admitted(check: ClaimCheck, stem?: string, dir?: string): Promise<Admission> { return admissionOf(stem !== undefined && dir !== undefined ? await this.keys.of(check.check, stem, dir) : { peaks: [] }, check.memory_mb, this.o.plant); }
   /**
    * The keys the record keeps, from each run.finished that names one, oldest first: a restarted hub reads them again.
    * Each row is taken on its own as it comes, so a start never holds them all (#2652).
