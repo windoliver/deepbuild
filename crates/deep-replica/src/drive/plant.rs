@@ -80,6 +80,12 @@ deep_gpu::named! {
         ShellReplayIgnoresSkip = "replay-ignores-skip",
         ShellReplayDrawsHeldState = "replay-draws-held-state",
         ShellReplayFramedAtHeldStep = "replay-framed-at-held-step",
+        ActionsAsWritten = "actions-as-written",
+        DailyAddsOffset = "daily-adds-offset",
+        DailyKeepsBetterRun = "daily-keeps-better-run",
+        DailyBackResetsStreak = "daily-back-resets-streak",
+        DailyOutsideProfile = "daily-outside-profile",
+        DailyRereadsDay = "daily-rereads-day-at-replay",
         /// The process's footprint read fails, as the system call does on any error (#1431 criterion 2).
         FootprintReadFails = "footprint-read-fails",
         /// A reader that gives 0 for a footprint read that failed (#1431 criterion 2).
@@ -95,6 +101,7 @@ deep_gpu::named! {
         /// A draw hashes its drawn step in place of its number (#552 criterion 5).
         DrawHashesStep = "draw-hashes-step",
         SidePosTakesVec3 = "side-pos-takes-vec3",
+        SideSelfTakesAnyNumber = "side-self-takes-any-number",
         JumperCountsRise = "jumper-counts-rise",
         JumperAssumesRunSpeed = "jumper-assumes-run-speed",
         JumperInPiece = "jumper-in-piece",
@@ -104,6 +111,8 @@ deep_gpu::named! {
         JumperKeepsCopy = "jumper-keeps-copy",
         JumperIgnoresBudget = "jumper-ignores-budget",
         JumperCopiesUnhazarded = "jumper-copies-unhazarded",
+        JumperPlansUnit0 = "jumper-plans-unit-0",
+        JumperWritesSelf = "jumper-writes-self",
         PanelKeyTwice = "panel-key-twice",
         WalkerWorldStick = "walker-world-stick",
         WalkerNeverReplans = "walker-never-replans",
@@ -113,6 +122,7 @@ deep_gpu::named! {
         WalkerJitterByStep = "walker-jitter-by-step",
         WalkerBoardsClosedRide = "walker-boards-closed-ride",
         WalkerBoardsFromAfar = "walker-boards-from-afar",
+        WalkerPlansUnit0 = "walker-plans-unit-0",
         RideGateSkipsSeat = "ride-gate-skips-seat",
         RoamerWritesPosition = "roamer-writes-position",
         DriverWorldSteer = "driver-world-steer",

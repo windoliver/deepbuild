@@ -468,8 +468,8 @@ fn a_second_page_on_the_panel_lies_on_its_own_ruled_paper_and_a_drag_takes_that_
 fn takes_a_controller() -> Value {
     let mut page = page([800, 600], [300, 200, 200, 120], "flip");
     page["controls"]["moves"] = json!({"kind": "actions", "class": "document", "label": "Moves",
-        "role": "application", "sticks": {"left": {}}, "contexts": {"play": ["join", "go"]},
-        "actions": {"join": {"pad": ["start"]}, "go": {"pad": ["south"], "release": true}}});
+        "role": "application", "sticks": {"left": {}}, "contexts": {"play": ["join", "move"]},
+        "actions": {"join": {"pad": ["start"]}, "move": {"pad": ["south"], "release": true}}});
     page
 }
 
@@ -799,6 +799,32 @@ fn a_page_that_goes_behind_ends_the_drag_of_its_point_control() {
     assert_eq!(left["appended"][0]["value"]["phase"], "release", "{left}");
     let moved = panel.at(DOC, 3.0, json!({"type": "move", "pos": [460, 330]}));
     assert_eq!(entered(&moved), [""; 0], "it still drags: {moved}");
+}
+
+#[test]
+fn escape_ends_a_point_drag_where_it_was_pressed() {
+    let mut panel = Panel::open("press-escaped");
+    let mut lamp = common::lamp([800, 600]);
+    lamp["controls"] = json!({"aim": {"kind": "point", "class": "document", "label": "Aim",
+        "role": "application", "on": {"plane": {"y": 0}}, "targets": ["lamp"], "drag": "path"}});
+    panel.show(DOC, lamp.clone());
+    let pressed = panel.at(DOC, 1.0, json!({"type": "down", "pos": [400, 300]}));
+    let press = &pressed["appended"][0];
+    assert_eq!(press["value"]["hit"]["set"], 0, "{pressed}");
+    panel.at(DOC, 2.0, json!({"type": "move", "pos": [460, 330]}));
+    lamp["items"]["lamp"]["at"]["pos"] = json!([3, 0, 0]);
+    panel.show(DOC, lamp);
+    let escape = json!({"type": "key", "key": "Escape", "code": "Escape", "phase": "down"});
+    let escaped = panel.at(DOC, 3.0, escape);
+    let mut back = press["value"].clone();
+    back["phase"] = json!("release");
+    assert_eq!(escaped["appended"][0]["value"], back, "{escaped}");
+    assert_eq!(
+        escaped["appended"][0]["serial"], press["serial"],
+        "{escaped}"
+    );
+    let let_go = panel.at(DOC, 4.0, json!({"type": "up", "pos": [460, 330]}));
+    assert_eq!(entered(&let_go), [""; 0], "it still drags: {let_go}");
 }
 
 #[test]

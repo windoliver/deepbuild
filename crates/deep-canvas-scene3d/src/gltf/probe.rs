@@ -90,6 +90,12 @@ pub fn plant(name: &str) {
     let _ = PLANTED_NOW.set(name.to_string());
 }
 
+pub(crate) fn motion_planted() -> deep_canvas_motion::program::Planted {
+    (PLANTED_NOW.get().map(String::as_str))
+        .and_then(deep_canvas_motion::states::planted_named)
+        .unwrap_or_default()
+}
+
 pub(crate) fn planted(name: &str) -> bool {
     PLANTED_NOW.get().is_some_and(|p| p == name)
 }

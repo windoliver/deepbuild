@@ -17,6 +17,7 @@ use deep_canvas::camera::FLICKS_PER_SECOND;
 use deep_canvas::document::elements_in;
 use deep_canvas::heights::Heights;
 use deep_canvas::scope::Event;
+use deep_canvas_input::look::RELEASE_KEY;
 use deep_canvas_input::point::{self as control, Drag, On, Point};
 use deep_canvas_marks::atlas;
 use deep_canvas_marks::scene::own_point;
@@ -120,6 +121,8 @@ struct Press {
     /// A ground path's last point and the distance moved since its last move entry.
     ground: Option<[f64; 3]>,
     moved: f64,
+    serial: u64,
+    began: Value,
 }
 
 /// An entry's pointer, kept for the planted twins that compute it again at a replay.
@@ -220,14 +223,39 @@ impl Hub<'_> {
 
     pub(crate) fn point_let_go(&mut self, panel: &str) -> Vec<Value> {
         let held = self.scopes.get(panel).and_then(|s| s.points.press.as_ref());
-        let (Some(last), Some((shown, _))) =
-            (held.map(|press| press.last), self.panel_document(panel))
-        else {
+        let (Some((last, serial)), Some((shown, _))) = (
+            held.map(|press| (press.last, press.serial)),
+            self.panel_document(panel),
+        ) else {
             return Vec::new();
         };
         let (up, by) = (Event::Up(last), Gesture::default());
-        let released = self.point_pointer(panel, &shown, &up, &by, 0);
+        let released = self.point_pointer(panel, &shown, &up, &by, serial);
         released.ok().flatten().unwrap_or_default()
+    }
+
+    pub(crate) fn point_escaped(
+        &mut self,
+        panel: &str,
+        event: &Event,
+        g: &Gesture,
+    ) -> Option<Vec<Value>> {
+        let Event::Key { key, .. } = event else {
+            return None;
+        };
+        if key != RELEASE_KEY || g.action.up {
+            return None;
+        }
+        let press = self.scopes.get_mut(panel)?.points.press.take()?;
+        let (shown, _) = self.panel_document(panel)?;
+        let id = self.panel_doc(panel)?;
+        let mut controls = control::controls(&shown).into_iter();
+        let c = controls.find(|c| c.id == press.control)?;
+        let mut value = press.began;
+        value["phase"] = json!("release");
+        let (now, at) = (self.now, press.at);
+        let wrote = self.write(panel, &id, &c, value, now, at, at, press.serial);
+        Some(wrote.unwrap_or_default())
     }
 
     /// A pointer event on a panel with point controls, before its scope takes it: `Some` with
@@ -271,11 +299,14 @@ impl Hub<'_> {
                     written: !late,
                     ground: None,
                     moved: 0.0,
+                    serial,
+                    began: Value::Null,
                 };
                 let mut out = Vec::new();
                 if !late {
                     let v = self.value(panel, &id, &c, &press, "press", *pos)?;
                     press.ground = ground_of(&v);
+                    press.began = v.clone();
                     out = self.write(panel, &id, &c, v, now, *pos, *pos, serial)?;
                 }
                 self.set_press(panel, Some(press));
@@ -325,6 +356,7 @@ impl Hub<'_> {
         if !press.written {
             press.written = true;
             let v = self.value(panel, doc, c, press, "press", pos)?;
+            press.began = v.clone();
             out.extend(self.write(panel, doc, c, v, press.t, pos, press.at, serial)?);
         }
         if c.drag != Drag::Path || pos == press.last {
@@ -533,6 +565,8 @@ impl Hub<'_> {
                         written: true,
                         ground: None,
                         moved: 0.0,
+                        serial: 0,
+                        began: Value::Null,
                     };
                     let probe = Point {
                         targets: Vec::new(),

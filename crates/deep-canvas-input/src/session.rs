@@ -12,6 +12,7 @@
 mod actions;
 mod device;
 mod game;
+mod leaves;
 mod scrolls;
 
 use std::collections::BTreeMap;
@@ -111,6 +112,8 @@ pub struct Planted {
     pub device_pen_no_serial: bool,
     pub keyboard_skips_fallback: bool,
     pub lock_end_without_serial: bool,
+    pub release_without_press: bool,
+    pub drag_runs_on: bool,
     pub actions: Option<&'static str>,
 }
 
@@ -134,6 +137,7 @@ impl Planted {
             "tour_pointer_frame_clock" => p.pointer_frame_clock = true,
             "tour_pointer_glide_before_key" => p.pointer_glide_before_key = true,
             "tour_pointer_takes_hits" => p.pointer_takes_hits = true,
+            "drag_runs_on_after_input_leaves" => p.drag_runs_on = true,
             _ => {
                 let mut pads = crate::actions::PLANTED.iter().chain(&crate::local::PLANTED);
                 p.actions = Some(*pads.find(|a| **a == name)?);
@@ -191,6 +195,7 @@ struct Drag {
     serial: u32,
     t0: i64,
     samples: Vec<Sample>,
+    began: f64,
     press_a: f64,
     v0: f64,
     anchor_a: f64,
@@ -630,6 +635,9 @@ impl Session {
         let kind = op.get("op").and_then(Value::as_str).unwrap_or("");
         let t = op.get("t").and_then(Value::as_i64);
         let need_t = || t.ok_or_else(|| refused("bad_input", "t"));
+        if let Some(done) = self.leaving_op(kind, op, t) {
+            return done;
+        }
         if let Some(done) = self.game_op(kind, op, t) {
             return done;
         }
@@ -849,6 +857,7 @@ impl Session {
                         serial: self.next_serial(),
                         t0: t,
                         samples: Vec::new(),
+                        began: v,
                         press_a: a,
                         v0: v,
                         anchor_a: a,

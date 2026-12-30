@@ -45,7 +45,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use deep_canvas::grammar::Seeded;
-use deep_canvas::registry::Sealed;
+use deep_canvas::registry::{CacheEntry, Registrar, Sealed};
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted};
@@ -325,6 +325,19 @@ pub fn failure(code: &str, module: &str, part: &str, fields: Value) -> Value {
     with(named, fields)
 }
 
+fn unlisted_memory_kinds(shapes: &Registrar, module: &str) -> Vec<Value> {
+    let prefix = format!("{module}.");
+    let held = deep_canvas::gauge::all()
+        .into_iter()
+        .filter(|g| g.name.starts_with(&prefix));
+    let held = held.filter(|g| g.read().1 > 0);
+    let unlisted = held.filter(|g| shapes.cache_entry(g.name).is_none_or(CacheEntry::on_disk));
+    let fields = |g: &deep_canvas::gauge::Gauge| json!({"kind": g.name, "bytes": g.read().1});
+    unlisted
+        .map(|g| failure("manifest_entry_missing", module, "fixtures", fields(g)))
+        .collect()
+}
+
 fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
@@ -464,6 +477,10 @@ impl<'a> Hub<'a> {
                 verdict = verdict.max(part_verdict);
                 module_failures.extend(failures);
                 parts.push((part, value, part_verdict));
+            }
+            let sealed = &self.startup.sealed.modules;
+            if let Some(m) = sealed.iter().find(|m| m.name == subject.name) {
+                module_failures.extend(unlisted_memory_kinds(&m.shapes, &subject.name));
             }
             if !module_failures.is_empty() {
                 verdict = Verdict::Fail;

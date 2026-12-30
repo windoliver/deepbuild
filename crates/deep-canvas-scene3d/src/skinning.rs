@@ -174,6 +174,11 @@ fn asset_sha<'a>(doc: &'a Map<String, Value>, name: &str) -> Option<&'a str> {
 }
 
 pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
+    let written = doc;
+    let tabled =
+        deep_canvas_motion::states::expanded(doc.as_object()?, crate::gltf::motion_planted());
+    let tabled = tabled.ok().flatten().map(Value::Object);
+    let doc = tabled.as_ref().unwrap_or(doc);
     let layered = deep_canvas_motion::doc::layers_expanded(doc.as_object()?);
     let layered = layered.ok().flatten().map(Value::Object);
     let doc = layered.as_ref().unwrap_or(doc);
@@ -185,7 +190,22 @@ pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
     let speed_of = |sha: &str, animation: &str| {
         root::clip_speed(skeleton(read, sha).ok()?.as_ref(), animation)
     };
-    let rates = root::rated(map, &speed_of);
+    let mut rates = root::rated(map, &speed_of);
+    let span_of = |clip: &str| {
+        let c = clips.get(clip)?;
+        if let Some(span) = c.get("span").and_then(Value::as_i64) {
+            return Some(span);
+        }
+        let from = c.get("from_asset")?;
+        let sk = skeleton(read, asset_sha(map, from.get("asset")?.as_str()?)?).ok()?;
+        Some(sk.clips[sk.clip_named(from.get("animation")?.as_str()?)?].span())
+    };
+    let original = tabled.as_ref().and_then(|_| written.as_object());
+    rates.extend(
+        original
+            .map(|o| deep_canvas_motion::states::blend_rates(o, span_of))
+            .unwrap_or_default(),
+    );
     let unread: Vec<(&String, i64)> = clips
         .iter()
         .filter(|(_, c)| c.get("span").is_none())
@@ -198,7 +218,7 @@ pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
         })
         .collect();
     if unread.is_empty() && rates.is_empty() {
-        return expanded.or(layered);
+        return expanded.or(layered).or(tabled);
     }
     let mut out = doc.clone();
     for (id, span) in unread {
@@ -404,8 +424,11 @@ fn by_joint_index(skeleton: &Skeleton, bits: Vec<bool>) -> Vec<bool> {
     out
 }
 
-fn listed_at(program: &Program, t: i64) -> Vec<AssetPlay> {
-    let mut listed = program.asset_plays(t);
+fn listed_at(program: &Program, t: i64, host: &crate::contributed::Fills<'_>) -> Vec<AssetPlay> {
+    let mut listed = match host.memo {
+        Some(memo) => program.asset_plays_asked(t, Some(&mut memo.borrow_mut().asked)),
+        None => program.asset_plays(t),
+    };
     if crate::gltf::planted("span_includes_end") {
         let at: Vec<String> = listed.iter().map(|p| p.placement.clone()).collect();
         listed.extend(
@@ -425,7 +448,10 @@ pub fn plays_of(
 ) -> Result<Vec<(AssetPlay, placed::Placed, Play)>, String> {
     let assets = around.doc.get("assets");
     let mut out = Vec::new();
-    for p in listed_at(program, t).into_iter().filter(|p| p.item == item) {
+    for p in listed_at(program, t, &around.host)
+        .into_iter()
+        .filter(|p| p.item == item)
+    {
         let from = match p.sha.as_deref() {
             Some(other) if other != sha => {
                 let source = mapped_skeleton(read, other, bone_map_of(assets, other))?;
@@ -652,11 +678,10 @@ pub fn reading(scene: &crate::scene::Scene, id: &str, field: &str) -> Option<Val
             .find(|(id, _)| id == item)
             .map(|(_, m)| column_major(m))
     };
+    let mut posed = scene.posed.iter().chain(&scene.unseen);
     match (bone, field) {
-        (None, "world") => scene.posed.iter().find_map(|p| held(p)),
-        _ => scene
-            .posed
-            .iter()
+        (None, "world") => posed.find_map(|p| held(p)),
+        _ => posed
             .find(|p| p.item == item)
             .and_then(|p| p.reading(bone, field)),
     }
@@ -683,6 +708,11 @@ pub fn deforms(read: Assets<'_>, item: &Value) -> bool {
         let mut drawn = file.nodes.iter();
         drawn.any(|n| sk.skinned.iter().any(|s| s.node == n.index))
     })
+}
+
+pub(crate) fn has_skins(read: Assets<'_>, item: &Value) -> bool {
+    let sha = item.pointer("/params/sha256").and_then(Value::as_str);
+    sha.is_some_and(|sha| skeleton(read, sha).is_ok_and(|k| !k.skinned.is_empty()))
 }
 
 pub fn skinned_node(read: Assets<'_>, params: &Value) -> bool {

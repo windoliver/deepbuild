@@ -172,6 +172,7 @@ fn register_compiling(
     for entry in crate::blend2::listed() {
         r.tool_entry("deep_kinds", &entry.to_string());
     }
+    r.tool_entry("deep_kinds", &crate::states::listed().to_string());
     r.param_at(crate::param_at::read);
     r.contribution(
         "motion.at",

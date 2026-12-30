@@ -46,13 +46,15 @@ fn register(r: &mut Registrar) {
         "sheet",
         json!({"writer": "export", "fidelity": ["export.fidelity"], "reader": SHEET_READER, "hidden": "left_out"}),
         "R6",
-    );
+    )
+    .entry_described("a sprite sheet: an item's or the document's frames in equal cells on PNG pages, and a JSON file with each frame's rect and duration");
     r.entry(
         "export.target@1",
         "page",
         json!({"writer": "export", "fidelity": ["export.fidelity"], "reader": PAGE_READER, "hidden": "left_out"}),
         "R6",
-    );
+    )
+    .entry_described("a frame at its real paper size as PDF, SVG or PNG, or a series of them, one page for each stage or table row");
     r.check("export", "any", &CODES, check);
     // Each code's planted fixture, held to the export check on the Lottie target. Each is planted:
     // the kit runs it, and the `fixtures` call leaves it out (#2085, #2362).

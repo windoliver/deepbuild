@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "      if (tree === await git(worktree, ['rev-parse', `${head}^{tree}`])) return { commit: head, wrote: false, tree };"
+      ],
+      "wrong": [
+        "      if (tree === '') return { commit: head, wrote: false, tree };"
+      ]
+    }
+  ]
+}

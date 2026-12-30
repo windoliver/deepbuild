@@ -21,7 +21,7 @@ pub fn resolve_sub(target: &Value, path: &Path, sub: &str) -> Result<(), String>
         _ => Err(format!(
             "`#{sub}` names a part of {section}/{id}, and only a mark set's row key, followed by \
              one of its columns, or a mesh asset's bone, followed by at/rot, at/pos or at/scale, \
-             names a part in this build"
+             or in a driver's target by at/rot/0 to at/rot/3, names a part in this build"
         )),
     }
 }

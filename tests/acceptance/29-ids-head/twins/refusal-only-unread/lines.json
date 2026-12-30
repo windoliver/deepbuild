@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/landing-judge.ts": [
+    {
+      "find": [
+        "    if (doubt) refuse('head', doubt.why);"
+      ],
+      "wrong": [
+        "    if (doubt?.unread) refuse('head', doubt.why);"
+      ]
+    }
+  ]
+}

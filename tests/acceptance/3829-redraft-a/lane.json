@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: kinds-section.test.ts builds deep-show into this checkout's target/ with cargo when no DEEP_BIN_DIR is given and runs it for the kinds dump, so a sibling's build would rewrite the binary under it", "slow": ["kinds-section.test.ts"] }

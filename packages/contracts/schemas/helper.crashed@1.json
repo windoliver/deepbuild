@@ -1,0 +1,165 @@
+{
+  "title": "helper.crashed@1",
+  "description": "A long-lived helper of the hub ended other than by a clean stop, or was stopped at its deadline (#1803): which build, how it ended, and the call in flight, kept as a reproducer by hash. A call that matches a kept reproducer of the same build is refused. Only the core appends it.",
+  "x-since": "R1",
+  "x-stability": "stable",
+  "x-feeds": [],
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The kind's schema version."
+    },
+    "id": {
+      "type": "string",
+      "format": "ulid",
+      "description": "The event's ULID, its identity."
+    },
+    "kind": {
+      "const": "helper.crashed"
+    },
+    "writer": {
+      "const": "core",
+      "description": "Only the core appends this kind."
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The person behind it, from the credential."
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Who may see it."
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Milliseconds since the Unix epoch."
+    },
+    "seq": {
+      "type": "string",
+      "format": "seq",
+      "description": "Order within the session: ns since the epoch when the hook started."
+    },
+    "log_pos": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Its position in the event log, assigned by the hub at append."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "helper": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "The helper by name, such as canvas_core or decode_worker."
+        },
+        "build": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The SHA-256 of the helper's program.",
+          "maxLength": 8192
+        },
+        "exit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Its exit status, or null when a signal ended it."
+        },
+        "signal": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 64,
+          "description": "The number of the signal that ended it, or null."
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "exited",
+            "timeout"
+          ],
+          "x-closure": {
+            "closed": "each value is a state the record defines and every reader acts on, so a value outside the list has no meaning",
+            "reopens": "a new major of this schema",
+            "mark": "exhaustive"
+          },
+          "description": "Whether it ended by itself or the hub stopped it at its deadline."
+        },
+        "call": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The SHA-256 of the call in flight with its world, in the evidence store; null when none was, or when several were.",
+          "maxLength": 8192
+        },
+        "sent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The SHA-256 of that call alone, without the ID and session of a document it shows whole: the same call sent again is known by it. Null when call is.",
+          "maxLength": 8192
+        },
+        "revisions": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The SHA-256 of the current revisions of the documents that call reads, or null when it reads none: the call is refused only while they are the same.",
+          "maxLength": 8192
+        },
+        "stderr": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The SHA-256 of the end of its standard error, scrubbed, at most 64 KiB.",
+          "maxLength": 8192
+        }
+      },
+      "required": [
+        "helper",
+        "build",
+        "exit",
+        "signal",
+        "reason",
+        "call",
+        "sent",
+        "revisions",
+        "stderr"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "A SHA-256, in lower-case hex."
+      }
+    }
+  },
+  "required": [
+    "v",
+    "id",
+    "kind",
+    "writer",
+    "actor",
+    "scope",
+    "ts",
+    "data"
+  ],
+  "additionalProperties": false
+}

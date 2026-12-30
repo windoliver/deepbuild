@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/claim.ts": [
+    {
+      "find": [
+        "    for (const r of c.runs) runs.push(recordOf(claim, c, digest, r, exitOnly));"
+      ],
+      "wrong": [
+        "    for (const r of c.runs) if (c.source !== 'own') runs.push(recordOf(claim, c, digest, r, exitOnly));"
+      ]
+    }
+  ]
+}

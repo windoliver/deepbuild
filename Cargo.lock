@@ -1870,6 +1870,7 @@ dependencies = [
  "deep-fonts",
  "deep-physics-vbd",
  "deep-snapshot-bytes",
+ "libc",
  "miniz_oxide 0.9.1",
  "postcard",
  "rapier2d",

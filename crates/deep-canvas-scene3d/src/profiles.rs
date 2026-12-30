@@ -303,7 +303,26 @@ pub fn register(r: &mut Registrar) {
             .unwrap_or("")
             .to_string();
         r.entry(ENGINE, &name, row, SINCE);
+        if let Some(text) = description(&name) {
+            r.entry_described(text);
+        }
     }
+}
+
+fn description(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "gltf" => "plain glTF 2.0 as a GLB file, held to the core specification by the Khronos validator: +Y up, in m, with PNG textures",
+        "godot" => "a GLB file for Godot 4.5's scene importer, which takes at most 8 bone influences a vertex: +Y up, in m, KTX2 textures and OMI physics collision",
+        "blender" => "a GLB file for Blender 5.3's glTF importer, which turns it +Z up, in m, with PNG textures and LODs as objects of their own",
+        "unity" => "a GLB file for glTFast on Unity 6000.0 or newer: +Y up, in m, PNG textures, no collision; its import check waits for a person's decision",
+        "unreal" => "a GLB file for Unreal Engine 5.9's Interchange importer, the engine being +Z up, in cm; its import check waits for a person's decision",
+        "usdz" => "a USDZ file for AR viewers: +Y up, in m, with PNG textures and sampled clips, each mesh cut to at most 100,000 triangles",
+        "usd" => "USD as text (USDA) or binary (USDC), written for USD 26.11 and checked by usdchecker: +Y up, in m, with sampled clips",
+        "print" => "3MF or STL files for 3D printing: +Z up, front toward -Y, in mm",
+        "obj" => "a Wavefront OBJ mesh with its MTL materials: +Y up, in m, with base color, roughness and metallic in separate maps",
+        "ply" => "a mesh in the PLY polygon format, written +Y up and in m, neither of which the file itself states",
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

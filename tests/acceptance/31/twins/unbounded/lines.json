@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "    if (o.plant !== 'snapshot-unbounded') setTimeout(() => { w.over = true; for (const child of w.children) child.kill('SIGKILL'); }, GIT_WORK_MS).unref();"
+      ],
+      "wrong": [
+        "    if (false) setTimeout(() => { w.over = true; for (const child of w.children) child.kill('SIGKILL'); }, GIT_WORK_MS).unref();"
+      ]
+    }
+  ]
+}

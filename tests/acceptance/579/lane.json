@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-show twice with cargo into this checkout's target/debug (or CARGO_TARGET_DIR), with a test canvas module's Cargo feature, and copies each binary out before the next build; nothing is timed", "timed": [], "slow": ["disk-kind-at-seal.test.ts", "memory-kind-in-kit.test.ts"] }

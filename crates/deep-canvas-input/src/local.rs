@@ -249,6 +249,20 @@ impl Players {
         out
     }
 
+    pub fn left(&mut self, cause: &str, t: i64) -> Vec<Wrote> {
+        if self.local.is_none() {
+            return self.alone.left(cause, t);
+        }
+        let at = step_at_or_after(t, self.step);
+        let mut out = self.due(at);
+        for held in self.hands.values_mut() {
+            if let Some(player) = held.seat {
+                out.extend(stamped(held.live.left(cause, at), player));
+            }
+        }
+        out
+    }
+
     pub fn back(&mut self, doc: &Value, slot: u32, t: i64, serial: u32) -> Vec<Wrote> {
         match self.local {
             Some(_) => self.by(self.pad(slot), doc, t, serial, |_, _| Vec::new()),

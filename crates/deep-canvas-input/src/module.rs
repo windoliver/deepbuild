@@ -52,6 +52,12 @@ pub fn planted(name: &str) -> Option<Module> {
                 ..Planted::default()
             })
         },
+        "release_without_press" => |r| {
+            register_with(r, |kind| Planted {
+                release_without_press: kind == "actions",
+                ..Planted::default()
+            })
+        },
         "keyboard_skips_fallback" => |r| {
             register_with(r, |kind| Planted {
                 keyboard_skips_fallback: kind == crate::kit::DEVICE,
@@ -93,7 +99,7 @@ pub fn planted(name: &str) -> Option<Module> {
     })
 }
 
-pub const PLANTED: [&str; 16] = [
+pub const PLANTED: [&str; 17] = [
     "drag_along_recompute",
     "hands_hardware_serial",
     "pen_hardware_no_serial",
@@ -110,6 +116,7 @@ pub const PLANTED: [&str; 16] = [
     "class_kit_skips_range",
     "macos_cursor_attached",
     "lock_end_without_serial",
+    "release_without_press",
 ];
 
 pub fn started_as(twin: &str) -> Option<&'static str> {

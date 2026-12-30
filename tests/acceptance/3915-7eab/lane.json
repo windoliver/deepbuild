@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts a real hub of its own (deep hub run from packages/cli/dist, which runs deep-hook from the checkout's target/) in a home under /tmp/dh26-*, an agent stand-in whose hooks establish a live session, and probe processes inside its process tree that connect to the hub's socket", "timed": [], "slow": ["refresh.test.ts"] }

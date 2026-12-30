@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; the file builds deep-show with cargo, exports a bundle and plays it in headless Chrome with WebGPU", "slow": ["ac10-web-pad.test.ts"] }
