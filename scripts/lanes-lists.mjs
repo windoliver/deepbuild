@@ -683,7 +683,7 @@ export const redrafted = Object.fromEntries([
   ...['178-oracle', '178-oracle-redraft-a'].map((suite) => [`tests/acceptance/${suite}/ac9-glass-furnace.test.ts`, 'tests/acceptance/178-oracle-redraft-b/']), ['tests/acceptance/1391/ac3-furnace-cornell.test.ts', 'tests/acceptance/1391-redraft-ac3/'],
   ...['178/ac19-lobes', '178-redraft-a/ac19-lobe-samplers', '178-redraft-b/ac19-lobe-samplers'].map((file) => [`tests/acceptance/${file}.test.ts`, 'tests/acceptance/178-redraft-c/']),
   ['tests/acceptance/178-redraft-b/ac1-furnace-cornell.test.ts', 'tests/acceptance/178-redraft-a/'],
-  ...['178', '178-ac15-redraft-b'].map((suite) => [`tests/acceptance/${suite}/ac15-delta-albedo.test.ts`, 'tests/acceptance/178-ac15-redraft-a/']),
+  ...['178', '178-ac15-redraft-b'].map((suite) => [`tests/acceptance/${suite}/ac15-delta-albedo.test.ts`, 'tests/acceptance/178-ac15-redraft-a/']), ['tests/acceptance/5983/gate.test.ts', 'tests/acceptance/5983-redraft-ac1a/'],
 ]);
 byHand.push(...Object.keys(redrafted).filter((path) => /\.test\.m?[jt]s$/.test(path) && !byHand.includes(path)));
 alone.push(...['103', '365', '262', '761', '1098', '417', '149', '124', '1427', '311', '1018', '166', '268', '465', '968'].map((n) => `tests/acceptance/${n}-redraft-1830/`), 'tests/acceptance/1830/ac2-timing.test.ts');
@@ -1498,5 +1498,3 @@ byHand.push('tests/acceptance/926/blend/ac5-diagonal.test.ts');
 redrafted['tests/acceptance/1933/ac3-limited-nod.test.ts'] = 'tests/acceptance/1933-redraft/';
 for (const path of ['1933/ac4-receipt-loop', '1933/ac5-pass-through', '1933-redraft/ac4-receipt-keys', '1933-redraft/ac5-pass-through']) redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/1933-redraft-b/';
 byHand.push(...['1933/ac3-limited-nod', '1933/ac4-receipt-loop', '1933/ac5-pass-through', '1933-redraft/ac4-receipt-keys', '1933-redraft/ac5-pass-through'].map((path) => `tests/acceptance/${path}.test.ts`));
-redrafted['tests/acceptance/5983/gate.test.ts'] = 'tests/acceptance/5983-redraft-ac1a/';
-byHand.push('tests/acceptance/5983/gate.test.ts');
