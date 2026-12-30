@@ -1,4 +1,4 @@
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use deep_canvas::document::entries_in;
 use deep_canvas::grammar::FLICKS_PER_SECOND;
@@ -6,6 +6,7 @@ use serde_json::{json, Map, Value};
 
 use crate::blend2::array_path;
 use crate::doc::Refused;
+use crate::program::Planted;
 
 const RECIPE: &str = "anim.states";
 pub const KIND: &str = "anim.states@1";
@@ -27,20 +28,19 @@ pub const PLANTED: [&str; 6] = [
 
 const LOOPS: u32 = 1 << 20;
 
-static PLANTED_NOW: OnceLock<&'static str> = OnceLock::new();
-
-pub fn plant(name: &str) {
-    if let Some(p) = PLANTED.iter().find(|p| **p == name) {
-        let _ = PLANTED_NOW.set(*p);
-    }
+pub fn planted_named(name: &str) -> Option<Planted> {
+    Some(match name {
+        ONE_SHOT_LATE => Planted::StatesOneShotLate,
+        FADE_DROPPED => Planted::StatesFadeDropped,
+        ONE_SHOT_HOLDS => Planted::StatesOneShotHolds,
+        LARGEST_WEIGHT => Planted::StatesLargestWeight,
+        FADE_FROM_SEEK => Planted::StatesFadeFromSeek,
+        _ => return None,
+    })
 }
 
-pub(crate) fn planted(name: &str) -> bool {
-    PLANTED_NOW.get().is_some_and(|p| *p == name)
-}
-
-pub(crate) fn late_by(list: &str) -> i64 {
-    let late = planted(ONE_SHOT_LATE) && list.ends_with(".occurrences");
+pub(crate) fn late_by(list: &str, planted: Planted) -> i64 {
+    let late = planted == Planted::StatesOneShotLate && list.ends_with(".occurrences");
     i64::from(late) * FLICKS_PER_SECOND / 60
 }
 
@@ -82,7 +82,7 @@ fn seconds(v: Option<&Value>, path: &str) -> Result<i64, Refused> {
     }
 }
 
-pub fn expansions(doc: &Map<String, Value>) -> Result<Vec<Expansion>, Refused> {
+pub fn expansions(doc: &Map<String, Value>, planted: Planted) -> Result<Vec<Expansion>, Refused> {
     let mut out = Vec::new();
     for (pid, p) in entries_in(doc.get("placements")) {
         let Some(body) = p.pointer("/recipe").and_then(Value::as_object) else {
@@ -91,12 +91,17 @@ pub fn expansions(doc: &Map<String, Value>) -> Result<Vec<Expansion>, Refused> {
         let Some(body) = body.get(RECIPE).filter(|_| body.len() == 1) else {
             continue;
         };
-        out.push(expand(pid, body, doc)?);
+        out.push(expand(pid, body, doc, planted)?);
     }
     Ok(out)
 }
 
-fn expand(pid: &str, body: &Value, doc: &Map<String, Value>) -> Result<Expansion, Refused> {
+fn expand(
+    pid: &str,
+    body: &Value,
+    doc: &Map<String, Value>,
+    planted: Planted,
+) -> Result<Expansion, Refused> {
     let clips = doc.get("clips").and_then(Value::as_object);
     let at = format!("placements/{pid}/recipe/{RECIPE}");
     let body = body
@@ -244,7 +249,7 @@ fn expand(pid: &str, body: &Value, doc: &Map<String, Value>) -> Result<Expansion
             start_on["kinds"] = kinds.clone();
         }
         let mut one = json!({"clip": clip, "slots": slots(clip), "blend": blend, "start_on": start_on, "fade_in": fade, "fade_out": fade});
-        if planted(ONE_SHOT_HOLDS) {
+        if planted == Planted::StatesOneShotHolds {
             if let Some(o) = one.as_object_mut() {
                 o.remove("fade_out");
             }
@@ -324,8 +329,11 @@ fn weight(points: &[(&str, f64)], i: usize) -> String {
     }
 }
 
-pub fn expanded(doc: &Map<String, Value>) -> Result<Option<Map<String, Value>>, Refused> {
-    let all = expansions(doc)?;
+pub fn expanded(
+    doc: &Map<String, Value>,
+    planted: Planted,
+) -> Result<Option<Map<String, Value>>, Refused> {
+    let all = expansions(doc, planted)?;
     if all.is_empty() {
         return Ok(None);
     }
@@ -406,7 +414,10 @@ fn largest(weights: Vec<(Value, f64)>) -> Value {
         .0
 }
 
-pub(crate) fn set_channels(doc: &Map<String, Value>) -> Option<Map<String, Value>> {
+pub(crate) fn set_channels(
+    doc: &Map<String, Value>,
+    planted: Planted,
+) -> Option<Map<String, Value>> {
     let mut cases: Map<String, Value> = Map::new();
     for (_, p) in entries_in(doc.get("placements")) {
         let Some(switch) = p.get("switch").filter(|s| s.get("set").is_some()) else {
@@ -457,7 +468,7 @@ pub(crate) fn set_channels(doc: &Map<String, Value>) -> Option<Map<String, Value
         };
         let mut at: Vec<(i64, Value)> = vec![(0, first.clone())];
         for (tc, case) in &changes {
-            match planted(LARGEST_WEIGHT) {
+            match planted == Planted::StatesLargestWeight {
                 false => at.push((*tc, case.clone())),
                 true => (0..=12).map(|j| tc + span * j / 12).for_each(|t| {
                     at.push((t, largest(folded(&first, &changes, span, t))));
@@ -490,34 +501,34 @@ pub(crate) fn set_channels(doc: &Map<String, Value>) -> Option<Map<String, Value
     Some(out)
 }
 
-thread_local! {
-    static SEEK: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
-}
+#[derive(Debug)]
+pub struct LastAsked(AtomicI64);
 
-static LAST: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(i64::MIN);
-
-pub(crate) fn seek_point() -> Option<i64> {
-    SEEK.with(std::cell::Cell::get)
-}
-
-pub(crate) struct Seek;
-
-impl Seek {
-    pub(crate) fn at(t: i64) -> Option<Seek> {
-        if !planted(FADE_FROM_SEEK) {
-            return None;
-        }
-        let last = LAST.swap(t, std::sync::atomic::Ordering::Relaxed);
-        let jumped = last != i64::MIN && (t - last).abs() > FLICKS_PER_SECOND / 30;
-        jumped.then(|| {
-            SEEK.with(|s| s.set(Some(t)));
-            Seek
-        })
+impl Default for LastAsked {
+    fn default() -> LastAsked {
+        LastAsked(AtomicI64::new(i64::MIN))
     }
 }
 
-impl Drop for Seek {
-    fn drop(&mut self) {
-        SEEK.with(|s| s.set(None));
+impl Clone for LastAsked {
+    fn clone(&self) -> LastAsked {
+        LastAsked(AtomicI64::new(self.0.load(Ordering::Relaxed)))
+    }
+}
+
+impl PartialEq for LastAsked {
+    fn eq(&self, _: &LastAsked) -> bool {
+        true
+    }
+}
+
+impl LastAsked {
+    pub(crate) fn seek_to(&self, t: i64, planted: Planted) -> Option<i64> {
+        if planted != Planted::StatesFadeFromSeek {
+            return None;
+        }
+        let last = self.0.swap(t, Ordering::Relaxed);
+        let jumped = last != i64::MIN && (t - last).abs() > FLICKS_PER_SECOND / 30;
+        jumped.then_some(t)
     }
 }

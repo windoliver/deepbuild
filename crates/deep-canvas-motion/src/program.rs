@@ -273,6 +273,7 @@ pub struct Program {
     /// The mark sets whose rows come from occurrence lists.
     pub(crate) rows: Vec<crate::rows::RowList>,
     pub options: Options,
+    pub(crate) asked: crate::states::LastAsked,
     /// #493: the document's shots and their transitions, compiled at check.
     pub shots: Option<Arc<crate::shots::Plan>>,
     /// #494: the match morphs between two items in one shot.
@@ -494,11 +495,7 @@ impl Program {
         if let Some(track) = doc::track(doc)? {
             options.input = track;
         }
-        let mut motion = doc::read_with(
-            doc,
-            options.planted == Planted::BeatGridF32,
-            options.planted.arc(),
-        )?;
+        let mut motion = doc::read_with(doc, options.planted)?;
         if options.planted == Planted::StageSetIgnored {
             motion.follows.retain(|f| !f.id.starts_with("controls/"));
         }
@@ -604,6 +601,7 @@ impl Program {
             layout: None,
             rows: Vec::new(),
             options,
+            asked: crate::states::LastAsked::default(),
             motion: motion.clone(),
             shots: None,
             betweens: Vec::new(),
@@ -968,7 +966,7 @@ impl Program {
                 {
                     continue;
                 }
-                runs.push(o.t + crate::states::late_by(&start_on.on.list));
+                runs.push(o.t + crate::states::late_by(&start_on.on.list, self.options.planted));
                 let value = &o.payload["value"];
                 closes.push(*value == json!(false) || value.as_f64() == Some(0.0));
             }
@@ -1879,8 +1877,8 @@ impl Program {
                     let landed = placement.each_run(motion, at, w.delay, |local, start| {
                         channel.read(local, run);
                         let weight = match held {
-                            true => self.unfaded(p, timeline),
-                            false => self.weight(p, start, timeline),
+                            true => self.unfaded(p, timeline, None),
+                            false => self.weight(p, start, timeline, None),
                         };
                         crate::blend::over(
                             placement.blending.blend,
@@ -1915,7 +1913,7 @@ impl Program {
                             continue;
                         };
                         placement.each_run(motion, timeline, w.delay, |local, start| {
-                            let weight = self.weight(p, start, timeline);
+                            let weight = self.weight(p, start, timeline, None);
                             if weight != 0.0 {
                                 let run = &mut scratch[..mix.width];
                                 clip.channels[w.channel].read(local, run);

@@ -175,7 +175,8 @@ fn asset_sha<'a>(doc: &'a Map<String, Value>, name: &str) -> Option<&'a str> {
 
 pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
     let written = doc;
-    let tabled = deep_canvas_motion::states::expanded(doc.as_object()?);
+    let tabled =
+        deep_canvas_motion::states::expanded(doc.as_object()?, crate::gltf::motion_planted());
     let tabled = tabled.ok().flatten().map(Value::Object);
     let doc = tabled.as_ref().unwrap_or(doc);
     let layered = deep_canvas_motion::doc::layers_expanded(doc.as_object()?);

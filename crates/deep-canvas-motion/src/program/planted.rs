@@ -50,6 +50,11 @@ pub enum Planted {
     RemapClampsRate,
     RemapSumsFrameLengths,
     RemapSlowsEveryPlacement,
+    StatesOneShotLate,
+    StatesFadeDropped,
+    StatesOneShotHolds,
+    StatesLargestWeight,
+    StatesFadeFromSeek,
 }
 
 impl Planted {
@@ -94,7 +99,7 @@ impl Planted {
         })
     }
 
-    pub(super) fn arc(self) -> crate::quat::Arc {
+    pub(crate) fn arc(self) -> crate::quat::Arc {
         match self {
             Planted::BlendPerComponent => crate::quat::Arc::Chord,
             Planted::SlerpLongArc => crate::quat::Arc::Long,

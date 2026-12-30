@@ -20,7 +20,7 @@ impl Program {
         let motion = &self.motion;
         let (doc_t, _) = self.position(t);
         let timeline = self.timeline(doc_t);
-        let _seek = crate::states::Seek::at(timeline);
+        let seek = self.asked.seek_to(timeline, self.options.planted);
         let mut out = Vec::new();
         for (p, placement) in motion.placements.iter().enumerate() {
             let Some((clip, (_, animation))) = motion
@@ -38,7 +38,7 @@ impl Program {
                         sha: clip.sha.clone(),
                         item: b.item.clone(),
                         local,
-                        weight: self.weight(p, start, timeline),
+                        weight: self.weight(p, start, timeline, seek),
                         add: placement.blending.blend == Blend::Add,
                         mix: placement.blending.blend == Blend::Mix,
                         phase,
