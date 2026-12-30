@@ -583,7 +583,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
             }
           }
           let base: BaseRun | null = null;
-          const onBase = (c.on_base === 'fails' || r.outcome !== 'passed') && !(o.plant === 'base-in-command-check' && c.spec.kind !== 'command');
+          const onBase = claim.claim === '' && !(o.plant === 'base-in-command-check' && c.spec.kind !== 'command');
           if (onBase) {
             const b = await baseCheckout({ worktree: claim.worktree, onto: claim.onto, claim: commit, own: c.own, dependencies: claim.baseDependencies ?? claim.dependencies ?? [], runs: [c.check] });
             try {
