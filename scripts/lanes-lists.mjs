@@ -221,7 +221,7 @@ export const timed = [
 
 alone.push('tests/acceptance/33/', 'tests/agent-harness-sandbox-node.test.mjs');
 alone.push('tests/acceptance/1427/');
-byHand.push('tests/acceptance/1427/ac8-budget.live.test.ts');
+byHand.push('tests/acceptance/1427/ac8-budget.live.test.ts', 'tests/acceptance/48/harness.live.test.mjs');
 byHand.push('tests/acceptance/1159/session.live.test.ts', 'tests/acceptance/1159-redraft-ac2a/slice.live.test.ts', 'tests/acceptance/1159-redraft-ac2b/slice.test.ts',
   'tests/acceptance/1159-redraft-ac4a/session.live.test.ts', 'tests/acceptance/1159-redraft-ac4b/session.live.test.ts');
 timed.push('tests/acceptance/1427/ac8-budget.live.test.ts');
