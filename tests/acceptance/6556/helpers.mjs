@@ -1,9 +1,8 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const PROOF = fileURLToPath(new URL('../../../scripts/proof.mjs', import.meta.url));
@@ -126,14 +125,15 @@ export function fixtureRepository(after, { firstTwinLine } = {}) {
     mkdirSync(folder);
     return folder;
   };
-  const environment = ({ earlierFolder, reports, before }) => ({ ...cleanEnvironment(home, before), DEEP_PROOF_ISSUES: issues, DEEP_PROOF_REPORTS: reports, ...(earlierFolder ? { DEEP_PROOF_EARLIER: earlierFolder } : {}) });
+  const environment = ({ earlierFolder, reports, recordFolder, before }) => ({ ...cleanEnvironment(home, before), DEEP_PROOF_ISSUES: issues, DEEP_PROOF_REPORTS: reports, DEEP_PROOF_RECORD: recordFolder, ...(earlierFolder ? { DEEP_PROOF_EARLIER: earlierFolder } : {}) });
   const clearLogs = () => Object.values(logs).forEach((file) => writeFileSync(file, ''));
 
   const prove = ({ lane = 'before', earlierFolder, before } = {}) => {
     const reports = newFolder(lane);
+    const recordFolder = newFolder(`${lane}-record`);
     clearLogs();
-    const run = spawnSync(process.execPath, [PROOF, lane], { cwd, env: environment({ earlierFolder, reports, before }), encoding: 'utf8', timeout: 480_000, maxBuffer: 1 << 26 });
-    return { ...readRun(run, logs), reports };
+    const run = spawnSync(process.execPath, [PROOF, lane], { cwd, env: environment({ earlierFolder, reports, recordFolder, before }), encoding: 'utf8', timeout: 480_000, maxBuffer: 1 << 26 });
+    return { ...readRun(run, logs), reports, recordFolder };
   };
 
   return {
@@ -148,20 +148,31 @@ export function fixtureRepository(after, { firstTwinLine } = {}) {
     },
     async stopAProofAfterItsFirstRecord() {
       const reports = newFolder('stopped');
-      const record = join(reports, 'proof-record.json');
+      const recordFolder = newFolder('stopped-record');
+      const record = join(recordFolder, 'proof-record.json');
       writeFileSync(join(gates, 'hang'), '');
-      const child = spawn(process.execPath, [PROOF, 'before'], { cwd, env: environment({ reports }), detached: true, stdio: 'ignore' });
+      const child = spawn(process.execPath, [PROOF, 'before'], { cwd, env: environment({ reports, recordFolder }), detached: true, stdio: 'ignore' });
       const exited = new Promise((done) => child.once('exit', done));
-      const deadline = Date.now() + 300_000;
-      let unfinished = null;
-      while (!unfinished && Date.now() < deadline && child.exitCode === null) {
-        try { if (JSON.parse(readFileSync(record, 'utf8')).finished === false) unfinished = readFileSync(record, 'utf8'); } catch {}
-        if (!unfinished) await sleep(25);
-      }
+      const unfinished = await new Promise((settle) => {
+        const watcher = watch(recordFolder);
+        const done = (text) => {
+          watcher.close();
+          settle(text);
+        };
+        const look = () => {
+          try {
+            const text = readFileSync(record, 'utf8');
+            if (JSON.parse(text).finished === false) done(text);
+          } catch {}
+        };
+        watcher.on('change', look);
+        exited.then(() => done(null));
+        look();
+      });
       if (child.exitCode === null) process.kill(-child.pid, 'SIGKILL');
       await exited;
       rmSync(join(gates, 'hang'), { force: true });
-      return { reports, unfinished };
+      return { recordFolder, unfinished };
     },
     resetToTheRecordedChange() {
       git('checkout', '-q', '-f', '-B', 'change', earlier);
@@ -183,8 +194,8 @@ export function fixtureRepository(after, { firstTwinLine } = {}) {
   };
 }
 
-export const recordOf = (reports) => {
-  const file = join(reports, 'proof-record.json');
+export const recordOf = (recordFolder) => {
+  const file = join(recordFolder, 'proof-record.json');
   if (!existsSync(file)) return null;
   const bytes = readFileSync(file);
   return { ...JSON.parse(bytes), sha256: createHash('sha256').update(bytes).digest('hex') };

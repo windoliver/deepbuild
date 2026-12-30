@@ -16,10 +16,10 @@ const recordedFixture = () => {
   if (!recorded) {
     const fixture = fixtureRepository((remove) => removalsAtTheEnd.push(remove));
     const earlier = fixture.prove();
-    recorded = { fixture, earlier, record: recordOf(earlier.reports) };
+    recorded = { fixture, earlier, record: recordOf(earlier.recordFolder) };
   }
   const { earlier, record } = recorded;
-  assert.ok(record, `the earlier proof kept no proof-record.json in DEEP_PROOF_REPORTS\n${earlier.shown}`);
+  assert.ok(record, `the earlier proof kept no proof-record.json in DEEP_PROOF_RECORD\n${earlier.shown}`);
   assert.equal(record.finished, true, `the earlier proof's record is not finished\n${earlier.shown}`);
   assert.deepEqual([FIRST, SECOND].map((each) => record.tests?.find((row) => row.test === each.key)?.line), [wholeLine(FIRST), wholeLine(SECOND)], `the earlier record's lines\n${earlier.shown}`);
   return recorded;
@@ -35,7 +35,7 @@ const carriedTraceRun = () => {
   const shared = recordedFixture();
   if (!carriedTrace) {
     correctedSecondTestFile(shared);
-    carriedTrace = shared.fixture.prove({ lane: 'trace', earlierFolder: shared.earlier.reports });
+    carriedTrace = shared.fixture.prove({ lane: 'trace', earlierFolder: shared.earlier.recordFolder });
   }
   return carriedTrace;
 };
@@ -74,7 +74,7 @@ test('#6556.b30ad822 a test\'s line is not carried, and it runs whole, when the 
     await t.test(`moving ${moved} keeps the first suite's line from being carried`, () => {
       fixture.resetToTheRecordedChange();
       fixture.correct(files(), `Move ${moved}`);
-      const result = fixture.prove({ earlierFolder: earlier.reports });
+      const result = fixture.prove({ earlierFolder: earlier.recordFolder });
       assert.deepEqual(result.lines.filter((line) => line.includes('carried from') && line.includes(FIRST.key)), [], `${moved} moved, yet the first suite's line is carried\n${result.shown}`);
       assertRanWhole(result, FIRST);
       if (secondCarried) assertCarried(result, SECOND, fixture.earlierTree);
@@ -91,11 +91,11 @@ test('#6556.6e89102e nothing is carried when the earlier line is not a PASS, the
   await t.test('an earlier line that is not a PASS is not carried', () => {
     const notPassed = fixtureRepository(after, { firstTwinLine: HARMLESS_TWIN_LINE });
     const earlier = notPassed.prove();
-    const record = recordOf(earlier.reports);
+    const record = recordOf(earlier.recordFolder);
     assert.ok(record?.finished, `the earlier proof kept no finished proof-record.json\n${earlier.shown}`);
     assert.notEqual(record.tests?.find((row) => row.test === FIRST.key)?.state, 'PASS', `the earlier record's state of ${FIRST.key}\n${earlier.shown}`);
     notPassed.correct(withOneMoreNewline(notPassed, SECOND.file), 'Correct the second suite');
-    const result = notPassed.prove({ earlierFolder: earlier.reports });
+    const result = notPassed.prove({ earlierFolder: earlier.recordFolder });
     assertNothingCarried(result, 'the earlier line of the first suite is not a PASS');
     assert.ok(buildsOf(result, FIRST, HARMLESS_TWIN_LINE) >= 1, `builds of the wrong program ${FIRST.twin.folder}\n${result.shown}`);
     assert.ok(mergeBaseRunsOf(result, FIRST) >= 1, `merge-base runs of ${FIRST.file}\n${result.shown}`);
@@ -106,7 +106,7 @@ test('#6556.6e89102e nothing is carried when the earlier line is not a PASS, the
     const stopped = await fixture.stopAProofAfterItsFirstRecord();
     assert.ok(stopped.unfinished, 'the stopped proof left no proof-record.json with "finished": false');
     correctedSecondTestFile({ fixture });
-    const result = fixture.prove({ earlierFolder: stopped.reports });
+    const result = fixture.prove({ earlierFolder: stopped.recordFolder });
     assertNothingCarried(result, 'the record is of a proof that did not finish');
     assert.equal(result.recordLines.length, 1, `the line for the record given\n${result.shown}`);
     assert.match(result.recordLines[0], /: nothing is carried, /, result.shown);
@@ -116,7 +116,7 @@ test('#6556.6e89102e nothing is carried when the earlier line is not a PASS, the
   await t.test('a record of another merge base carries nothing', () => {
     fixture.resetToTheRecordedChange();
     fixture.moveTheMergeBaseToAnEmptyCommit();
-    const result = fixture.prove({ earlierFolder: recordedProof.reports });
+    const result = fixture.prove({ earlierFolder: recordedProof.recordFolder });
     assertNothingCarried(result, 'the merge base differs');
     assert.match(result.recordLines.join('\n'), /^before: the record [0-9a-f]{64} of the tree [0-9a-f]+: nothing is carried, /, result.shown);
     assertRanWhole(result, FIRST);
@@ -126,11 +126,11 @@ test('#6556.6e89102e nothing is carried when the earlier line is not a PASS, the
   await t.test('a record that names another toolchain carries nothing', () => {
     fixture.resetToTheRecordedChange();
     const otherToolchain = fixture.proveWithAnotherCargo();
-    const record = recordOf(otherToolchain.reports);
+    const record = recordOf(otherToolchain.recordFolder);
     assert.ok(record?.finished, `the proof with another cargo kept no finished proof-record.json\n${otherToolchain.shown}`);
     assert.equal(record.toolchain?.cargo, 'cargo 0.0.1-fixture (another toolchain)', `the record's cargo\n${otherToolchain.shown}`);
     correctedSecondTestFile({ fixture });
-    const result = fixture.prove({ earlierFolder: otherToolchain.reports });
+    const result = fixture.prove({ earlierFolder: otherToolchain.recordFolder });
     assertNothingCarried(result, 'the record names another toolchain');
     assert.match(result.recordLines.join('\n'), /^before: the record [0-9a-f]{64} of the tree [0-9a-f]+: nothing is carried, /, result.shown);
     assertRanWhole(result, FIRST);
@@ -143,7 +143,7 @@ test('#6556.e088435a a test whose line could be carried and which fails on the c
   correctedSecondTestFile(shared);
   writeFileSync(fixture.gate(`break-${FIRST.name}`), '');
   t.after(() => rmSync(fixture.gate(`break-${FIRST.name}`), { force: true }));
-  const result = fixture.prove({ earlierFolder: earlier.reports });
+  const result = fixture.prove({ earlierFolder: earlier.recordFolder });
   assert.deepEqual(stateOf(result, FIRST), ['FAIL'], `the states of ${FIRST.key}\n${result.shown}`);
   assert.ok(result.stateLines.some((line) => line.startsWith(`FAIL before: ${FIRST.key}: fails on the change`)), `no line says ${FIRST.key} fails on the change\n${result.shown}`);
   assert.ok(changeRunsOf(result, FIRST) >= 1, `runs of ${FIRST.file} on the change\n${result.shown}`);
