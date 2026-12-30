@@ -25,3 +25,29 @@ pub fn resolve_sub(target: &Value, path: &Path, sub: &str) -> Result<(), String>
         )),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn names_a_part(kind: &str, address: &str) -> bool {
+        let path = Path::parse(address).unwrap();
+        let sub = path.sub().unwrap().to_string();
+        resolve_sub(&json!({"kind": kind, "params": {}}), &path, &sub).is_ok()
+    }
+
+    #[test]
+    fn a_mesh_assets_bone_takes_a_whole_field_or_one_number_of_it() {
+        for field in ["at/rot", "at/pos/0", "at/rot/2", "at/scale/1"] {
+            let address = format!("items/arm#hand/{field}");
+            assert!(names_a_part("mesh.asset@1", &address), "{address}");
+            assert!(!names_a_part("mark.box@1", &address), "{address} on a box");
+        }
+        for field in ["at/rot/3", "at/rot/x", "at/rot/0/1", "at/skew/0"] {
+            let address = format!("items/arm#hand/{field}");
+            assert!(!names_a_part("mesh.asset@1", &address), "{address}");
+        }
+    }
+}
