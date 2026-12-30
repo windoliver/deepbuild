@@ -92,6 +92,13 @@ pub(super) fn bytes(file: &str) -> Option<Vec<u8>> {
     held.map(|(_, bytes)| bytes.to_vec())
 }
 
+pub(super) fn named(document: &Value) -> Vec<(String, &'static [u8])> {
+    let mut hashes: Vec<&str> = Vec::new();
+    crate::evidence::named(document, &mut hashes);
+    let files = FILES.iter().map(|(_, bytes)| (sha256_hex(bytes), *bytes));
+    files.filter(|(sha, _)| hashes.contains(&sha.as_str())).collect()
+}
+
 pub(crate) fn keep(evidence: &Path, document: &Value) {
     let mut hashes: Vec<&str> = Vec::new();
     crate::evidence::named(document, &mut hashes);

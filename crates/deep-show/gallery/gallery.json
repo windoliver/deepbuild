@@ -4227,8 +4227,8 @@
     },
     {
       "file": "skin_01_lamp.json",
-      "hash": "ef87f8023ec11a22ab7fa59f696273325fe8b01caa7893f984f86955acb32098",
-      "title": "Lamp: light up when the moth crosses the middle",
+      "hash": "ea41a1cde49a3ead066258de2d0648c63f7d5faa3db7fb996414b36919d90d33",
+      "title": "Lamp: catch the moth as it crosses the middle",
       "steps": 600,
       "words": [
         "lamp",
@@ -4256,7 +4256,7 @@
       "bot": {
         "policy": {
           "keys": {
-            "light": [
+            "catch": [
               [
                 1,
                 1
@@ -4325,7 +4325,7 @@
     },
     {
       "file": "skin_03_tortoise.json",
-      "hash": "5fa59078595be981668c7af3885157e93c4bcf6812beaa2397847cad6ca5f05b",
+      "hash": "d68f317076b17f686cfc542c368f555257dc5c35068389868711b188511de92b",
       "title": "Tortoise: eat the three leaves along the path",
       "steps": 600,
       "words": [

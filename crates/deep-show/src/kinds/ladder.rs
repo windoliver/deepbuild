@@ -18,20 +18,6 @@ pub const PARTS: [(&str, u64); 12] = [
     ("data", 1978),
     ("cells", 1979),
 ];
-pub const SKIN: &str = "skin";
-const SKIN_FEATURES: [&str; 11] = [
-    "skin.clip",
-    "skin.mask",
-    "skin.root",
-    "skin.plants",
-    "skin.bone_channel",
-    "skin.look_at",
-    "skin.reach2",
-    "skin.limit",
-    "skin.pose",
-    "skin.weights",
-    "skin.vertices",
-];
 pub const LEFT_OUT: [&str; 4] = ["graph", "vector", "record", "sheet"];
 pub const CROSS_MACHINE_ISSUE: &str = "#1090";
 pub const WEB_ISSUE: &str = "#172";
@@ -194,87 +180,6 @@ pub fn uses(document: &Value, programs: &[Vec<u8>], interfaces: &Interfaces) -> 
                 used.insert(format!("{interface}.{export}"));
             }
         }
-    }
-    used
-}
-
-pub fn skin_features() -> Vec<&'static str> {
-    let mut out = SKIN_FEATURES.to_vec();
-    if cfg!(feature = "test-skin-ladder-kind") {
-        out.push("skin.unused");
-    }
-    out
-}
-
-pub fn skin_uses(document: &Value) -> BTreeSet<String> {
-    let table = |name: &str| document[name].as_object().into_iter().flatten();
-    let is_model = |id: &str| document["items"][id]["kind"] == "mesh.asset@1";
-    let bone_of_model = |address: &str| {
-        address
-            .split_once('#')
-            .is_some_and(|(item, _)| is_model(item))
-    };
-    let acts = |row: &Value| row["influence"].as_f64() != Some(0.0);
-    let listed = |names: &Value| names.as_array().is_some_and(|n| !n.is_empty());
-    let mut used = BTreeSet::new();
-    let mut mark = |feature: &str, uses: bool| {
-        if uses {
-            used.insert(format!("{SKIN}.{feature}"));
-        }
-    };
-    for (_, p) in table("placements") {
-        let clip = p["clip"].as_str().unwrap_or_default();
-        let item = p["slots"]["item"].as_str().unwrap_or_default();
-        if !is_model(item)
-            || !acts(p)
-            || document["items"][item]["params"]["skin"]["pose"] == "bind"
-            || !document["clips"][clip]["from_asset"].is_object()
-        {
-            continue;
-        }
-        mark("clip", true);
-        mark("mask", listed(&p["only"]) || listed(&p["except"]));
-        mark("root", p["root"]["along"].is_object());
-        let plants = &p["plants"];
-        let some_bones = plants["bones"].is_null() || listed(&plants["bones"]);
-        mark("plants", plants.is_object() && some_bones);
-    }
-    for (_, writer) in table("channels").chain(table("drivers")) {
-        let target = writer["target"].as_str().unwrap_or_default();
-        let Some((address, field)) = target
-            .strip_prefix("items/")
-            .and_then(|t| t.split_once('/'))
-        else {
-            continue;
-        };
-        mark(
-            "bone_channel",
-            bone_of_model(address) && field.starts_with("at/"),
-        );
-        mark(
-            "weights",
-            is_model(address) && field.starts_with("params/weights/"),
-        );
-    }
-    for (_, c) in table("constraints") {
-        let kind = c["kind"].as_str().unwrap_or_default();
-        mark(
-            kind,
-            matches!(kind, "look_at" | "reach2" | "limit")
-                && acts(c)
-                && c["owner"].as_str().is_some_and(bone_of_model),
-        );
-    }
-    for (_, item) in table("items") {
-        let params = &item["params"];
-        let of = params["vertices"]["of"].as_str().unwrap_or_default();
-        let of = of.split_once('#').map_or(of, |(item, _)| item);
-        mark("vertices", item["kind"] == "mark.point@1" && is_model(of));
-        let posed = ["pose", "pose_positions", "pose_scales"];
-        mark(
-            "pose",
-            item["kind"] == "mesh.asset@1" && posed.iter().any(|f| params[*f].is_object()),
-        );
     }
     used
 }
