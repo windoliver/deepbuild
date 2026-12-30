@@ -21,7 +21,7 @@ afterAll(() => {
   for (const pid of started) try { process.kill(pid); } catch { /* gone */ }
   for (const dir of made) removeHome(dir);
 });
-/** A home with nothing of DeepBuild, and an environment whose PATH is a stand-in Claude Code, a folder holding only node and the system's folders, that reaches no installer, no service manager and no real home. */
+/** A home with nothing of DeepBuild, whose PATH holds a stand-in Claude Code, node alone and the system's folders, so setup reaches no installer, no service manager and no real home. */
 function fresh(): { home: string; env: NodeJS.ProcessEnv; tmp: string } {
   const tmp = temp();
   const home = join(tmp, 'h');
