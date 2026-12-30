@@ -722,20 +722,20 @@ export class AskTasks {
   async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; earlier?: string[]; standing?: string | undefined } = {}): Promise<string[]> {
     await this.locking.get(session);
     const made: string[] = [];
+    // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
+    const [stands] = (o.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [o.standing.slice('claim:'.length)]) : []) as { task: string }[];
     for (const row of await this.lockedIn(session)) {
       const task_ref = String(row.task_ref);
       if (o.task && task_ref !== o.task && await this.standsInWorkspace(task_ref)) continue;
       try {
         const files = await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row);
         if (task_ref !== o.task && !o.earlier?.includes(task_ref) && !(await this.changedSince(task_ref, files))) continue;
-        made.push(await this.judge(session, agent, cwd, task_ref));
+        made.push(await (stands?.task === task_ref && o.standing ? this.judgeMade(session, agent, cwd, task_ref, o.standing) : this.judge(session, agent, cwd, task_ref)));
         this.lastClaimed.set(task_ref, { claim: made[made.length - 1]!, files });
       } catch (error) {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
-    // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
-    const [stands] = (o.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [o.standing.slice('claim:'.length)]) : []) as { task: string }[];
     for (const task_ref of o.early === false ? [] : (await this.unlockedIn(session)).filter((t) => t === (stands?.task ?? o.task))) {
       try {
         made.push(await this.claimEarly(session, agent, cwd, task_ref, o.standing));
