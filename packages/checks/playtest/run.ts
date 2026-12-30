@@ -53,6 +53,10 @@ interface Ran { laps: Lapped; test: string; bot: number; heldOut: boolean; seed:
 
 export const ended = (failures: Failure[], evidence: string[] = [], testsRun = 0): CheckResult => ({ outcome: 'failed', testsRun, failures, evidence, read: [], mask: null });
 /** A refusal's words led by the code the replica names: the host's message without its prefix, or a replica's error. */
+export function toldRefusal(e: unknown, refused = 'refused'): string {
+  const why = said(e);
+  return /^play\.(missing|self)/.test(why) ? why : `${refused}: ${why}`;
+}
 export function said(e: unknown): string {
   const raw = String((e as Error)?.message ?? e);
   try {

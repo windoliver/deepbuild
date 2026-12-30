@@ -1,7 +1,7 @@
 import type { CheckResult, Failure } from '@deepbuild/conformance';
 import { lockRefusal, lockedSide, partyOf, pathOf, rowAt, rowReads, selfRow } from './iface.ts';
 import { lostSelf, noUnit } from './judge.ts';
-import { ended, failure, said } from './run.ts';
+import { ended, failure, toldRefusal } from './run.ts';
 import type { Play, PlayAnswer, PlaytestInput, Stick } from './types.ts';
 
 export interface FeelInput { playtest: string }
@@ -35,8 +35,7 @@ export async function runFeel(input: PlaytestInput, play: Play): Promise<CheckRe
   try {
     await play(input.piece, { seed: input.seed, span: { steps: 0 }, play: iface, values: [], frames: [] });
   } catch (e) {
-    const why = said(e);
-    return stop('play', why.startsWith('play.missing') ? why : `refused before any run: ${why}`);
+    return stop('play', toldRefusal(e, 'refused before any run'));
   }
   const side = lockedSide(iface.side);
   const pos = pathOf(side.units.pos);
@@ -66,7 +65,7 @@ export async function runFeel(input: PlaytestInput, play: Play): Promise<CheckRe
     rate = FLICKS / (await play(input.piece, { ...common, values: [], span: { steps: 1 } })).step;
     run = await probe([RUN]);
   } catch (e) {
-    return stop('side.feel', `refused: ${said(e)}`);
+    return stop('side.feel', toldRefusal(e));
   }
   const feel = side.feel;
   const want = (seconds: number): number => Math.round(seconds * rate);
@@ -130,7 +129,7 @@ export async function runFeel(input: PlaytestInput, play: Play): Promise<CheckRe
       }
     }
   } catch (e) {
-    return { ...ended([failure('side.feel', `refused: ${said(e)}`, false), ...failures], tracks, tracks.length), feel: { rate, measures } };
+    return { ...ended([failure('side.feel', toldRefusal(e), false), ...failures], tracks, tracks.length), feel: { rate, measures } };
   }
   return { outcome: failures.length ? 'failed' : 'passed', testsRun: tracks.length, failures, evidence: tracks, read: [], mask: null, feel: { rate, measures } };
 }

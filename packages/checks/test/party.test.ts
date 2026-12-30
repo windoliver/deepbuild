@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { runAccess } from '../playtest/access.ts';
 import { runAgree } from '../playtest/agree.ts';
 import { partyLegs } from '../playtest/bots.ts';
 import type { PlayIface } from '../playtest/iface.ts';
 import { outcomeOf } from '../playtest/judge.ts';
+import { runPlaytest } from '../playtest/run.ts';
 import type { Play, PlayAnswer, PlaytestInput } from '../playtest/types.ts';
 
 const run: PlayAnswer = { steps: 6, step: 1, track: '', entries: [], values: {}, trap: null, bot_trap: null, step_times: [], fuel: {}, ceilings: {}, checkpoints: [], final: '', frames: [] };
@@ -22,6 +24,24 @@ describe('a party the player switches between', () => {
     expect(legs(['bridge', 'blue', 'gate', 'red'])).toEqual({ party: { to: ['gate', 'red', 'bridge', 'blue'], units: [0, 0, 2, 2] } });
     expect(legs(['red', 'camp'])).toEqual({ party: { to: ['red', 'blue', 'camp'], units: [0, 2, 2] } });
     expect(partyLegs({ jumper: { to: ['red'] } }, goals, undefined)).toEqual({});
+  });
+
+  it('hands each play the bot the brief gives, unchanged, with the legs beside it: a run, the soak and an access run', async () => {
+    const bot = { jumper: { to: ['blue', 'red'] } };
+    const box = { x0: 0, y0: 0, x1: 1, y1: 1 };
+    const input: PlaytestInput = {
+      piece: 'party@1', bots: [bot], seed: 1, runs: 1, span: { steps: 2 }, soak: { bot, steps: 2, limits: {} },
+      goals: [{ name: 'home', when: { every: [{ region: 'red', unit: 0 }, { region: 'blue', unit: 1 }] } }],
+      play: { side: { units: { pos: 'p.pos', self: 'p.me' }, regions: { red: box, blue: box }, body: { w: 0.5, h: 0.5 }, run: 6, jump: 2.5, level: 'l' } } as unknown as PlayIface,
+    };
+    const played: { bot: unknown; party: unknown }[] = [];
+    const play: Play = async (_, r) => {
+      if (r.bot && (r.span as { steps: number }).steps > 0) played.push({ bot: r.bot, party: r.party });
+      return { ...run, steps: 2, step: 11_760_000, values: { 'p.pos': [[[0, 0], [0, 0]], [[0, 0], [0, 0]]], 'p.me': [0, 0] } };
+    };
+    await runPlaytest(input, play);
+    await runAccess({ ...input, runs: 1 }, play);
+    expect(played).toEqual(Array.from({ length: 3 }, () => ({ bot, party: { to: ['red', 'blue'], units: [0, 1] } })));
   });
 
   it('never passes controls.agree on a self that names no unit or a dead one, named by an array or a number', async () => {

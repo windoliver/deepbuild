@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { CheckResult, Failure } from '@deepbuild/conformance';
 import { lockRefusal, partyOf, pathOf, rowAt, rowReads, selfRow, type PlayIface } from './iface.ts';
 import { firstDiffering, lostSelf, noUnit } from './judge.ts';
-import { ended, failure, said } from './run.ts';
+import { ended, failure, toldRefusal } from './run.ts';
 import type { Play, PlayAnswer, PlaytestInput, Stick } from './types.ts';
 
 export type Expectation =
@@ -125,8 +125,7 @@ export async function runAgree(agree: AgreeInput, brief: AgreeInput | undefined,
   try {
     base = await ran('baseline', {});
   } catch (e) {
-    const why = said(e);
-    return stop('play', /^play\.(missing|self)/.test(why) ? why : `refused before any run: ${why}`);
+    return stop('play', toldRefusal(e, 'refused before any run'));
   }
   const seconds = hold / (FLICKS / base.step);
   const bp = vec(base);
@@ -197,7 +196,7 @@ export async function runAgree(agree: AgreeInput, brief: AgreeInput | undefined,
   try {
     await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let p = queue.shift(); p; p = queue.shift()) await judge(p); }));
   } catch (e) {
-    return ended([failure('controls.agree', `refused: ${said(e)}`, false), ...failures], tracks, tracks.length);
+    return ended([failure('controls.agree', toldRefusal(e), false), ...failures], tracks, tracks.length);
   }
   return { outcome: failures.length ? 'failed' : 'passed', testsRun: tracks.length, failures, evidence: tracks, read: [], mask: null };
 }
