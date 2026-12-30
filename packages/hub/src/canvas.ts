@@ -54,8 +54,7 @@ export async function decodeFrames(path: string, out: string, crashes: HelperCra
     child.once('error', (error) => { settled = true; reject(error); });
     child.once('close', (exit, signal) => {
       if (settled) return;
-      void digestOf(path).catch(() => '')
-        .then((sent) => crashes.died({ helper: 'decode_worker', build, last: { sent, revisions: async () => null, reproducer: async () => ({ file: path }) }, exit, signal, reason: 'exited', stderr }))
+      void crashes.died({ helper: 'decode_worker', build, last: { sent: () => digestOf(path), revisions: async () => null, reproducer: async () => ({ file: path }) }, exit, signal, reason: 'exited', stderr })
         .then((crash) => reject(Error(crash ? `helper_crashed: ${lostTo(crash)}` : `the decode worker ended with ${signal ?? exit} and no reply`)), reject);
     });
     lines.once('line', (line) => {
@@ -214,7 +213,7 @@ const why = (answer: Obj): string => {
   if (answer.code === 'helper_timeout') return `it gave no answer within its ${Number(answer.after_ms) / 1000} s deadline (helper_timeout): the hub stopped it by its process ID, and the next call starts a fresh one`;
   const said = answer.code === 'canvas_core_exited' && typeof answer.said === 'string' ? `, saying: ${answer.said}` : '';
   if (typeof answer.unmatched === 'string') return `the hub ended it (canvas_core_exited): its reply repeated ${answer.unmatched === 'none' ? 'no ID' : `the ID ${answer.unmatched}`}, not the pending call's${said}`;
-  return said ? `it exited${said}` : JSON.stringify(answer).slice(0, 300);
+  return said ? `it exited${said}` : JSON.stringify({ ...answer, death: undefined }).slice(0, 300);
 };
 
 const FOLLOW_A_LATE_ANSWER_MS = PRESENT_MS / 2;
@@ -226,7 +225,7 @@ const lostTo = ({ helper, event, call, reason }: KeptCrash): string => {
   return `this call ${reason === 'timeout' ? `held the ${name} past its deadline` : `ended the ${name}`} (event ${event}, reproducer ev:${call})`;
 };
 const showsWhole = (call: CanvasCall): boolean => SHOWS.has(String(call.call)) && call.document !== undefined;
-const sentHash = (call: CanvasCall): string => hashOf(showsWhole(call) ? { ...call, doc: undefined } : call);
+const sentHash = (call: CanvasCall): string => hashOf(showsWhole(call) ? { ...call, doc: undefined, session: undefined } : call);
 async function revisionsOf(read: CanvasWorld | (() => Promise<CanvasWorld>), call: CanvasCall): Promise<string | null> {
   if (showsWhole(call)) return null;
   const world = typeof read === 'function' ? await read() : read;
@@ -238,6 +237,7 @@ const codeOf = ({ reason }: KeptCrash): CrashCode => (reason === 'timeout' ? 'he
 interface Death extends HelperEnd { build: Promise<string>; stderr: StderrTail; alone: boolean; recorded?: Promise<KeptCrash | undefined> }
 type Answered = Obj & { death?: Death; lost?: string };
 const only = (waiters: Waiting[]): boolean => waiters.filter((w) => !w.sync).length === 1;
+const unasked = (waiters: Waiting[]): boolean => waiters.every((w) => w.sync);
 const DEADLINE_MS = ((ms) => (Number.isSafeInteger(ms) && ms > 0 ? ms : 60_000))(Number(process.env.DEEP_HUB_TEST_CANVAS_DEADLINE_MS));
 interface Queued { revises: string | undefined; whole: boolean; key: string | undefined; doc: string | undefined; alone: boolean; arrived: number; play: () => Promise<void>; answer: (reply: Obj) => void; reject: (error: unknown) => void }
 const SHOWS = new Set(['deep_show', 'deep show']);
@@ -296,6 +296,7 @@ export class Canvas {
       const waiters = core.waiting.splice(0);
       const death: Death = { exit: null, signal: 'SIGKILL', reason: 'timeout', build, stderr, alone: only(waiters) };
       for (const w of waiters) w.answer({ ok: false, code: 'helper_timeout', after_ms: DEADLINE_MS, death });
+      if (unasked(waiters)) void this.crashes?.died({ ...death, helper: 'canvas_core', last: undefined });
       this.rejectWaiting();
       child.kill('SIGKILL');
     };
@@ -322,11 +323,10 @@ export class Canvas {
       letGo();
       // Its last words may arrive after its exit: wait for stderr's end, briefly.
       const waiters = core.waiting.splice(0);
-      const clean = core.stopped || end.start_error !== undefined || (end.exit === 0 && waiters.every((w) => w.sync));
+      const clean = core.stopped || end.start_error !== undefined || (end.exit === 0 && unasked(waiters));
       const death: Death | undefined = clean ? undefined : { exit: end.exit, signal: end.signal, reason: 'exited', build, stderr, alone: only(waiters) };
-      const unasked = waiters.every((w) => w.sync);
       const wake = () => { const said = stderr.last(2000).trim(); for (const w of waiters.splice(0)) w.answer({ ok: false, code: 'canvas_core_exited', ...(death && { death }), ...(end.start_error === undefined ? {} : { start_error: end.start_error }), ...(core.unmatched === undefined ? {} : { unmatched: core.unmatched }), ...(said ? { said } : {}) }); };
-      if (death && unasked) child.once('close', () => void this.crashes?.died({ ...death, helper: 'canvas_core', last: undefined }));
+      if (death && unasked(waiters)) child.once('close', () => void this.crashes?.died({ ...death, helper: 'canvas_core', last: undefined }));
       if (child.stderr.readableEnded) return wake();
       setTimeout(wake, 500).unref();
       child.stderr.once('end', wake);
@@ -437,7 +437,7 @@ export class Canvas {
 
   private recordDeath(death: Death, read: CanvasWorld | (() => Promise<CanvasWorld>), call: CanvasCall): Promise<KeptCrash | undefined> {
     if (!death.alone) this.oneAtATime = true;
-    const last = { sent: sentHash(call), revisions: () => revisionsOf(read, call), reproducer: () => this.reproducer(read, call), ...(typeof call.session === 'string' && { session: call.session }) };
+    const last = { sent: () => sentHash(call), revisions: () => revisionsOf(read, call), reproducer: () => this.reproducer(read, call), ...(typeof call.session === 'string' && { session: call.session }) };
     return (death.recorded ??= this.crashes?.died({ ...death, helper: 'canvas_core', last: death.alone ? last : undefined }) ?? Promise.resolve(undefined));
   }
 

@@ -10,7 +10,7 @@ const STDERR_READ_BYTES = 2 * STDERR_KEPT_BYTES;
 export type Reproducer = { json: JsonValue } | { file: string };
 export interface HelperEnd { exit: number | null; signal: NodeJS.Signals | null; reason: 'exited' | 'timeout' }
 type HelperName = 'canvas_core' | 'decode_worker';
-interface LastCall { sent: string; revisions: () => Promise<string | null>; reproducer: () => Promise<Reproducer>; session?: string }
+interface LastCall { sent: () => string | Promise<string>; revisions: () => Promise<string | null>; reproducer: () => Promise<Reproducer>; session?: string }
 interface HelperDeath extends HelperEnd { helper: HelperName; build: Promise<string>; last: LastCall | undefined; stderr: StderrTail }
 export interface KeptCrash { event: string; helper: HelperName; build: string; reason: HelperEnd['reason']; call: string | null; sent: string | null; revisions: string | null }
 interface CrashRecord {
@@ -79,7 +79,7 @@ export class HelperCrashes {
     try {
       const made = await reproducer();
       const call = 'file' in made ? await this.record.keepFile(made.file, source) : await this.record.keepText(this.scrub(Buffer.from(canonicalize(made.json)).toString('utf8')), source, session);
-      return { call, sent, revisions: await revisions() };
+      return { call, sent: await sent(), revisions: await revisions() };
     } catch (error) {
       failed(`the ${source} was not kept`, error);
       return undefined;

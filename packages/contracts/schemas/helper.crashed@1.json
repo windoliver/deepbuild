@@ -108,7 +108,7 @@
             "null"
           ],
           "pattern": "^[0-9a-f]{64}$",
-          "description": "The SHA-256 of that call alone, without the ID of a document it shows whole: the same call sent again is known by it. Null when call is."
+          "description": "The SHA-256 of that call alone, without the ID and session of a document it shows whole: the same call sent again is known by it. Null when call is."
         },
         "revisions": {
           "type": [
