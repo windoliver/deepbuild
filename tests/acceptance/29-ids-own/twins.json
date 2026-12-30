@@ -1,0 +1,17 @@
+{
+  "#29.984b5b39": [
+    "never-own",
+    "own-passes",
+    "own-cant-fail",
+    "scripts-not-own",
+    "make-just-not-own",
+    "any-package-json-own",
+    "every-read-is-own"
+  ],
+  "#29.9e49e316": [
+    "every-read-is-own",
+    "never-own",
+    "own-passes",
+    "test-files-only"
+  ]
+}

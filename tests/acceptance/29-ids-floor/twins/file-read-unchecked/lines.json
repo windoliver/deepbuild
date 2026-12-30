@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/floor.ts": [
+    {
+      "find": [
+        "      if (plant !== 'no-read-check' && !read.has(normalize(file)) && !typedRuns.some((command) => names(command, normalize(file)))) found.push({ kind, ref: cite, why: `the ${kind} ${cite} it cites was never read in this session` });"
+      ],
+      "wrong": [
+        "      if (false && !read.has(normalize(file)) && !typedRuns.some((command) => names(command, normalize(file)))) found.push({ kind, ref: cite, why: `the ${kind} ${cite} it cites was never read in this session` });"
+      ]
+    }
+  ]
+}

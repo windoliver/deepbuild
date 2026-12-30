@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the test process's HOME, PATH and service stand-in variables, which DoctorTasks reads from process.env and hands to the deep setup it runs from packages/cli/dist; one setup and two presses each run deep setup and the doctor's full item list", "slow": ["fix.test.ts"] }

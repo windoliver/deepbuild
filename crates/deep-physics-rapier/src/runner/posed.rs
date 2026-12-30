@@ -47,10 +47,12 @@ impl Run {
                 Some(&self.build.target),
             );
             if let Some(r) = stored(dir, &key) {
+                self.cache.read(dir, &key, call);
                 return bare(
                     json!({"ok": true, "key": key, "step_hashes": r["step_hashes"],
                            "outputs": r["outputs"], "occurrences": r["occurrences"],
-                           "occurrences_hash": r["occurrences_hash"], "ring": r["ring"], "reused": true}),
+                           "occurrences_hash": r["occurrences_hash"], "ring": r["ring"], "reused": true,
+                           "written": false, "removed": []}),
                 );
             }
         }
@@ -96,6 +98,11 @@ impl Run {
         }
         if dir.is_some() {
             reply["reused"] = json!(false);
+        }
+        if let (Some(r), Value::Object(o)) =
+            (reply.as_object_mut(), std::mem::take(&mut t.admitted))
+        {
+            r.extend(o);
         }
         vehicle::wheel_states(&mut reply, &t.posed, &t.wheels);
         if !t.vehicles.is_empty() {

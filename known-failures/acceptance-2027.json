@@ -1,0 +1,19 @@
+{
+  "failures": {},
+  "skips": [
+    {
+      "id": "tests/acceptance/2027/first-screen.test.mjs › #2027.7a7f1329 at the reference window with ten open asks and ten gadgets, Needs you shows every ask's row and the presented card on the first screen, above every gadget",
+      "note": "",
+      "reason": "retired by #2027: the first draft's last check opens page/home and expects the ten gadgets drawn there, but with open asks page/home opens the first ask's page (#1461), which the issue never asks to change, so it fails at the work on that assertion alone. tests/acceptance/2027-redraft-ac2/ and tests/acceptance/2027-redraft-ac2b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (2027-redraft-ac2 and 2027-redraft-ac2b, both FAIL at the suites' base in Mac run mac2027b and PASS at the work in Mac runs mac2027b and mac2027d, read by coord-test-runs, mac2027d 2026-12-29T15:23:15Z)",
+      "redraft": "tests/acceptance/2027-redraft-ac2/first-screen.test.ts"
+    },
+    {
+      "id": "tests/acceptance/2027/answers.test.mjs › #2027.1b44116e in the replica at the reference window, ten fixture asks are answered in turn by click and by the next-ask key, an early click writes nothing and says to hold still, the card never moves and no answer lands off the card pressed",
+      "note": "",
+      "reason": "retired by #2027: the first draft answers with a plain replica click, which is not hardware input; by the design's row for clicks on the question card such input answers only after the OS confirms the person, so its click on the armed card writes no answer and it fails at the work on that assertion alone. tests/acceptance/2027-redraft-ac3/ and tests/acceptance/2027-redraft-ac3b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (2027-redraft-ac3 and 2027-redraft-ac3b, both PASS at the work in Mac run mac2027d and FAIL at the suites' base, ac3 in Mac run mac2027b and ac3b in mac2027d, read by coord-test-runs 2026-12-29T15:23:15Z)",
+      "redraft": "tests/acceptance/2027-redraft-ac3/answers.test.ts"
+    }
+  ]
+}

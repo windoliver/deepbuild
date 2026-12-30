@@ -606,7 +606,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         &[],
         "",
     )
-    .described("a stand-in for the physics module's baked world: balls under gravity on a floor, drawn body by body");
+    .described("a stand-in for the physics module's baked world: balls falling onto a floor");
     crate::build::register_scene3d(r);
     // #2013: rest_on onto true shapes, solved at check (Constraint: rest_on).
     crate::rest::register(r);

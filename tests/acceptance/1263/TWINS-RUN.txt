@@ -1,0 +1,14 @@
+# #1263's planted twin, unplaced-is-person, run at the base 9d7cdc65d8 on the Linux Spark, 2026-12-27T02:07Z, Node 24.22.0,
+# selected with DEEP_HUB_PLANT=unplaced-is-person (the plant twins/unplaced-is-person's plant.ts fixes), no file changed:
+#   DEEP_HUB_PLANT=unplaced-is-person npx vitest run --root tests/acceptance/1263 --no-file-parallelism --testTimeout=120000 prompt-origin.test.ts
+# The twin answers the typed question (that test passes on it) and fails the AC2 and AC4 tests twins.json lists it for.
+
+     ✓ a typed "all done?" whose transcript entry is not written at its prompt hook is blocked with the record's answer and recorded as user.ask from person 1231ms
+     × an "all done?" another session sent, whose automatic queue entry the transcript shows before its hook, reaches the model unchanged and is not recorded as yours 1437ms
+     × Claude Code's facts record for 2.1.308 whether a scheduled /loop tick's transcript entry is written before or after its UserPromptSubmit hooks 5ms
+     × a scheduled "all done?" whose transcript entry is written after its prompt hook returns reaches the model unchanged and is recorded as scheduled 1428ms
+     ✓ a scheduled "all done?" whose transcript entry is written before its prompt hook reaches the model unchanged and is recorded as scheduled 1265ms
+AssertionError: the automatic prompt "all done?" from another session was answered from the record: expected 'running · next: you (for 0s) · needs …' to be undefined
+AssertionError: a fact on a /loop tick's transcript entry and its UserPromptSubmit hooks, for 2.1.308: expected [] to not deeply equal []
+AssertionError: the scheduled prompt "all done?" (prompt_id tick-d49a6d3c-afb2-4082-b4ac-147c5c044bcb) was answered from the record, read as yours: expected 'running · next: you (for 0s) · needs …' to be undefined
+      Tests  3 failed | 2 passed (5)

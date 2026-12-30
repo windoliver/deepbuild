@@ -1,0 +1,72 @@
+{
+  "crates/deep-canvas-input/src/actions.rs": [
+    {
+      "find": [
+        "                value: json!({\"action\": action, \"repeat\": 0}),"
+      ],
+      "wrong": [
+        "                value: {",
+        "                    let key = match &by {",
+        "                        Bound::Key(key) => json!(key),",
+        "                        Bound::Pad(_) => Value::Null,",
+        "                    };",
+        "                    json!({\"action\": action, \"repeat\": 0, \"key\": key})",
+        "                },"
+      ]
+    }
+  ],
+  "crates/deep-show/src/input/actions.rs": [
+    {
+      "find": [
+        "                value: wrote.value,",
+        "                samples: None,"
+      ],
+      "wrong": [
+        "                samples: wrote.value[\"key\"].as_str().map(|key| {",
+        "                    let (t, value, at, px) = (wrote.t, json!(key), None, None);",
+        "                    vec![deep_canvas_input::track::Sample { t, value, at, px }]",
+        "                }),",
+        "                value: if wrote.value.get(\"key\").is_some() {",
+        "                    json!({\"action\": wrote.value[\"action\"], \"repeat\": wrote.value[\"repeat\"]})",
+        "                } else {",
+        "                    wrote.value",
+        "                },"
+      ]
+    }
+  ],
+  "crates/deep-show/src/picks.rs": [
+    {
+      "find": [
+        "        let held = l.track.clone().unwrap_or_else(|| self.track_json(&l.doc));",
+        "        let read = l.track.clone().unwrap_or_else(|| self.track_read(&l.doc));"
+      ],
+      "wrong": [
+        "        let held: Vec<Value> = match &l.track {",
+        "            None => self.track_json(&l.doc),",
+        "            Some(recorded) => {",
+        "                let specs = deep_canvas_input::actions::controls(&form);",
+        "                let again = |e: &Value| {",
+        "                    let key = e.pointer(\"/samples/0/value\").and_then(Value::as_str);",
+        "                    let spec = specs.iter().find(|s| e[\"control\"] == s.id.as_str());",
+        "                    let (Some(key), Some(spec)) = (key, spec) else {",
+        "                        return Some(e.clone());",
+        "                    };",
+        "                    let by = deep_canvas_input::keys::Bound::Key(key.to_string());",
+        "                    let table = spec.table(&form, e[\"t\"].as_i64().unwrap_or(0));",
+        "                    let holds = |a: &usize| table.chords(*a).any(|held| *held == by);",
+        "                    let action = (0..spec.actions.len()).find(holds)?;",
+        "                    let mut resolved = e.clone();",
+        "                    resolved[\"value\"][\"action\"] = json!(action);",
+        "                    Some(resolved)",
+        "                };",
+        "                recorded.iter().filter_map(again).collect()",
+        "            }",
+        "        };",
+        "        let read = match &l.track {",
+        "            Some(_) => held.clone(),",
+        "            None => self.track_read(&l.doc),",
+        "        };"
+      ]
+    }
+  ]
+}

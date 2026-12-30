@@ -3,12 +3,12 @@
     {
       "find": [
         "          \"log\": \"logs/codex-desktop.jsonl\",",
-        "          \"session\": \"01a155d9-981c-7a20-a6bc-466975b4739d\",",
+        "          \"session\": \"01a2c0f2-6dcc-7233-974c-ffa665c8c0bf\",",
         "          \"observed\": true,"
       ],
       "wrong": [
         "          \"log\": \"logs/codex-desktop.jsonl\",",
-        "          \"session\": \"01a155d9-981c-7a20-a6bc-466975b4739d\",",
+        "          \"session\": \"01a2c0f2-6dcc-7233-974c-ffa665c8c0bf\",",
         "          \"observed\": false,"
       ]
     }

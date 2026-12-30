@@ -792,9 +792,9 @@ fn group_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
 
 fn operator_description(name: &str) -> &'static str {
     match name {
-        "material" => "A GPU operator as data whose outputs feed the core's own shading of the part it draws: steps from the closed list, checked, costed and classed before it runs.",
-        "pass" => "A GPU operator as data whose color blends into the frame at its place in the chain: steps from the closed list, checked, costed and classed before it runs.",
-        _ => "A GPU operator as data whose outputs feed later operators or an instancer in the same frame: steps from the closed list, checked, costed and classed before it runs.",
+        "material" => "GPU steps from the closed list whose outputs feed the core's shading of the part it draws",
+        "pass" => "GPU steps from the closed list whose color blends into the frame at its place in the chain",
+        _ => "GPU steps from the closed list whose outputs feed later operators or an instancer in the same frame",
     }
 }
 
@@ -833,7 +833,7 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
     r.rule("effect", effect_rule);
     r.kind(paint_entry(), &[], "")
         .refs(&[Decl::new("params/onto", Holds::Item, names::TARGET)])
-        .described("A texture over named faces that folds the stamps a piece's logic emits, newest past its edge on top, and folds them again on a seek.");
+        .described("a texture over named faces folding in the stamps a piece's logic emits, newest on top, again on a seek");
     r.rule("paint.layer", crate::paint::rule);
     r.bytes("paint.layer", crate::paint::bytes_of);
     for (code, meaning, fix) in [

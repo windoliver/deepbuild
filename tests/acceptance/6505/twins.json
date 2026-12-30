@@ -1,0 +1,7 @@
+{
+  "#6505.0c5dde12": ["skips-build-outside-packages"],
+  "#6505.e782e8e3": ["skips-build-outside-packages"],
+  "#6505.02dbb039": ["keeps-first-wrong-build"],
+  "#6505.8cf00661": ["skips-build-outside-packages"],
+  "#6505.732231c0": ["scope-empty-outside-packages"]
+}
