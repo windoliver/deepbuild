@@ -8,8 +8,21 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { budgets, dump, ended, fileIssue, fixture, followUps, fullWindow, hold, holder, issue, launch, logLines, LONG, marked, openWindow, recordOf, REGRESSED, sandbox, started, until } from './acceptance/1116/helpers.mjs';
 
+const IDLE_CORES = `import os from 'node:os';
+import { syncBuiltinESMExports } from 'node:module';
+const read = os.cpus;
+os.cpus = () => read().map((cpu) => ({ ...cpu, times: { user: 0, nice: 0, sys: 0, irq: 0, idle: Date.now() } }));
+syncBuiltinESMExports();
+`;
+function idleCores(box) {
+  const file = join(box.dir, 'idle-cores.mjs');
+  writeFileSync(file, IDLE_CORES);
+  box.env.NODE_OPTIONS += ` --import=${file}`;
+}
+
 test('a build whose grant wait is shorter than the window still starts when the window ends', LONG, async (t) => {
   const box = sandbox(t);
+  idleCores(box);
   const repo = fixture(box);
   // The throttle is what's under test, so the window only lasts: long past the wait, on a loaded machine too.
   writeFileSync(repo.window, 'setTimeout(() => {}, 15_000);\n');
@@ -38,18 +51,6 @@ test('a pass leaves its issue open while a later commit of that issue waits in t
   assert.equal(issue(box, number).state, 'OPEN', `the first commit's pass closed the issue its second commit missed on\n${dump(box, run)}`);
   assert.equal(followUps(box).length, 1, dump(box, run));
 });
-
-const IDLE_CORES = `import os from 'node:os';
-import { syncBuiltinESMExports } from 'node:module';
-const read = os.cpus;
-os.cpus = () => read().map((cpu) => ({ ...cpu, times: { user: 0, nice: 0, sys: 0, irq: 0, idle: Date.now() } }));
-syncBuiltinESMExports();
-`;
-function idleCores(box) {
-  const file = join(box.dir, 'idle-cores.mjs');
-  writeFileSync(file, IDLE_CORES);
-  box.env.NODE_OPTIONS += ` --import=${file}`;
-}
 
 test('a commit whose tree is over 256 MiB is measured', LONG, async (t) => {
   const box = sandbox(t);
@@ -95,6 +96,7 @@ test('the rule: with no grant held a window opens 6 hours after the last closed,
 
 test('a window asked while another waits for its grant, or is open, leaves and joins no line', LONG, async (t) => {
   const box = sandbox(t);
+  idleCores(box);
   const repo = fixture(box);
   const requests = () => table(box).requests;
   const opens = () => logLines(box).filter(({ event }) => event === 'window-open').length;
