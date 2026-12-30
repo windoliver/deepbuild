@@ -702,4 +702,75 @@ mod tests {
         assert!(!dir.join(kept_mark(&key, "another-build", &sha256)).exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    fn squares() -> Job {
+        let corners = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
+        let turned = [corners[1], corners[2], corners[3], corners[0]];
+        let mesh = |positions: [[f64; 3]; 4], indices: [u32; 6]| Mesh {
+            positions: positions.to_vec(),
+            indices: indices.to_vec(),
+        };
+        Job {
+            name: MESHES,
+            frames: 2,
+            frame_rate: [1, 1],
+            parts: vec!["mesh".into()],
+            seed: 0,
+            empty: Vec::new(),
+            interpolate: "linear".into(),
+            meshes: vec![
+                mesh(corners, [0, 1, 2, 0, 2, 3]),
+                mesh(turned, [3, 0, 1, 3, 1, 2]),
+            ],
+        }
+    }
+
+    fn show(key: &str, at: Option<&[u32]>) -> Map<String, Value> {
+        let mut call = json!({"call": "seq_show", "key": key, "runner": "on", "t": [1, 2]});
+        if let Some(at) = at {
+            call["at"] = json!(at);
+        }
+        call.as_object().expect("a map").clone()
+    }
+
+    #[test]
+    fn a_show_that_asks_one_frame_still_removes_and_rebuilds_an_entry_missing_another() {
+        let dir = store("show-at");
+        let job = squares();
+        written(&dir, &job, None, &[]).expect("an entry");
+        let key = job.key();
+        std::fs::remove_file(dir.join(part_path(&key, 0, "mesh"))).expect("frame 0's part");
+        let reply = shown(&show(&key, Some(&[1])), &dir).expect("a reply");
+        assert_eq!(reply["verdict"], "PASS");
+        assert_eq!(reply["mesh"], mesh_json(&job.meshes[0]));
+        assert!(dir.join(part_path(&key, 0, "mesh")).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_table_with_no_topology_hashes_does_not_mix_its_frames() {
+        let dir = store("show-topology");
+        let job = squares();
+        written(&dir, &job, None, &[]).expect("an entry");
+        let key = job.key();
+        let path = dir.join(table_path(&key));
+        let kept = std::fs::read(&path).expect("the table");
+        let mut v: Value = serde_json::from_slice(&kept).expect("a table that parses");
+        v["table"]["topology"] = json!([]);
+        let bare = serde_json::to_vec(&v).expect("a table");
+        std::fs::write(&path, &bare).expect("the table without topology");
+        std::fs::remove_file(dir.join(kept_mark(&key, BUILD, &sha256_hex(&kept))))
+            .expect("the mark");
+        std::fs::File::create(dir.join(kept_mark(&key, BUILD, &sha256_hex(&bare))))
+            .expect("a mark");
+        let reply = shown(&show(&key, None), &dir).expect("a reply");
+        assert_eq!(reply["verdict"], "PASS");
+        assert_eq!(reply["mesh"], mesh_json(&job.meshes[0]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
