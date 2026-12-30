@@ -643,7 +643,7 @@ impl Session {
             };
             return Ok(self.input_left(cause, need_t()?));
         }
-        if kind == "key" && self.dragging() && escapes(op) {
+        if kind == "key" && self.dragging() && !self.look_locked() && escapes(op) {
             let t = need_t()?;
             self.advance(t, true);
             return Ok(self.drag_ends(t, true));

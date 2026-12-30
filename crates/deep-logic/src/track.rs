@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas_input::look::LOCK_ENDS;
 use serde_json::{json, Value};
 
 use crate::point::Point;
@@ -53,7 +54,6 @@ pub enum Given {
 /// segments starts with a letter or a digit).
 pub const REWIND: &str = ":rewind";
 pub const ROW_BYTES: usize = 64;
-const LOCK_ENDS: [&str; 3] = ["esc", "focus", "card"];
 /// #277: the key a track keeps the net module's seat entries under, `seat {player, state}`, each
 /// entry's value the state's number in `SEATS`.
 pub const SEAT: &str = ":seat";

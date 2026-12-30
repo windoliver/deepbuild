@@ -816,6 +816,9 @@ impl Live {
         let locked = self.unlock();
         let mut out = self.due(t);
         self.held.clear();
+        let ahead = std::mem::take(&mut self.pending).into_iter();
+        let motion = ahead.filter(|w| w.value.get("repeat").is_none());
+        out.extend(motion.map(|w| Wrote { t, ..w }));
         let last = self.downs.iter().map(|down| down.serial).max();
         out.extend(self.releases(|_, _| true, t, None));
         if locked {

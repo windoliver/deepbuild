@@ -96,6 +96,10 @@ impl Session {
         self.actions.players.keys().lock_on(button, serial)
     }
 
+    pub(super) fn look_locked(&mut self) -> bool {
+        self.actions.players.keys().locked()
+    }
+
     pub(super) fn actions_left(&mut self, cause: &str, t: i64) -> Value {
         let mut wrote = self.actions.players.left(cause, t);
         if let (true, Some(last)) = (self.planted.release_without_press, wrote.last()) {

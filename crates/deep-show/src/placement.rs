@@ -999,6 +999,10 @@ impl Placement {
         self.planted
     }
 
+    pub(crate) fn only_display(&self, uuid: &str) -> bool {
+        self.displays.iter().all(|d| d.uuid == uuid)
+    }
+
     /// The question card for an ask created at `asked`, measured `size`, as it stands at `now`:
     /// on the display with your latest input, in the window that input went to (the main window
     /// when there was none), presented at that display's first vsync at or after the ask, where it

@@ -17,6 +17,7 @@ use deep_canvas::registry::lists::RegistryDef;
 use deep_canvas::time::flicks as fl;
 use serde_json::{json, Map, Value};
 
+use crate::look::LOCK_ENDS;
 use crate::session::{Behavior, Planted, Session, KINDS};
 use crate::track::Entry;
 
@@ -534,25 +535,32 @@ fn rule_away(away: &Value) -> Result<(), String> {
         .filter(|p| p["value"]["repeat"] == 0)
         .collect();
     let serials: Vec<&Value> = held.iter().map(|p| &p["serial"]).collect();
+    let causes = LOCK_ENDS[1..].iter().map(|cause| json!(cause));
+    let causes: Vec<Value> = causes.collect();
+    let mut locked = true;
     for wrote in elements_in(away.get("wrote")) {
         let ended = held.iter().position(|p| {
             p["value"]["action"] == wrote["value"]["release"] && p["serial"] == wrote["serial"]
         });
-        let lock_ends =
-            wrote["value"]["lock_end"].is_string() && serials.contains(&&wrote["serial"]);
+        let ends_lock = locked
+            && causes.contains(&wrote["value"]["lock_end"])
+            && serials.contains(&&wrote["serial"]);
         match ended {
             Some(at) => _ = held.remove(at),
-            None if lock_ends => {}
-            None => return Err(format!(
+            None if ends_lock => locked = false,
+            None => {
+                return Err(format!(
                 "while no input reaches the piece it writes {wrote}, which ends no press of yours"
-            )),
+            ))
+            }
         }
     }
-    match held.first() {
-        Some(press) => Err(format!(
+    match (held.first(), locked) {
+        (Some(press), _) => Err(format!(
             "input left the piece and {press} was never released"
         )),
-        None => Ok(()),
+        (None, true) => Err("input left the piece and the lock wrote no end".into()),
+        (None, false) => Ok(()),
     }
 }
 

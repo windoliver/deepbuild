@@ -92,14 +92,23 @@ impl Hub<'_> {
     }
 
     pub(crate) fn card_takes_input(&mut self, by: i64) {
-        let slot = self.scenario.card.as_ref().map(|card| &card.slot);
-        let Some(&Slot::Placed { at: asked, .. }) = slot else {
+        let opens = self.card_opens().filter(|at| *at <= by);
+        let Some(opens) = opens.filter(|_| !self.card_took_input) else {
             return;
         };
-        if (self.now + 1..=by).contains(&asked) {
-            self.advance_ring(asked);
-            self.now = asked;
-            self.input_leaves_all(None, "card");
+        self.card_took_input = true;
+        self.advance_ring(opens);
+        self.now = opens;
+        self.input_leaves_all(None, "card");
+    }
+
+    fn card_opens(&self) -> Option<i64> {
+        let Slot::Placed { at, .. } = self.scenario.card.as_ref()?.slot else {
+            return None;
+        };
+        match self.present_span() {
+            Some((shown, _, until)) if self.placement.only_display(shown) => Some(at.max(until)),
+            _ => Some(at),
         }
     }
 

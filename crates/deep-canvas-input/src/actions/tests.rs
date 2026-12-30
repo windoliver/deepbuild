@@ -461,3 +461,13 @@ fn input_leaving_ends_each_hold_once_with_its_press_serial_and_a_later_key_up_wr
 fn input_leaving_writes_nothing_when_nothing_is_held() {
     assert_eq!(shooter().left("card", 5 * STEP), []);
 }
+
+#[test]
+fn a_repeat_due_before_input_left_is_never_written_after_the_release() {
+    let doc = json!({});
+    let mut live = shooter();
+    live.key(&doc, "KeyF", true, 10 * STEP + STEP / 4, 1);
+    let left = live.left("focus", 16 * STEP + STEP / 2);
+    assert_eq!(values(&left), [json!({"release": 0})]);
+    assert_eq!(live.due(60 * STEP), []);
+}

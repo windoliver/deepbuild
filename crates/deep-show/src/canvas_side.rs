@@ -1049,6 +1049,7 @@ impl hub::Hub<'_> {
             gate: self.gate,
             ports: self.ports,
             card_rearms: self.card_rearms,
+            card_took_input: self.card_took_input,
             card_down: self.card_down,
             vias: self.vias,
             shapings: self.shapings,
