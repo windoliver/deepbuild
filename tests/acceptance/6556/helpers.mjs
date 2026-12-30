@@ -1,9 +1,8 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const PROOF = fileURLToPath(new URL('../../../scripts/proof.mjs', import.meta.url));
@@ -152,12 +151,22 @@ export function fixtureRepository(after, { firstTwinLine } = {}) {
       writeFileSync(join(gates, 'hang'), '');
       const child = spawn(process.execPath, [PROOF, 'before'], { cwd, env: environment({ reports }), detached: true, stdio: 'ignore' });
       const exited = new Promise((done) => child.once('exit', done));
-      const deadline = Date.now() + 300_000;
-      let unfinished = null;
-      while (!unfinished && Date.now() < deadline && child.exitCode === null) {
-        try { if (JSON.parse(readFileSync(record, 'utf8')).finished === false) unfinished = readFileSync(record, 'utf8'); } catch {}
-        if (!unfinished) await sleep(25);
-      }
+      const unfinished = await new Promise((settle) => {
+        const watcher = watch(reports);
+        const done = (text) => {
+          watcher.close();
+          settle(text);
+        };
+        const look = () => {
+          try {
+            const text = readFileSync(record, 'utf8');
+            if (JSON.parse(text).finished === false) done(text);
+          } catch {}
+        };
+        watcher.on('change', look);
+        exited.then(() => done(null));
+        look();
+      });
       if (child.exitCode === null) process.kill(-child.pid, 'SIGKILL');
       await exited;
       rmSync(join(gates, 'hang'), { force: true });
