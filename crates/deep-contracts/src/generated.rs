@@ -254,143 +254,146 @@ static PATTERN_248: deep_contracts::Program = deep_contracts::Program::new("^(jo
 static RULE_249: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(16), format: None, pattern: Some(&PATTERN_248) };
 static PATTERN_250: deep_contracts::Program = deep_contracts::Program::new("^-{1,2}[A-Za-z0-9][A-Za-z0-9_.-]*$");
 static RULE_251: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(64), format: None, pattern: Some(&PATTERN_250) };
-static RULE_252: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(0.0), max: Some(255.0), exclusive_min: None, exclusive_max: None };
-static RULE_253: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(0.0), max: Some(4294967295.0), exclusive_min: None, exclusive_max: None };
-static PATTERN_254: deep_contracts::Word = deep_contracts::Word(&[(65, 90)], &[(65, 90), (48, 57), (95, 95)]);
-static RULE_255: deep_contracts::MapRule = deep_contracts::MapRule { keys: &PATTERN_254, values: None };
-static PATTERN_256: deep_contracts::Program = deep_contracts::Program::new("^[^\\s]+$");
-static RULE_257: deep_contracts::MapRule = deep_contracts::MapRule { keys: &PATTERN_256, values: Some(&RULE_3) };
-static RULE_258: deep_contracts::StringRule = deep_contracts::StringRule { min: Some(1), max: Some(4096), format: None, pattern: None };
-static RULE_259: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(256), unique: false, items: Some(&RULE_258) };
-static RULE_260: deep_contracts::MapRule = deep_contracts::MapRule { keys: &PATTERN_256, values: Some(&RULE_259) };
-static PATTERN_261: deep_contracts::Program = deep_contracts::Program::new("^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)*$");
-static RULE_262: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(128), format: None, pattern: Some(&PATTERN_261) };
-static RULE_263: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(32), unique: false, items: Some(&RULE_262) };
-static RULE_264: deep_contracts::StringRule = deep_contracts::StringRule { min: Some(1), max: Some(65536), format: None, pattern: None };
-static RULE_265: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_110) };
-static RULE_266: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(64), format: None, pattern: Some(&PATTERN_30) };
-static RULE_267: deep_contracts::StringRule = deep_contracts::StringRule { min: Some(1), max: Some(1024), format: None, pattern: None };
-static PATTERN_268: deep_contracts::Word = deep_contracts::Word(&[(65, 90), (97, 122), (48, 57)], &[(65, 90), (97, 122), (48, 57), (32, 32), (46, 46), (95, 95), (45, 45)]);
-static RULE_269: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(64), format: None, pattern: Some(&PATTERN_268) };
-static RULE_270: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_269) };
-static RULE_271: deep_contracts::MapRule = deep_contracts::MapRule { keys: &PATTERN_30, values: None };
-static RULE_272: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(1024), unique: false, items: Some(&RULE_6) };
-static RULE_273: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(1024), unique: false, items: None };
-static RULE_274: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_115);
-static RULE_275: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_144);
-static PATTERN_276: deep_contracts::Program = deep_contracts::Program::new("^(signal:SIG[A-Z0-9]+|requested|crashed)$");
-static RULE_277: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_276) };
-static RULE_278: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_193);
-static RULE_279: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(1.0), max: Some(2147483647.0), exclusive_min: None, exclusive_max: None };
-static RULE_280: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_161);
-static RULE_281: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_111);
-static PATTERN_282: deep_contracts::Program = deep_contracts::Program::new("^(you|rule:[0-9A-Za-z]+)$");
-static RULE_283: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_282) };
-static RULE_284: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_118);
-static PATTERN_285: deep_contracts::Program = deep_contracts::Program::new("^you$");
+static RULE_252: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(0.0), max: Some(4294967295.0), exclusive_min: None, exclusive_max: None };
+static RULE_253: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_252);
+static RULE_254: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(1.0), max: Some(64.0), exclusive_min: None, exclusive_max: None };
+static RULE_255: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_254);
+static RULE_256: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(0.0), max: Some(255.0), exclusive_min: None, exclusive_max: None };
+static PATTERN_257: deep_contracts::Word = deep_contracts::Word(&[(65, 90)], &[(65, 90), (48, 57), (95, 95)]);
+static RULE_258: deep_contracts::MapRule = deep_contracts::MapRule { keys: &PATTERN_257, values: None };
+static PATTERN_259: deep_contracts::Program = deep_contracts::Program::new("^[^\\s]+$");
+static RULE_260: deep_contracts::MapRule = deep_contracts::MapRule { keys: &PATTERN_259, values: Some(&RULE_3) };
+static RULE_261: deep_contracts::StringRule = deep_contracts::StringRule { min: Some(1), max: Some(4096), format: None, pattern: None };
+static RULE_262: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(256), unique: false, items: Some(&RULE_261) };
+static RULE_263: deep_contracts::MapRule = deep_contracts::MapRule { keys: &PATTERN_259, values: Some(&RULE_262) };
+static PATTERN_264: deep_contracts::Program = deep_contracts::Program::new("^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)*$");
+static RULE_265: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(128), format: None, pattern: Some(&PATTERN_264) };
+static RULE_266: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(32), unique: false, items: Some(&RULE_265) };
+static RULE_267: deep_contracts::StringRule = deep_contracts::StringRule { min: Some(1), max: Some(65536), format: None, pattern: None };
+static RULE_268: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_110) };
+static RULE_269: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(64), format: None, pattern: Some(&PATTERN_30) };
+static RULE_270: deep_contracts::StringRule = deep_contracts::StringRule { min: Some(1), max: Some(1024), format: None, pattern: None };
+static PATTERN_271: deep_contracts::Word = deep_contracts::Word(&[(65, 90), (97, 122), (48, 57)], &[(65, 90), (97, 122), (48, 57), (32, 32), (46, 46), (95, 95), (45, 45)]);
+static RULE_272: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(64), format: None, pattern: Some(&PATTERN_271) };
+static RULE_273: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_272) };
+static RULE_274: deep_contracts::MapRule = deep_contracts::MapRule { keys: &PATTERN_30, values: None };
+static RULE_275: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(1024), unique: false, items: Some(&RULE_6) };
+static RULE_276: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(1024), unique: false, items: None };
+static RULE_277: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_115);
+static RULE_278: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_144);
+static PATTERN_279: deep_contracts::Program = deep_contracts::Program::new("^(signal:SIG[A-Z0-9]+|requested|crashed)$");
+static RULE_280: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_279) };
+static RULE_281: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_193);
+static RULE_282: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(1.0), max: Some(2147483647.0), exclusive_min: None, exclusive_max: None };
+static RULE_283: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_161);
+static RULE_284: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_111);
+static PATTERN_285: deep_contracts::Program = deep_contracts::Program::new("^(you|rule:[0-9A-Za-z]+)$");
 static RULE_286: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_285) };
-static PATTERN_287: deep_contracts::Program = deep_contracts::Program::new("^(session:[0-9A-Za-z]+|repo:[0-9A-Za-z]+|all|you|person:[a-z0-9][a-z0-9-]{0,38})$");
-static RULE_288: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_287) };
-static RULE_289: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_283);
-static PATTERN_290: deep_contracts::Program = deep_contracts::Program::new("^(session:[0-9A-Za-z]+|hook|app|cli|core|mcp:[^\\s]+|ext:[^\\s]+)$");
+static RULE_287: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_118);
+static PATTERN_288: deep_contracts::Program = deep_contracts::Program::new("^you$");
+static RULE_289: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_288) };
+static PATTERN_290: deep_contracts::Program = deep_contracts::Program::new("^(session:[0-9A-Za-z]+|repo:[0-9A-Za-z]+|all|you|person:[a-z0-9][a-z0-9-]{0,38})$");
 static RULE_291: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_290) };
-static RULE_292: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(1.0), max: Some(4294967295.0), exclusive_min: None, exclusive_max: None };
-static PATTERN_293: deep_contracts::Program = deep_contracts::Program::new("^(exact|glob|prefix|pool\\([1-9][0-9]{0,5}\\))$");
-static RULE_294: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(16), format: None, pattern: Some(&PATTERN_293) };
-static RULE_295: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(1.0), max: Some(1000000.0), exclusive_min: None, exclusive_max: None };
-static RULE_296: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_0) };
-static RULE_297: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(1.0), max: Some(1000.0), exclusive_min: None, exclusive_max: None };
-static PATTERN_298: deep_contracts::Program = deep_contracts::Program::new("^[a-z_]+\\.machine@[0-9]+$");
-static RULE_299: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_298) };
-static PATTERN_300: deep_contracts::Program = deep_contracts::Program::new("^[a-z0-9][a-z0-9_-]{0,47}(\\.[a-z0-9][a-z0-9_-]{0,47}){0,7}$");
-static RULE_301: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_300) };
-static PATTERN_302: deep_contracts::Program = deep_contracts::Program::new("^(0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6][0-9]{0}|9223372036854775807|-([1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7][0-9]{0}|9223372036854775808))$");
-static RULE_303: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_302) };
-static PATTERN_304: deep_contracts::Handle = deep_contracts::Handle(&["notice"], false);
-static RULE_305: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_304) };
-static RULE_306: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_128);
-static PATTERN_307: deep_contracts::Hex = deep_contracts::Hex("", 128);
-static RULE_308: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(128), format: None, pattern: Some(&PATTERN_307) };
-static RULE_309: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(40), format: None, pattern: Some(&PATTERN_110) };
-static PATTERN_310: deep_contracts::Program = deep_contracts::Program::new("^session:[0-9A-Za-z]+#[A-Za-z0-9][A-Za-z0-9._-]*$");
-static RULE_311: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_310) };
-static RULE_312: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(10000), unique: false, items: None };
-static PATTERN_313: deep_contracts::Program = deep_contracts::Program::new("^reading:[0-9A-HJKMNP-TV-Z]{26}$");
+static RULE_292: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_286);
+static PATTERN_293: deep_contracts::Program = deep_contracts::Program::new("^(session:[0-9A-Za-z]+|hook|app|cli|core|mcp:[^\\s]+|ext:[^\\s]+)$");
+static RULE_294: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_293) };
+static RULE_295: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(1.0), max: Some(4294967295.0), exclusive_min: None, exclusive_max: None };
+static PATTERN_296: deep_contracts::Program = deep_contracts::Program::new("^(exact|glob|prefix|pool\\([1-9][0-9]{0,5}\\))$");
+static RULE_297: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(16), format: None, pattern: Some(&PATTERN_296) };
+static RULE_298: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(1.0), max: Some(1000000.0), exclusive_min: None, exclusive_max: None };
+static RULE_299: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_0) };
+static RULE_300: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(1.0), max: Some(1000.0), exclusive_min: None, exclusive_max: None };
+static PATTERN_301: deep_contracts::Program = deep_contracts::Program::new("^[a-z_]+\\.machine@[0-9]+$");
+static RULE_302: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_301) };
+static PATTERN_303: deep_contracts::Program = deep_contracts::Program::new("^[a-z0-9][a-z0-9_-]{0,47}(\\.[a-z0-9][a-z0-9_-]{0,47}){0,7}$");
+static RULE_304: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_303) };
+static PATTERN_305: deep_contracts::Program = deep_contracts::Program::new("^(0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6][0-9]{0}|9223372036854775807|-([1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7][0-9]{0}|9223372036854775808))$");
+static RULE_306: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_305) };
+static PATTERN_307: deep_contracts::Handle = deep_contracts::Handle(&["notice"], false);
+static RULE_308: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_307) };
+static RULE_309: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_128);
+static PATTERN_310: deep_contracts::Hex = deep_contracts::Hex("", 128);
+static RULE_311: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(128), format: None, pattern: Some(&PATTERN_310) };
+static RULE_312: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(40), format: None, pattern: Some(&PATTERN_110) };
+static PATTERN_313: deep_contracts::Program = deep_contracts::Program::new("^session:[0-9A-Za-z]+#[A-Za-z0-9][A-Za-z0-9._-]*$");
 static RULE_314: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_313) };
-static RULE_315: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(0.0), max: Some(100.0), exclusive_min: None, exclusive_max: None };
-static PATTERN_316: deep_contracts::Handle = deep_contracts::Handle(&["reading"], false);
+static RULE_315: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(10000), unique: false, items: None };
+static PATTERN_316: deep_contracts::Program = deep_contracts::Program::new("^reading:[0-9A-HJKMNP-TV-Z]{26}$");
 static RULE_317: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_316) };
-static RULE_318: deep_contracts::StringRule = deep_contracts::StringRule { min: Some(1), max: Some(120), format: None, pattern: None };
-static RULE_319: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(20), unique: false, items: None };
-static PATTERN_320: deep_contracts::Program = deep_contracts::Program::new("^ext:otlp$");
-static RULE_321: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_320) };
-static RULE_322: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: Some(1), max: Some(4096), unique: false, items: None };
-static PATTERN_323: deep_contracts::Program = deep_contracts::Program::new("^(session|ask):[0-9A-Za-z._-]+$");
-static RULE_324: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_323) };
-static PATTERN_325: deep_contracts::Program = deep_contracts::Program::new("^(session|ask)/[0-9A-Za-z._-]+$");
-static RULE_326: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_325) };
-static PATTERN_327: deep_contracts::Program = deep_contracts::Program::new("^(session|ask|job):[0-9A-Za-z._-]+$");
-static RULE_328: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_327) };
-static RULE_329: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_279) };
-static RULE_330: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(-2147483648.0), max: Some(2147483647.0), exclusive_min: None, exclusive_max: None };
-static RULE_331: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_330);
-static RULE_332: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: Some(1), max: Some(65536), unique: false, items: Some(&RULE_15) };
-static PATTERN_333: deep_contracts::Program = deep_contracts::Program::new("^[^=]+$");
-static RULE_334: deep_contracts::MapRule = deep_contracts::MapRule { keys: &PATTERN_333, values: Some(&RULE_15) };
-static RULE_335: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(65536), unique: false, items: Some(&RULE_6) };
-static RULE_336: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(65536), unique: false, items: Some(&RULE_15) };
-static RULE_337: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_143) };
-static RULE_338: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(0.0), max: Some(65535000.0), exclusive_min: None, exclusive_max: None };
-static PATTERN_339: deep_contracts::Program = deep_contracts::Program::new("^run:[0-9A-Z]{26}$");
-static RULE_340: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_339) };
-static PATTERN_341: deep_contracts::Program = deep_contracts::Program::new("^ext\\.[a-z0-9][a-z0-9_-]*\\.[a-z][a-z0-9_]*$");
-static RULE_342: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_341) };
-static RULE_343: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_340);
-static RULE_344: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(100.0), max: Some(599.0), exclusive_min: None, exclusive_max: None };
-static RULE_345: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_123);
-static RULE_346: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(100), unique: false, items: Some(&RULE_6) };
-static PATTERN_347: deep_contracts::Program = deep_contracts::Program::new("^(hook|core)$");
-static RULE_348: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_347) };
-static PATTERN_349: deep_contracts::Program = deep_contracts::Program::new("^[0-9A-Za-z_-]{1,64}$");
-static RULE_350: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_349) };
-static PATTERN_351: deep_contracts::Hex = deep_contracts::Hex("sha256:", 64);
-static RULE_352: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_351) };
-static RULE_353: deep_contracts::MapRule = deep_contracts::MapRule { keys: &PATTERN_186, values: Some(&RULE_202) };
-static RULE_354: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(16), unique: false, items: None };
-static PATTERN_355: deep_contracts::Handle = deep_contracts::Handle(&["staged"], false);
-static RULE_356: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_355) };
-static RULE_357: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: Some(1), max: None, unique: false, items: Some(&RULE_5) };
-static RULE_358: deep_contracts::MapRule = deep_contracts::MapRule { keys: &PATTERN_17, values: Some(&RULE_6) };
-static RULE_359: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: Some(0), max: None, unique: false, items: Some(&RULE_5) };
-static PATTERN_360: deep_contracts::Program = deep_contracts::Program::new("^(ev:[0-9a-f]{64}|[0-9a-f]{40})$");
-static RULE_361: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_360) };
-static PATTERN_362: deep_contracts::Program = deep_contracts::Program::new("^[0-9A-Za-z]+$");
-static RULE_363: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_362) };
-static PATTERN_364: deep_contracts::Program = deep_contracts::Program::new("^ext\\.[a-z0-9_-]+\\.[a-z][a-z0-9_]*$");
-static RULE_365: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_364) };
-static PATTERN_366: deep_contracts::Program = deep_contracts::Program::new("^ext:[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_-]*$");
-static RULE_367: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_366) };
-static PATTERN_368: deep_contracts::Program = deep_contracts::Program::new("^(app|cli|core)$");
-static RULE_369: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_368) };
-static PATTERN_370: deep_contracts::Handle = deep_contracts::Handle(&["term"], false);
-static RULE_371: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_370) };
-static RULE_372: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(-1.0), max: Some(9007199254740991.0), exclusive_min: None, exclusive_max: None };
-static RULE_373: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_252);
-static RULE_374: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_63);
-static RULE_375: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_123) };
-static PATTERN_376: deep_contracts::Program = deep_contracts::Program::new("^[0-9A-Za-z_-]+$");
-static RULE_377: deep_contracts::StringRule = deep_contracts::StringRule { min: Some(1), max: Some(8192), format: None, pattern: Some(&PATTERN_376) };
-static PATTERN_378: deep_contracts::Program = deep_contracts::Program::new("^req:[0-9A-Za-z]+#R[1-9][0-9]*$");
-static RULE_379: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_378) };
-static RULE_380: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_144) };
-static RULE_381: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_216) };
-static RULE_382: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_378) };
-static RULE_383: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_337) };
-static RULE_384: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_215) };
-static RULE_385: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_384) };
-static RULE_386: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_126) };
-static RULE_387: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_160) };
-static RULE_388: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(10000), unique: false, items: Some(&RULE_6) };
+static RULE_318: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(0.0), max: Some(100.0), exclusive_min: None, exclusive_max: None };
+static PATTERN_319: deep_contracts::Handle = deep_contracts::Handle(&["reading"], false);
+static RULE_320: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_319) };
+static RULE_321: deep_contracts::StringRule = deep_contracts::StringRule { min: Some(1), max: Some(120), format: None, pattern: None };
+static RULE_322: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(20), unique: false, items: None };
+static PATTERN_323: deep_contracts::Program = deep_contracts::Program::new("^ext:otlp$");
+static RULE_324: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_323) };
+static RULE_325: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: Some(1), max: Some(4096), unique: false, items: None };
+static PATTERN_326: deep_contracts::Program = deep_contracts::Program::new("^(session|ask):[0-9A-Za-z._-]+$");
+static RULE_327: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_326) };
+static PATTERN_328: deep_contracts::Program = deep_contracts::Program::new("^(session|ask)/[0-9A-Za-z._-]+$");
+static RULE_329: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_328) };
+static PATTERN_330: deep_contracts::Program = deep_contracts::Program::new("^(session|ask|job):[0-9A-Za-z._-]+$");
+static RULE_331: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_330) };
+static RULE_332: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_282) };
+static RULE_333: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(-2147483648.0), max: Some(2147483647.0), exclusive_min: None, exclusive_max: None };
+static RULE_334: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_333);
+static RULE_335: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: Some(1), max: Some(65536), unique: false, items: Some(&RULE_15) };
+static PATTERN_336: deep_contracts::Program = deep_contracts::Program::new("^[^=]+$");
+static RULE_337: deep_contracts::MapRule = deep_contracts::MapRule { keys: &PATTERN_336, values: Some(&RULE_15) };
+static RULE_338: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(65536), unique: false, items: Some(&RULE_6) };
+static RULE_339: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(65536), unique: false, items: Some(&RULE_15) };
+static RULE_340: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_143) };
+static RULE_341: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(0.0), max: Some(65535000.0), exclusive_min: None, exclusive_max: None };
+static PATTERN_342: deep_contracts::Program = deep_contracts::Program::new("^run:[0-9A-Z]{26}$");
+static RULE_343: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_342) };
+static PATTERN_344: deep_contracts::Program = deep_contracts::Program::new("^ext\\.[a-z0-9][a-z0-9_-]*\\.[a-z][a-z0-9_]*$");
+static RULE_345: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_344) };
+static RULE_346: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_343);
+static RULE_347: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(100.0), max: Some(599.0), exclusive_min: None, exclusive_max: None };
+static RULE_348: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_123);
+static RULE_349: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(100), unique: false, items: Some(&RULE_6) };
+static PATTERN_350: deep_contracts::Program = deep_contracts::Program::new("^(hook|core)$");
+static RULE_351: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_350) };
+static PATTERN_352: deep_contracts::Program = deep_contracts::Program::new("^[0-9A-Za-z_-]{1,64}$");
+static RULE_353: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_352) };
+static PATTERN_354: deep_contracts::Hex = deep_contracts::Hex("sha256:", 64);
+static RULE_355: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_354) };
+static RULE_356: deep_contracts::MapRule = deep_contracts::MapRule { keys: &PATTERN_186, values: Some(&RULE_202) };
+static RULE_357: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(16), unique: false, items: None };
+static PATTERN_358: deep_contracts::Handle = deep_contracts::Handle(&["staged"], false);
+static RULE_359: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_358) };
+static RULE_360: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: Some(1), max: None, unique: false, items: Some(&RULE_5) };
+static RULE_361: deep_contracts::MapRule = deep_contracts::MapRule { keys: &PATTERN_17, values: Some(&RULE_6) };
+static RULE_362: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: Some(0), max: None, unique: false, items: Some(&RULE_5) };
+static PATTERN_363: deep_contracts::Program = deep_contracts::Program::new("^(ev:[0-9a-f]{64}|[0-9a-f]{40})$");
+static RULE_364: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_363) };
+static PATTERN_365: deep_contracts::Program = deep_contracts::Program::new("^[0-9A-Za-z]+$");
+static RULE_366: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_365) };
+static PATTERN_367: deep_contracts::Program = deep_contracts::Program::new("^ext\\.[a-z0-9_-]+\\.[a-z][a-z0-9_]*$");
+static RULE_368: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_367) };
+static PATTERN_369: deep_contracts::Program = deep_contracts::Program::new("^ext:[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_-]*$");
+static RULE_370: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_369) };
+static PATTERN_371: deep_contracts::Program = deep_contracts::Program::new("^(app|cli|core)$");
+static RULE_372: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_371) };
+static PATTERN_373: deep_contracts::Handle = deep_contracts::Handle(&["term"], false);
+static RULE_374: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_373) };
+static RULE_375: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(-1.0), max: Some(9007199254740991.0), exclusive_min: None, exclusive_max: None };
+static RULE_376: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_256);
+static RULE_377: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_63);
+static RULE_378: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_123) };
+static PATTERN_379: deep_contracts::Program = deep_contracts::Program::new("^[0-9A-Za-z_-]+$");
+static RULE_380: deep_contracts::StringRule = deep_contracts::StringRule { min: Some(1), max: Some(8192), format: None, pattern: Some(&PATTERN_379) };
+static PATTERN_381: deep_contracts::Program = deep_contracts::Program::new("^req:[0-9A-Za-z]+#R[1-9][0-9]*$");
+static RULE_382: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_381) };
+static RULE_383: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_144) };
+static RULE_384: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_216) };
+static RULE_385: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_381) };
+static RULE_386: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_340) };
+static RULE_387: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_215) };
+static RULE_388: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: None, unique: false, items: Some(&RULE_387) };
+static RULE_389: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_126) };
+static RULE_390: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: None, format: None, pattern: Some(&PATTERN_160) };
+static RULE_391: deep_contracts::ArrayRule = deep_contracts::ArrayRule { min: None, max: Some(10000), unique: false, items: Some(&RULE_6) };
 
 deep_contracts::hub! {{
 #[derive(Debug, Clone, PartialEq)]
@@ -10339,6 +10342,48 @@ deep_contracts::record!(HeavyCommandV2 {
 
 deep_contracts::hub! {{
 #[derive(Debug, Clone, PartialEq)]
+pub struct HelperCrashedKind;
+
+impl Contract for HelperCrashedKind {
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        deep_contracts::constant(node, at, "\"helper.crashed\"").map(|()| Self)
+    }
+    fn write_json(&self, out: &mut String) {
+        out.push_str("\"helper.crashed\"");
+    }
+}
+
+deep_contracts::enumeration!(HelperCrashedDataReason ["exited" => Ok(Self::Exited), "timeout" => Ok(Self::Timeout)]);
+
+deep_contracts::record!(HelperCrashedData {
+    pub helper: String => req, RULE_6;
+    pub build: String => req, RULE_99;
+    pub exit: Option<i64> => req, RULE_253;
+    pub signal: Option<i64> => req, RULE_255;
+    pub reason: HelperCrashedDataReason => req;
+    pub call: Option<String> => req, RULE_109;
+    pub sent: Option<String> => req, RULE_109;
+    pub revisions: Option<String> => req, RULE_109;
+    pub stderr: String => req, RULE_99;
+} [req build, req call, req exit, req helper, req reason, req revisions, req sent, req signal, req stderr]);
+
+deep_contracts::record!(HelperCrashed {
+    pub v: AcceptanceStateV => req;
+    pub id: String => req, RULE_0;
+    pub kind: HelperCrashedKind => req;
+    pub writer: AcceptanceStateWriter => req;
+    pub actor: String => req, RULE_3;
+    pub scope: String => req, RULE_3;
+    pub ts: i64 => req, RULE_4;
+    pub seq: deep_contracts::Seq => opt;
+    pub log_pos: i64 => opt, RULE_5;
+    pub data: HelperCrashedData => req;
+    pub evidence: Vec<String> => opt, RULE_9;
+} [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, req ts, req v, req writer]);
+} {}}
+
+deep_contracts::hub! {{
+#[derive(Debug, Clone, PartialEq)]
 pub struct HoldsWatchKind;
 
 impl Contract for HoldsWatchKind {
@@ -10370,6 +10415,32 @@ deep_contracts::record!(HoldsWatch {
     pub seq: deep_contracts::Seq => opt;
     pub log_pos: i64 => opt, RULE_5;
     pub data: HoldsWatchData => req;
+    pub evidence: Vec<String> => opt, RULE_9;
+} [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, opt subject, req ts, req v, req writer]);
+} {}}
+
+deep_contracts::hub! {{
+deep_contracts::enumeration!(HoldsWatchV2DataCause ["off" => Ok(Self::Off), "checks" => Ok(Self::Checks), "version" => Ok(Self::Version), "hooks" => Ok(Self::Hooks), "payload" => Ok(Self::Payload)]);
+
+deep_contracts::record!(HoldsWatchV2Data {
+    pub cause: HoldsWatchV2DataCause => req;
+    pub on: bool => req;
+    pub version: String => opt, RULE_6;
+    pub field: String => opt, RULE_6;
+} [req cause, opt field, req on, opt version]);
+
+deep_contracts::record!(HoldsWatchV2 {
+    pub v: AgentStopV2V => req;
+    pub id: String => req, RULE_0;
+    pub kind: HoldsWatchKind => req;
+    pub subject: String => opt, RULE_2;
+    pub writer: AcceptanceStateWriter => req;
+    pub actor: String => req, RULE_3;
+    pub scope: String => req, RULE_3;
+    pub ts: i64 => req, RULE_4;
+    pub seq: deep_contracts::Seq => opt;
+    pub log_pos: i64 => opt, RULE_5;
+    pub data: HoldsWatchV2Data => req;
     pub evidence: Vec<String> => opt, RULE_9;
 } [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, opt subject, req ts, req v, req writer]);
 } {}}
@@ -10422,7 +10493,7 @@ deep_contracts::record!(HookJoined {
 
 deep_contracts::hook! {{
 deep_contracts::record!(HookReply {
-    pub exit: i64 => req, RULE_252;
+    pub exit: i64 => req, RULE_256;
     pub stdout: String => req;
     pub stderr: String => req;
 } [req exit, req stderr, req stdout]);
@@ -10431,7 +10502,7 @@ deep_contracts::record!(HookReply {
 deep_contracts::hook! {{
 deep_contracts::record!(HookReplyV2 {
     pub v: HookAckV2V => req;
-    pub exit: i64 => req, RULE_252;
+    pub exit: i64 => req, RULE_256;
     pub stdout: String => req;
     pub stderr: String => req;
 } [req exit, req stderr, req stdout, req v]);
@@ -10444,8 +10515,8 @@ deep_contracts::record!(HookRequest {
     pub event: String => req, RULE_3;
     pub seq: deep_contracts::Seq => req;
     pub id: String => req, RULE_0;
-    pub pid: i64 => req, RULE_253;
-    pub ppid: i64 => req, RULE_253;
+    pub pid: i64 => req, RULE_252;
+    pub ppid: i64 => req, RULE_252;
     pub matched: Vec<String> => req, RULE_40;
     pub payload: deep_contracts::Value => req;
 } [req agent, req event, req id, req matched, req payload, req pid, req ppid, req seq, req v]);
@@ -10458,29 +10529,29 @@ deep_contracts::record!(HookRequestV2 {
     pub event: String => req, RULE_3;
     pub seq: deep_contracts::Seq => req;
     pub id: String => req, RULE_0;
-    pub pid: i64 => req, RULE_253;
-    pub ppid: i64 => req, RULE_253;
+    pub pid: i64 => req, RULE_252;
+    pub ppid: i64 => req, RULE_252;
     pub matched: Vec<String> => req, RULE_40;
     pub payload: deep_contracts::Value => req;
     pub late: bool => opt;
-    pub billing: std::collections::BTreeMap<String, bool> => opt, RULE_255;
+    pub billing: std::collections::BTreeMap<String, bool> => opt, RULE_258;
 } [req agent, opt billing, req event, req id, opt late, req matched, req payload, req pid, req ppid, req seq, req v]);
 } {}}
 
 deep_contracts::hook! {{
 deep_contracts::record!(HookRequestV3Heavy {
     pub name: String => req, RULE_53;
-    pub kinds: Vec<String> => req, RULE_263;
-    pub form: String => req, RULE_264;
+    pub kinds: Vec<String> => req, RULE_266;
+    pub form: String => req, RULE_267;
 } [req form, req kinds, req name]);
 
 deep_contracts::record!(HookRequestV3Reach {
-    pub writes: Vec<String> => req, RULE_259;
+    pub writes: Vec<String> => req, RULE_262;
     pub known: bool => req;
 } [req known, req writes]);
 
 deep_contracts::record!(HookRequestV3Head {
-    pub sha: String => req, RULE_265;
+    pub sha: String => req, RULE_268;
     pub branch: Option<String> => req, RULE_14;
 } [req branch, req sha]);
 
@@ -10490,17 +10561,17 @@ deep_contracts::record!(HookRequestV3 {
     pub event: String => req, RULE_3;
     pub seq: deep_contracts::Seq => req;
     pub id: String => req, RULE_0;
-    pub pid: i64 => req, RULE_253;
-    pub ppid: i64 => req, RULE_253;
+    pub pid: i64 => req, RULE_252;
+    pub ppid: i64 => req, RULE_252;
     pub matched: Vec<String> => req, RULE_40;
-    pub notes: std::collections::BTreeMap<String, String> => opt, RULE_257;
-    pub stage: std::collections::BTreeMap<String, Vec<String>> => opt, RULE_260;
+    pub notes: std::collections::BTreeMap<String, String> => opt, RULE_260;
+    pub stage: std::collections::BTreeMap<String, Vec<String>> => opt, RULE_263;
     pub heavy: HookRequestV3Heavy => opt;
     pub reach: HookRequestV3Reach => opt;
     pub payload: deep_contracts::Value => req;
     pub late: bool => opt;
-    pub billing: std::collections::BTreeMap<String, bool> => opt, RULE_255;
-    pub route: std::collections::BTreeMap<String, bool> => opt, RULE_255;
+    pub billing: std::collections::BTreeMap<String, bool> => opt, RULE_258;
+    pub route: std::collections::BTreeMap<String, bool> => opt, RULE_258;
     pub inbox: String => opt, RULE_6;
     pub head: HookRequestV3Head => opt;
 } [req agent, opt billing, req event, opt head, opt heavy, req id, opt inbox, opt late, req matched, opt notes, req payload, req pid, req ppid, opt reach, opt route, req seq, opt stage, req v]);
@@ -10571,7 +10642,7 @@ impl Contract for HookTemplateFieldsValueOneOfType {
 
 deep_contracts::record!(HookTemplateFieldsValueOneOf {
     pub r#type: HookTemplateFieldsValueOneOfType => req "type";
-    pub values: Vec<String> => req, RULE_270;
+    pub values: Vec<String> => req, RULE_273;
 } [req r#type "type", req values]);
 
 #[derive(Debug, Clone, PartialEq)]
@@ -10603,10 +10674,10 @@ impl Contract for HookTemplateFieldsValue {
 }
 
 deep_contracts::record!(HookTemplate {
-    pub name: String => req, RULE_266;
+    pub name: String => req, RULE_269;
     pub hook: HookTemplateHook => req;
-    pub text: String => req, RULE_267;
-    pub fields: std::collections::BTreeMap<String, HookTemplateFieldsValue> => req, RULE_271;
+    pub text: String => req, RULE_270;
+    pub fields: std::collections::BTreeMap<String, HookTemplateFieldsValue> => req, RULE_274;
 } [req fields, req hook, req name, req text]);
 } {}}
 
@@ -10633,12 +10704,12 @@ deep_contracts::record!(HostChangedDataFingerprintItem {
 deep_contracts::record!(HostChangedData {
     pub host: String => req, RULE_6;
     pub change: String => req, RULE_6;
-    pub changes: Vec<String> => req, RULE_272;
+    pub changes: Vec<String> => req, RULE_275;
     pub undo: Option<String> => req, RULE_14;
     pub grant: HostChangedDataGrant => req;
-    pub fingerprint: Vec<HostChangedDataFingerprintItem> => req, RULE_273;
-    pub ask: Option<String> => req, RULE_274;
-    pub run: Option<String> => req, RULE_275;
+    pub fingerprint: Vec<HostChangedDataFingerprintItem> => req, RULE_276;
+    pub ask: Option<String> => req, RULE_277;
+    pub run: Option<String> => req, RULE_278;
 } [req ask, req change, req changes, req fingerprint, req grant, req host, req run, req undo]);
 
 deep_contracts::record!(HostChanged {
@@ -10723,11 +10794,11 @@ deep_contracts::record!(HostUndoneDataStopped {
 deep_contracts::record!(HostUndoneData {
     pub host: String => req, RULE_6;
     pub grant: HostChangedDataGrant => req;
-    pub undone: Vec<HostUndoneDataUndoneItem> => req, RULE_273;
-    pub left: Vec<HostUndoneDataUndoneItem> => req, RULE_273;
+    pub undone: Vec<HostUndoneDataUndoneItem> => req, RULE_276;
+    pub left: Vec<HostUndoneDataUndoneItem> => req, RULE_276;
     pub partial: bool => req;
     pub stopped: Option<HostUndoneDataStopped> => req;
-    pub run: Option<String> => req, RULE_275;
+    pub run: Option<String> => req, RULE_278;
 } [req grant, req host, req left, req partial, req run, req stopped, req undone]);
 
 deep_contracts::record!(HostUndone {
@@ -10759,7 +10830,7 @@ impl Contract for HubStoppedKind {
 }
 
 deep_contracts::record!(HubStoppedData {
-    pub reason: String => req, RULE_277;
+    pub reason: String => req, RULE_280;
 } [req reason]);
 
 deep_contracts::record!(HubStopped {
@@ -10803,7 +10874,7 @@ deep_contracts::record!(IssueDraftedData {
     pub task_ref: String => req, RULE_6;
     pub issue: String => req, RULE_6;
     pub because: IssueDraftedDataBecause => req;
-    pub decision: Option<String> => req, RULE_278;
+    pub decision: Option<String> => req, RULE_281;
     pub title: String => req, RULE_6;
     pub items: Vec<IssueDraftedDataItemsItem> => req, RULE_219;
     pub follow_up: String => req, RULE_6;
@@ -10894,8 +10965,8 @@ deep_contracts::record!(JobEndedV2Data {
     pub lingered: Vec<String> => opt, RULE_13;
     pub from: i64 => opt, RULE_4;
     pub to: i64 => opt, RULE_4;
-    pub pid: i64 => opt, RULE_279;
-    pub pgid: i64 => opt, RULE_279;
+    pub pid: i64 => opt, RULE_282;
+    pub pgid: i64 => opt, RULE_282;
     pub start: String => opt, RULE_6;
     pub result: String => opt, RULE_15;
 } [opt binary, opt cause, opt cost_usd, opt from, req job, opt lingered, opt model, opt pgid, opt pid, opt refused, opt result, opt session, opt start, req state, opt to, opt usage]);
@@ -10931,8 +11002,8 @@ deep_contracts::record!(JobEndedV3Data {
     pub lingered: Vec<String> => opt, RULE_13;
     pub from: i64 => opt, RULE_4;
     pub to: i64 => opt, RULE_4;
-    pub pid: i64 => opt, RULE_279;
-    pub pgid: i64 => opt, RULE_279;
+    pub pid: i64 => opt, RULE_282;
+    pub pgid: i64 => opt, RULE_282;
     pub start: String => opt, RULE_6;
     pub result: String => opt, RULE_15;
 } [opt binary, opt cause, opt cost_gpu_hours, opt cost_usd, opt from, req job, opt lingered, opt model, opt pgid, opt pid, opt refused, opt result, opt session, opt start, req state, opt to, opt usage]);
@@ -11097,7 +11168,7 @@ deep_contracts::record!(LandingIntentData {
     pub main: String => req, RULE_111;
     pub commit: String => req, RULE_111;
     pub tree: String => req, RULE_111;
-    pub claim: Option<String> => req, RULE_280;
+    pub claim: Option<String> => req, RULE_283;
     pub outcome: LandingIntentDataOutcome => req;
     pub checkout: String => req, RULE_6;
     pub window: Vec<String> => req, RULE_13;
@@ -11143,11 +11214,11 @@ deep_contracts::record!(LandingMadeData {
     pub repo: String => req, RULE_6;
     pub pr: i64 => req, RULE_5;
     pub issue: i64 => req, RULE_5;
-    pub head: Option<String> => req, RULE_281;
-    pub main: Option<String> => req, RULE_281;
-    pub commit: Option<String> => req, RULE_281;
-    pub tree: Option<String> => req, RULE_281;
-    pub claim: Option<String> => req, RULE_280;
+    pub head: Option<String> => req, RULE_284;
+    pub main: Option<String> => req, RULE_284;
+    pub commit: Option<String> => req, RULE_284;
+    pub tree: Option<String> => req, RULE_284;
+    pub claim: Option<String> => req, RULE_283;
     pub outcome: LandingMadeDataOutcome => req;
     pub files: Vec<String> => req, RULE_13;
     pub open: Vec<String> => req, RULE_13;
@@ -11302,8 +11373,8 @@ deep_contracts::record!(LearnAppliedDataLearned {
     pub evidence: Vec<LearnAppliedEvidenceItem> => req, RULE_80;
     pub scope: String => req, RULE_195;
     pub replay: Option<LearnAppliedReplayValue> => req;
-    pub applied_by: String => req, RULE_283;
-    pub supersedes: Option<String> => req, RULE_284;
+    pub applied_by: String => req, RULE_286;
+    pub supersedes: Option<String> => req, RULE_287;
 } [req applied_by, req diff, req evidence, req layer, req replay, req scope, req supersedes, req target]);
 
 #[derive(Debug, Clone, PartialEq)]
@@ -11325,8 +11396,8 @@ deep_contracts::record!(LearnAppliedDataBase {
     pub evidence: Vec<LearnAppliedEvidenceItem> => req, RULE_80;
     pub scope: String => req, RULE_195;
     pub replay: Option<LearnAppliedReplayValue> => req;
-    pub applied_by: String => req, RULE_286;
-    pub supersedes: Option<String> => req, RULE_284;
+    pub applied_by: String => req, RULE_289;
+    pub supersedes: Option<String> => req, RULE_287;
 } [req applied_by, req diff, req evidence, req layer, req replay, req scope, req supersedes, req target]);
 
 #[derive(Debug, Clone, PartialEq)]
@@ -11379,10 +11450,10 @@ deep_contracts::record!(LearnAppliedV2DataLearned {
     pub target: String => req, RULE_6;
     pub diff: String => req, RULE_6;
     pub evidence: Vec<LearnAppliedEvidenceItem> => req, RULE_80;
-    pub scope: String => req, RULE_288;
+    pub scope: String => req, RULE_291;
     pub replay: Option<LearnAppliedReplayValue> => req;
-    pub applied_by: String => req, RULE_283;
-    pub supersedes: Option<String> => req, RULE_284;
+    pub applied_by: String => req, RULE_286;
+    pub supersedes: Option<String> => req, RULE_287;
 } [req applied_by, req diff, req evidence, req layer, req replay, req scope, req supersedes, req target]);
 
 deep_contracts::record!(LearnAppliedV2DataBase {
@@ -11390,10 +11461,10 @@ deep_contracts::record!(LearnAppliedV2DataBase {
     pub target: String => req, RULE_6;
     pub diff: String => req, RULE_6;
     pub evidence: Vec<LearnAppliedEvidenceItem> => req, RULE_80;
-    pub scope: String => req, RULE_288;
+    pub scope: String => req, RULE_291;
     pub replay: Option<LearnAppliedReplayValue> => req;
-    pub applied_by: String => req, RULE_286;
-    pub supersedes: Option<String> => req, RULE_284;
+    pub applied_by: String => req, RULE_289;
+    pub supersedes: Option<String> => req, RULE_287;
 } [req applied_by, req diff, req evidence, req layer, req replay, req scope, req supersedes, req target]);
 
 #[derive(Debug, Clone, PartialEq)]
@@ -11460,8 +11531,8 @@ deep_contracts::record!(LearnProposedDataLearned {
     pub evidence: Vec<LearnAppliedEvidenceItem> => req, RULE_80;
     pub scope: String => req, RULE_195;
     pub replay: Option<LearnAppliedReplayValue> => req;
-    pub applied_by: Option<String> => req, RULE_289;
-    pub supersedes: Option<String> => req, RULE_284;
+    pub applied_by: Option<String> => req, RULE_292;
+    pub supersedes: Option<String> => req, RULE_287;
 } [req applied_by, req diff, req evidence, req layer, req replay, req scope, req supersedes, req target]);
 
 #[derive(Debug, Clone, PartialEq)]
@@ -11528,8 +11599,8 @@ deep_contracts::record!(LearnRolledBackDataLearned {
     pub evidence: Vec<LearnAppliedEvidenceItem> => req;
     pub scope: String => req, RULE_195;
     pub replay: Option<LearnAppliedReplayValue> => req;
-    pub applied_by: Option<String> => req, RULE_289;
-    pub supersedes: Option<String> => req, RULE_284;
+    pub applied_by: Option<String> => req, RULE_292;
+    pub supersedes: Option<String> => req, RULE_287;
 } [req applied_by, req diff, req evidence, req layer, req replay, req scope, req supersedes, req target]);
 
 deep_contracts::record!(LearnRolledBackDataBase {
@@ -11539,8 +11610,8 @@ deep_contracts::record!(LearnRolledBackDataBase {
     pub evidence: Vec<LearnAppliedEvidenceItem> => req;
     pub scope: String => req, RULE_195;
     pub replay: Option<LearnAppliedReplayValue> => req;
-    pub applied_by: String => req, RULE_286;
-    pub supersedes: Option<String> => req, RULE_284;
+    pub applied_by: String => req, RULE_289;
+    pub supersedes: Option<String> => req, RULE_287;
 } [req applied_by, req diff, req evidence, req layer, req replay, req scope, req supersedes, req target]);
 
 #[derive(Debug, Clone, PartialEq)]
@@ -11593,10 +11664,10 @@ deep_contracts::record!(LearnRolledBackV2DataLearned {
     pub target: String => req, RULE_6;
     pub diff: String => req, RULE_6;
     pub evidence: Vec<LearnAppliedEvidenceItem> => req;
-    pub scope: String => req, RULE_288;
+    pub scope: String => req, RULE_291;
     pub replay: Option<LearnAppliedReplayValue> => req;
-    pub applied_by: Option<String> => req, RULE_289;
-    pub supersedes: Option<String> => req, RULE_284;
+    pub applied_by: Option<String> => req, RULE_292;
+    pub supersedes: Option<String> => req, RULE_287;
 } [req applied_by, req diff, req evidence, req layer, req replay, req scope, req supersedes, req target]);
 
 deep_contracts::record!(LearnRolledBackV2DataBase {
@@ -11604,10 +11675,10 @@ deep_contracts::record!(LearnRolledBackV2DataBase {
     pub target: String => req, RULE_6;
     pub diff: String => req, RULE_6;
     pub evidence: Vec<LearnAppliedEvidenceItem> => req;
-    pub scope: String => req, RULE_288;
+    pub scope: String => req, RULE_291;
     pub replay: Option<LearnAppliedReplayValue> => req;
-    pub applied_by: String => req, RULE_286;
-    pub supersedes: Option<String> => req, RULE_284;
+    pub applied_by: String => req, RULE_289;
+    pub supersedes: Option<String> => req, RULE_287;
 } [req applied_by, req diff, req evidence, req layer, req replay, req scope, req supersedes, req target]);
 
 #[derive(Debug, Clone, PartialEq)]
@@ -11740,7 +11811,7 @@ deep_contracts::enumeration!(LeaseAcquiredDataMode ["exclusive" => Ok(Self::Excl
 
 deep_contracts::record!(LeaseAcquiredData {
     pub resource: LeaseAcquiredDataResource => req;
-    pub holder: String => req, RULE_291;
+    pub holder: String => req, RULE_294;
     pub mode: LeaseAcquiredDataMode => req;
     pub expires: i64 => req, RULE_4;
 } [req expires, req holder, req mode, req resource]);
@@ -11763,13 +11834,13 @@ deep_contracts::record!(LeaseAcquired {
 
 deep_contracts::hub! {{
 deep_contracts::record!(LeaseAcquiredV2DataAgent {
-    pub pid: i64 => req, RULE_279;
+    pub pid: i64 => req, RULE_282;
     pub start: String => req, RULE_6;
 } [req pid, req start]);
 
 deep_contracts::record!(LeaseAcquiredV2Data {
     pub resource: LeaseAcquiredDataResource => req;
-    pub holder: String => req, RULE_291;
+    pub holder: String => req, RULE_294;
     pub mode: LeaseAcquiredDataMode => req;
     pub expires: i64 => req, RULE_4;
     pub run: String => opt, RULE_144;
@@ -11795,10 +11866,10 @@ deep_contracts::record!(LeaseAcquiredV2 {
 deep_contracts::hub! {{
 deep_contracts::record!(LeaseAcquiredV3Data {
     pub resource: LeaseAcquiredDataResource => req;
-    pub holder: String => req, RULE_291;
+    pub holder: String => req, RULE_294;
     pub mode: LeaseAcquiredDataMode => req;
     pub expires: i64 => req, RULE_4;
-    pub units: i64 => opt, RULE_292;
+    pub units: i64 => opt, RULE_295;
     pub run: String => opt, RULE_144;
     pub agent: LeaseAcquiredV2DataAgent => opt;
 } [opt agent, req expires, req holder, req mode, req resource, opt run, opt units]);
@@ -11822,10 +11893,10 @@ deep_contracts::record!(LeaseAcquiredV3 {
 deep_contracts::hub! {{
 deep_contracts::record!(LeaseAcquiredV4Data {
     pub resource: LeaseAcquiredDataResource => req;
-    pub holder: String => req, RULE_291;
+    pub holder: String => req, RULE_294;
     pub mode: LeaseAcquiredDataMode => req;
     pub expires: i64 => req, RULE_4;
-    pub units: i64 => opt, RULE_292;
+    pub units: i64 => opt, RULE_295;
     pub run: String => opt, RULE_144;
     pub agent: LeaseAcquiredV2DataAgent => opt;
     pub asked: i64 => opt, RULE_4;
@@ -11878,9 +11949,9 @@ deep_contracts::record!(LeaseDenied {
 
 deep_contracts::hub! {{
 deep_contracts::record!(LeaseKind {
-    pub name: String => req, RULE_262;
-    pub r#match: String => req "match", RULE_294;
-    pub cap: i64 => req, RULE_295;
+    pub name: String => req, RULE_265;
+    pub r#match: String => req "match", RULE_297;
+    pub cap: i64 => req, RULE_298;
     pub cooldown: i64 => req, RULE_4;
     pub cost: f64 => req, RULE_63;
 } [req cap, req cooldown, req cost, req r#match "match", req name]);
@@ -11918,10 +11989,10 @@ deep_contracts::record!(LeaseReleased {
 deep_contracts::hub! {{
 deep_contracts::record!(LeaseReleasedV2Data {
     pub resource: LeaseAcquiredDataResource => req;
-    pub holder: String => req, RULE_291;
+    pub holder: String => req, RULE_294;
     pub mode: LeaseAcquiredDataMode => req;
     pub expires: i64 => req, RULE_4;
-    pub proof: Vec<String> => req, RULE_296;
+    pub proof: Vec<String> => req, RULE_299;
 } [req expires, req holder, req mode, req proof, req resource]);
 
 deep_contracts::record!(LeaseReleasedV2 {
@@ -12361,8 +12432,8 @@ deep_contracts::enumeration!(ModelCallDataOutcome ["retry" => Ok(Self::Retry), "
 
 deep_contracts::record!(ModelCallData {
     pub outcome: ModelCallDataOutcome => req;
-    pub attempt: i64 => opt, RULE_297;
-    pub max: i64 => opt, RULE_297;
+    pub attempt: i64 => opt, RULE_300;
+    pub max: i64 => opt, RULE_300;
     pub cause: AdapterFactsV12RetryCause => opt;
     pub at: i64 => req, RULE_4;
     pub record: String => req, RULE_6;
@@ -12399,7 +12470,7 @@ impl Contract for MoveRefusedKind {
 
 deep_contracts::record!(MoveRefusedData {
     pub object: String => req, RULE_6;
-    pub table: String => req, RULE_299;
+    pub table: String => req, RULE_302;
     pub state: String => req, RULE_6;
     pub event: String => req, RULE_6;
     pub event_id: String => req, RULE_0;
@@ -12442,7 +12513,7 @@ deep_contracts::record!(NoteClosedData {
     pub note: String => req, RULE_0;
     pub by: NoteClosedDataBy => req;
     pub rev: i64 => req, RULE_4;
-    pub run: Option<String> => req, RULE_275;
+    pub run: Option<String> => req, RULE_278;
 } [req by, req note, req rev, req run]);
 
 deep_contracts::record!(NoteClosed {
@@ -12486,9 +12557,9 @@ deep_contracts::record!(NoteOpenedDataRegion {
 deep_contracts::record!(NoteOpenedData {
     pub note: String => req, RULE_0;
     pub doc: String => req, RULE_175;
-    pub item: String => req, RULE_301;
+    pub item: String => req, RULE_304;
     pub rev: i64 => req, RULE_4;
-    pub t: String => opt, RULE_303;
+    pub t: String => opt, RULE_306;
     pub region: NoteOpenedDataRegion => req;
     pub text: String => req, RULE_6;
 } [req doc, req item, req note, req region, req rev, opt t, req text]);
@@ -12527,9 +12598,9 @@ deep_contracts::enumeration!(NoticeDeliveredDataType ["interface" => Ok(Self::In
 deep_contracts::enumeration!(NoticeDeliveredDataVia ["SessionStart" => Ok(Self::SessionStart), "UserPromptSubmit" => Ok(Self::UserPromptSubmit), "PreToolUse" => Ok(Self::PreToolUse), "PostToolUse" => Ok(Self::PostToolUse), "waiter" => Ok(Self::Waiter)]);
 
 deep_contracts::record!(NoticeDeliveredData {
-    pub notice: String => req, RULE_305;
+    pub notice: String => req, RULE_308;
     pub r#type: NoticeDeliveredDataType => req "type";
-    pub source: Option<String> => req, RULE_306;
+    pub source: Option<String> => req, RULE_309;
     pub target: String => req, RULE_128;
     pub files: Vec<String> => req, RULE_13;
     pub pr: Option<i64> => req, RULE_93;
@@ -12561,9 +12632,9 @@ deep_contracts::enumeration!(NoticeDeliveredV2DataType ["interface" => Ok(Self::
 deep_contracts::enumeration!(NoticeDeliveredV2DataVia ["SessionStart" => Ok(Self::SessionStart), "UserPromptSubmit" => Ok(Self::UserPromptSubmit), "PreToolUse" => Ok(Self::PreToolUse), "PostToolUse" => Ok(Self::PostToolUse), "waiter" => Ok(Self::Waiter), "PostToolUseFailure" => Ok(Self::PostToolUseFailure)]);
 
 deep_contracts::record!(NoticeDeliveredV2Data {
-    pub notice: String => req, RULE_305;
+    pub notice: String => req, RULE_308;
     pub r#type: NoticeDeliveredV2DataType => req "type";
-    pub source: Option<String> => req, RULE_306;
+    pub source: Option<String> => req, RULE_309;
     pub target: String => req, RULE_128;
     pub files: Vec<String> => req, RULE_13;
     pub pr: Option<i64> => req, RULE_93;
@@ -12603,7 +12674,7 @@ impl Contract for NoticeSentKind {
 }
 
 deep_contracts::record!(NoticeSentData {
-    pub notice: String => req, RULE_305;
+    pub notice: String => req, RULE_308;
     pub cites: Vec<String> => req, RULE_119;
 } [req cites, req notice]);
 
@@ -12870,7 +12941,7 @@ deep_contracts::record!(PackageEnvelope {
 
 deep_contracts::hub! {{
 deep_contracts::record!(PackageSignature {
-    pub signature: String => req, RULE_308;
+    pub signature: String => req, RULE_311;
 } [req signature]);
 } {}}
 
@@ -13062,7 +13133,7 @@ impl Contract for ProcessEndedKind {
 
 deep_contracts::record!(ProcessEndedData {
     pub run: String => req, RULE_144;
-    pub pid: i64 => req, RULE_279;
+    pub pid: i64 => req, RULE_282;
 } [req pid, req run]);
 
 deep_contracts::record!(ProcessEnded {
@@ -13089,7 +13160,7 @@ deep_contracts::record!(ProcessEndedV2DataUsed {
 
 deep_contracts::record!(ProcessEndedV2Data {
     pub run: String => req, RULE_144;
-    pub pid: i64 => req, RULE_279;
+    pub pid: i64 => req, RULE_282;
     pub used: ProcessEndedV2DataUsed => opt;
 } [req pid, req run, opt used]);
 
@@ -13158,9 +13229,9 @@ impl Contract for ProcessTrackedKind {
 
 deep_contracts::record!(ProcessTrackedData {
     pub run: String => req, RULE_144;
-    pub pid: i64 => req, RULE_279;
+    pub pid: i64 => req, RULE_282;
     pub start: String => req, RULE_6;
-    pub pgid: i64 => req, RULE_279;
+    pub pgid: i64 => req, RULE_282;
     pub cwd: String => req, RULE_6;
     pub token: Option<String> => req, RULE_109;
 } [req cwd, req pgid, req pid, req run, req start, req token]);
@@ -13327,7 +13398,7 @@ deep_contracts::record!(PromiseSetData {
     pub promise: String => req, RULE_0;
     pub quote: String => req, RULE_6;
     pub due: i64 => req, RULE_4;
-    pub times_set: i64 => req, RULE_297;
+    pub times_set: i64 => req, RULE_300;
     pub end: i64 => req, RULE_4;
 } [req due, req end, req promise, req quote, req times_set]);
 
@@ -13385,7 +13456,7 @@ deep_contracts::record!(PromiseWoken {
 
 deep_contracts::hub! {{
 deep_contracts::record!(PushRecord {
-    pub commit: String => req, RULE_309;
+    pub commit: String => req, RULE_312;
     pub pusher: Option<String> => req, RULE_16;
 } [req commit, req pusher]);
 } {}}
@@ -13496,7 +13567,7 @@ deep_contracts::enumeration!(QuoteCheckedDataResult ["asked" => Ok(Self::Asked),
 
 deep_contracts::record!(QuoteCheckedData {
     pub change: String => req, RULE_175;
-    pub handle: String => req, RULE_311;
+    pub handle: String => req, RULE_314;
     pub result: QuoteCheckedDataResult => req;
     pub machine: String => req, RULE_99;
 } [req change, req handle, req machine, req result]);
@@ -13560,7 +13631,7 @@ deep_contracts::record!(ReadingAnswerFindingsItem {
 } [req cites, req text]);
 
 deep_contracts::record!(ReadingAnswer {
-    pub findings: Vec<ReadingAnswerFindingsItem> => req, RULE_312;
+    pub findings: Vec<ReadingAnswerFindingsItem> => req, RULE_315;
 } [req findings]);
 } {}}
 
@@ -13613,7 +13684,7 @@ impl Contract for ReadingDroppedKind {
 }
 
 deep_contracts::record!(ReadingDroppedData {
-    pub reading: String => req, RULE_314;
+    pub reading: String => req, RULE_317;
     pub at: String => req, RULE_6;
     pub quote: String => req, RULE_15;
     pub reason: String => req, RULE_6;
@@ -13651,7 +13722,7 @@ impl Contract for ReadingFinishedKind {
 deep_contracts::enumeration!(ReadingFinishedDataKind ["install" => Ok(Self::Install), "replay" => Ok(Self::Replay), "premise" => Ok(Self::Premise), "summary" => Ok(Self::Summary)]);
 
 deep_contracts::record!(ReadingFinishedDataPlan {
-    pub five_hour_pct: f64 => req, RULE_315;
+    pub five_hour_pct: f64 => req, RULE_318;
 } [req five_hour_pct]);
 
 deep_contracts::record!(ReadingFinishedDataModels {
@@ -13660,7 +13731,7 @@ deep_contracts::record!(ReadingFinishedDataModels {
 } [req r#final "final", req subreads]);
 
 deep_contracts::record!(ReadingFinishedData {
-    pub reading: String => req, RULE_314;
+    pub reading: String => req, RULE_317;
     pub kind: ReadingFinishedDataKind => req;
     pub runs: Vec<String> => req, RULE_54;
     pub state: String => req, RULE_6;
@@ -13703,7 +13774,7 @@ impl Contract for ReadingRecordedKind {
 }
 
 deep_contracts::record!(ReadingRecordedData {
-    pub reading: String => req, RULE_317;
+    pub reading: String => req, RULE_320;
     pub value: f64 => req;
     pub unit: String => req, RULE_6;
     pub as_of: i64 => req, RULE_4;
@@ -13789,7 +13860,7 @@ deep_contracts::hub! {{
 deep_contracts::record!(ReadingSliceV2LinksItem {
     pub handle: String => req, RULE_6;
     pub kind: String => req, RULE_6;
-    pub line: String => req, RULE_318;
+    pub line: String => req, RULE_321;
 } [req handle, req kind, req line]);
 
 deep_contracts::record!(ReadingSliceV2 {
@@ -13798,7 +13869,7 @@ deep_contracts::record!(ReadingSliceV2 {
     pub text: String => req, RULE_15;
     pub next: String => opt, RULE_6;
     pub messages: Vec<ReadingSliceMessagesItem> => opt, RULE_114;
-    pub links: Vec<ReadingSliceV2LinksItem> => opt, RULE_319;
+    pub links: Vec<ReadingSliceV2LinksItem> => opt, RULE_322;
     pub links_left_out: i64 => opt, RULE_5;
     pub links_next: String => opt, RULE_6;
 } [req covers, req handle, opt links, opt links_left_out, opt links_next, opt messages, opt next, req text]);
@@ -13871,14 +13942,14 @@ deep_contracts::record!(RequestCostData {
     pub request_id: Option<String> => req, RULE_16;
     pub cost: RequestCostDataCost => req;
     pub tokens: RequestCostDataTokens => req;
-    pub reading: String => req, RULE_317;
+    pub reading: String => req, RULE_320;
 } [req cost, req model, req reading, req request_id, req tokens]);
 
 deep_contracts::record!(RequestCost {
     pub v: AcceptanceStateV => req;
     pub id: String => req, RULE_0;
     pub kind: RequestCostKind => req;
-    pub writer: String => req, RULE_321;
+    pub writer: String => req, RULE_324;
     pub actor: String => req, RULE_3;
     pub scope: String => req, RULE_3;
     pub ts: i64 => req, RULE_4;
@@ -13948,7 +14019,7 @@ deep_contracts::record!(ReviewPassDataSentItemSitesItem {
 
 deep_contracts::record!(ReviewPassDataSentItem {
     pub rule: String => req, RULE_6;
-    pub sites: Vec<ReviewPassDataSentItemSitesItem> => req, RULE_322;
+    pub sites: Vec<ReviewPassDataSentItemSitesItem> => req, RULE_325;
 } [req rule, req sites]);
 
 deep_contracts::record!(ReviewPassDataReplaysItem {
@@ -14040,7 +14111,7 @@ deep_contracts::enumeration!(ReviewSettledDataOutcomesItemEnded ["fixed" => Ok(S
 
 deep_contracts::record!(ReviewSettledDataOutcomesItem {
     pub rule: String => req, RULE_6;
-    pub sites: Vec<ReviewPassDataSentItemSitesItem> => req, RULE_322;
+    pub sites: Vec<ReviewPassDataSentItemSitesItem> => req, RULE_325;
     pub ended: ReviewSettledDataOutcomesItemEnded => req;
     pub commit: String => req, RULE_111;
 } [req commit, req ended, req rule, req sites]);
@@ -14091,10 +14162,10 @@ deep_contracts::record!(RowSetDataActionsItem {
 } [req answer, req label]);
 
 deep_contracts::record!(RowSetData {
-    pub id: String => req, RULE_324;
+    pub id: String => req, RULE_327;
     pub listed: bool => req;
     pub order: String => opt, RULE_15;
-    pub address: String => opt, RULE_326;
+    pub address: String => opt, RULE_329;
     pub title: String => opt, RULE_15;
     pub project: Option<String> => opt, RULE_16;
     pub session: String => opt, RULE_15;
@@ -14141,10 +14212,10 @@ impl Contract for RowSetV2V {
 deep_contracts::enumeration!(RowSetV2DataWord ["queued" => Ok(Self::Queued), "working" => Ok(Self::Working), "says done" => Ok(Self::SaysDone), "PASS" => Ok(Self::Pass), "sent back" => Ok(Self::SentBack), "BLOCKED" => Ok(Self::Blocked), "INVALID" => Ok(Self::Invalid), "INCONCLUSIVE" => Ok(Self::Inconclusive), "needs you" => Ok(Self::NeedsYou), "stale" => Ok(Self::Stale), "quiet" => Ok(Self::Quiet), "stuck" => Ok(Self::Stuck), "flagged" => Ok(Self::Flagged), "finished" => Ok(Self::Finished), "running" => Ok(Self::Running)]);
 
 deep_contracts::record!(RowSetV2Data {
-    pub id: String => req, RULE_328;
+    pub id: String => req, RULE_331;
     pub listed: bool => req;
     pub order: String => opt, RULE_15;
-    pub address: String => opt, RULE_326;
+    pub address: String => opt, RULE_329;
     pub title: String => opt, RULE_15;
     pub project: Option<String> => opt, RULE_16;
     pub session: String => opt, RULE_15;
@@ -14196,10 +14267,10 @@ deep_contracts::record!(RowSetV3DataDoing {
 } [req ago, req at, req words]);
 
 deep_contracts::record!(RowSetV3Data {
-    pub id: String => req, RULE_328;
+    pub id: String => req, RULE_331;
     pub listed: bool => req;
     pub order: String => opt, RULE_15;
-    pub address: String => opt, RULE_326;
+    pub address: String => opt, RULE_329;
     pub title: String => opt, RULE_15;
     pub project: Option<String> => opt, RULE_16;
     pub session: String => opt, RULE_15;
@@ -14255,15 +14326,15 @@ deep_contracts::record!(RowSetV4DataFlag {
     pub doing: String => opt, RULE_15;
     pub until: i64 => opt, RULE_4;
     pub cause: String => opt, RULE_15;
-    pub count: i64 => opt, RULE_295;
+    pub count: i64 => opt, RULE_298;
     pub command: String => opt, RULE_15;
 } [opt cause, req code, opt command, opt count, opt doing, opt fix, req since, req text, opt until]);
 
 deep_contracts::record!(RowSetV4Data {
-    pub id: String => req, RULE_328;
+    pub id: String => req, RULE_331;
     pub listed: bool => req;
     pub order: String => opt, RULE_15;
-    pub address: String => opt, RULE_326;
+    pub address: String => opt, RULE_329;
     pub title: String => opt, RULE_15;
     pub project: Option<String> => opt, RULE_16;
     pub session: String => opt, RULE_15;
@@ -14311,10 +14382,10 @@ impl Contract for RowSetV5V {
 }
 
 deep_contracts::record!(RowSetV5Data {
-    pub id: String => req, RULE_328;
+    pub id: String => req, RULE_331;
     pub listed: bool => req;
     pub order: String => opt, RULE_15;
-    pub address: String => opt, RULE_326;
+    pub address: String => opt, RULE_329;
     pub title: String => opt, RULE_15;
     pub project: Option<String> => opt, RULE_16;
     pub session: String => opt, RULE_15;
@@ -14368,7 +14439,7 @@ deep_contracts::record!(RunCleanedData {
     pub run: String => req, RULE_144;
     pub outcome: RunCleanedDataOutcome => req;
     pub left: Vec<String> => req, RULE_13;
-    pub stopped: Vec<i64> => req, RULE_329;
+    pub stopped: Vec<i64> => req, RULE_332;
 } [req left, req outcome, req run, req stopped]);
 
 deep_contracts::record!(RunCleaned {
@@ -14498,7 +14569,7 @@ deep_contracts::record!(RunFinishedV3Data {
     pub findings: Vec<String> => req, RULE_13;
     pub environment: String => req, RULE_6;
     pub key: RunFinishedV2DataKey => opt;
-    pub exit: Option<i64> => opt, RULE_331;
+    pub exit: Option<i64> => opt, RULE_334;
 } [req actual, req assertion, req check, req environment, req evidence, opt exit, req expected, req findings, opt key, req outcome, req passed, req points_to, req run, req runs, req step, req tests_run]);
 
 deep_contracts::record!(RunFinishedV3 {
@@ -14534,7 +14605,7 @@ deep_contracts::record!(RunFinishedV4Data {
     pub findings: Vec<String> => req, RULE_13;
     pub environment: String => req, RULE_6;
     pub key: RunFinishedV2DataKey => opt;
-    pub exit: Option<i64> => opt, RULE_331;
+    pub exit: Option<i64> => opt, RULE_334;
     pub used: ProcessEndedV2DataUsed => opt;
 } [req actual, req assertion, req check, req environment, req evidence, opt exit, req expected, req findings, opt key, req outcome, req passed, req points_to, req run, req runs, req step, req tests_run, opt used]);
 
@@ -14571,7 +14642,7 @@ deep_contracts::record!(RunFinishedV5Data {
     pub findings: Vec<String> => req, RULE_13;
     pub environment: String => req, RULE_6;
     pub key: RunFinishedV2DataKey => opt;
-    pub exit: Option<i64> => opt, RULE_331;
+    pub exit: Option<i64> => opt, RULE_334;
     pub used: ProcessEndedV2DataUsed => opt;
     pub score: Option<f64> => req, RULE_206;
 } [req actual, req assertion, req check, req environment, req evidence, opt exit, req expected, req findings, opt key, req outcome, req passed, req points_to, req run, req runs, req score, req step, req tests_run, opt used]);
@@ -14737,11 +14808,11 @@ deep_contracts::record!(RunStartedV2 {
 
 deep_contracts::hub! {{
 deep_contracts::record!(RunStartedV3DataGrant {
-    pub read: Vec<String> => opt, RULE_335;
-    pub write: Vec<String> => opt, RULE_335;
-    pub hosts: Vec<String> => opt, RULE_336;
-    pub sockets: Vec<String> => opt, RULE_335;
-    pub listen: Vec<String> => opt, RULE_336;
+    pub read: Vec<String> => opt, RULE_338;
+    pub write: Vec<String> => opt, RULE_338;
+    pub hosts: Vec<String> => opt, RULE_339;
+    pub sockets: Vec<String> => opt, RULE_338;
+    pub listen: Vec<String> => opt, RULE_339;
     pub run_as_you: bool => opt;
 } [opt hosts, opt listen, opt read, opt run_as_you, opt sockets, opt write]);
 
@@ -14753,15 +14824,15 @@ deep_contracts::record!(RunStartedV3Data {
     pub host: String => req, RULE_6;
     pub needs: RunStartedV2DataNeeds => req;
     pub lane: RunStartedV2DataLane => req;
-    pub argv: Vec<String> => req, RULE_332;
+    pub argv: Vec<String> => req, RULE_335;
     pub cwd: String => req, RULE_6;
-    pub env: std::collections::BTreeMap<String, String> => req, RULE_334;
+    pub env: std::collections::BTreeMap<String, String> => req, RULE_337;
     pub grant: RunStartedV3DataGrant => req;
     pub deadline_ms: Option<f64> => req, RULE_93;
     pub environment: bool => opt;
     pub command: String => opt, RULE_6;
-    pub stand_ins: Vec<String> => opt, RULE_272;
-    pub withheld: Vec<String> => req, RULE_335;
+    pub stand_ins: Vec<String> => opt, RULE_275;
+    pub withheld: Vec<String> => req, RULE_338;
 } [req argv, req check, req claim, opt command, req commit, req cwd, req deadline_ms, req env, opt environment, req grant, req host, req lane, req needs, req run, opt stand_ins, req withheld]);
 
 deep_contracts::record!(RunStartedV3 {
@@ -14789,15 +14860,15 @@ deep_contracts::record!(RunStartedV4Data {
     pub host: String => req, RULE_6;
     pub needs: RunStartedV2DataNeeds => req;
     pub lane: RunStartedV2DataLane => req;
-    pub argv: Vec<String> => req, RULE_332;
+    pub argv: Vec<String> => req, RULE_335;
     pub cwd: String => req, RULE_6;
-    pub env: std::collections::BTreeMap<String, String> => req, RULE_334;
+    pub env: std::collections::BTreeMap<String, String> => req, RULE_337;
     pub grant: RunStartedV3DataGrant => req;
     pub deadline_ms: Option<f64> => req, RULE_93;
     pub environment: bool => opt;
     pub command: String => opt, RULE_6;
-    pub stand_ins: Vec<String> => opt, RULE_272;
-    pub withheld: Vec<String> => req, RULE_335;
+    pub stand_ins: Vec<String> => opt, RULE_275;
+    pub withheld: Vec<String> => req, RULE_338;
     pub ask: String => opt, RULE_115;
 } [req argv, opt ask, req check, opt claim, opt command, opt commit, req cwd, req deadline_ms, req env, opt environment, req grant, req host, req lane, req needs, req run, opt stand_ins, req withheld]);
 
@@ -14835,7 +14906,7 @@ deep_contracts::enumeration!(RunStoppedAtLimitDataLimit ["memory_mb" => Ok(Self:
 deep_contracts::record!(RunStoppedAtLimitData {
     pub run: String => req, RULE_144;
     pub limit: RunStoppedAtLimitDataLimit => req;
-    pub max: i64 => req, RULE_253;
+    pub max: i64 => req, RULE_252;
     pub reading: f64 => opt, RULE_4;
 } [req limit, req max, opt reading, req run]);
 
@@ -14881,7 +14952,7 @@ deep_contracts::record!(RunUnderLoad {
     pub v: AcceptanceStateV => req;
     pub id: String => req, RULE_0;
     pub kind: RunUnderLoadKind => req;
-    pub subject: String => req, RULE_337;
+    pub subject: String => req, RULE_340;
     pub writer: AcceptanceStateWriter => req;
     pub actor: String => req, RULE_3;
     pub scope: String => req, RULE_3;
@@ -14899,7 +14970,7 @@ deep_contracts::record!(RunUnderLoadV2Data {
     pub check: String => req, RULE_6;
     pub claim: String => req, RULE_161;
     pub under_load: AgentStopV2CountValueTrueExact => req;
-    pub idle: i64 => req, RULE_338;
+    pub idle: i64 => req, RULE_341;
     pub load: f64 => req, RULE_140;
     pub cores: i64 => req, RULE_202;
 } [req check, req claim, req cores, req idle, req load, req run, req under_load]);
@@ -14908,7 +14979,7 @@ deep_contracts::record!(RunUnderLoadV2 {
     pub v: AgentStopV2V => req;
     pub id: String => req, RULE_0;
     pub kind: RunUnderLoadKind => req;
-    pub subject: String => req, RULE_337;
+    pub subject: String => req, RULE_340;
     pub writer: AcceptanceStateWriter => req;
     pub actor: String => req, RULE_3;
     pub scope: String => req, RULE_3;
@@ -14934,7 +15005,7 @@ impl Contract for RunnerAnsweredKind {
 }
 
 deep_contracts::record!(RunnerAnsweredData {
-    pub reading: String => req, RULE_317;
+    pub reading: String => req, RULE_320;
     pub piece: String => req, RULE_221;
     pub job: String => req, RULE_144;
     pub value: deep_contracts::Value => req;
@@ -15073,8 +15144,8 @@ deep_contracts::enumeration!(ScheduleRunDataPhase ["queued" => Ok(Self::Queued),
 deep_contracts::enumeration!(ScheduleRunDataVerdict ["PASS" => Ok(Self::Pass), "FAIL" => Ok(Self::Fail), "BLOCKED" => Ok(Self::Blocked), "INCONCLUSIVE" => Ok(Self::Inconclusive), "INVALID" => Ok(Self::Invalid)]);
 
 deep_contracts::record!(ScheduleRunData {
-    pub run: String => req, RULE_340;
-    pub schedule: String => req, RULE_342;
+    pub run: String => req, RULE_343;
+    pub schedule: String => req, RULE_345;
     pub plugin: String => req, RULE_221;
     pub phase: ScheduleRunDataPhase => req;
     pub due: i64 => req, RULE_4;
@@ -15164,11 +15235,11 @@ deep_contracts::record!(SendMadeData {
     pub to: Vec<String> => req, RULE_120;
     pub plan: String => req, RULE_99;
     pub schedule: Option<String> => req, RULE_14;
-    pub run: Option<String> => req, RULE_343;
+    pub run: Option<String> => req, RULE_346;
     pub call: Option<String> => req, RULE_14;
     pub rule: Option<String> => req, RULE_14;
     pub ask: Option<String> => req, RULE_14;
-    pub status: i64 => opt, RULE_344;
+    pub status: i64 => opt, RULE_347;
 } [req ask, req call, req key, req kind, req phase, req piece, req plan, req rule, req run, req schedule, opt status, req to]);
 
 deep_contracts::record!(SendMade {
@@ -15327,7 +15398,7 @@ impl Contract for SessionChildStartedKind {
 deep_contracts::record!(SessionChildStartedData {
     pub parent: String => req, RULE_128;
     pub child: String => req, RULE_128;
-    pub task_ref: Option<String> => req, RULE_345;
+    pub task_ref: Option<String> => req, RULE_348;
 } [req child, req parent, req task_ref]);
 
 deep_contracts::record!(SessionChildStarted {
@@ -15363,9 +15434,9 @@ deep_contracts::record!(SessionContextFitData {
     pub event: String => req, RULE_6;
     pub cap: i64 => req, RULE_5;
     pub chars: i64 => req, RULE_4;
-    pub inline: Vec<String> => req, RULE_346;
+    pub inline: Vec<String> => req, RULE_349;
     pub inline_ids: Vec<String> => req, RULE_191;
-    pub by_handle: Vec<String> => req, RULE_346;
+    pub by_handle: Vec<String> => req, RULE_349;
     pub handle: String => req, RULE_189;
 } [req by_handle, req cap, req chars, req event, req handle, req inline, req inline_ids]);
 
@@ -15403,7 +15474,7 @@ deep_contracts::enumeration!(SessionContinuedDataBecause ["transient" => Ok(Self
 deep_contracts::record!(SessionContinuedData {
     pub stop: String => req, RULE_0;
     pub because: SessionContinuedDataBecause => req;
-    pub task: Option<String> => req, RULE_274;
+    pub task: Option<String> => req, RULE_277;
 } [req because, req stop, req task]);
 
 deep_contracts::record!(SessionContinued {
@@ -15461,7 +15532,7 @@ deep_contracts::record!(SessionEndV2 {
     pub id: String => req, RULE_0;
     pub kind: SessionEndKind => req;
     pub subject: String => opt, RULE_2;
-    pub writer: String => req, RULE_348;
+    pub writer: String => req, RULE_351;
     pub actor: String => req, RULE_3;
     pub scope: String => req, RULE_3;
     pub ts: i64 => req, RULE_4;
@@ -15662,7 +15733,7 @@ impl Contract for SessionNoteWriter {
 deep_contracts::record!(SessionNoteData {
     pub session: String => req, RULE_6;
     pub text: String => req, RULE_6;
-    pub request: String => req, RULE_350;
+    pub request: String => req, RULE_353;
 } [req request, req session, req text]);
 
 deep_contracts::record!(SessionNote {
@@ -15730,8 +15801,8 @@ deep_contracts::record!(SessionPushedData {
     pub commit: String => req, RULE_111;
     pub pusher: String => req, RULE_6;
     pub session: Option<String> => req, RULE_16;
-    pub run: Option<String> => req, RULE_275;
-    pub approval: Option<String> => req, RULE_274;
+    pub run: Option<String> => req, RULE_278;
+    pub approval: Option<String> => req, RULE_277;
     pub approved_by: Option<String> => req, RULE_16;
 } [req approval, req approved_by, req commit, req pusher, req r#ref "ref", req run, req session]);
 
@@ -15911,7 +15982,7 @@ deep_contracts::record!(SessionStartV2Data {
     pub worktree: String => req, RULE_6;
     pub branch: Option<String> => req, RULE_16;
     pub thread: String => req, RULE_6;
-    pub billing: std::collections::BTreeMap<String, bool> => opt, RULE_255;
+    pub billing: std::collections::BTreeMap<String, bool> => opt, RULE_258;
 } [req agent, opt billing, req branch, req thread, req worktree]);
 
 deep_contracts::record!(SessionStartV2 {
@@ -15937,7 +16008,7 @@ deep_contracts::record!(SessionStartV3DataLoadsItem {
     pub kind: SessionStartV3DataLoadsItemKind => req;
     pub name: String => req, RULE_6;
     pub source: String => req, RULE_6;
-    pub digest: String => req, RULE_352;
+    pub digest: String => req, RULE_355;
     pub tools: Vec<String> => opt, RULE_13;
 } [req digest, req kind, req name, req source, opt tools]);
 
@@ -15952,7 +16023,7 @@ deep_contracts::record!(SessionStartV3Data {
     pub worktree: String => req, RULE_6;
     pub branch: Option<String> => req, RULE_16;
     pub thread: String => req, RULE_6;
-    pub billing: std::collections::BTreeMap<String, bool> => opt, RULE_255;
+    pub billing: std::collections::BTreeMap<String, bool> => opt, RULE_258;
     pub route: std::collections::BTreeMap<String, bool> => opt, RULE_45;
     pub inbox: String => opt, RULE_6;
     pub loads: Vec<SessionStartV3DataLoadsItem> => req;
@@ -15981,7 +16052,7 @@ deep_contracts::record!(SessionStartV4Data {
     pub worktree: String => req, RULE_6;
     pub branch: Option<String> => req, RULE_16;
     pub thread: String => req, RULE_6;
-    pub billing: std::collections::BTreeMap<String, bool> => opt, RULE_255;
+    pub billing: std::collections::BTreeMap<String, bool> => opt, RULE_258;
     pub route: std::collections::BTreeMap<String, bool> => opt, RULE_45;
     pub inbox: String => opt, RULE_6;
     pub loads: Vec<SessionStartV3DataLoadsItem> => req;
@@ -16144,10 +16215,10 @@ impl Contract for SourceCalledKind {
 deep_contracts::enumeration!(SourceCalledDataOutcome ["answered" => Ok(Self::Answered), "timeout" => Ok(Self::Timeout), "unreachable" => Ok(Self::Unreachable)]);
 
 deep_contracts::record!(SourceCalledData {
-    pub source: String => req, RULE_342;
+    pub source: String => req, RULE_345;
     pub host: String => req, RULE_6;
     pub outcome: SourceCalledDataOutcome => req;
-    pub status: i64 => opt, RULE_344;
+    pub status: i64 => opt, RULE_347;
     pub ms: i64 => req, RULE_4;
     pub bytes: i64 => req, RULE_4;
 } [req bytes, req host, req ms, req outcome, req source, opt status]);
@@ -16277,7 +16348,7 @@ deep_contracts::record!(SpendAskedData {
     pub usd: f64 => req, RULE_4;
     pub ask: String => req, RULE_115;
     pub because: SpendAskedDataBecause => req;
-    pub budgets: Vec<String> => req, RULE_296;
+    pub budgets: Vec<String> => req, RULE_299;
 } [req ask, req because, req budgets, req check, req inputs, req issue, req resource, req run, req usd]);
 
 deep_contracts::record!(SpendAsked {
@@ -16355,8 +16426,8 @@ deep_contracts::record!(SpendReservedData {
     pub issue: String => req, RULE_6;
     pub resource: Option<String> => req, RULE_14;
     pub budgets: Vec<SpendReservedDataBudgetsItem> => req, RULE_80;
-    pub ask: Option<String> => req, RULE_274;
-    pub decision: Option<String> => req, RULE_278;
+    pub ask: Option<String> => req, RULE_277;
+    pub decision: Option<String> => req, RULE_281;
 } [req ask, req budgets, req check, req decision, req inputs, req issue, req resource, req run]);
 
 deep_contracts::record!(SpendReserved {
@@ -16463,9 +16534,9 @@ deep_contracts::record!(StackServedData {
     pub stack: String => req, RULE_144;
     pub project: String => opt, RULE_6;
     pub checkout: String => req, RULE_6;
-    pub ports: std::collections::BTreeMap<String, i64> => req, RULE_353;
+    pub ports: std::collections::BTreeMap<String, i64> => req, RULE_356;
     pub ready_ms: i64 => req, RULE_4;
-    pub steps: Vec<StackServedDataStepsItem> => req, RULE_354;
+    pub steps: Vec<StackServedDataStepsItem> => req, RULE_357;
     pub caches: Vec<StackServedDataCachesItem> => req, RULE_56;
     pub images: Vec<StackServedDataImagesItem> => req, RULE_56;
     pub mounts: Vec<StackServedDataMountsItem> => req, RULE_56;
@@ -16539,7 +16610,7 @@ impl Contract for StagedUndoneKind {
 deep_contracts::enumeration!(StagedUndoneWriter ["app" => Ok(Self::App), "cli" => Ok(Self::Cli)]);
 
 deep_contracts::record!(StagedUndoneData {
-    pub staged: String => req, RULE_356;
+    pub staged: String => req, RULE_359;
     pub folders: Vec<String> => req, RULE_98;
     pub files: Vec<String> => req, RULE_13;
 } [req files, req folders, req staged]);
@@ -16586,12 +16657,12 @@ deep_contracts::record!(StartApprovalDataSandboxValue {
 deep_contracts::record!(StartApprovalData {
     pub ask: String => req, RULE_115;
     pub repo: String => req, RULE_6;
-    pub issues: Vec<i64> => req, RULE_357;
+    pub issues: Vec<i64> => req, RULE_360;
     pub agents: Vec<String> => req, RULE_120;
-    pub homes: std::collections::BTreeMap<String, String> => req, RULE_358;
-    pub modes: std::collections::BTreeMap<String, String> => req, RULE_358;
-    pub at_once: i64 => req, RULE_297;
-    pub plan_share: f64 => req, RULE_315;
+    pub homes: std::collections::BTreeMap<String, String> => req, RULE_361;
+    pub modes: std::collections::BTreeMap<String, String> => req, RULE_361;
+    pub at_once: i64 => req, RULE_300;
+    pub plan_share: f64 => req, RULE_318;
     pub until: Option<i64> => req, RULE_93;
     pub hosts: Vec<String> => req, RULE_13;
     pub sandbox: std::collections::BTreeMap<String, StartApprovalDataSandboxValue> => req, RULE_72;
@@ -16627,13 +16698,13 @@ deep_contracts::record!(StartApprovalV2DataRule {
 deep_contracts::record!(StartApprovalV2Data {
     pub ask: String => req, RULE_115;
     pub repo: String => req, RULE_6;
-    pub issues: Vec<i64> => req, RULE_359;
+    pub issues: Vec<i64> => req, RULE_362;
     pub rule: StartApprovalV2DataRule => req;
     pub agents: Vec<String> => req, RULE_120;
-    pub homes: std::collections::BTreeMap<String, String> => req, RULE_358;
-    pub modes: std::collections::BTreeMap<String, String> => req, RULE_358;
-    pub at_once: i64 => req, RULE_297;
-    pub plan_share: f64 => req, RULE_315;
+    pub homes: std::collections::BTreeMap<String, String> => req, RULE_361;
+    pub modes: std::collections::BTreeMap<String, String> => req, RULE_361;
+    pub at_once: i64 => req, RULE_300;
+    pub plan_share: f64 => req, RULE_318;
     pub until: Option<i64> => req, RULE_93;
     pub hosts: Vec<String> => req, RULE_13;
     pub sandbox: std::collections::BTreeMap<String, StartApprovalDataSandboxValue> => req, RULE_72;
@@ -16659,13 +16730,13 @@ deep_contracts::hub! {{
 deep_contracts::record!(StartApprovalV3Data {
     pub ask: String => req, RULE_115;
     pub repo: String => req, RULE_6;
-    pub issues: Vec<i64> => req, RULE_359;
+    pub issues: Vec<i64> => req, RULE_362;
     pub rule: Option<StartApprovalV2DataRule> => req;
     pub agents: Vec<String> => req, RULE_120;
-    pub homes: std::collections::BTreeMap<String, String> => req, RULE_358;
-    pub modes: std::collections::BTreeMap<String, String> => req, RULE_358;
-    pub at_once: i64 => req, RULE_297;
-    pub plan_share: f64 => req, RULE_315;
+    pub homes: std::collections::BTreeMap<String, String> => req, RULE_361;
+    pub modes: std::collections::BTreeMap<String, String> => req, RULE_361;
+    pub at_once: i64 => req, RULE_300;
+    pub plan_share: f64 => req, RULE_318;
     pub until: Option<i64> => req, RULE_93;
     pub check_wait_ms: i64 => req, RULE_4;
     pub hosts: Vec<String> => req, RULE_13;
@@ -16692,18 +16763,18 @@ deep_contracts::hub! {{
 deep_contracts::record!(StartApprovalV4Data {
     pub ask: String => req, RULE_115;
     pub repo: String => req, RULE_6;
-    pub issues: Vec<i64> => req, RULE_359;
+    pub issues: Vec<i64> => req, RULE_362;
     pub rule: Option<StartApprovalV2DataRule> => req;
     pub agents: Vec<String> => req, RULE_120;
-    pub homes: std::collections::BTreeMap<String, String> => req, RULE_358;
-    pub modes: std::collections::BTreeMap<String, String> => req, RULE_358;
-    pub at_once: i64 => req, RULE_297;
-    pub plan_share: f64 => req, RULE_315;
+    pub homes: std::collections::BTreeMap<String, String> => req, RULE_361;
+    pub modes: std::collections::BTreeMap<String, String> => req, RULE_361;
+    pub at_once: i64 => req, RULE_300;
+    pub plan_share: f64 => req, RULE_318;
     pub until: Option<i64> => req, RULE_93;
     pub check_wait_ms: i64 => req, RULE_4;
     pub hosts: Vec<String> => req, RULE_13;
     pub sandbox: std::collections::BTreeMap<String, StartApprovalDataSandboxValue> => req, RULE_72;
-    pub attempts: i64 => opt, RULE_297;
+    pub attempts: i64 => opt, RULE_300;
 } [req agents, req ask, req at_once, opt attempts, req check_wait_ms, req homes, req hosts, req issues, req modes, req plan_share, req repo, req rule, req sandbox, req until]);
 
 deep_contracts::record!(StartApprovalV4 {
@@ -16727,7 +16798,7 @@ deep_contracts::enumeration!(StartApprovalV5DataReferenceKind ["program" => Ok(S
 
 deep_contracts::record!(StartApprovalV5DataReference {
     pub kind: StartApprovalV5DataReferenceKind => req;
-    pub handle: String => req, RULE_361;
+    pub handle: String => req, RULE_364;
     pub name: String => req, RULE_6;
     pub command: String => req, RULE_6;
     pub runs: Option<String> => req, RULE_14;
@@ -16737,18 +16808,18 @@ deep_contracts::record!(StartApprovalV5DataReference {
 deep_contracts::record!(StartApprovalV5Data {
     pub ask: String => req, RULE_115;
     pub repo: String => req, RULE_6;
-    pub issues: Vec<i64> => req, RULE_359;
+    pub issues: Vec<i64> => req, RULE_362;
     pub rule: Option<StartApprovalV2DataRule> => req;
     pub agents: Vec<String> => req, RULE_120;
-    pub homes: std::collections::BTreeMap<String, String> => req, RULE_358;
-    pub modes: std::collections::BTreeMap<String, String> => req, RULE_358;
-    pub at_once: i64 => req, RULE_297;
-    pub plan_share: f64 => req, RULE_315;
+    pub homes: std::collections::BTreeMap<String, String> => req, RULE_361;
+    pub modes: std::collections::BTreeMap<String, String> => req, RULE_361;
+    pub at_once: i64 => req, RULE_300;
+    pub plan_share: f64 => req, RULE_318;
     pub until: Option<i64> => req, RULE_93;
     pub check_wait_ms: i64 => req, RULE_4;
     pub hosts: Vec<String> => req, RULE_13;
     pub sandbox: std::collections::BTreeMap<String, StartApprovalDataSandboxValue> => req, RULE_72;
-    pub attempts: i64 => opt, RULE_297;
+    pub attempts: i64 => opt, RULE_300;
     pub reference: StartApprovalV5DataReference => req;
 } [req agents, req ask, req at_once, opt attempts, req check_wait_ms, req homes, req hosts, req issues, req modes, req plan_share, req reference, req repo, req rule, req sandbox, req until]);
 
@@ -16968,7 +17039,7 @@ deep_contracts::record!(StateReadDataReadsItem {
 } [req check, req req, req touches]);
 
 deep_contracts::record!(StateReadData {
-    pub workspace: String => req, RULE_363;
+    pub workspace: String => req, RULE_366;
     pub task_ref: String => req, RULE_6;
     pub claim: Option<String> => req, RULE_16;
     pub readings: Vec<StateReadDataReadingsItem> => req;
@@ -17006,7 +17077,7 @@ impl Contract for StopHeldKind {
 deep_contracts::record!(StopHeldData {
     pub session: String => req, RULE_128;
     pub stop: String => req, RULE_0;
-    pub claim: Option<String> => req, RULE_280;
+    pub claim: Option<String> => req, RULE_283;
     pub total: i64 => req, RULE_4;
     pub question: i64 => req, RULE_4;
     pub slow: i64 => req, RULE_4;
@@ -17044,9 +17115,9 @@ deep_contracts::record!(StoreItemData {
 deep_contracts::record!(StoreItem {
     pub v: AcceptanceStateV => req;
     pub id: String => req, RULE_0;
-    pub kind: String => req, RULE_365;
+    pub kind: String => req, RULE_368;
     pub subject: String => opt, RULE_2;
-    pub writer: String => req, RULE_367;
+    pub writer: String => req, RULE_370;
     pub actor: String => req, RULE_3;
     pub scope: String => req, RULE_3;
     pub ts: i64 => req, RULE_4;
@@ -17075,7 +17146,7 @@ deep_contracts::enumeration!(SuggestionFiledDataWriter ["you" => Ok(Self::You), 
 deep_contracts::record!(SuggestionFiledData {
     pub suggestion: String => req, RULE_6;
     pub doc: String => req, RULE_175;
-    pub item: String => req, RULE_301;
+    pub item: String => req, RULE_304;
     pub writer: SuggestionFiledDataWriter => req;
     pub patch: String => req, RULE_0;
     pub base: i64 => req, RULE_4;
@@ -17258,7 +17329,7 @@ deep_contracts::record!(TaskWithdrawn {
     pub id: String => req, RULE_0;
     pub kind: TaskWithdrawnKind => req;
     pub subject: String => req, RULE_162;
-    pub writer: String => req, RULE_369;
+    pub writer: String => req, RULE_372;
     pub actor: String => req, RULE_3;
     pub scope: String => req, RULE_3;
     pub ts: i64 => req, RULE_4;
@@ -17283,8 +17354,8 @@ impl Contract for TerminalRefusedKind {
 }
 
 deep_contracts::record!(TerminalRefusedData {
-    pub terminal: String => req, RULE_371;
-    pub pid: i64 => req, RULE_372;
+    pub terminal: String => req, RULE_374;
+    pub pid: i64 => req, RULE_375;
 } [req pid, req terminal]);
 
 deep_contracts::record!(TerminalRefused {
@@ -17517,7 +17588,7 @@ deep_contracts::record!(ToolAfterV2DataShell {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17529,7 +17600,7 @@ deep_contracts::record!(ToolAfterV2DataRead {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17541,7 +17612,7 @@ deep_contracts::record!(ToolAfterV2DataEdit {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17553,7 +17624,7 @@ deep_contracts::record!(ToolAfterV2DataWrite {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17565,7 +17636,7 @@ deep_contracts::record!(ToolAfterV2DataSearch {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17577,7 +17648,7 @@ deep_contracts::record!(ToolAfterV2DataFetch {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17591,7 +17662,7 @@ deep_contracts::record!(ToolAfterV2DataMcp {
     pub tool: String => req, RULE_6;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17603,7 +17674,7 @@ deep_contracts::record!(ToolAfterV2DataUnknown {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17677,7 +17748,7 @@ deep_contracts::record!(ToolAfterV3DataShell {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17690,7 +17761,7 @@ deep_contracts::record!(ToolAfterV3DataRead {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17703,7 +17774,7 @@ deep_contracts::record!(ToolAfterV3DataEdit {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17716,7 +17787,7 @@ deep_contracts::record!(ToolAfterV3DataWrite {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17729,7 +17800,7 @@ deep_contracts::record!(ToolAfterV3DataSearch {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17742,7 +17813,7 @@ deep_contracts::record!(ToolAfterV3DataFetch {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17757,7 +17828,7 @@ deep_contracts::record!(ToolAfterV3DataMcp {
     pub tool: String => req, RULE_6;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17770,7 +17841,7 @@ deep_contracts::record!(ToolAfterV3DataUnknown {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17840,7 +17911,7 @@ deep_contracts::record!(ToolAfterV4DataShell {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17854,7 +17925,7 @@ deep_contracts::record!(ToolAfterV4DataRead {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17868,7 +17939,7 @@ deep_contracts::record!(ToolAfterV4DataEdit {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17882,7 +17953,7 @@ deep_contracts::record!(ToolAfterV4DataWrite {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17896,7 +17967,7 @@ deep_contracts::record!(ToolAfterV4DataSearch {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17910,7 +17981,7 @@ deep_contracts::record!(ToolAfterV4DataFetch {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17926,7 +17997,7 @@ deep_contracts::record!(ToolAfterV4DataMcp {
     pub tool: String => req, RULE_6;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -17940,7 +18011,7 @@ deep_contracts::record!(ToolAfterV4DataUnknown {
     pub command: Option<String> => req, RULE_16;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -18013,7 +18084,7 @@ deep_contracts::record!(ToolAfterV5DataMcp {
     pub tool: String => req, RULE_6;
     pub call: String => opt, RULE_6;
     pub outcome: ToolAfterV2DataShellOutcome => req;
-    pub exit_code: Option<i64> => opt, RULE_373;
+    pub exit_code: Option<i64> => opt, RULE_376;
     pub signature: String => opt, RULE_95;
     pub cause: ToolAfterV2DataShellCause => opt;
     pub owner: AgentStopV3DataSignInRequiredOwner => opt;
@@ -18522,16 +18593,16 @@ deep_contracts::record!(ToolSpanData {
     pub tool: String => req, RULE_6;
     pub tool_use_id: Option<String> => req, RULE_16;
     pub duration_ms: f64 => req, RULE_63;
-    pub blocked_ms: Option<f64> => req, RULE_374;
+    pub blocked_ms: Option<f64> => req, RULE_377;
     pub decision: Option<String> => req, RULE_16;
-    pub reading: String => req, RULE_317;
+    pub reading: String => req, RULE_320;
 } [req blocked_ms, req decision, req duration_ms, req reading, req tool, req tool_use_id]);
 
 deep_contracts::record!(ToolSpan {
     pub v: AcceptanceStateV => req;
     pub id: String => req, RULE_0;
     pub kind: ToolSpanKind => req;
-    pub writer: String => req, RULE_321;
+    pub writer: String => req, RULE_324;
     pub actor: String => req, RULE_3;
     pub scope: String => req, RULE_3;
     pub ts: i64 => req, RULE_4;
@@ -18830,9 +18901,9 @@ deep_contracts::enumeration!(UserAskDataFrom ["person" => Ok(Self::Person), "sch
 deep_contracts::record!(UserAskData {
     pub msg: i64 => req, RULE_4;
     pub text: String => req, RULE_15;
-    pub tasks: Vec<String> => req, RULE_375;
+    pub tasks: Vec<String> => req, RULE_378;
     pub from: UserAskDataFrom => req;
-    pub request: String => opt, RULE_377;
+    pub request: String => opt, RULE_380;
 } [req from, req msg, opt request, req tasks, req text]);
 
 deep_contracts::record!(UserAsk {
@@ -18859,11 +18930,11 @@ deep_contracts::enumeration!(UserAskV2DataDisposition ["handled" => Ok(Self::Han
 deep_contracts::record!(UserAskV2Data {
     pub msg: i64 => req, RULE_4;
     pub text: String => req, RULE_15;
-    pub tasks: Vec<String> => req, RULE_375;
+    pub tasks: Vec<String> => req, RULE_378;
     pub from: UserAskV2DataFrom => req;
     pub sender: String => opt, RULE_6;
     pub server: String => opt, RULE_6;
-    pub request: String => opt, RULE_377;
+    pub request: String => opt, RULE_380;
     pub disposition: UserAskV2DataDisposition => opt;
 } [opt disposition, req from, req msg, opt request, opt sender, opt server, req tasks, req text]);
 
@@ -18917,7 +18988,7 @@ deep_contracts::record!(UtilityCalled {
     pub v: AcceptanceStateV => req;
     pub id: String => req, RULE_0;
     pub kind: UtilityCalledKind => req;
-    pub subject: String => opt, RULE_337;
+    pub subject: String => opt, RULE_340;
     pub writer: AcceptanceStateWriter => req;
     pub actor: String => req, RULE_3;
     pub scope: String => req, RULE_3;
@@ -18973,13 +19044,13 @@ deep_contracts::hub! {{
 deep_contracts::record!(VerdictMadeRequirementsItemRuns {
     pub clean: i64 => req, RULE_172;
     pub needed: i64 => req, RULE_172;
-    pub counted: Vec<String> => req, RULE_380;
+    pub counted: Vec<String> => req, RULE_383;
 } [req clean, req counted, req needed]);
 
 deep_contracts::enumeration!(VerdictMadeRequirementsItemProof ["statement" => Ok(Self::Statement), "static_check" => Ok(Self::StaticCheck), "test_run" => Ok(Self::TestRun), "journey" => Ok(Self::Journey), "decision" => Ok(Self::Decision)]);
 
 deep_contracts::record!(VerdictMadeRequirementsItem {
-    pub req: String => req, RULE_379;
+    pub req: String => req, RULE_382;
     pub outcome: DeadEndRecordedDataLinesItemOutcome => req;
     pub check: String => req, RULE_6;
     pub depth: String => req, RULE_6;
@@ -18997,7 +19068,7 @@ pub type VerdictMadeRequirements = Vec<VerdictMadeRequirementsItem>;
 deep_contracts::record!(VerdictMadeKey {
     pub commit: String => req, RULE_111;
     pub doc_revisions: Vec<String> => req, RULE_13;
-    pub check_digests: Vec<String> => req, RULE_381;
+    pub check_digests: Vec<String> => req, RULE_384;
     pub state_digests: Vec<String> => req, RULE_214;
     pub environment: String => req, RULE_6;
     pub tools: Vec<String> => req, RULE_13;
@@ -19028,7 +19099,7 @@ impl Contract for VerdictMadeDataPassOutcome {
 }
 
 deep_contracts::record!(VerdictMadeDataPassRequirementsItem {
-    pub req: String => req, RULE_379;
+    pub req: String => req, RULE_382;
     pub outcome: VerdictMadeDataPassOutcome => req;
     pub check: String => req, RULE_6;
     pub depth: String => req, RULE_6;
@@ -19483,11 +19554,11 @@ deep_contracts::hub! {{
 deep_contracts::record!(VerdictRequirementRuns {
     pub clean: i64 => req, RULE_172;
     pub needed: i64 => req, RULE_172;
-    pub counted: Vec<String> => req, RULE_383;
+    pub counted: Vec<String> => req, RULE_386;
 } [req clean, req counted, req needed]);
 
 deep_contracts::record!(VerdictRequirement {
-    pub req: String => req, RULE_382;
+    pub req: String => req, RULE_385;
     pub outcome: DeadEndRecordedDataLinesItemOutcome => req;
     pub check: String => req, RULE_3;
     pub depth: String => req, RULE_3;
@@ -19501,7 +19572,7 @@ deep_contracts::record!(VerdictRequirement {
 } [opt ask, req check, req depth, req evidence, req oracle, req outcome, req points_to, req proof, req req, req runs, req smallest]);
 
 deep_contracts::record!(VerdictPassed {
-    pub req: String => req, RULE_382;
+    pub req: String => req, RULE_385;
     pub outcome: VerdictMadeDataPassOutcome => req;
     pub check: String => req, RULE_3;
     pub depth: String => req, RULE_3;
@@ -19515,75 +19586,75 @@ deep_contracts::record!(VerdictPassed {
 } [opt ask, req check, req depth, req evidence, req oracle, req outcome, req points_to, req proof, req req, req runs, req smallest]);
 
 deep_contracts::record!(VerdictKey {
-    pub commit: String => req, RULE_265;
+    pub commit: String => req, RULE_268;
     pub doc_revisions: Vec<String> => req, RULE_40;
-    pub check_digests: Vec<String> => req, RULE_385;
+    pub check_digests: Vec<String> => req, RULE_388;
     pub state_digests: Vec<String> => req, RULE_9;
     pub environment: String => req, RULE_3;
     pub tools: Vec<String> => req, RULE_40;
 } [req check_digests, req commit, req doc_revisions, req environment, req state_digests, req tools]);
 
 deep_contracts::record!(VerdictPass {
-    pub verdict: String => req, RULE_386;
-    pub claim: String => req, RULE_387;
+    pub verdict: String => req, RULE_389;
+    pub claim: String => req, RULE_390;
     pub outcome: VerdictMadeDataPassOutcome => req;
     pub reasons: Vec<String> => req, RULE_40;
     pub requirements: Vec<VerdictPassed> => req;
     pub smallest: Option<String> => req;
     pub points_to: Option<String> => req;
-    pub commit: String => req, RULE_265;
+    pub commit: String => req, RULE_268;
     pub key: VerdictKey => req;
     pub checkout: String => req, RULE_3;
 } [req checkout, req claim, req commit, req key, req outcome, req points_to, req reasons, req requirements, req smallest, req verdict]);
 
 deep_contracts::record!(VerdictFail {
-    pub verdict: String => req, RULE_386;
-    pub claim: String => req, RULE_387;
+    pub verdict: String => req, RULE_389;
+    pub claim: String => req, RULE_390;
     pub outcome: VerdictMadeDataFailOutcome => req;
     pub reasons: Vec<String> => req, RULE_40;
     pub requirements: Vec<VerdictRequirement> => req;
     pub smallest: Option<String> => req;
     pub points_to: Option<String> => req;
-    pub commit: String => req, RULE_265;
+    pub commit: String => req, RULE_268;
     pub key: VerdictKey => req;
     pub checkout: String => req, RULE_3;
 } [req checkout, req claim, req commit, req key, req outcome, req points_to, req reasons, req requirements, req smallest, req verdict]);
 
 deep_contracts::record!(VerdictInvalid {
-    pub verdict: String => req, RULE_386;
-    pub claim: String => req, RULE_387;
+    pub verdict: String => req, RULE_389;
+    pub claim: String => req, RULE_390;
     pub outcome: VerdictMadeDataInvalidOutcome => req;
     pub reasons: Vec<String> => req, RULE_40;
     pub requirements: Vec<VerdictRequirement> => req;
     pub smallest: Option<String> => req;
     pub points_to: Option<String> => req;
-    pub commit: String => req, RULE_265;
+    pub commit: String => req, RULE_268;
     pub key: VerdictKey => req;
     pub checkout: String => req, RULE_3;
 } [req checkout, req claim, req commit, req key, req outcome, req points_to, req reasons, req requirements, req smallest, req verdict]);
 
 deep_contracts::record!(VerdictBlocked {
-    pub verdict: String => req, RULE_386;
-    pub claim: String => req, RULE_387;
+    pub verdict: String => req, RULE_389;
+    pub claim: String => req, RULE_390;
     pub outcome: PromiseBlockedDataStatus => req;
     pub reasons: Vec<String> => req, RULE_40;
     pub requirements: Vec<VerdictRequirement> => req;
     pub smallest: Option<String> => req;
     pub points_to: Option<String> => req;
-    pub commit: String => req, RULE_265;
+    pub commit: String => req, RULE_268;
     pub key: VerdictKey => req;
     pub checkout: String => req, RULE_3;
 } [req checkout, req claim, req commit, req key, req outcome, req points_to, req reasons, req requirements, req smallest, req verdict]);
 
 deep_contracts::record!(VerdictInconclusive {
-    pub verdict: String => req, RULE_386;
-    pub claim: String => req, RULE_387;
+    pub verdict: String => req, RULE_389;
+    pub claim: String => req, RULE_390;
     pub outcome: VerdictMadeDataInconclusiveOutcome => req;
     pub reasons: Vec<String> => req, RULE_40;
     pub requirements: Vec<VerdictRequirement> => req;
     pub smallest: Option<String> => req;
     pub points_to: Option<String> => req;
-    pub commit: String => req, RULE_265;
+    pub commit: String => req, RULE_268;
     pub key: VerdictKey => req;
     pub checkout: String => req, RULE_3;
 } [req checkout, req claim, req commit, req key, req outcome, req points_to, req reasons, req requirements, req smallest, req verdict]);
@@ -19827,7 +19898,7 @@ deep_contracts::record!(WorkAttemptV3Data {
     pub verdict: Option<String> => req, RULE_14;
     pub brief: Option<String> => req, RULE_109;
     pub score: Option<f64> => req, RULE_206;
-    pub claim: Option<String> => req, RULE_280;
+    pub claim: Option<String> => req, RULE_283;
 } [req agent, req ask, req attempt, req branch, req brief, req cause, req claim, req issue, req model, req reason, req run, req score, req step, req verdict, req worktree]);
 
 deep_contracts::record!(WorkAttemptV3 {
@@ -19905,18 +19976,18 @@ deep_contracts::record!(WorkComparedDataCandidatesItem {
     pub sha256: Option<String> => req, RULE_109;
     pub outcome: WorkComparedDataCandidatesItemOutcome => req;
     pub why: Option<String> => req, RULE_14;
-    pub result: Option<String> => req, RULE_275;
-    pub against: Option<String> => req, RULE_275;
-    pub decision: Option<String> => req, RULE_278;
+    pub result: Option<String> => req, RULE_278;
+    pub against: Option<String> => req, RULE_278;
+    pub decision: Option<String> => req, RULE_281;
 } [req against, req answer, req check, req decision, req key, req outcome, req request, req result, req sha256, req why]);
 
 deep_contracts::record!(WorkComparedData {
     pub ask: String => req, RULE_115;
     pub commit: String => req, RULE_111;
-    pub reference: String => req, RULE_361;
-    pub landed: Vec<String> => req, RULE_388;
-    pub job: Option<String> => req, RULE_275;
-    pub run: Option<String> => req, RULE_275;
+    pub reference: String => req, RULE_364;
+    pub landed: Vec<String> => req, RULE_391;
+    pub job: Option<String> => req, RULE_278;
+    pub run: Option<String> => req, RULE_278;
     pub requests: i64 => req, RULE_4;
     pub more: i64 => req, RULE_4;
     pub refused: Option<String> => req, RULE_14;
@@ -20072,7 +20143,7 @@ deep_contracts::record!(WorkNoticeDataLeftItem {
 deep_contracts::record!(WorkNoticeDataSpent {
     pub attempts: i64 => req, RULE_4;
     pub sessions: i64 => req, RULE_4;
-    pub usd: Option<f64> => req, RULE_374;
+    pub usd: Option<f64> => req, RULE_377;
     pub tokens: i64 => req, RULE_4;
 } [req attempts, req sessions, req tokens, req usd]);
 
@@ -20226,7 +20297,7 @@ impl Contract for WorkspaceCreatedKind {
 }
 
 deep_contracts::record!(WorkspaceCreatedData {
-    pub workspace: String => req, RULE_363;
+    pub workspace: String => req, RULE_366;
     pub folder: String => req, RULE_6;
     pub topic: String => req, RULE_6;
     pub task_ref: Option<String> => req, RULE_16;
@@ -20261,7 +20332,7 @@ impl Contract for WorkspaceMovedKind {
 }
 
 deep_contracts::record!(WorkspaceMovedData {
-    pub workspace: String => req, RULE_363;
+    pub workspace: String => req, RULE_366;
     pub folder: String => req, RULE_6;
     pub from: String => req, RULE_6;
 } [req folder, req from, req workspace]);
@@ -20297,7 +20368,7 @@ impl Contract for WorkspaceTaskKind {
 deep_contracts::enumeration!(WorkspaceTaskDataStep ["entered" => Ok(Self::Entered), "finished" => Ok(Self::Finished), "filed" => Ok(Self::Filed)]);
 
 deep_contracts::record!(WorkspaceTaskData {
-    pub workspace: String => req, RULE_363;
+    pub workspace: String => req, RULE_366;
     pub task: i64 => req, RULE_5;
     pub step: WorkspaceTaskDataStep => req;
     pub source_id: String => req, RULE_6;
@@ -20309,8 +20380,8 @@ deep_contracts::record!(WorkspaceTaskData {
     pub updated: String => req, RULE_6;
     pub blocked_by: Vec<i64> => req, RULE_142;
     pub issue: Option<i64> => req, RULE_37;
-    pub commit: Option<String> => req, RULE_281;
-    pub kept: Option<String> => req, RULE_281;
+    pub commit: Option<String> => req, RULE_284;
+    pub kept: Option<String> => req, RULE_284;
 } [req authors, req blocked_by, req body, req commit, req criteria, req issue, req kept, req link, req source_id, req step, req task, req title, req updated, req workspace]);
 
 deep_contracts::record!(WorkspaceTask {
@@ -20564,7 +20635,9 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "handler.set_aside@1" => deep_contracts::hub!({deep_contracts::encode::<HandlerSetAside>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "heavy.command@1" => deep_contracts::hub!({deep_contracts::encode::<HeavyCommand>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "heavy.command@2" => deep_contracts::hub!({deep_contracts::encode::<HeavyCommandV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
+        "helper.crashed@1" => deep_contracts::hub!({deep_contracts::encode::<HelperCrashed>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "holds.watch@1" => deep_contracts::hub!({deep_contracts::encode::<HoldsWatch>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
+        "holds.watch@2" => deep_contracts::hub!({deep_contracts::encode::<HoldsWatchV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "hook.ack@1" => deep_contracts::hook!({deep_contracts::encode::<HookAck>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "hook.ack@2" => deep_contracts::hook!({deep_contracts::encode::<HookAckV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "hook.joined@1" => deep_contracts::hook!({deep_contracts::encode::<HookJoined>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,

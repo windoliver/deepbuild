@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/hub-control.ts": [
+    {
+      "find": ["      case 'numbers.refresh': await this.options.state().notAnAgent(context, method); return this.options.services.numbers.refresh();"],
+      "wrong": ["      case 'numbers.refresh': return this.options.services.numbers.refresh();"]
+    }
+  ]
+}

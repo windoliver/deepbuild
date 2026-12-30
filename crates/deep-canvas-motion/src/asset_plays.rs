@@ -17,9 +17,18 @@ pub struct AssetPlay {
 
 impl Program {
     pub fn asset_plays(&self, t: i64) -> Vec<AssetPlay> {
+        self.asset_plays_asked(t, None)
+    }
+
+    pub fn asset_plays_asked(
+        &self,
+        t: i64,
+        asked: Option<&mut crate::states::LastAsked>,
+    ) -> Vec<AssetPlay> {
         let motion = &self.motion;
         let (doc_t, _) = self.position(t);
         let timeline = self.timeline(doc_t);
+        let seek = asked.and_then(|a| a.seek_to(timeline, self.options.planted));
         let mut out = Vec::new();
         for (p, placement) in motion.placements.iter().enumerate() {
             let Some((clip, (_, animation))) = motion
@@ -37,7 +46,7 @@ impl Program {
                         sha: clip.sha.clone(),
                         item: b.item.clone(),
                         local,
-                        weight: self.weight(p, start, timeline),
+                        weight: self.weight(p, start, timeline, seek),
                         add: placement.blending.blend == Blend::Add,
                         mix: placement.blending.blend == Blend::Mix,
                         phase,

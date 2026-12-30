@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the loopback ports from 3000 up and the GPU; deep doctor listens on 127.0.0.1 ports one at a time from 3000 to find the next worktree stack's free port, and its canvas items read the GPU adapter and render on it where the checkout's target/ holds deep-gpu or deep-canvas-render, and deep setup runs the checkout's built deep-hook" }

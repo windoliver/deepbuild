@@ -296,6 +296,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         spare: _,
         units: _,
         posed: _,
+        unseen: _,
     } = a;
     *size == b.size
         && *camera == b.camera

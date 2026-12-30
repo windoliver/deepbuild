@@ -731,6 +731,7 @@ impl Planted {
                 .chain(deep_effects_render::emission::PLANTED)
                 .chain(session3::PLANTED)
                 .chain(deep_canvas_scene3d::gltf::PLANTED)
+                .chain(deep_canvas_motion::states::PLANTED)
                 .chain(deep_canvas_scene3d::gltf::groom::PLANTED)
                 .chain(envelope::OPENS_PLANTED)
                 .chain(op_arrays::PLANTED)
@@ -788,6 +789,8 @@ pub struct App {
     pub lane_adapter: Option<full_lane::Adapter>,
     pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
     given_light: Option<Vec<[f32; 4]>>,
+    pub training_threads: Option<usize>,
+    pub guiding_probe: Option<(u64, Option<deep_scene3d_render::path::guiding::Tree>)>,
 }
 
 impl App {
@@ -840,6 +843,8 @@ fn main() {
     let (mut backend, mut planted, mut planted_name) = (Backend::Gpu, None, None);
     let (mut startup, mut validation) = (Startup::default(), false);
     let mut headless = false;
+    #[allow(unused_mut)]
+    let mut training_threads = None;
     // The planted reopen (#1413, test-faults): the first n reopens fail, or every one.
     #[allow(unused_mut)]
     let mut fail_reopen: Option<Option<u64>> = None;
@@ -886,6 +891,15 @@ fn main() {
                     Err(_) => bad_input(),
                 },
                 _ => bad_input(),
+            },
+            #[cfg(feature = "test-seam")]
+            "--training-threads" => match args
+                .next()
+                .and_then(|n| n.parse::<usize>().ok())
+                .filter(|n| *n > 0)
+            {
+                Some(n) => training_threads = Some(n),
+                None => bad_input(),
             },
             #[cfg(feature = "test-seam")]
             "--adapters" => match args.next().as_deref().and_then(seam::test_adapters) {
@@ -1029,6 +1043,8 @@ fn main() {
         lane_adapter: None,
         memo: Arc::default(),
         given_light: None,
+        training_threads,
+        guiding_probe: None,
     };
     serve(|out, call| app.call(out, call));
 }

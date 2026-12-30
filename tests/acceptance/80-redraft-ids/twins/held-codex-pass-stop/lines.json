@@ -2,10 +2,24 @@
   "spikes/80/decision.json": [
     {
       "find": [
-        "          \"invocation\": \"096f76157476\","
+        "      \"criterion\": \"A held stop with a reason reaches the agent in both apps\",",
+        "      \"status\": \"PASS\",",
+        "      \"findings\": [",
+        "        {",
+        "          \"surface\": \"codex-desktop\",",
+        "          \"log\": \"logs/codex-desktop.jsonl\",",
+        "          \"session\": \"01a2c0f4-1408-78c3-b2a6-b1ca53ca4d36\",",
+        "          \"invocation\": \"c27603fb3dc2\","
       ],
       "wrong": [
-        "          \"invocation\": \"03cda6eab2d0\","
+        "      \"criterion\": \"A held stop with a reason reaches the agent in both apps\",",
+        "      \"status\": \"PASS\",",
+        "      \"findings\": [",
+        "        {",
+        "          \"surface\": \"codex-desktop\",",
+        "          \"log\": \"logs/codex-desktop.jsonl\",",
+        "          \"session\": \"01a2c0f4-1408-78c3-b2a6-b1ca53ca4d36\",",
+        "          \"invocation\": \"1158326a1a64\","
       ]
     }
   ]

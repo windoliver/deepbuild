@@ -79,13 +79,15 @@ export async function withHub(body: (root: string, home: string, hub: Hub) => Pr
   const home = realpathSync(mkdtempSync('/tmp/hub-315-'));
   const root = join(home, '.deepbuild');
   mkdirSync(root, { recursive: true });
-  let hub: ChildProcessByStdio<null, Readable, null>;
+  let hub: ChildProcessByStdio<null, Readable, Readable>;
   const start = async (extra: Record<string, string>) => {
-    hub = spawn(process.execPath, [CLI, 'hub', 'run'], { env: { ...process.env, HOME: home, ...extra }, stdio: ['ignore', 'pipe', 'inherit'] });
+    hub = spawn(process.execPath, [CLI, 'hub', 'run'], { env: { ...process.env, HOME: home, ...extra }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stderr = '';
+    hub.stderr.on('data', (chunk: Buffer) => { stderr += chunk; process.stderr.write(chunk); });
     let timer: NodeJS.Timeout | undefined;
     await new Promise((resolve, reject) => {
       hub.stdout.once('data', resolve);
-      hub.once('exit', () => reject(Error('the hub exited before it was ready')));
+      hub.once('close', (code, signal) => reject(Error(`the hub exited before it was ready (${code ?? signal}): ${stderr.slice(-2000)}`)));
       timer = setTimeout(() => reject(Error("the hub wasn't ready within 10 s")), 10_000);
     }).finally(() => clearTimeout(timer));
   };

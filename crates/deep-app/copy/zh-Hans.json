@@ -127,6 +127,10 @@
     "text": "全选",
     "source": "d1ec69e64b9609d089aae09f7adc5c566d2cd222f8d8325f0ab3b523f0ac2690"
   },
+  "actions.shipped_views": {
+    "text": "默认视图",
+    "source": "b53b64aae52cf898d4cff264bf8e4cd0c1356884320a6ad45db37ac281a38d65"
+  },
   "actions.smaller": {
     "text": "缩小",
     "source": "00417195b1e2d8d5cadcc1200ac874d2089880525cde2004c05f96cf786baba9"
@@ -794,6 +798,18 @@
   "hub.watch_off_fix": {
     "text": "运行 `deep on`。",
     "source": "d6ea795b9d6289fe5c809df69f172696d3ea9025b761b44ba911cbb39014f4bc"
+  },
+  "hub.watch_payload": {
+    "text": "它的 {0} 负载在 {1} 处与其事实的记录不同",
+    "source": "7622e9472c7596b41da4fc7bf78d96543a7ad7bfd6dfe709ae22e87c775a240f"
+  },
+  "hub.watch_payload_fix": {
+    "text": "把 DeepBuild 更新到能读取这种负载的事实；它的 fail_closed 守卫条目仍会拒绝。",
+    "source": "32879faa04794404ab4ef3d62d0e27094f09208f87a382f186039f2362b7a572"
+  },
+  "hub.watch_payload_unnamed": {
+    "text": "它的 {0} 负载与其事实的记录不同",
+    "source": "55a143618faa061b37b1d4384bf4e235a82077e0b487d879b269fc893c12f550"
   },
   "hub.watch_version": {
     "text": "它运行的是 {0}，不是其事实所涵盖的版本",
@@ -2076,6 +2092,10 @@
     "text": "{0} · 未报告",
     "source": "bc9aed189dc1d4b700a5b64bbf88d81b071768e4c2563b7f6698825866bc7841"
   },
+  "views.not_set_aside": {
+    "text": "{0} 未能移开：{1}",
+    "source": "045683a5d4d3045752627fc174ee951d4006af09a6b4075fc03cad1521bd5b9b"
+  },
   "views.pin_differs": {
     "text": "与固定版本不同：有一个更新等你处理",
     "source": "43c8ae3c77af3bd6f554c74e7196e524a18e66bb1df5bb48b47941d7ec441949"
@@ -2167,6 +2187,10 @@
   "views.session_named": {
     "text": "会话 {0}",
     "source": "cd3d984bcdf1469fb6283f3e668a2d5ec2771b8f6cb6281782f38dd99e510676"
+  },
+  "views.set_aside": {
+    "text": "{0} 已移到 {1} 保存，默认视图已恢复。",
+    "source": "081a1494d65fcb6dec93e5cdc25c22c9966032a5df2066ffd8100562ec99f16f"
   },
   "views.skill_at": {
     "text": "{0} 于 {1} · {2}",

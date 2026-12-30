@@ -329,6 +329,7 @@ impl Hub<'_> {
             track: Some(track.clone()),
             saves_dir: None,
             open: None,
+            bodies: Default::default(),
             web: None,
             inputs: Default::default(),
             size: None,
@@ -336,6 +337,7 @@ impl Hub<'_> {
             timings: false,
             corpus: None,
             host: None,
+            clock: None,
         });
         let reached = first_holding(&logic, when, held.example.steps as usize);
         let bot_passes = reached.is_some() && play["trap"].is_null();

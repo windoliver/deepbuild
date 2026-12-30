@@ -18,7 +18,7 @@ export const AC = {
   heap: '#2700.9725b660',
   equal: '#2700.ce79405c',
   dataRow: '#2700.65df5186',
-  budgets: '#2700.db66efb8',
+  budgets: '#2700.40308efd',
   asGiven: '#2700.934bb9b3',
 };
 

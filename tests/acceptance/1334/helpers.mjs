@@ -316,7 +316,7 @@ export function payload(s, event, extra = {}) {
   const base = { session_id: s.id, transcript_path: s.transcript, cwd: s.cwd, hook_event_name: event, permission_mode: 'default' };
   if (event === 'SessionStart') Object.assign(base, { source: 'startup', model: 'claude-haiku-5-5' });
   if (event === 'UserPromptSubmit') Object.assign(base, { prompt: 'carry on', prompt_id: randomUUID() });
-  if (event === 'Stop') Object.assign(base, { stop_hook_active: false });
+  if (event === 'Stop') Object.assign(base, { stop_hook_active: false, last_assistant_message: 'Done.' });
   return { ...base, ...extra };
 }
 /** One hook run; `hook` is the deep-hook binary (default: the one the current promoted build holds). */

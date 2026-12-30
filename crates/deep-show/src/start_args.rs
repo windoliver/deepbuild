@@ -40,6 +40,7 @@ pub(super) fn start_args(args: &[String]) -> Result<StartArgs, ()> {
             }
             "--costs" if costs.is_none() => costs = Some(value.clone()),
             "--cache" if cache.is_none() => cache = Some(PathBuf::from(value)),
+            "--crash" if args[0] == "replay" => {}
             "--withhold" => scene3d::degradations::withhold(value)?,
             _ => return Err(()),
         }
@@ -140,8 +141,9 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
             Ok(StartPlanted::Run(Planted::PatchFixEnvelopeWithoutReason))
         }
         "key_hashes_raw_bytes" => Ok(StartPlanted::Run(Planted::KeyHashesRawBytes)),
-        _ => seams::NetFault::named(twin)
-            .map(StartPlanted::Network)
+        t => crate::query::input_read::twin(t)
+            .map(|w| StartPlanted::Run(Planted::InputRead(w)))
+            .or_else(|| seams::NetFault::named(twin).map(StartPlanted::Network))
             .ok_or(()),
     }
 }

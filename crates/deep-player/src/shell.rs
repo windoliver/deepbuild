@@ -7,7 +7,7 @@ use deep_canvas::registry::Sealed;
 use deep_canvas_input::pads::WEB_BUTTONS;
 use deep_canvas_marks::modules::clean;
 use deep_images::Store;
-use deep_logic::shell::run::{Input, Inputs, Plants, Run, Shown};
+use deep_logic::shell::run::{Clock, Input, Inputs, Plants, Run, Shown};
 use deep_logic::shell::Shell;
 use deep_play::shell::{stamped, Painter, Picture};
 use serde_json::{json, Map, Value};
@@ -106,6 +106,7 @@ impl Game {
             .map(|l| stage(&stamped(&l.doc).map_err(said)?));
         let mut run = Run::new(shell, stored, screens, plants, size);
         run.live = true;
+        run.clock = Clock::Read(BTreeMap::new());
         let mut game = Game {
             keys: run.keys_read(),
             run: Some(run),
@@ -133,7 +134,14 @@ impl Game {
     }
 
     fn start_over(&mut self) {
-        let mut run = self.run.take().expect("a game keeps its run").again();
+        let mut run = self.run.take().expect("a game keeps its run");
+        if let Clock::Read(readings) = &mut run.clock {
+            let last = readings.last_key_value().map(|(at, r)| (*at, *r));
+            if let Some((_, last)) = last.filter(|(at, _)| *at < run.step) {
+                readings.insert(run.step, last);
+            }
+        }
+        let mut run = run.again();
         let profile = self.opened.profile.as_ref();
         run.keeper.start_from(run.shell, &mut run.state, profile);
         run.records.clone_from(&self.opened.records);
@@ -145,6 +153,9 @@ impl Game {
 
     fn play_afresh(&mut self) {
         self.inputs.clear();
+        if let Clock::Read(readings) = &mut self.run_mut().clock {
+            readings.clear();
+        }
         self.offered = Offered {
             records: self.opened.records.len(),
             profiles: 0,
@@ -195,6 +206,9 @@ impl Game {
             self.last_entered + 1
         } else {
             self.inputs.split_off(&next);
+            if let Clock::Read(readings) = &mut self.run_mut().clock {
+                readings.split_off(&next);
+            }
             let run = self.run();
             self.offered = Offered {
                 records: self.offered.records.min(run.records.len()),
@@ -204,6 +218,21 @@ impl Game {
         };
         self.inputs.insert(at, input);
         self.last_entered = at;
+    }
+
+    pub fn follow_clock(&mut self, script: &Value) {
+        self.run_mut().clock = Clock::of(Some(script));
+    }
+
+    pub fn read_clock(&mut self, reading: [f64; 2]) {
+        let run = self.run_mut();
+        let Clock::Read(readings) = &mut run.clock else {
+            return;
+        };
+        let last = readings.last_key_value();
+        if last.is_none_or(|(at, held)| *at <= run.step && *held != reading) {
+            readings.insert(run.step, reading);
+        }
     }
 
     pub fn key(&mut self, code: &str) -> bool {
@@ -433,8 +462,7 @@ mod tests {
     use super::*;
     use crate::play::tests::COUNTER;
 
-    #[test]
-    fn a_games_level_draws_an_item_where_the_levels_logic_puts_it() {
+    fn counting(does: &Value, daily: &Value) -> Game {
         let program: Vec<u8> = (0..COUNTER.len())
             .step_by(2)
             .map(|i| u8::from_str_radix(&COUNTER[i..i + 2], 16).unwrap())
@@ -459,13 +487,12 @@ mod tests {
         for name in ["settings", "levels", "pause", "game_over", "credits"] {
             screens.insert(name.into(), json!({"doc": board(json!({}))}));
         }
-        let play = json!({"kind": "press", "item": "square", "does": {"start": 0}});
+        let play = json!({"kind": "press", "item": "square", "does": does});
         screens.insert(
             "title".into(),
             json!({"doc": board(json!({"square": square})), "controls": {"play": play}}),
         );
-        let params =
-            json!({"screens": screens, "levels": [{"doc": level, "done": "counter.presses"}]});
+        let params = json!({"screens": screens, "levels": [{"doc": level, "done": "counter.presses"}], "daily": daily});
         let doc = board(
             json!({"game": {"id": "game", "kind": "shell@1", "name": "Game", "order": "a1", "params": params}}),
         );
@@ -477,7 +504,70 @@ mod tests {
         };
         let size = [64.0, 36.0];
         let game = Game::of(sealed, &doc, size, &store, Plants::default(), &stage);
-        let mut game = game.unwrap().unwrap();
+        game.unwrap().unwrap()
+    }
+
+    fn daily() -> Game {
+        let daily = json!({"level": 0, "score": "counter.steps"});
+        let mut game = counting(&json!({"start": "daily"}), &daily);
+        game.key("Enter");
+        game.key("Enter");
+        game
+    }
+
+    #[test]
+    fn a_daily_started_from_the_page_takes_the_utc_day_of_the_reading_and_keeps_it_when_played_again(
+    ) {
+        let evening = 20_804.0 * 86_400.0 + 84_600.0;
+        let days = |game: &Game| -> Vec<Value> {
+            let runs = game.run().dailies.iter();
+            runs.map(|r| json!([r["step"], r["day"]])).collect()
+        };
+        let mut game = daily();
+        game.read_clock([evening, 540.0]);
+        game.play_to(0.5).unwrap();
+        assert_eq!(days(&game), [json!([1, 20_804])]);
+        game.read_clock([evening + 3.0 * 86_400.0, 540.0]);
+        game.play_to(0.0).unwrap();
+        game.read_clock([evening + 4.0 * 86_400.0, 540.0]);
+        game.play_to(1.0).unwrap();
+        assert_eq!(days(&game), [json!([1, 20_804])]);
+    }
+
+    #[test]
+    fn a_daily_sought_back_to_before_any_new_reading_keeps_its_day() {
+        let evening = 20_804.0 * 86_400.0 + 86_399.0;
+        let mut game = daily();
+        game.read_clock([evening, 0.0]);
+        game.play_to(0.5).unwrap();
+        game.play_to(0.0).unwrap();
+        game.read_clock([evening + 1.0, 0.0]);
+        game.play_to(1.0).unwrap();
+        let days = |game: &Game| -> Vec<Value> {
+            let runs = game.run().dailies.iter();
+            runs.map(|r| r["day"].clone()).collect()
+        };
+        assert_eq!(days(&game), [json!(20_804)]);
+        game.read_clock([evening + 1.0, 0.0]);
+        game.play_to(0.0).unwrap();
+        game.play_to(1.0 / HZ).unwrap();
+        game.play_to(0.0).unwrap();
+        game.play_to(1.0).unwrap();
+        assert_eq!(days(&game), [json!(20_804)]);
+    }
+
+    #[test]
+    fn a_daily_started_with_no_clock_reading_stops_and_says_so() {
+        let stopped = daily().play_to(0.5).unwrap_err();
+        assert!(
+            stopped.contains("the shell's daily level reads the clock"),
+            "{stopped}"
+        );
+    }
+
+    #[test]
+    fn a_games_level_draws_an_item_where_the_levels_logic_puts_it() {
+        let mut game = counting(&json!({"start": 0}), &Value::Null);
         game.play_to(0.1).unwrap();
         for _focused_then_pressed in 0..2 {
             game.key("Enter");

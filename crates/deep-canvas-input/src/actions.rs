@@ -17,7 +17,7 @@ pub const SLOTS: usize = 4;
 pub const MOST_ACTIONS: usize = 256;
 pub const MOST_CONTEXTS: usize = 32;
 const MOST_REPEATS: u32 = u16::MAX as u32;
-pub const PLANTED: [&str; 8] = [
+pub const PLANTED: [&str; 9] = [
     "actions_writes_no_release",
     "actions_releases_in_current_context",
     "actions_repeat_for_holds",
@@ -26,6 +26,7 @@ pub const PLANTED: [&str; 8] = [
     "stick_radial_zeroes_each_axis",
     "stick_fine_writes_each_frame",
     "look_backend_marks_accelerated_raw",
+    "router_logs_every_key",
 ];
 const COARSE_TO_FINE: i32 = 512;
 const FLICKS: f64 = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
@@ -122,6 +123,17 @@ fn step_of(doc: &Value, control: &str) -> Option<i64> {
     deep_canvas::time::step_length(hz).ok()
 }
 
+pub fn numbered(control: &Value) -> Vec<(&String, &Value)> {
+    let mut actions: Vec<(&String, &Value)> = control
+        .get("actions")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .collect();
+    actions.sort_by_cached_key(|(name, _)| deep_canvas::canon::nfc(name));
+    actions
+}
+
 pub fn step_at_or_after(time: i64, step: i64) -> i64 {
     (time + step - 1).div_euclid(step) * step
 }
@@ -135,10 +147,8 @@ impl Spec {
         if control.get("kind").and_then(Value::as_str) != Some(KIND) {
             return None;
         }
-        let declared = control.get("actions").and_then(Value::as_object);
-        let actions: Vec<Action> = declared
+        let actions: Vec<Action> = numbered(control)
             .into_iter()
-            .flatten()
             .map(|(name, a)| Action {
                 name: name.clone(),
                 chords: names(a.get("keys"))
@@ -1016,7 +1026,16 @@ impl Live {
                     .max_by_key(|(_, by)| keys(by))?;
                 Some((control, action, by))
             })
-            .collect();
+            .collect::<Vec<_>>();
+        if pressed.is_empty() && self.planted == Some(PLANTED[8]) {
+            out.extend(self.specs.first().map(|spec| Wrote {
+                t,
+                control: spec.id.clone(),
+                value: json!({"key": code}),
+                serial,
+                player: None,
+            }));
+        }
         out.extend(self.press(doc, pressed, 0, t, serial));
         out
     }

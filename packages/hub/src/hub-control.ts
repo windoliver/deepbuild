@@ -77,6 +77,7 @@ import { reported } from './setup-steps.js';
 import { openSignIn, probeOnPath } from './sign-in.js';
 import type { CallContext } from './session-types.js';
 import { HubCanvas } from './hub-canvas.js';
+import { decodeFrames } from './canvas.js';
 import { Writes } from './receipts.js';
 
 import { ghToken, type Obj, isObj, counting } from "./hub-shared.js";
@@ -84,6 +85,7 @@ import type { Delivery } from '@deepbuild/asks';
 import type { IntakeService } from './intake-port.js';
 import { compactWhenIdle } from './compaction.js';
 import { DoctorTasks } from './doctor-tasks.js';
+import { endRunning } from './run-program.js';
 import type { Item } from './doctor.js';
 import type { ForgeReads } from './forge-port.js';
 import { ExtensionStages } from './extension-stage.js';
@@ -140,7 +142,7 @@ interface HubControlOptions {
   };
   delivery: () => Pick<AnswerDeliveryPort, "note" | "openOffers" | "placed" | "saveOffered" | "sendBack" | "stopWaiting" | "switches" | "waitAnswer">;
   judging: () => Pick<StopJudgingPort, "keeps" | "lastMessage" | "prOf" | "reachOfSession" | "runEnded" | "stateOf" | "testVerdict" | "turnTaskOf">;
-  state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "live" | "sessionHosts" | "startOf" | "states" | "statesSettled" | "statusSeen">;
+  state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "provePeer" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "live" | "sessionHosts" | "startOf" | "states" | "statesSettled" | "statusSeen">;
   memory: () => Pick<SessionMemoryPort, "lessons" | "memoryAct" | "sessionRules" | "syncRules" | "draftRules" | "syncStanding">;
   transcripts: () => Pick<TranscriptsPort, "backfill">;
   telemetry: () => Promise<ReceiverState>;
@@ -398,7 +400,7 @@ export class HubControl {
       case 'host.remove': return this.options.services.hosts.remove(params.host);
       case 'host.relay': return this.options.services.hosts.relay.propose(params);
       case 'host.add': return this.options.services.hosts.sessions.add(params.host);
-      case 'start.approve': return this.options.services.sessionStarts.approve(params, context);
+      case 'start.approve': return this.options.services.sessionStarts.approve(params, { ...context, above: (await this.options.state().provePeer(context, method)) ?? null });
       case 'start.session':
         { const held = this.drain.read(); if (held) throw refuse('unavailable', '/method', `${drainWords(drainFor(held, context.role))} Start it again then.`, method, true); }
         { const low = this.options.settings.plant === 'starts-on-full-disk' ? undefined : this.doctor().diskLow(); if (low) throw refuse('unavailable', '/method', low, method, true); }
@@ -415,14 +417,14 @@ export class HubControl {
       case 'test.load': return this.readings.testLoad(params);
       case 'record.backup': if (!resolve(String(params.folder ?? '')).startsWith(`${this.options.services.root.dir}/versions/`)) await this.options.state().notAnAgent(context, method); return this.readings.backup(params);
       case 'hub.maintain': await this.options.state().notAnAgent(context, method); await this.evidence.retain(); return { storage: await this.options.services.record.compact() };
-      case 'lease.wait': return this.options.services.heavy.wait(params, context.peer, () => this.options.state().agentAbove(context.peer)).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
+      case 'lease.wait': { const agent = typeof params.ticket === 'string' ? undefined : await this.options.state().provePeer(context, method); return this.options.services.heavy.wait(params, context.peer, async () => agent).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); }); }
       case 'lease.started': return this.options.services.heavy.started(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       case 'lease.exited': return this.options.services.heavy.exited(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       // deep-show's GPU lease (#3219): its place in the one queue, read against any `deep lease` above it, and its release.
-      case 'lease.gpu': return this.options.services.heavy.gpu(params, context.peer, () => this.options.state().agentAbove(context.peer), () => ancestorsOf(context.peer)).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
+      case 'lease.gpu': { const agent = typeof params.ticket === 'string' ? undefined : await this.options.state().provePeer(context, method); return this.options.services.heavy.gpu(params, context.peer, async () => agent, () => ancestorsOf(context.peer)).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); }); }
       case 'lease.release': return this.options.services.heavy.release(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
-      case 'env.up': return this.work.envUp(params, context);
-      case 'env.down': return this.work.envDown(params, context);
+      case 'env.up': return this.work.envUp(params, { ...context, above: (await this.options.state().provePeer(context, method)) ?? null });
+      case 'env.down': return this.work.envDown(params, { ...context, above: (await this.options.state().provePeer(context, method)) ?? null });
       // The steps setup took (#1100), each a `setup.step` event, only as its one list names them.
       case 'setup.report': { let steps; try { steps = reported(params); } catch (e) { throw new Refused(refusal('type', '/params/steps', (e as Error).message, method)); } for (const data of steps) await this.options.events.appendCore('setup.step', data); return {}; }
       case 'wiki.build': {
@@ -455,7 +457,7 @@ export class HubControl {
       case 'land.judge': await this.options.state().notAnAgent(context, method); return this.work.workspaceCall(() => this.options.services.landing.judgeAll(String(params.repo ?? '')));
       case 'land.round': await this.options.state().notAnAgent(context, method); return this.work.workspaceCall(() => this.options.services.landing.land(String(params.repo ?? '')));
       // The work run (#1332): `deep work "<scope>"` raises its one approval, `deep work show` and `deep work pause`.
-      case 'work.approve': return this.options.services.work.approve(params, context);
+      case 'work.approve': return this.options.services.work.approve(params, { ...context, above: (await this.options.state().provePeer(context, method)) ?? null });
       case 'work.show': return this.options.services.work.show(params);
       case 'work.pause': return this.options.services.work.pause(params, personOf(context.role));
       case 'work.once': await this.options.state().notAnAgent(context, method); return this.work.workspaceCall(() => this.options.services.landing.workOnce(String(params.repo ?? ''), Array.isArray(params.issues) ? params.issues.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0) : []));
@@ -468,6 +470,7 @@ export class HubControl {
       case 'job.list': return { jobs: await this.options.services.runner.list() };
       case 'checks.kinds': return { kinds: (await this.options.services.checkKinds()).list(), registered: await this.options.services.extensions?.checks() ?? [] };
       case 'job.output': return { stdout: await this.options.services.runner.output(String(params.job)) };
+      case 'test.decode': return { decoded: await decodeFrames(String(params.path), String(params.out), this.options.services.canvasSide.crashes) };
       case 'canvas.show': return this.options.services.canvasSide.showCli(params, context);
       case 'canvas.export': return this.options.services.canvasSide.exportStill(params);
       case 'canvas.revisions': return this.options.services.canvasSide.canvasCall({ call: 'revisions', doc: String(params.doc) });
@@ -595,7 +598,7 @@ export class HubControl {
     });
   }
   doctorTick(): Promise<void> { return this.doctor().tick(); }
-  doctorClose(): void { this.doctorTasks?.close(); }
+  doctorClose(): Promise<void> { this.doctorTasks?.close(); return endRunning(); }
   doctorStale(): void { this.doctorTasks?.stopInputsMayHaveChanged(); }
 
   async forgeRepos(): Promise<string[]> { return this.readings.forgeRepos(); }

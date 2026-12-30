@@ -1,0 +1,12 @@
+{
+  "scripts/spark-run/run.mjs": [
+    {
+      "find": [
+        "        if (step.endsRun && reading.state !== 'PASS') over ??= `${step.name} did not pass, and it ends the run`;"
+      ],
+      "wrong": [
+        "        if (step.endsRun && reading.state === 'FAIL') over ??= `${step.name} did not pass, and it ends the run`;"
+      ]
+    }
+  ]
+}

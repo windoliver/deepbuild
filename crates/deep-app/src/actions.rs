@@ -98,7 +98,7 @@ pub fn keymap_path() -> std::path::PathBuf {
     crate::hub::root().join("keymap.json")
 }
 
-fn read_keymap() -> (String, HashMap<String, String>) {
+fn read_keymap() -> (String, HashMap<String, Option<String>>) {
     let text = std::fs::read_to_string(keymap_path()).unwrap_or_default();
     let bindings = serde_json::from_str::<Value>(&text)
         .ok()
@@ -106,8 +106,13 @@ fn read_keymap() -> (String, HashMap<String, String>) {
         .map(|bindings| {
             bindings
                 .into_iter()
-                .filter_map(|(name, key)| Some((name, key.as_str()?.to_owned())))
-                .filter(|(_, key)| Keystroke::parse_with_os(key, host()).is_ok())
+                .filter_map(|(name, key)| match key {
+                    Value::Null => Some((name, None)),
+                    Value::String(key) if Keystroke::parse_with_os(&key, host()).is_ok() => {
+                        Some((name, Some(key)))
+                    }
+                    _ => None,
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -150,10 +155,7 @@ fn bind(cx: &mut App) -> bool {
     let mut now = HashMap::new();
     let mut bindings = Vec::new();
     for action in table() {
-        let key = mine
-            .get(&action.name)
-            .cloned()
-            .or_else(|| action.key.clone());
+        let key = chosen_key(action, &mine);
         let before = was
             .as_ref()
             .and_then(|(_, keys)| keys.get(&action.name).cloned())
@@ -192,11 +194,38 @@ fn bind(cx: &mut App) -> bool {
     true
 }
 
+fn chosen_key(action: &Action, mine: &HashMap<String, Option<String>>) -> Option<String> {
+    let chord = table()
+        .iter()
+        .find(|a| a.name == crate::shipped_views::CHORD)
+        .and_then(|a| a.key.as_deref());
+    if action.name == crate::shipped_views::CHORD {
+        return action.key.clone();
+    }
+    mine.get(&action.name)
+        .cloned()
+        .unwrap_or_else(|| action.key.clone())
+        .filter(|key| !chord.is_some_and(|chord| same_key(key, chord)))
+}
+
+fn same_key(a: &str, b: &str) -> bool {
+    let stroke = |key| Keystroke::parse_with_os(key, host()).ok();
+    a == b || stroke(a).is_some_and(|a| Some(a) == stroke(b))
+}
+
+pub(crate) fn rebind(cx: &mut App) {
+    if bind(cx) {
+        set_menus(cx);
+    }
+}
+
 /// How often the keymap file is read again.
 const KEYMAP_TICK: Duration = Duration::from_millis(250);
 
 /// Binds the table's keys, sets the menu bar and reads the keymap again whenever it changes.
 pub fn init(cx: &mut App) {
+    KEYS.with(|keys| *keys.borrow_mut() = None);
+    crate::shipped_views::read_layout_again();
     bind(cx);
     set_menus(cx);
     cx.on_action(|action: &Run, cx| {
@@ -271,6 +300,7 @@ pub fn label(name: &str) -> &str {
         "Back" => "actions.back",
         "Forward" => "actions.forward",
         "Next ask" => "actions.next_ask",
+        "Shipped views" => "actions.shipped_views",
         "Next area" => "actions.next_area",
         "Open" => "actions.open",
         "Pause" => "actions.pause",
@@ -331,7 +361,7 @@ fn layout() -> Vec<(&'static str, Vec<&'static str>)> {
         ("View", vec!["Commands", "Bigger", "Smaller", "Actual Size"]), // copy-exception: an action's identity; label() draws it
         ("Go", vec!["Back", "Forward", "Next ask", "Next area"]), // copy-exception: an action's identity; label() draws it
         ("Session", session), // copy-exception: an action's identity; label() draws it
-        ("Window", vec!["Minimize"]), // copy-exception: an action's identity; label() draws it
+        ("Window", vec!["Minimize", "Shipped views"]), // copy-exception: an action's identity; label() draws it
         ("Help", vec!["Keyboard shortcuts"]), // copy-exception: an action's identity; label() draws it
     ];
     if cfg!(feature = "plant-action-missing-from-menu") {
@@ -548,6 +578,7 @@ pub fn run(name: &str, window: &mut Window, cx: &mut App) {
         "Bigger" => crate::chrome::keep_scale(crate::chrome::next_step(true), cx),
         "Smaller" => crate::chrome::keep_scale(crate::chrome::next_step(false), cx),
         "Actual Size" => crate::chrome::keep_scale(crate::chrome::ACTUAL, cx),
+        "Shipped views" => crate::shipped_views::restore(window, cx),
         "Back" => crate::open::walk(true, window, cx),
         "Forward" => crate::open::walk(false, window, cx),
         "Next area" => crate::views::next_area(window, cx),
@@ -685,6 +716,30 @@ mod tests {
                 Some(on_host("cmd-+").as_str())
             );
         });
+    }
+
+    #[std::prelude::v1::test]
+    fn no_keymap_moves_the_chord_or_gives_its_key_to_another_action_and_null_unbinds() {
+        let action = |name: &str| table().iter().find(|a| a.name == name).unwrap();
+        let chord = action(crate::shipped_views::CHORD).key.clone();
+        let mine: HashMap<String, Option<String>> = [
+            (
+                crate::shipped_views::CHORD.to_owned(),
+                Some("cmd-9".to_owned()),
+            ),
+            ("Next ask".to_owned(), chord.clone()),
+            ("Back".to_owned(), Some("alt-cmd-0".to_owned())),
+            ("Find".to_owned(), None),
+        ]
+        .into();
+        assert_eq!(
+            chosen_key(action(crate::shipped_views::CHORD), &mine),
+            chord
+        );
+        assert_eq!(chosen_key(action("Next ask"), &mine), None);
+        assert_eq!(chosen_key(action("Find"), &mine), None);
+        assert_eq!(chosen_key(action("Back"), &mine), None);
+        assert_eq!(chosen_key(action("Forward"), &mine), action("Forward").key);
     }
 
     #[std::prelude::v1::test]

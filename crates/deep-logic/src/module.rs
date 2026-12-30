@@ -49,14 +49,18 @@ pub(crate) const STORED: &str = "physics.assets";
 /// A step at 60 Hz, in flicks: the rate of a document whose items name none.
 const STEP: i64 = 11_760_000;
 
-const SHELL_PARAMS: [(&str, &str); 7] = [
+const SHELL_PARAMS: [(&str, &str); 8] = [
     (
         "screens",
-        "{screen ID → {doc, controls?: {control ID → {kind: press | toggle | slider | choice | drag_along, item: item ID, text?: item ID, row?: u32, does?: resume | back | quit | {go: screen ID} | {start: index | selected} | {select: index} | {set: name}, enabled?: bool | expr, range?: [min, max], increment?: number, options?: [number]}}, focus?: [control ID], prompts?: {item ID → {action: confirm | back | pause | adjust}}, back?: screen ID, modal?: bool, ends?: integer}}",
+        "{screen ID → {doc, controls?: {control ID → {kind: press | toggle | slider | choice | drag_along, item: item ID, text?: item ID, row?: u32, does?: resume | back | quit | {go: screen ID} | {start: index | selected | daily} | {select: index} | {set: name}, enabled?: bool | expr, range?: [min, max], increment?: number, options?: [number]}}, focus?: [control ID], prompts?: {item ID → {action: confirm | back | pause | adjust}}, back?: screen ID, modal?: bool, ends?: integer}}",
     ),
     (
         "levels",
         "[{doc, name?: text, done: <logic ID>.<array>, lost?: <logic ID>.<array>}] ≤ 64",
+    ),
+    (
+        "daily",
+        "{level: index, score: <logic ID>.<array>}",
     ),
     ("unlocked", "[index]"),
     ("transition", "{kind?: cut | fade, steps?: integer}"),
@@ -243,10 +247,10 @@ fn kind(name: &'static str, params: &[(&'static str, &'static str)]) -> KindEntr
 fn register(r: &mut Registrar) {
     // The kind keeps the module's name, as the design writes it.
     r.kind(kind("shell", &SHELL_PARAMS), &[], "").described(
-        "a game's screens and levels, each a document, joined into one game with focus, pause, an unlock order and carried state",
+        "a game's screens and levels, each a document, joined with focus, pause, unlock order and carried state",
     );
     r.kind(kind("logic", &PARAMS), &[], "").described(
-        "a sandboxed WebAssembly program that keeps a piece's rules and state, stepped at a fixed rate",
+        "a sandboxed WebAssembly program with a piece's rules and state, stepped at a fixed rate",
     );
     // #3379: the controls an item reads, so refs_to lists each read and a removed control's
     // reads are refused at check.
@@ -716,7 +720,8 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
     let mut given = Vec::new();
     for e in elements_in(doc.get("track")) {
         let carried = takes && e.get("carry").is_some() || keeps && e.get("profile").is_some();
-        if carried || e.get("control").and_then(Value::as_str).is_some_and(read) {
+        let daily = e.get("daily").is_some();
+        if carried || daily || e.get("control").and_then(Value::as_str).is_some_and(read) {
             given.push(e.clone());
         }
     }
@@ -993,11 +998,14 @@ pub fn baked_with(
         "assets": input.get("assets").cloned().unwrap_or(json!({}))});
     crate::play::budget_class(doc, &mut line);
     let piece = piece::check(&line, planted, &mut History::new()).map_err(|r| r.0)?;
-    let entries: Vec<Entry> = elements_in(doc.get("track"))
+    let mut entries: Vec<Entry> = elements_in(doc.get("track"))
         .filter(|e| e.get("present").is_none())
         .filter_map(Entry::parse)
         .collect();
     let steps = piece.steps_over(span(doc)?);
+    let asked = input.get("steps").and_then(Value::as_i64).unwrap_or(1);
+    let read = (0, steps.max(asked));
+    crate::clock::scripted(&piece, input.get("clock"), read, planted, &mut entries)?;
     Ok((Rc::new(piece), entries, steps))
 }
 

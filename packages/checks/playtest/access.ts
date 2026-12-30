@@ -1,6 +1,7 @@
 import type { CheckResult, Failure } from '@deepbuild/conformance';
-import { lower } from './bots.ts';
-import { ended, failure, runSeed, said } from './run.ts';
+import { lower, partyLegs } from './bots.ts';
+import { partyOf } from './iface.ts';
+import { ended, failure, runSeed, said, toldRefusal } from './run.ts';
 import type { Play, PlayAnswer, PlaytestInput } from './types.ts';
 
 export interface AccessSide { name: string; role: string }
@@ -120,12 +121,12 @@ function runOnce(r: Report, run: number, fail: (code: string, message: string) =
 
 export async function runAccess(input: AccessInput, play: Play, views: readonly View[] = VIEWS): Promise<CheckResult> {
   const runs = input.runs ?? 5;
-  const common = { span: input.span ?? { steps: 720 }, frames: [] as number[], ...(input.play ? { play: input.play } : {}) };
+  const common = { span: input.span ?? { steps: 720 }, frames: [] as number[], ...(input.play ? { play: input.play } : {}), ...(input.clock ? { clock: input.clock } : {}) };
   let probe: PlayAnswer;
   try {
     probe = await play(input.piece, { ...common, seed: input.seed, span: { steps: 0 }, values: [], access: access(input, false) });
   } catch (e) {
-    return ended([failure('play', `refused before any run: ${said(e)}`, false)]);
+    return ended([failure('play', toldRefusal(e, 'refused before any run'), false)]);
   }
   const values = [...new Set(Object.values((probe.access as Report | undefined)?.controls ?? {}).flatMap((c) => [c.bindings, c.toggle]).filter((p) => p !== 'none'))];
   const failures: Failure[] = [];
@@ -138,7 +139,7 @@ export async function runAccess(input: AccessInput, play: Play, views: readonly 
       const pictures = i === 0 && input.frames !== undefined;
       let answer: PlayAnswer;
       try {
-        answer = await play(input.piece, { ...common, seed: runSeed(input.seed, i), bot: lower(bot), values, access: access(input, pictures) });
+        answer = await play(input.piece, { ...common, seed: runSeed(input.seed, i), bot: lower(bot), ...partyLegs(lower(bot), input.goals, partyOf(input.play)), values, access: access(input, pictures) });
       } catch (e) {
         failures.push(failure(`run ${i}`, `run ${i} refused: ${said(e)}`, false));
         continue;

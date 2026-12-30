@@ -91,6 +91,54 @@ describe('a slow run outdated by a newer claim', () => {
   }, 30_000);
 });
 
+describe("one snapshot of a check running at a time for one session's ask (#29)", () => {
+  it("sends a newer claim's check to the slow lane while an older snapshot's fast run of it is going", async () => {
+    const quick = { ...check, check: 'quick', expected_ms: 1 };
+    const { dir, stop } = gateOn([quick], { budget_ms: 60_000 });
+    expect((await stop('claim:A')).fast).toEqual(['quick']);
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    const newer = await stop('claim:B');
+    expect([newer.fast, newer.slow], "the older snapshot's run is still going, so the newer one takes a queued place").toEqual([[], ['quick']]);
+  }, 30_000);
+
+  it("runs another ask's claim's check in its fast lane while one ask's run of it is going", async () => {
+    const quick = { ...check, check: 'quick', expected_ms: 1 };
+    const { dir, gate, stop } = gateOn([quick], { budget_ms: 60_000 });
+    expect((await stop('claim:A')).fast).toEqual(['quick']);
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    const other = await gate.stop({ session: 'S', claim: 'claim:B', task: 'task:2', cwd: dir, base: 'b', requirements: [], checks: [quick], stopAt: Date.now() });
+    expect([other.fast, other.slow], "the run going is another ask's, so this ask's check still runs while the agent waits").toEqual([['quick'], []]);
+  }, 30_000);
+
+  it("starts a newer claim's queued run once the older snapshot's fast run of the check has ended", async () => {
+    const quick = { ...check, check: 'quick', expected_ms: 1 };
+    const { dir, ends, gate, stop } = gateOn([quick], { budget_ms: 60_000 });
+    await stop('claim:A');
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    expect((await stop('claim:B')).slow).toEqual(['quick']);
+    await gate.turnEnded('claim:B');
+    expect(ends.has('run2'), "the newer snapshot's place waits while the older one's fast run goes").toBe(false);
+    ends.get('run1')!('passed');
+    await until(() => ends.has('run2'));
+    expect(ends.has('run2'), 'and its run starts once that fast run has ended').toBe(true);
+  }, 30_000);
+
+  it("starts a newer claim's queued slow run only once the older snapshot's run of the check has ended", async () => {
+    const { dir, ends, gate, stop } = gateOn([check]);
+    await stop('claim:A');
+    await gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    await stop('claim:B');
+    await gate.turnEnded('claim:B');
+    await until(() => ends.has('run2'));
+    expect(ends.has('run2'), "the newer snapshot's run waits while the older one's runs").toBe(false);
+    ends.get('run1')!('passed');
+    await until(() => ends.has('run2'));
+    expect(ends.has('run2'), 'and starts once it has ended').toBe(true);
+  }, 30_000);
+});
+
 it('a check that fails with two silencing directives taken out names what each hid, though the run names the second file past what is shown', async () => {
   const directive = (file: string): Added => ({ file, line: 1, end: 1, directive: '// eslint-disable', tools: ['eslint'], from: 0, to: 0, base: null });
   const { dir, ends, gate, stop, recorded } = gateOn([{ ...check, check: 'lint', approved: null, covers: [], source: 'spec' as const }], { raw: async (sql) => (sql.includes('learned_layer') ? [] : [{ ms: 60_000 }]), silencers: { added: async () => () => [directive('src/a.js'), directive('src/b.js')], bare: async () => undefined } });
@@ -431,5 +479,62 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
   it('runs a timing check again on an unchanged tree', async () => {
     const { asked } = await failedOnce({ timing: true });
     expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+});
+
+describe('the expected time each run of a check records (#29)', () => {
+  it("gives a fix check's run on the merge base the expected time its check declares", async () => {
+    const starts: Parameters<GateOptions['start']>[0][] = [];
+    const fix = { ...check, on_base: 'fails' as const, expected_ms: 34_000 };
+    let service: ReturnType<GateOptions['checkouts']> | undefined;
+    const { dir, ends, gate, stop, ended } = gateOn([fix], { raw: async () => [], checkouts: () => service!, start: async (r) => { starts.push(r); return `run${starts.length}`; } });
+    service = { ...checkoutsOf(dir), baseCheckout: async () => ({ dir, commit: 'base', standIns: [] }) } as unknown as ReturnType<GateOptions['checkouts']>;
+    await stop('claim:A');
+    await gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    ended('run1', 'passed', '');
+    await until(() => starts.length > 1);
+    expect(starts.map((r) => [r.commit, r.expected_ms]), 'the slow run and its run on the merge base each carry the declared 34 s').toEqual([['snap1', 34_000], ['base', 34_000]]);
+  }, 30_000);
+
+  it("gives a journey's slow run its stack's start as well, and counts it so while the run is still to start", async () => {
+    const starts: Parameters<GateOptions['start']>[0][] = [];
+    const journey = { ...check, check: 'journey', depth: 'journey' as const, expected_ms: 4_000 };
+    let started = (): void => undefined;
+    const { gate, stop } = gateOn([journey], { raw: async () => [], stackStart: async () => 90_000, start: (r) => new Promise<string>((done) => { starts.push(r); started = () => done('run1'); }) });
+    expect((await stop('claim:A')).slow).toEqual(['journey']);
+    await gate.turnEnded('claim:A');
+    await until(() => starts.length > 0);
+    expect(gate.slowStarting('claim:A'), 'about to start, it is counted with its 94 s').toEqual([{ check: 'journey', about_s: 94 }]);
+    started();
+    expect(starts.map((r) => r.expected_ms), 'its run records the 4 s it takes and the 90 s its stack needs to start').toEqual([94_000]);
+  }, 30_000);
+
+  it("gives a journey's fresh-stack run after an uncounted one every start step, as nothing kept is reused", async () => {
+    const starts: Parameters<GateOptions['start']>[0][] = [];
+    const journey = { ...check, check: 'journey', depth: 'journey' as const, expected_ms: 4_000 };
+    const stackStart = async (_folder: string, _worktree: string, want?: { fresh?: boolean }) => (want?.fresh ? 90_000 : 3_000);
+    const { ends, gate, stop, ended } = gateOn([journey], { raw: async () => [], stackStart, start: async (r) => { starts.push(r); return `run${starts.length}`; } });
+    await stop('claim:A');
+    await gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    ended('run1', 'uncounted', '');
+    await until(() => starts.length > 1);
+    expect(starts.map((r) => r.expected_ms), 'the warm stack starts in 3 s, the fresh one in the 90 s every step takes').toEqual([7_000, 94_000]);
+  }, 30_000);
+
+  it("gives a journey's run on the merge base the start its base stack needs", async () => {
+    const starts: Parameters<GateOptions['start']>[0][] = [];
+    const journey = { ...check, check: 'journey', depth: 'journey' as const, on_base: 'fails' as const, expected_ms: 4_000 };
+    const stackStart = async (_folder: string, _worktree: string, want?: { base?: boolean }) => (want?.base ? 2_000 : 3_000);
+    let service: ReturnType<GateOptions['checkouts']> | undefined;
+    const { dir, ends, gate, stop, ended } = gateOn([journey], { raw: async () => [], stackStart, checkouts: () => service!, start: async (r) => { starts.push(r); return `run${starts.length}`; } });
+    service = { ...checkoutsOf(dir), baseCheckout: async () => ({ dir, commit: 'base', standIns: [] }) } as unknown as ReturnType<GateOptions['checkouts']>;
+    await stop('claim:A');
+    await gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    ended('run1', 'passed', '');
+    await until(() => starts.length > 1);
+    expect(starts.map((r) => [r.commit, r.expected_ms]), "the base run's stack, on the head run's install, starts in 2 s").toEqual([['snap1', 7_000], ['base', 6_000]]);
   }, 30_000);
 });

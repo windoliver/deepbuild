@@ -2,6 +2,7 @@ import { afterAll, expect, it } from 'vitest';
 import { openLeases, type LeaseTable } from '@deepbuild/leases';
 import type { CheckSpec } from '@deepbuild/conformance';
 import { canonical, heldOutSeeds, holdToInput, mislisted, runSeed, unplayed, type Played, type Running } from '../src/plays.js';
+import { shellClocks, shellRefusal } from '../src/shell-plays.js';
 import { cleanup, openCore, openHost, pkgOf, temp } from './package.js';
 
 afterAll(cleanup);
@@ -9,11 +10,29 @@ afterAll(cleanup);
 const bundle = { export: { target: 'web', fallback: 'tour_only' } };
 const refusal = (what: string): string => `deep.canvas.play: the ${what} isn't the one test/player's check input gives`;
 
-it('a play\'s subject and play interface are the ones its check\'s input gives, or the play is refused, naming which', () => {
+it('a play\'s subject, play interface and clock script are the ones its check\'s input gives, or the play is refused, naming which', () => {
   expect(() => holdToInput('test/player', { subject: { export: { fallback: 'tour_only', target: 'web' } }, play: { turn: 'maze.turn' } }, { subject: bundle, play: { turn: 'maze.turn' } })).not.toThrow();
   expect(() => holdToInput('test/player', { subject: bundle }, {})).toThrow(refusal('subject'));
   expect(() => holdToInput('test/player', { subject: { export: { target: 'web', fallback: 'page' } } }, { subject: bundle })).toThrow(refusal('subject'));
   expect(() => holdToInput('test/player', { play: { turn: 'maze.turns' } }, { play: { turn: 'maze.turn' } })).toThrow(refusal('play interface'));
+  expect(() => holdToInput('test/player', { clock: { start: 100, rate: 2 } }, { clock: { start: 100 } })).toThrow(refusal('clock script'));
+});
+
+it('a daily journey plays only the clocks and presses its input\'s runs give, and replays a level\'s track only under one of those clocks 3 days on', () => {
+  const daily = { runs: [{ clock: { start: 100, offset: 540 }, actions: { hit: [5] } }, { clock: { start: 86_500 } }] };
+  const given = { journeys: ['daily'], devices: ['keys'], sizes: [[1512, 982]], level: { span: 200 }, daily };
+  const shell = { journey: 'daily', device: 'keys', size: [1512, 982] };
+  const alone = { ...shell, journey: 'replay', of: 0 };
+  const plays = (clock: unknown, of: unknown) => (): void => holdToInput('test/player', { clock }, {}, shellClocks(given, of));
+  expect(plays({ offset: 540, start: 100 }, shell)).not.toThrow();
+  expect(plays({ start: 86_500 }, shell)).not.toThrow();
+  expect(plays({ start: 101, offset: 540 }, shell)).toThrow(refusal('clock script'));
+  expect(plays({ start: 259_300, offset: 540 }, alone)).not.toThrow();
+  expect(plays({ start: 100, offset: 540 }, alone)).toThrow(refusal('clock script'));
+  expect(shellRefusal(given, { ...shell, level: { span: 200, actions: { hit: [5] } } })).toBeUndefined();
+  expect(shellRefusal(given, { ...shell, level: { span: 200 } })).toBeUndefined();
+  expect(shellRefusal(given, alone)).toBeUndefined();
+  expect(shellRefusal(given, { ...shell, level: { span: 200, actions: { hit: [6] } } })).toBe('its level isn\'t the one it gives');
 });
 
 const bot = { policy: { keys: {} } };

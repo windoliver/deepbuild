@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/starts.ts": [
+    {
+      "find": [
+        "    if (!coveredBy(agent, found.version)) {"
+      ],
+      "wrong": [
+        "    if (!coveredBy(agent, found.version) || (await this.o.raw(`SELECT 1 FROM events WHERE kind = 'start.refused' LIMIT 1`)).length) {"
+      ]
+    }
+  ]
+}

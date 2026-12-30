@@ -107,6 +107,7 @@ pub mod script_panel;
 // Issue #1498: select and copy the text the window draws.
 pub mod select;
 pub mod setup;
+mod shipped_views;
 pub mod show;
 pub mod shown;
 pub mod single;
@@ -117,6 +118,7 @@ pub mod states;
 pub mod text;
 pub mod title_bar;
 mod viewer;
+pub use viewer::code as key_code;
 pub mod views;
 pub mod welcome;
 pub mod words;

@@ -1,0 +1,13 @@
+{
+  "crates/deep-player/web/element.js": [
+    {
+      "find": [
+        "      this.#player.pad_gone(slot);"
+      ],
+      "wrong": [
+        "      for (const each of [slot, ...this.#standardSlots]) this.#player.pad_gone(each);",
+        "      this.#releaseKeys();"
+      ]
+    }
+  ]
+}

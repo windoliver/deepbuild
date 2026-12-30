@@ -45,8 +45,10 @@ pub struct Plants {
     /// draw's number); and the draw that hashes its step in place of its number.
     pub alone_secure: Option<fn() -> u64>,
     pub draw_hashes_step: bool,
-    pub side_pos_takes_vec3: bool,
+    pub iface: crate::grid_bot::Plants,
+    pub party: crate::party::Plants,
     pub writes_first_action: bool,
+    pub actions_as_written: bool,
     pub orders_on_primary: bool,
     pub jumper: crate::jumper::Plants,
     pub jumper_in_piece: bool,
@@ -59,6 +61,7 @@ pub struct Plants {
     pub fighter: crate::fighter::Plants,
     pub live_fallback_answers: bool,
     pub live_endpoint_unchecked: bool,
+    pub rereads_day: bool,
     pub policy_plays_legal: bool,
 }
 
@@ -587,11 +590,15 @@ pub(crate) fn gesture(
                 .action
                 .as_deref()
                 .and_then(|name| {
-                    control
-                        .get("actions")
-                        .and_then(Value::as_object)?
-                        .keys()
-                        .position(|k| k == name)
+                    let actions = control.get("actions").and_then(Value::as_object)?;
+                    if plants.actions_as_written {
+                        return actions.keys().position(|k| k == name);
+                    }
+                    deep_canvas_input::actions::numbered(control)
+                        .iter()
+                        .position(|(k, _)| {
+                            deep_canvas::canon::nfc(k) == deep_canvas::canon::nfc(name)
+                        })
                 })
                 .filter(|_| !plants.writes_first_action)
                 .unwrap_or(0);
@@ -768,7 +775,7 @@ pub fn play_bound(
     let iface = call
         .get("play")
         .filter(|p| !p.is_null())
-        .map(|p| Iface::of(p, &piece, plants.side_pos_takes_vec3))
+        .map(|p| Iface::of(p, &piece, plants.iface))
         .transpose()?;
     let mut seated = parties
         .iter()
@@ -789,6 +796,14 @@ pub fn play_bound(
         return Err(refused(
             "bad_input",
             json!("a play needs the piece's items at one step rate"),
+        ));
+    }
+    let off_rate =
+        |i: usize| piece.items[i].step != step && crate::clock::reads(&piece.items[i].reads);
+    if bot_i.is_some_and(off_rate) {
+        return Err(refused(
+            "bad_input",
+            json!("a logic bot reads the clock only at the piece's step rate"),
         ));
     }
     let steps = match call.get("span") {
@@ -834,6 +849,9 @@ pub fn play_bound(
         None | Some(Value::Null) => Vec::new(),
         Some(t) => Entry::list(t).ok_or_else(|| refused("bad_input", json!("track: entries")))?,
     };
+    if plants.rereads_day {
+        crate::daily::reread(&mut entries, call.get("clock"), step)?;
+    }
     if let Some(from) = bot
         .filter(|b| b.get("roamer").is_some())
         .and_then(|_| call.pointer("/roam/from"))
@@ -844,6 +862,9 @@ pub fn play_bound(
     if steps > 0 && !entries.iter().any(|e| e.control == crate::track::SEAT) {
         entries.extend(seat(first * step)?);
     }
+    let span = (first, until);
+    let clock = call.get("clock");
+    crate::clock::scripted(&piece, clock, span, &Planted::default(), &mut entries)?;
     for (player, p) in (parties.iter()).filter_map(|(n, b)| Some((*n, b.get("policy")?))) {
         // A number is the control's value; a name, an action the play interface declares on
         // that control, as its gesture's entries.

@@ -93,3 +93,48 @@ fn set_cwd_updates_worktree_hub_across_calls() {
         Some(std::path::PathBuf::from("/tmp/hub-b.sock"))
     );
 }
+
+fn shuffled(seed: &mut u64, below: usize) -> usize {
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 7;
+    *seed ^= *seed << 17;
+    (*seed % below as u64) as usize
+}
+
+#[test]
+fn a_file_url_opens_the_same_path_under_any_host_and_with_any_of_its_bytes_percent_encoded() {
+    let hosts = [
+        "",
+        "localhost",
+        "LOCALHOST",
+        "%6Cocalhost",
+        "local\u{00AD}host",
+        "example.com",
+        "h:8080",
+        "%2E%2E",
+        "user@h",
+    ];
+    let names = ["a", "B", "é", ".d", "x-y", "t_u", "~", "..", "ß"];
+    let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
+    for _ in 0..500 {
+        let depth = 1 + shuffled(&mut seed, 4);
+        let path: String = (0..depth)
+            .map(|_| format!("/{}", names[shuffled(&mut seed, names.len())]))
+            .collect();
+        let encoded: String = path
+            .chars()
+            .map(|c| {
+                let mut bytes = [0; 4];
+                let bytes = c.encode_utf8(&mut bytes).as_bytes();
+                match (c, shuffled(&mut seed, 3)) {
+                    ('/', _) | (_, 0) => c.to_string(),
+                    (_, 1) => bytes.iter().map(|b| format!("%{b:02X}")).collect(),
+                    _ => bytes.iter().map(|b| format!("%{b:02x}")).collect(),
+                }
+            })
+            .collect();
+        let host = hosts[shuffled(&mut seed, hosts.len())];
+        let url = format!("file://{host}{encoded}");
+        assert_eq!(pi_path(&url), path, "{url}");
+    }
+}

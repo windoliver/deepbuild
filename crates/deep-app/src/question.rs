@@ -321,6 +321,10 @@ impl Controller {
         Some(controller)
     }
 
+    pub(crate) fn holds_a_line(&self) -> bool {
+        self.holding.is_some()
+    }
+
     /// The card's state as the surfaces name it.
     pub fn state_name(&self) -> &'static str {
         match self.machine.state() {

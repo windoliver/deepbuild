@@ -1,0 +1,20 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-logic --test acceptance_557_keyboard_crawler › n557_9d26d95a_the_descenders_entry_for_a_listed_move_east_row_is_byte_for_byte_a_d_press",
+      "note": "",
+      "reason": "retired by #6075: its control writes north, south, east, west and its program reads 2 as east, the action's place as written; numbered by name east is 0, so the test asserts a number the design no longer gives. tests/acceptance/557-redraft-6075/ is the criterion's test, a first blind redraft from main 590cd351f8 plus the design's by-name line. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-23 in answer to \"Does your December 19 approval cover first redrafts of #541 criterion 10, #5992, #5990, #557 and #5516?\": \"Use your recommendations as my decision\" (the recommendation was yes); and on 2026-12-25, \"Yes, commit and ASK\", to committing the merge locally with the redrafts. One redraft, not two: for review at merge",
+      "redraft": "tests/acceptance/557-redraft-6075/",
+      "retired": true
+    },
+    {
+      "id": "cargo -p deep-logic --test acceptance_557_keyboard_crawler › n557_9d26d95a_a_planted_bot_writing_the_first_action_for_every_row_only_moves_north_and_misses_the_band",
+      "note": "",
+      "reason": "retired by #6075: its program reads the control's actions by their place as written (north 0, east 2); numbered by name the clean bot it compares the planted one with is misrouted. tests/acceptance/557-redraft-6075/ is the criterion's test, a first blind redraft from main 590cd351f8 plus the design's by-name line. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-23 in answer to \"Does your December 19 approval cover first redrafts of #541 criterion 10, #5992, #5990, #557 and #5516?\": \"Use your recommendations as my decision\" (the recommendation was yes); and on 2026-12-25, \"Yes, commit and ASK\", to committing the merge locally with the redrafts. One redraft, not two: for review at merge",
+      "redraft": "tests/acceptance/557-redraft-6075/",
+      "retired": true
+    }
+  ]
+}

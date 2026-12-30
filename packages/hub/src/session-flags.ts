@@ -145,20 +145,34 @@ export class SessionFlags {
    * Holds that only watch, by their cause (#2019): a session's (its version past its facts, its hooks not reaching the
    * hub or unable to run, its repo's checks not approved), or every session's for `deep off`, with no session.
    */
-  async watchOnly(session: string | undefined, agent: string, cause: WatchCause, on: boolean, version?: string): Promise<void> {
+  async watchOnly(session: string | undefined, agent: string, cause: WatchCause, on: boolean, version?: string, field?: string): Promise<void> {
     const ts = this.options.services.now();
-    await this.options.events.append(this.options.events.connection('core', session ? { session, agent } : {}), { v: 1, id: ulid(ts), kind: 'holds.watch', ts, ...(session ? { subject: `session:${letters(session)}` } : {}), data: { cause, on, ...(version ? { version } : {}) } });
+    await this.options.events.append(this.options.events.connection('core', session ? { session, agent } : {}), { v: cause === 'payload' ? 2 : 1, id: ulid(ts), kind: 'holds.watch', ts, ...(session ? { subject: `session:${letters(session)}` } : {}), data: { cause, on, ...(version ? { version } : {}), ...(field ? { field } : {}) } });
+  }
+
+  private readonly payloadHeld = new Map<string, { on: boolean; version: string | null; field: string | null }>();
+  private async payloadNewest(session: string): Promise<{ on: boolean; version: string | null; field: string | null }> {
+    const [row] = this.payloadHeld.has(session) ? [] : (await this.options.services.record.raw("SELECT json_extract(data, '$.on') AS on_, json_extract(data, '$.version') AS version, json_extract(data, '$.field') AS field FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos DESC LIMIT 1", [session])) as { on_: number | boolean; version: string | null; field: string | null }[];
+    if (!this.payloadHeld.has(session)) this.payloadHeld.set(session, { on: row?.on_ === 1 || row?.on_ === true, version: row?.version ?? null, field: row?.field ?? null });
+    return this.payloadHeld.get(session)!;
+  }
+  private async held(session: string, cause: WatchCause): Promise<boolean> {
+    const [held] = (await this.options.services.record.raw("SELECT json_extract(data, '$.on') AS on_ FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = ? ORDER BY log_pos DESC LIMIT 1", [session, cause])) as { on_: number | boolean }[];
+    return held?.on_ === 1 || held?.on_ === true;
   }
 
   /**
    * A hook's version, read as a watch-only cause (#2019): at the session's first hook on a version past its facts,
    * and again at each start, which reads its version again; a start on a version its facts cover takes the cause back.
    */
-  async versionRead(meta: HookMeta, unread: boolean): Promise<void> {
+  async versionRead(meta: HookMeta, unread: boolean, drifted: boolean, verified: boolean, replayed: boolean): Promise<void> {
+    const d = meta.drift, on = d?.watched === true, decided = !replayed && Boolean(meta.session) && (on || (d?.watched === false && verified));
+    const row = { on, version: on ? d!.version : null, field: on ? d!.field ?? null : null }, newest = decided ? await this.payloadNewest(meta.session) : undefined;
+    if (newest && (newest.on !== on || (on && (newest.version !== row.version || newest.field !== row.field)))) await this.watchOnly(meta.session, meta.agent, 'payload', on, row.version ?? undefined, row.field ?? undefined).then(() => void this.payloadHeld.set(meta.session, row), () => undefined);
+    if (drifted) return;
     if (meta.watchOnly && meta.session && (unread || meta.event === 'SessionStart')) await this.watchOnly(meta.session, meta.agent, 'version', true, meta.version).catch(() => undefined);
     else if (meta.event === 'SessionStart' && meta.session && meta.version && !meta.watchOnly) {
-      const [held] = (await this.options.services.record.raw("SELECT json_extract(data, '$.on') AS on_ FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'version' ORDER BY log_pos DESC LIMIT 1", [meta.session])) as { on_: number | boolean }[];
-      if (held?.on_ === 1 || held?.on_ === true) {
+      if (await this.held(meta.session, 'version')) {
         this.options.state().versioned.delete(meta.session);
         await this.watchOnly(meta.session, meta.agent, 'version', false).catch(() => undefined);
       }

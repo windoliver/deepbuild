@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the committed record spikes/80/decision.json, which both tests read whole and both twins edit; no file here is timed or slow" }

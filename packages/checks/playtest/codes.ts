@@ -48,6 +48,10 @@ export const CODES = {
     meaning: 'The piece publishes no array, or one of the wrong type, for a name the play interface declares.',
     fix: 'Publish the named array as the interface locked in the brief declares it; the interface itself doesn\'t change.',
   },
+  'play.self': {
+    meaning: 'At a step of a run, the array the play interface names as units.self held a value that names no unit, or a unit whose alive is 0.',
+    fix: 'At the step named, have the piece name a living unit: move self on in the step its unit dies, and keep it within the units.',
+  },
   'play.out_of_range': {
     meaning: 'A published value of a name the play interface gives a range lay outside it, or a link named a cell off the grid.',
     fix: 'Keep the named value within its range at the step named, in the row named, and each link within the grid\'s cells.',
@@ -136,6 +140,10 @@ export const CODES = {
   'shell.profile': {
     meaning: 'Start fresh showed a level marked done, or a relaunch showed a level\'s mark other than the launch before it left it.',
     fix: 'Keep the marks in the shell\'s profile record, read it at launch, and empty it on start fresh.',
+  },
+  'shell.daily': {
+    meaning: 'The shell\'s daily names a level it lacks or a score path that level doesn\'t hold; or a daily run started on another day than its clock reading\'s in UTC, or changed the kept days, the streak or the best streak other than by its day\'s first finished run.',
+    fix: 'Name one of the shell\'s levels and an array that level\'s logic writes; take the day from the clock reading in UTC, and keep only a new day\'s first finished run.',
   },
   'shell.replay': {
     meaning: 'A level\'s track, replayed with no shell, couldn\'t be played, or differed from the run in a value it reads at a step or in its final full-state hash; or, in the replay journey, a level stepped while its replay showed, a press that skips a replay didn\'t end it, or the level\'s track or a step\'s full-state hash differed from a run with no replays.',

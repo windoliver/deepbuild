@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { CheckResult, Failure } from '@deepbuild/conformance';
-import { lockRefusal, pathOf, type PlayIface } from './iface.ts';
-import { firstDiffering } from './judge.ts';
-import { ended, failure, said } from './run.ts';
+import { lockRefusal, partyOf, pathOf, rowAt, rowReads, selfRow, type PlayIface } from './iface.ts';
+import { firstDiffering, lostSelf, noUnit } from './judge.ts';
+import { ended, failure, toldRefusal } from './run.ts';
 import type { Play, PlayAnswer, PlaytestInput, Stick } from './types.ts';
 
 export type Expectation =
@@ -103,17 +103,20 @@ export async function runAgree(agree: AgreeInput, brief: AgreeInput | undefined,
   const units = form === 'space' ? iface!.space!.units : iface!.side!.units;
   const pos = pathOf(units.pos);
   const yaw = form === 'space' && iface!.space!.units.yaw !== undefined ? pathOf(iface!.space!.units.yaw) : undefined;
-  const self = units.self ?? 0;
-  const common = { seed: input.seed, play: iface!, frames: [], span: { steps: hold }, values: yaw ? [pos, yaw] : [pos], ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.from ? { from: input.from } : {}) };
-  const rowOf = (v: unknown): unknown => (Array.isArray(v) && (Array.isArray(v[0]) || (v.length > 0 && typeof v[0] !== 'number')) ? v[self] : v);
-  const vec = (answer: PlayAnswer): Vec[] => (answer.values[pos] ?? []).map((v) => { const p = rowOf(v) as number[]; return [Number(p[0]), Number(p[1]), Number(p[2] ?? 0)]; });
-  const heading = (answer: PlayAnswer): number[] => (yaw ? (answer.values[yaw] ?? []).map((v) => Number(rowOf(v))) : []);
+  const self = selfRow(units);
+  const party = partyOf(iface);
+  const common = { seed: input.seed, play: iface!, frames: [], span: { steps: hold }, values: [pos, ...(yaw ? [yaw] : []), ...rowReads(self), ...(party?.alive ? [party.alive] : [])], ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}), ...(input.from ? { from: input.from } : {}) };
+  const rowOf = (v: unknown, answer: PlayAnswer, k: number): unknown => (Array.isArray(v) && (Array.isArray(v[0]) || (v.length > 0 && typeof v[0] !== 'number')) ? v[rowAt(self, answer.values, k)] : v);
+  const vec = (answer: PlayAnswer): Vec[] => (answer.values[pos] ?? []).map((v, k) => { const p = rowOf(v, answer, k) as number[]; return [Number(p[0]), Number(p[1]), Number(p[2] ?? 0)]; });
+  const heading = (answer: PlayAnswer): number[] => (yaw ? (answer.values[yaw] ?? []).map((v, k) => Number(rowOf(v, answer, k))) : []);
   const failures: Failure[] = [];
   const tracks: string[] = [];
   const ran = async (test: string, keys: Record<string, [number, Held][]>): Promise<PlayAnswer> => {
     const answer = await play(input.piece, { ...common, bot: { policy: { keys } } as never });
     const replay = await play(input.piece, { ...common, values: [], track: answer.entries });
     tracks.push(answer.track);
+    const lost = lostSelf(answer, party);
+    if (lost) throw Error(noUnit(test, party!, lost));
     const differs = firstDiffering(answer, replay);
     if (differs !== undefined) failures.push(failure(test, `playtest.replay: ${test}: its track played again without its bot first differs in the full-state hash at step ${differs}`));
     return answer;
@@ -122,8 +125,7 @@ export async function runAgree(agree: AgreeInput, brief: AgreeInput | undefined,
   try {
     base = await ran('baseline', {});
   } catch (e) {
-    const why = said(e);
-    return stop('play', why.startsWith('play.missing') ? why : `refused before any run: ${why}`);
+    return stop('play', toldRefusal(e, 'refused before any run'));
   }
   const seconds = hold / (FLICKS / base.step);
   const bp = vec(base);
@@ -194,7 +196,7 @@ export async function runAgree(agree: AgreeInput, brief: AgreeInput | undefined,
   try {
     await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let p = queue.shift(); p; p = queue.shift()) await judge(p); }));
   } catch (e) {
-    return ended([failure('controls.agree', `refused: ${said(e)}`, false), ...failures], tracks, tracks.length);
+    return ended([failure('controls.agree', toldRefusal(e), false), ...failures], tracks, tracks.length);
   }
   return { outcome: failures.length ? 'failed' : 'passed', testsRun: tracks.length, failures, evidence: tracks, read: [], mask: null };
 }

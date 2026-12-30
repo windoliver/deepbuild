@@ -29,7 +29,7 @@ export interface GateOptions {
   /** The call that spent a task's held-out variant, by its files (#3229); a runner without it knows of none. */
   spent?(task: string, files: Record<string, string>): Spent | undefined;
   /** The start a check's stack needs now, added to its expected time (#580). */
-  stackStart?(folder: string, worktree: string): Promise<number>;
+  stackStart?(folder: string, worktree: string, want?: Partial<Pick<StackWant, 'base' | 'fresh'>>): Promise<number>;
   /** The planted wrong program's start of a stack at a claim, whatever its lane. */
   startsAtClaim?(folder: string, session: string, worktree: string): Promise<void>;
   /** Whether a checkout's done.yaml has an environment, so a journey there runs on its warm stack (#580). */

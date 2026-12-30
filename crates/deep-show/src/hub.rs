@@ -46,7 +46,6 @@ deep_gpu::named! {
         CreateOverwrites = "create_overwrites",
         /// #1801: a refusal of a removal lists only the first row that names the removed item.
         RefusalNamesFirstRef = "refusal_names_first_ref",
-        /// #1801: `refs_to` walks only items' parents.
         RefsParentsOnly = "refs_parents_only",
         /// #1801: `refs_to` reads the caller's layer alone and answers as if it read the document.
         RefsReadOneLayer = "refs_read_one_layer",
@@ -127,6 +126,7 @@ deep_gpu::named! {
         /// #379: the check estimates with coefficients for the machine it runs on, not the reference Mac's.
         EstimatesOnThisMachine = "estimates_on_this_machine",
         FrameCost(crate::frame_cost::Twin),
+        InputRead(crate::query::input_read::Twin),
         /// #138: the incremental check after a patch skips the items that refer to what it touched.
         IncrementalCheckSkipsReferrers = "incremental_check_skips_referrers",
         /// #138: a stale patch rebases when no path it writes changed since its base.

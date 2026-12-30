@@ -12551,6 +12551,31 @@ export interface HeavyCommandV2 {
   memory_mb?: number;
 }
 
+/** helper.crashed@1 */
+export interface HelperCrashed {
+  v: 1;
+  id: string;
+  kind: "helper.crashed";
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    helper: string;
+    build: string;
+    exit: number | null;
+    signal: number | null;
+    reason: "exited" | "timeout";
+    call: string | null;
+    sent: string | null;
+    revisions: string | null;
+    stderr: string;
+  };
+  evidence?: Array<string>;
+}
+
 /** holds.watch@1 */
 export interface HoldsWatch {
   v: 1;
@@ -12567,6 +12592,27 @@ export interface HoldsWatch {
     cause: "off" | "checks" | "version" | "hooks";
     on: boolean;
     version?: string;
+  };
+  evidence?: Array<string>;
+}
+
+/** holds.watch@2 */
+export interface HoldsWatchV2 {
+  v: 2;
+  id: string;
+  kind: "holds.watch";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    cause: "off" | "checks" | "version" | "hooks" | "payload";
+    on: boolean;
+    version?: string;
+    field?: string;
   };
   evidence?: Array<string>;
 }

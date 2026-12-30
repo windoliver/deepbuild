@@ -1,0 +1,20 @@
+{
+  "module": "test.kit.memo",
+  "phases": {
+    "items": [
+      {
+        "operator": "test.kit.memo.out",
+        "module": "test.kit.memo",
+        "version": "1.0.0",
+        "reads": [
+          "self"
+        ],
+        "writes": [
+          "test.kit.memo.out"
+        ],
+        "per": "item"
+      }
+    ]
+  },
+  "contributions": {}
+}
