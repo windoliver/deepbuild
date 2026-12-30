@@ -715,7 +715,7 @@ export class GateRunner {
     const held = checkout === null ? null : Promise.resolve({ dir: checkout, commit: snapshot });
     const facts = installs && rootInstalls && checkout !== null ? { installs, rootInstalls, names: namesOf(checkout), programs: new Map<string, string>() } : null;
     const claim: Claim = joined ?? { claim: r.claim, session: r.session, task: r.task, cwd: r.cwd, base: r.base, snapshot, tree, checkout: held, requirements: r.requirements, entries: new Map(),
-      repo, installs: facts?.installs ?? Promise.resolve(''), names: facts?.names ?? Promise.resolve(''), programs: facts?.programs ?? new Map(), ...(rootInstalls ? { rootInstalls } : {}), state: r.state, changes: listed ?? await changes };
+      repo, installs: facts?.installs ?? Promise.resolve(''), names: facts?.names ?? Promise.resolve(''), programs: facts?.programs ?? new Map(), ...(facts ? { rootInstalls: facts.rootInstalls } : {}), state: r.state, changes: listed ?? await changes };
     const last = older.at(-1)?.tree;
     const changed = r.checks.length > 0 && (tree === undefined || last === undefined || tree !== last);
     claim.ready = false;
@@ -757,7 +757,7 @@ export class GateRunner {
     // checks have another input, the main line, so their pinned commit must match too; an ordinary run never substitutes.
     // Read at once, as the decision read them on a claim that took no checkout: a prerequisite's append below awaits, and
     // an older entry run again meanwhile (#67) would otherwise leave a check to run with no checkout (#2699).
-    const carries = new Map(r.checks.map((c) => { const e = changed ? undefined : carriedFrom(older, tree, c); return [c.check, e && { ...e, runs: [...e.runs] }] as const; }));
+    const carries = new Map(r.checks.map((c) => { const e = changed ? undefined : carriedFrom(older, tree, c); return [c.check, e && { ...e, runs: [...e.runs], rootInstalls: e.rootInstalls ?? older.find((o) => o.entries.get(c.check) === e)?.rootInstalls }] as const; }));
     const toRun: ClaimCheck[] = [];
     for (const c of r.checks) {
       if (c.prerequisite) {
