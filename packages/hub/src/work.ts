@@ -186,8 +186,8 @@ export class Work {
     this.refusals = new RefusedStarts(o);
     this.stuck = new StuckRuns(o, async (ask) => {
       const r = (await this.runs()).find((x) => x.ask === ask && !x.paused), approval = await o.starts().approvalOf(ask);
-      if (r) await o.appendCore('work.run', { ask, step: 'paused', scope: r.scope }, { subject: ask });
       if (approval) await o.starts().pauseRun(approval, 'you');
+      if (r) await o.appendCore('work.run', { ask, step: 'paused', scope: r.scope }, { subject: ask });
     });
     this.holders = new IssueHolders({ ...o, repoOf: async (ask, folder) => this.repos.get(ask) ?? o.spaces().idAt(folder) ?? await this.slugOf(folder).catch(() => undefined) });
     this.differences = new Differences({ ...o, ...o.compare, login: () => this.login(), closed: () => this.closed, head: (repo, space) => (space ? git(repo, 'rev-parse', 'refs/heads/main') : o.landing().headOf(repo)) });
