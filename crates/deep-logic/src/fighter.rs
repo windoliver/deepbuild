@@ -118,6 +118,7 @@ impl Fighter {
         let walker = Walker::of(
             (&walker_params, Some(iface), play, piece, seed),
             (&walker::Rides::default(), walker::Plants::default()),
+            Default::default(),
         )?
         .ok_or_else(|| bad("the fighter bot walks as the walker does"))?;
         let (item, graph) = walker::space_graph(iface, space, piece)?;
@@ -227,6 +228,7 @@ impl Fighter {
     }
 
     pub fn act(&mut self, k: i64, world: &World, iface: &Iface) -> Vec<(usize, Option<Given>)> {
+        self.me = iface.controlled(world, self.me);
         let Some(p) = iface.pos(world, self.me) else {
             return Vec::new();
         };

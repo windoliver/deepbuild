@@ -1,0 +1,13 @@
+{
+  "scripts/proof-approvals.mjs": [
+    {
+      "find": [
+        "export function show(root, rev, path) {"
+      ],
+      "wrong": [
+        "export function show(root, rev, path) {",
+        "  if (path.endsWith('tests/acceptance/9524/tag-helper.mjs')) return null;"
+      ]
+    }
+  ]
+}

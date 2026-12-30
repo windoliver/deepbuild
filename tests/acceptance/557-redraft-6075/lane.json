@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-show, deep-logic, deep-drive with env-plants and #416's assembler with cargo into this checkout's target/, and starts a hub and deep-drive replicas, one with DEEP_DRIVE_PLANT", "timed": [], "slow": ["crawler.test.ts"] }

@@ -1,0 +1,12 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "  const touched = new Set(change.whole.map(({ path }) => path));"
+      ],
+      "wrong": [
+        "  const touched = new Set([...change.whole.map(({ path }) => path), ...listFiles(root).filter(isTestFile)]);"
+      ]
+    }
+  ]
+}

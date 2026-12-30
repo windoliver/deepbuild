@@ -1,0 +1,8 @@
+{
+  "crates/deep-replica/src/kit.rs": [
+    {
+      "find": ["    if rows == expected {"],
+      "wrong": ["    if true {"]
+    }
+  ]
+}

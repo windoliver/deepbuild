@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the one file builds deep-replica's deep-drive and #416's assembler with cargo into this checkout's target/ and plays two races of 9,000 steps in it", "slow": ["ac5-catch-up.test.ts"] }

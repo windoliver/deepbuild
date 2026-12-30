@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every test starts a real hub from the built CLI, which runs deep-hook from its checkout's target/, so a sibling's cargo build rewrites a binary under it", "timed": [], "slow": [] }

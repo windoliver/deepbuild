@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/doctor.ts": [
+    {
+      "find": [
+        "      const unwatched = existsSync(sessions) ? readdirSync(sessions, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.jsonl') && statSync(join(sessions, f)).mtimeMs > since).map((f) => basename(f)) : [];"
+      ],
+      "wrong": [
+        "      const unwatched = existsSync(sessions) ? readdirSync(sessions, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.jsonl')).map((f) => basename(f)) : [];"
+      ]
+    }
+  ]
+}

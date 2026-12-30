@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { goalTest, pathOf, type PlayIface } from './iface.ts';
+import { goalTest, pathOf, rowAt, rowReads, selfRow, type PlayIface, type Row } from './iface.ts';
 import type { PlayAnswer, PlayRun, RoamerParams } from './types.ts';
 
 type Entries = Record<string, unknown>[];
@@ -30,7 +30,7 @@ export function unitAt(units: unknown, row: number): V3 | undefined {
 
 export class Roam {
   readonly path: string;
-  readonly row: number;
+  readonly row: Row;
   private readonly tracked: ReturnType<typeof goalTest>[];
   readonly values: string[];
   readonly params: RoamerParams;
@@ -39,9 +39,9 @@ export class Roam {
     this.params = params;
     const space = iface.space!;
     this.path = pathOf(space.units.pos);
-    this.row = space.units.self ?? 0;
+    this.row = selfRow(space.units);
     this.tracked = (params.track ?? []).map((e) => goalTest(e, iface));
-    this.values = [...new Set([this.path, ...this.tracked.flatMap((t) => t.reads)])];
+    this.values = [...new Set([this.path, ...rowReads(this.row), ...this.tracked.flatMap((t) => t.reads)])];
   }
 
   cellOf(q: V3): number[] {
@@ -74,7 +74,7 @@ export class Roam {
       const seen = new Set<Cell>();
       const at = a.values[this.path] ?? [];
       for (let k = from; k < at.length; k++) {
-        const q = unitAt(at[k], this.row);
+        const q = unitAt(at[k], rowAt(this.row, a.values, k));
         if (!q) continue;
         const cell = this.cellOf(q);
         if (this.leaves(q)) {
@@ -107,7 +107,7 @@ export class Roam {
       const { track, from, cell } = fall;
       fall = undefined;
       const a = await play({ track, span: { steps: from + 1 + roundSteps }, values: this.values });
-      const at = (a.values[this.path] ?? []).map((v) => unitAt(v, this.row));
+      const at = (a.values[this.path] ?? []).map((v, k) => unitAt(v, rowAt(this.row, a.values, k)));
       const k = this.fellAt(at, from);
       const q = at[k];
       findings.push({ run: test, seed, kind: 'fell', step: q ? k : from, cell: q ? this.cellOf(q) : cell, track });
@@ -157,7 +157,7 @@ export class Roam {
   async reproduces(f: Finding, play: (run: Pick<PlayRun, 'track' | 'span' | 'values'>) => Promise<PlayAnswer>): Promise<string | undefined> {
     if (f.kind === 'unreached' || f.step === undefined) return undefined;
     const a = await play({ track: f.track, span: { steps: f.step + 1 }, values: this.values });
-    const at = (a.values[this.path] ?? []).map((v) => unitAt(v, this.row));
+    const at = (a.values[this.path] ?? []).map((v, k) => unitAt(v, rowAt(this.row, a.values, k)));
     if (f.kind === 'trap') return Number(a.trap?.['step']) === f.step ? undefined : `traps ${a.trap ? `at step ${String(a.trap['step'])}` : 'at no step'}`;
     if (f.kind === 'fell') {
       const k = this.fellAt(at);

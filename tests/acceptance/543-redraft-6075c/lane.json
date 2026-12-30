@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; like the original 543 folder, ac04-release.test.ts builds deep-show with cargo into target/ and copies it out, and builds #544's assembler into target/acceptance-543c-wat", "slow": ["ac04-release.test.ts"] }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every file builds deep-show or deep-input with cargo and copies it out of target/, and ac01, ac06 and ac07 present and draw their documents in deep-show run" }

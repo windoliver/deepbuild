@@ -303,6 +303,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         spare: _,
         units: _,
         posed: _,
+        unseen: _,
     } = src;
     (dst.ground, dst.crop, dst.fragments) = (*ground, *crop, *fragments);
     same(&mut dst.sun, sun);

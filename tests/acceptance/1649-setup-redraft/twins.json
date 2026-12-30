@@ -1,0 +1,7 @@
+{
+  "#1649.fde316a2": [
+    "checks-codex-only-where-set-up",
+    "evidence-omits-binary",
+    "warns-instead-of-failing"
+  ]
+}
