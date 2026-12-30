@@ -807,10 +807,13 @@ fn escape_ends_a_point_drag_where_it_was_pressed() {
     let mut lamp = common::lamp([800, 600]);
     lamp["controls"] = json!({"aim": {"kind": "point", "class": "document", "label": "Aim",
         "role": "application", "on": {"plane": {"y": 0}}, "targets": ["lamp"], "drag": "path"}});
-    panel.show(DOC, lamp);
+    panel.show(DOC, lamp.clone());
     let pressed = panel.at(DOC, 1.0, json!({"type": "down", "pos": [400, 300]}));
     let press = &pressed["appended"][0];
+    assert_eq!(press["value"]["hit"]["set"], 0, "{pressed}");
     panel.at(DOC, 2.0, json!({"type": "move", "pos": [460, 330]}));
+    lamp["items"]["lamp"]["at"]["pos"] = json!([3, 0, 0]);
+    panel.show(DOC, lamp);
     let escape = json!({"type": "key", "key": "Escape", "code": "Escape", "phase": "down"});
     let escaped = panel.at(DOC, 3.0, escape);
     let mut back = press["value"].clone();

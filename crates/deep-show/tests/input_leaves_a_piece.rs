@@ -57,7 +57,7 @@ fn played(name: &str, calls: &[Value], card_at: Option<i64>) -> Vec<Value> {
 }
 
 fn held_for(name: &str, mut calls: Vec<Value>, card_at: Option<i64>) -> (Option<i64>, Vec<Value>) {
-    calls.push(json!({"call": "track", "doc": DOC, "at": 60 * STEP}));
+    calls.push(json!({"call": "track", "doc": DOC, "at": 200 * STEP}));
     let replies = played(name, &calls, card_at);
     let track = replies.last().expect("a reply")["track"].clone();
     let track = track.as_array().expect("a track").iter();
@@ -82,7 +82,12 @@ fn held_for(name: &str, mut calls: Vec<Value>, card_at: Option<i64>) -> (Option<
 fn a_card_that_opens_while_a_change_is_checked_still_ends_what_is_held_at_its_own_moment() {
     let mut calls = clicked();
     calls.push(key(20 * STEP, "k", "KeyK"));
-    calls.push(show(BESIDE, 30 * STEP));
+    calls.push(show(BESIDE, 21 * STEP));
+    calls.push(
+        json!({"call": "deep_show", "session": "sess-alpha", "doc": BESIDE, "at": 30 * STEP,
+        "patch": {"patch": "01JC0301P00000000000000001", "doc": BESIDE, "base": 1,
+            "reason": "moves the card", "ops": [{"op": "set", "path": "items/card/params/box/0", "value": 310}]}}),
+    );
     let opens = 30 * STEP + 1000;
     let (held, _) = held_for("leaves-checked", calls, Some(opens));
     assert_eq!(held, Some(opens - 20 * STEP));
@@ -130,4 +135,26 @@ fn a_card_behind_present_mode_ends_what_is_held_when_present_mode_ends() {
         assert_eq!(replies[5]["present"], true, "{}", replies[5]);
         assert_eq!(held, Some(20 * STEP), "asked at {asked}");
     }
+}
+
+#[test]
+fn an_answered_card_ends_nothing_when_present_mode_ends() {
+    let serial = played("leaves-serial", &clicked(), None)[1]["serial"].clone();
+    let press = |phase: &str, at: i64| {
+        json!({"call": "press", "phase": phase, "option": "yes",
+        "source": "hid", "t": at, "at": at})
+    };
+    let mut calls = clicked();
+    calls.push(press("down", 112 * STEP));
+    calls.push(press("up", 113 * STEP));
+    calls.push(
+        json!({"call": "pop_out", "panel": "main", "display": DISPLAY,
+        "serial": serial, "full_screen": true, "at": 120 * STEP}),
+    );
+    calls.push(key(130 * STEP, "k", "KeyK"));
+    calls.push(key(140 * STEP, "Escape", "Escape"));
+    let (held, replies) = held_for("leaves-answered", calls, Some(12 * STEP));
+    assert_eq!(replies[4]["outcome"], "answered", "{}", replies[4]);
+    assert_eq!(replies[7]["present"], true, "{}", replies[7]);
+    assert_eq!(held, None);
 }

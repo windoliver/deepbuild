@@ -42,7 +42,7 @@ fn holders_names_the_controls_a_key_reaches_and_no_other() {
     assert_eq!(s.holders("j", &[]), [] as [&str; 0]);
 }
 
-fn slid(last: &[Value]) -> Vec<Value> {
+fn slid(last: Value, locked: bool) -> Vec<Value> {
     let doc = json!({"size": [640, 360],
         "controls": {"gain": {"kind": "slider", "class": "document", "range": [0, 1], "default": 0.2,
             "handle": {"item": "knob", "along": "x", "travel": 200}},
@@ -61,7 +61,14 @@ fn slid(last: &[Value]) -> Vec<Value> {
     let pointer = |phase: &str, x: f64, t: i64| json!({"op": "pointer", "phase": phase, "at": [x, 110], "t": t, "mods": []});
     let began = [pointer("down", 150.0, 100), pointer("move", 213.0, 200)];
     let later = [pointer("move", 290.0, 400), pointer("up", 290.0, 500)];
-    for op in began.iter().chain(last).chain(&later) {
+    for op in &began {
+        s.op(op.as_object().unwrap()).unwrap();
+    }
+    if locked {
+        assert!(s.lock_look("primary"));
+    }
+    s.op(last.as_object().unwrap()).unwrap();
+    for op in &later {
         s.op(op.as_object().unwrap()).unwrap();
     }
     s.track.entries().iter().map(Entry::to_json).collect()
@@ -69,7 +76,10 @@ fn slid(last: &[Value]) -> Vec<Value> {
 
 #[test]
 fn a_drag_ends_where_it_stood_when_input_left_and_later_motion_writes_nothing() {
-    let entries = slid(&[json!({"op": "input_leaves", "cause": "card", "t": 300})]);
+    let entries = slid(
+        json!({"op": "input_leaves", "cause": "card", "t": 300}),
+        false,
+    );
     let [entry] = &entries[..] else {
         panic!("one entry, not {entries:?}");
     };
@@ -83,7 +93,10 @@ fn a_drag_ends_where_it_stood_when_input_left_and_later_motion_writes_nothing() 
 
 #[test]
 fn escape_in_a_drag_puts_back_the_value_it_began_with_in_one_entry() {
-    let entries = slid(&[json!({"op": "key", "control": "gain", "key": "Escape", "t": 300})]);
+    let entries = slid(
+        json!({"op": "key", "control": "gain", "key": "Escape", "t": 300}),
+        false,
+    );
     let [entry] = &entries[..] else {
         panic!("one entry, not {entries:?}");
     };
@@ -98,7 +111,7 @@ fn escape_in_a_drag_puts_back_the_value_it_began_with_in_one_entry() {
 #[test]
 fn escape_ends_the_pointer_lock_before_it_ends_a_drag() {
     let escape = json!({"op": "key", "code": "Escape", "phase": "down", "t": 300});
-    let entries = slid(&[json!({"op": "lock", "t": 250}), escape]);
+    let entries = slid(escape, true);
     let [entry] = &entries[..] else {
         panic!("one entry, not {entries:?}");
     };
