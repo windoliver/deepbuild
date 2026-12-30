@@ -213,7 +213,7 @@ const why = (answer: Obj): string => {
   if (answer.code === 'helper_timeout') return `it gave no answer within its ${Number(answer.after_ms) / 1000} s deadline (helper_timeout): the hub stopped it by its process ID, and the next call starts a fresh one`;
   const said = answer.code === 'canvas_core_exited' && typeof answer.said === 'string' ? `, saying: ${answer.said}` : '';
   if (typeof answer.unmatched === 'string') return `the hub ended it (canvas_core_exited): its reply repeated ${answer.unmatched === 'none' ? 'no ID' : `the ID ${answer.unmatched}`}, not the pending call's${said}`;
-  return said ? `it exited${said}` : JSON.stringify({ ...answer, death: undefined }).slice(0, 300);
+  return said ? `it exited${said}` : JSON.stringify({ ...answer, death: undefined, lost: undefined }).slice(0, 300);
 };
 
 const FOLLOW_A_LATE_ANSWER_MS = PRESENT_MS / 2;
