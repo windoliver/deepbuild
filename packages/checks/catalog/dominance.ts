@@ -139,7 +139,7 @@ function differs(a: Answer, b: Answer): number | undefined {
 function switchesParty(play: PlayedInput | undefined): boolean {
   const forms = [play?.play?.['side'], play?.play?.['space']] as ({ units?: { self?: unknown } } | undefined)[];
   const goals = (play?.goals ?? []) as { when: unknown }[];
-  return forms.some((f) => typeof f?.units?.self === 'string') && goals.some(({ when }) => typeof when === 'object' && when !== null && 'every' in when);
+  return forms.some((f) => !['undefined', 'number'].includes(typeof f?.units?.self)) && goals.some(({ when }) => typeof when === 'object' && when !== null && 'every' in when);
 }
 
 export async function runDominance(input: DominanceInput, play: PlayedInput | undefined, carried: Carried, playFn: PlayFn, planted?: Planted): Promise<DominanceResult> {

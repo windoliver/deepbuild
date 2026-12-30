@@ -1,7 +1,7 @@
 import type { CheckResult, Failure } from '@deepbuild/conformance';
 import { lower, partyLegs } from './bots.ts';
 import { partyOf } from './iface.ts';
-import { ended, failure, runSeed, said } from './run.ts';
+import { ended, failure, runSeed, said, toldRefusal } from './run.ts';
 import type { Play, PlayAnswer, PlaytestInput } from './types.ts';
 
 export interface AccessSide { name: string; role: string }
@@ -126,7 +126,7 @@ export async function runAccess(input: AccessInput, play: Play, views: readonly 
   try {
     probe = await play(input.piece, { ...common, seed: input.seed, span: { steps: 0 }, values: [], access: access(input, false) });
   } catch (e) {
-    return ended([failure('play', `refused before any run: ${said(e)}`, false)]);
+    return ended([failure('play', toldRefusal(e, 'refused before any run'), false)]);
   }
   const values = [...new Set(Object.values((probe.access as Report | undefined)?.controls ?? {}).flatMap((c) => [c.bindings, c.toggle]).filter((p) => p !== 'none'))];
   const failures: Failure[] = [];

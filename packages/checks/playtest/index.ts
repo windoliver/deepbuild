@@ -112,5 +112,5 @@ export default function register(deep: Deep): void {
   deep.registerCheck('access.game', async (spec) => {
     if (!spec.play) return nothing('access.game', 'the check gives no access.game input in its spec\'s play');
     return runAccess(spec.play as AccessInput, play);
-  }, { codes: ['access.rebind', 'access.hold', 'access.caption', 'access.text', 'access.color', 'access.motion'] });
+  }, { codes: ['access.rebind', 'access.hold', 'access.caption', 'access.text', 'access.color', 'access.motion', 'play.missing'] });
 }
