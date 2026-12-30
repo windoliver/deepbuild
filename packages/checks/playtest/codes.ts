@@ -48,6 +48,10 @@ export const CODES = {
     meaning: 'The piece publishes no array, or one of the wrong type, for a name the play interface declares.',
     fix: 'Publish the named array as the interface locked in the brief declares it; the interface itself doesn\'t change.',
   },
+  'play.self': {
+    meaning: 'At a step of a run, the array the play interface names as units.self held a value that names no unit, or a unit whose alive is 0.',
+    fix: 'At the step named, have the piece name a living unit: move self on in the step its unit dies, and keep it within the units.',
+  },
   'play.out_of_range': {
     meaning: 'A published value of a name the play interface gives a range lay outside it, or a link named a cell off the grid.',
     fix: 'Keep the named value within its range at the step named, in the row named, and each link within the grid\'s cells.',
