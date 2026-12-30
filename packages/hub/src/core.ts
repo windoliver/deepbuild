@@ -876,6 +876,7 @@ export class Core {
       supervisor: () => this.supervisor, asks: () => asks, raw: this.raw, appendCore: (kind, data, extra, who) => this.appendCore(kind, data, extra, who),
       agentAbove: (peer) => this.state.agentAbove(peer), windowUsed: (agent, env) => this.runner.windowUsed(agent as JobSpec['agent'], env), windowFreeAt: (agent, env, share) => this.runner.windowFreeAt(agent as JobSpec['agent'], env, share),
       forge: this.options.forge, agentsApp: () => forgeAppIn(this.root.dir, 'agents'), gateToken: (repo) => this.gateTokens.status(repo),
+      token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
     });
     await this.sessionStarts.open();
     // Every installed extension loads, sandboxed until a signed release lists it; one refused is named and left out.

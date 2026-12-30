@@ -13,7 +13,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { JsonObject } from '@deepbuild/adapters';
 import { isRecord as isObj, canonicalize, clockTime, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import type { Asks } from '@deepbuild/asks';
-import type { AppKey, SessionCredentials } from './forge-port.js';
+import { authEnv, type AppKey, type SessionCredentials } from './forge-port.js';
+import { gitEnv } from '@deepbuild/gate';
 import { TERMINAL_PROTOCOL } from '@deepbuild/extension-host';
 import { alive, HELPER, table, type Supervisor } from '@deepbuild/supervisor';
 import { authorityAsk } from './authority-ask.js';
@@ -36,6 +37,7 @@ const DAY = 86_400_000;
 /** How long a started agent has to write its first event before it ends as never started. */
 const FIRST_EVENT_MS = 60_000;
 const STOP_GRACE_MS = 2000;
+const FETCHED_MS = 5 * 60_000;
 /** The folders no command in a started session may read, under your home: your keys and the sign-ins other tools keep. */
 const CREDENTIALS = ['.ssh', '.aws', '.gnupg', '.config/gh', '.netrc', '.docker', '.kube', 'Library/Keychains', '.codex/auth.json', '.claude/.credentials.json'];
 /** The agents a start can name, and the name their facts and binary go by. */
@@ -86,6 +88,7 @@ interface StartsOptions {
   credentials: SessionCredentials;
   agentsApp(): AppKey | undefined;
   gateToken(repo: string): Promise<string | undefined>;
+  token(): Promise<string | undefined>;
 }
 /** The variables your own forge login reaches a process by: it stays the hub's, and never reaches a session (#1325). */
 const LOGINS = ['GH_TOKEN', 'GITHUB_TOKEN'];
@@ -113,6 +116,7 @@ export class Starts {
   private readonly linking = new Map<string, Promise<string | undefined>>();
   /** The logins GitHub records the agents' app's pushes as. */
   private readonly agentLogins = new Set<string>();
+  private readonly fetched = new Map<string, { at: number; done: Promise<string | undefined> }>();
   constructor(private readonly o: StartsOptions) {}
 
   /** What the record holds of earlier starts: each session's run and sandbox, and which runs still hold a slot. */
@@ -411,10 +415,10 @@ export class Starts {
    * kept; a first one gets a worktree of its own.
    */
   runStart(r: { ask: string; repo: string; issue: number; agent: string; prompt: string; worktree?: Tree; told?: readonly string[] }): Promise<StartResult> {
-    return this.launch(r, `the work run ${r.ask}`);
+    return this.launch({ ...r, fetch: true }, `the work run ${r.ask}`);
   }
 
-  private async launch(r: { ask?: string; repo: string; issue: number; agent: string; prompt: string; mode?: string; worktree?: Tree; told?: readonly string[] }, caller: string): Promise<StartResult> {
+  private async launch(r: { ask?: string; repo: string; issue: number; agent: string; prompt: string; mode?: string; worktree?: Tree; told?: readonly string[]; fetch?: boolean }, caller: string): Promise<StartResult> {
     const { repo, issue, agent } = r;
     const refuse = (bound: string, reason: string): Promise<StartResult> => this.refused(bound, reason, caller, { repo, issue, agent }, r.told);
     const started = this.launchOf(agent);
@@ -458,7 +462,7 @@ export class Starts {
     return was && `Attempt ${was.attempt} of #${issue} started in ${agent} on the same model from the same brief: a new attempt of its race must differ in agent, model or brief.`;
   }
   /** A start in the slot `s` holds: its version, worktree, credential and the agent in a terminal the hub hosts. */
-  private async begin(s: Started, r: { repo: string; issue: number; agent: string; prompt: string; mode: string; worktree?: Tree }, approval: Approval, started: Obj, refused: (bound: string, reason: string) => Promise<StartResult>): Promise<StartResult> {
+  private async begin(s: Started, r: { repo: string; issue: number; agent: string; prompt: string; mode: string; worktree?: Tree; fetch?: boolean }, approval: Approval, started: Obj, refused: (bound: string, reason: string) => Promise<StartResult>): Promise<StartResult> {
     const { repo, issue, agent, mode } = r;
     const { run } = s;
     // A refusal frees the slot before it is recorded.
@@ -471,6 +475,8 @@ export class Starts {
     if (!coveredBy(agent, found.version)) {
       return refuse('version', `${agent} ${found.version} is not a version its facts cover (${coverage(agent).join(', ')}), so its hooks would be watch-only; it doesn't start.`);
     }
+    const unfetched = r.fetch && !r.worktree ? await this.fetchMain(repo) : undefined;
+    if (unfetched) return refuse('fetch', unfetched);
     const tree = r.worktree ?? await this.worktree(repo, issue, run);
     const sandbox = await this.launchIn(s, r, approval, started, found, home, tree).catch(async (error: unknown) => {
       this.endCredential(s);
@@ -740,7 +746,7 @@ export class Starts {
   }
   /**
    * A worktree of its own: off the event loop, against the repo's own checkout, from the remote-tracking default
-   * branch as last fetched (never fetched here), on a new branch named for the issue.
+   * branch as last fetched, on a new branch named for the issue.
    */
   private async worktree(repo: string, issue: number, run: string): Promise<Tree> {
     const git = (...args: string[]) => exec('git', ['-C', repo, ...args]).then((o) => o.trim());
@@ -757,6 +763,21 @@ export class Starts {
       throw error;
     });
     return { path: real(path), branch, base };
+  }
+  private fetchMain(repo: string): Promise<string | undefined> {
+    const was = this.fetched.get(repo);
+    if (was && this.o.now() - was.at < FETCHED_MS) return was.done;
+    const done = defaultRef(repo).then(async (ref) => {
+      if (!ref.startsWith('refs/remotes/origin/')) return undefined;
+      const env = { ...gitEnv(), ...authEnv(await this.o.token().catch(() => undefined)) };
+      const args = ['-C', repo, '-c', 'core.hooksPath=/dev/null', 'fetch', '-q', '--no-tags', '--refmap=', 'origin', `+refs/heads/${ref.slice('refs/remotes/origin/'.length)}:${ref}`];
+      const said = await exec('git', args, { env, timeout: 120_000 }).then(() => undefined, (error: Error) => error.message.slice(`git ${args.join(' ')}: `.length).replace(/\s+/g, ' '));
+      return said === undefined ? undefined : `${ref.slice('refs/remotes/'.length)} couldn't be fetched, so no worktree was made: ${said.slice(0, 500)}`;
+    });
+    this.fetched.set(repo, { at: this.o.now(), done });
+    const forget = (): void => { if (this.fetched.get(repo)?.done === done) this.fetched.delete(repo); };
+    void done.then((why) => { if (why) forget(); }, forget);
+    return done;
   }
   private async recordTree(run: string, { path, branch, base }: Tree): Promise<void> {
     await this.o.appendCore('worktree.created', { path, branch, owner: `task:${letters(run)}`, base });
