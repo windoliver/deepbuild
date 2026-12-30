@@ -10,8 +10,8 @@ implementation. The code read there is `scripts/proof.mjs` (`trace`), `scripts/p
 ## Surface
 
 `carry.test.mjs` runs this checkout's `node scripts/proof.mjs before` (or `trace`) in a scratch repository of issue
-#9556, with `DEEP_PROOF_ISSUES`, a new `DEEP_PROOF_REPORTS` folder for each proof and, for a later proof,
-`DEEP_PROOF_EARLIER` naming the earlier proof's reports folder, in an environment with no inherited `DEEP_` or `npm_`
+#9556, with `DEEP_PROOF_ISSUES`, a new `DEEP_PROOF_REPORTS` folder and a new `DEEP_PROOF_RECORD` folder apart from it
+for each proof and, for a later proof, `DEEP_PROOF_EARLIER` naming the earlier proof's `DEEP_PROOF_RECORD` folder, in an environment with no inherited `DEEP_` or `npm_`
 variable. It reads the lane's lines, its exit status, the `proof-record.json` the earlier proof wrote, and two logs
 outside the repository.
 
