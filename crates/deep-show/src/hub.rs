@@ -818,7 +818,6 @@ pub struct Hub<'a> {
     pub ports: crate::ports::Ports,
     /// The card's `rearm_on` changes the scenario reported, each when (#327).
     pub card_rearms: Vec<i64>,
-    pub card_took_input: Option<i64>,
     /// A press down the card holds until its release: its platform stamp and its option (#327).
     pub card_down: Option<(i64, String)>,
     /// Who sent each document's last whole revision: a revision that arrives at a frame's latch comes from them (#856).
@@ -930,7 +929,6 @@ impl<'a> Hub<'a> {
             gate: crate::gate::Gate::default(),
             ports: crate::ports::Ports::default(),
             card_rearms: Vec::new(),
-            card_took_input: None,
             card_down: None,
             card_answer: None,
             present: None,

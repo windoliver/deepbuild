@@ -12,6 +12,7 @@
 mod actions;
 mod device;
 mod game;
+mod leaves;
 mod scrolls;
 
 use std::collections::BTreeMap;
@@ -22,7 +23,6 @@ use deep_canvas_motion::doc::Feel;
 use deep_canvas_motion::follow::{Follow, Model, Segment};
 use serde_json::{json, Map, Value};
 
-use crate::look::{LOCK_ENDS, RELEASE_KEY};
 use crate::pads::pair;
 use crate::tour::{Drawn, Layout, Run, Tour};
 use crate::track::{Entry, Sample, Track, Writer};
@@ -635,18 +635,8 @@ impl Session {
         let kind = op.get("op").and_then(Value::as_str).unwrap_or("");
         let t = op.get("t").and_then(Value::as_i64);
         let need_t = || t.ok_or_else(|| refused("bad_input", "t"));
-        if kind == "input_leaves" {
-            let cause = match op.get("cause").and_then(Value::as_str) {
-                Some("window") => LOCK_ENDS[1],
-                Some("card") => LOCK_ENDS[2],
-                _ => return Err(refused("bad_input", "cause")),
-            };
-            return Ok(self.input_left(cause, need_t()?));
-        }
-        if kind == "key" && self.dragging() && !self.look_locked() && escapes(op) {
-            let t = need_t()?;
-            self.advance(t, true);
-            return Ok(self.drag_ends(t, true));
+        if let Some(done) = self.leaving_op(kind, op, t) {
+            return done;
         }
         if let Some(done) = self.game_op(kind, op, t) {
             return done;
@@ -834,50 +824,6 @@ impl Session {
             }
             _ => Err(refused("bad_input", "phase")),
         }
-    }
-
-    fn dragging(&self) -> bool {
-        matches!(self.gesture, Some(Gesture::Drag(_))) || self.games.pressed()
-    }
-
-    fn drag_ends(&mut self, t: i64, back: bool) -> Value {
-        let mut out = self.point_ends(t);
-        match self.gesture.take() {
-            Some(Gesture::Drag(mut d)) => {
-                let c = &self.controls[d.control];
-                let value = match back {
-                    true => d.began,
-                    false => d.value,
-                };
-                let on_path = self.knob(c, value).filter(|_| c.behavior == Behavior::Path);
-                d.samples.push(Sample {
-                    t: self.stamp(t),
-                    value: json!(value),
-                    at: on_path.map(|r| [r[0] + r[2] / 2.0, r[1] + r[3] / 2.0]),
-                    px: None,
-                });
-                let dropped = self.yours(d.control, d.t0, json!(value), Some(d.samples), d.serial);
-                self.end(t);
-                out = json!({"value": value, "appended": 1, "dropped": dropped});
-            }
-            Some(Gesture::Pick { .. }) => self.end(t),
-            None => {}
-        }
-        out
-    }
-
-    fn input_left(&mut self, cause: &str, t: i64) -> Value {
-        self.advance(t, true);
-        let drag = match self.planted.drag_runs_on {
-            true => Value::Null,
-            false => self.drag_ends(t, false),
-        };
-        let mut out = self.actions_left(cause, t);
-        for count in ["appended", "dropped"] {
-            let both = [&drag, &out].map(|d| d[count].as_u64().unwrap_or(0));
-            out[count] = json!(both[0] + both[1]);
-        }
-        out
     }
 
     /// What a press at `w` grabs: a handle, the track under it, or a target to pick.
@@ -1408,11 +1354,6 @@ fn fine(b: Behavior) -> f64 {
 struct Mods {
     shift: bool,
     cmd: bool,
-}
-
-fn escapes(op: &Map<String, Value>) -> bool {
-    let named = |field: &str| op.get(field).and_then(Value::as_str) == Some(RELEASE_KEY);
-    (named("key") || named("code")) && op.get("phase").and_then(Value::as_str) != Some("up")
 }
 
 fn mods_of(v: Option<&Value>) -> Mods {

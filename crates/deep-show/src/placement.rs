@@ -435,6 +435,7 @@ pub struct Placement {
     reports: Reports,
     paces: BTreeMap<String, Pace>,
     next_id: u32,
+    pub(crate) card_took_input: Option<i64>,
     planted: Planted,
 }
 
@@ -507,6 +508,7 @@ impl Placement {
             reports: Reports::default(),
             paces: BTreeMap::new(),
             next_id: 1,
+            card_took_input: None,
             planted,
         };
         let Some(first) = p.displays.first().cloned() else {
