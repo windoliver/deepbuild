@@ -8,7 +8,12 @@ import { expect } from 'vitest';
 import { DOC_SIZE, GAME, KEYS, type Obj } from './game.ts';
 import { REPO, built, closers, game, once, show, stopped, tempDir, type Clock, type Row } from './helpers.ts';
 
-const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+function within<T>(event: Promise<T>, ms: number, late: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  // deadline: bounds a wait on an event (a DevTools message, Chrome's own output or the player's ready event) and fails when it passes.
+  const end = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(Error(late)), ms); });
+  return Promise.race([event, end]).finally(() => clearTimeout(timer));
+}
 const blocked = (why: string): never => expect.fail(`BLOCKED: ${why.replaceAll(homedir(), '~')}; this is not a pass`);
 const showBin = once(() => built('deep-show', ['--no-default-features', '--features', 'full']));
 const SESSION = { id: 'sess-6009', thread: 'thread-6009', name: 'Test agent: the seed of the day', process: { pid: 4100, start: 1_000 } };
@@ -58,9 +63,11 @@ type Params = Record<string, unknown>;
 class Protocol {
   private n = 0;
   private readonly pending = new Map<number, { done: (r: Params) => void; fail: (e: Error) => void }>();
+  private readonly hearing = new Set<(method: string, params: Params, session: string) => void>();
   private constructor(private readonly ws: WebSocket) {
     ws.addEventListener('message', (event) => {
-      const m = JSON.parse(String(event.data)) as { id?: number; result?: Params; error?: { message: string } };
+      const m = JSON.parse(String(event.data)) as { id?: number; result?: Params; error?: { message: string }; method?: string; params?: Params; sessionId?: string };
+      if (m.method !== undefined) for (const hear of [...this.hearing]) hear(m.method, m.params ?? {}, m.sessionId ?? '');
       const asked = m.id === undefined ? undefined : this.pending.get(m.id);
       if (m.id !== undefined) this.pending.delete(m.id);
       if (m.error) asked?.fail(Error(m.error.message)); else asked?.done(m.result ?? {});
@@ -71,13 +78,24 @@ class Protocol {
     await new Promise<void>((done, fail) => { ws.addEventListener('open', () => done()); ws.addEventListener('error', () => fail(Error(`no DevTools connection at ${url}`))); });
     return new Protocol(ws);
   }
-  send(method: string, params: Params = {}, session = '', ms = 120_000): Promise<Params> {
+  send(method: string, params: Params = {}, session = '', ms = 120_000, late = `${method}: no answer within ${ms} ms`): Promise<Params> {
     const id = ++this.n;
-    return new Promise((done, fail) => {
-      const late = setTimeout(() => { this.pending.delete(id); fail(Error(`${method}: no answer within ${ms} ms`)); }, ms);
-      this.pending.set(id, { done: (r) => { clearTimeout(late); done(r); }, fail: (e) => { clearTimeout(late); fail(e); } });
+    const answer = new Promise<Params>((done, fail) => {
+      this.pending.set(id, { done, fail });
       this.ws.send(JSON.stringify({ id, method, params, ...(session ? { sessionId: session } : {}) }));
     });
+    return within(answer, ms, late).finally(() => this.pending.delete(id));
+  }
+  navigated(url: string, session: string, ms = 120_000): Promise<void> {
+    const opened = new Promise<void>((done) => {
+      const hear = (method: string, params: Params, from: string): void => {
+        if (method !== 'Page.frameNavigated' || from !== session || (params['frame'] as { url: string }).url !== url) return;
+        this.hearing.delete(hear);
+        done();
+      };
+      this.hearing.add(hear);
+    });
+    return within(opened, ms, `Page.frameNavigated: Chrome did not open ${url} within ${ms} ms`);
   }
   close(): void { this.ws.close(); }
 }
@@ -89,16 +107,21 @@ const chrome = once(async (): Promise<Protocol> => {
   const child = spawn(CHROME, [
     '--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--use-mock-keychain', '--password-store=basic',
     '--disable-background-networking', '--disable-component-update', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', `--user-data-dir=${profile}`, 'about:blank',
-  ], { detached: true, stdio: 'ignore' });
+  ], { detached: true, stdio: ['ignore', 'ignore', 'pipe'] });
   closers.push(() => stopped(child, true));
-  const portFile = join(profile, 'DevToolsActivePort');
-  const until = Date.now() + 180_000;
-  while (!existsSync(portFile) || readFileSync(portFile, 'utf8').split('\n').length < 2) {
-    if (Date.now() > until || child.exitCode !== null || child.signalCode !== null) blocked(`${CHROME} opened no DevTools port within 180 s`);
-    await sleep(100);
-  }
-  const [port, path] = readFileSync(portFile, 'utf8').split('\n');
-  const cdp = await Protocol.connect(`ws://127.0.0.1:${port!.trim()}${path!.trim()}`);
+  let said = '';
+  const listening = new Promise<string>((done, fail) => {
+    child.stderr.setEncoding('utf8').on('data', (text: string) => {
+      said = (said + text).slice(-4000);
+      const url = /DevTools listening on (ws:\/\/\S+)\s/.exec(said)?.[1];
+      if (url) done(url);
+    });
+    child.once('error', fail);
+    child.once('exit', (code, signal) => fail(Error(`it exited first (${String(signal ?? code)})`)));
+  });
+  const url = await within(listening, 180_000, 'it printed no DevTools address within 180 s')
+    .catch((e: Error) => blocked(`${CHROME} opened no DevTools port: ${e.message}; its last output is ${JSON.stringify(said.slice(-600))}`));
+  const cdp = await Protocol.connect(url);
   closers.push(async () => { await cdp.send('Browser.close', {}, '', 5_000).catch(() => undefined); cdp.close(); });
   return cdp;
 });
@@ -119,6 +142,17 @@ const HELD_CLOCK = `(() => {
 })();`;
 const KEY_CODES: Record<string, [string, number]> = { ArrowDown: ['ArrowDown', 40], Enter: ['Enter', 13], [KEYS.hit]: ['h', 72], [KEYS.finish]: ['f', 70] };
 
+const PLAYER_READY = `(async () => {
+  const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
+  if (!adapter) return false;
+  await customElements.whenDefined('deep-player');
+  const placed = () => document.querySelector('deep-player');
+  if (!placed()) await new Promise((done) => new MutationObserver((_, seen) => { if (placed()) { seen.disconnect(); done(); } }).observe(document, { childList: true, subtree: true }));
+  const player = placed();
+  if (player.ready !== true) await new Promise((done) => player.addEventListener('ready', done, { once: true }));
+  return true;
+})()`;
+
 export interface PagePlayed { rows: Row[]; inputs: Obj[]; size: [number, number]; arrays: Obj }
 export class Page {
   private constructor(private readonly cdp: Protocol, private readonly session: string, private readonly target: string) {}
@@ -133,25 +167,21 @@ export class Page {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: DOC_SIZE[0], height: DOC_SIZE[1], deviceScaleFactor: 1, mobile: false }, sessionId);
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }, sessionId);
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: HELD_CLOCK }, sessionId);
-    await cdp.send('Page.navigate', { url: `${await web()}/${basename(folder)}/index.html` }, sessionId);
+    const url = new URL(`${await web()}/${basename(folder)}/index.html`).href;
+    await Promise.all([cdp.navigated(url, sessionId), cdp.send('Page.navigate', { url }, sessionId)]);
     await page.started();
     return page;
   }
   private async started(): Promise<void> {
-    const ready = (): Promise<boolean> => this.evaluate<boolean>(`document.querySelector('deep-player')?.ready === true`).catch(() => false);
-    for (const until = Date.now() + 300_000; Date.now() < until && !(await ready());) await sleep(100);
-    if (!(await ready())) {
-      const adapter = await this.evaluate<boolean>('(async () => !!(await navigator.gpu?.requestAdapter()))()').catch(() => false);
-      if (!adapter) blocked(`Chrome at ${CHROME} offers no WebGPU adapter`);
-      expect.fail(`the player is ready within 300 s`);
-    }
+    const ready = await this.evaluate<boolean>(PLAYER_READY, 300_000, 'the player is ready within 300 s: no ready event came');
+    if (!ready) blocked(`Chrome at ${CHROME} offers no WebGPU adapter`);
     await this.shell();
     await this.evaluate('window.__deep6009.hold()');
     await this.evaluate(`(() => { const p = document.querySelector('deep-player'); p.play(); p.querySelector('canvas').focus(); })()`);
     await this.until((rows) => rows.length > 0, 'the shell runs its first step');
   }
-  private async evaluate<T>(expression: string): Promise<T> {
-    const r = await this.cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }, this.session, 900_000);
+  private async evaluate<T>(expression: string, ms = 900_000, late?: string): Promise<T> {
+    const r = await this.cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }, this.session, ms, late);
     const thrown = r['exceptionDetails'] as { text?: string; exception?: { description?: string } } | undefined;
     if (thrown) throw Error(`a script in the page threw: ${thrown.exception?.description ?? thrown.text ?? ''}`);
     return (r['result'] as { value: T }).value;
