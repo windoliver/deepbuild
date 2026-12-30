@@ -1,0 +1,25 @@
+{
+  "spikes/80/decision.json": [
+    {
+      "find": [
+        "      \"criterion\": \"A message typed mid-turn shows up as an ask at the next hook\",",
+        "      \"status\": \"PASS\",",
+        "      \"findings\": [",
+        "        {",
+        "          \"surface\": \"claude-desktop\",",
+        "          \"log\": \"logs/claude-desktop.jsonl\",",
+        "          \"session\": \"3b23a185-7068-4f55-94cb-407112039860\",",
+        "          \"invocation\": \"af652261e1e5\",",
+        "          \"typedAt\": 1792463154666,",
+        "          \"transcript\": \"logs/claude-desktop-transcript.jsonl\"",
+        "        }",
+        "      ],"
+      ],
+      "wrong": [
+        "      \"criterion\": \"A message typed mid-turn shows up as an ask at the next hook\",",
+        "      \"status\": \"PASS\",",
+        "      \"findings\": [],"
+      ]
+    }
+  ]
+}

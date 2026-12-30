@@ -108,6 +108,12 @@ enum Want {
     Each(Ty),
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Plants {
+    pub side_pos_takes_vec3: bool,
+    pub self_takes_any_number: bool,
+}
+
 pub(crate) fn missing(name: &str, what: String) -> Value {
     json!({"ok": false, "code": "play.missing", "name": name, "what": format!("{name}: {what}")})
 }
@@ -308,6 +314,40 @@ fn space_names(space: &Value, piece: &Piece) -> Result<Vec<(String, At)>, Value>
     Ok(names)
 }
 
+fn party_names(
+    form: &str,
+    declared: &Value,
+    play: &Value,
+    piece: &Piece,
+    plants: Plants,
+) -> Result<Vec<(String, At)>, Value> {
+    if let Some(name) = declared.get("switch") {
+        let name = name.as_str().unwrap_or_default();
+        if play.pointer("/actions").and_then(|a| a.get(name)).is_none() {
+            return Err(missing(
+                "switch",
+                format!(
+                    "the {form} form's switch is {name}, an action the interface doesn't declare"
+                ),
+            ));
+        }
+    }
+    let Some(own) = declared.pointer("/units/self").filter(|v| !v.is_number()) else {
+        return Ok(Vec::new());
+    };
+    let one = Want::I32 {
+        count: Some(1),
+        every: 1,
+    };
+    let want = if plants.self_takes_any_number {
+        Want::Number
+    } else {
+        one
+    };
+    let at = resolve(piece, "units.self", own, want)?;
+    Ok(vec![("units.self".into(), at)])
+}
+
 fn ride_names(ride: &Value, piece: &Piece) -> Result<Vec<(String, At)>, Value> {
     let null = &Value::Null;
     let vehicles = ride.get("vehicles").and_then(Value::as_array);
@@ -419,7 +459,7 @@ fn team_names(team: &Value, play: &Value, piece: &Piece) -> Result<Vec<(String, 
 impl Iface {
     /// The interface `play` resolved against `piece`, or `play.missing` naming the first declared
     /// name the piece publishes no array of the right type for.
-    pub fn of(play: &Value, piece: &Piece, side_pos_takes_vec3: bool) -> Result<Iface, Value> {
+    pub fn of(play: &Value, piece: &Piece, plants: Plants) -> Result<Iface, Value> {
         let obj = |k: &str| play.get(k).and_then(Value::as_object);
         // Every name the interface declares, each checked even when no bot reads it.
         let mut named: Vec<(String, &Value, Want)> = Vec::new();
@@ -443,7 +483,7 @@ impl Iface {
             names.push((label.clone(), resolve(piece, label, at, Want::Number)?));
         }
         if let Some(side) = play.get("side") {
-            names.extend(side_names(side, piece, side_pos_takes_vec3)?);
+            names.extend(side_names(side, piece, plants.side_pos_takes_vec3)?);
         }
         let forms: Vec<&str> = ["grid", "space", "side", "vehicle", "craft", "team"]
             .into_iter()
@@ -476,6 +516,12 @@ impl Iface {
         }
         if let Some(team) = play.get("team") {
             names.extend(team_names(team, play, piece)?);
+        }
+        for form in ["side", "space"] {
+            let Some(form_play) = play.get(form) else {
+                continue;
+            };
+            names.extend(party_names(form, form_play, play, piece, plants)?);
         }
         let legal = |k: &str| play.pointer(&format!("/legal/{k}"));
         let rows = play
@@ -623,6 +669,17 @@ impl Iface {
 
     pub(crate) fn unit(&self, world: &World, label: &str, row: usize) -> Option<Value> {
         self.array(world, label)?.get(row).cloned()
+    }
+
+    pub(crate) fn controlled(&self, world: &World, fixed: usize) -> usize {
+        let Some(own) = self.array(world, "units.self") else {
+            return fixed;
+        };
+        let named = own.first().and_then(Value::as_f64).unwrap_or(-1.0);
+        if named < 0.0 {
+            return usize::MAX;
+        }
+        named as usize
     }
 
     pub(crate) fn pos(&self, world: &World, me: usize) -> Option<Vec3> {

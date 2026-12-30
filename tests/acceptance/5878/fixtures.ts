@@ -15,8 +15,8 @@ export const GIVEN_UP = SEAT.empty;
 export const GRACE_STEPS = 10 * RATE;
 
 export const ACTIONS = ['join', 'go'] as const;
-export const JOIN = 0;
-export const GO = 1;
+export const JOIN = 1;
+export const GO = 0;
 const PLAYED_GO = 0;
 export const STARTS = [-20, 20] as const;
 export const PLATE = 5;
@@ -138,7 +138,7 @@ export const local = (o: Couch = {}): JsonObject => ({ players: { min: 1, max: o
 
 const moves: JsonObject = {
   kind: 'actions', class: 'document', label: 'Moves', role: 'application',
-  actions: { join: { keys: ['Enter'], pad: ['start'] }, go: { keys: ['KeyD'], pad: ['south'] } }, contexts: { play: [...ACTIONS] },
+  actions: { go: { keys: ['KeyD'], pad: ['south'] }, join: { keys: ['Enter'], pad: ['start'] } }, contexts: { play: [...ACTIONS] },
 };
 const ordered = (items: Record<string, JsonObject>): JsonObject =>
   Object.fromEntries(Object.entries(items).map(([id, item], k) => [id, { id, name: id, order: `a${String(k).padStart(4, '0')}`, ...item }]));

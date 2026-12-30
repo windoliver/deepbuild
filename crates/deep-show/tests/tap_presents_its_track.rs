@@ -468,8 +468,8 @@ fn a_second_page_on_the_panel_lies_on_its_own_ruled_paper_and_a_drag_takes_that_
 fn takes_a_controller() -> Value {
     let mut page = page([800, 600], [300, 200, 200, 120], "flip");
     page["controls"]["moves"] = json!({"kind": "actions", "class": "document", "label": "Moves",
-        "role": "application", "sticks": {"left": {}}, "contexts": {"play": ["join", "go"]},
-        "actions": {"join": {"pad": ["start"]}, "go": {"pad": ["south"], "release": true}}});
+        "role": "application", "sticks": {"left": {}}, "contexts": {"play": ["join", "move"]},
+        "actions": {"join": {"pad": ["start"]}, "move": {"pad": ["south"], "release": true}}});
     page
 }
 

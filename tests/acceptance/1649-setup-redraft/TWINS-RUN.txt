@@ -1,0 +1,72 @@
+Each run: node scripts/throttle.mjs test --wait 20 -- node node_modules/vitest/vitest.mjs run --reporter=verbose tests/acceptance/1649-setup-redraft/
+At base efa050ea8d with its TypeScript packages built from it and target/debug/deep-hook linked from another checkout's build of main; each twin laid by hand on packages/hub/src/doctor.ts with packages/hub rebuilt, both restored after.
+
+== base (exit 0)
+ ✓ tests/acceptance/1649-setup-redraft/codex-after-setup.test.ts > #1649.fde316a2 deep doctor fails codex.hooks with not_set_up, naming the codex binary added after setup ran with none on the PATH 306ms
+      Tests  1 passed (1)
+
+== twin checks-codex-only-where-set-up (exit 1)
+ FAIL  tests/acceptance/1649-setup-redraft/codex-after-setup.test.ts > #1649.fde316a2 deep doctor fails codex.hooks with not_set_up, naming the codex binary added after setup ran with none on the PATH
+AssertionError: codex.hooks, with /tmp/dh1649-uHF9mV/bin/codex added to the PATH after setup; deep doctor exited 1, its Codex items: [{"item":"codex.binary","agent":"codex","code":"healthy","level":"ok","evidence":"/tmp/dh1649-uHF9mV/bin/codex is Codex 0.160.0, which its facts cover","fix":"Nothing to do."},{"item":"codex.sign_in","agent":"codex","code":"healthy","level":"ok","evidence":"codex login status exits 0: signed in","fix":"Nothing to do."},{"item":"codex.billing","agent":"codex","code":"healthy","level":"ok","evidence":"no API billing variable is set, so Codex sessions use your plan","fix":"Nothing to do."}], stderr "": expected undefined to deeply equal ObjectContaining{…}
+
+- Expected:
+ObjectContaining {
+  "code": "not_set_up",
+  "evidence": StringContaining "/tmp/dh1649-uHF9mV/bin/codex",
+  "level": "fail",
+}
+
++ Received:
+undefined
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+
+== twin evidence-omits-binary (exit 1)
+ FAIL  tests/acceptance/1649-setup-redraft/codex-after-setup.test.ts > #1649.fde316a2 deep doctor fails codex.hooks with not_set_up, naming the codex binary added after setup ran with none on the PATH
+AssertionError: codex.hooks, with /tmp/dh1649-41PRLL/bin/codex added to the PATH after setup; deep doctor exited 1, its Codex items: [{"item":"codex.hooks","agent":"codex","code":"not_set_up","level":"fail","evidence":"Codex is on your PATH, but setup hasn't set Codex up: ~/.codex/hooks.json holds none of DeepBuild's entries","fix":"Run `deep setup` once Codex has made ~/.codex (start Codex once), which adds DeepBuild's hooks and MCP server to Codex and leaves every other agent's settings as they are."},{"item":"codex.binary","agent":"codex","code":"healthy","level":"ok","evidence":"/tmp/dh1649-41PRLL/bin/codex is Codex 0.160.0, which its facts cover","fix":"Nothing to do."},{"item":"codex.sign_in","agent":"codex","code":"healthy","level":"ok","evidence":"codex login status exits 0: signed in","fix":"Nothing to do."},{"item":"codex.billing","agent":"codex","code":"healthy","level":"ok","evidence":"no API billing variable is set, so Codex sessions use your plan","fix":"Nothing to do."}], stderr "": expected { item: 'codex.hooks', …(5) } to deeply equal ObjectContaining{…}
+
+- Expected
++ Received
+
+- ObjectContaining {
++ {
++   "agent": "codex",
+    "code": "not_set_up",
+-   "evidence": StringContaining "/tmp/dh1649-41PRLL/bin/codex",
++   "evidence": "Codex is on your PATH, but setup hasn't set Codex up: ~/.codex/hooks.json holds none of DeepBuild's entries",
++   "fix": "Run `deep setup` once Codex has made ~/.codex (start Codex once), which adds DeepBuild's hooks and MCP server to Codex and leaves every other agent's settings as they are.",
++   "item": "codex.hooks",
+    "level": "fail",
+  }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+
+== twin warns-instead-of-failing (exit 1)
+ FAIL  tests/acceptance/1649-setup-redraft/codex-after-setup.test.ts > #1649.fde316a2 deep doctor fails codex.hooks with not_set_up, naming the codex binary added after setup ran with none on the PATH
+AssertionError: codex.hooks, with /tmp/dh1649-aZXZde/bin/codex added to the PATH after setup; deep doctor exited 1, its Codex items: [{"item":"codex.hooks","agent":"codex","code":"not_set_up","level":"warn","evidence":"/tmp/dh1649-aZXZde/bin/codex is on your PATH, but setup hasn't set Codex up: ~/.codex/hooks.json holds none of DeepBuild's entries","fix":"Run `deep setup` once Codex has made ~/.codex (start Codex once), which adds DeepBuild's hooks and MCP server to Codex and leaves every other agent's settings as they are."},{"item":"codex.binary","agent":"codex","code":"healthy","level":"ok","evidence":"/tmp/dh1649-aZXZde/bin/codex is Codex 0.160.0, which its facts cover","fix":"Nothing to do."},{"item":"codex.sign_in","agent":"codex","code":"healthy","level":"ok","evidence":"codex login status exits 0: signed in","fix":"Nothing to do."},{"item":"codex.billing","agent":"codex","code":"healthy","level":"ok","evidence":"no API billing variable is set, so Codex sessions use your plan","fix":"Nothing to do."}], stderr "": expected { item: 'codex.hooks', …(5) } to deeply equal ObjectContaining{…}
+
+- Expected
++ Received
+
+- ObjectContaining {
++ {
++   "agent": "codex",
+    "code": "not_set_up",
+-   "evidence": StringContaining "/tmp/dh1649-aZXZde/bin/codex",
+-   "level": "fail",
++   "evidence": "/tmp/dh1649-aZXZde/bin/codex is on your PATH, but setup hasn't set Codex up: ~/.codex/hooks.json holds none of DeepBuild's entries",
++   "fix": "Run `deep setup` once Codex has made ~/.codex (start Codex once), which adds DeepBuild's hooks and MCP server to Codex and leaves every other agent's settings as they are.",
++   "item": "codex.hooks",
++   "level": "warn",
+  }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)

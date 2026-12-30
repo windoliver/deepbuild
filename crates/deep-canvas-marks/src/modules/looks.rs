@@ -153,7 +153,7 @@ fn look_with(r: &mut Registrar, finish: fn(&mut View<'_>) -> Result<(), OpError>
     // each role's swatch as the finish leaves it. An implementation whose finish moves a pixel at
     // identity differs here from the reference's.
     r.kind(finish_kind(), &[], "").described(
-        "swatches of the look's roles after its finish: tone map, exposure, grade, deband, ao and bloom",
+        "swatches of the look's roles after tone map, exposure, grade, deband, ao and bloom",
     );
     r.array("look.finish", "palette", "item", "shading", "items");
     // The status map every status mark draws from, into the core's array (The status-color rule).

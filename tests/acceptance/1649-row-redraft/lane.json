@@ -1,0 +1,1 @@
+{"alone":true,"why":"shared: row.test.ts sets the worker process's HOME and PATH, which the doctor reads through homedir() and its PATH lookup for codex, so another file in the same worker would read its temp home and stand-in codex","timed":[],"slow":[]}

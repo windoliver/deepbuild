@@ -58,6 +58,7 @@ pub mod score;
 pub mod shots;
 pub mod shutter;
 pub mod spring;
+pub mod states;
 mod still;
 pub mod tempo;
 pub mod trail;
