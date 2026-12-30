@@ -1,0 +1,11 @@
+{
+  "packages/hub/src/hookmap.ts": [
+    {
+      "find": ["  return adapter.mapHook(line, version, transcript as JsonValue[]).events.find((e) => e.kind === draft.kind)?.data as Record<string, unknown> | undefined;"],
+      "wrong": [
+        "  const data = adapter.mapHook(line, version, transcript as JsonValue[]).events.find((e) => e.kind === draft.kind)?.data as Record<string, unknown> | undefined;",
+        "  return data?.from === 'scheduled' ? { ...data, from: 'person' } : data;"
+      ]
+    }
+  ]
+}

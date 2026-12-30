@@ -61,6 +61,7 @@ impl World {
         for e in track.get(REWIND).into_iter().flatten() {
             rewind::fits(&piece, e)?;
         }
+        let seed = crate::daily::seed(&piece, &track);
         let mut lives: Vec<Live> = Vec::new();
         for (i, item) in piece.items.iter().enumerate() {
             let bytes = counted
@@ -88,7 +89,7 @@ impl World {
             if runner.exports(START) {
                 calls.push((START, vec![]));
             }
-            calls.push(("init", vec![Val::I64(step_seed(piece.seed, &item.id, 0))]));
+            calls.push(("init", vec![Val::I64(step_seed(seed, &item.id, 0))]));
             for (export, args) in calls {
                 let call = Call {
                     export: export.into(),
@@ -778,8 +779,10 @@ impl World {
                         }
                     }
                 }
-                Read::Seed => region[at..at + 8]
-                    .copy_from_slice(&step_seed(piece.seed, &item.id, k).to_le_bytes()),
+                Read::Seed => {
+                    let seed = crate::daily::seed(&piece, &self.track);
+                    region[at..at + 8].copy_from_slice(&step_seed(seed, &item.id, k).to_le_bytes());
+                }
                 // #182: the last value the world's steps before this step's time recorded.
                 Read::World | Read::Count | Read::Centre | Read::Number => {
                     let list = self.track.get(&e.name).map_or(&[][..], Vec::as_slice);

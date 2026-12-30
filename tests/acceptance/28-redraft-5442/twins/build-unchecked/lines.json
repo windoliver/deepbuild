@@ -1,0 +1,8 @@
+{
+  "scripts/benchmark.mjs": [
+    {
+      "find": ["  if (!machine?.macosBuild) off.push('the macOS build is missing');"],
+      "wrong": []
+    }
+  ]
+}

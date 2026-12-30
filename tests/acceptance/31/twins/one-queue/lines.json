@@ -1,0 +1,20 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "    if (w && o.plant === 'snapshots-one-at-a-time') await hold(w);"
+      ],
+      "wrong": [
+        "    if (w) await hold(w);"
+      ]
+    },
+    {
+      "find": [
+        "    const turn = <T>(work: () => Promise<T>): Promise<T> => (o.plant === 'snapshots-one-at-a-time' ? work() : serial(worktree, work));"
+      ],
+      "wrong": [
+        "    const turn = <T>(work: () => Promise<T>): Promise<T> => work();"
+      ]
+    }
+  ]
+}

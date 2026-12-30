@@ -136,6 +136,45 @@ describe('the payload cause of a Claude Code session, once its agent and version
     });
   }, 120_000); // deadline: two hub starts, a replayed spool and two hooks; turns a hang into a failure
 
+  it('writes no payload watch for a session whose drift, SessionStart and call are replayed from the spool', async () => {
+    await withHub(async (root, home, hub) => {
+      const socket = join(root, 'hub.sock');
+      const id = 'p47-off-spool-start';
+      const d = claude(home, id);
+      const payloads = () => rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS [on] FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id).map((r) => r.on);
+      await hub.restart({}, () => {
+        mkdirSync(join(root, 'spool'), { recursive: true });
+        writeFileSync(join(root, 'spool', 'spool.jsonl'), d.drifted() + d.start() + d.call());
+      });
+      await until(() => rows(root, "SELECT 1 FROM events WHERE kind = 'tool.before' AND session_id = ?", id).length === 2);
+      await send(socket, d.prompt());
+      await send(socket, d.call());
+      await until(() => rows(root, "SELECT 1 FROM events WHERE kind = 'tool.before' AND session_id = ?", id).length === 3);
+      await until(() => payloads().length > 1);
+      expect(payloads(), 'a SessionStart replayed from the spool opens no way to an off for the live clean call after it').toEqual([]);
+    });
+  }, 120_000); // deadline: two hub starts, a replayed spool and two hooks; turns a hang into a failure
+
+  it('writes no payload watch from a spooled drift, so the live push held after the replay agrees with its row', async () => {
+    await withHub(async (root, home, hub) => {
+      const socket = join(root, 'hub.sock');
+      const id = 'p47-off-spool-held';
+      const d = claude(home, id);
+      writeFileSync(join(root, 'rules.json'), JSON.stringify({ v: 1, entries: { 'authority-push': { match: 'effect:push', scope: 'all_repos', mode: 'watch', reason: 'Pushes are yours.', next_step: 'Go on.', fail_closed: false } } }));
+      const newest = () => rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS [on] FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos DESC LIMIT 1", id)[0]?.on === 1;
+      await hub.restart({}, () => {
+        mkdirSync(join(root, 'spool'), { recursive: true });
+        writeFileSync(join(root, 'spool', 'spool.jsonl'), d.drifted() + d.call());
+      });
+      await until(() => rows(root, "SELECT 1 FROM events WHERE kind = 'tool.before' AND session_id = ?", id).length === 2);
+      await send(socket, d.prompt());
+      const push = hookLine(ulid(Date.now() + 1000), 'PreToolUse', session(home, id).payload('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'git push origin main' }, tool_use_id: `toolu_${id}_push` }), { matched: ['authority-push'] });
+      const hold = (JSON.parse(await send(socket, push)) as { hold_until_ms: number | null }).hold_until_ms;
+      await until(() => rows(root, "SELECT 1 FROM events WHERE kind = 'tool.before' AND session_id = ?", id).length === 3);
+      expect(newest(), `the payload watch reads on while the live push after the replay is ${hold === null ? 'watch-only' : 'held'}`).toBe(hold === null);
+    });
+  }, 120_000); // deadline: two hub starts, a replayed spool and two hooks; turns a hang into a failure
+
   it('is not written off by an unverified hook whose payload reads clean, and is by the session\'s next verified one', async () => {
     await withHub(async (root, home, hub) => {
       const socket = join(root, 'hub.sock');

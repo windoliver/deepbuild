@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: it builds deep-drive into ../1461/helpers.ts's one binaries folder in the temp dir, which #1461's suite and its redrafts share, and starts a hub and a deep-drive replica", "slow": ["first-screen.test.ts"] }

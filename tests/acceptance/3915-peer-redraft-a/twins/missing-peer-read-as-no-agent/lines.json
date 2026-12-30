@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/session-state.ts": [
+    {
+      "find": [
+        "    if (mustProve && !peer) throw Error('no peer process');"
+      ],
+      "wrong": [
+        "    if (mustProve && !peer) return undefined;"
+      ]
+    }
+  ]
+}

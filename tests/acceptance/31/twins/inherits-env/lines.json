@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "    return runGit(cwd, args, env, input, under.getStore(), o.plant === 'git-inherits-env' && cwd !== o.store);"
+      ],
+      "wrong": [
+        "    return runGit(cwd, args, env, input, under.getStore(), cwd !== o.store);"
+      ]
+    }
+  ]
+}

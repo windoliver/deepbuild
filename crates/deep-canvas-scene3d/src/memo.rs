@@ -128,13 +128,87 @@ fn rounded_as_one_whole(parts: &mut [Primitive]) -> usize {
     2 * bytes
 }
 
+const F64: usize = 0f64.to_le_bytes().len();
+const U32: usize = 0u32.to_le_bytes().len();
+
 fn bytes_of(mesh: &Mesh) -> usize {
-    let points = [&mesh.positions, &mesh.normals].map(|v| size_of_val(&v[..]));
-    let maps = [&mesh.uv0, &mesh.uv1].map(|v| size_of_val(&v[..]));
-    let columns = mesh.attributes.values().map(|v| size_of_val(&v[..]));
-    let levels = mesh.lods.iter().map(|(indices, _)| &indices[..]);
-    let indices = levels.chain([&mesh.indices[..], &mesh.faces[..]]);
-    let indices = indices.map(size_of_val::<[u32]>);
-    let held = points.into_iter().chain(maps).chain(columns).chain(indices);
-    held.sum::<usize>() + size_of_val(&mesh.tangents[..])
+    let points = rows(&mesh.positions) + rows(&mesh.normals);
+    let maps = rows(&mesh.uv0) + rows(&mesh.uv1) + rows(&mesh.tangents);
+    let columns = mesh.attributes.values().map(|v| v.len() * F64);
+    let levels = mesh.lods.iter().map(|(indices, _)| indices.len());
+    let indices = levels.sum::<usize>() + mesh.indices.len() + mesh.faces.len();
+    points + maps + columns.sum::<usize>() + indices * U32
+}
+
+fn rows<const N: usize>(rows: &[[f64; N]]) -> usize {
+    rows.len() * N * F64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WIDTHS: [(&str, usize); 9] = [
+        ("positions", 24),
+        ("normals", 24),
+        ("uv0", 16),
+        ("uv1", 16),
+        ("tangents", 32),
+        ("attribute", 8),
+        ("indices", 4),
+        ("faces", 4),
+        ("lod", 4),
+    ];
+
+    fn add(mesh: &mut Mesh, list: &str, n: usize) {
+        match list {
+            "positions" => mesh.positions = vec![[0.5; 3]; n],
+            "normals" => mesh.normals = vec![[0.0, 0.0, 1.0]; n],
+            "uv0" => mesh.uv0 = vec![[0.25; 2]; n],
+            "uv1" => mesh.uv1 = vec![[0.75; 2]; n],
+            "tangents" => mesh.tangents = vec![[1.0, 0.0, 0.0, 1.0]; n],
+            "attribute" => drop(mesh.attributes.insert("wind".into(), vec![0.5; n])),
+            "indices" => mesh.indices = vec![0; n],
+            "faces" => mesh.faces = vec![0; n],
+            "lod" => mesh.lods = vec![(vec![0; n], 0.5)],
+            other => panic!("no list {other}"),
+        }
+    }
+
+    fn wrongly_counted(count: fn(&Mesh) -> usize) -> Vec<&'static str> {
+        let wrong = |(list, width): &(&'static str, usize)| {
+            let mut mesh = Mesh::default();
+            add(&mut mesh, list, 5);
+            (count(&mesh) != 5 * width).then_some(*list)
+        };
+        WIDTHS.iter().filter_map(wrong).collect()
+    }
+
+    fn dropping_faces(mesh: &Mesh) -> usize {
+        bytes_of(mesh) - 4 * mesh.faces.len()
+    }
+
+    fn tangents_by_length(mesh: &Mesh) -> usize {
+        bytes_of(mesh) - 31 * mesh.tangents.len()
+    }
+
+    #[test]
+    fn each_list_counts_its_length_times_its_element_width() {
+        assert_eq!(wrongly_counted(bytes_of), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_mesh_with_every_list_counts_the_merge_base_bytes() {
+        let mut mesh = Mesh::default();
+        for (n, (list, _)) in WIDTHS.iter().enumerate() {
+            add(&mut mesh, list, n + 1);
+        }
+        assert_eq!(bytes_of(&mesh), 488);
+    }
+
+    #[test]
+    fn a_count_dropping_a_list_or_counting_elements_is_named() {
+        assert_eq!(wrongly_counted(dropping_faces), ["faces"]);
+        assert_eq!(wrongly_counted(tangents_by_length), ["tangents"]);
+    }
 }

@@ -147,7 +147,7 @@ describe('a slow lane whose one slot is taken', () => {
     const w = world();
     const start = w.nextStart();
     await w.stop('a', 'a1');
-    expect(w.gate.slowStarting('claim:a1'), "it has its slot when its turn's end returns, and no run yet").toEqual(['journey']);
+    expect(w.gate.slowStarting('claim:a1'), "it has its slot when its turn's end returns, and no run yet").toEqual([{ check: 'journey', about_s: 300 }]);
     await start;
     await w.stop('b', 'b1');
     expect([w.gate.slowStarting('claim:a1'), w.gate.slowStarting('claim:b1')], "a's run has started, and b's check is queued, not starting").toEqual([[], []]);

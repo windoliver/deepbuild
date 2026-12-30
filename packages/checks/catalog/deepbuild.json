@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/catalog",
   "version": "1.0.0",
-  "digest": "d1:e04f5cfcd033b1df23bc324c475fed10c3ea5772102123371e5c2f2c13752323",
+  "digest": "d1:3a10f414a40a74a4f12b06a5409ada35e276b69cacad9a6a93e3a7afb384e004",
   "checks": [
     "catalog.refs",
     "catalog.reach",

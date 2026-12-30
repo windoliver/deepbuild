@@ -200,7 +200,7 @@ pub fn register(r: &mut Registrar) {
         "rect@1",
     )
     .drawn(boxed)
-    .described("a scrolled list of rows that draws and hit-tests only the rows its viewport shows, following focus");
+    .described("a scrolled list that draws and hit-tests only the rows in view, following focus");
     r.kind(
         kind(
             "tree",
@@ -221,7 +221,7 @@ pub fn register(r: &mut Registrar) {
         "rect@1",
     )
     .drawn(boxed)
-    .described("rows in a hierarchy that open and close, walked by keys that wrap past either end");
+    .described("rows in a hierarchy that open and close, walked by keys that wrap at the ends");
     r.kind(
         kind(
             "tabs",
@@ -236,5 +236,5 @@ pub fn register(r: &mut Registrar) {
         "rect@1",
     )
     .drawn(boxed)
-    .described("panes behind headers, one shown at a time; the others never draw or take input");
+    .described("panes behind headers, one shown; the others never draw or take input");
 }

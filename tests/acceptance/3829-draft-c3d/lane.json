@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac3-fields.test.ts builds the full deep-show with cargo into this checkout's target folder (or CARGO_TARGET_DIR) unless DEEP_BIN_DIR holds one, then runs its kinds dump and one deep-show run of a deep_kinds call per listed kind", "slow": ["ac3-fields.test.ts"] }

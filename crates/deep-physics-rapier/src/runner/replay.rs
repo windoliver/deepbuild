@@ -87,6 +87,7 @@ impl Run {
         let field = checkpoint.zip(dir).and_then(|(c, dir)| {
             let target = g["record_on"].as_str()?;
             let bake = stored(
+                &self.cache,
                 dir,
                 &self.key(
                     world,

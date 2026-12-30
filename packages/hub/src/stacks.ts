@@ -9,7 +9,7 @@ import { scrubText } from '@deepbuild/evidence';
 import type { LeaseTable } from '@deepbuild/leases';
 import type { Serving, Stack, Take, Up, WarmStack, StackEnvironment } from './environment-port.js';
 import { attributeStack, environmentFindings, type RunFacts, type StackRecords } from '@deepbuild/gate';
-import { alive, listening as listeners, type Supervisor } from '@deepbuild/supervisor';
+import { alive, listening as listeners, workingFolders, type Supervisor } from '@deepbuild/supervisor';
 import { downLeaving } from './leftover.js';
 import { refusal, Refused, type Plant } from './wire.js';
 
@@ -173,7 +173,7 @@ export class Stacks {
       w.earlier.push(serving.facts);
       await this.o.appendCore('stack.served', { run: r.run, ...serving.served }, { subject: r.run });
       if (serving.seed) await this.cloned(r.run, { run: w.stack.id, seed: serving.seed } as Stack);
-      this.going.set(r.run, { warm: w, serving, findings, trees: { checkout: serving.served.checkout, worktree: r.worktree } });
+      this.going.set(r.run, { warm: w, serving, findings, trees: { checkout: serving.served.checkout, worktree: existsSync(r.worktree) ? realpathSync(r.worktree) : r.worktree } });
       return serving;
     } catch (error) {
       if (w) await this.tear(w);
@@ -192,23 +192,32 @@ export class Stacks {
     const { warm: w, serving, findings, trees } = on;
     this.going.delete(run);
     const named = [...findings];
+    let judged = false;
     try {
       const { containers } = await w.stack.containers();
       const processes: StackRecords['processes'] = [];
       if (serving.app) {
-        const rows = await this.o.raw(`SELECT kind, json_extract(data, '$.pid') AS pid, json_extract(data, '$.cwd') AS cwd FROM events WHERE kind IN ('process.starting', 'process.tracked') AND json_extract(data, '$.run') = ?`, [serving.app]) as { kind: string; pid: number | null; cwd: string | null }[];
-        processes.push({ name: 'app', pid: rows.find((x) => x.pid)?.pid ?? 0, cwd: rows.find((x) => x.cwd)?.cwd ?? trees.checkout, reads: [] });
+        const rows = await this.o.raw(`SELECT kind, json_extract(data, '$.pid') AS pid, json_extract(data, '$.start') AS start FROM events WHERE kind IN ('process.tracked', 'process.ended') AND json_extract(data, '$.run') = ? ORDER BY log_pos`, [serving.app]) as { kind: string; pid: number; start: string }[];
+        const live = new Map<number, string>();
+        for (const x of rows) if (x.kind === 'process.tracked') live.set(x.pid, x.start); else live.delete(x.pid);
+        const folders = await workingFolders([...live].map(([pid, start]) => ({ pid, start })));
+        const unread = [...folders].flatMap(([pid, cwd]) => (cwd === null ? [pid] : []));
+        if (!folders.size) named.push('no app process left to read, so the tree the stack served is unknown');
+        if (unread.length) named.push(`process app (pid ${unread.join(', ')}): its working folder can't be read, so the tree it served is unknown`);
+        for (const [pid, cwd] of folders) if (cwd !== null) processes.push({ name: 'app', pid, cwd, reads: [] });
       }
       const served = attributeStack({ processes, containers }, { ...trees, others: w.folders, digests: serving.digests });
       if (served.served !== 'checkout') named.push(served.named);
+      judged = true;
       if (this.o.plant === 'env-kills-by-port') for (const port of serving.appPorts) for (const pid of await listening(port)) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
       const { left } = serving.app
         ? await downLeaving(serving.appPorts, { listen: listening, leases: async () => (await this.o.leases().leases()).map((v) => v.lease) }, async () => { await this.o.environment.down(serving.app!); return this.o.supervisor().cleanup(serving.app!); })
         : { left: [] };
       const why = await w.stack.end(run);
       if (left.length || why) w.dirty = true;
-    } catch {
+    } catch (error) {
       w.dirty = true;
+      if (!judged) named.push(`the stack's run end failed, so the tree it served is unknown: ${(error as Error).message}`);
     } finally {
       w.folders.push(trees.checkout);
       delete w.running;
@@ -219,18 +228,19 @@ export class Stacks {
     return named.length ? { uncounted: named.join('; ') } : {};
   }
   /** The start a check's stack needs now, for the lanes: the median of each start step that will run, the per-run part, and the wait for a free stack. */
-  async expectedStart(folder: string, worktree: string): Promise<number> {
+  async expectedStart(folder: string, worktree: string, want: Partial<Pick<StackWant, 'base' | 'fresh'>> = {}): Promise<number> {
     if (!this.wanted(folder)) return 0;
     const rows = await this.o.raw(`SELECT json_extract(data, '$.steps') AS steps FROM events WHERE kind = 'stack.served' ORDER BY log_pos DESC LIMIT 20`) as { steps: string }[];
     const ran = rows.flatMap((r) => JSON.parse(r.steps) as { step: string; status: string; ms: number }[]).filter((s) => s.status === 'ran');
     const of = (step: string): number => median(ran.filter((s) => s.step === step).map((s) => s.ms));
     const w = this.warm.get(worktree);
     const keys = await this.o.environment.keys(folder).catch(() => undefined);
-    const last = w?.stack.last;
+    const last = want.fresh ? undefined : w?.stack.last;
     const steps = (['services', 'install', 'migrate', 'seed'] as const).filter((s) => !keys || !last || keys[s] !== last[s]);
     const pool = (await this.o.leases().kinds()).find((k) => k.name === 'stack.slot')?.match ?? '';
     const free = w !== undefined || this.warm.size < Number(/\d+/.exec(pool)?.[0] ?? 0) || this.reclaimable() !== undefined;
-    return steps.reduce((n, s) => n + of(s), 0) + of('clone') + of('app') + (free ? 0 : this.waitMs());
+    const reused = want.base && w !== undefined && keys?.services === w.stack.servicesKey;
+    return steps.filter((s) => !reused || s !== 'install').reduce((n, s) => n + of(s), 0) + of('clone') + of('app') + (free ? 0 : this.waitMs());
   }
 
   /** Sessions retained by the core until their stack's keys have been released. */

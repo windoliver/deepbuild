@@ -112,9 +112,8 @@ impl Hub<'_> {
 
     fn leave(&mut self, panel: &str) -> Vec<Value> {
         let now = self.now;
-        self.release_look(panel, "focus", now, None);
+        let mut appended = self.input_leaves(panel, "focus");
         self.hands_panel_left(panel, now, "focus");
-        let mut appended = self.point_let_go(panel);
         appended.extend(self.pads_let_go(panel));
         let Some(mut left) = self.scopes.front.remove(panel) else {
             return appended;

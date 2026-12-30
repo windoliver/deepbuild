@@ -156,7 +156,9 @@ fn register(r: &mut Registrar) {
     // #1967: a grid that plays a recording names it in `play.asset`, which the decode worker
     // probes and converts when the document is checked.
     r.kind(kind(), &[], "")
-        .described("a grid of character cells, like a terminal: glyphs, palette, cursor and an optional recording")
+        .described(
+            "a terminal-like grid of character cells: glyphs, palette, cursor, optional recording",
+        )
         .probes("play/asset");
     r.array("cells.grid", "grid", "item", "geometry", "items");
     // #1967: a grid that plays a recording reads the time and the recording as the decode

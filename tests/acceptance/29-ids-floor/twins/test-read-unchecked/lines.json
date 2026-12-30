@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/floor.ts": [
+    {
+      "find": [
+        "      else if (plant !== 'no-read-check' && !read.has(normalize(file)) && !session.ran.some((r) => r.command.includes(file) || r.output.includes(file))) {"
+      ],
+      "wrong": [
+        "      else if (false && !read.has(normalize(file)) && !session.ran.some((r) => r.command.includes(file) || r.output.includes(file))) {"
+      ]
+    }
+  ]
+}

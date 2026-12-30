@@ -151,9 +151,9 @@ fn log_spikes() -> Value {
 }
 
 fn register(r: &mut Registrar) {
-    r.kind(projection(), &[], "").drawn(Value::clone).described(
-        "where longitude and latitude land: one projection a map's marks, lines and regions read",
-    );
+    r.kind(projection(), &[], "")
+        .drawn(Value::clone)
+        .described("where longitude and latitude land for a map's marks, lines and regions");
     r.rule("projection", refusals);
     r.registry(registry());
     for (name, value) in entries() {

@@ -367,14 +367,16 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         "exr",
         json!({"writer": "scene3d", "fidelity": ["export.fidelity"], "reader": EXR_READER, "hidden": "left_out"}),
         "R6",
-    );
+    )
+    .entry_described("a 3D scene's frames as scene-linear EXR files with color, depth, normal and item ID layers, and any mattes asked for");
     crate::profiles::register(r);
     r.entry(
         "export.target@1",
         "gltf",
         json!({"writer": "scene3d", "fidelity": ["asset.validate", "asset.roundtrip"], "reader": crate::gltf::IMPORTER, "hidden": "left_out"}),
         "R6",
-    );
+    )
+    .entry_described("a 3D document at one time as engine-ready files, one for each engine export profile named, with its LODs, collision, sockets, clips and skin");
     for solid in ["box", "cylinder", "sphere"] {
         r.kind(
             kind(solid, common(vec![json_param("size", crate::spec::SIZE)])),
@@ -606,7 +608,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         &[],
         "",
     )
-    .described("a stand-in for the physics module's baked world: balls under gravity on a floor, drawn body by body");
+    .described("a stand-in for the physics module's baked world: balls falling onto a floor");
     crate::build::register_scene3d(r);
     // #2013: rest_on onto true shapes, solved at check (Constraint: rest_on).
     crate::rest::register(r);

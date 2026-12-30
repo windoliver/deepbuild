@@ -74,6 +74,8 @@ const PACKAGE_HELPERS = [['deep-js-list', packageEntry('checks-command')], ['dee
 const INSTALLED_TREE = /(?<![\w.-])install-prefix\.mjs\b/;
 const LISTED_COMMAND = /(?<![\w-])(?:node\s+--test|(?:npx\s+)?vitest\s+run|(?:npx\s+)?jest)(?![\w-])/;
 const TARGET_DEBUG = /(?<![\w./@-])target\/debug\/([\w-]+)(?![\w-]|\.\w)/g;
+const literalsIn = (node) => ts.isStringLiteralLike(node) ? node.text : ts.isParenthesizedExpression(node) ? literalsIn(node.expression) : ts.isConditionalExpression(node) ? `${literalsIn(node.whenTrue)}${literalsIn(node.whenFalse)}` : '';
+const spelled = (template) => `${template.head.text}${template.templateSpans.map((span) => `${literalsIn(span.expression)}${span.literal.text}`).join('')}`;
 const PLACED = '.deep-placed';
 // A test file named as a path from the checkout's root, which a test may run in a child Vitest, as #3178's meta-test
 // runs its rows (#3293): followed as an import is.
@@ -105,7 +107,7 @@ export function binaryPlan(cwd, patterns) {
  * Selected tests and the helper declarations they reach: `bin`, the binaries their DEEP_BIN_DIR consumers name,
  * `target`, the hub's binaries when one names the hub's or the CLI's package and each workspace binary one reads
  * at target/debug/<bin> unbuilt (#3720), `hub`, the selected paths that do either, which alone may find `target`
- * in place (#2817), `helpers`, its package helpers (#6034), and with `findBuilds` `builds`, their own `cargo build`s.
+ * in place (#2817), and with `findBuilds` `builds`, their own `cargo build`s.
  */
 export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = false) {
   const hubRoots = [], helperRoots = new Map(), debugRoots = [];
@@ -176,6 +178,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
           }
           if (ts.isCallExpression(node) && /^(?:join|resolve)$/.test(node.expression.getText().split('.').at(-1))) names(node.arguments.filter(ts.isStringLiteralLike).map((arg) => arg.text).join('/'));
           if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) names(node.text);
+          if (ts.isTemplateExpression(node) && LISTED_COMMAND.test(spelled(node))) lists = true;
           if (ts.isStringLiteralLike(node)) {
             own.push(node.text);
             names(node.text);
@@ -209,7 +212,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
   }
   const hub = hubBinaries && hubRoots.length > 0;
   const helped = hubBinaries && helperRoots.size > 0;
-  const none = { bin: [], target: [], hub: [], builds: [], helpers: [] };
+  const none = { bin: [], target: [], hub: [], builds: [] };
   // Only actual redrafted consumers need a build; a missing workspace is not a wrong executable, and a test's own
   // build in a checkout with no workspace is the test's to report.
   if (!sources.length && !hub && !helped && !selfBuilt.length && !debugRoots.length) return none;
@@ -259,7 +262,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
     const filled = slot < 0 ? [args] : packages.flatMap((pkg) => pkg.targets.filter((target) => target.kind.includes('bin') && mentions(target.name, source)).map((target) => target.name)).map((name) => args.map((arg, at) => at === slot ? name : arg));
     for (const each of filled) if (known(each)) builds.set(JSON.stringify([each, profile]), { args: each, profile, outputs: outputs(each) });
   }
-  return { bin: [...new Set(bins)], target, helpers: helperTarget, hub: [...new Set([...(hubTarget.length ? hubRoots : []), ...helperTarget.flatMap((helper) => helperRoots.get(helper)), ...read.map(({ root }) => root)])], builds: [...builds.values()] };
+  return { bin: [...new Set(bins)], target, hub: [...new Set([...(hubTarget.length ? hubRoots : []), ...helperTarget.flatMap((helper) => helperRoots.get(helper)), ...read.map(({ root }) => root)])], builds: [...builds.values()] };
 }
 
 /**

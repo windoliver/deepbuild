@@ -19,7 +19,7 @@ import { draftAskSettings } from '@deepbuild/asks';
 import { keepOriginal, noteWritten, putBack, saveRecord, setupRecord, strictObject, target, writeThrough } from './agent-files.js';
 import { stopAsYou } from './authority.js';
 import { Confirmer } from './confirm.js';
-import { claudeCommand, claudeJson, claudeSettings, installedRecord, longestDeadline, ourGroups, relations, withHooks, withoutOurs, writeJson } from './claude-settings.js';
+import { claudeCommand, claudeJson, claudeSettings, installedRecord, longestDeadline, ourGroups, readJson, relations, withHooks, withoutOurs, writeJson } from './claude-settings.js';
 import { codexConfig, codexHooks, codexRelations, fixedHook, forgetEntries, holdsServer, recordedHome, recordedServer, recordEntries, setTakenOut, takenOut, withEntries, withoutEntries, withoutServer, withServer } from './codex-settings.js';
 import { call, withPrompt } from './client.js';
 import { installShipped } from './installer.js';
@@ -296,6 +296,18 @@ function lenient(text: string): { value: Obj } | { refused: string } {
     return { refused: `isn't JSON: ${error instanceof Error ? error.message : String(error)}` };
   }
 }
+export function setUpCodex(): string | undefined {
+  const root = installedRoot();
+  if (takenOut(root)) return 'you took DeepBuild out of Codex; run deep setup in a terminal to add it again';
+  if (!plannedRows().some((r) => key(r) === 'hooks:codex')) return `${codexHooks()}'s folder isn't there yet: start Codex once, then press Fix again`;
+  const config = readJson(join(root, 'config.json'));
+  const hook = installedPrograms(root)?.hook ?? (isObj(config?.hook) ? config.hook.binary : undefined);
+  if (typeof hook !== 'string' || !existsSync(hook)) return 'no deep-hook is installed for its entries to run; run deep setup';
+  const record = setupRecord(root);
+  try { installCodex(root, record, hook); } catch (error) { return error instanceof Error ? error.message : String(error); } finally { saveRecord(root, record); }
+  return undefined;
+}
+
 /**
  * Codex's entries after yours in its hooks.json, and DeepBuild's MCP server in its config.toml (#39): each written only
  * when it isn't there yet, through a link if the file is one, so a second setup leaves the bytes and Codex's trust alone.

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; ac04-release.test.ts builds deep-show with cargo and copies it out of target/, builds #544's assembler into target/acceptance-543b-wat, and presents a scene3d piece through deep-show run, as the original #543 folder's files do" }

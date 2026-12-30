@@ -52,3 +52,17 @@ fn an_asset_clip_keeps_the_armed_clock_presenting_every_vsync_until_the_transpor
     assert_eq!(shown.len(), 73, "{shown:?}");
     assert_eq!(shown.last(), Some(&(6 * S / 5)));
 }
+
+#[test]
+fn a_blended_asset_clip_rests_where_the_transport_ends() {
+    let mut doc = walking();
+    doc["placements"]["walker-walk"]["influence"] = json!(0.5);
+    let program = Program::compile(&doc).expect("the document reads");
+    let mut state = program.state();
+    program.evaluate(S / 2, Validity::Full, &mut state);
+    assert_eq!(state.valid_until, Some(S / 2 + 1));
+    assert!(!program.rests(&state));
+    program.evaluate(6 * S / 5, Validity::Full, &mut state);
+    assert_eq!(state.valid_until, None);
+    assert!(program.rests(&state));
+}

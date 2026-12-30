@@ -50,6 +50,7 @@ import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
 import { derivedId, type Plant } from './wire.js';
 import { goalCheckOf, goalHolds, goalRequirement } from './goal.js';
+import { HASH_CHANGED } from './claim-refusal.js';
 
 type Obj = Record<string, unknown>;
 /** One read, including credentials and every page, fits inside the prompt's 2 s context hold. */
@@ -126,6 +127,7 @@ function depthOf(text: string): string {
 }
 /** A criterion's ID as scripts/proof-change.mjs computes it: #<issue>.<first 8 hex of the SHA-256 of its text, trimmed, white space collapsed>. */
 const criterionId = (issue: number, text: string): string => `#${issue}.${sha256Hex(new TextEncoder().encode(text.trim().replace(/\s+/g, ' '))).slice(0, 8)}`;
+const notLocked = (): never => { throw Error('its definition is not locked'); };
 /** The issue number a work item's source ID ends with (`owner/repo#12`, `item-12`), or undefined. */
 const issueNumber = (source_id: string): number | undefined => { const m = /(\d+)$/.exec(source_id); return m ? Number(m[1]) : undefined; };
 
@@ -797,8 +799,7 @@ export class AskTasks {
   }
   private async judge(session: string, agent: string, from: string, task_ref: string, existing?: string, joins = existing !== undefined): Promise<string> {
     const cwd = await this.homeOf(task_ref, from);
-    const [row] = (await this.o.raw(`SELECT task_ref, requirements, deliverables, issue_rev, base_commit, budget, hash FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
-    if (!row) throw Error('its definition is not locked');
+    const [row = notLocked()] = (await this.o.raw(`SELECT task_ref, requirements, deliverables, issue_rev, base_commit, budget, hash FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
     const head = await (this.o.far?.(session)?.head(cwd) ?? headOf(cwd)).catch(() => undefined);
     const stored = JSON.parse(String(row.requirements)) as Requirement[];
     const requirements: Requirement[] = [];
@@ -839,7 +840,7 @@ export class AskTasks {
     // changed, whatever done gate is installed and in safe mode.
     if (hash !== String(row.hash)) {
       const what = changed.length ? changed.map((c) => c.check) : ['the definition'];
-      await this.o.invalid(`claim:${id}`, commit, `the definition's hash differs from the one locked for ${task_ref}; changed: ${what.join(', ')}`);
+      await this.o.invalid(`claim:${id}`, commit, `${HASH_CHANGED}${task_ref}; changed: ${what.join(', ')}`);
     }
     for (const c of changed) {
       const diff = `${c.check}: approved sha256 ${c.approved ?? 'none'}, now ${c.now ?? 'deleted'}`;

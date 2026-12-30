@@ -952,12 +952,12 @@ fn reads(m: &mut Match, pad: u32, to: u32, aim: u32) {
         let (tag, of) = (li(e + 8), li(e + 12));
         if tag == 1 && of == 0 {
             m.stick = [li(e + 16) as f64 / 64.0, li(e + 20) as f64 / 64.0];
-        } else if tag == 0 && of == 0 {
+        } else if tag == 0 && of == 4 {
             m.tackles = 1;
-        } else if tag == 0 && of == 1 {
+        } else if tag == 0 && of == 3 {
             m.switches = 1;
-        } else if (tag == 0 || tag == 3) && (2..6).contains(&of) {
-            let key = 1 << (of - 2);
+        } else if (tag == 0 || tag == 3) && (of < 3 || of == 5) {
+            let key = 1 << ((of + 1) % 6);
             m.keys = if tag == 0 {
                 m.keys | key
             } else {
