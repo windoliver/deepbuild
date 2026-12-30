@@ -119,8 +119,8 @@ test-export-guards = ["dep:deep-canvas-test-modules"]
 # session as an operator's panic does; and the state table's planted call, left undecided for one
 # state (deep-show then fails to compile) or decided for all six.
 test-boom = ["dep:deep-canvas-test-modules"]
-test-crash = ["dep:deep-canvas-test-modules"]
-test-crash-fixed = ["dep:deep-canvas-test-modules"]
+test-crash = []
+test-crash-fixed = []
 test-session-call-undecided = []
 test-session-call-decided = []
 # Issue #518: the native test encode tools of the #518 acceptance README, each a tool of the job

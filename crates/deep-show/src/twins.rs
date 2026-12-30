@@ -177,3 +177,24 @@ pub fn debug_digest() -> Module {
         },
     }
 }
+
+#[cfg(any(feature = "test-crash", feature = "test-crash-fixed"))]
+pub fn crash(feature: &str) -> deep_canvas::registry::Module {
+    deep_canvas::registry::Module {
+        manifest: test_manifest("test.crash", feature),
+        register: |r| {
+            r.kind(Entry::first("test", "crash", Vec::new()), &[], "");
+            r.expands("test.crash", |request| {
+                if cfg!(feature = "test-crash") && request.id == "boom" {
+                    std::process::abort();
+                }
+                if request.id == "stall" {
+                    loop {
+                        std::thread::park();
+                    }
+                }
+                Ok(Default::default())
+            });
+        },
+    }
+}
