@@ -1,0 +1,13 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "    const head = await git(worktree, ['rev-parse', 'HEAD']);"
+      ],
+      "wrong": [
+        "    const head = await git(worktree, ['rev-parse', 'HEAD']);",
+        "    await git(worktree, ['update-ref', 'refs/deep/seen', 'HEAD']);"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "        built.push({ check: s.check, kind: s.kind, hash: sha256Hex(Buffer.from(FORMS.command)), bin });"
+      ],
+      "wrong": [
+        "        built.push({ check: s.check, kind: s.kind, hash: randomBytes(8).toString('hex'), bin });"
+      ]
+    },
+    {
+      "find": [
+        "        built.push({ check: s.check, kind: s.kind, hash: sha256Hex(Buffer.from(form)) });"
+      ],
+      "wrong": [
+        "        built.push({ check: s.check, kind: s.kind, hash: randomBytes(8).toString('hex') });"
+      ]
+    }
+  ]
+}
