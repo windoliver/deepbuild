@@ -1,0 +1,13 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {"
+      ],
+      "wrong": [
+        "export async function openCheckouts(given: CheckoutsOptions): Promise<Checkouts> {",
+        "  const o: CheckoutsOptions = { ...given, plant: given.plant ?? 'links-dependencies' };"
+      ]
+    }
+  ]
+}

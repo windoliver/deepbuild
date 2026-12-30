@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "  await Promise.all((await readdir(root)).map((name) => clear(join(root, name))));"
+      ],
+      "wrong": [
+        "  void readdir;"
+      ]
+    }
+  ]
+}

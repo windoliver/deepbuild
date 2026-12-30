@@ -397,7 +397,44 @@ pub(crate) fn sized(
     let mut checked = deep_canvas::document::check_sized(doc, sealed, packs, sizes);
     let evaluator = packs.planted.module == Some(ADDS_EVALUATOR);
     checked.expansions.extend(blends(doc, evaluator));
+    checked.expansions.extend(state_tables(doc));
     checked
+}
+
+fn state_tables(doc: &Value) -> Vec<Expansion> {
+    let all = (doc.as_object()).map(|doc| {
+        deep_canvas_motion::states::expansions(doc, deep_canvas_motion::program::Planted::None)
+    });
+    let Some(Ok(all)) = all else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for e in all {
+        let recipe = &doc["placements"][&e.placement];
+        let mut key = deep_canvas::schedule::Hasher::v1("anim.states.key");
+        key.text(&e.placement)
+            .bytes(&deep_canvas::schedule::canonical(recipe));
+        let mut report = Map::new();
+        report.insert("placements".into(), Value::Object(e.placements));
+        report.insert("drivers".into(), Value::Object(e.drivers));
+        report.insert("switch".into(), Value::Object(e.switch));
+        out.push(Expansion {
+            instance: e.placement,
+            kind: deep_canvas_motion::states::KIND.into(),
+            pack: String::new(),
+            key: key.finish().hex(),
+            items: Vec::new(),
+            derived: Map::new(),
+            broken_out: Vec::new(),
+            orphaned: Vec::new(),
+            channels: Map::new(),
+            sections: Map::new(),
+            placed: Vec::new(),
+            report,
+            passed: Vec::new(),
+        });
+    }
+    out
 }
 
 fn blends(doc: &Value, evaluator: bool) -> Vec<Expansion> {

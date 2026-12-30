@@ -1,0 +1,22 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "      if (o.plant !== 'stands-in-always' && hasEntry(dir, s)) continue;"
+      ],
+      "wrong": [
+        "      if (['service', 'page', 'command', 'module'].includes(s.kind) && o.plant !== 'stands-in-always' && hasEntry(dir, s)) continue;"
+      ]
+    },
+    {
+      "find": [
+        "        built.push({ check: s.check, kind: s.kind, hash: sha256Hex(Buffer.from(form)) });",
+        "      }"
+      ],
+      "wrong": [
+        "        built.push({ check: s.check, kind: s.kind, hash: sha256Hex(Buffer.from(form)) });",
+        "      } else built.push({ check: s.check, kind: s.kind, hash: sha256Hex(Buffer.from(s.kind)) });"
+      ]
+    }
+  ]
+}

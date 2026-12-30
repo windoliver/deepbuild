@@ -349,6 +349,8 @@ pub fn register(r: &mut Registrar) {
         );
         let described = match *name {
             "depth_offset" => "how far toward the camera depth tests place the part, in m, at most its operator's depth_max; a path-traced final draws the part without it",
+            "iridescence" => "how strongly a thin film tints the surface with colors that shift by angle, in place of the material's iridescence weight",
+            "thickness" => "how much glass light passes through behind the surface, in m, in place of the material's absorption thickness",
             SLAB_MASK => "how much of each slab of a material.slabs@1 is there, 0 to 1, lowest slab first",
             _ => continue,
         };
@@ -362,6 +364,9 @@ pub fn register(r: &mut Registrar) {
             json!({"kind": "material", "type": "vec3<f32>", "read_as": "vec3<f32>"}),
             SINCE,
         );
+        if name == "filter" {
+            r.entry_described("the color a light function multiplies its light by in each direction, the one output such a graph has");
+        }
     }
     r.entry(
         "gpu.output@1",

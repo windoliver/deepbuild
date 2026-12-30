@@ -1,6 +1,7 @@
 import type { CheckResult, Failure } from '@deepbuild/conformance';
-import { lockRefusal, lockedSide, pathOf } from './iface.ts';
-import { ended, failure, said } from './run.ts';
+import { lockRefusal, lockedSide, partyOf, pathOf, rowAt, rowReads, selfRow } from './iface.ts';
+import { lostSelf, noUnit } from './judge.ts';
+import { ended, failure, toldRefusal } from './run.ts';
 import type { Play, PlayAnswer, PlaytestInput, Stick } from './types.ts';
 
 export interface FeelInput { playtest: string }
@@ -34,13 +35,13 @@ export async function runFeel(input: PlaytestInput, play: Play): Promise<CheckRe
   try {
     await play(input.piece, { seed: input.seed, span: { steps: 0 }, play: iface, values: [], frames: [] });
   } catch (e) {
-    const why = said(e);
-    return stop('play', why.startsWith('play.missing') ? why : `refused before any run: ${why}`);
+    return stop('play', toldRefusal(e, 'refused before any run'));
   }
   const side = lockedSide(iface.side);
   const pos = pathOf(side.units.pos);
-  const self = side.units.self ?? 0;
-  const common = { seed: input.seed, span: input.span ?? 120, play: iface, values: [pos], frames: [], ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}) };
+  const self = selfRow(side.units);
+  const party = partyOf(iface);
+  const common = { seed: input.seed, span: input.span ?? 120, play: iface, values: [pos, ...rowReads(self), ...(party?.alive ? [party.alive] : [])], frames: [], ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}) };
   const stick = (move.action === 'right' ? 'right' : 'left') as Stick['stick'];
   let rate = 0;
   const tracks: string[] = [];
@@ -53,7 +54,9 @@ export async function runFeel(input: PlaytestInput, play: Play): Promise<CheckRe
     }
     const answer: PlayAnswer = await play(input.piece, { ...common, bot: { policy: { keys } } });
     tracks.push(answer.track);
-    const rows = (answer.values[pos] ?? []).map((v) => ((v as unknown[])[self] ?? [NaN, NaN]) as [number, number]);
+    const lost = lostSelf(answer, party);
+    if (lost) throw Error(noUnit('its play', party!, lost));
+    const rows = (answer.values[pos] ?? []).map((v, k) => ((v as unknown[])[rowAt(self, answer.values, k)] ?? [NaN, NaN]) as [number, number]);
     return { track: answer.track, x: rows.map((r) => Number(r[0])), y: rows.map((r) => Number(r[1])) };
   };
   const RUN: Put = { step: 1, stick: [FULL_TILT, 0] };
@@ -62,7 +65,7 @@ export async function runFeel(input: PlaytestInput, play: Play): Promise<CheckRe
     rate = FLICKS / (await play(input.piece, { ...common, values: [], span: { steps: 1 } })).step;
     run = await probe([RUN]);
   } catch (e) {
-    return stop('side.feel', `refused: ${said(e)}`);
+    return stop('side.feel', toldRefusal(e));
   }
   const feel = side.feel;
   const want = (seconds: number): number => Math.round(seconds * rate);
@@ -126,7 +129,7 @@ export async function runFeel(input: PlaytestInput, play: Play): Promise<CheckRe
       }
     }
   } catch (e) {
-    return { ...ended([failure('side.feel', `refused: ${said(e)}`, false), ...failures], tracks, tracks.length), feel: { rate, measures } };
+    return { ...ended([failure('side.feel', toldRefusal(e), false), ...failures], tracks, tracks.length), feel: { rate, measures } };
   }
   return { outcome: failures.length ? 'failed' : 'passed', testsRun: tracks.length, failures, evidence: tracks, read: [], mask: null, feel: { rate, measures } };
 }

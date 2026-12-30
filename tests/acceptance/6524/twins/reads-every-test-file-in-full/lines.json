@@ -1,0 +1,12 @@
+{
+  "scripts/proof-approvals.mjs": [
+    {
+      "find": [
+        "    return existsSync(file) && statSync(file).isFile() ? readFileSync(file, 'utf8') : null;"
+      ],
+      "wrong": [
+        "    return existsSync(file) && statSync(file).isFile() ? readFileSync(file, 'utf8') + (/\\.test\\.mjs$/.test(file) ? \"\\n'#9524.';\\n\" : '') : null;"
+      ]
+    }
+  ]
+}

@@ -759,6 +759,7 @@ pub struct Scene {
     pub spare: Spare,
     pub units: crate::icons::Units,
     pub posed: Vec<Arc<crate::skinning::Posed>>,
+    pub unseen: Vec<Arc<crate::skinning::Posed>>,
 }
 
 impl Scene {
@@ -1417,7 +1418,7 @@ fn evaluate_one(
     let mut protos: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
     // #1636: the material ID of each solid an item's `materials` split off, by item and shape.
     let mut part_materials: BTreeMap<(String, Shape), String> = BTreeMap::new();
-    let (mut posed, mut vertices_of) = (Vec::new(), BTreeMap::new());
+    let (mut posed, mut unseen, mut vertices_of) = (Vec::new(), Vec::new(), BTreeMap::new());
     let (mut instancers, mut bar_items, mut units) = (Vec::new(), Vec::new(), Units::default());
     let mut cutaway = None;
     let mut flare: Option<Arc<crate::flare::Flare>> = None;
@@ -1449,12 +1450,7 @@ fn evaluate_one(
             let visible = draws(&items, id);
             let proto = protos_wanted.contains(id.as_str());
             // #462: a box, cylinder or sphere's volume, drawn or not, for the masks regions name.
-            let primitive = match kind {
-                "mark.box@1" => Some(Shape::Box),
-                "mark.cylinder@1" => Some(Shape::Cylinder),
-                "mark.sphere@1" => Some(Shape::Sphere),
-                _ => None,
-            };
+            let primitive = solid::primitive(kind);
             if let (Some(shape), Some(s), None) = (
                 primitive,
                 size3(item.pointer("/params/size"), [1.0; 3]),
@@ -1467,7 +1463,8 @@ fn evaluate_one(
                 ];
                 volumes.insert(id.clone(), (shape, matmul(&world(&items, id), &scaled)));
             }
-            if !visible && !proto {
+            let posing = || kind == "mesh.asset@1" && stored.is_some_and(|s| bends(s, item));
+            if !visible && !proto && !posing() {
                 continue;
             }
             let into = layers.len();
@@ -1497,11 +1494,7 @@ fn evaluate_one(
             }
             match kind {
                 "mark.box@1" | "mark.cylinder@1" | "mark.sphere@1" => {
-                    let shape = match kind {
-                        "mark.box@1" => Shape::Box,
-                        "mark.cylinder@1" => Shape::Cylinder,
-                        _ => Shape::Sphere,
-                    };
+                    let shape = solid::primitive(kind).expect("matched above");
                     let Some(s) = size3(params.get("size"), [1.0; 3]) else {
                         return refused("out_of_range", format!("{path}/size"));
                     };
@@ -1569,6 +1562,10 @@ fn evaluate_one(
                     let (mut solids, file_lights, drawn_as, pose) =
                         asset_scene(read, (id, params, item), lists, &model, look, (program, t))?;
                     crate::dent::onto(&mut solids, (id, item, map))?;
+                    if !visible && !proto {
+                        unseen.extend(pose);
+                        continue;
+                    }
                     posed.extend(pose);
                     part_materials.extend(drawn_as.into_iter().map(|(s, m)| ((id.clone(), s), m)));
                     for s in solids {
@@ -2492,6 +2489,7 @@ fn evaluate_one(
         spare: fed_kept.spare.clone(),
         units,
         posed,
+        unseen,
     };
     fed_kept.keep((bounds, placed), outlines.memo);
     if let Some(s) = &look.strokes {

@@ -1,0 +1,14 @@
+{
+  "#29.3b6733d9": [
+    "prefix-match",
+    "exact-path-only",
+    "cwd-unread",
+    "reads-unread",
+    "unplaced-counts",
+    "names-tree-only",
+    "env-word-served",
+    "retry-stays-uncounted",
+    "no-fresh-retry",
+    "env-starts-from-worktree"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/arming.rs": [
+    {
+      "find": ["        let armed = self.accepts(press.t);"],
+      "wrong": ["        let armed = self.shown().is_some();"]
+    },
+    {
+      "find": ["        if self.state != (State::Armed { seq: down.seq }) || press.t < self.due() {"],
+      "wrong": ["        if self.shown() != Some(down.seq) {"]
+    }
+  ]
+}

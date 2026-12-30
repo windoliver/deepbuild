@@ -1,0 +1,32 @@
+[
+  {
+    "name": "skin_01_lamp.png",
+    "bytes": 69638,
+    "sha256": "3408d70010f1d343d633c2d54244c65227e6f19c827936ce21a1329181e62347",
+    "commit": "db2db334835e4e582add2f4aa305f0031ea1c9f1"
+  },
+  {
+    "name": "skin_02_arm.png",
+    "bytes": 93674,
+    "sha256": "d6ed5ded2a1b79da5ae22c45d08f7df88f9bf4edc055550a64abe4cdc7feff1e",
+    "commit": "db2db334835e4e582add2f4aa305f0031ea1c9f1"
+  },
+  {
+    "name": "skin_03_tortoise.png",
+    "bytes": 78196,
+    "sha256": "ddb7bf0570222b7ed84d239c6d26324ecf191609cd305f0972b10d1737776360",
+    "commit": "db2db334835e4e582add2f4aa305f0031ea1c9f1"
+  },
+  {
+    "name": "skin_03_tortoise.webm",
+    "bytes": 376416,
+    "sha256": "6340676de80df11fb582d702f33c341d661b1b1e1fe8e5d66ec4beb64ad67ffa",
+    "commit": "db2db334835e4e582add2f4aa305f0031ea1c9f1"
+  },
+  {
+    "name": "skin_04_eel.png",
+    "bytes": 117299,
+    "sha256": "b5a0c2180c5594b668f98ce23873dcf9a6f420ee688e7746d97d3f2c63637a28",
+    "commit": "db2db334835e4e582add2f4aa305f0031ea1c9f1"
+  }
+]

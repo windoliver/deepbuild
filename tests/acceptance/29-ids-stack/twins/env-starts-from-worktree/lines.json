@@ -1,0 +1,12 @@
+{
+  "packages/env-local/src/warm.ts": [
+    {
+      "find": [
+        "        run: app, argv: ['/bin/sh', '-c', env.up, app], cwd: r.folder, env: { ...pass, ...database },"
+      ],
+      "wrong": [
+        "        run: app, argv: ['/bin/sh', '-c', env.up, app], cwd: r.worktree, env: { ...pass, ...database },"
+      ]
+    }
+  ]
+}

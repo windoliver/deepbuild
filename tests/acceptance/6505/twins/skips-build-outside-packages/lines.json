@@ -1,0 +1,12 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "    const scope = output && !spoiled && twinScope(root, [...overlay.keys()]);"
+      ],
+      "wrong": [
+        "    const scope = output && !spoiled && ([...overlay.keys()].every((path) => !path.startsWith('packages/')) ? [] : twinScope(root, [...overlay.keys()]));"
+      ]
+    }
+  ]
+}

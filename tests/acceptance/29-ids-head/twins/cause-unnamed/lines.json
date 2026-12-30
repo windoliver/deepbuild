@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/landing-judge.ts": [
+    {
+      "find": [
+        "      return { why: `${UNTRUSTED_HEAD}a commit of ${head} came from no session here, and GitHub names neither your login nor an account under github.yours in config.json as its pusher` };"
+      ],
+      "wrong": [
+        "      return { why: `a commit of ${head} came from no session here, and GitHub names neither your login nor an account under github.yours in config.json as its pusher` };"
+      ]
+    }
+  ]
+}

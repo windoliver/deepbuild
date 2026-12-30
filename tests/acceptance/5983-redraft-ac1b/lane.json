@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: gate.test.ts builds deep-logic, #416's assembler and deep-drive with env-plants into this checkout's target/, and the merge base's deep-drive into the same target/ before copying the head binary back, so no other folder may build or read target/debug/deep-drive meanwhile; it also starts hubs and deep-drive replicas, one with DEEP_DRIVE_PLANT" }

@@ -198,6 +198,19 @@ export const parents = async (): Promise<Map<number, number>> => {
   if (!r.error) for (const row of r.stdout.split('\n')) { const [pid, ppid] = row.trim().split(/\s+/).map(Number); if (pid && ppid) map.set(pid, ppid); }
   return map;
 };
+export const processTable = async (): Promise<{ up: Map<number, number>; starts: Map<number, string> }> => {
+  const up = new Map<number, number>(), starts = new Map<number, string>();
+  if (WINDOWS) {
+    for (const [pid, ppid, , start] of await windowsRows([])) { up.set(Number(pid), Number(ppid)); if (start) starts.set(Number(pid), start); }
+    return { up, starts };
+  }
+  const r = await run('ps', ['-A', '-o', 'pid=,ppid=,lstart='], { env: C(), maxBuffer: 16 << 20 });
+  if (!r.error) for (const row of r.stdout.split('\n')) {
+    const [, pid, ppid, start] = row.match(/^\s*(\d+)\s+(\d+)\s+(.*\S)\s*$/) ?? [];
+    if (Number(pid) && Number(ppid)) { up.set(Number(pid), Number(ppid)); starts.set(Number(pid), start!); }
+  }
+  return { up, starts };
+};
 export const under = (root: number, up: ReadonlyMap<number, number>): number[] => {
   const below = new Map<number, number[]>();
   for (const [pid, parent] of up) below.set(parent, [...(below.get(parent) ?? []), pid]);

@@ -104,7 +104,8 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Valu
         || json!({"ok": false, "code": "bad_input", "what": "a shell's play takes its document"}),
     )?;
     if call.pointer("/shell/of").is_some() {
-        return replay(document, call, out);
+        let plant = plant.filter(|p| *p == Plant::DailyRereadsDay);
+        return replay(document, call, plant, out);
     }
     let mut call = call.clone();
     if let Some(store) = call.pointer("/shell/store").and_then(Value::as_str) {
@@ -139,6 +140,11 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Valu
         Some(Plant::ShellReplayIgnoresSkip) => Some("replay-ignores-skip"),
         Some(Plant::ShellReplayDrawsHeldState) => Some("replay-draws-held-state"),
         Some(Plant::ShellReplayFramedAtHeldStep) => Some("replay-framed-at-held-step"),
+        Some(Plant::ActionsAsWritten) => Some("actions-as-written"),
+        Some(Plant::DailyAddsOffset) => Some("daily-adds-offset"),
+        Some(Plant::DailyKeepsBetterRun) => Some("daily-keeps-better-run"),
+        Some(Plant::DailyBackResetsStreak) => Some("daily-back-resets-streak"),
+        Some(Plant::DailyOutsideProfile) => Some("daily-outside-profile"),
         _ => None,
     };
     // A screen's or a level's document by hash: the call's own, or one the evidence store holds.
@@ -147,7 +153,12 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Valu
     deep_logic::shell::run::play(document, &stored, &docs, call, &mut canvas, plants_of(name))
 }
 
-fn replay(document: &Value, call: &Value, out: &Path) -> Result<Value, Value> {
+fn replay(
+    document: &Value,
+    call: &Value,
+    plant: Option<Plant>,
+    out: &Path,
+) -> Result<Value, Value> {
     let spec = &call["shell"];
     let i = spec["of"].as_u64().unwrap_or(0) as usize;
     let levels = document
@@ -176,8 +187,8 @@ fn replay(document: &Value, call: &Value, out: &Path) -> Result<Value, Value> {
         );
     }
     let alone = json!({"call": "play", "document": level, "assets": call.get("assets"), "seed": call.get("seed"),
-                       "track": call.get("track"), "span": {"steps": spec["steps"]}, "values": spec["values"]});
-    let reply = super::play::run(&alone, None, out).map_err(|f| {
+                       "track": call.get("track"), "clock": call.get("clock"), "span": {"steps": spec["steps"]}, "values": spec["values"]});
+    let reply = super::play::run(&alone, plant, out).map_err(|f| {
         let mut e = f.0;
         e.insert("ok".into(), json!(false));
         Value::Object(e)

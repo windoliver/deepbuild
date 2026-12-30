@@ -1,6 +1,6 @@
 // Who is calling (#993): a hook whose payload's own fields name another tool than deep-hook did is recorded under the
 // tool that isn't Claude Code, with one reading per session naming both.
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { hookLine, readings, recorded, reply, rows, withHub } from './hub.js';
@@ -8,7 +8,12 @@ import { ulid } from '../src/wire.js';
 
 describe('a caller name the payload contradicts', () => {
   it('is recorded under the tool that isn\'t Claude Code, with one reading per session naming both', async () => {
-    await withHub(async (root, home) => {
+    await withHub(async (root, home, hub) => {
+      const bin = join(home, 'bin');
+      mkdirSync(bin, { recursive: true });
+      writeFileSync(join(bin, 'claude'), `#!/bin/sh\ncase "$1 $2" in\n  "plugin list") echo '[]';;\n  *) exit 1;;\nesac\n`);
+      chmodSync(join(bin, 'claude'), 0o755);
+      await hub.restart({ PATH: `${bin}:${process.env.PATH ?? ''}` });
       const sock = join(root, 'hub.sock');
       const send = (agent: string, session: string, transcript: string, event: string, extra: Record<string, unknown> = {}) => {
         mkdirSync(join(transcript, '..'), { recursive: true });

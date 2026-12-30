@@ -35,6 +35,7 @@ const names = [
   // issue's state word from a comment on it, a breaker that counts an issue's replaced attempts per agent, and a run that
   // keeps a budget-only blocker's dependents waiting for the window.
   'starts-before-blockers-done', 'starts-past-check-queue', 'state-from-comment', 'breaker-counts-per-agent', 'waits-for-budget-window',
+  'refused-start-no-wait', 'refused-agent-holds-run', 'start-throw-ends-pass', 'failed-start-cleans-earlier-tree',
   'planned-paths-unread', 'planned-lines-only', 'planned-paths-held-through-ask', 'planned-globs-as-text',
   'stuck-without-limit', 'stuck-on-silence-alone', 'stuck-counts-sleep', 'stuck-reads-in-pass',
   'run-reads-only-itself', 'map-reads-issue-from-words', 'runs-open-before-map',
@@ -54,6 +55,7 @@ const names = [
   // #1349's: a hub that closes an agent's sign-in task when the sign-in command `signin.open` started ends, with no probe.
   'closes-on-return',
   'fix-leaves-item-failing', 'fix-exit-code-trusted', 'second-item-list', 'starts-on-full-disk', 'offline-spends-attempts', 'clear-takes-record-file',
+  'codex-fix-rewrites-claude',
   // #33's gate@1 corpus: a gate that counts a check whose own files the claim edited as approved, reads a command check's
   // result from its exit status alone, judges a retry's run alone, or counts only files under the test folders as a check's own.
   'edited-check-approved', 'verdict-from-exit-status', 'empty-commit-run-alone', 'own-files-test-folders-only',

@@ -178,6 +178,6 @@ pub(crate) fn register(r: &mut deep_canvas::registry::Registrar) {
         &[],
         "",
     )
-    .described("a timeline from the document's record: one marker per event its subject and read kinds pick, fit to fit_to in order, each carrying its event, and a target stepped from `from` to `to` through them");
+    .described("a timeline of record events its subject and read kinds pick, fit to fit_to, stepping a target from `from` to `to`");
     r.expands(KIND, expand);
 }

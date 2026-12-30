@@ -325,7 +325,7 @@ impl Bvh {
         false
     }
 
-    pub(crate) fn first(
+    pub fn first(
         &self,
         o: V3,
         d: V3,

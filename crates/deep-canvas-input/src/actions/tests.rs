@@ -68,14 +68,14 @@ fn a_chord_of_two_keys_fires_when_its_last_key_goes_down_and_the_longer_chord_wi
     let mut live = Live::of(&doc);
     assert_eq!(
         values(&live.key(&doc, "KeyW", true, 0, 1)),
-        [json!({"action": 0, "repeat": 0})]
+        [json!({"action": 1, "repeat": 0})]
     );
     assert_eq!(live.key(&doc, "KeyW", true, 1, 2), []);
     assert_eq!(live.key(&doc, "KeyW", false, 2, 3), []);
     assert_eq!(live.key(&doc, "ShiftLeft", true, 3, 4), []);
     assert_eq!(
         values(&live.key(&doc, "KeyW", true, 4, 5)),
-        [json!({"action": 1, "repeat": 0})]
+        [json!({"action": 0, "repeat": 0})]
     );
 }
 
@@ -155,7 +155,7 @@ fn a_toggle_of_none_is_no_toggle_and_the_check_takes_it() {
 fn a_rebind_moves_the_key_from_its_step_on_and_a_conflict_keeps_the_declared_chord() {
     let k = crate::keys::key_code("KeyK").unwrap_or(0);
     let arrays =
-        json!({"rules.bindings": written(8, &[(100, 0, i64::from(k)), (200, 4, i64::from(k))])});
+        json!({"rules.bindings": written(8, &[(100, 4, i64::from(k)), (200, 0, i64::from(k))])});
     let doc = piece(rebindable(), arrays);
     let spec = &controls(&doc)[0];
     let keys = |t: i64, action: usize| {
@@ -165,14 +165,14 @@ fn a_rebind_moves_the_key_from_its_step_on_and_a_conflict_keeps_the_declared_cho
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        keys(99 * STEP, 0),
+        keys(99 * STEP, 1),
         [Bound::Key("KeyW".into()), Bound::Pad("south".into())]
     );
     assert_eq!(
-        keys(100 * STEP, 0),
+        keys(100 * STEP, 1),
         [Bound::Key("KeyK".into()), Bound::Pad("south".into())]
     );
-    assert_eq!(keys(300 * STEP, 1), [Bound::Key("KeyF".into())]);
+    assert_eq!(keys(300 * STEP, 0), [Bound::Key("KeyF".into())]);
     assert_eq!(spec.table(&doc, 199 * STEP).refused, []);
     let refused = spec.table(&doc, 300 * STEP).refused;
     assert_eq!(
@@ -189,16 +189,16 @@ fn a_rebind_moves_the_key_from_its_step_on_and_a_conflict_keeps_the_declared_cho
         (&raised[0]["code"], &raised[0]["step"]),
         (&json!(BAD_BINDING), &json!(200))
     );
-    assert_eq!(raised[0]["actions"], json!(["jump", "fire"]));
+    assert_eq!(raised[0]["actions"], json!(["fire", "jump"]));
     let mut live = Live::of(&doc);
     assert_eq!(live.key(&doc, "KeyW", true, 150 * STEP, 1), []);
     assert_eq!(
         values(&live.key(&doc, "KeyK", true, 250 * STEP, 2)),
-        [json!({"action": 0, "repeat": 0})]
+        [json!({"action": 1, "repeat": 0})]
     );
     assert_eq!(
         values(&live.key(&doc, "KeyF", true, 260 * STEP, 3)),
-        [json!({"action": 1, "repeat": 0})]
+        [json!({"action": 0, "repeat": 0})]
     );
 }
 
@@ -307,7 +307,7 @@ fn a_fine_radial_stick_reads_its_fields_and_writes_its_pair() {
 #[test]
 fn a_prompt_reads_the_key_under_the_layout_then_the_pad_that_wrote_last_then_a_rebind() {
     let l = crate::keys::key_code("KeyL").unwrap_or(0);
-    let arrays = json!({"rules.bindings": written(8, &[(500, 0, i64::from(l))])});
+    let arrays = json!({"rules.bindings": written(8, &[(500, 4, i64::from(l))])});
     let mut doc = piece(rebindable(), arrays);
     doc["items"]["hint"] = json!({"kind": "text@1", "params": {"text": {"prompt": "jump"}}});
     let azerty = Layout::from([("KeyW".to_string(), "Z".to_string())]);
@@ -349,4 +349,125 @@ fn a_prompt_reads_the_key_under_the_layout_then_the_pad_that_wrote_last_then_a_r
         ),
         (&json!("hint"), &json!(0), &json!("Z"))
     );
+}
+
+fn shuffled<T>(mut items: Vec<T>, seed: u64) -> Vec<T> {
+    let mut state = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+    for i in (1..items.len()).rev() {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        items.swap(i, (state >> 33) as usize % (i + 1));
+    }
+    items
+}
+
+#[test]
+fn an_action_writes_the_same_number_whatever_order_its_control_writes_the_actions_in() {
+    let names = ["zoom", "fire", "jump", "aim", "wait", "Open", "b2", "b10"];
+    let keys = [
+        "KeyZ", "KeyF", "KeyJ", "KeyA", "KeyW", "KeyO", "KeyB", "KeyN",
+    ];
+    let pairs: Vec<(&str, &str)> = names.into_iter().zip(keys).collect();
+    let numbers = |order: &[(&str, &str)]| {
+        let actions: Map<String, Value> = order
+            .iter()
+            .map(|(name, key)| (name.to_string(), json!({"keys": [key]})))
+            .collect();
+        let doc = piece(json!({"kind": "actions", "actions": actions}), json!({}));
+        let mut live = Live::of(&doc);
+        keys.iter()
+            .enumerate()
+            .map(|(t, key)| {
+                let pressed = values(&live.key(&doc, key, true, 2 * t as i64, 1));
+                live.key(&doc, key, false, 2 * t as i64 + 1, 2);
+                pressed
+            })
+            .collect::<Vec<_>>()
+    };
+    let as_written = numbers(&pairs);
+    for seed in 0..64 {
+        let order = shuffled(pairs.clone(), seed);
+        assert_eq!(
+            numbers(&order),
+            as_written,
+            "the actions written as {:?} number their presses otherwise",
+            order.iter().map(|(name, _)| name).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn actions_are_numbered_in_code_point_order_of_their_names() {
+    let control = json!({"kind": "actions", "actions": {
+        "zoom": {}, "fire": {}, "jump": {}, "aim": {}, "wait": {}, "Open": {}, "b2": {}, "b10": {},
+    }});
+    let names: Vec<&str> = numbered(&control)
+        .into_iter()
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["Open", "aim", "b10", "b2", "fire", "jump", "wait", "zoom"]
+    );
+}
+
+#[test]
+fn a_name_numbers_alike_in_either_normal_form() {
+    let number_of_f = |accented: &str| {
+        let mut actions = Map::new();
+        actions.insert(accented.to_string(), json!({}));
+        actions.insert("f".to_string(), json!({}));
+        let control = json!({"kind": "actions", "actions": actions});
+        numbered(&control)
+            .iter()
+            .position(|(name, _)| name.as_str() == "f")
+    };
+    assert_eq!(number_of_f("e\u{301}"), number_of_f("\u{e9}"));
+    assert_eq!(number_of_f("\u{e9}"), Some(0));
+}
+
+fn shooter() -> Live {
+    Live::of(&piece(
+        json!({"kind": "actions", "look": {"lock_end": true}, "actions": {
+            "fire": {"keys": ["KeyF"], "release": true,
+                "key_repeat": {"delay": 0.1, "rate": 10}},
+            "jump": {"keys": ["Space"], "release": true}}}),
+        json!({}),
+    ))
+}
+
+#[test]
+fn input_leaving_ends_each_hold_once_with_its_press_serial_and_a_later_key_up_writes_nothing() {
+    let doc = json!({});
+    for causes in [["focus", "card"], ["card", "focus"]] {
+        let mut live = shooter();
+        assert!(live.lock_on("primary", 1));
+        assert_eq!(live.key(&doc, "KeyF", true, 10 * STEP, 2).len(), 1);
+        let left = live.left(causes[0], 11 * STEP);
+        assert_eq!(
+            values(&left),
+            [json!({"release": 0}), json!({"lock_end": causes[0]})]
+        );
+        assert!(left.iter().all(|w| (w.t, w.serial) == (11 * STEP, 2)));
+        assert_eq!(live.left(causes[1], 11 * STEP), []);
+        assert_eq!(live.due(60 * STEP), []);
+        assert_eq!(live.key(&doc, "KeyF", false, 61 * STEP, 3), []);
+        assert_eq!(live.key(&doc, "KeyF", true, 62 * STEP, 4).len(), 1);
+    }
+}
+
+#[test]
+fn input_leaving_writes_nothing_when_nothing_is_held() {
+    assert_eq!(shooter().left("card", 5 * STEP), []);
+}
+
+#[test]
+fn a_repeat_due_before_input_left_is_never_written_after_the_release() {
+    let doc = json!({});
+    let mut live = shooter();
+    live.key(&doc, "KeyF", true, 10 * STEP + STEP / 4, 1);
+    let left = live.left("focus", 16 * STEP + STEP / 2);
+    assert_eq!(values(&left), [json!({"release": 0})]);
+    assert_eq!(live.due(60 * STEP), []);
 }
