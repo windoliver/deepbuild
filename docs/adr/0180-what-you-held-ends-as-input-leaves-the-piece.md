@@ -1,4 +1,4 @@
-# 0179: What you held ends as input leaves the piece
+# 0180: What you held ends as input leaves the piece
 
 Status: accepted (#301), on the owner's decision of 2026-12-29 that held actions and the pointer lock may end without a gesture when input leaves a piece. It changes the line in [0048](0048-held-actions-and-lock-end.md) that such a lock end writes nothing. The design gives the rule (canvas primitives: Control: actions: held actions and fine sticks).
 
