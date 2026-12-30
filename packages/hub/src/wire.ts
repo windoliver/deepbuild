@@ -157,7 +157,7 @@ export interface HookMeta {
   interrupted?: boolean;
   /** A reading naming a payload value the facts don't list (#3430), for the core to record the hook unverified. */
   unlisted?: string;
-  drift?: { version: string; lacks: Record<string, string>; watched?: boolean };
+  drift?: { version: string; lacks: Record<string, string>; watched?: boolean; field?: string };
   /** A caller name the payload's own fields contradict, for the core to append once per session as a reading (#993). */
   caller?: string;
   /** Set by the server on a hook whose agent's hook program the last check found can't run (#993): its gates watch-only. */
@@ -350,44 +350,31 @@ export const DRIFT_WORDS: Record<string, (field: string, at: string) => string> 
 };
 
 export class PayloadDrifts {
-  private readonly lacking = new Set<string>();
+  private readonly lacking = new Map<string, string>();
+  private readonly watching = new Map<string, string>();
   private readonly told = new Set<string>();
   private readonly pending = new Map<string, string[]>();
-  private readonly named = new Map<string, string>();
-  private readonly marked = new Set<string>();
-  private readonly judged = new Set<string>();
 
   settle(meta: HookMeta, heard?: { version?: string; covered?: boolean }): void {
-    const lacks = Object.keys(meta.drift?.lacks ?? {}).length > 0, version = heard && (heard.version || !lacks) ? (heard.covered ? heard.version : undefined) : meta.version ?? meta.drift?.version;
+    if (meta.event === 'SessionStart' && meta.session) this.watching.delete(meta.session);
+    const field = Object.keys(meta.drift?.lacks ?? {})[0], kept = meta.session && !(heard?.version && !heard.covered) ? this.watching.get(meta.session) : undefined;
+    const keptField = kept && this.lacking.get(`${meta.agent}\0${kept}`);
+    if (kept && !field) return void Object.assign(meta, { drift: { version: kept, lacks: {}, watched: true, ...(keptField ? { field: keptField } : {}) }, watchOnly: true });
+    const version = heard && (heard.version || !field) ? (heard.covered ? heard.version : undefined) : meta.version ?? meta.drift?.version;
+    if (heard && !heard.version && !field && meta.drift) return void (meta.drift = { version: meta.drift.version, lacks: {}, watched: false });
     if (!meta.drift || !version) return void delete meta.drift;
     const at = `${meta.agent}\0${version}`;
-    if (Object.keys(meta.drift.lacks).length) this.lacking.add(at);
-    meta.drift = { ...meta.drift, version, watched: this.lacking.has(at) };
-    if (meta.drift.watched) meta.watchOnly = true;
+    if (field && !this.lacking.has(at)) this.lacking.set(at, field);
+    const watched = this.lacking.get(at);
+    meta.drift = { ...meta.drift, version, watched: watched !== undefined, ...(watched ? { field: watched } : {}) };
+    if (watched && meta.session) this.watching.set(meta.session, version);
+    if (watched) meta.watchOnly = true;
   }
 
   drifted(meta: HookMeta): boolean {
     const drifted = Boolean(meta.drift && (meta.drift.watched || Object.keys(meta.drift.lacks).length));
     if (drifted) meta.watchOnly = true;
     return drifted;
-  }
-
-  watched(meta: HookMeta): { version: string; field?: string } | undefined {
-    if (!meta.drift) return undefined;
-    const at = `${meta.agent}\0${meta.drift.version}`;
-    const field = Object.keys(meta.drift.lacks)[0];
-    if (field && !this.named.has(at)) this.named.set(at, field);
-    if (!meta.session || this.marked.has(`${meta.session}\0${at}`)) return undefined;
-    this.marked.add(`${meta.session}\0${at}`);
-    return { version: meta.drift.version, ...(this.named.has(at) ? { field: this.named.get(at)! } : {}) };
-  }
-
-  verified(meta: HookMeta, verified: boolean): boolean {
-    if (!meta.session || !meta.drift || this.judged.has(meta.session)) return false;
-    const drifts = meta.drift.watched === true || Object.keys(meta.drift.lacks).length > 0;
-    if (!drifts && (!verified || meta.drift.watched === undefined)) return false;
-    this.judged.add(meta.session);
-    return !drifts;
   }
 
   readings(meta: HookMeta): (readonly [text: string, hook: string | undefined, code: ReadingCode])[] {
