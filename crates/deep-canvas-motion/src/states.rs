@@ -1,5 +1,3 @@
-use std::sync::atomic::{AtomicI64, Ordering};
-
 use deep_canvas::document::entries_in;
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use serde_json::{json, Map, Value};
@@ -501,34 +499,15 @@ pub(crate) fn set_channels(
     Some(out)
 }
 
-#[derive(Debug)]
-pub struct LastAsked(AtomicI64);
-
-impl Default for LastAsked {
-    fn default() -> LastAsked {
-        LastAsked(AtomicI64::new(i64::MIN))
-    }
-}
-
-impl Clone for LastAsked {
-    fn clone(&self) -> LastAsked {
-        LastAsked(AtomicI64::new(self.0.load(Ordering::Relaxed)))
-    }
-}
-
-impl PartialEq for LastAsked {
-    fn eq(&self, _: &LastAsked) -> bool {
-        true
-    }
-}
+#[derive(Clone, Debug, Default)]
+pub struct LastAsked(Option<i64>);
 
 impl LastAsked {
-    pub(crate) fn seek_to(&self, t: i64, planted: Planted) -> Option<i64> {
+    pub(crate) fn seek_to(&mut self, t: i64, planted: Planted) -> Option<i64> {
         if planted != Planted::StatesFadeFromSeek {
             return None;
         }
-        let last = self.0.swap(t, Ordering::Relaxed);
-        let jumped = last != i64::MIN && (t - last).abs() > FLICKS_PER_SECOND / 30;
-        jumped.then_some(t)
+        let last = self.0.replace(t)?;
+        ((t - last).abs() > FLICKS_PER_SECOND / 30).then_some(t)
     }
 }

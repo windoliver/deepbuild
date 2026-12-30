@@ -424,8 +424,11 @@ fn by_joint_index(skeleton: &Skeleton, bits: Vec<bool>) -> Vec<bool> {
     out
 }
 
-fn listed_at(program: &Program, t: i64) -> Vec<AssetPlay> {
-    let mut listed = program.asset_plays(t);
+fn listed_at(program: &Program, t: i64, host: &crate::contributed::Fills<'_>) -> Vec<AssetPlay> {
+    let mut listed = match host.memo {
+        Some(memo) => program.asset_plays_asked(t, Some(&mut memo.borrow_mut().asked)),
+        None => program.asset_plays(t),
+    };
     if crate::gltf::planted("span_includes_end") {
         let at: Vec<String> = listed.iter().map(|p| p.placement.clone()).collect();
         listed.extend(
@@ -445,7 +448,10 @@ pub fn plays_of(
 ) -> Result<Vec<(AssetPlay, placed::Placed, Play)>, String> {
     let assets = around.doc.get("assets");
     let mut out = Vec::new();
-    for p in listed_at(program, t).into_iter().filter(|p| p.item == item) {
+    for p in listed_at(program, t, &around.host)
+        .into_iter()
+        .filter(|p| p.item == item)
+    {
         let from = match p.sha.as_deref() {
             Some(other) if other != sha => {
                 let source = mapped_skeleton(read, other, bone_map_of(assets, other))?;

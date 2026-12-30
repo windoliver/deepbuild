@@ -273,7 +273,6 @@ pub struct Program {
     /// The mark sets whose rows come from occurrence lists.
     pub(crate) rows: Vec<crate::rows::RowList>,
     pub options: Options,
-    pub(crate) asked: crate::states::LastAsked,
     /// #493: the document's shots and their transitions, compiled at check.
     pub shots: Option<Arc<crate::shots::Plan>>,
     /// #494: the match morphs between two items in one shot.
@@ -601,7 +600,6 @@ impl Program {
             layout: None,
             rows: Vec::new(),
             options,
-            asked: crate::states::LastAsked::default(),
             motion: motion.clone(),
             shots: None,
             betweens: Vec::new(),
