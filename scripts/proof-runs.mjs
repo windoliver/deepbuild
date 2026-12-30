@@ -331,9 +331,8 @@ function install(directory) {
 /** Builds the workspaces of the checkout in `directory`; returns why it failed, or null. */
 function build(directory) {
   if (!workspaces(directory)) return null;
-  const args = ['run', 'build', '--workspaces', '--if-present'];
-  const result = spawnIn(directory, 'npm', args, { cwd: directory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
-  return result.status === 0 ? null : `npm ${args.join(' ')} failed: ${firstLine(result.stderr || result.error?.message || result.stdout)}`;
+  const result = spawnIn(directory, process.execPath, [fileURLToPath(new URL('./build-packages.mjs', import.meta.url))], { cwd: directory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
+  return result.status === 0 ? null : `node scripts/build-packages.mjs failed: ${firstLine(result.stderr || result.error?.message || result.stdout)}`;
 }
 
 /** The paths of a stack's frames outside the runtime and the installed packages, innermost first; a
