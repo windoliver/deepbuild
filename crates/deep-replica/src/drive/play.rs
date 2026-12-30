@@ -194,6 +194,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         },
         writes_first_action: plant == Some(Plant::WritesFirstAction),
         actions_as_written: plant == Some(Plant::ActionsAsWritten),
+        rereads_day: plant == Some(Plant::DailyRereadsDay),
         orders_on_primary: plant == Some(Plant::OrdersOnPrimary),
         jumper: deep_logic::jumper::Plants {
             counts_rise: plant == Some(Plant::JumperCountsRise),

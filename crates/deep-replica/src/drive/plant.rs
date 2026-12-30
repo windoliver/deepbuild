@@ -81,6 +81,11 @@ deep_gpu::named! {
         ShellReplayDrawsHeldState = "replay-draws-held-state",
         ShellReplayFramedAtHeldStep = "replay-framed-at-held-step",
         ActionsAsWritten = "actions-as-written",
+        DailyAddsOffset = "daily-adds-offset",
+        DailyKeepsBetterRun = "daily-keeps-better-run",
+        DailyBackResetsStreak = "daily-back-resets-streak",
+        DailyOutsideProfile = "daily-outside-profile",
+        DailyRereadsDay = "daily-rereads-day-at-replay",
         /// The process's footprint read fails, as the system call does on any error (#1431 criterion 2).
         FootprintReadFails = "footprint-read-fails",
         /// A reader that gives 0 for a footprint read that failed (#1431 criterion 2).
