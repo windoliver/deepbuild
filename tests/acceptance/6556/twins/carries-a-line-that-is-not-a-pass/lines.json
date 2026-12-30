@@ -1,0 +1,12 @@
+{
+  "scripts/proof-reports.mjs": [
+    {
+      "find": [
+        "    if (!lines.length || !lines.every(carries) || differing.some(reached)) continue;"
+      ],
+      "wrong": [
+        "    if (!lines.length || differing.some(reached)) continue;"
+      ]
+    }
+  ]
+}

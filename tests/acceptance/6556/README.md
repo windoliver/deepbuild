@@ -37,8 +37,8 @@ branch is reset to the recorded change and `origin/main` to the merge base.
 | ID | Test | Surface and expected value | Wrong program | On the base commit |
 |---|---|---|---|---|
 | `#6556.ad738893` | first | after a newline added to the second suite's test file: the line `before: the record <sha256 of the record> of the tree <earlier tree>: carries the lines of 1 test files`; the first test's line `PASS before: <key>: carried from the proof of the tree <earlier tree>: failed on total-ignores-count at its assertion`, a run of it on the change, none on the merge base or its wrong program, and no build of `total-ignores-count`; the second test's whole line, a merge-base run and a build of its wrong program | twin `builds-the-carried-wrong-program` | fails: no `proof-record.json` |
-| `#6556.b30ad822` | second, four subtests | after a change to `NOTES.md` (outside the test paths), to the first test's own file, to `tests/helpers/items.mjs` or to `twins/total-ignores-count/lines.json`: the first test's line is its whole line, not carried, with a merge-base run and a build of its wrong program; in the last three, the second test's line is carried | twin `carries-past-a-moved-import` | fails: no `proof-record.json` |
-| `#6556.6e89102e` | third, four subtests | no line holds `carried from`, and the first test runs whole, when the earlier line is not a PASS (a fixture whose first wrong program computes the same total, so the record's line is `FAIL … fails on neither the merge base nor its planted wrong program`), when the record is one a stopped proof left (`"finished": false`, the proof killed by its process group once the record says so), when `origin/main` moved to an empty commit and the change was rebased onto it (the same tree, another merge base), or when the earlier proof ran with a `cargo` first on the PATH that prints another version; each but the first also prints one `before: the record …: nothing is carried, <why>` line | twin `carries-across-merge-bases` | fails: no `proof-record.json` |
+| `#6556.b30ad822` | second, four subtests | after a change to `NOTES.md` (outside the test paths), to the first test's own file, to `tests/helpers/items.mjs` or to `twins/total-ignores-count/lines.json`: the first test's line is its whole line, not carried, with a merge-base run and a build of its wrong program; in the last three, the second test's line is carried | twins `carries-past-a-moved-import`, `carries-past-a-file-outside-the-test-paths`, `carries-past-its-own-suite` | fails: no `proof-record.json` |
+| `#6556.6e89102e` | third, four subtests | no line holds `carried from`, and the first test runs whole, when the earlier line is not a PASS (a fixture whose first wrong program computes the same total, so the record's line is `FAIL … fails on neither the merge base nor its planted wrong program`), when the record is one a stopped proof left (`"finished": false`, the proof killed by its process group once the record says so), when `origin/main` moved to an empty commit and the change was rebased onto it (the same tree, another merge base), or when the earlier proof ran with a `cargo` first on the PATH that prints another version; each but the first also prints one `before: the record …: nothing is carried, <why>` line | twins `carries-across-merge-bases`, `carries-a-line-that-is-not-a-pass`, `carries-from-an-unfinished-proof`, `carries-across-toolchains` | fails: no `proof-record.json` |
 | `#6556.e088435a` | fourth | after the first criterion's change, with `break-first` present: the first test's one state is `FAIL`, its line `FAIL before: <key>: fails on the change …`, and it ran on the change | twin `carries-without-running-on-the-change` | fails: no `proof-record.json` |
 | `#6556.910fdcab` | fifth | for the first criterion's change, run by the trace lane given the record and given none: the first test's line is carried in the first; each test's state, the trace lines and the exit status are the same in both; the proof given none prints no record line | twin `trace-leaves-carried-lines-out` | fails: no `proof-record.json` |
 
@@ -47,9 +47,11 @@ subtest reads one earlier proof.
 
 ## The wrong programs of the lane
 
-`twins.json` names one wrong program for each criterion. Each edits one line of `scripts/proof-runs.mjs` or
+`twins.json` names one or more wrong programs for each criterion, so that each subtest fails on one of its criterion's. Each edits one line of `scripts/proof-runs.mjs` or
 `scripts/proof-reports.mjs` that the base commit does not hold, so its `lines.json` was written against the
-implementation in a later blind step, from these descriptions.
+implementation in a later blind step, from these descriptions. The five after `carries-across-merge-bases` were added
+when the before lane, judging each subtest by itself, found six subtests that failed on neither the merge base nor a
+wrong program.
 
 - `builds-the-carried-wrong-program`: carries a file's lines but still builds and runs on its tests' wrong programs,
   so the first test fails at the build count of `total-ignores-count`.
@@ -57,6 +59,17 @@ implementation in a later blind step, from these descriptions.
   second test's `tests/helpers/items.mjs` subtest fails at the carried line of the first test.
 - `carries-across-merge-bases`: does not compare the record's `base` with the change's merge base, so the third test's
   merge-base subtest fails at the `carried from` line.
+- `carries-past-a-file-outside-the-test-paths`: does not refuse a record whose tree differs outside the test paths, so
+  the second test's `NOTES.md` subtest fails at the carried line of the first test.
+- `carries-past-its-own-suite`: lets only a file's `reads` keep its lines from carrying, not the file itself or its own
+  suite's folder, so the second test's subtests for the first test's own file and its wrong program's `lines.json` fail
+  at the carried line of the first test.
+- `carries-a-line-that-is-not-a-pass`: carries a file's lines whatever their state, so the third test's not-a-PASS
+  subtest fails at the `carried from` line.
+- `carries-from-an-unfinished-proof`: does not refuse a record whose proof did not finish, so the third test's stopped
+  subtest fails at its `nothing is carried` line.
+- `carries-across-toolchains`: does not compare the record's toolchain with the change's, so the third test's toolchain
+  subtest fails at the `carried from` line.
 - `carries-without-running-on-the-change`: gives a carried file's tests the carried `PASS` without running them on the
   change, so the fourth test fails at the first test's state, `PASS` where `FAIL` was expected.
 - `trace-leaves-carried-lines-out`: the trace lane does not count a carried `PASS` among the tests that failed on a

@@ -1,0 +1,10 @@
+{
+  "scripts/proof-reports.mjs": [
+    {
+      "find": [
+        "  if (record.finished !== true) return refused('its proof did not finish');"
+      ],
+      "wrong": []
+    }
+  ]
+}
