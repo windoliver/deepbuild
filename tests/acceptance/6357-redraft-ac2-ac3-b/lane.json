@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: covered-again and other-agent each start real hubs (deep hub run) that take deep-hook from this checkout's target/ and play the agents' sessions through it, and step the hub's clock through several waits", "slow": ["covered-again.test.ts", "other-agent.test.ts"] }

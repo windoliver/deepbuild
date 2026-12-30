@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts a real hub (deep hub run) with tests/acceptance/1332/helpers.ts, which runs deep-hook and deep-evidence from this checkout's target/ and the CLI from packages/cli/dist, and steps that hub's clock through minutes of waits", "timed": [], "slow": ["goes-back.test.ts"] }
