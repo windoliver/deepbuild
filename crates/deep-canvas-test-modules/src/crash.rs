@@ -1,31 +1,25 @@
+use deep_canvas::document::expands::{Expand, Lowered, Refusal, Request};
 use deep_canvas::registry::{Module, Registrar};
-use deep_canvas::schedule::{OpError, Val, View};
 
 use super::{kind, test_module};
 
-fn named<'a>(v: &mut View<'a>) -> Result<Option<&'a str>, OpError> {
-    Ok(v.item()?["id"].as_str())
-}
-
-fn aborts(v: &mut View<'_>) -> Result<(), OpError> {
-    if named(v)? == Some("boom") {
+fn aborts(request: &Request<'_>) -> Result<Lowered, Vec<Refusal>> {
+    if request.id == "boom" {
         std::process::abort();
     }
-    stalls(v)
+    stalls(request)
 }
 
-fn stalls(v: &mut View<'_>) -> Result<(), OpError> {
-    while named(v)? == Some("stall") {
+fn stalls(request: &Request<'_>) -> Result<Lowered, Vec<Refusal>> {
+    while request.id == "stall" {
         std::thread::park();
     }
-    v.write("test.crash.out", Val::typed(0.0))
+    Ok(Lowered::default())
 }
 
-fn register(r: &mut Registrar, run: fn(&mut View<'_>) -> Result<(), OpError>) {
+fn register(r: &mut Registrar, expand: Expand) {
     r.kind(kind("test", "crash", Vec::new()), &[], "");
-    r.array("test.crash.out", "f32", "item", "params", "check");
-    r.operator("out", "check", &["self"], &["test.crash.out"])
-        .run(run);
+    r.expands("test.crash", expand);
 }
 
 pub fn crash() -> Module {
