@@ -476,7 +476,7 @@ export class Starts {
       return refuse('version', `${agent} ${found.version} is not a version its facts cover (${coverage(agent).join(', ')}), so its hooks would be watch-only; it doesn't start.`);
     }
     const unfetched = r.fetch && !r.worktree ? await this.fetchMain(repo) : undefined;
-    if (unfetched) return refuse('fetch', unfetched);
+    if (unfetched) throw Error(unfetched);
     const tree = r.worktree ?? await this.worktree(repo, issue, run);
     const sandbox = await this.launchIn(s, r, approval, started, found, home, tree).catch(async (error: unknown) => {
       this.endCredential(s);
