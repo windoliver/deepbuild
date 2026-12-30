@@ -45,7 +45,8 @@ pub struct Plants {
     /// draw's number); and the draw that hashes its step in place of its number.
     pub alone_secure: Option<fn() -> u64>,
     pub draw_hashes_step: bool,
-    pub side_pos_takes_vec3: bool,
+    pub iface: crate::grid_bot::Plants,
+    pub party: crate::party::Plants,
     pub writes_first_action: bool,
     pub actions_as_written: bool,
     pub orders_on_primary: bool,
@@ -773,7 +774,7 @@ pub fn play_bound(
     let iface = call
         .get("play")
         .filter(|p| !p.is_null())
-        .map(|p| Iface::of(p, &piece, plants.side_pos_takes_vec3))
+        .map(|p| Iface::of(p, &piece, plants.iface))
         .transpose()?;
     let mut seated = parties
         .iter()
