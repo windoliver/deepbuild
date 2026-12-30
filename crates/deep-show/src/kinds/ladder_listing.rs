@@ -256,7 +256,11 @@ impl Hub<'_> {
             let bodies = worlds.flat_map(|(_, w)| w["bodies"].as_object().into_iter().flatten());
             let body_kinds =
                 bodies.filter_map(|(_, b)| Some(format!("{BODY_KIND}{}", b["kind"].as_str()?)));
-            kinds.chain(body_kinds).collect()
+            let skin = (part == ladder::SKIN).then(|| ladder::skin_uses(document));
+            kinds
+                .chain(body_kinds)
+                .chain(skin.into_iter().flatten())
+                .collect()
         };
         let users: Vec<(&Held<'_>, BTreeSet<String>)> = held
             .iter()
@@ -276,11 +280,13 @@ impl Hub<'_> {
             .flat_map(|m| m["lists"].as_array().into_iter().flatten())
             .filter_map(|e| e["name"].as_str())
             .filter(|name| name.starts_with(BODY_KIND));
+        let skin = (part == ladder::SKIN).then(ladder::skin_features);
         let named: BTreeSet<&str> = rows
             .flat_map(|row| row["entries"].as_array().into_iter().flatten())
             .filter(|e| e["available"] == true && e["module"] == part)
             .filter_map(|e| e["name"].as_str())
             .chain(body_kinds)
+            .chain(skin.into_iter().flatten())
             .collect();
         let mut uncovered = Vec::new();
         let mut entries = Vec::new();

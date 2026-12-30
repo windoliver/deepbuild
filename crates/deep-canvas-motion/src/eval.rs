@@ -285,14 +285,14 @@ impl Placement {
                 if p >= start + active {
                     return None;
                 }
-                if !self.plain() {
-                    return Some(p + 1);
-                }
                 if unread {
                     return tr
                         .span
                         .is_none_or(|span| p < tr.start + span)
                         .then_some(p + 1);
+                }
+                if !self.plain() {
+                    return Some(p + 1);
                 }
                 let local = self.local_after(motion, p, delay)?;
                 let pass_start = start + i64::from(local.iteration) * clip.span;

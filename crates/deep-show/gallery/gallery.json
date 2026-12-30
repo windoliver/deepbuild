@@ -4224,6 +4224,202 @@
           }
         }
       }
+    },
+    {
+      "file": "skin_01_lamp.json",
+      "hash": "ef87f8023ec11a22ab7fa59f696273325fe8b01caa7893f984f86955acb32098",
+      "title": "Lamp: light up when the moth crosses the middle",
+      "steps": 600,
+      "words": [
+        "lamp",
+        "moth",
+        "look_at",
+        "bone",
+        "driver",
+        "skin",
+        "ladder"
+      ],
+      "source": "skin_01_lamp.wat",
+      "name": "skin_01_lamp",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "f8d8a97da4ec605e"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "light": [
+              [
+                1,
+                1
+              ],
+              [
+                3,
+                1
+              ],
+              [
+                5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "skin_02_arm.json",
+      "hash": "6ce30f926117f75aac99e9aa099e911ef66b20f6d1595312a58a88d9d59483ff",
+      "title": "Arm: lift three parcels off the belt",
+      "steps": 600,
+      "words": [
+        "robot",
+        "arm",
+        "reach2",
+        "limit",
+        "parcel",
+        "skin",
+        "ladder"
+      ],
+      "source": "skin_02_arm.wat",
+      "name": "skin_02_arm",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "2ecb8c91cfa0dd29"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "grab": [
+              [
+                1.35,
+                1
+              ],
+              [
+                4.0167,
+                1
+              ],
+              [
+                6.6833,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "skin_03_tortoise.json",
+      "hash": "5fa59078595be981668c7af3885157e93c4bcf6812beaa2397847cad6ca5f05b",
+      "title": "Tortoise: eat the three leaves along the path",
+      "steps": 600,
+      "words": [
+        "tortoise",
+        "walk",
+        "path",
+        "mask",
+        "footstep",
+        "skin",
+        "ladder"
+      ],
+      "source": "skin_03_tortoise.wat",
+      "name": "skin_03_tortoise",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "39f6f17a4ff68691"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "eat": [
+              [
+                2.5,
+                1
+              ],
+              [
+                5,
+                1
+              ],
+              [
+                7.5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "skin_04_eel.json",
+      "hash": "60fdb0d4bc4f2f9273f6b42273ff972d4e5985abcba7a900db2184005e1be52e",
+      "title": "Eel: snap up three shrimp as they drift in",
+      "steps": 600,
+      "words": [
+        "eel",
+        "swim",
+        "pose",
+        "morph",
+        "points",
+        "skin",
+        "ladder"
+      ],
+      "source": "skin_04_eel.wat",
+      "name": "skin_04_eel",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "0de4d4a22489202d"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "snap": [
+              [
+                1.6,
+                1
+              ],
+              [
+                4.1,
+                1
+              ],
+              [
+                6.6,
+                1
+              ]
+            ]
+          }
+        }
+      }
     }
   ],
   "guides": [

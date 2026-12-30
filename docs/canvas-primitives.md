@@ -1727,6 +1727,12 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 
 | Field list | Words | Closure | Reopens if | Instead |
 |---|---|---|---|---|
+| `mesh.asset@1.pose.blend` | `replace`, `add` | closed: determinism | a pose needs to combine with a placed clip by a rule other than taking its place or adding to it | the combined pose, written by the logic item |
+| `mesh.asset@1.pose.bones` | `all` | closed: determinism | never: all takes every bone in the skeleton's order | a list of bone names |
+| `mesh.asset@1.pose_positions.blend` | `replace`, `add` | closed: determinism | a pose needs to combine with a placed clip by a rule other than taking its place or adding to it | the combined pose, written by the logic item |
+| `mesh.asset@1.pose_positions.bones` | `all` | closed: determinism | never: all takes every bone in the skeleton's order | a list of bone names |
+| `mesh.asset@1.pose_scales.blend` | `replace`, `add` | closed: determinism | a pose needs to combine with a placed clip by a rule other than taking its place or adding to it | the combined pose, written by the logic item |
+| `mesh.asset@1.pose_scales.bones` | `all` | closed: determinism | never: all takes every bone in the skeleton's order | a list of bone names |
 | `mesh.asset@1.shade` | `smooth`, `flat`, `by_angle` | closed: determinism | a surface needs normals none of smooth, flat or by-angle gives | a `mod.normals@1` step on the item's modifier stack |
 | `mesh.ribbon@1.dash` | `none` | closed: determinism | never: a ribbon without dashes says `none` | nothing |
 | `mesh.ribbon@1.profile` | `flat`, `round` | closed: determinism | a ribbon needs a section neither flat nor round | nothing |

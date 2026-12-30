@@ -73,6 +73,11 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 - **Every scene3d pipeline binds at most four groups.** `crates/deep-scene3d-render/src/cull.rs`, `ao.rs`, `hidden.rs`, `targets.rs`. WebGPU in the browser holds four bind groups, and a culled batch read its records from a fifth, so no piece with an instancer drew in the web player. A batch's records now sit in group 2, beside the ambient-occlusion shade in its camera draw and alone in its shadow and occluder draws; the hidden view's depth reads move to group 1 and the emission and normal targets' resolved depth to group 2. Native devices open at the default four groups too, so the renderer's own tests hold the line.
 - **The web player places overlays and draws image marks as the app does.** `crates/deep-player/src/draw.rs`. The player drew an `overlay.frame@1`'s frame where the frame stands; it now leaves the framed marks out of the 2D layer and draws each frame at its anchor's projection plus its offset, none for an anchor hidden or behind the camera. It made no texels for a `mark.image@1`, so the renderer drew its opaque white stand-in; it now decodes each image mark's asset from the bundle the first time a frame shows it.
 
+## The skin examples
+
+- **Four skin examples, every skinning feature used.** `skin_01` to `skin_04` (#1078): a desk lamp whose head looks at a moth, a robot arm that reaches for parcels, a tortoise that walks a curve on its own clip and bites with its neck alone, and an eel whose bones a logic array turns. Each draws a skinned glTF binary stored beside it.
+- **Skin's coverage counts features, not kinds.** `crates/deep-show/src/kinds/ladder.rs`, `skin_features` and `skin_uses`. Skinning is a part of the scene3d module and registers no kind of its own, so `deep_kinds coverage` with `part: skin` lists 11 named features, each read from the document's placements, channels, drivers, constraints and items. The build feature `test-skin-ladder-kind` adds `skin.unused`, which no example uses.
+
 ## The corpus run
 
 - **`corpus_run` is a call of `deep-show run`.** `crates/deep-show/src/kinds/corpus_run.rs`. It plays each ladder example of the gallery in use in the scenario's first document, one after another, and answers one record a example in the listing's order. A record is a `corpus_runs` entry, so the same object goes before a listing.
@@ -97,3 +102,4 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 - #1073: four media examples, `media_01_bell` to `media_04_go`, and the build feature `test-media-ladder-kind`. Proof: `tests/acceptance/1073/`.
 - #1075: four physics examples, `physics_01_ferry` to `physics_04_breakout`, and the build feature `test-physics-ladder-kind`. Proof: `tests/acceptance/1075/`.
 - #1077: six scene3d examples, `scene3d_01_lighthouse` to `scene3d_06_mill`, and the build feature `test-scene3d-ladder-kind`. Proof: `tests/acceptance/1077/`.
+- #1078: four skin examples, `skin_01_lamp` to `skin_04_eel`, and the build feature `test-skin-ladder-kind`. Proof: `tests/acceptance/1078/`.
