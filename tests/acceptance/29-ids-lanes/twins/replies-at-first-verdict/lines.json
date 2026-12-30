@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "    await Promise.race([Promise.allSettled([...runs, ...(lockWait ? [lockWait] : [])]), new Promise<void>((done) => { timer = setTimeout(done, Math.max(0, r.stopAt + this.o.hold_ms - this.o.now())); })]).finally(() => clearTimeout(timer));"
+      ],
+      "wrong": [
+        "    await Promise.race([Promise.race([...runs, ...(lockWait ? [lockWait] : [])]), new Promise<void>((done) => { timer = setTimeout(done, Math.max(0, r.stopAt + this.o.hold_ms - this.o.now())); })]).finally(() => clearTimeout(timer));"
+      ]
+    }
+  ]
+}

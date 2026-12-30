@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: waiting-pass.test.ts starts a real hub (deep hub run) from this checkout's packages/cli/dist with its target/debug/deep-hook, works a run of 500 issues on a fixture forge, and counts what the hub runs and records between two forge reads 30 s apart; it judges counts, no time" }

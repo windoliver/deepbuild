@@ -1,5 +1,5 @@
 use deep_canvas::scope::Event;
-use deep_canvas_input::look::{Motion, RELEASE_KEY};
+use deep_canvas_input::look::{Motion, LOCK_ENDS, RELEASE_KEY};
 use serde_json::{json, Value};
 
 use crate::hub::{Call, Card, Hub, Slot};
@@ -35,7 +35,7 @@ impl Hub<'_> {
         held.is_some_and(|held| held.control.is_some())
     }
 
-    fn card_asked(&self) -> Option<i64> {
+    pub(super) fn card_asked(&self) -> Option<i64> {
         let open = self.card_json().is_some_and(|card| card.answer.is_none());
         match self.scenario.card.as_ref().filter(|_| open) {
             Some(Card {
@@ -73,16 +73,44 @@ impl Hub<'_> {
         });
     }
 
-    pub(crate) fn release_looks(&mut self, but: Option<&str>, cause: &'static str, t: i64) {
+    pub(crate) fn input_leaves(&mut self, panel: &str, cause: &'static str) -> Vec<Value> {
+        let ends = match cause {
+            "card" | "ask" => LOCK_ENDS[2],
+            _ => LOCK_ENDS[1],
+        };
+        let mut appended = self.point_let_go(panel);
+        appended.extend(self.actions_left(panel, ends));
+        self.release_look(panel, cause, self.now, None);
+        appended
+    }
+
+    pub(crate) fn input_leaves_all(&mut self, but: Option<&str>, cause: &'static str) {
         let panels: Vec<String> = self.scopes.keys().cloned().collect();
         for panel in panels.iter().filter(|panel| Some(panel.as_str()) != but) {
-            self.release_look(panel, cause, t, None);
+            self.input_leaves(panel, cause);
         }
     }
 
-    pub(crate) fn card_releases_looks(&mut self) {
-        if let Some(asked) = self.card_asked() {
-            self.release_looks(None, "card", asked);
+    pub(crate) fn card_takes_input(&mut self, by: i64) {
+        let opens = self.card_opens().filter(|at| *at <= by);
+        let again =
+            |at: &i64| self.card_answer.is_none() && self.placement.card_took_input < Some(*at);
+        let Some(opens) = opens.filter(again) else {
+            return;
+        };
+        self.placement.card_took_input = Some(opens);
+        self.advance_ring(opens);
+        self.now = opens;
+        self.input_leaves_all(None, "card");
+    }
+
+    fn card_opens(&self) -> Option<i64> {
+        let Slot::Placed { at, .. } = self.scenario.card.as_ref()?.slot else {
+            return None;
+        };
+        match self.present_span() {
+            Some((shown, _, until)) if self.placement.only_display(shown) => Some(at.max(until)),
+            _ => Some(at),
         }
     }
 
@@ -111,7 +139,7 @@ impl Hub<'_> {
         let looks = viewer.players.as_mut().filter(|_| in_view).and_then(|p| {
             let live = p.keys();
             let control = live.looks_with(button)?.to_string();
-            live.lock_on(button).then_some(control)
+            live.lock_on(button, serial as u32).then_some(control)
         });
         let control = match looks {
             Some(control) => control,
@@ -226,7 +254,7 @@ impl Hub<'_> {
                 scope.scope.window_active(active);
             }
             if !active {
-                self.release_look(&panel, "activation", now, None);
+                self.input_leaves(&panel, "activation");
                 self.hands_panel_left(&panel, now, "activation");
             }
         }

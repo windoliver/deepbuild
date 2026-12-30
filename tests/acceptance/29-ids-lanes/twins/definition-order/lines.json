@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "    timed.sort((a, b) => (a.c.on_base === 'fails' ? 0 : 1) - (b.c.on_base === 'fails' ? 0 : 1) || a.ms - b.ms || a.i - b.i);"
+      ],
+      "wrong": [
+        "    timed.sort((a, b) => a.i - b.i);"
+      ]
+    }
+  ]
+}

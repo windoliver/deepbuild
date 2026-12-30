@@ -19,6 +19,7 @@ struct Kind {
     items: Vec<Value>,
     gesture: Vec<Value>,
     keys: Vec<&'static str>,
+    leaves: Vec<Value>,
     tool: Value,
 }
 
@@ -55,6 +56,7 @@ fn kind(name: &str) -> Option<Kind> {
                 "at": {"pos": [180, 80, 0]}})],
             gesture: vec![pointer("down", 1.0123), pointer("up", 1.1049)],
             keys: vec!["ArrowRight", "Enter"],
+            leaves: Vec::new(),
             tool: Value::Null,
         },
         "actions" => Kind {
@@ -71,6 +73,8 @@ fn kind(name: &str) -> Option<Kind> {
             gesture: vec![held("KeyW", "down", 1.0123), json!({"op": "lock", "t": fl(1.2)}),
                 held("Escape", "down", 1.3071), held("KeyW", "up", 1.5003)],
             keys: vec!["KeyS"],
+            leaves: vec![json!({"op": "lock", "t": fl(1.0)}), held("KeyW", "down", 1.0123),
+                json!({"op": "input_leaves", "cause": "window", "t": fl(1.3071)}), held("KeyW", "up", 1.5003)],
             tool: Value::Null,
         },
         "text" => Kind {
@@ -84,6 +88,7 @@ fn kind(name: &str) -> Option<Kind> {
             items: Vec::new(),
             gesture: vec![key("o", 1.0123), key("k", 1.0501), key("Enter", 1.1049)],
             keys: vec!["h", "i", "Enter"],
+            leaves: Vec::new(),
             tool: json!("set by the tool"),
         },
         "scroll" => Kind {
@@ -97,6 +102,7 @@ fn kind(name: &str) -> Option<Kind> {
             items: Vec::new(),
             gesture: vec![wheel(1.0123), wheel(1.0501), wheel(1.1049)],
             keys: vec!["ArrowDown", "PageDown", "End"],
+            leaves: Vec::new(),
             tool: Value::Null,
         },
         _ => return None,
@@ -163,7 +169,7 @@ fn fixture(name: &str, kind: &Kind, planted: Planted) -> Value {
         None => (Value::Null, Value::Null),
     };
     let stamped = |e: &crate::track::Entry| json!({"writer": e.writer.name(), "serial": e.serial, "value": e.value});
-    let input = match play(name, kind, planted, (60, 1), &kind.gesture) {
+    let mut input = match play(name, kind, planted, (60, 1), &kind.gesture) {
         Some(mut s) => {
             let entries = s.track.entries();
             let unstamped = entries.iter().find(|e| e.serial.is_none());
@@ -178,6 +184,16 @@ fn fixture(name: &str, kind: &Kind, planted: Planted) -> Value {
         }
         None => Value::Null,
     };
+    let left = kind.leaves.iter().find(|o| o["op"] == "input_leaves");
+    let left = left.and_then(|o| o["t"].as_i64());
+    let away = left.zip(play(name, kind, planted, (60, 1), &kind.leaves));
+    if let Some((left, s)) = away {
+        let (pressed, wrote): (Vec<_>, Vec<_>) =
+            s.track.entries().into_iter().partition(|e| e.t < left);
+        let told =
+            |entries: Vec<crate::track::Entry>| entries.iter().map(stamped).collect::<Vec<_>>();
+        input["away"] = json!({"pressed": told(pressed), "wrote": told(wrote)});
+    }
     json!({
         "replay": replay(|fps| play(name, kind, planted, fps, &kind.gesture)),
         "keyboard": {"keys": kind.keys, "before": before, "after": after},

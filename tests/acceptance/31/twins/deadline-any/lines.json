@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "const namesDeadline = (asserts: string[] | undefined): boolean => asserts?.some((a) => a.startsWith('deadline:')) ?? false;"
+      ],
+      "wrong": [
+        "const namesDeadline = (asserts: string[] | undefined): boolean => asserts !== null;"
+      ]
+    }
+  ]
+}

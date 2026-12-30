@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "    const own = r.own.filter(inside);"
+      ],
+      "wrong": [
+        "    const own = r.own.filter((p) => inside(p) && p === '');"
+      ]
+    }
+  ]
+}
