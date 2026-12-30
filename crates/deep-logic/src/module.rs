@@ -49,18 +49,14 @@ pub(crate) const STORED: &str = "physics.assets";
 /// A step at 60 Hz, in flicks: the rate of a document whose items name none.
 const STEP: i64 = 11_760_000;
 
-const SHELL_PARAMS: [(&str, &str); 8] = [
+const SHELL_PARAMS: [(&str, &str); 7] = [
     (
         "screens",
-        "{screen ID → {doc, controls?: {control ID → {kind: press | toggle | slider | choice | drag_along, item: item ID, text?: item ID, row?: u32, does?: resume | back | quit | {go: screen ID} | {start: index | selected | daily} | {select: index} | {set: name}, enabled?: bool | expr, range?: [min, max], increment?: number, options?: [number]}}, focus?: [control ID], prompts?: {item ID → {action: confirm | back | pause | adjust}}, back?: screen ID, modal?: bool, ends?: integer}}",
+        "{screen ID → {doc, controls?: {control ID → {kind: press | toggle | slider | choice | drag_along, item: item ID, text?: item ID, row?: u32, does?: resume | back | quit | {go: screen ID} | {start: index | selected} | {select: index} | {set: name}, enabled?: bool | expr, range?: [min, max], increment?: number, options?: [number]}}, focus?: [control ID], prompts?: {item ID → {action: confirm | back | pause | adjust}}, back?: screen ID, modal?: bool, ends?: integer}}",
     ),
     (
         "levels",
         "[{doc, name?: text, done: <logic ID>.<array>, lost?: <logic ID>.<array>}] ≤ 64",
-    ),
-    (
-        "daily",
-        "{level: index, score: <logic ID>.<array>}",
     ),
     ("unlocked", "[index]"),
     ("transition", "{kind?: cut | fade, steps?: integer}"),

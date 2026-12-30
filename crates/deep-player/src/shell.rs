@@ -543,8 +543,17 @@ mod tests {
         game.play_to(0.0).unwrap();
         game.read_clock([evening + 1.0, 0.0]);
         game.play_to(1.0).unwrap();
-        let days: Vec<&Value> = game.run().dailies.iter().map(|r| &r["day"]).collect();
-        assert_eq!(days, [&json!(20_804)]);
+        let days = |game: &Game| -> Vec<Value> {
+            let runs = game.run().dailies.iter();
+            runs.map(|r| r["day"].clone()).collect()
+        };
+        assert_eq!(days(&game), [json!(20_804)]);
+        game.read_clock([evening + 1.0, 0.0]);
+        game.play_to(0.0).unwrap();
+        game.play_to(1.0 / HZ).unwrap();
+        game.play_to(0.0).unwrap();
+        game.play_to(1.0).unwrap();
+        assert_eq!(days(&game), [json!(20_804)]);
     }
 
     #[test]
