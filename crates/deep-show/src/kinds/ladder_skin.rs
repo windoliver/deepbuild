@@ -450,6 +450,18 @@ mod tests {
     }
 
     #[test]
+    fn a_model_whose_drawn_scene_only_morphs_is_not_skinned() {
+        let used = remodelled("skin_04_eel", "/items/eel/name", json!("Eel"), |gltf| {
+            let morphing = gltf["meshes"][0].clone();
+            gltf["meshes"].as_array_mut().unwrap().push(morphing);
+            let node = json!({"name": "cube", "mesh": 1});
+            gltf["nodes"].as_array_mut().unwrap().push(node);
+            gltf["scenes"] = json!([{"nodes": [9]}, {"nodes": [0, 8]}]);
+        });
+        assert_eq!(used, BTreeSet::from(["skin.weights".to_string()]));
+    }
+
+    #[test]
     fn a_limit_to_a_face_target_is_no_mask_of_bones() {
         let only = json!(["tortoise#blink"]);
         let used = remodelled(

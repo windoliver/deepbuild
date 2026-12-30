@@ -1,5 +1,7 @@
 use deep_canvas::document::check_in;
 use deep_canvas::registry::{BuildSet, Registry};
+use deep_canvas_scene3d::look::Look3;
+use deep_canvas_scene3d::scene::{evaluate_with, Labels, Refused};
 use deep_fonts as _;
 use serde_json::{json, Value};
 
@@ -56,6 +58,29 @@ fn a_driver_writes_one_number_of_a_bones_rotation_and_of_no_other_field() {
     ] {
         assert_eq!(driven(field), ["drivers/turn/target"], "{field}");
     }
+}
+
+#[test]
+fn a_driver_writes_no_number_of_another_kinds_part() {
+    let mut doc = an_arm();
+    doc["items"]["arm"] = json!({"id": "arm", "kind": "mark.box@1", "layer": "main", "order": "a1",
+        "name": "arm", "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "accent"}}}});
+    doc["drivers"] = json!({"turn": {"target": "items/arm#hand/at/rot/0", "expr": "1", "vars": {}, "fallback": 0}});
+    assert_eq!(unresolved(&doc), ["drivers/turn/target"]);
+}
+
+#[test]
+fn a_driver_on_a_bone_the_model_lacks_is_refused_when_drawn() {
+    let model = include_bytes!("../../deep-show/gallery/skin_01_lamp.glb");
+    let drawn = |bone: &str| -> Result<(), Refused> {
+        let mut doc = an_arm();
+        doc["drivers"] = json!({"turn": {"target": format!("items/arm#{bone}/at/rot/2"), "expr": "9", "vars": {}, "fallback": 0}});
+        let look = Look3::read(&json!({"roles": {}})).unwrap();
+        let read = |_: &str| Some(model.to_vec());
+        evaluate_with(&doc, 0, &look, &mut Labels::new(), &read).map(|_| ())
+    };
+    assert_eq!(drawn("lower"), Ok(()));
+    assert!(drawn("lowr").is_err());
 }
 
 #[test]
