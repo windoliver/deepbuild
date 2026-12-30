@@ -26,7 +26,7 @@ import { headKey, UNTRUSTED_HEAD, UNTRUSTED_PROJECT } from './landing-judge.js';
 import { ownReading } from './gate-record.js';
 import { real } from './paths.js';
 import type { Plant } from './plant.js';
-import { defaultRef, type Starts } from './starts.js';
+import { defaultRef, type Gone, type Starts } from './starts.js';
 import type { WorkspaceService } from './workspaces-port.js';
 import { agentWords as agentName } from './socket-adapters.js';
 import { refusal, Refused } from './wire.js';
@@ -1222,7 +1222,9 @@ export class Work {
     const waiting = this.refusals.waiting(racing ? [own] : [own, turnOf]);
     if (waiting) return waiting;
     // A next attempt goes on where the last one left off, unless that one's change landed: it starts again from main (#1345).
-    const tree = !racing && last && !LANDED.has(last.ended?.cause ?? '') ? await this.o.starts().treeOf(last.run) : undefined;
+    const earlier = !racing && last && !LANDED.has(last.ended?.cause ?? '') ? await this.o.starts().goesOn(approval.repo, await this.o.starts().treeOf(last.run)) : undefined;
+    const tree = earlier && 'path' in earlier ? earlier : undefined;
+    const gone = earlier && 'gone' in earlier ? earlier : undefined;
     const before = tree ? await this.state(tree.path) : undefined;
     if (last && LANDED.has(last.ended?.cause ?? '')) await this.o.deadEnds.record(this.tried(ask, n, last));
     const ends = list.length ? await this.o.deadEnds.of(ask, n) : [];
@@ -1233,9 +1235,9 @@ export class Work {
     if (held) return held;
     const goal = task ? await goalCheckOf(this.o.raw, `${this.repos.get(ask)!}#${n}`) : undefined;
     const given = goal ? { ...issue, body: `${issue.body}\n\n${theCheck(goal.check, await this.o.compare.fetch(goal.sha256))}` } : issue;
-    const prompt = tried?.prompt ?? this.brief(n, given, list, tree?.branch, task, back, ends, await this.answersOf(list));
+    const prompt = tried?.prompt ?? this.brief(n, given, list, tree?.branch, task, back, ends, await this.answersOf(list), gone);
     const turn = racing ? `${agent}, a try no earlier attempt of its race made` : approval.agents.length > 1 ? `${agent}'s turn, as the approved agents take turns` : `${agent}, the approved agent`;
-    const r = await this.o.starts().runStart({ ask, repo: approval.repo, issue: n, agent, prompt, told: this.refusals.told(own, agent), ...(tree ? { worktree: tree } : {}) });
+    const r = await this.o.starts().runStart({ ask, repo: approval.repo, issue: n, agent, prompt, told: this.refusals.told(own, agent), ...(tree ? { worktree: tree } : gone ? { gone } : {}) });
     if (r.status !== 'started') return this.refusals.refuse(r.bound === 'version' ? agent : own, r.reason, r.bound !== 'end');
     this.refusals.forget(own, agent);
     this.snapshots.set(r.run, before ?? `${(await this.o.starts().treeOf(r.run)).base}\n`);
@@ -1244,7 +1246,7 @@ export class Work {
     return { started: true, why: `attempt ${k + 1} in ${agent}: ${reason}`, busy: true };
   }
   private async failed(ask: string, repo: string, issue: number, agent: string, error: unknown): Promise<Unstarted> {
-    if (this.o.plant === 'start-throw-ends-pass') throw error;
+    if (this.o.plant === 'start-throw-ends-pass' || this.o.plant === 'gone-tree-ends-pass') throw error;
     const reason = reasonOf(error instanceof Error ? error.message : String(error));
     const own = ownKey(ask, issue);
     await this.o.starts().refused('version', reason, `the work run ${ask}`, { repo, issue, agent }, this.refusals.told(own));
@@ -1280,14 +1282,19 @@ export class Work {
   }
 
   /** The brief an attempt starts from, written only from the record: the issue, the branch and each earlier attempt's verdict line. */
-  private brief(n: number, issue: Issue, list: Attempt[], branch: string | undefined, task: boolean, back: CallRow | undefined, ends: DeadEnd[], answers: string[]): string {
+  private brief(n: number, issue: Issue, list: Attempt[], branch: string | undefined, task: boolean, back: CallRow | undefined, ends: DeadEnd[], answers: string[], gone?: Gone): string {
     // A workspace's task (#1347) has no forge: its change finishes on the workspace's main once its checks pass there.
     const finish = task ? `When your change is ready, commit it on your branch; it finishes once its checks pass on the workspace's main. Its criteria: ${issue.body}`
       : 'When your change is ready, commit it on your branch; DeepBuild pushes it and opens its pull request.';
     const what = task ? 'task' : 'issue';
     if (!list.length) return `#${n}: ${issue.title}\nWork this ${what}. ${finish}`;
+    const lost = `attempt ${list.length}'s worktree ${gone?.branch ? 'is' : 'and its branch are'} gone, so its uncommitted work is gone`;
+    const from = LANDED.has(list.at(-1)?.ended?.cause ?? '') ? 'you start again from main, where the last change landed and was reverted'
+      : gone?.branch ? `${lost}: you go on in a new worktree on the branch ${gone.branch}, at its tip, with what was committed`
+      : gone ? `${lost}: you start again from the default branch`
+      : `you go on in the worktree and on the branch ${branch ?? 'of the earlier attempts'}, its uncommitted files kept`;
     return [
-      `#${n}: ${issue.title}\nWork this ${what}. This is attempt ${list.length + 1}: ${LANDED.has(list.at(-1)?.ended?.cause ?? '') ? 'you start again from main, where the last change landed and was reverted' : `you go on in the worktree and on the branch ${branch ?? 'of the earlier attempts'}, its uncommitted files kept`}.`,
+      `#${n}: ${issue.title}\nWork this ${what}. This is attempt ${list.length + 1}: ${from}.`,
       ...list.map((a) => `Attempt ${a.attempt}: ${a.agent}${a.model ? ` on ${a.model}` : ''}, ended ${a.ended?.cause ?? 'unknown'}${a.ended?.verdict ? `: ${a.ended.verdict}` : ''}.`),
       // Your Send back on its call, with your words, is why it goes again (#1345).
       ...(back ? [`You sent its change back on ${back.handle} ("${back.text}")${back.words ? `: ${back.words}` : ''}.`] : []),

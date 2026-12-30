@@ -45,6 +45,7 @@ const WALLS = ['writes', 'credentials', 'network'] as const;
 type Walls = Record<(typeof WALLS)[number], boolean>;
 interface Sandbox { sandboxed: boolean; walls: Walls }
 interface Tree { path: string; branch: string; base: string }
+export interface Gone { gone: string; branch: string | null }
 const NONE: Sandbox = { sandboxed: false, walls: { writes: false, credentials: false, network: false } };
 
 /**
@@ -220,6 +221,13 @@ export class Starts {
     const [row] = (await this.o.raw(`SELECT data FROM events WHERE kind = 'start.started' AND subject = ? LIMIT 1`, [run])) as { data: string }[];
     const d = JSON.parse(row!.data) as { worktree: string; branch: string; base: string };
     return { path: d.worktree, branch: d.branch, base: d.base };
+  }
+  async goesOn(repo: string, tree: Tree): Promise<Tree | Gone> {
+    if (existsSync(tree.path) || this.o.plant === 'gone-tree-recorded-path' || this.o.plant === 'gone-tree-ends-pass') return tree;
+    const all = join(this.o.root, 'worktrees');
+    if (!existsSync(all)) throw Error(`${all}, the folder that holds DeepBuild's worktrees, is missing, so the worktree ${tree.path} isn't made again`);
+    const kept = await exec('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${tree.branch}`]).then(() => true, () => false);
+    return { gone: tree.path, branch: kept ? tree.branch : null };
   }
   /** How a started run ended: whether it never wrote a first event. */
   async endOf(run: string): Promise<{ never: boolean; session: string | null }> {
@@ -410,11 +418,11 @@ export class Starts {
    * same bounds as `deep start`. A next attempt goes on in its issue's earlier worktree and branch, uncommitted files
    * kept; a first one gets a worktree of its own.
    */
-  runStart(r: { ask: string; repo: string; issue: number; agent: string; prompt: string; worktree?: Tree; told?: readonly string[] }): Promise<StartResult> {
+  runStart(r: { ask: string; repo: string; issue: number; agent: string; prompt: string; worktree?: Tree; gone?: Gone; told?: readonly string[] }): Promise<StartResult> {
     return this.launch(r, `the work run ${r.ask}`);
   }
 
-  private async launch(r: { ask?: string; repo: string; issue: number; agent: string; prompt: string; mode?: string; worktree?: Tree; told?: readonly string[] }, caller: string): Promise<StartResult> {
+  private async launch(r: { ask?: string; repo: string; issue: number; agent: string; prompt: string; mode?: string; worktree?: Tree; gone?: Gone; told?: readonly string[] }, caller: string): Promise<StartResult> {
     const { repo, issue, agent } = r;
     const refuse = (bound: string, reason: string): Promise<StartResult> => this.refused(bound, reason, caller, { repo, issue, agent }, r.told);
     const started = this.launchOf(agent);
@@ -458,7 +466,7 @@ export class Starts {
     return was && `Attempt ${was.attempt} of #${issue} started in ${agent} on the same model from the same brief: a new attempt of its race must differ in agent, model or brief.`;
   }
   /** A start in the slot `s` holds: its version, worktree, credential and the agent in a terminal the hub hosts. */
-  private async begin(s: Started, r: { repo: string; issue: number; agent: string; prompt: string; mode: string; worktree?: Tree }, approval: Approval, started: Obj, refused: (bound: string, reason: string) => Promise<StartResult>): Promise<StartResult> {
+  private async begin(s: Started, r: { repo: string; issue: number; agent: string; prompt: string; mode: string; worktree?: Tree; gone?: Gone }, approval: Approval, started: Obj, refused: (bound: string, reason: string) => Promise<StartResult>): Promise<StartResult> {
     const { repo, issue, agent, mode } = r;
     const { run } = s;
     // A refusal frees the slot before it is recorded.
@@ -471,10 +479,10 @@ export class Starts {
     if (!coveredBy(agent, found.version)) {
       return refuse('version', `${agent} ${found.version} is not a version its facts cover (${coverage(agent).join(', ')}), so its hooks would be watch-only; it doesn't start.`);
     }
-    const tree = r.worktree ?? await this.worktree(repo, issue, run);
+    const tree = r.worktree ?? await this.worktree(repo, issue, run, r.gone);
     const sandbox = await this.launchIn(s, r, approval, started, found, home, tree).catch(async (error: unknown) => {
       this.endCredential(s);
-      if (!r.worktree) await this.discard(repo, run, tree);
+      if (!r.worktree) await this.discard(repo, run, tree, !!r.gone?.branch);
       else if (this.o.plant === 'failed-start-cleans-earlier-tree') {
         await exec('git', ['-C', repo, 'worktree', 'remove', '--force', tree.path]);
         await exec('git', ['-C', repo, 'branch', '-D', tree.branch]);
@@ -742,18 +750,20 @@ export class Starts {
    * A worktree of its own: off the event loop, against the repo's own checkout, from the remote-tracking default
    * branch as last fetched (never fetched here), on a new branch named for the issue.
    */
-  private async worktree(repo: string, issue: number, run: string): Promise<Tree> {
+  private async worktree(repo: string, issue: number, run: string, gone?: Gone): Promise<Tree> {
     const git = (...args: string[]) => exec('git', ['-C', repo, ...args]).then((o) => o.trim());
-    const ref = await defaultRef(repo);
+    if (gone) await (this.o.plant === 'gone-tree-prunes-all' ? git('worktree', 'prune') : git('worktree', 'remove', gone.gone)).catch(() => undefined);
+    const kept = gone?.branch;
+    const ref = kept ? `refs/heads/${kept}` : await defaultRef(repo);
     if (!ref) throw new Refused(refusal('not_found', '/params/repo', `${repo} has no remote-tracking default branch (origin/HEAD, main or master); fetch it first.`, repo));
     const base = await git('rev-parse', `${ref}^{commit}`);
     const id = letters(run);
     const path = join(this.o.root, 'worktrees', basename(repo), id);
     // Named as the session map reads a session's issue: issue-<n>.
-    const branch = branchOf(issue, id);
+    const branch = kept ?? branchOf(issue, id);
     mkdirSync(join(this.o.root, 'worktrees', basename(repo)), { recursive: true });
-    await git('worktree', 'add', '--quiet', '-b', branch, path, base).catch(async (error: Error) => {
-      await this.discard(repo, run, { path, branch, base });
+    await git('worktree', 'add', '--quiet', ...(kept ? [path, kept] : ['-b', branch, path, base])).catch(async (error: Error) => {
+      if (!kept) await this.discard(repo, run, { path, branch, base });
       throw error;
     });
     return { path: real(path), branch, base };
@@ -761,7 +771,7 @@ export class Starts {
   private async recordTree(run: string, { path, branch, base }: Tree): Promise<void> {
     await this.o.appendCore('worktree.created', { path, branch, owner: `task:${letters(run)}`, base });
   }
-  private async discard(repo: string, run: string, tree: Tree): Promise<void> {
+  private async discard(repo: string, run: string, tree: Tree, kept = false): Promise<void> {
     const { path, branch, base } = tree;
     const git = (cwd: string, ...args: string[]) => exec('git', ['-C', cwd, ...args]).then((o) => o.trim());
     if (existsSync(path)) {
@@ -769,7 +779,7 @@ export class Starts {
       const removed = untouched && await git(repo, 'worktree', 'remove', path).then(() => true, () => false);
       if (!removed) return this.recordTree(run, { ...tree, path: real(path) });
     }
-    await git(repo, 'update-ref', '-d', `refs/heads/${branch}`, base).catch(() => undefined);
+    if (!kept) await git(repo, 'update-ref', '-d', `refs/heads/${branch}`, base).catch(() => undefined);
   }
   /**
    * A worktree's git folders (#1666). `writes` is what a commit on its branch writes outside it: its own git folder and
