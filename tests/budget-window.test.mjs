@@ -38,7 +38,6 @@ test('a build whose grant wait is shorter than the window still starts when the 
 
 test('a pass leaves its issue open while a later commit of that issue waits in the same window, and the miss keeps it open', LONG, async (t) => {
   const box = sandbox(t);
-  idleCores(box);
   const number = 9302, repo = fixture(box);
   fileIssue(box, number);
   await marked(box, repo);
@@ -155,7 +154,6 @@ function openIssue(box, number, proven) {
   writeFileSync(join(box.gh, `issue-${number}.json`), JSON.stringify({ number, title: `Fixture ${number}`, state: 'OPEN', body, comments: [] }));
 }
 async function mergedThenNamed(box, number, proven) {
-  idleCores(box);
   const repo = fixture(box);
   openIssue(box, number, proven);
   for (const filed of [9398, 9399]) openIssue(box, filed, true);
@@ -222,7 +220,6 @@ test('with chosen commits, an issue a later merge on main still names stays open
 
 test('with chosen commits, a task the chosen commit adds runs with no merge-base side, and its criteria are read at main\'s head', LONG, async (t) => {
   const box = sandbox(t);
-  idleCores(box);
   const number = 9315, repo = fixture(box);
   openIssue(box, number, true);
   openIssue(box, 9398, true);
@@ -241,7 +238,6 @@ test('with chosen commits, a task the chosen commit adds runs with no merge-base
 
 test('a task judged only by its targets runs its command once in a window, and its judge gives its row (#2677)', LONG, async (t) => {
   const box = sandbox(t);
-  idleCores(box);
   const number = 9316, repo = fixture(box);
   openIssue(box, number, true);
   const first = await fullWindow(box, repo, { ms: SLOW });
