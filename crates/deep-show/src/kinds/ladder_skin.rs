@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use deep_canvas_scene3d::gltf;
 use deep_canvas_scene3d::scene::Assets;
 use deep_canvas_scene3d::skinning;
 use serde_json::Value;
@@ -59,8 +60,14 @@ impl Skins<'_> {
 
     fn skinned(&self, id: &str) -> bool {
         let item = self.item(id);
-        let sha = item["params"]["sha256"].as_str();
-        let model = sha.and_then(|sha| skinning::skeleton(self.read, sha).ok());
+        let sha = item["params"]["sha256"].as_str().unwrap_or_default();
+        let placed = |node: usize| {
+            let scene = item["params"]["node"]["scene"].as_u64().unwrap_or(0);
+            let file = (self.read)(sha)
+                .and_then(|bytes| gltf::import(&bytes, sha, scene as usize, self.read).ok());
+            file.is_some_and(|file| file.nodes.iter().any(|n| n.index == node))
+        };
+        let model = skinning::skeleton(self.read, sha).ok();
         let rigged = model.is_some_and(|model| {
             let mut nodes = model.skinned.iter().filter(|s| {
                 let skin = &model.skins[s.skin];
@@ -69,7 +76,7 @@ impl Skins<'_> {
             nodes.any(|s| match &item["params"]["node"] {
                 Value::Number(node) => node.as_u64() == Some(s.node as u64),
                 Value::String(name) => model.bones[s.node].name.as_ref() == Some(name),
-                _ => true,
+                _ => placed(s.node),
             })
         });
         item["kind"] == "mesh.asset@1" && rigged && skinning::deforms(self.read, item)
