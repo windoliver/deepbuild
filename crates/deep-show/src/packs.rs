@@ -402,7 +402,9 @@ pub(crate) fn sized(
 }
 
 fn state_tables(doc: &Value) -> Vec<Expansion> {
-    let all = doc.as_object().map(deep_canvas_motion::states::expansions);
+    let all = (doc.as_object()).map(|doc| {
+        deep_canvas_motion::states::expansions(doc, deep_canvas_motion::program::Planted::None)
+    });
     let Some(Ok(all)) = all else {
         return Vec::new();
     };

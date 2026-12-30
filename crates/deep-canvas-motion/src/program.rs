@@ -494,11 +494,7 @@ impl Program {
         if let Some(track) = doc::track(doc)? {
             options.input = track;
         }
-        let mut motion = doc::read_with(
-            doc,
-            options.planted == Planted::BeatGridF32,
-            options.planted.arc(),
-        )?;
+        let mut motion = doc::read_with(doc, options.planted)?;
         if options.planted == Planted::StageSetIgnored {
             motion.follows.retain(|f| !f.id.starts_with("controls/"));
         }
@@ -968,7 +964,7 @@ impl Program {
                 {
                     continue;
                 }
-                runs.push(o.t + crate::states::late_by(&start_on.on.list));
+                runs.push(o.t + crate::states::late_by(&start_on.on.list, self.options.planted));
                 let value = &o.payload["value"];
                 closes.push(*value == json!(false) || value.as_f64() == Some(0.0));
             }
@@ -1879,8 +1875,8 @@ impl Program {
                     let landed = placement.each_run(motion, at, w.delay, |local, start| {
                         channel.read(local, run);
                         let weight = match held {
-                            true => self.unfaded(p, timeline),
-                            false => self.weight(p, start, timeline),
+                            true => self.unfaded(p, timeline, None),
+                            false => self.weight(p, start, timeline, None),
                         };
                         crate::blend::over(
                             placement.blending.blend,
@@ -1915,7 +1911,7 @@ impl Program {
                             continue;
                         };
                         placement.each_run(motion, timeline, w.delay, |local, start| {
-                            let weight = self.weight(p, start, timeline);
+                            let weight = self.weight(p, start, timeline, None);
                             if weight != 0.0 {
                                 let run = &mut scratch[..mix.width];
                                 clip.channels[w.channel].read(local, run);
