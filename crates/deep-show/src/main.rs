@@ -1686,8 +1686,8 @@ fn modules(set: BuildSet) -> Vec<Module> {
     with_module! { out, "test-glyph-label", deep_canvas_test_modules::label() }
     with_module! { out, "test-export-guards", deep_canvas_test_modules::guards() }
     with_module! { out, "test-boom", deep_canvas_test_modules::boom() }
-    with_module! { out, "test-crash", twins::crash("test-crash") }
-    with_module! { out, "test-crash-fixed", twins::crash("test-crash-fixed") }
+    with_module! { out, "test-crash", test_registries::crash("test-crash") }
+    with_module! { out, "test-crash-fixed", test_registries::crash("test-crash-fixed") }
     // Issues #185 and #1920: test.sim@1's implementations and their variants, and test module c.
     #[cfg(feature = "test-sim")]
     out.extend(test_sim::modules());
