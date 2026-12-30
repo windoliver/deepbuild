@@ -57,6 +57,7 @@ impl Session {
                 serial: (!unstamped).then_some(wrote.serial),
                 player: wrote.player,
                 device: None,
+                ended: None,
             });
         }
         json!({"appended": appended, "dropped": dropped})
