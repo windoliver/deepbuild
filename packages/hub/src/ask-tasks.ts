@@ -730,7 +730,8 @@ export class AskTasks {
       try {
         const files = await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row);
         if (task_ref !== o.task && !o.earlier?.includes(task_ref) && !(await this.changedSince(task_ref, files))) continue;
-        made.push(await (stands?.task === task_ref && o.standing ? this.judgeMade(session, agent, cwd, task_ref, o.standing) : this.judge(session, agent, cwd, task_ref)));
+        if (stands?.task === task_ref && o.standing) { made.push(o.early === false ? o.standing : await this.judgeMade(session, agent, cwd, task_ref, o.standing)); this.lastClaimed.set(task_ref, { claim: o.standing, files }); continue; }
+        made.push(await this.judge(session, agent, cwd, task_ref));
         this.lastClaimed.set(task_ref, { claim: made[made.length - 1]!, files });
       } catch (error) {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
