@@ -22,7 +22,7 @@ import { writeThrough } from './agent-files.js';
 import { argsOf, parents, startOf, under } from './children.js';
 import { coverage, coveredBy } from './adapter-facts.js';
 import { registry } from './hookmap.js';
-import { letters } from './hub-shared.js';
+import { ghToken, letters } from './hub-shared.js';
 import { refusal, Refused, ulid, type Plant } from './wire.js';
 import { real, repoOf } from './paths.js';
 import { ROLES, type Rule } from './work-rule.js';
@@ -88,7 +88,6 @@ interface StartsOptions {
   credentials: SessionCredentials;
   agentsApp(): AppKey | undefined;
   gateToken(repo: string): Promise<string | undefined>;
-  token(): Promise<string | undefined>;
 }
 /** The variables your own forge login reaches a process by: it stays the hub's, and never reaches a session (#1325). */
 const LOGINS = ['GH_TOKEN', 'GITHUB_TOKEN'];
@@ -769,7 +768,7 @@ export class Starts {
     if (was && this.o.now() - was.at < FETCHED_MS) return was.done;
     const done = defaultRef(repo).then(async (ref) => {
       if (!ref.startsWith('refs/remotes/origin/')) return undefined;
-      const env = { ...gitEnv(), ...authEnv(await this.o.token().catch(() => undefined)) };
+      const env = { ...gitEnv(), ...authEnv(process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken()) };
       const args = ['-C', repo, '-c', 'core.hooksPath=/dev/null', 'fetch', '-q', '--no-tags', '--refmap=', 'origin', `+refs/heads/${ref.slice('refs/remotes/origin/'.length)}:${ref}`];
       const said = await exec('git', args, { env, timeout: 120_000 }).then(() => undefined, (error: Error) => error.message.slice(`git ${args.join(' ')}: `.length).replace(/\s+/g, ' '));
       return said === undefined ? undefined : `${ref.slice('refs/remotes/'.length)} couldn't be fetched, so no worktree was made: ${said.slice(0, 500)}`;
