@@ -326,9 +326,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             _ => None,
         },
         rides: match (document, ride) {
-            (Some(d), Some(_)) => {
-                super::vehicle::rides(d, &call["play"], bot("walker")).map_err(refusal)?
-            }
+            (Some(d), Some(_)) => super::vehicle::rides(d, call, bot("walker")).map_err(refusal)?,
             _ => Default::default(),
         },
         worlds: match (physics.as_mut(), beside.as_mut()) {

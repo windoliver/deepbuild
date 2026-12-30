@@ -151,11 +151,12 @@ impl Seated {
                 (n.len() == 4).then(|| (n[0], [n[1] as i32, n[2] as i32, n[3] as i32]))
             })
             .collect();
+        let party = (call.get("party"), plants.party);
         let seat = (bot, iface.as_ref(), play, piece, seed);
         Ok(Seated {
             player,
-            jumper: Jumper::of(seat, plants.jumper, plants.party)?,
-            space_walker: Walker::of(seat, (&bound.rides, plants.walker), plants.party)?,
+            jumper: Jumper::of(seat, plants.jumper, party)?,
+            space_walker: Walker::of(seat, (&bound.rides, plants.walker), party)?,
             fighter: Fighter::of(seat, plants.fighter)?,
             roamer: Roamer::of(seat, call.get("roam"), plants.roamer_writes_position)?,
             driver: Driver::of(seat, bound.course.as_ref(), plants.driver)?,

@@ -46,15 +46,19 @@ export function goalsHeld(play: PlayAnswer, goals: Judged[]): Map<string, Held> 
 export const goalSteps = (play: PlayAnswer, goals: Judged[]): Map<string, number | undefined> =>
   new Map([...goalsHeld(play, goals)].map(([name, h]) => [name, h.step]));
 
-export function lostSelf(play: PlayAnswer, party: Party): { step: number; value: number } | undefined {
+export function lostSelf(play: PlayAnswer, party: Party | undefined): { step: number; value: number } | undefined {
+  if (!party) return undefined;
   for (let k = 0; k < play.steps; k++) {
     const value = rowAt(party.self, play.values, k);
     const alive = party.alive === undefined ? undefined : play.values[party.alive]?.[k];
     const own = Array.isArray(alive) ? alive[value] : alive;
-    if (!unitAt(play.values[party.pos]?.[k], value) || (own !== undefined && Number(own) === 0)) return { step: k, value };
+    if (!unitAt(play.values[party.pos]?.[k], value) || (own !== undefined && Number(own) === 0)) return { step: startOf(play) + k, value };
   }
   return undefined;
 }
+
+export const noUnit = (run: string, party: Party, { step, value }: { step: number; value: number }): string =>
+  `play.self: ${run}: units.self (${party.self}) is ${value} at step ${step}, which names no unit that is alive`;
 
 export function measured(play: PlayAnswer, measure: string, party?: Party): unknown[] {
   const list = play.values[measure] ?? [];
@@ -74,8 +78,8 @@ export function outcomeOf(play: PlayAnswer, goals: Judged[], stuck: { measure: s
   const done = goals.length && reached.every((k) => k !== undefined) ? Math.max(...(reached as number[])) : undefined;
   const failures: Outcome[] = [];
   if (play.trap) failures.push({ kind: 'trap', step: Number(play.trap['step']), trap: play.trap });
-  const lost = party && lostSelf(play, party);
-  if (lost) failures.push({ kind: 'self', step: at + lost.step, value: lost.value });
+  const lost = lostSelf(play, party);
+  if (lost) failures.push({ kind: 'self', ...lost });
   for (const [item, list] of Object.entries(play.fuel)) {
     const ceiling = play.ceilings[item] ?? Infinity;
     const k = list.findIndex((f) => f > ceiling);

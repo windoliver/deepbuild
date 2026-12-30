@@ -13,9 +13,9 @@
 import { createHash } from 'node:crypto';
 import type { CheckResult, Failure } from '@deepbuild/conformance';
 import { crossed, figure, fewestRuns, lastLook, LOOKS_AFTER_FIRST, readableAt, readShare, wilson, type Band } from './band.ts';
-import { kindOf, lower, refusal, unitsFor } from './bots.ts';
+import { kindOf, lower, partyLegs, refusal } from './bots.ts';
 import { declared, everyTest, gateTest, goalTest, regionTest, legalPaths, linkOffGrid, linksOf, lockRefusal, outOfRange, partyOf, ranged, rowAt, ruleTest, type Home, type Laps, type Party } from './iface.ts';
-import { firstDiffering, FLICKS, goalsHeld, holdSteps, measured, outcomeOf, rulesRead, startOf, type Broken, type Held, type Judged, type Rules } from './judge.ts';
+import { firstDiffering, FLICKS, goalsHeld, holdSteps, measured, noUnit, outcomeOf, rulesRead, startOf, type Broken, type Held, type Judged, type Rules } from './judge.ts';
 import { actingSteps, modelReplies, type Ask } from './model.ts';
 import { fieldRead, inField, lapsOf, raceBroken } from './race.ts';
 import { Roam, type Finding } from './roamer.ts';
@@ -150,7 +150,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
   const next = async (): Promise<void> => {
     for (let job = jobs.shift(); job && !refused; job = jobs.shift()) {
       const { test, seed } = job;
-      const bot = unitsFor(lower(job.bot), input.goals ?? [], party);
+      const bot = lower(job.bot);
       let first: PlayAnswer;
       let rows: number[][] | undefined;
       let seen: SeenFrame[] | undefined;
@@ -181,7 +181,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
           }
           roamed = { roam, findings: out.findings, unreproduced };
         } else {
-          first = await play(input.piece, { ...common, seed, bot, frames: [at] });
+          first = await play(input.piece, { ...common, seed, bot, ...partyLegs(bot, input.goals, party), frames: [at] });
         }
       } catch (e) {
         refused = failure(test, `refused: ${String((e as Error)?.message ?? e)}`, false);
@@ -336,9 +336,10 @@ async function soaked(input: PlaytestInput, common: { span: Span; values: string
   const soak = input.soak!;
   const every = soak.every ?? 3_600;
   const name = `the soak of ${kindOf(soak.bot as Bot)}`;
+  const bot = lower(soak.bot as Bot);
   let answer: PlayAnswer;
   try {
-    answer = await play(input.piece, { ...common, values: [], seed: input.seed, bot: lower(soak.bot as Bot), span: { steps: soak.steps }, frames: [], soak: { every } });
+    answer = await play(input.piece, { ...common, values: [], seed: input.seed, bot, ...partyLegs(bot, input.goals, partyOf(input.play)), span: { steps: soak.steps }, frames: [], soak: { every } });
   } catch (e) {
     return [failure('soak', `refused: ${name}: ${said(e)}`, false)];
   }
@@ -495,7 +496,7 @@ function told(r: Ran, gated: Map<string, unknown>, party?: Party): string | unde
       return `playtest.trap: ${run}: ${String(o.trap['item'])} trapped at step ${o.step} (${String(o.trap['kind'])}), reading ${read || 'no entry'}`;
     }
     case 'self':
-      return `play.self: ${run}: units.self (${party!.self}) is ${o.value} at step ${o.step}, which names no unit that is alive`;
+      return noUnit(run, party!, o);
     case 'over_budget':
       return `playtest.over_budget: ${run}: ${o.item}'s step ${o.step} took ${o.fuel} fuel, past its ceiling of ${o.ceiling}`;
     case 'invalid':

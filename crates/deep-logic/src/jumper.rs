@@ -551,7 +551,7 @@ impl Jumper {
     pub fn of(
         (bot, iface, play, piece, seed): Seat<'_>,
         plants: Plants,
-        party_plants: party::Plants,
+        (legs, party_plants): (Option<&Value>, party::Plants),
     ) -> Result<Option<Jumper>, Value> {
         let Some(params) = bot.get("jumper") else {
             return Ok(None);
@@ -561,7 +561,7 @@ impl Jumper {
         let (Some(moves), Some(jumps)) = (iface.action("move"), iface.action("jump")) else {
             return Err(bad("the jumper bot writes the side form's move and jump actions, and the interface declares them not both"));
         };
-        let to = deep_canvas::document::elements_in(params.get("to"))
+        let to = deep_canvas::document::elements_in(party::regions(Some(params), legs))
             .map(|r| {
                 let name = r.as_str().unwrap_or_default();
                 let n = |k: &str| side.pointer(&format!("/regions/{name}/{k}")).and_then(Value::as_f64);
@@ -602,7 +602,7 @@ impl Jumper {
             .and_then(|(_, bytes)| Level::parse(bytes))
             .ok_or_else(|| bad("the side form's level isn't side.level@1 bytes"))?;
         let rate = 705_600_000.0 / piece.items[item].step as f64;
-        let mut party = Party::of(params, side, iface, party_plants);
+        let mut party = Party::of(params, legs, side, iface, party_plants);
         let to = party.planned(to);
         Ok(Some(Jumper {
             graph: Rc::new(Graph::of(level, Form::of(side, rate), plants)),

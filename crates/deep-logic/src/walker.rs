@@ -192,7 +192,7 @@ impl Walker {
     pub fn of(
         (bot, iface, play, piece, seed): Seat<'_>,
         (rides, plants): (&Rides, Plants),
-        party_plants: party::Plants,
+        (legs, party_plants): (Option<&Value>, party::Plants),
     ) -> Result<Option<Walker>, Value> {
         let Some(params) = bot.get("walker") else {
             return Ok(None);
@@ -230,7 +230,7 @@ impl Walker {
         let step_rate = 705_600_000.0 / piece.items[item].step as f64;
         let mut courses = rides.courses.iter();
         let mut to = Vec::new();
-        for leg in deep_canvas::document::elements_in(params.get("to")) {
+        for leg in deep_canvas::document::elements_in(party::regions(Some(params), legs)) {
             let Some(d) = leg.get("drive") else {
                 to.push(Leg::Region(region(leg.as_str().unwrap_or_default())?));
                 continue;
@@ -292,7 +292,7 @@ impl Walker {
                 "a walker bot's every is 1 or more steps, its max_turn above 0 and its jitter 0 or more",
             ));
         }
-        let mut party = Party::of(params, space, iface, party_plants);
+        let mut party = Party::of(params, legs, space, iface, party_plants);
         let to = party.planned(to);
         let centres = graph.nodes.iter().map(nav::floor_point).collect();
         Ok(Some(Walker {

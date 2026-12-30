@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { unitsFor } from '../playtest/bots.ts';
+import { runAgree } from '../playtest/agree.ts';
+import { partyLegs } from '../playtest/bots.ts';
+import type { PlayIface } from '../playtest/iface.ts';
 import { outcomeOf } from '../playtest/judge.ts';
-import type { PlayAnswer } from '../playtest/types.ts';
+import type { Play, PlayAnswer, PlaytestInput } from '../playtest/types.ts';
+
+const run: PlayAnswer = { steps: 6, step: 1, track: '', entries: [], values: {}, trap: null, bot_trap: null, step_times: [], fuel: {}, ceilings: {}, checkpoints: [], final: '', frames: [] };
 
 describe('a party the player switches between', () => {
   it('measures the unit self names, so a unit that drifts never hides a controlled one that stands still', () => {
     const values = { pos: Array.from({ length: 6 }, (_, k) => [[0, 0], [k, 0]]), me: [1, 1, 0, 0, 0, 0] };
-    const run: PlayAnswer = { steps: 6, step: 1, track: '', entries: [], values, trap: null, bot_trap: null, step_times: [], fuel: {}, ceilings: {}, checkpoints: [], final: '', frames: [] };
-    const judged = (party?: { self: string; pos: string }): unknown => outcomeOf(run, [], { measure: 'pos', by: 1, within: 3 }, undefined, party);
+    const judged = (party?: { self: string; pos: string }): unknown => outcomeOf({ ...run, values }, [], { measure: 'pos', by: 1, within: 3 }, undefined, party);
     expect(judged({ self: 'me', pos: 'pos' })).toMatchObject({ kind: 'stuck', from_step: 2, step: 5 });
     expect(judged()).toMatchObject({ kind: 'ended' });
   });
@@ -15,9 +18,25 @@ describe('a party the player switches between', () => {
   it('gives each leg of to the unit whose every region it leads to, in the goal\'s order', () => {
     const party = { self: 'me', pos: 'pos' };
     const goals = [{ name: 'home', when: { every: [{ region: 'red', unit: 0 }, { region: 'blue', unit: 2 }] } }];
-    const legs = (to: string[]): unknown => unitsFor({ jumper: { to } }, goals, party);
-    expect(legs(['bridge', 'blue', 'gate', 'red'])).toEqual({ jumper: { to: ['gate', 'red', 'bridge', 'blue'], units: [0, 0, 2, 2] } });
-    expect(legs(['red', 'camp'])).toEqual({ jumper: { to: ['red', 'blue', 'camp'], units: [0, 2, 2] } });
-    expect(unitsFor({ jumper: { to: ['red'] } }, goals, undefined)).toEqual({ jumper: { to: ['red'] } });
+    const legs = (to: string[]): unknown => partyLegs({ jumper: { to } }, goals, party);
+    expect(legs(['bridge', 'blue', 'gate', 'red'])).toEqual({ party: { to: ['gate', 'red', 'bridge', 'blue'], units: [0, 0, 2, 2] } });
+    expect(legs(['red', 'camp'])).toEqual({ party: { to: ['red', 'blue', 'camp'], units: [0, 2, 2] } });
+    expect(partyLegs({ jumper: { to: ['red'] } }, goals, undefined)).toEqual({});
+  });
+
+  it('never passes controls.agree on a self that names no unit or a dead one, named by an array or a number', async () => {
+    const input = (self: string | number): PlaytestInput => ({
+      piece: 'party@1', bots: [], seed: 1,
+      play: { side: { units: { pos: 'p.pos', alive: 'p.alive', self }, body: { w: 0.5, h: 0.5 }, run: 6, jump: 2.5, level: 'l' }, actions: { move: { control: 'pad', action: 'left', args: 'stick' } } } as unknown as PlayIface,
+    });
+    const agree = { playtest: 'kit', hold: 3, expect: { move: { speed: 6 } } };
+    const answers = (me: number): Play => async () => ({ ...run, steps: 3, step: 11_760_000, values: { 'p.pos': [[[0, 0]], [[0, 0]], [[0, 0]]], 'p.alive': [[1], [1], [0]], 'p.me': [0, 0, me] } });
+    const read = (self: string | number, me: number) => runAgree(agree, agree, input(self), answers(me));
+    for (const me of [0, 2]) {
+      const r = await read('p.me', me);
+      expect(r.outcome).not.toBe('passed');
+      expect(r.failures.map((f) => f.message).join()).toMatch(new RegExp(`^play\\.self: .* is ${me} at step 2,`));
+    }
+    expect((await read(5, 0).catch((e: unknown) => ({ outcome: String(e) }))).outcome).not.toBe('passed');
   });
 });

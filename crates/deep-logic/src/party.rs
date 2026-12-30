@@ -19,6 +19,11 @@ pub struct Party {
     forced: Option<usize>,
 }
 
+pub fn regions<'a>(params: Option<&'a Value>, legs: Option<&'a Value>) -> Option<&'a Value> {
+    let own = || params.and_then(|p| p.get("to"));
+    legs.and_then(|l| l.get("to")).or_else(own)
+}
+
 pub(crate) enum Turn {
     Own,
     Press(usize),
@@ -26,8 +31,14 @@ pub(crate) enum Turn {
 }
 
 impl Party {
-    pub(crate) fn of(params: &Value, form: &Value, iface: &Iface, plants: Plants) -> Party {
-        let units = deep_canvas::document::elements_in(params.get("units"))
+    pub(crate) fn of(
+        params: &Value,
+        legs: Option<&Value>,
+        form: &Value,
+        iface: &Iface,
+        plants: Plants,
+    ) -> Party {
+        let units = deep_canvas::document::elements_in(legs.and_then(|l| l.get("units")))
             .filter_map(|u| Some(u.as_u64()? as usize))
             .collect();
         let switch = form.get("switch").and_then(Value::as_str);

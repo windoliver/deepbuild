@@ -4,7 +4,7 @@
 // them beside the piece (deep-logic's grid_bot), so their search costs the piece no fuel and every run is one play.
 // Here each is taken or refused before any run: it needs the interface, and an action it names must be declared.
 import type { Party, PlayIface } from './iface.ts';
-import type { Bot, Goal, Lowered, WalkerLeg } from './types.ts';
+import type { Bot, Goal, Lowered, PartyLegs, WalkerLeg } from './types.ts';
 
 /** The first-party bots, by the field that names each. */
 const GRID = ['legal', 'explorer', 'descender'] as const;
@@ -28,24 +28,19 @@ export function lower(bot: Bot): Lowered {
 
 const endOf = (leg: WalkerLeg): string => (typeof leg === 'string' ? leg : leg.drive.until);
 
-function legsHome<L extends WalkerLeg>(to: L[], homes: { region: string; unit: number }[]): { to: L[]; units: number[] } {
-  const left = [...to];
+export function partyLegs(bot: Lowered, goals: Goal[] | undefined, party: Party | undefined): { party?: PartyLegs } {
+  const homes = (goals ?? []).flatMap(({ when }) => (typeof when !== 'string' && 'every' in when ? when.every : []));
+  const to = 'jumper' in bot ? bot.jumper.to : 'walker' in bot ? bot.walker.to : undefined;
+  if (!party || !homes.length || !to) return {};
+  const left: WalkerLeg[] = [...to];
   const legs = homes.flatMap(({ region, unit }) => {
     const others = homes.map((h) => h.region).filter((r) => r !== region);
     const end = left.findIndex((leg) => endOf(leg) === region);
     const start = left.slice(0, end).findLastIndex((leg) => others.includes(endOf(leg))) + 1;
-    const own = end < 0 ? [region as L] : left.splice(start, end - start + 1);
+    const own: WalkerLeg[] = end < 0 ? [region] : left.splice(start, end - start + 1);
     return own.map((leg) => ({ leg, unit }));
   }).concat(left.map((leg) => ({ leg, unit: homes.at(-1)!.unit })));
-  return { to: legs.map((l) => l.leg), units: legs.map((l) => l.unit) };
-}
-
-export function unitsFor(bot: Lowered, goals: Goal[], party: Party | undefined): Lowered {
-  const homes = goals.flatMap(({ when }) => (typeof when !== 'string' && 'every' in when ? when.every : []));
-  if (!party || !homes.length) return bot;
-  if ('jumper' in bot) return { ...bot, jumper: { ...bot.jumper, ...legsHome(bot.jumper.to, homes) } };
-  if ('walker' in bot) return { ...bot, walker: { ...bot.walker, ...legsHome(bot.walker.to, homes) } };
-  return bot;
+  return { party: { to: legs.map((l) => l.leg), units: legs.map((l) => l.unit) } };
 }
 
 /**

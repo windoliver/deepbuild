@@ -1,5 +1,6 @@
 import type { CheckResult, Failure } from '@deepbuild/conformance';
-import { lower } from './bots.ts';
+import { lower, partyLegs } from './bots.ts';
+import { partyOf } from './iface.ts';
 import { ended, failure, runSeed, said } from './run.ts';
 import type { Play, PlayAnswer, PlaytestInput } from './types.ts';
 
@@ -138,7 +139,7 @@ export async function runAccess(input: AccessInput, play: Play, views: readonly 
       const pictures = i === 0 && input.frames !== undefined;
       let answer: PlayAnswer;
       try {
-        answer = await play(input.piece, { ...common, seed: runSeed(input.seed, i), bot: lower(bot), values, access: access(input, pictures) });
+        answer = await play(input.piece, { ...common, seed: runSeed(input.seed, i), bot: lower(bot), ...partyLegs(lower(bot), input.goals, partyOf(input.play)), values, access: access(input, pictures) });
       } catch (e) {
         failures.push(failure(`run ${i}`, `run ${i} refused: ${said(e)}`, false));
         continue;

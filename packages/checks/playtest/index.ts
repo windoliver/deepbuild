@@ -103,12 +103,12 @@ export default function register(deep: Deep): void {
     if (!spec.feel) return nothing('side.feel', 'the check gives no side.feel input in its spec\'s feel');
     if (!spec.play) return { ...nothing('side.feel', `BLOCKED: the playtest ${spec.feel.playtest} it names is unrun: its spec gives no playtest input in play`), outcome: 'missing' };
     return runFeel(spec.play, play);
-  }, { codes: ['side.feel', 'play.missing'] });
+  }, { codes: ['side.feel', 'play.missing', 'play.self'] });
   deep.registerCheck('controls.agree', async (spec) => {
     if (!spec.agree) return nothing('controls.agree', 'the check gives no controls.agree input in its spec\'s agree');
     if (!spec.play) return { ...nothing('controls.agree', `BLOCKED: the playtest ${spec.agree.playtest} it names is unrun: its spec gives no playtest input in play`), outcome: 'missing' };
     return runAgree(spec.agree, spec.brief?.agree, spec.play, play);
-  }, { codes: ['controls.inert', 'controls.axis', 'controls.sign', 'controls.rate', 'play.missing'] });
+  }, { codes: ['controls.inert', 'controls.axis', 'controls.sign', 'controls.rate', 'play.missing', 'play.self'] });
   deep.registerCheck('access.game', async (spec) => {
     if (!spec.play) return nothing('access.game', 'the check gives no access.game input in its spec\'s play');
     return runAccess(spec.play as AccessInput, play);
