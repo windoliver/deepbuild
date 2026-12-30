@@ -225,7 +225,8 @@ const ESCAPES = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v' };
 const cooked = (raw) => raw.replace(/\\(?:x([\da-fA-F]{2})|u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|([0-3][0-7]{0,2}|[4-7][0-7]?)|(\r\n|[\s\S]))/g, (_, hex, braced, code, octal, other) => (other === undefined
   ? String.fromCodePoint(octal === undefined ? Math.min(parseInt(hex ?? braced ?? code, 16), 0x10ffff) : parseInt(octal, 8)) : /^[\r\n\u2028\u2029]/.test(other) ? '' : ESCAPES[other] ?? other));
 
-const namedPaths = (path, source) => [...new Set([...relativeImports(path, source), ...[...source.matchAll(QUOTED)].map(([, , quoted, template]) => cooked(quoted ?? template))
+export const quotedIn = (source) => [...source.matchAll(QUOTED)].map(([, , quoted, template]) => cooked(quoted ?? template));
+const namedPaths = (path, source) => [...new Set([...relativeImports(path, source), ...quotedIn(source)
   .filter((text) => /^\.{0,2}\//.test(text)).map((text) => posix.normalize(text.startsWith('/') ? text.slice(1) : posix.join(posix.dirname(path), text)))])];
 
 export function reachesText(root, rev, text) {

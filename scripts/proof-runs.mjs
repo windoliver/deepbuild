@@ -1141,7 +1141,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
 }
 
 /** The twins of a test laid for it whose lines didn't apply (#1832); none for a test that failed on the merge base at its assertion, which needs none. */
-const staleOf = (runs, test) => (failedAtAssertion(runs.base.results.get(test.key)) ? [] : (test.twins ?? []).filter(({ key }) => runs.twins.get(key)?.stale));
+const staleOf = (runs, test) => (failedAtAssertion(runs.base.results.get(test.key)) || runs.carried?.has(test.key) ? [] : (test.twins ?? []).filter(({ key }) => runs.twins.get(key)?.stale));
 
 /** How a test failed on a wrong program without a mutant, or null. */
 function wrongProgram(runs, test) {
