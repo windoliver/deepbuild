@@ -28,7 +28,7 @@ export async function carriedVerdict(g: HeavyCarry, command: string, cwd: string
   const imposed = (x: Entry): boolean => x.outcome === 'overran' || x.runs.some((run) => ['memory', 'deadline'].includes(g.record(run)?.cause?.cause ?? ''));
   const standsForOwnRun = (x: Entry): boolean => carriesOn(x, undefined) && !x.check.fresh && !x.check.seeded && !x.check.timing && !g.onStack(x) && !imposed(x);
   const runs = (x: Entry): boolean => g.ended(x) && standsForOwnRun(x) && (x.check.command === command || (script?.lines.length === 1 && script.lines[0] === x.check.command));
-  const c = [...g.claims].reverse().find((x) => x.rootInstalls !== undefined && [...x.entries.values()].some(runs));
+  const c = [...g.claims].reverse().find((x) => [...x.entries.values()].some(runs));
   const e = c && [...c.entries.values()].find(runs);
   if (!c || !e || c.tree === undefined || c.state !== undefined) return undefined;
   if ((await realpath(cwd).catch(() => cwd)) !== (await topOf(c.cwd)) || !(await g.kept(e.runs))) return undefined;
