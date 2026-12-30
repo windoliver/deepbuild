@@ -4,16 +4,17 @@
 // when the proof gets one, else temporary.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { claimPair, isBay } from './bays.mjs';
-import { crates, exactTree, knownFailures, listed } from './lanes.mjs';
+import { crates, knownFailures, listed } from './lanes.mjs';
 import { buildBinaries, placeHubBinaries, selectBinaries } from './proof-binaries.mjs';
 import { acquire, release } from './throttle.mjs';
 import { addedLines, git, isRustTestFile, isTestFile, listFiles, named, outsideTests, reachesText, relativeImports, resolveModule, RUNNER_CONFIG, rustTags, rustTests, show, spans, tagsIn, tagsOf, tagsWithImports, TEST_DATA, testImports, testPattern, underTestPaths } from './proof-change.mjs';
 import { namedByConfig } from './proof-guard.mjs';
+import { finishRecord, keepReports, startRecord } from './proof-reports.mjs';
 
 const REPORTER = pathToFileURL(fileURLToPath(new URL('./proof-reporter.mjs', import.meta.url))).href;
 const VITEST_REPORTER = fileURLToPath(new URL('./proof-vitest-reporter.mjs', import.meta.url));
@@ -670,109 +671,6 @@ const keep = (results, key, result) => {
   else Object.assign(old, counts);
 };
 
-const keeping = { count: 0, unkept: null };
-export const unkeptReports = () => keeping.unkept;
-function keepReports(side, reports) {
-  const folder = process.env.DEEP_PROOF_REPORTS;
-  if (!folder || keeping.unkept) return;
-  const run = `${String(++keeping.count).padStart(3, '0')}-${side.replace(/[^\w.-]+/g, '-')}`;
-  for (const report of reports.filter((path) => existsSync(path))) {
-    const file = `${run}/${basename(report)}`;
-    try {
-      mkdirSync(join(folder, run), { recursive: true });
-      copyFileSync(report, join(folder, file));
-      const bytes = readFileSync(join(folder, file));
-      console.log(`REPORT ${JSON.stringify({ side, file, sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length })}`);
-    } catch (error) {
-      keeping.unkept = `the run's report files could not be kept in ${folder} (${error?.code ?? error?.message ?? error})`;
-      return;
-    }
-  }
-}
-
-const RECORD = 'proof-record.json';
-function keepRecord(record) {
-  const folder = process.env.DEEP_PROOF_REPORTS;
-  if (keeping.unkept) return;
-  try {
-    const bytes = Buffer.from(`${JSON.stringify(record, null, 2)}\n`);
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, `${RECORD}.part`), bytes);
-    renameSync(join(folder, `${RECORD}.part`), join(folder, RECORD));
-    if (record.finished) console.log(`RECORD ${JSON.stringify({ file: RECORD, sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length })}`);
-  } catch (error) {
-    keeping.unkept = `the proof's record could not be kept in ${folder} (${error?.code ?? error?.message ?? error})`;
-  }
-}
-
-function toolchain(root) {
-  const version = (program) => {
-    const result = spawnSync(program, ['--version'], { cwd: root, env: childEnv(), encoding: 'utf8' });
-    return result.status === 0 ? firstLine(result.stdout) : null;
-  };
-  return { node: process.version, npm: version('npm'), cargo: version('cargo'), rustc: version('rustc'), platform: process.platform, arch: process.arch };
-}
-
-function readsOf(root, path, held, folders) {
-  const files = new Set([path]), named = new Set();
-  for (const file of files) {
-    if (!/\.(?:rs|[cm]?[jt]sx?)$/.test(file)) continue;
-    const source = show(root, null, file) ?? '';
-    if (file.endsWith('.rs')) named.add(`${posix.dirname(file)}/`);
-    for (const [, name] of source.matchAll(/\btests\/acceptance\/([^/\s'"`\\]+)/g)) named.add(`tests/acceptance/${name}/`);
-    const written = [...source.matchAll(QUOTED)].map((match) => match.slice(1).find((part) => part !== undefined)).filter((text) => /^\.{1,2}\//.test(text)).map((text) => posix.normalize(posix.join(posix.dirname(file), text)).replace(/\/$/, ''));
-    for (const to of [...relativeImports(file, source).filter(underTestPaths).map((to) => resolveModule(root, null, to)), ...written]) {
-      if (held.has(to) && underTestPaths(to)) files.add(to);
-      else if (folders.has(to)) named.add(`${to}/`);
-    }
-  }
-  files.delete(path);
-  return [...files, ...named].sort();
-}
-
-function earlierRecord(root, own) {
-  const folder = process.env.DEEP_PROOF_EARLIER;
-  let bytes, record;
-  try {
-    bytes = readFileSync(join(folder, RECORD));
-    record = JSON.parse(bytes);
-  } catch (error) {
-    return { said: `before: the record in ${folder}: nothing is carried, it cannot be read (${error?.code ?? firstLine(error?.message)})` };
-  }
-  const named = `before: the record ${createHash('sha256').update(bytes).digest('hex')} of the tree ${record?.tree}`;
-  const refused = (why) => ({ said: `${named}: nothing is carried, ${why}` });
-  const strings = (list) => Array.isArray(list) && list.every((entry) => typeof entry === 'string');
-  if (!/^[0-9a-f]{40,64}$/.test(record?.tree) || !Array.isArray(record.tests) || !record.tests.every((test) => typeof test?.test === 'string' && typeof test.file === 'string' && strings(test.reads))) return refused('it is not a record the before lane wrote');
-  if (record.finished !== true) return refused('its proof did not finish');
-  if (!own.tree) return refused("git can't write this change's tree");
-  if (own.issue === null || record.issue !== own.issue) return refused(`it is of ${Number.isInteger(record.issue) ? `#${record.issue}` : 'no issue'}, not of ${own.issue === null ? 'an issue this change names' : `#${own.issue}`}`);
-  if (record.base !== own.base) return refused(`its merge base is ${record.base}, not ${own.base}`);
-  const tools = Object.keys({ ...record.toolchain, ...own.toolchain }).filter((tool) => record.toolchain?.[tool] !== own.toolchain[tool]);
-  if (tools.length) return refused(`its toolchain differs in ${tools.join(', ')}`);
-  if (spawnSync('git', ['cat-file', '-e', `${record.tree}^{tree}`], { cwd: root }).status !== 0) return refused('git holds no such tree');
-  const differing = git(root, ['diff', '--name-only', '--no-renames', '-z', record.tree, own.tree]).split('\0').filter(Boolean);
-  const outside = differing.filter((path) => !underTestPaths(path));
-  if (outside.length) return refused(`${outside[0]}${outside.length > 1 ? ` and ${outside.length - 1} more` : ''} differ${outside.length > 1 ? '' : 's'} from this change's, outside the test paths`);
-  return { record, differing, named };
-}
-
-function carriedLines(runs, { record, differing, named }) {
-  for (const path of runs.files) {
-    const lines = record.tests.filter((test) => test.file === path);
-    const own = path.match(/^tests\/acceptance\/[^/]+/)?.[0];
-    const reads = [...lines.flatMap((test) => test.reads), ...runs.reads.get(path)];
-    const reached = (moved) => moved === path || (own && moved.startsWith(`${own}/`)) || reads.some((read) => read === moved || (read.endsWith('/') && moved.startsWith(read)));
-    const told = (test) => `PASS before: ${test.test}: `;
-    if (!lines.length || !lines.every((test) => test.state === 'PASS' && typeof test.line === 'string' && test.line.startsWith(told(test))) || differing.some(reached)) continue;
-    runs.carriedFiles.add(path);
-    for (const test of lines) {
-      const how = test.line.slice(told(test).length);
-      runs.carried.set(test.test, /^carried from the proof of the tree [0-9a-f]+: /.test(how) ? how : `carried from the proof of the tree ${record.tree}: ${how}`);
-    }
-  }
-  return `${named}: carries the lines of ${runs.carriedFiles.size} test file${runs.carriedFiles.size === 1 ? '' : 's'}`;
-}
-
 function runNode(directory, files, env, side, cap = TIMEOUT) {
   const report = join(temporary('deep-proof-report-'), 'report.jsonl');
   const result = spawnIn(directory, process.execPath, ['--test', `--test-reporter=${REPORTER}`, `--test-reporter-destination=${report}`, ...files],
@@ -1069,19 +967,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
   const empty = () => ({ results: new Map(), fileErrors: new Map(), unrunnable: new Map() });
   // Its tags still go to trace, which fails one that names no criterion of the issue, as it does for a file that runs.
   const byHandTags = new Map(byHand.map((path) => [path, tagsOf(path, show(root, null, path) ?? '').filter((tag) => counts(tag, path))]));
-  const runs = { listed: testFiles.length, read: read.length, files, byHand, byHandTags, tests: [], twins: new Map(), head: empty(), base: empty(), carried: new Map(), carriedFiles: new Set() };
-  if (process.env.DEEP_PROOF_REPORTS || process.env.DEEP_PROOF_EARLIER) {
-    const held = listFiles(root);
-    const folders = new Set(held.filter(underTestPaths).flatMap((path) => path.split('/').slice(1).map((_, at) => path.split('/').slice(0, at + 1).join('/'))));
-    runs.reads = new Map(files.map((path) => [path, readsOf(root, path, new Set(held), folders)]));
-    runs.record = { issue: issue?.number ? Number(issue.number) : null, finished: false, tree: exactTree(root), base: change.base, toolchain: toolchain(root), tests: [] };
-    if (process.env.DEEP_PROOF_REPORTS && !runs.record.tree) keeping.unkept ??= "the proof's record could not be kept: git can't write this change's tree";
-    else if (process.env.DEEP_PROOF_REPORTS) keepRecord(runs.record);
-    if (process.env.DEEP_PROOF_EARLIER) {
-      const earlier = earlierRecord(root, runs.record);
-      runs.earlier = earlier.said ?? carriedLines(runs, earlier);
-    }
-  }
+  const runs = { listed: testFiles.length, read: read.length, files, byHand, byHandTags, tests: [], twins: new Map(), head: empty(), base: empty(), ...startRecord({ root, change, issue }, files, childEnv()) };
   if (!files.length) return runs;
   const timed = runs.timed = lists ? files.filter((file) => listed(lists.timed, file)) : files;
   const alone = lists?.alone ?? [], slow = lists?.slow ?? [];
@@ -1344,7 +1230,7 @@ export function before(runs, kills, sayAny, print) {
   }
   told = null;
   if (!runs.tests.length && !runs.head.fileErrors.size && !runs.unrun?.length && !runs.only?.length) say('PASS', 'before', `no tagged test to run on the merge base${runs.byHand?.length ? ` (${runs.byHand.length} tagged file${runs.byHand.length === 1 ? '' : 's'} by hand, not run)` : ''}`);
-  if (process.env.DEEP_PROOF_REPORTS && runs.record?.tree) keepRecord({ ...runs.record, finished: true, tests: runs.tests.map((test) => ({ test: test.key, state: first.get(test.key)?.state ?? null, line: first.get(test.key)?.line ?? null, file: test.path, reads: runs.reads.get(test.path), wrongPrograms: [...new Set(test.twins.map(({ key }) => key))] })) });
+  finishRecord(runs, first);
   return proven;
 }
 

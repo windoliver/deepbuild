@@ -8,7 +8,8 @@
 import { exactTree, writeRecord } from './lanes.mjs';
 import { Blocked, listFiles, readApprovals, readChange, readIssue } from './proof-change.mjs';
 import { guard } from './proof-guard.mjs';
-import { before, mutation, prepareRuns, removeTemporaries, unkeptReports } from './proof-runs.mjs';
+import { unkeptReports } from './proof-reports.mjs';
+import { before, mutation, prepareRuns, removeTemporaries } from './proof-runs.mjs';
 import { ENGINE, REVIEW, STORAGE, TABLES, crash, lifecycle, replay, reviewReplay } from './proof-suites.mjs';
 
 const LANES = ['guard', 'before', 'trace', 'mutation', 'lifecycle', 'crash', 'replay'];
