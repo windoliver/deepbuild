@@ -445,7 +445,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
     const env = await repoEnv(r.worktree);
     const claim = await git(r.worktree, ['rev-parse', r.claim], env);
     const base = await git(r.worktree, ['merge-base', claim, r.onto], env);
-    const own = r.own.filter((p) => inside(p) && p === '');
+    const own = r.own.filter(inside);
     const c = await made(base, r.runs);
     const write = async (): Promise<void> => {
       if (!own.length) return materialize(r.worktree, env, `${base}^{tree}`, c.dir);
@@ -614,7 +614,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
     });
     const listed = rows.flatMap((row) => row.directives ?? []);
     return {
-      claim: claim.claim, snapshot: commit, verdict: judged.outcome, smallest: judged.smallest, checks: claim.checks.map((c) => rows.find((x) => x.check === c.check)!), ...(listed.length ? { directives: listed } : {}),
+      claim: claim.claim, snapshot: commit, verdict: judged.outcome, smallest: null, checks: claim.checks.map((c) => rows.find((x) => x.check === c.check)!), ...(listed.length ? { directives: listed } : {}),
       reasons: judged.outcome === 'PASS' ? [] : [...(judged.outcome === 'INVALID' ? whys : []), ...hidden, ...judged.reasons],
     };
   };
