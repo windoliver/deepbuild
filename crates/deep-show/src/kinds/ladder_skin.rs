@@ -59,7 +59,20 @@ impl Skins<'_> {
 
     fn skinned(&self, id: &str) -> bool {
         let item = self.item(id);
-        item["kind"] == "mesh.asset@1" && skinning::deforms(self.read, item)
+        let sha = item["params"]["sha256"].as_str();
+        let model = sha.and_then(|sha| skinning::skeleton(self.read, sha).ok());
+        let rigged = model.is_some_and(|model| {
+            let mut nodes = model.skinned.iter().filter(|s| {
+                let skin = &model.skins[s.skin];
+                !skin.rigid && !skin.joints.is_empty()
+            });
+            nodes.any(|s| match &item["params"]["node"] {
+                Value::Number(node) => node.as_u64() == Some(s.node as u64),
+                Value::String(name) => model.bones[s.node].name.as_ref() == Some(name),
+                _ => true,
+            })
+        });
+        item["kind"] == "mesh.asset@1" && rigged && skinning::deforms(self.read, item)
     }
 
     fn on_a_bone(&self, address: &str) -> bool {

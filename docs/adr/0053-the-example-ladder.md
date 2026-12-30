@@ -75,7 +75,7 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 
 ## The skin examples
 
-- **Four skin examples, every skinning feature used.** `skin_01` to `skin_04` (#1078): a desk lamp whose head looks at a moth, a robot arm that reaches for parcels, a tortoise that walks a curve on its own clip and bites with its neck alone, and an eel whose bones a logic array turns. Each draws a skinned glTF binary stored beside it.
+- **Four skin examples, every skinning feature used.** `skin_01` to `skin_04` (#1078): a desk lamp whose head looks at a moth, a robot arm that reaches for parcels, a tortoise that walks a curve on its own clip and bites with its neck and head alone, and an eel whose bones a logic array turns. Each draws a skinned glTF binary stored beside it.
 - **Skin's coverage counts features, not kinds.** `crates/deep-show/src/kinds/ladder_skin.rs`, `features` and `uses`. Skinning is a part of the scene3d module and registers no kind of its own, so `deep_kinds coverage` with `part: skin` lists 11 named features, each read from the document's placements, channels, drivers, constraints and items and from the skin, clips and morph targets of its stored model. The build feature `test-skin-ladder-kind` adds `skin.unused`, which no example uses.
 
 ## The corpus run
