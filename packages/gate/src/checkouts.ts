@@ -445,7 +445,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
     const env = await repoEnv(r.worktree);
     const claim = await git(r.worktree, ['rev-parse', r.claim], env);
     const base = await git(r.worktree, ['merge-base', claim, r.onto], env);
-    const own = r.own.filter(inside);
+    const own = r.own.filter((p) => inside(p) && p === '');
     const c = await made(base, r.runs);
     const write = async (): Promise<void> => {
       if (!own.length) return materialize(r.worktree, env, `${base}^{tree}`, c.dir);
@@ -583,7 +583,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
             }
           }
           let base: BaseRun | null = null;
-          const onBase = claim.claim === '' && !(o.plant === 'base-in-command-check' && c.spec.kind !== 'command');
+          const onBase = (c.on_base === 'fails' || r.outcome !== 'passed') && !(o.plant === 'base-in-command-check' && c.spec.kind !== 'command');
           if (onBase) {
             const b = await baseCheckout({ worktree: claim.worktree, onto: claim.onto, claim: commit, own: c.own, dependencies: claim.baseDependencies ?? claim.dependencies ?? [], runs: [c.check] });
             try {
