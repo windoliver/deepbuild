@@ -7,6 +7,14 @@
       "wrong": [
         "    if (failedAtAssertion(runs.base.results.get(test.key))) continue;"
       ]
+    },
+    {
+      "find": [
+        "    if (needs.get(folder).every((test) => wrongProgram(runs, test))) {"
+      ],
+      "wrong": [
+        "    if (needs.get(folder).every((test) => !runs.carriedFiles.has(test.path) && wrongProgram(runs, test))) {"
+      ]
     }
   ]
 }
