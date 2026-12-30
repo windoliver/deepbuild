@@ -405,3 +405,65 @@ pub fn answer(hub: &Hub<'_>, c: &Map<String, Value>) -> Value {
     }
     written(store, &job, at).unwrap_or_else(|what| json!({"outcome": "failed", "what": what}))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn store(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("deep-579-seq-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    fn job() -> Job {
+        Job {
+            frames: 3,
+            frame_rate: [24, 1],
+            parts: vec!["mesh".into(), "density".into()],
+            seed: 579,
+        }
+    }
+
+    fn call(key: &str) -> Map<String, Value> {
+        let call = json!({"call": "seq_read", "key": key, "runner": "on"});
+        call.as_object().expect("a map").clone()
+    }
+
+    #[test]
+    fn a_key_that_is_not_32_hex_digits_is_refused_and_reads_nothing_outside_the_store() {
+        let outer = store("key");
+        let inner = outer.join("inner");
+        std::fs::create_dir_all(&inner).expect("the inner store");
+        let job = job();
+        written(&outer, &job, None).expect("an entry beside the store");
+        let key = job.key();
+        assert!(read(&call(&key), &outer).is_some());
+        assert!(read(&call(&format!("../{key}")), &inner).is_none());
+        assert!(read(&call(&key.to_uppercase()), &outer).is_none());
+        assert!(read(&call(&key[..31]), &outer).is_none());
+        let _ = std::fs::remove_dir_all(&outer);
+    }
+
+    #[test]
+    fn an_entry_another_build_marked_is_removed_and_rebuilt_naming_the_entry() {
+        let dir = store("build");
+        let job = job();
+        written(&dir, &job, None).expect("an entry");
+        let key = job.key();
+        let table = std::fs::read(dir.join(table_path(&key))).expect("the table");
+        let sha256 = sha256_hex(&table);
+        std::fs::remove_file(dir.join(kept_mark(&key, BUILD, &sha256))).expect("this build's mark");
+        std::fs::File::create(dir.join(kept_mark(&key, "another-build", &sha256)))
+            .expect("another build's mark");
+        let reply = read(&call(&key), &dir).expect("a reply");
+        assert_eq!(reply["verdict"], "PASS");
+        assert_eq!(reply["removed"].as_array().map(Vec::len), Some(1));
+        assert_eq!(reply["removed"][0]["entry"], entry_of(&key));
+        assert_eq!(reply["rebuilt"], json!([entry_of(&key)]));
+        assert_eq!(reply["frames"].as_array().map(Vec::len), Some(3));
+        assert!(dir.join(kept_mark(&key, BUILD, &sha256)).exists());
+        assert!(!dir.join(kept_mark(&key, "another-build", &sha256)).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
