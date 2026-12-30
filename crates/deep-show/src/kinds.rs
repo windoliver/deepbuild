@@ -961,6 +961,7 @@ mod installed;
 pub(crate) mod ladder;
 mod ladder_files;
 pub(crate) mod ladder_listing;
+mod ladder_skin;
 mod replies;
 
 pub(crate) fn installed_look(id: &str) -> Option<Vec<u8>> {

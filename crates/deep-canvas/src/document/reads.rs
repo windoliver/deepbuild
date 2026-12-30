@@ -49,12 +49,19 @@ pub(super) fn check(doc: &Value, kinds: &Registry, issues: &mut Vec<Issue>) {
     }
 }
 
+fn bone_rotation(target: &str) -> Option<&str> {
+    let (whole, number) = target.rsplit_once('/')?;
+    let one = whole.contains('#') && whole.ends_with("/at/rot");
+    (one && ["0", "1", "2", "3"].contains(&number)).then_some(whole)
+}
+
 fn targets(doc: &Value, kinds: &Registry) -> Vec<Issue> {
     let entries = |section: &str| entries_in(member(doc, section));
     let mut issues = Vec::new();
     for (id, driver) in entries("drivers") {
         if let Some(text) = member(driver, "target").and_then(Value::as_str) {
-            if let Ok(Err(what)) = Path::parse(text).map(|path| resolve(doc, &path, kinds)) {
+            let whole = bone_rotation(text).unwrap_or(text);
+            if let Ok(Err(what)) = Path::parse(whole).map(|path| resolve(doc, &path, kinds)) {
                 issues.push(Issue::error(
                     "ref_unresolved",
                     id,

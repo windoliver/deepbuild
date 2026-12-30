@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use deep_canvas::schedule::sha256_hex;
 use serde_json::{json, Value};
 
-use super::{ladder, Corpus, Example, Planted};
+use super::{ladder, ladder_files, ladder_skin, Corpus, Example, Planted};
 use crate::hub::Hub;
 
 const BODY_KIND: &str = "body@1.";
@@ -248,7 +248,8 @@ impl Hub<'_> {
         let set = &self.startup.sealed.set_digest;
         let corpus = self.corpus();
         let (held, _) = corpus.as_ref().map(held).unwrap_or_default();
-        let own = |document: &Value| -> BTreeSet<String> {
+        let own = |held: &Held<'_>| -> BTreeSet<String> {
+            let document = &held.document;
             let tables = [&document["controls"], &document["items"]];
             let all = tables.into_iter().filter_map(Value::as_object).flatten();
             let kinds = all.filter_map(|(_, v)| v["kind"].as_str().map(str::to_string));
@@ -256,12 +257,23 @@ impl Hub<'_> {
             let bodies = worlds.flat_map(|(_, w)| w["bodies"].as_object().into_iter().flatten());
             let body_kinds =
                 bodies.filter_map(|(_, b)| Some(format!("{BODY_KIND}{}", b["kind"].as_str()?)));
-            kinds.chain(body_kinds).collect()
+            let skin = (part == ladder_skin::SKIN).then(|| {
+                let files = ladder_files::named(document);
+                let read = |sha: &str| {
+                    let file = files.iter().find(|(named, _)| named == sha);
+                    file.map(|(_, bytes)| bytes.to_vec())
+                };
+                ladder_skin::uses(document, &read)
+            });
+            kinds
+                .chain(body_kinds)
+                .chain(skin.into_iter().flatten())
+                .collect()
         };
         let users: Vec<(&Held<'_>, BTreeSet<String>)> = held
             .iter()
             .filter(|h| h.module == part)
-            .map(|h| (h, own(&h.document)))
+            .map(|h| (h, own(h)))
             .collect();
         let listing = self.kinds_listing();
         let registries = [deep_canvas_input::kit::REGISTRY, "kind@1"];
@@ -276,11 +288,13 @@ impl Hub<'_> {
             .flat_map(|m| m["lists"].as_array().into_iter().flatten())
             .filter_map(|e| e["name"].as_str())
             .filter(|name| name.starts_with(BODY_KIND));
+        let skin = (part == ladder_skin::SKIN).then(ladder_skin::features);
         let named: BTreeSet<&str> = rows
             .flat_map(|row| row["entries"].as_array().into_iter().flatten())
             .filter(|e| e["available"] == true && e["module"] == part)
             .filter_map(|e| e["name"].as_str())
             .chain(body_kinds)
+            .chain(skin.into_iter().flatten())
             .collect();
         let mut uncovered = Vec::new();
         let mut entries = Vec::new();
