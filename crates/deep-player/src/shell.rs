@@ -136,9 +136,9 @@ impl Game {
     fn start_over(&mut self) {
         let mut run = self.run.take().expect("a game keeps its run");
         if let Clock::Read(readings) = &mut run.clock {
-            let last = readings.last_key_value().map(|(_, reading)| *reading);
-            if let Some(last) = last {
-                readings.entry(run.step).or_insert(last);
+            let last = readings.last_key_value().map(|(at, r)| (*at, *r));
+            if let Some((_, last)) = last.filter(|(at, _)| *at < run.step) {
+                readings.insert(run.step, last);
             }
         }
         let mut run = run.again();
