@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; each test runs the agent harness, which starts its read-only job through the supervisor's sandbox (Seatbelt on macOS, bubblewrap on Linux), with fake claude and codex programs" }

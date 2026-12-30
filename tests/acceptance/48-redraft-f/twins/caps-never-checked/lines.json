@@ -1,0 +1,14 @@
+{
+  "scripts/agent-harness.mjs": [
+    {
+      "find": [
+        "    if (priced && cost.usd > cap.usd) [stop, verdict, reason] = ['cost_cap', 'INCONCLUSIVE', `cost $${cost.usd} passed the $${cap.usd} cap, so the run was stopped`];",
+        "    else if (!priced && usage.tokens !== 'not captured' && total(usage.tokens) > cap.tokens) [stop, verdict, reason] = ['token_cap', 'INCONCLUSIVE', `${total(usage.tokens)} tokens passed the ${cap.tokens} token cap, so the run was stopped`];",
+        "    else if (interrupted) [stop, verdict, reason] = ['interrupted', 'INCONCLUSIVE', 'the harness was stopped by a signal'];"
+      ],
+      "wrong": [
+        "    if (interrupted) [stop, verdict, reason] = ['interrupted', 'INCONCLUSIVE', 'the harness was stopped by a signal'];"
+      ]
+    }
+  ]
+}
