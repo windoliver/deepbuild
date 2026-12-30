@@ -10,7 +10,8 @@ export type Name = string | { name: string; unit?: string; range?: [number, numb
 export interface Feel { coyote: number; buffer: number; to_run: number; to_stop: number; turn: number; air: number }
 export interface Box { x0: number; y0: number; x1: number; y1: number }
 export interface SideForm {
-  units: { pos: Name; facing?: Name; alive?: Name; side?: Name; hp?: Name; self?: number };
+  units: { pos: Name; facing?: Name; alive?: Name; side?: Name; hp?: Name; self?: number | Name };
+  switch?: string;
   regions?: Record<string, Box>;
   body: { w: number; h: number };
   run: number;
@@ -26,7 +27,8 @@ export const SIDE_REFUSES = 'reads another form of the play interface, and this 
 
 export interface Box3 { min: [number, number, number]; max: [number, number, number] }
 export interface SpaceForm {
-  units: { pos: Name; yaw?: Name; pitch?: Name; alive?: Name; side?: Name; hp?: Name; self?: number };
+  units: { pos: Name; yaw?: Name; pitch?: Name; alive?: Name; side?: Name; hp?: Name; self?: number | Name };
+  switch?: string;
   nav: string;
   regions?: Record<string, Box3>;
   move: string;
@@ -106,9 +108,26 @@ export const UNITS: ReadonlySet<string> = new Set([
 
 export const pathOf = (n: Name): string => (typeof n === 'string' ? n : n.name);
 
+export type Row = number | string;
+export const selfRow = (units: { self?: number | Name }): Row => (units.self === undefined ? 0 : typeof units.self === 'number' ? units.self : pathOf(units.self));
+export const rowReads = (row: Row): string[] => (typeof row === 'string' ? [row] : []);
+export function rowAt(row: Row, values: Record<string, unknown[]>, k: number): number {
+  if (typeof row === 'number') return row;
+  const own = values[row]?.[k];
+  return Number((Array.isArray(own) ? own[0] : own) ?? NaN);
+}
+
+export interface Party { self: string; pos: string; alive?: string }
+export function partyOf(play: PlayIface | undefined): Party | undefined {
+  const units = play?.side?.units ?? play?.space?.units;
+  const self = units && selfRow(units);
+  if (!units || typeof self !== 'string') return undefined;
+  return { self, pos: pathOf(units.pos), ...(units.alive === undefined ? {} : { alive: pathOf(units.alive) }) };
+}
+
 /** Every name the interface declares, by the name an expression or a message uses: `turn`, `hp`, a value's key. */
-export function declared(play: PlayIface): { name: string; at: Name; row?: number }[] {
-  const out: { name: string; at: Name; row?: number }[] = [];
+export function declared(play: PlayIface): { name: string; at: Name; row?: Row }[] {
+  const out: { name: string; at: Name; row?: Row }[] = [];
   const me = play.units?.self ?? 0;
   for (const k of ['turn', 'accepted', 'refused'] as const) if (play[k] !== undefined) out.push({ name: k, at: play[k]! });
   for (const group of [play.rewards, play.values]) for (const [k, v] of Object.entries(group ?? {})) out.push({ name: k, at: v });
@@ -119,9 +138,11 @@ export function declared(play: PlayIface): { name: string; at: Name; row?: numbe
       const at = (form as Record<string, Name | undefined> | undefined)?.[k];
       if (at === undefined || seen.has(k)) continue;
       seen.add(k);
-      out.push({ name: k, at, row: (form && 'self' in form ? form.self : undefined) ?? 0 });
+      out.push({ name: k, at, row: form && 'self' in form ? selfRow(form) : 0 });
     }
   }
+  const own = (play.side?.units ?? play.space?.units)?.self;
+  if (own !== undefined && typeof own !== 'number' && !seen.has('self')) out.push({ name: 'self', at: own });
   if (play.team) {
     const { ball, controlled, score, call } = play.team;
     for (const [name, at] of Object.entries({ controlled, score, call, 'ball.pos': ball.pos, 'ball.vel': ball.vel, 'ball.holder': ball.holder })) out.push({ name, at });
@@ -322,12 +343,17 @@ function bound(e: Node, read: (id: string) => At): At {
   }
 }
 
-interface Place { path: string; row: number }
+interface Place { path: string; row: Row }
 const placesOf = (play: PlayIface | undefined): Map<string, Place> => new Map((play ? declared(play) : []).map((d) => [d.name, { path: pathOf(d.at), row: d.row ?? 0 }]));
 function numberOf(v: unknown, row: number): number {
   const x = Array.isArray(v) ? v[row] : v;
   return typeof x === 'boolean' ? Number(x) : x === null ? NaN : Number(x ?? 0);
 }
+const numberAt = (v: unknown, row: Row, values: Values, k: number): number => {
+  const at = rowAt(row, values, k);
+  return Number.isInteger(at) && at >= 0 ? numberOf(v, at) : NaN;
+};
+const readsOf = (places: Place[]): string[] => [...new Set(places.flatMap((p) => [p.path, ...rowReads(p.row)]))];
 const indexed = (id: string): Place => {
   const [, path = id, row = '0'] = /^(.+)\[(\d+)\]$/.exec(id) ?? [];
   return { path, row: Number(row) };
@@ -336,7 +362,7 @@ function boundTo(tree: Node, where: (id: string) => Place, values: Values): At {
   return bound(tree, (id) => {
     const { path, row } = where(id);
     const list = values[path] ?? [];
-    return (k) => numberOf(list[k], row);
+    return (k) => numberAt(list[k], row, values, k);
   });
 }
 
@@ -352,7 +378,7 @@ export function goalTest(when: string, play: PlayIface | undefined): { reads: st
   const where = (id: string): Place => names.get(id) ?? indexed(id);
   let last: { values: Values; at: At } | undefined;
   return {
-    reads: [...new Set(ids.map((id) => where(id).path))],
+    reads: readsOf(ids.map(where)),
     at: (values, k) => holds((last?.values === values ? last : (last = { values, at: boundTo(tree, where, values) })).at(k)),
   };
 }
@@ -363,20 +389,42 @@ export function regionTest(when: { region: string; unit?: number }, play: PlayIf
   const box = space.regions?.[when.region];
   if (!box) throw Error(`the goal reaches the region ${when.region}, which the space form doesn't declare`);
   const path = pathOf(space.units.pos);
-  const row = when.unit ?? space.units.self ?? 0;
+  const row = when.unit ?? selfRow(space.units);
   return {
-    reads: [path],
+    reads: [path, ...rowReads(row)],
     at: (values, k) => {
-      const units = values[path]?.[k];
-      const p = !Array.isArray(units) ? undefined : Array.isArray(units[0]) ? units[row] : row === 0 ? units : undefined;
-      return Array.isArray(p) && inBox(box, p.map(Number));
+      const p = unitAt(values[path]?.[k], rowAt(row, values, k));
+      return p !== undefined && inBox(box, p);
     },
   };
 }
 
+export interface Home { region: string; unit: number }
+const HOMES = 8;
+
+export function everyTest(when: { every: Home[] }, play: PlayIface | undefined): { reads: string[]; at: (values: Values, k: number) => boolean; away: (values: Values, k: number) => Home[] } {
+  const form = play?.side ?? play?.space;
+  if (!form) throw Error('a goal of every is a side or space interface\'s, and this play interface declares neither form');
+  if (!Array.isArray(when.every) || when.every.length < 1 || when.every.length > HOMES) throw Error(`a goal of every lists 1 to ${HOMES} regions, each with its unit`);
+  const homes = when.every.map((home) => {
+    if (!(Number.isInteger(home.unit) && home.unit >= 0)) throw Error(`the goal's region ${home.region} names the unit ${String(home.unit)}, which is no unit's index`);
+    const flat = play!.side?.regions?.[home.region];
+    const box = flat ? undefined : play!.space?.regions?.[home.region];
+    if (!flat && !box) throw Error(`the goal reaches the region ${home.region}, which the ${play!.side ? 'side' : 'space'} form doesn't declare`);
+    const holds = (p: number[]): boolean => (flat ? p[0]! >= flat.x0 && p[0]! <= flat.x1 && p[1]! >= flat.y0 && p[1]! <= flat.y1 : inBox(box!, p));
+    return { home, holds };
+  });
+  const path = pathOf(form.units.pos);
+  const away = (values: Values, k: number): Home[] => homes.filter(({ home, holds }) => {
+    const p = unitAt(values[path]?.[k], home.unit);
+    return !p || !holds(p);
+  }).map(({ home }) => home);
+  return { reads: [path], at: (values, k) => away(values, k).length === 0, away };
+}
+
 export interface Laps { ends: number[]; passed: { gate: string; step: number }[] }
 
-const unitAt = (units: unknown, row: number): number[] | undefined => {
+export const unitAt = (units: unknown, row: number): number[] | undefined => {
   const p = !Array.isArray(units) ? undefined : Array.isArray(units[0]) ? units[row] : row === 0 ? units : undefined;
   return Array.isArray(p) ? p.map(Number) : undefined;
 };
@@ -394,7 +442,7 @@ export function gateTest(when: { gates: string[]; laps?: number; unit?: number }
   const laps = when.laps ?? 1;
   if (!(Number.isInteger(laps) && laps >= 1)) throw Error(`a goal of gates counts 1 lap or more, not ${laps}`);
   const path = pathOf(vehicle.units.pos);
-  const row = when.unit ?? vehicle.units.self ?? 0;
+  const row = when.unit ?? selfRow(vehicle.units);
   const seen = new WeakMap<object, Laps>();
   const lapsOf = (values: Values): Laps => {
     const list = values[path] ?? [];
@@ -404,7 +452,7 @@ export function gateTest(when: { gates: string[]; laps?: number; unit?: number }
     let next = 0;
     let inside = false;
     for (let k = 0; k < list.length; k++) {
-      const p = unitAt(list[k], row);
+      const p = unitAt(list[k], rowAt(row, values, k));
       const now = p !== undefined && inBox(boxes[next]!, p);
       if (now && !inside) {
         out.passed.push({ gate: when.gates[next]!, step: k });
@@ -419,7 +467,7 @@ export function gateTest(when: { gates: string[]; laps?: number; unit?: number }
     seen.set(list, out);
     return out;
   };
-  return { reads: [path], at: (values, k) => (lapsOf(values).ends[laps - 1] ?? Infinity) <= k, laps: lapsOf };
+  return { reads: [path, ...rowReads(row)], at: (values, k) => (lapsOf(values).ends[laps - 1] ?? Infinity) <= k, laps: lapsOf };
 }
 
 export interface RuleTest { reads: string[]; over: (values: Values) => { at: (k: number) => boolean; named: (k: number) => Record<string, number> } }
@@ -432,10 +480,10 @@ export function ruleTest(rule: string, expression: string, play: PlayIface | und
   if (undeclared !== undefined) throw Error(`play.missing: the rule ${rule} reads ${undeclared}, which the play interface doesn't declare`);
   const where = (id: string): Place => names.get(id)!;
   return {
-    reads: [...new Set(ids.map((id) => where(id).path))],
+    reads: readsOf(ids.map(where)),
     over: (values) => {
       const at = boundTo(tree, where, values);
-      return { at: (k) => holds(at(k)), named: (k) => Object.fromEntries(ids.map((id) => [id, numberOf(values[where(id).path]?.[k], where(id).row)])) };
+      return { at: (k) => holds(at(k)), named: (k) => Object.fromEntries(ids.map((id) => [id, numberAt(values[where(id).path]?.[k], where(id).row, values, k)])) };
     },
   };
 }

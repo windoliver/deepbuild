@@ -42,11 +42,16 @@ impl Grid {
     }
 }
 
+struct Pressed {
+    serial: u32,
+    value: Value,
+}
+
 enum Kind {
     Point {
         grid: Option<Grid>,
         focus: [i64; 2],
-        pressed: bool,
+        pressed: Option<Pressed>,
     },
     Text {
         spec: TextSpec,
@@ -82,7 +87,7 @@ impl Games {
                         .and_then(Value::as_str)
                         .and_then(|set| Grid::of(doc, set)),
                     focus: [0, 0],
-                    pressed: false,
+                    pressed: None,
                 },
                 "text" => Kind::Text {
                     spec: TextSpec::of(c)?,
@@ -105,6 +110,12 @@ impl Games {
             list: controls.into_iter().flatten().filter_map(game).collect(),
         }
     }
+
+    pub(super) fn pressed(&self) -> bool {
+        let held =
+            |game: &Game| matches!(&game.kind, Kind::Point { pressed, .. } if pressed.is_some());
+        self.list.iter().any(held)
+    }
 }
 
 fn placed(phase: &str, button: &str, cell: Option<[i64; 2]>, held: [bool; 2]) -> Value {
@@ -121,13 +132,35 @@ fn wrote(appended: usize, dropped: usize, value: Value) -> Value {
 }
 
 impl Session {
+    pub(super) fn point_ends(&mut self, t: i64) -> Value {
+        let mut ended = wrote(0, 0, Value::Null);
+        for at in 0..self.games.list.len() {
+            let Kind::Point { pressed, .. } = &mut self.games.list[at].kind else {
+                continue;
+            };
+            if let Some(Pressed { serial, mut value }) = pressed.take() {
+                value["phase"] = json!("release");
+                self.end(t);
+                ended = self.game_entries_by(at, vec![value], t, serial);
+            }
+        }
+        ended
+    }
+
     fn game_entries(&mut self, at: usize, values: Vec<Value>, t: i64) -> Value {
+        let serial = match self.games.list[at].document {
+            true => self.next_serial(),
+            false => self.serial,
+        };
+        self.game_entries_by(at, values, t, serial)
+    }
+
+    fn game_entries_by(&mut self, at: usize, values: Vec<Value>, t: i64, serial: u32) -> Value {
         let last = values.last().cloned().unwrap_or(Value::Null);
         if !self.games.list[at].document {
             return wrote(0, 0, last);
         }
         let id = self.games.list[at].id.clone();
-        let serial = self.next_serial();
         let (appended, mut dropped) = (values.len(), 0);
         for value in values {
             let entry = Entry::new(t, id.clone(), value, Writer::You, Some(serial));
@@ -243,8 +276,8 @@ impl Session {
             Kind::Point { grid, pressed, .. } => {
                 let cell = grid.as_ref().and_then(|grid| grid.cell_at(w));
                 match phase {
-                    "down" => cell.filter(|_| !*pressed).map(Some),
-                    "up" => pressed.then_some(cell),
+                    "down" => cell.filter(|_| pressed.is_none()).map(Some),
+                    "up" => pressed.is_some().then_some(cell),
                     _ => None,
                 }
             }
@@ -257,8 +290,7 @@ impl Session {
         }
         let down = phase == "down";
         self.advance(t, !down);
-        if let Kind::Point { pressed, focus, .. } = &mut self.games.list[at].kind {
-            *pressed = down;
+        if let Kind::Point { focus, .. } = &mut self.games.list[at].kind {
             *focus = cell.unwrap_or(*focus);
         }
         let value = match down {
@@ -271,7 +303,12 @@ impl Session {
                 placed("release", button, cell, [mods.shift, mods.cmd])
             }
         };
-        Some(Ok(self.game_entries(at, vec![value], t)))
+        let done = self.game_entries(at, vec![value.clone()], t);
+        let serial = self.serial;
+        if let Kind::Point { pressed, .. } = &mut self.games.list[at].kind {
+            *pressed = down.then_some(Pressed { serial, value });
+        }
+        Some(Ok(done))
     }
 
     pub(super) fn game_op(

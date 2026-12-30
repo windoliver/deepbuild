@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: kinds.test.ts builds the full deep-show with cargo, or takes it from DEEP_BIN_DIR, then dumps its kinds and plays one deep_kinds call per kind the canvas skill lists" }

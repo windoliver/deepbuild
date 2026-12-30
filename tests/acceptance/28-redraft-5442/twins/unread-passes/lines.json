@@ -1,0 +1,18 @@
+{
+  "scripts/benchmark.mjs": [
+    {
+      "find": ["  const off = references.some((reference) => hardware.every((key) => machine?.[key] === reference[key])) ? []"],
+      "wrong": ["  const off = references.some((reference) => hardware.every((key) => (machine?.[key] ?? reference[key]) === reference[key])) ? []"]
+    },
+    {
+      "find": [
+        "  off.push(...conditions.filter(([key, value]) => machine?.[key] !== value).map(([key, value, label]) => `${label} is ${JSON.stringify(machine?.[key] ?? null)}, not ${JSON.stringify(value)}`));",
+        "  if (!machine?.macosBuild) off.push('the macOS build is missing');"
+      ],
+      "wrong": [
+        "  off.push(...conditions.filter(([key, value]) => (machine?.[key] ?? value) !== value).map(([key, value, label]) => `${label} is ${JSON.stringify(machine?.[key] ?? null)}, not ${JSON.stringify(value)}`));",
+        "  if (machine?.macosBuild === '') off.push('the macOS build is missing');"
+      ]
+    }
+  ]
+}

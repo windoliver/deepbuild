@@ -594,6 +594,7 @@ pub struct Job {
     /// #231: `readings: [{t, handle, value?, state?, as_of?}]`: the record's changes on the
     /// film's clock, which a frame at or after `t` reads.
     pub readings: Vec<Value>,
+    pub clock: Option<Value>,
 }
 
 impl Default for Job {
@@ -643,6 +644,7 @@ impl Default for Job {
             share: Value::Null,
             draft: false,
             readings: Vec::new(),
+            clock: None,
         }
     }
 }
@@ -831,6 +833,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
         gif: own("gif"),
         sheet: own("sheet"),
         gltf: c.get("gltf").cloned().unwrap_or(Value::Null),
+        clock: c.get("clock").cloned(),
         mattes: c.get("mattes").cloned(),
         web: own("web"),
         print: c.get("target").and_then(|t| t.get("page")).cloned(),

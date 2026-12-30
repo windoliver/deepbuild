@@ -1,8 +1,12 @@
 use std::path::PathBuf;
 
 fn main() {
-    let record = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("a manifest folder"))
-        .join("../../benchmarks/step-blocks.json");
+    let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("a manifest folder"));
+    println!(
+        "cargo:rustc-env=DEEP_LOGIC_SOURCES={}",
+        deep_source_digest::fingerprint(&dir)
+    );
+    let record = dir.join("../../benchmarks/step-blocks.json");
     println!("cargo:rerun-if-changed={}", record.display());
     let text = std::fs::read_to_string(&record).unwrap_or_else(|e| {
         panic!(

@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/kinds/replies.rs": [
+    {
+      "find": ["            l[\"stability\"] = e[\"stability\"].clone();"],
+      "wrong": [
+        "            l[\"stability\"] = e[\"stability\"].clone();",
+        "            if let Some(o) = l.as_object_mut() {",
+        "                o.remove(\"range\");",
+        "            }"
+      ]
+    }
+  ]
+}

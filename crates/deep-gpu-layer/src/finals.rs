@@ -8,6 +8,7 @@ use deep_canvas_scene3d::light;
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::seam::Clock;
 use deep_scene3d_render::path::guiding::{Guiding, Record, Tree};
+use deep_scene3d_render::path::manifold::Caustics;
 use deep_scene3d_render::path::{self, tiles, Caught, Failure, Final, Finish, Stop, Traced};
 use serde_json::{json, Map, Value};
 
@@ -19,6 +20,7 @@ use crate::view3d_args::Args;
 use crate::view3d_reply::{write_named, Row};
 use crate::{App, Planted};
 
+pub(crate) mod manifold;
 mod matched;
 use matched::{matched, mean_log_bgra, still_log, Reference, AS_LIVE};
 
@@ -49,7 +51,7 @@ pub(crate) fn shutter(
         .collect()
 }
 
-pub const PLANTED: [&str; 11] = [
+pub const PLANTED: [&str; 12] = [
     "seed_from_render_order",
     "nan_in_frame_12",
     "final_falls_back_to_raster",
@@ -61,11 +63,13 @@ pub const PLANTED: [&str; 11] = [
     LEAVES_LOSS,
     IN_COMPLETION_ORDER,
     KEPT_FROM_PREVIOUS_FRAME,
+    IGNORES_IOR_RATIO,
 ];
 
 const LEAVES_LOSS: &str = "loss_leaves_files_and_drops_frames";
 const IN_COMPLETION_ORDER: &str = "train_in_completion_order";
 const KEPT_FROM_PREVIOUS_FRAME: &str = "tree_kept_from_previous_frame";
+const IGNORES_IOR_RATIO: &str = "manifold_ignores_ior_ratio";
 
 fn planted(app: Option<Planted>, name: &str) -> bool {
     matches!(app, Some(Planted::Named(n)) if n == name)
@@ -82,6 +86,7 @@ pub(crate) struct Asked {
     alpha: bool,
     stop: Option<Stop>,
     guiding: Option<Guiding>,
+    caustics: Option<Caustics>,
     iou: f64,
     exposure: f64,
     oracle: Option<(PathBuf, u64)>,
@@ -197,6 +202,7 @@ pub(crate) fn asked(
         alpha,
         stop,
         guiding,
+        caustics: manifold::caustics(path)?,
         iou: unit("iou", 0.99)?,
         exposure: unit("exposure", 0.33)?,
         oracle,
@@ -709,6 +715,7 @@ impl Run {
                 "denoise": if omits { Value::Null } else { denoise },
                 "stop": asked.stop.map(|s| json!({"noise": s.noise, "min": s.min, "every": s.every})),
                 "guiding": asked.guiding.map(|g| json!({"train_samples": g.train_samples, "max_nodes": g.max_nodes, "bsdf_fraction": g.bsdf_fraction})),
+                "caustics": asked.caustics.map(|c| json!({"max_iterations": c.max_iterations, "max_chain": c.max_chain})),
             },
             "planted": named,
         });

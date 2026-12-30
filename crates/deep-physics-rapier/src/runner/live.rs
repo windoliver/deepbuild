@@ -171,7 +171,10 @@ impl Session {
             stale_rows: Vec::new(),
         };
         let key = s.key();
-        s.baked = s.store.as_deref().and_then(|d| stored(d, &key));
+        s.baked = s
+            .store
+            .as_deref()
+            .and_then(|d| stored(&s.run.cache, d, &key));
         let reply = json!({"ok": true, "key": key, "baked": s.baked.is_some(),
                            "track_hash": track::hash(&s.track.entries), "track": s.track.json()});
         Ok((s, reply))

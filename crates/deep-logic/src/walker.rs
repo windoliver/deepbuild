@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use crate::bad;
 use crate::driver::{self, Act, Controls, Course, Wheel};
 use crate::grid_bot::{me, plays, Iface, Seat};
+use crate::party::{self, Party};
 use crate::piece::{h64, Piece};
 use crate::track::Given;
 use crate::world::World;
@@ -126,6 +127,7 @@ pub struct Walker {
     jitter: u64,
     seed: u64,
     me: usize,
+    pub party: Party,
     step_rate: f64,
     moves: usize,
     move_right: bool,
@@ -190,6 +192,7 @@ impl Walker {
     pub fn of(
         (bot, iface, play, piece, seed): Seat<'_>,
         (rides, plants): (&Rides, Plants),
+        (legs, party_plants): (Option<&Value>, party::Plants),
     ) -> Result<Option<Walker>, Value> {
         let Some(params) = bot.get("walker") else {
             return Ok(None);
@@ -227,7 +230,7 @@ impl Walker {
         let step_rate = 705_600_000.0 / piece.items[item].step as f64;
         let mut courses = rides.courses.iter();
         let mut to = Vec::new();
-        for leg in deep_canvas::document::elements_in(params.get("to")) {
+        for leg in deep_canvas::document::elements_in(party::regions(Some(params), legs)) {
             let Some(d) = leg.get("drive") else {
                 to.push(Leg::Region(region(leg.as_str().unwrap_or_default())?));
                 continue;
@@ -289,6 +292,8 @@ impl Walker {
                 "a walker bot's every is 1 or more steps, its max_turn above 0 and its jitter 0 or more",
             ));
         }
+        let mut party = Party::of(params, legs, space, iface, party_plants);
+        let to = party.planned(to);
         let centres = graph.nodes.iter().map(nav::floor_point).collect();
         Ok(Some(Walker {
             graph,
@@ -305,6 +310,7 @@ impl Walker {
             jitter: jitter as u64,
             seed,
             me: me(space),
+            party,
             step_rate,
             moves,
             move_right: iface.actions[moves].action.as_deref() == Some("right"),
@@ -429,7 +435,22 @@ impl Walker {
         (h64(&bytes) % (self.jitter + 1)) as i64
     }
 
+    fn take_over(&mut self, unit: usize) {
+        self.me = unit;
+        self.last = None;
+        self.route.clear();
+        self.planned = false;
+        self.press = None;
+        self.rising = false;
+        self.last_y = None;
+        self.riding = None;
+    }
+
     pub fn act(&mut self, k: i64, world: &World, iface: &Iface) -> Vec<(usize, Option<Given>)> {
+        let controlled = iface.controlled(world, self.me);
+        if controlled != self.me {
+            self.take_over(controlled);
+        }
         let Some(p) = iface.pos(world, self.me) else {
             return Vec::new();
         };
@@ -456,10 +477,30 @@ impl Walker {
         };
         self.last = Some((k, p, seated));
         let mut out = Vec::new();
-        while self.next < self.to.len() && self.done(self.next, p, seated) {
+        while self.next < self.to.len() {
+            let at = iface.pos(world, self.party.unit(self.next, self.me));
+            if !at.is_some_and(|at| self.done(self.next, at, seated)) {
+                break;
+            }
             self.next += 1;
             self.route.clear();
             self.planned = false;
+        }
+        let turn = self.party.turn(self.next, self.me, world, iface);
+        if !matches!(turn, party::Turn::Own) {
+            if listed(self.moves) {
+                self.send(&mut out, [0, 0]);
+            }
+            if let (Turn::Stick { right, .. }, true) = (&self.turn, self.turned != 0) {
+                let of = u32::from(*right);
+                self.turned = 0;
+                let values = [0, 0];
+                out.push((self.turns, Some(Given::Action { tag: 1, of, values })));
+            }
+            if let party::Turn::Press(switch) = turn {
+                out.push((switch, None));
+            }
+            return out;
         }
         let car = match self.to.get(self.next) {
             None => {

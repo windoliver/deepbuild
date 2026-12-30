@@ -228,18 +228,19 @@ export class Stacks {
     return named.length ? { uncounted: named.join('; ') } : {};
   }
   /** The start a check's stack needs now, for the lanes: the median of each start step that will run, the per-run part, and the wait for a free stack. */
-  async expectedStart(folder: string, worktree: string): Promise<number> {
+  async expectedStart(folder: string, worktree: string, want: Partial<Pick<StackWant, 'base' | 'fresh'>> = {}): Promise<number> {
     if (!this.wanted(folder)) return 0;
     const rows = await this.o.raw(`SELECT json_extract(data, '$.steps') AS steps FROM events WHERE kind = 'stack.served' ORDER BY log_pos DESC LIMIT 20`) as { steps: string }[];
     const ran = rows.flatMap((r) => JSON.parse(r.steps) as { step: string; status: string; ms: number }[]).filter((s) => s.status === 'ran');
     const of = (step: string): number => median(ran.filter((s) => s.step === step).map((s) => s.ms));
     const w = this.warm.get(worktree);
     const keys = await this.o.environment.keys(folder).catch(() => undefined);
-    const last = w?.stack.last;
+    const last = want.fresh ? undefined : w?.stack.last;
     const steps = (['services', 'install', 'migrate', 'seed'] as const).filter((s) => !keys || !last || keys[s] !== last[s]);
     const pool = (await this.o.leases().kinds()).find((k) => k.name === 'stack.slot')?.match ?? '';
     const free = w !== undefined || this.warm.size < Number(/\d+/.exec(pool)?.[0] ?? 0) || this.reclaimable() !== undefined;
-    return steps.reduce((n, s) => n + of(s), 0) + of('clone') + of('app') + (free ? 0 : this.waitMs());
+    const reused = want.base && w !== undefined && keys?.services === w.stack.servicesKey;
+    return steps.filter((s) => !reused || s !== 'install').reduce((n, s) => n + of(s), 0) + of('clone') + of('app') + (free ? 0 : this.waitMs());
   }
 
   /** Sessions retained by the core until their stack's keys have been released. */

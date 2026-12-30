@@ -21,13 +21,18 @@ afterAll(() => {
   for (const pid of started) try { process.kill(pid); } catch { /* gone */ }
   for (const dir of made) removeHome(dir);
 });
-/** A home with nothing of DeepBuild, and an environment that reaches no agent, no service manager and no real home. */
+/** A home with nothing of DeepBuild, whose PATH holds a stand-in Claude Code, node alone and the system's folders, so setup reaches no installer, no service manager and no real home. */
 function fresh(): { home: string; env: NodeJS.ProcessEnv; tmp: string } {
   const tmp = temp();
   const home = join(tmp, 'h');
   mkdirSync(home);
   writeFileSync(join(tmp, 'confirm'), 'confirmed\n');
-  const env: NodeJS.ProcessEnv = { HOME: home, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, SHELL: '/bin/sh', DEEP_HUB_TEST_CONFIRM: join(tmp, 'confirm'), XDG_CONFIG_HOME: join(home, '.config') };
+  mkdirSync(join(tmp, 'node'));
+  symlinkSync(process.execPath, join(tmp, 'node', 'node'));
+  mkdirSync(join(tmp, 'agent'));
+  writeFileSync(join(tmp, 'agent', 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  writeFileSync(join(tmp, 'installer.sh'), "#!/bin/sh\necho 'a test reached the agent installer' >&2\nexit 1\n");
+  const env: NodeJS.ProcessEnv = { HOME: home, PATH: `${join(tmp, 'agent')}:${join(tmp, 'node')}:/usr/bin:/bin`, SHELL: '/bin/sh', DEEP_HUB_TEST_CONFIRM: join(tmp, 'confirm'), DEEP_HUB_TEST_INSTALLER: join(tmp, 'installer.sh'), XDG_CONFIG_HOME: join(home, '.config') };
   return { home, env, tmp };
 }
 function withManager(name: string, script: (tmp: string) => string) {

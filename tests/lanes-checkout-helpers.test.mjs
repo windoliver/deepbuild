@@ -19,3 +19,14 @@ test('a lane builds the deep-evidence a package\'s tests read through ../src fro
   assert.equal(result.status, 0, dump(result));
   assert.equal(existsSync(join(box.repo, 'target', 'debug', 'deep-evidence')), true);
 });
+
+test('a lane builds the deep-hook a CLI test reads from a checkout\'s target/ the main watch emptied before it runs them, as a fresh home\'s first command sets up through it (#6545)', (t) => {
+  const box = sandbox(t);
+  cargoRepo(box);
+  write(box.repo, 'packages/cli/test/first.test.mjs', "import assert from 'node:assert/strict';\nimport { existsSync } from 'node:fs';\nimport { fileURLToPath } from 'node:url';\nimport test from 'node:test';\ntest('finds the checkout\\'s deep-hook', () => assert.equal(existsSync(fileURLToPath(new URL('../../../target/debug/deep-hook', import.meta.url))), true));\n");
+  write(box.repo, 'driver.mjs', "import { runLanes } from './scripts/lanes.mjs';\nprocess.exitCode = runLanes([{ name: 'cli', fix: 'none', commands: [[process.execPath, '--test', 'packages/cli/test/first.test.mjs']] }]);\n");
+  assert.equal(existsSync(join(box.repo, 'target')), false);
+  const result = run(box, process.execPath, ['driver.mjs']);
+  assert.equal(result.status, 0, dump(result));
+  assert.equal(existsSync(join(box.repo, 'target', 'debug', 'deep-hook')), true);
+});

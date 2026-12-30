@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "      claim: claim.claim, snapshot: commit, verdict: judged.outcome, smallest: judged.smallest, checks: claim.checks.map((c) => rows.find((x) => x.check === c.check)!), ...(listed.length ? { directives: listed } : {}),"
+      ],
+      "wrong": [
+        "      claim: claim.claim, snapshot: commit, verdict: judged.outcome, smallest: null, checks: claim.checks.map((c) => rows.find((x) => x.check === c.check)!), ...(listed.length ? { directives: listed } : {}),"
+      ]
+    }
+  ]
+}

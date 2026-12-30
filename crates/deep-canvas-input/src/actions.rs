@@ -6,7 +6,7 @@ use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Map, Value};
 
 use crate::keys::{bound_by, chord_label, pad_glyph, Bound, Layout};
-use crate::look::{Lock, Motion, Sums, RELEASE_KEY};
+use crate::look::{Lock, Motion, Sums, LOCK_ENDS, RELEASE_KEY};
 use crate::pads::{pulled, Reading, Stick, PRECISIONS, SHAPES, STICKS, TRIGGERS};
 
 pub const KIND: &str = "actions";
@@ -650,6 +650,7 @@ struct Down {
     action: usize,
     by: Bound,
     slot: u32,
+    serial: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -723,7 +724,6 @@ pub struct Live {
     held: Vec<Held>,
     downs: Vec<Down>,
     latched: Vec<(usize, usize)>,
-    away: Vec<String>,
     pending: Vec<Wrote>,
     sticks: Vec<[Axis<[i32; 2]>; 2]>,
     triggers: Vec<[Axis<i32>; 2]>,
@@ -749,7 +749,6 @@ impl Live {
             held: Vec::new(),
             downs: Vec::new(),
             latched: Vec::new(),
-            away: Vec::new(),
             pending: Vec::new(),
             lock: Lock::default(),
             looks: Sums::default(),
@@ -786,8 +785,8 @@ impl Live {
         self.specs.iter().find(takes).map(|spec| spec.id.as_str())
     }
 
-    pub fn lock_on(&mut self, button: &str) -> bool {
-        self.looks_with(button).is_some() && self.lock.take()
+    pub fn lock_on(&mut self, button: &str, serial: u32) -> bool {
+        self.looks_with(button).is_some() && self.lock.take(serial)
     }
 
     pub fn unlock(&mut self) -> bool {
@@ -801,12 +800,38 @@ impl Live {
             return None;
         }
         let mut out = self.due(t);
-        let ends = self.specs.iter().filter(|s| s.look.is_some() && s.lock_end);
-        out.extend(ends.map(|spec| Wrote::new(t, &spec.id, json!({"lock_end": "esc"}), serial)));
+        out.extend(self.lock_ends(LOCK_ENDS[0], t, serial));
         Some(out)
     }
 
-    fn releases(&mut self, gone: impl Fn(&Bound, u32) -> bool, t: i64, serial: u32) -> Vec<Wrote> {
+    fn lock_ends(&self, cause: &str, t: i64, serial: u32) -> Vec<Wrote> {
+        let ends = self.specs.iter().filter(|s| s.look.is_some() && s.lock_end);
+        ends.map(|spec| Wrote::new(t, &spec.id, json!({"lock_end": cause}), serial))
+            .collect()
+    }
+
+    pub fn left(&mut self, cause: &str, t: i64) -> Vec<Wrote> {
+        let locked = self.unlock();
+        let mut out = self.due(t);
+        self.held.clear();
+        let ahead = std::mem::take(&mut self.pending).into_iter();
+        let motion = ahead.filter(|w| w.value.get("repeat").is_none());
+        out.extend(motion.map(|w| Wrote { t, ..w }));
+        let last = self.downs.iter().map(|down| down.serial).max();
+        out.extend(self.releases(|_, _| true, t, None));
+        if locked {
+            let serial = last.unwrap_or(0).max(self.lock.serial());
+            out.extend(self.lock_ends(cause, t, serial));
+        }
+        out
+    }
+
+    fn releases(
+        &mut self,
+        gone: impl Fn(&Bound, u32) -> bool,
+        t: i64,
+        serial: Option<u32>,
+    ) -> Vec<Wrote> {
         let (out, kept): (Vec<Down>, Vec<Down>) = std::mem::take(&mut self.downs)
             .into_iter()
             .partition(|d| gone(&d.by, d.slot));
@@ -818,6 +843,7 @@ impl Live {
         out.into_iter()
             .map(|down| {
                 let value = json!({"release": down.action});
+                let serial = serial.unwrap_or(down.serial);
                 Wrote::new(t, &specs[down.control].id, value, serial)
             })
             .collect()
@@ -831,7 +857,7 @@ impl Live {
             Bound::Key(chord) => holds(by, code) && chord.split('+').all(|k| !down.contains(k)),
             Bound::Pad(_) => false,
         };
-        self.releases(gone, t, serial)
+        self.releases(gone, t, Some(serial))
     }
 
     fn resolved_again(&self, doc: &Value, code: &str, t: i64, released: Vec<Wrote>) -> Vec<Wrote> {
@@ -850,26 +876,6 @@ impl Live {
             None => w,
         };
         released.into_iter().map(again).collect()
-    }
-
-    pub fn let_go_elsewhere(&mut self, code: &str) -> bool {
-        if !self.down.contains(code) || self.away.iter().any(|c| c == code) {
-            return false;
-        }
-        self.held.retain(|held| !holds(&held.by, code));
-        self.away.push(code.to_string());
-        true
-    }
-
-    pub fn returned(&mut self, t: i64, serial: u32) -> Vec<Wrote> {
-        if self.away.is_empty() {
-            return Vec::new();
-        }
-        let mut out = self.due(t);
-        for code in std::mem::take(&mut self.away) {
-            out.extend(self.let_go(&code, t, serial));
-        }
-        out
     }
 
     pub fn motion(&mut self, motion: Motion, t: i64, serial: u32) -> Vec<Wrote> {
@@ -971,6 +977,7 @@ impl Live {
                     action,
                     by,
                     slot,
+                    serial,
                 });
             }
             if let Some(repeat) = each_step.or(spec.actions[action].repeat) {
@@ -1070,7 +1077,7 @@ impl Live {
         let lost =
             |by: &Bound, of: u32| matches!(by, Bound::Pad(_)) && slot.is_none_or(|slot| of == slot);
         self.held.retain(|held| !lost(&held.by, held.slot));
-        out.extend(self.releases(lost, t, serial));
+        out.extend(self.releases(lost, t, Some(serial)));
         for (c, spec) in self.specs.iter().enumerate() {
             let centred = |(t, value, serial)| Wrote {
                 t,
@@ -1111,7 +1118,7 @@ impl Live {
             } => {
                 let by = Bound::Pad(button.to_string());
                 self.held.retain(|held| held.by != by || held.slot != slot);
-                out.extend(self.releases(|held, of| *held == by && of == slot, t, serial));
+                out.extend(self.releases(|held, of| *held == by && of == slot, t, Some(serial)));
             }
             Reading::Button { button, down: true } => {
                 let by = Bound::Pad(button.to_string());

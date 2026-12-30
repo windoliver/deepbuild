@@ -77,10 +77,10 @@ impl Program {
 
     /// Placement `p`'s weight at timeline position `at`, in its run from `start`: its influence by
     /// its switch and its fades.
-    pub(crate) fn weight(&self, p: usize, start: i64, at: i64) -> f64 {
+    pub(crate) fn weight(&self, p: usize, start: i64, at: i64, seek: Option<i64>) -> f64 {
         let placement = &self.motion.placements[p];
         let b = &placement.blending;
-        let influence = self.unfaded(p, at);
+        let influence = self.unfaded(p, at, seek);
         if b.fade_in == 0 && b.fade_out == 0 {
             return influence;
         }
@@ -95,7 +95,7 @@ impl Program {
         influence * ramp(at - start, b.fade_in).min(ramp(end - at, b.fade_out))
     }
 
-    pub(crate) fn unfaded(&self, p: usize, at: i64) -> f64 {
+    pub(crate) fn unfaded(&self, p: usize, at: i64, seek: Option<i64>) -> f64 {
         let b = &self.motion.placements[p].blending;
         let influence = match &b.influence {
             doc::Influence::Value(v) => *v,
@@ -123,9 +123,10 @@ impl Program {
                 })
             }
         };
+        let dropped = self.options.planted == Planted::StatesFadeDropped;
         b.switch
             .as_ref()
-            .map_or(influence, |s| influence * s.weight(at))
+            .map_or(influence, |s| influence * s.weight(at, seek, dropped))
     }
 
     pub(crate) fn newest_case(
