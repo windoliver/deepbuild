@@ -1,0 +1,7 @@
+{
+  "#6556.ad738893": ["builds-the-carried-wrong-program"],
+  "#6556.b30ad822": ["carries-past-a-moved-import"],
+  "#6556.6e89102e": ["carries-across-merge-bases"],
+  "#6556.e088435a": ["carries-without-running-on-the-change"],
+  "#6556.910fdcab": ["trace-leaves-carried-lines-out"]
+}
