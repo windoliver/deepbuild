@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file starts the real hub through ../1332/helpers.ts and ../6357/helpers.ts, which run deep-hook, deep-evidence, deep-show and deep-js-list from this checkout's target/debug", "slow": ["base.test.ts", "checkout.test.ts", "one-fetch.test.ts", "refused.test.ts", "budget.test.ts"] }
