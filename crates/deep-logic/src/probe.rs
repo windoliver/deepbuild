@@ -103,7 +103,7 @@ pub fn probe(
         .map_err(|r| r.0)?,
     );
     let iface = match call.get("play").filter(|p| !p.is_null()) {
-        Some(p) => Iface::of(p, &piece, false)?,
+        Some(p) => Iface::of(p, &piece, Default::default())?,
         None => {
             return Err(refused(
                 "bad_input",

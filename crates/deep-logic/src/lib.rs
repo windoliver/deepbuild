@@ -41,6 +41,7 @@ pub mod live;
 pub mod mirrors;
 pub mod module;
 pub mod pages;
+pub mod party;
 pub mod pictures;
 pub mod piece;
 pub mod pilot;

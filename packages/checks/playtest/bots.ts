@@ -3,8 +3,8 @@
 // becomes the entry a player's gesture on that action's control would make, with the writer bot; the replica runs
 // them beside the piece (deep-logic's grid_bot), so their search costs the piece no fuel and every run is one play.
 // Here each is taken or refused before any run: it needs the interface, and an action it names must be declared.
-import type { PlayIface } from './iface.ts';
-import type { Bot, Lowered } from './types.ts';
+import type { Party, PlayIface } from './iface.ts';
+import type { Bot, Goal, Lowered, PartyLegs, WalkerLeg } from './types.ts';
 
 /** The first-party bots, by the field that names each. */
 const GRID = ['legal', 'explorer', 'descender'] as const;
@@ -24,6 +24,23 @@ export function kindOf(bot: Bot): string {
 export function lower(bot: Bot): Lowered {
   const { by: _by, share: _share, expect: _expect, laps: _laps, ...run } = bot;
   return 'local' in run ? { local: run.local.map((b) => lower(b) as Bot) } : (run as Lowered);
+}
+
+const endOf = (leg: WalkerLeg): string => (typeof leg === 'string' ? leg : leg.drive.until);
+
+export function partyLegs(bot: Lowered, goals: Goal[] | undefined, party: Party | undefined): { party?: PartyLegs } {
+  const homes = (goals ?? []).flatMap(({ when }) => (typeof when !== 'string' && 'every' in when ? when.every : []));
+  const to = 'jumper' in bot ? bot.jumper.to : 'walker' in bot ? bot.walker.to : undefined;
+  if (!party || !homes.length || !to) return {};
+  const left: WalkerLeg[] = [...to];
+  const legs = homes.flatMap(({ region, unit }) => {
+    const others = homes.map((h) => h.region).filter((r) => r !== region);
+    const end = left.findIndex((leg) => endOf(leg) === region);
+    const start = left.slice(0, end).findLastIndex((leg) => others.includes(endOf(leg))) + 1;
+    const own: WalkerLeg[] = end < 0 ? [region] : left.splice(start, end - start + 1);
+    return own.map((leg) => ({ leg, unit }));
+  }).concat(left.map((leg) => ({ leg, unit: homes.at(-1)!.unit })));
+  return { party: { to: legs.map((l) => l.leg), units: legs.map((l) => l.unit) } };
 }
 
 /**

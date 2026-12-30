@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use crate::bad;
 use crate::grid_bot::{me, plays, Iface, Seat};
+use crate::party::{self, Party, Turn};
 use crate::piece::h64;
 use crate::world::{Record, World};
 
@@ -507,6 +508,7 @@ pub struct Jumper {
     jitter: u64,
     seed: u64,
     me: usize,
+    pub party: Party,
     moves: usize,
     jumps: usize,
     climbs: usize,
@@ -549,6 +551,7 @@ impl Jumper {
     pub fn of(
         (bot, iface, play, piece, seed): Seat<'_>,
         plants: Plants,
+        (legs, party_plants): (Option<&Value>, party::Plants),
     ) -> Result<Option<Jumper>, Value> {
         let Some(params) = bot.get("jumper") else {
             return Ok(None);
@@ -558,7 +561,7 @@ impl Jumper {
         let (Some(moves), Some(jumps)) = (iface.action("move"), iface.action("jump")) else {
             return Err(bad("the jumper bot writes the side form's move and jump actions, and the interface declares them not both"));
         };
-        let to = deep_canvas::document::elements_in(params.get("to"))
+        let to = deep_canvas::document::elements_in(party::regions(Some(params), legs))
             .map(|r| {
                 let name = r.as_str().unwrap_or_default();
                 let n = |k: &str| side.pointer(&format!("/regions/{name}/{k}")).and_then(Value::as_f64);
@@ -599,6 +602,8 @@ impl Jumper {
             .and_then(|(_, bytes)| Level::parse(bytes))
             .ok_or_else(|| bad("the side form's level isn't side.level@1 bytes"))?;
         let rate = 705_600_000.0 / piece.items[item].step as f64;
+        let mut party = Party::of(params, legs, side, iface, party_plants);
+        let to = party.planned(to);
         Ok(Some(Jumper {
             graph: Rc::new(Graph::of(level, Form::of(side, rate), plants)),
             to,
@@ -606,6 +611,7 @@ impl Jumper {
             jitter: jitter as u64,
             seed,
             me: me(side),
+            party,
             moves,
             jumps,
             climbs: iface.action("climb").unwrap_or(moves),
@@ -793,6 +799,10 @@ impl Jumper {
         iface: &Iface,
         copier: &Copier,
     ) -> Vec<(usize, Option<[i32; 2]>)> {
+        let controlled = iface.controlled(world, self.me);
+        if controlled != self.me {
+            self.take_over(controlled);
+        }
         let timing = !self.copy
             && !self.plants.ignores_hazards
             && (self.hazards || self.plants.copies_unhazarded);
@@ -809,15 +819,41 @@ impl Jumper {
         self.work += 1;
         let rows = iface.listed(world);
         let listed = |a: usize| rows.iter().any(|r| r[0] as usize == a);
-        if k % self.every != 0 || !iface.alive(world, self.me) || !listed(self.moves) {
+        let stands_by = !listed(self.moves) && !self.party.switches();
+        if k % self.every != 0 || !iface.alive(world, self.me) || stands_by {
             return Vec::new();
         }
-        let inside = |r: &Box2| x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1;
-        while self.next + 1 < self.to.len() && inside(&self.to[self.next]) {
+        let holds = |r: &Box2, [x, y]: [f64; 2]| x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1;
+        let inside = |r: &Box2| holds(r, [x, y]);
+        while self.next + 1 < self.to.len() {
+            let unit = self.party.unit(self.next, self.me);
+            let at = iface.unit(world, "units.pos", unit);
+            let at = at.and_then(|v| Some([v.get(0)?.as_f64()?, v.get(1)?.as_f64()?]));
+            if !at.is_some_and(|at| holds(&self.to[self.next], at)) {
+                break;
+            }
             self.next += 1;
             self.route.clear();
         }
         let mut out = Vec::new();
+        let turn = self.party.turn(self.next, self.me, world, iface);
+        if !matches!(turn, Turn::Own) {
+            let held = if self.stick[1] == 0 {
+                self.moves
+            } else {
+                self.climbs
+            };
+            if listed(held) {
+                self.send_by(&mut out, held, [0, 0]);
+            }
+            if let Turn::Press(switch) = turn {
+                out.push((switch, None));
+            }
+            return out;
+        }
+        if !listed(self.moves) {
+            return out;
+        }
         let body = Body {
             x,
             y,
@@ -932,6 +968,16 @@ impl Jumper {
             self.count += 1;
         }
         out
+    }
+
+    fn take_over(&mut self, unit: usize) {
+        self.me = unit;
+        self.route.clear();
+        self.prev = None;
+        self.press_at = None;
+        self.pressed = false;
+        self.hold = None;
+        self.cleared = None;
     }
 
     fn send(&mut self, out: &mut Vec<(usize, Option<[i32; 2]>)>, w: [i32; 2]) {
