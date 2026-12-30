@@ -1,7 +1,8 @@
 use std::array::from_fn;
 
+use deep_canvas::expr::noise::hash32;
 use deep_canvas_scene3d::deviation::Bvh;
-use deep_canvas_scene3d::geom::V3;
+use deep_canvas_scene3d::geom::{cross, dot, scale, sub, unit, V3};
 
 pub const LONGEST_CHAIN: usize = 4;
 pub const MOST_ITERATIONS: u8 = 8;
@@ -61,32 +62,8 @@ struct Linear {
     first_leg: V3,
 }
 
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
 fn plus(a: V3, b: V3, k: f64) -> V3 {
     from_fn(|i| a[i] + b[i] * k)
-}
-
-fn minus(a: V3, b: V3) -> V3 {
-    plus(a, b, -1.0)
-}
-
-fn times(a: V3, k: f64) -> V3 {
-    a.map(|x| x * k)
-}
-
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn unit(a: V3) -> V3 {
-    times(a, 1.0 / dot(a, a).sqrt())
 }
 
 fn across(v: V3, n: V3) -> V3 {
@@ -104,7 +81,7 @@ fn basis(n: V3) -> [V3; 2] {
 }
 
 fn weighted(corners: &[V3; 3], [u, v]: [f64; 2]) -> V3 {
-    let from_first = plus(times(corners[0], 1.0 - u - v), corners[1], u);
+    let from_first = plus(scale(corners[0], 1.0 - u - v), corners[1], u);
     plus(from_first, corners[2], v)
 }
 
@@ -140,14 +117,6 @@ fn eliminated(
     }
 }
 
-fn lowbias32(mut x: u32) -> u32 {
-    x ^= x >> 16;
-    x = x.wrapping_mul(0x7feb_352d);
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x846c_a68b);
-    x ^ (x >> 16)
-}
-
 pub fn path_hash(seed: u64, frame: u32, pixel: [u32; 2], sample: u32) -> u32 {
     [
         seed as u32,
@@ -158,7 +127,7 @@ pub fn path_hash(seed: u64, frame: u32, pixel: [u32; 2], sample: u32) -> u32 {
         sample,
     ]
     .iter()
-    .fold(0, |h, v| lowbias32(h ^ v))
+    .fold(0, |h, v| hash32(h ^ v))
 }
 
 struct Draws {
@@ -169,7 +138,7 @@ struct Draws {
 impl Draws {
     fn unit(&mut self) -> f64 {
         self.drawn += 1;
-        f64::from(lowbias32(self.seed ^ self.drawn)) / 4_294_967_296.0
+        f64::from(hash32(self.seed ^ self.drawn)) / 4_294_967_296.0
     }
 }
 
@@ -236,14 +205,14 @@ impl Body {
 
     fn start(&self, receiver: V3, chain: &[Event], hash: u32) -> Option<[Vertex; LONGEST_CHAIN]> {
         let mut draws = Draws {
-            seed: lowbias32(hash ^ MANIFOLD_DRAWS),
+            seed: hash32(hash ^ MANIFOLD_DRAWS),
             drawn: 0,
         };
         (0..START_DRAWS).find_map(|_| {
             let triangle = (draws.unit() * self.corners.len() as f64) as usize;
             let (root, v) = (draws.unit().sqrt(), draws.unit());
             let aim = weighted(self.corners.get(triangle)?, [root * (1.0 - v), root * v]);
-            self.traced(receiver, minus(aim, receiver), chain)
+            self.traced(receiver, sub(aim, receiver), chain)
         })
     }
 
@@ -278,7 +247,7 @@ impl Body {
             let [s, t] = held[i].tangents;
             let slid = plus(held[i].at, s, moves[i][0][0] * step);
             let aim = plus(slid, t, moves[i][1][0] * step);
-            vertices[i] = self.met(from, minus(aim, from), inside)?;
+            vertices[i] = self.met(from, sub(aim, from), inside)?;
             from = vertices[i].at;
             inside ^= *event == Event::Refract;
         }
@@ -297,7 +266,7 @@ impl Body {
     fn vertex(&self, triangle: usize, at: V3) -> Vertex {
         let corners = &self.corners[triangle];
         let normals = &self.normals[triangle];
-        let edges = [minus(corners[1], corners[0]), minus(corners[2], corners[0])];
+        let edges = [sub(corners[1], corners[0]), sub(corners[2], corners[0])];
         let area = cross(edges[0], edges[1]);
         let share = |v: V3| {
             let k = 1.0 / dot(area, area);
@@ -308,16 +277,16 @@ impl Body {
         };
         let face = unit(area);
         let tangents = basis(face);
-        let blend = weighted(normals, share(minus(at, corners[0])));
+        let blend = weighted(normals, share(sub(at, corners[0])));
         let normal = unit(blend);
         let turns = tangents.map(|t| {
             let [u, v] = share(t);
             let turn = plus(
-                times(minus(normals[1], normals[0]), u),
-                minus(normals[2], normals[0]),
+                scale(sub(normals[1], normals[0]), u),
+                sub(normals[2], normals[0]),
                 v,
             );
-            times(across(turn, normal), 1.0 / dot(blend, blend).sqrt())
+            scale(across(turn, normal), 1.0 / dot(blend, blend).sqrt())
         });
         Vertex {
             at,
@@ -334,7 +303,7 @@ impl Body {
     }
 
     fn bent(&self, along: V3, normal: V3, event: Event, inside: bool) -> Option<V3> {
-        let facing = times(normal, if inside { -1.0 } else { 1.0 });
+        let facing = scale(normal, if inside { -1.0 } else { 1.0 });
         let cosine = -dot(along, facing);
         if cosine <= 0.0 {
             return None;
@@ -345,7 +314,7 @@ impl Body {
         let [before, after] = self.iors(event, inside);
         let ratio = before / after;
         let through = 1.0 - ratio * ratio * (1.0 - cosine * cosine);
-        (through > 0.0).then(|| plus(times(along, ratio), facing, ratio * cosine - through.sqrt()))
+        (through > 0.0).then(|| plus(scale(along, ratio), facing, ratio * cosine - through.sqrt()))
     }
 
     fn linear(&self, receiver: V3, light: Light, chain: &[Event], held: &[Vertex]) -> Linear {
@@ -357,19 +326,19 @@ impl Body {
             residual: 0.0,
             on_their_sides: true,
             moves: [[[0.0; 3]; 2]; LONGEST_CHAIN],
-            first_leg: minus(held[0].at, receiver),
+            first_leg: sub(held[0].at, receiver),
         };
         let mut inside = false;
         for (i, vertex) in held.iter().enumerate() {
-            let back = minus(if i == 0 { receiver } else { held[i - 1].at }, vertex.at);
-            let on = minus(if i == last { light.at } else { held[i + 1].at }, vertex.at);
+            let back = sub(if i == 0 { receiver } else { held[i - 1].at }, vertex.at);
+            let on = sub(if i == last { light.at } else { held[i + 1].at }, vertex.at);
             let lengths = [back, on].map(|v| dot(v, v).sqrt());
-            let ways = [times(back, 1.0 / lengths[0]), times(on, 1.0 / lengths[1])];
+            let ways = [scale(back, 1.0 / lengths[0]), scale(on, 1.0 / lengths[1])];
             let iors = self.iors(chain[i], inside);
             let leaves_inside = inside ^ (chain[i] == Event::Refract);
-            let half = plus(times(ways[0], iors[0]), ways[1], iors[1]);
+            let half = plus(scale(ways[0], iors[0]), ways[1], iors[1]);
             let axes = basis(vertex.normal);
-            let swing = |end: usize, v: V3| times(across(v, ways[end]), iors[end] / lengths[end]);
+            let swing = |end: usize, v: V3| scale(across(v, ways[end]), iors[end] / lengths[end]);
             let moved_by = |end: usize, by: [V3; 2]| -> Block {
                 from_fn(|r| from_fn(|c| dot(axes[r], swing(end, by[c]))))
             };

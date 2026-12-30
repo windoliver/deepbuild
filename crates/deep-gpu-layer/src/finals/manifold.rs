@@ -145,7 +145,7 @@ pub(crate) fn call(app: &mut App, out: &str, call: &Value) -> Value {
         })
         .collect();
     match write_named(out, bytemuck::cast_slice(&solved), "f32") {
-        Ok(sha) => json!({"solved": sha, "threads": threads}),
+        Ok(sha) => json!({"solved": sha, "threads": jobs.len().div_ceil(share)}),
         Err(e) => e,
     }
 }

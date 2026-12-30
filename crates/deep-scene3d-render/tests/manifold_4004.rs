@@ -97,12 +97,17 @@ fn light_through_a_slab_s_top_mirrored_in_its_bottom_leaves_as_it_came() {
 
 #[test]
 fn a_chain_past_max_chain_is_never_walked() {
-    let caustics = Caustics {
-        max_iterations: 5,
-        max_chain: 2,
-    };
     let chain = [Event::Refract, Event::Reflect, Event::Refract];
-    let walk = slab().walk([-0.3, 0.1, 0.4], DOWN, &chain, caustics, 1);
-    assert!(!walk.converged);
-    assert_eq!(walk.iterations, 5);
+    let solved = |max_chain: u8| {
+        let caustics = Caustics {
+            max_iterations: 8,
+            max_chain,
+        };
+        (0..64)
+            .map(|hash| slab().walk([-0.3, 0.1, 0.4], DOWN, &chain, caustics, hash))
+            .filter(|w| w.converged)
+            .count()
+    };
+    assert!(solved(3) > 0);
+    assert_eq!(solved(2), 0);
 }
