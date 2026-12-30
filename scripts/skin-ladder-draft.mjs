@@ -310,7 +310,7 @@ const EXAMPLES = [
     camera: camera([0.1, 2.6, 3.6], [-0.1, 0, 0.1], 42), top: [0.02, 0.14, 0.24], low: [0.05, 0.3, 0.4],
     items: {
       seabed: box([9, 0.1, 6], [0, -0.75, 0], 'sand'),
-      glow: { kind: 'mark.point@1', params: { size: 2, paint: { fill: { role: 'paper' } }, vertices: { of: 'eel' } } },
+      glow: { kind: 'mark.point@1', params: { size: 3, paint: { fill: { role: 'raised' } }, vertices: { of: 'eel' } } },
       shrimp: ball([0.22, 0.12, 0.12], [2.5, 0, 0], 'pink'),
       ...Object.fromEntries([1, 2, 3].map((n) => [`eaten${n}`, ball([0.18, 0.18, 0.18], [0.7 + 0.3 * n, -0.9, 0.9], 'pink')])),
       sand: paint([0.55, 0.47, 0.32], 1), pink: paint([0.95, 0.42, 0.36]),

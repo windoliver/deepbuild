@@ -16,7 +16,7 @@
     "sky": {"id": "sky", "kind": "sky@1", "name": "Sky", "order": "a01", "params": {"top": [0.02, 0.14, 0.24, 1], "low": [0.05, 0.3, 0.4, 1], "ambient_top": [0.6, 0.62, 0.68], "ambient_low": [0.32, 0.3, 0.28]}},
     "sun": {"id": "sun", "kind": "light.sun@1", "name": "Sun", "order": "a02", "params": {"illuminance": 3, "shadow": true}, "at": {"rot": [-48, 28, 0]}},
     "seabed": {"id": "seabed", "kind": "mark.box@1", "name": "Seabed", "order": "a03", "material": "sand", "params": {"size": [9, 0.1, 6]}, "at": {"pos": [0, -0.75, 0]}},
-    "glow": {"id": "glow", "kind": "mark.point@1", "name": "Glow", "order": "a04", "params": {"size": 2, "paint": {"fill": {"role": "paper"}}, "vertices": {"of": "eel"}}},
+    "glow": {"id": "glow", "kind": "mark.point@1", "name": "Glow", "order": "a04", "params": {"size": 3, "paint": {"fill": {"role": "raised"}}, "vertices": {"of": "eel"}}},
     "shrimp": {"id": "shrimp", "kind": "mark.sphere@1", "name": "Shrimp", "order": "a05", "material": "pink", "params": {"size": [0.22, 0.12, 0.12]}, "at": {"pos": [2.5, 0, 0]}},
     "eaten1": {"id": "eaten1", "kind": "mark.sphere@1", "name": "Eaten1", "order": "a06", "material": "pink", "params": {"size": [0.18, 0.18, 0.18]}, "at": {"pos": [1, -0.9, 0.9]}},
     "eaten2": {"id": "eaten2", "kind": "mark.sphere@1", "name": "Eaten2", "order": "a07", "material": "pink", "params": {"size": [0.18, 0.18, 0.18]}, "at": {"pos": [1.2999999999999998, -0.9, 0.9]}},
