@@ -140,10 +140,9 @@ function arm() {
   m.tube(between(at.upper, at.fore, 8), steps(8, (f) => 0.14 - 0.04 * f), orange, bend('upper', 'fore', 8), 16)
   m.tube(between(at.fore, at.hand, 8), steps(8, (f) => 0.1 - 0.03 * f), orange, bend('fore', 'hand', 8), 16)
   for (const joint of ['upper', 'fore', 'hand']) m.ball(at[joint], Array(3).fill(joint === 'hand' ? 0.09 : 0.15), dark, joint)
-  for (const side of [-1, 1]) m.tube([[0, 0, 0], [0.14, 0.08, 0], [0.15, 0.24, 0], [0.09, 0.32, 0]].map(([x, y, z]) => V.add(at.hand, [side * x, y, z])), [0.045, 0.04, 0.035, 0.02], dark, () => [['hand', 1]], 8)
+  for (const side of [-1, 1]) m.tube([[0, 0, 0], [0.2, 0.06, 0], [0.25, 0.22, 0], [0.21, 0.36, 0]].map(([x, y, z]) => V.add(at.hand, [side * x, y, z])), [0.045, 0.04, 0.035, 0.02], dark, () => [['hand', 1]], 8)
   const parent = { base: null, upper: 'base', fore: 'upper', hand: 'fore' }
-  const twist = spin('hand', [0, 1, 0], [0, 60, 0, -60, 0], [0, 0.5, 1, 1.5, 2])
-  return m.glb(Object.keys(at).map((name) => ({ name, at: at[name], parent: parent[name] })), { twist: [twist] })
+  return m.glb(Object.keys(at).map((name) => ({ name, at: at[name], parent: parent[name] })))
 }
 
 const STRIDE = 0.4
@@ -253,7 +252,7 @@ const EXAMPLES = [
   {
     name: 'skin_02_arm', model: arm(), seed: 2, button: ['grab', 'Grab'], keys: [81 / 60, 241 / 60, 401 / 60],
     title: 'Arm: lift three parcels off the belt',
-    description: 'A robot arm of four bones reaches for a grip point with a reach2, its elbow held to a pole. Its hand twists by a clip and a limit keeps the twist small. Press Grab as a parcel passes the claw; three parcels in the bin win.',
+    description: 'A robot arm of four bones reaches for a grip point with a reach2, its elbow held to a pole. Its claw looks at the parcel, and a limit stops the wrist from following it too far. Press Grab as a parcel passes the claw; three parcels in the bin win.',
     words: ['robot', 'arm', 'reach2', 'limit', 'parcel', 'skin', 'ladder'],
     camera: camera([1.6, 2.3, 5.2], [0, 0.95, 0], 40), top: [0.55, 0.68, 0.8], low: [0.85, 0.87, 0.88],
     items: {
@@ -262,20 +261,19 @@ const EXAMPLES = [
       parcel: box([0.36, 0.36, 0.36], [1.1, 0.38, 0], 'card'),
       bin: box([0.9, 0.3, 0.9], [-1.1, 0.15, 0], 'blue'),
       grip: ball([0.05, 0.05, 0.05], [1.1, 0.9, 0], 'rubber'),
-      hint: ball([0.05, 0.05, 0.05], [0, 1.9, -1.6], 'rubber'),
+      hint: ball([0.05, 0.05, 0.05], [0, 9, -1], 'rubber'),
       ...Object.fromEntries([1, 2, 3].map((n) => [`packed${n}`, box([0.24, 0.24, 0.24], [-1.4 + 0.3 * (n - 1), 0, 0.2], 'card')])),
       concrete: paint([0.55, 0.57, 0.6], 1), rubber: paint([0.1, 0.1, 0.12]), card: paint([0.72, 0.5, 0.27], 1), blue: paint([0.1, 0.3, 0.62]),
     },
     subject: 'arm', params: {}, writes: { carry: f64, z: f64, held: i32, gone: i32, packed: i32, won: i32 },
-    clips: { twist: { from_asset: { asset: 'model', animation: 'twist' } } },
-    placements: { twisting: { clip: 'twist', slots: { item: 'arm' }, start: '0s', repeat: { count: 5, mode: 'wrap' } } },
     constraints: {
       reach: { owner: 'arm#upper', kind: 'reach2', chain: ['arm#upper', 'arm#fore', 'arm#hand'], target: 'grip', pole: 'hint' },
-      steady: { owner: 'arm#hand', kind: 'limit', rot: [[-5, 5], [-12, 12], [-5, 5]] },
+      track: { owner: 'arm#hand', kind: 'look_at', target: 'parcel', axis: [0, 1, 0], up: [0, 0, 1] },
+      wrist: { owner: 'arm#hand', kind: 'limit', rot: [[-35, 35], null, null] },
     },
     drivers: {
       grip_x: drive('items/grip/at/pos/0', '1.1 - 2.2 * c', { c: 'game.carry' }),
-      grip_y: drive('items/grip/at/pos/1', '0.9 + 3 * c * (1 - c)', { c: 'game.carry' }),
+      grip_y: drive('items/grip/at/pos/1', '0.82 + 3 * c * (1 - c)', { c: 'game.carry' }),
       parcel_x: drive('items/parcel/at/pos/0', '1.1 - 2.2 * c * h', { c: 'game.carry', h: 'game.held[0]' }),
       parcel_y: drive('items/parcel/at/pos/1', '0.38 + 3 * h * c * (1 - c) - 5 * g', { c: 'game.carry', h: 'game.held[0]', g: 'game.gone[0]' }),
       parcel_z: drive('items/parcel/at/pos/2', 'z * (1 - h)', { z: 'game.z', h: 'game.held[0]' }),
@@ -292,7 +290,7 @@ const EXAMPLES = [
       field: box([9, 0.1, 6], [0, -0.05, 0], 'grass'),
       path: { kind: 'curve@1', params: { points: [[-2.1, 0, 0.1], [2.1, 0, 0.1]], mode: 'bezier', handles: { in: [[0, 0, 0], [-1.4, 0, 0.5]], out: [[1.4, 0, 0.5], [0, 0, 0]] } } },
       ...Object.fromEntries([1, 2, 3].map((n) => [`leaf${n}`, ball([0.34, 0.06, 0.24], [-2.1 + n * 0.98 + 0.75, 0.06, [0.55, 0.55, 0.35][n - 1]], 'leaf')])),
-      grass: paint([0.62, 0.66, 0.36], 1), leaf: paint([0.1, 0.55, 0.12]),
+      grass: paint([0.34, 0.44, 0.16], 1), leaf: paint([0.1, 0.55, 0.12]),
     },
     subject: 'tortoise', params: {}, writes: { chew: f64, first: i32, second: i32, third: i32, won: i32 },
     clips: { walk: { from_asset: { asset: 'model', animation: 'walk' } }, bite: { from_asset: { asset: 'model', animation: 'bite' } } },
@@ -411,6 +409,24 @@ function corpus(pictures) {
       show(calls).replies.forEach((reply, n) => console.log(`${e.name} ${n === 0 ? 'present' : n < 6 ? `still ${n}` : 'web'}: ${JSON.stringify(reply).slice(0, n === 0 || !['exported'].includes(reply.outcome) ? 1800 : 260)}`))
     } catch (error) { console.log(`${e.name} pictures: ${error.message}`) }
   })
+  if (pictures) {
+    const whole = docs[2]
+    const without = {
+      steps: (d) => { delete d.spawns },
+      plants: (d) => { delete d.spawns; delete d.placements.walking.plants },
+      influence: (d) => { delete d.drivers.bite },
+      biting: (d) => { delete d.drivers.bite; delete d.placements.biting; delete d.clips.bite },
+      placements: (d) => { delete d.drivers.bite; delete d.placements; delete d.clips; delete d.spawns },
+    }
+    for (const [name, cut] of Object.entries(without)) {
+      const d = structuredClone(whole)
+      cut(d)
+      try {
+        const [shown, web] = show([{ call: 'deep_show', session: 'sess-alpha', doc, document: d, include: ['issues'] }, { call: 'export', doc, out: join(dir, 'cut', name), video: { codec: 'web' }, track: [] }]).replies
+        console.log(`tortoise without ${name}: ${shown.outcome}, web ${JSON.stringify(web).slice(0, 300)}`)
+      } catch (error) { console.log(`tortoise without ${name}: ${error.message}`) }
+    }
+  }
   if (pictures && existsSync(join(dir, 'stills'))) cpSync(join(dir, 'stills'), 'skin-draft-stills', { recursive: true })
   console.log(`${docs.length} documents; coverage ${JSON.stringify(out.replies[1]).slice(0, 2500)}`)
   return out.replies[0]

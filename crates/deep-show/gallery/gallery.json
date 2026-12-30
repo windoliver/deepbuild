@@ -4274,7 +4274,7 @@
     },
     {
       "file": "skin_02_arm.json",
-      "hash": "e029fa17671406b4743a5578321bbf452b7bf615bf4476c087a7b239d5052979",
+      "hash": "64ba9ad0fd8a68e03fbd0aab649c30c14949ac104b25ec146406c59366ff88e0",
       "title": "Arm: lift three parcels off the belt",
       "steps": 600,
       "words": [
@@ -4321,7 +4321,7 @@
     },
     {
       "file": "skin_03_tortoise.json",
-      "hash": "df3269fef23f352753d62b1fc9a7c091b87d587b77a5b67b89a52c1c0f136834",
+      "hash": "2f3ae235704428f926b296806740a0bce06d97ef0aee71359e4a5fade2278e97",
       "title": "Tortoise: eat the three leaves along the path",
       "steps": 600,
       "words": [

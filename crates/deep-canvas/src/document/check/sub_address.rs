@@ -11,9 +11,11 @@ pub fn resolve_sub(target: &Value, path: &Path, sub: &str) -> Result<(), String>
             crate::document::rows::row_column(params, sub, column)
                 .map_err(|what| format!("`#{sub}` names no row of {section}/{id}: {what}"))
         }
-        (Section::Items, [at, field], _)
+        (Section::Items, [at, field, component @ ..], _)
             if at == "at"
                 && ["rot", "pos", "scale"].contains(&field.as_str())
+                && (component.is_empty()
+                    || matches!(component, [k] if ["0", "1", "2"].contains(&k.as_str())))
                 && kind_text(target) == Some("mesh.asset@1") =>
         {
             Ok(())
@@ -21,7 +23,7 @@ pub fn resolve_sub(target: &Value, path: &Path, sub: &str) -> Result<(), String>
         _ => Err(format!(
             "`#{sub}` names a part of {section}/{id}, and only a mark set's row key, followed by \
              one of its columns, or a mesh asset's bone, followed by at/rot, at/pos or at/scale, \
-             names a part in this build"
+             or one number of it, names a part in this build"
         )),
     }
 }
