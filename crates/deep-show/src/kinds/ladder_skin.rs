@@ -98,7 +98,7 @@ impl Skins<'_> {
         model.zip(played).is_some_and(|(model, name)| {
             let clip = model.clip_named(name).map(|k| &model.clips[k]);
             let mut channels = clip.into_iter().flat_map(|c| &c.channels);
-            channels.any(|c| model.skins.iter().any(|s| s.joints.contains(&c.node)))
+            channels.any(|c| model.skins.iter().any(|s| !s.rigid && s.joints.contains(&c.node)))
         })
     }
 
@@ -237,10 +237,12 @@ mod tests {
     ];
 
     fn used(document: &Value) -> BTreeSet<String> {
-        let models: Vec<Vec<u8>> = MODELS
-            .iter()
-            .filter_map(|m| ladder_files::bytes(m))
-            .collect();
+        used_with(document, None)
+    }
+
+    fn used_with(document: &Value, model: Option<Vec<u8>>) -> BTreeSet<String> {
+        let stored = MODELS.iter().filter_map(|m| ladder_files::bytes(m));
+        let models: Vec<Vec<u8>> = stored.chain(model).collect();
         let read = |sha: &str| models.iter().find(|m| sha256_hex(m) == sha).cloned();
         uses(document, &read)
     }
@@ -254,6 +256,35 @@ mod tests {
         json!(sha256_hex(
             &ladder_files::bytes("scene3d_06_mill.glb").unwrap()
         ))
+    }
+
+    fn remodelled(
+        name: &str,
+        at: &str,
+        value: Value,
+        edit: impl Fn(&mut Value),
+    ) -> BTreeSet<String> {
+        let file = ladder_files::bytes(&format!("{name}.glb")).unwrap();
+        let end = 20 + u32::from_le_bytes(file[12..16].try_into().unwrap()) as usize;
+        let mut gltf: Value = serde_json::from_slice(&file[20..end]).unwrap();
+        edit(&mut gltf);
+        let mut text = gltf.to_string().into_bytes();
+        text.resize(text.len().next_multiple_of(4), b' ');
+        let size = |n: usize| (n as u32).to_le_bytes();
+        let model = [
+            &file[..8],
+            &size(20 + text.len() + file.len() - end),
+            &size(text.len()),
+            &file[16..20],
+            &text,
+            &file[end..],
+        ]
+        .concat();
+        let document = example(name).to_string();
+        let document = document.replace(&sha256_hex(&file), &sha256_hex(&model));
+        let mut document: Value = serde_json::from_str(&document).unwrap();
+        *document.pointer_mut(at).unwrap() = value;
+        used_with(&document, Some(model))
     }
 
     fn changed(name: &str, at: &str, value: Value) -> BTreeSet<String> {
@@ -351,6 +382,12 @@ mod tests {
             ),
             (
                 "skin_04_eel",
+                "/items/game/params/writes/turns/type",
+                json!("vec3"),
+                "pose",
+            ),
+            (
+                "skin_04_eel",
                 "/items/eel/params/pose/bones",
                 json!([]),
                 "pose",
@@ -380,6 +417,46 @@ mod tests {
             let used = changed(name, at, value.clone());
             assert!(!used.contains(&feature), "{name}: {at} = {value}: {used:?}");
         }
+    }
+
+    #[test]
+    fn a_model_that_morphs_with_no_skin_is_not_skinned() {
+        let used = remodelled("skin_04_eel", "/items/eel/name", json!("Eel"), |gltf| {
+            gltf["nodes"][8].as_object_mut().unwrap().remove("skin").unwrap();
+        });
+        assert_eq!(used, BTreeSet::from(["skin.weights".to_string()]));
+    }
+
+    #[test]
+    fn a_limit_to_a_face_target_is_no_mask_of_bones() {
+        let only = json!(["tortoise#blink"]);
+        let used = remodelled("skin_03_tortoise", "/placements/biting/only", only, |gltf| {
+            gltf["meshes"][0]["primitives"][0]["targets"] = json!([{"POSITION": 0}]);
+            gltf["meshes"][0]["extras"] = json!({"targetNames": ["blink"]});
+        });
+        assert!(used.contains("skin.clip") && !used.contains("skin.mask"), "{used:?}");
+    }
+
+    #[test]
+    fn an_animation_that_moves_no_joint_plays_no_skin_clip() {
+        let only = json!(["tortoise#neck"]);
+        let used = remodelled("skin_03_tortoise", "/placements/biting/only", only, |gltf| {
+            let bite = gltf["animations"].as_array_mut().unwrap();
+            let bite = bite.iter_mut().find(|a| a["name"] == "bite").unwrap();
+            bite["channels"].as_array_mut().unwrap().truncate(1);
+            bite["channels"][0]["target"]["node"] = json!(13);
+        });
+        assert!(used.contains("skin.clip") && !used.contains("skin.mask"), "{used:?}");
+    }
+
+    #[test]
+    fn points_under_a_hidden_parent_are_not_counted() {
+        let mut document = example("skin_04_eel");
+        document["items"]["shoal"] = json!({"kind": "group@1", "visible": true});
+        document["items"]["glow"]["parent"] = json!("shoal");
+        assert!(used(&document).contains("skin.vertices"));
+        document["items"]["shoal"]["visible"] = json!(false);
+        assert!(!used(&document).contains("skin.vertices"));
     }
 
     #[test]
