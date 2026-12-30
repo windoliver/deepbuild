@@ -4243,8 +4243,10 @@
       "name": "skin_01_lamp",
       "golden": {
         "step": 300,
-        "deep_hash": {},
-        "frame": "",
+        "deep_hash": {
+          "game": "f8d8a97da4ec605e"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
         "regression_only": true
       },
       "goal": {
@@ -4290,8 +4292,10 @@
       "name": "skin_02_arm",
       "golden": {
         "step": 300,
-        "deep_hash": {},
-        "frame": "",
+        "deep_hash": {
+          "game": "2ecb8c91cfa0dd29"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
         "regression_only": true
       },
       "goal": {
@@ -4337,8 +4341,10 @@
       "name": "skin_03_tortoise",
       "golden": {
         "step": 300,
-        "deep_hash": {},
-        "frame": "",
+        "deep_hash": {
+          "game": "39f6f17a4ff68691"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
         "regression_only": true
       },
       "goal": {
@@ -4368,7 +4374,7 @@
     },
     {
       "file": "skin_04_eel.json",
-      "hash": "c6d662a7f7011ec2382753c8c4f8269cbffe06d76afcf03a30ea847e30cc89cf",
+      "hash": "71d6a5e37f1bb305f09df2f4dd0aa0ea899093504c326403060998785f326a41",
       "title": "Eel: snap up three shrimp as they drift in",
       "steps": 600,
       "words": [
@@ -4384,8 +4390,10 @@
       "name": "skin_04_eel",
       "golden": {
         "step": 300,
-        "deep_hash": {},
-        "frame": "",
+        "deep_hash": {
+          "game": "0de4d4a22489202d"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
         "regression_only": true
       },
       "goal": {

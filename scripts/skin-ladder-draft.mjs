@@ -189,16 +189,15 @@ function eel() {
   const joints = EEL.map((name, k) => ({ name, at: [0.1 - 0.3 * k, 0, 0], parent: k ? EEL[k - 1] : null }))
   const [back, belly] = [[0.1, 0.34, 0.42], [0.75, 0.72, 0.4]]
   const tail = joints.at(-1).at[0] - 0.35
-  const points = steps(40, (f) => [0.5 + (tail - 0.5) * f, 0, 0])
+  const points = steps(26, (f) => [0.5 + (tail - 0.5) * f, 0, 0])
   const weigh = (i) => {
     const along = Math.max(0, Math.min(6.999, (0.1 - points[i][0]) / 0.3))
     const [k, f] = [Math.floor(along), along % 1]
     const w = Math.min(1, Math.max(0, (f - 0.5) * 2))
     return w ? [[EEL[k], 1 - w], [EEL[k + 1], w]] : [[EEL[k], 1]]
   }
-  m.tube(points, steps(40, (f) => 0.02 + 0.17 * Math.sqrt(Math.min(1, f * 7)) * (1 - f) ** 0.6), back, weigh, 16)
-  for (const v of m.verts) if (v.p[1] < -0.02) v.c = belly
-  m.tube(steps(24, (f) => [-0.1 - 2 * f, 0.13 - 0.1 * f, 0]), steps(24, (f) => 0.05 * (1 - f * 0.6)), [0.95, 0.55, 0.15], (i) => { const k = Math.min(7, Math.max(0, Math.round((0.1 + 0.1 + (2 * i) / 24) / 0.3))); return [[EEL[k], 1]] }, 6)
+  m.tube(points, steps(26, (f) => 0.02 + 0.17 * Math.sqrt(Math.min(1, f * 7)) * (1 - f) ** 0.6), back, weigh, 16)
+  for (const v of m.verts) v.c = v.p[1] < -0.02 ? belly : v.n[1] > 0.95 ? [0.95, 0.55, 0.15] : back
   for (const z of [-0.1, 0.1]) m.ball([0.28, 0.08, z], [0.035, 0.035, 0.035], [0.98, 0.95, 0.8], 'b0', 6, 8)
   const gape = (v) => (v.p[0] > 0.15 ? [0, (v.p[1] < 0 ? -0.75 : 0.35) * (v.p[0] - 0.15), 0] : [0, 0, 0])
   return m.glb(joints, {}, { gape })
@@ -311,7 +310,7 @@ const EXAMPLES = [
     camera: camera([0.1, 2.6, 3.6], [-0.1, 0, 0.1], 42), top: [0.02, 0.14, 0.24], low: [0.05, 0.3, 0.4],
     items: {
       seabed: box([9, 0.1, 6], [0, -0.75, 0], 'sand'),
-      glow: { kind: 'mark.point@1', params: { size: 2, paint: { fill: { role: 'accent' } }, vertices: { of: 'eel' } } },
+      glow: { kind: 'mark.point@1', params: { size: 2, paint: { fill: { role: 'paper' } }, vertices: { of: 'eel' } } },
       shrimp: ball([0.22, 0.12, 0.12], [2.5, 0, 0], 'pink'),
       ...Object.fromEntries([1, 2, 3].map((n) => [`eaten${n}`, ball([0.18, 0.18, 0.18], [0.7 + 0.3 * n, -0.9, 0.9], 'pink')])),
       sand: paint([0.55, 0.47, 0.32], 1), pink: paint([0.95, 0.42, 0.36]),
@@ -363,6 +362,7 @@ function document(e, program) {
 
 function write(programs, goldens) {
   const whole = readFileSync(join(G, 'gallery.json'), 'utf8')
+  const held = Object.fromEntries(JSON.parse(whole).examples.map((e) => [e.name, e.golden]))
   const end = whole.indexOf('\n  ],\n  "guides"')
   const mine = whole.indexOf(',\n    {\n      "file": "skin_')
   const added = []
@@ -374,7 +374,7 @@ function write(programs, goldens) {
     if (e.sound) writeFileSync(join(G, `${e.name}.wav`), e.sound)
     added.push({
       file: `${e.name}.json`, hash: sha(text), title: e.title, steps: 600, words: e.words, source: `${e.name}.wat`, name: e.name,
-      golden: { step: 300, deep_hash: goldens[e.name]?.deep_hash ?? {}, frame: goldens[e.name]?.frame ?? '', regression_only: true },
+      golden: { step: 300, deep_hash: (goldens[e.name] ?? held[e.name])?.deep_hash ?? {}, frame: (goldens[e.name] ?? held[e.name])?.frame ?? '', regression_only: true },
       goal: { name: 'won', when: 'game.won' }, bot: { policy: { keys: { [e.button[0]]: e.keys.map((t) => [+t.toFixed(4), 1]) } } },
     })
     console.log(`${e.name}: ${lines} lines, model ${e.model.length} bytes`)
@@ -409,24 +409,6 @@ function corpus(pictures) {
       show(calls).replies.forEach((reply, n) => console.log(`${e.name} ${n === 0 ? 'present' : n < 6 ? `still ${n}` : 'web'}: ${JSON.stringify(reply).slice(0, n === 0 || !['exported'].includes(reply.outcome) ? 1800 : 260)}`))
     } catch (error) { console.log(`${e.name} pictures: ${error.message}`) }
   })
-  if (pictures) {
-    const whole = docs[2]
-    const without = {
-      steps: (d) => { delete d.spawns },
-      plants: (d) => { delete d.spawns; delete d.placements.walking.plants },
-      influence: (d) => { delete d.drivers.bite },
-      biting: (d) => { delete d.drivers.bite; delete d.placements.biting; delete d.clips.bite },
-      placements: (d) => { delete d.drivers.bite; delete d.placements; delete d.clips; delete d.spawns },
-    }
-    for (const [name, cut] of Object.entries(without)) {
-      const d = structuredClone(whole)
-      cut(d)
-      try {
-        const [shown, web] = show([{ call: 'deep_show', session: 'sess-alpha', doc, document: d, include: ['issues'] }, { call: 'export', doc, out: join(dir, 'cut', name), video: { codec: 'web' }, track: [] }]).replies
-        console.log(`tortoise without ${name}: ${shown.outcome}, web ${JSON.stringify(web).slice(0, 300)}`)
-      } catch (error) { console.log(`tortoise without ${name}: ${error.message}`) }
-    }
-  }
   if (pictures && existsSync(join(dir, 'stills'))) cpSync(join(dir, 'stills'), 'skin-draft-stills', { recursive: true })
   console.log(`${docs.length} documents; coverage ${JSON.stringify(out.replies[1]).slice(0, 2500)}`)
   return out.replies[0]
