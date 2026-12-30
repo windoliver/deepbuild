@@ -48,7 +48,7 @@ export class RefusedStarts {
   }
 }
 
-interface StuckAsk { handle: string; question: string; closed: string | null; answer: string | null }
+interface StuckAsk { handle: string; question: string; closed: string | null; answer: string | null; since_start: number }
 const stuckOpening = (ask: string): string => `The work run ${ask} has started nothing`;
 const inQuestion = (reason: string): string => reason.slice(0, 200).replace(/[\uD800-\uDBFF]$/, '');
 const ANSWERS = "'ask.answered', 'ask.defaulted'";
@@ -85,12 +85,12 @@ export class StuckRuns {
     const words = [...new Set([...reasons.values()].map(inQuestion))];
     const told = this.told.get(ask) ?? new Set<string>();
     this.told.set(ask, told);
-    const held = asked.filter((a) => a.closed === null || a.answer !== null);
+    const held = asked.filter((a) => a.since_start === 1 && a.answer !== null);
     if (words.every((w) => told.has(w) || held.some((a) => a.question.includes(w)))) return;
     const pin = sha256Hex(canonicalize({ kind: 'work.stuck', ask, reasons: [...words].sort() } as JsonValue));
     const waiting = `${ready.length} ready ${ready.length === 1 ? 'issue' : 'issues'} (${ready.map((n) => `#${n}`).join(', ')})`;
     await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'work.stuck', {
-      kind: 'exception', may_answer: 'trusted_path', question: `${stuckOpening(ask)} since ${clockTime(Math.min(...since.values()))}: every start is refused: ${words.join('; ')}. ${waiting} wait. Keep trying, or pause the run?`.slice(0, 2000),
+      kind: 'exception', may_answer: 'trusted_path', question: `${stuckOpening(ask)} since ${clockTime(Math.min(...since.values()))}: every start is refused (${words.join('; ')}); ${waiting} wait. Keep trying, or pause the run?`.slice(0, 2000),
       options: [{ id: 'keep', label: 'Keep trying', decision: 'none' }, { id: PAUSE_RUN, label: 'Pause the run', decision: 'none' }],
       recommended: 'keep', deadline: this.o.now() + DAY, fallback: 'you', default: 'keep', provisional: false, owner: 'you', key: pin, pinned_to: { kind: 'evidence', ref: pin },
     });
@@ -98,7 +98,8 @@ export class StuckRuns {
   }
 
   private async asked(ask: string): Promise<StuckAsk[]> {
-    return (await this.o.raw(`SELECT 'ask:' || c.id AS handle, json_extract(c.data, '$.question') AS question, ${lastOf('y.kind', CLOSES)} AS closed, ${lastOf("json_extract(y.data, '$.answer')", ANSWERS)} AS answer
-      FROM events c WHERE c.kind = 'ask.created' AND c.writer = 'core' AND json_extract(c.data, '$.question') LIKE ? ORDER BY c.log_pos`, [`${stuckOpening(ask)}%`])) as StuckAsk[];
+    return (await this.o.raw(`SELECT 'ask:' || c.id AS handle, json_extract(c.data, '$.question') AS question, ${lastOf('y.kind', CLOSES)} AS closed, ${lastOf("json_extract(y.data, '$.answer')", ANSWERS)} AS answer,
+      c.log_pos > (SELECT COALESCE(MAX(s.log_pos), 0) FROM events s WHERE s.kind = 'work.attempt' AND s.subject = ? AND json_extract(s.data, '$.step') = 'started') AS since_start
+      FROM events c WHERE c.kind = 'ask.created' AND c.writer = 'core' AND json_extract(c.data, '$.question') LIKE ? ORDER BY c.log_pos`, [ask, `${stuckOpening(ask)}%`])) as StuckAsk[];
   }
 }

@@ -1091,7 +1091,7 @@
       "ask": {
         "kind": "exception",
         "may_answer": "trusted_path",
-        "question": "The work run ask:01JQ4N1TZ6M5V0YB8K2D3F7G9H has started nothing since 2026-12-30 02:10: 3 ready issues (#100, #101, #102) wait, and every start is refused: claude 9.9.9 is a version its facts do not cover. Keep trying, or pause the run?",
+        "question": "The work run ask:01JQ4N1TZ6M5V0YB8K2D3F7G9H has started nothing since 2026-12-30 02:10: every start is refused (claude-code 9.9.9 is not a version its facts cover (2.1.0, 2.1.1), so its hooks would be watch-only; it doesn't start.); 3 ready issues (#100, #101, #102) wait. Keep trying, or pause the run?",
         "options": [
           {
             "id": "keep",

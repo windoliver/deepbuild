@@ -353,12 +353,14 @@ export class Starts {
     const rows = (await this.o.raw(`SELECT DISTINCT json_extract(data, '$.repo') AS repo FROM events WHERE kind = 'start.approval'`)) as { repo: string }[];
     const runs = (await Promise.all(rows.filter((r) => project !== undefined && repoOf(r.repo) === project).map((r) => this.approvals(r.repo)))).flat();
     const paused: string[] = [];
-    for (const run of runs) {
-      if (await this.pausedBy(run.ask) !== undefined) continue;
-      await this.o.appendCore('start.paused', {}, { subject: run.ask }, { actor, ...(project ? { project } : {}) });
-      paused.push(run.ask);
-    }
+    for (const run of runs) if (await this.pauseRun(run, actor)) paused.push(run.ask);
     return paused;
+  }
+  async pauseRun(run: { ask: string; repo: string }, actor: string): Promise<boolean> {
+    if (await this.pausedBy(run.ask) !== undefined) return false;
+    const project = repoOf(run.repo);
+    await this.o.appendCore('start.paused', {}, { subject: run.ask }, { actor, ...(project ? { project } : {}) });
+    return true;
   }
   private async pausedBy(ask: string): Promise<{ actor: string; ts: number } | undefined> {
     const [row] = (await this.o.raw(`SELECT actor, ts FROM events WHERE kind = 'start.paused' AND subject = ? ORDER BY log_pos LIMIT 1`, [ask])) as { actor: string; ts: number }[];
