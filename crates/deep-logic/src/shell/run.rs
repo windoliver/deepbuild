@@ -18,13 +18,14 @@ use super::replay::Span;
 use super::rules::{Daily, State, Then, PLAYING, QUIT};
 use super::{level_words, Kind, Shell, PAUSE};
 pub use crate::clock::Clock;
-use crate::daily::{self, DAY};
+use crate::daily;
 use crate::piece::{check_in, History, Piece};
 use crate::play::{full, piece_of};
 use crate::track::{Entry, Given};
 use crate::world::{Failed, Record, World};
 use crate::Planted;
 
+mod day;
 mod replaying;
 #[cfg(test)]
 mod tests;
@@ -772,22 +773,6 @@ impl<'a> Run<'a> {
             self.size[0] - m - s
         };
         [x, m, s, s]
-    }
-
-    fn day(&mut self) -> Result<i32, Value> {
-        let step = self.step;
-        let [seconds, offset] = self.clock.at(step, STEP).map_err(|r| {
-            let what = r["what"].as_str().unwrap_or_default().to_string();
-            super::refused("bad_input", what, json!({"source": "clock"}))
-        })?;
-        let shift = match self.plants.daily_adds_offset {
-            true => offset * 60.0,
-            false => 0.0,
-        };
-        let day = ((seconds + shift) / DAY).floor() as i32;
-        self.dailies
-            .push(json!({"step": self.step, "reading": [seconds, offset], "day": day}));
-        Ok(day)
     }
 
     fn load(&mut self, l: usize, day: Option<i32>) -> Result<(), Value> {
