@@ -62,6 +62,6 @@ export class ProcessVersions {
     const version = await answer;
     if (served.version !== undefined) return;
     served.version = version;
-    if (version === null) for (const s of served.sessions) this.unchecked(s, `This session's ${this.agent} version is not checked: \`${served.program} --version\` gave no version within ${DEADLINE_MS / 1000} s, so its holds stay on.`);
+    if (version === null) for (const s of served.sessions) this.unchecked(s, `This session's ${this.agent} version is not checked: \`${served.program} --version\` gave no version within ${DEADLINE_MS / 1000} s, so its holds stay on until a hook's payload lacks a field its rollout's version lists, which turns them watch-only.`);
   }
 }
