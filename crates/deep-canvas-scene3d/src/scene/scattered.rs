@@ -150,6 +150,7 @@ fn compiled_once(
     }
     let options = deep_canvas_motion::program::Options {
         size: size.map(|s| s.map(f64::from)),
+        planted: crate::gltf::motion_planted(),
         ..Default::default()
     };
     let program = Arc::new(Program::compile_with(map, options).map_err(|r| Refused {

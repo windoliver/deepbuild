@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-logic and deep-drive with env-plants from target/ and starts replicas, some with DEEP_DRIVE_PLANT; web.test.ts also builds deep-show with full and plays the exported game in headless Chrome with WebGPU, which only the reference Mac has" }

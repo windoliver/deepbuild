@@ -435,6 +435,7 @@ pub struct Placement {
     reports: Reports,
     paces: BTreeMap<String, Pace>,
     next_id: u32,
+    pub(crate) card_took_input: Option<i64>,
     planted: Planted,
 }
 
@@ -507,6 +508,7 @@ impl Placement {
             reports: Reports::default(),
             paces: BTreeMap::new(),
             next_id: 1,
+            card_took_input: None,
             planted,
         };
         let Some(first) = p.displays.first().cloned() else {
@@ -997,6 +999,10 @@ impl Placement {
 
     pub fn planted(&self) -> Planted {
         self.planted
+    }
+
+    pub(crate) fn only_display(&self, uuid: &str) -> bool {
+        self.displays.iter().all(|d| d.uuid == uuid)
     }
 
     /// The question card for an ask created at `asked`, measured `size`, as it stands at `now`:

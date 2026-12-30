@@ -67,9 +67,9 @@ export function runSeed(seed: number, i: number): number {
   b.writeUInt32LE(i, 8);
   return Number(createHash('sha256').update(b).digest().readBigUInt64BE(0) >> 11n);
 }
-export function holdToInput(id: string, run: Record<string, unknown>, input: PlayInput): void {
-  for (const [field, name] of [['play', 'play interface'], ['subject', 'subject'], ['clock', 'clock script']] as const) {
-    if (run[field] !== undefined && canonical(run[field]) !== canonical(input[field])) throw Error(`deep.canvas.play: the ${name} isn't the one ${id}'s check input gives`);
+export function holdToInput(id: string, run: Record<string, unknown>, input: PlayInput, clocks: unknown[] = [input.clock]): void {
+  for (const [field, name, given] of [['play', 'play interface', [input.play]], ['subject', 'subject', [input.subject]], ['clock', 'clock script', clocks]] as const) {
+    if (run[field] !== undefined && !given.some((v) => canonical(run[field]) === canonical(v))) throw Error(`deep.canvas.play: the ${name} isn't the one ${id}'s check input gives`);
   }
 }
 /** #1047: a `from` as plays and inputs compare it: none, or its save. */

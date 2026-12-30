@@ -26,21 +26,20 @@ impl Switch {
             == &self.case
     }
 
-    pub fn weight(&self, t: i64) -> f64 {
-        if let Some(seek) = crate::states::seek_point() {
+    pub fn weight(&self, t: i64, seek: Option<i64>, dropped: bool) -> f64 {
+        if let Some(seek) = seek {
             let mut moved = self.clone();
             moved
                 .changes
                 .iter_mut()
                 .filter(|c| c.0 <= seek && seek - c.0 < self.span)
                 .for_each(|c| c.0 = seek);
-            return moved.weighed(t);
+            return moved.weighed(t, dropped);
         }
-        self.weighed(t)
+        self.weighed(t, dropped)
     }
 
-    fn weighed(&self, t: i64) -> f64 {
-        let dropped = crate::states::planted(crate::states::FADE_DROPPED);
+    fn weighed(&self, t: i64, dropped: bool) -> f64 {
         let mut left = 1.0;
         let mut weight = 0.0;
         let mut at = t;

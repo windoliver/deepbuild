@@ -100,6 +100,7 @@ pub struct Memo {
     pub(crate) sequences: Vec<crate::cycle::Kept>,
     pub(crate) slots: crate::slots::Kept,
     pub(crate) kept: BTreeMap<String, (V3, bool)>,
+    pub(crate) asked: deep_canvas_motion::states::LastAsked,
 }
 
 impl Memo {

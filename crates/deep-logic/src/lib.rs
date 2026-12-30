@@ -18,6 +18,7 @@ pub mod carry;
 pub mod checks;
 pub mod circuit;
 mod clock;
+mod daily;
 pub mod draws;
 pub mod driver;
 pub mod fighter;
@@ -972,7 +973,8 @@ impl Logic {
             })
             .collect();
         let mut request = Map::new();
-        request.insert("seed".into(), json!(piece.seed));
+        let seed = daily::seed(&piece, &track_of(&entries));
+        request.insert("seed".into(), json!(seed));
         request.insert("steps".into(), json!(steps));
         request.insert("items".into(), Value::Array(items));
         request.insert(

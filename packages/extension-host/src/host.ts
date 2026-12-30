@@ -78,7 +78,7 @@ export type { NoticeRow } from './sends.js';
 import { WorkSources, type Added, type DeliveryRow, type WorkEvent, type WorkKitFixture, type WorkPage, type WorkResult, type WorkTask } from './work.js';
 import { AnswerTooLarge, declareSource, handleOf, httpClient, nodeFetch, osSecrets, Sources, HostSources, type HttpClient, type KeyTest, type Polled, type Reading, type Recording, type SecretStore, type SourceRead, type StreamRead } from './sources.js';
 import { TERMINAL_PLANTS, TERMINAL_PROTOCOL, Terminals, type OpenSpec, type TerminalPlant, type TerminalTab } from './terminals.js';
-import { levelTracks, shellRefusal, type ShellInput } from './shell-plays.js';
+import { levelTracks, shellClocks, shellRefusal, type ShellInput } from './shell-plays.js';
 import type { ProjectTrust } from './trust.js';
 import { frozen } from './frozen.js';
 import { turnOff, turnOn, type RouteHost } from './routes.js';
@@ -1720,7 +1720,7 @@ class Host implements ExtensionHost {
         const bots = Array.isArray(input.bots) ? input.bots.map((b) => canonical(botOf(b))) : [];
         if (r.bot !== undefined && !bots.includes(canonical(botOf(r.bot))) && !(running.feel && feelProbe(r.bot, input.play, running.feel))) throw Error(`deep.canvas.play: the bot ${canonical(r.bot).slice(0, 200)} isn't one ${id}'s check input gives`);
         // #555, #1046: the play interface and the subject a run reads are the check input's, never ones the runner passes.
-        holdToInput(id, r, input);
+        holdToInput(id, r, input, r.shell !== undefined && running.shell ? shellClocks(input as ShellInput, r.shell) : undefined);
         // #851: a shell's journey, device, size, level policy, pause and budget are the shell.journeys input's.
         if (r.shell !== undefined) {
           const why = running.shell ? shellRefusal(input as ShellInput, r.shell) : 'the check input gives no shell journeys';

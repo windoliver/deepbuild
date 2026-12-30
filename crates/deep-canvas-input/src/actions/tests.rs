@@ -426,3 +426,48 @@ fn a_name_numbers_alike_in_either_normal_form() {
     assert_eq!(number_of_f("e\u{301}"), number_of_f("\u{e9}"));
     assert_eq!(number_of_f("\u{e9}"), Some(0));
 }
+
+fn shooter() -> Live {
+    Live::of(&piece(
+        json!({"kind": "actions", "look": {"lock_end": true}, "actions": {
+            "fire": {"keys": ["KeyF"], "release": true,
+                "key_repeat": {"delay": 0.1, "rate": 10}},
+            "jump": {"keys": ["Space"], "release": true}}}),
+        json!({}),
+    ))
+}
+
+#[test]
+fn input_leaving_ends_each_hold_once_with_its_press_serial_and_a_later_key_up_writes_nothing() {
+    let doc = json!({});
+    for causes in [["focus", "card"], ["card", "focus"]] {
+        let mut live = shooter();
+        assert!(live.lock_on("primary", 1));
+        assert_eq!(live.key(&doc, "KeyF", true, 10 * STEP, 2).len(), 1);
+        let left = live.left(causes[0], 11 * STEP);
+        assert_eq!(
+            values(&left),
+            [json!({"release": 0}), json!({"lock_end": causes[0]})]
+        );
+        assert!(left.iter().all(|w| (w.t, w.serial) == (11 * STEP, 2)));
+        assert_eq!(live.left(causes[1], 11 * STEP), []);
+        assert_eq!(live.due(60 * STEP), []);
+        assert_eq!(live.key(&doc, "KeyF", false, 61 * STEP, 3), []);
+        assert_eq!(live.key(&doc, "KeyF", true, 62 * STEP, 4).len(), 1);
+    }
+}
+
+#[test]
+fn input_leaving_writes_nothing_when_nothing_is_held() {
+    assert_eq!(shooter().left("card", 5 * STEP), []);
+}
+
+#[test]
+fn a_repeat_due_before_input_left_is_never_written_after_the_release() {
+    let doc = json!({});
+    let mut live = shooter();
+    live.key(&doc, "KeyF", true, 10 * STEP + STEP / 4, 1);
+    let left = live.left("focus", 16 * STEP + STEP / 2);
+    assert_eq!(values(&left), [json!({"release": 0})]);
+    assert_eq!(live.due(60 * STEP), []);
+}

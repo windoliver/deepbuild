@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "      if (start + t.ms <= budgetEnd) { free[0] = start + t.ms; fast.push(t); } else {"
+      ],
+      "wrong": [
+        "      if (readyAt + t.ms <= Math.max(budgetEnd, r.stopAt + this.o.hold_ms)) { free[0] = start + t.ms; fast.push(t); } else {"
+      ]
+    }
+  ]
+}

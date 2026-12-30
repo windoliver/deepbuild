@@ -182,7 +182,10 @@ export class LandingJudge {
     if (!locked?.score) return undefined;
     const q = (JSON.parse(row.requirements ?? '[]') as { req: string; check?: string; runs?: { counted?: string[] } }[]).find((x) => x.req === locked.req);
     const counted = q?.runs?.counted ?? [];
-    const scores = counted.length ? ((await raw(`SELECT json_extract(data, '$.score') AS score FROM events WHERE kind = 'run.finished' AND subject IN (${counted.map(() => '?').join(', ')})`, counted)) as { score: unknown }[]).map((r) => r.score).filter((n): n is number => typeof n === 'number') : [];
+    const check = locked.files[0];
+    const ownRuns = (): Promise<unknown[]> => raw(`SELECT json_extract(f.data, '$.score') AS score FROM events s JOIN events f ON f.kind = 'run.finished' AND f.subject = s.subject WHERE s.kind = 'run.started' AND json_extract(s.data, '$.claim') = ? AND json_extract(s.data, '$.check') = ? AND json_extract(s.data, '$.commit') = ?`, [claim, check!, row.commit_sha ?? '']);
+    const read = counted.length ? raw(`SELECT json_extract(data, '$.score') AS score FROM events WHERE kind = 'run.finished' AND subject IN (${counted.map(() => '?').join(', ')})`, counted) : q || !check ? Promise.resolve([]) : ownRuns();
+    const scores = ((await read) as { score: unknown }[]).map((r) => r.score).filter((n): n is number => typeof n === 'number');
     const [base] = q?.check ? (await raw(`SELECT json_extract(f.data, '$.score') AS score FROM events s JOIN events f ON f.kind = 'run.finished' AND f.subject = s.subject WHERE s.kind = 'run.started' AND json_extract(s.data, '$.claim') = ? AND json_extract(s.data, '$.check') = ? AND json_extract(s.data, '$.commit') <> ? ORDER BY f.log_pos DESC LIMIT 1`, [claim, q.check, row.commit_sha ?? ''])) as { score: unknown }[] : [];
     return { ...locked.score, reading: scoreOf(scores) ?? null, base: typeof base?.score === 'number' ? base.score : null };
   }

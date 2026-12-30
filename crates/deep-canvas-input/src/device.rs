@@ -230,7 +230,7 @@ pub fn description(name: &str) -> Option<&'static str> {
         }
         "motion@1" => "A device's gyroscope and accelerometer, three axes each, read each step.",
         "midi@1" => "A MIDI channel message: its port, its status byte and its two data bytes.",
-        HANDS => "Up to four hands each step from the camera, each with its number, the person's own side, a score, a lost flag, the image's aspect and 21 points, wrist then thumb, index, middle, ring and pinky from base to tip.",
+        HANDS => "Up to four hands each step from the camera: number, the person's own side, score, lost flag, image aspect and 21 points, wrist then thumb, index, middle, ring and pinky from base to tip.",
         _ => return None,
     })
 }

@@ -30,12 +30,13 @@ fn bone_of<'a>(owner: &'a str, item: &str) -> Option<&'a str> {
 }
 
 pub fn resolved(program: &Program, item: &str, skeleton: &Skeleton) -> Result<(), String> {
-    let named = program
-        .motion
-        .channels
-        .iter()
-        .filter_map(|c| bone_of(&c.target.owner, item));
-    match named.into_iter().find(|bone| skeleton.bone(bone).is_none()) {
+    let channels = program.motion.channels.iter().map(|c| &c.target.owner);
+    let numbers = program.fields.iter().filter_map(|f| match &f.path[..] {
+        [owner, at, rot, _] if f.item.is_none() && at == "at" && rot == "rot" => Some(owner),
+        _ => None,
+    });
+    let mut named = channels.chain(numbers).filter_map(|o| bone_of(o, item));
+    match named.find(|bone| skeleton.bone(bone).is_none()) {
         Some(bone) => Err(format!("ref_unresolved: {bone}")),
         None => Ok(()),
     }
