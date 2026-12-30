@@ -1163,7 +1163,7 @@ function wrongProgram(runs, test) {
   // failed only by its subtests on the merge base or a twin, and each of its subtests is proven (#1838).
   const subtests = runs.tests.filter(({ path, key }) => path === test.path && key.startsWith(`${test.key} › `) && !key.slice(test.key.length + 3).includes(' › '));
   const bySubtests = (result) => result?.status === 'fail' && result.failure.bySubtests;
-  const failed = bySubtests(runs.base.results.get(test.key)) || (test.leftAlone ? [] : test.twins ?? []).some(({ key }) => bySubtests(runs.twins.get(key)?.results.get(test.key)));
+  const failed = !(test.leftAlone && test.twins?.length) && (bySubtests(runs.base.results.get(test.key)) || (test.twins ?? []).some(({ key }) => bySubtests(runs.twins.get(key)?.results.get(test.key))));
   return failed && subtests.length && subtests.every((subtest) => subtest.status === 'pass' && wrongProgram(runs, subtest)) ? `each of its ${subtests.length} subtests is proven` : null;
 }
 
