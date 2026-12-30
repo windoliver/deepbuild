@@ -401,7 +401,6 @@ impl Hub<'_> {
 
     pub fn input(&mut self, panel: &str, event: &Event, g: &crate::points::Gesture) -> Value {
         let mut reply = self.input_taken(panel, event, g);
-        self.written_back(&mut reply);
         let took = self
             .scopes
             .get_mut(panel)
@@ -425,7 +424,7 @@ impl Hub<'_> {
         };
         self.let_go_elsewhere(to.as_deref(), g, serial);
         if let Some(to) = &to {
-            self.back_in(to, g, serial);
+            self.planted_returns(to);
         }
         (serial, reached)
     }

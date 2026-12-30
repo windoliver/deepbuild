@@ -724,7 +724,6 @@ pub struct Live {
     held: Vec<Held>,
     downs: Vec<Down>,
     latched: Vec<(usize, usize)>,
-    away: Vec<String>,
     pending: Vec<Wrote>,
     sticks: Vec<[Axis<[i32; 2]>; 2]>,
     triggers: Vec<[Axis<i32>; 2]>,
@@ -750,7 +749,6 @@ impl Live {
             held: Vec::new(),
             downs: Vec::new(),
             latched: Vec::new(),
-            away: Vec::new(),
             pending: Vec::new(),
             lock: Lock::default(),
             looks: Sums::default(),
@@ -878,26 +876,6 @@ impl Live {
             None => w,
         };
         released.into_iter().map(again).collect()
-    }
-
-    pub fn let_go_elsewhere(&mut self, code: &str) -> bool {
-        if !self.down.contains(code) || self.away.iter().any(|c| c == code) {
-            return false;
-        }
-        self.held.retain(|held| !holds(&held.by, code));
-        self.away.push(code.to_string());
-        true
-    }
-
-    pub fn returned(&mut self, t: i64, serial: u32) -> Vec<Wrote> {
-        if self.away.is_empty() {
-            return Vec::new();
-        }
-        let mut out = self.due(t);
-        for code in std::mem::take(&mut self.away) {
-            out.extend(self.let_go(&code, t, serial));
-        }
-        out
     }
 
     pub fn motion(&mut self, motion: Motion, t: i64, serial: u32) -> Vec<Wrote> {

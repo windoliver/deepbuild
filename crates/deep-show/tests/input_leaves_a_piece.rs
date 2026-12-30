@@ -89,7 +89,8 @@ fn a_card_that_opens_while_a_change_is_checked_still_ends_what_is_held_at_its_ow
             "reason": "moves the card", "ops": [{"op": "set", "path": "items/card/params/box/0", "value": 310}]}}),
     );
     let opens = 30 * STEP + 1000;
-    let (held, _) = held_for("leaves-checked", calls, Some(opens));
+    let (held, replies) = held_for("leaves-checked", calls, Some(opens));
+    assert_eq!(replies[5]["outcome"], "applied", "{}", replies[5]);
     assert_eq!(held, Some(opens - 20 * STEP));
 }
 
@@ -157,4 +158,32 @@ fn an_answered_card_ends_nothing_when_present_mode_ends() {
     assert_eq!(replies[4]["outcome"], "answered", "{}", replies[4]);
     assert_eq!(replies[7]["present"], true, "{}", replies[7]);
     assert_eq!(held, None);
+}
+
+#[test]
+fn a_key_let_go_in_another_panel_is_pressed_afresh_when_you_come_back() {
+    let beside =
+        |at: i64, event: Value| json!({"call": "input", "panel": "side", "event": event, "at": at});
+    let mut calls = clicked();
+    calls.push(show(BESIDE, 11 * STEP));
+    calls.push(key(20 * STEP, "k", "KeyK"));
+    for (at, kind) in [(30 * STEP, "down"), (30 * STEP + 1, "up")] {
+        let click = json!({"type": kind, "pos": [20, 20], "button": "primary"});
+        calls.push(beside(at, click));
+    }
+    let up = json!({"type": "key", "key": "k", "code": "KeyK", "phase": "up"});
+    calls.push(beside(40 * STEP, up));
+    calls.extend(clicked().split_off(1).into_iter().map(|mut click| {
+        click["at"] = json!(click["at"].as_i64().unwrap() + 40 * STEP);
+        click
+    }));
+    calls.push(key(60 * STEP, "k", "KeyK"));
+    calls.push(json!({"call": "track", "doc": DOC, "at": 70 * STEP}));
+    let replies = played("leaves-again", &calls, None);
+    let track = replies.last().expect("a reply")["track"].clone();
+    let track = track.as_array().expect("a track").iter();
+    let moves = track.filter(|e| e["control"] == "moves");
+    let values: Vec<&Value> = moves.map(|e| &e["value"]).collect();
+    let press = json!({"action": 0, "repeat": 0});
+    assert_eq!(values, [&press, &json!({"release": 0}), &press]);
 }
