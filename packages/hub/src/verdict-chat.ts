@@ -32,10 +32,10 @@ const framesOf = (points: string | null): string | null => {
 /**
  * A claim's state from the record: its newest verdict in force, with its requirements; with no verdict, what its
  * runs show (each check that passed counts once, each with any run counts once); the runs still going, each with
- * the time `expected` gives it. `starting` are its checks the gate has taken off the queue whose run isn't in the
- * record yet: a stop's reply no longer waits for that start (#3562), so each reads as running.
+ * the time `expected` or its run.started gives it. `starting` are its checks the gate has taken off the queue whose run isn't
+ * in the record yet, each with the time the gate gives it: a stop's reply no longer waits for that start (#3562), so each reads as running.
  */
-export async function claimState(query: Query, id: string, expected: ReadonlyMap<string, number>, starting: readonly string[] = []): Promise<ClaimState | undefined> {
+export async function claimState(query: Query, id: string, expected: ReadonlyMap<string, number>, starting: readonly { check: string; about_s: number | null }[] = []): Promise<ClaimState | undefined> {
   const [claim] = (await query(`SELECT id, session_id, subject_ref, commit_sha, created, round FROM claims WHERE id = '${sql(id)}'`)) as { id: string; session_id: string | null; subject_ref: string; commit_sha: string | null; created: number; round: number | null }[];
   if (!claim) return undefined;
   const [definition] = (await query(`SELECT requirements, base_commit FROM definitions WHERE task_ref = '${sql(claim.subject_ref)}'`)) as { requirements: string | null; base_commit: string | null }[];
@@ -43,10 +43,10 @@ export async function claimState(query: Query, id: string, expected: ReadonlyMap
   const fixes = requirements.filter((r) => typeof r.check === 'string' && r.on_base !== 'passes').map((r) => String(r.check));
   // A check proven on a stand-in (#874) says so on the receipt.
   const stoodIn = new Set(requirements.filter((r) => typeof r.check === 'string' && r.stand_in).map((r) => String(r.check)));
-  const runs = (await query(`SELECT id, check_id, commit_sha, ended, outcome, tests_run FROM runs WHERE claim_id = '${sql(id)}' ORDER BY started`)) as { id: string; check_id: string; commit_sha: string | null; ended: number | null; outcome: string | null; tests_run: number | null }[];
+  const runs = (await query(`SELECT id, check_id, commit_sha, ended, outcome, tests_run, json_extract(needs, '$.expected_ms') AS expected_ms FROM runs WHERE claim_id = '${sql(id)}' ORDER BY started`)) as { id: string; check_id: string; commit_sha: string | null; ended: number | null; outcome: string | null; tests_run: number | null; expected_ms: number | null }[];
   const [verdict] = (await query(`SELECT outcome, requirements, smallest, points_to, reasons, created FROM verdicts WHERE claim_id = '${sql(id)}' AND stale = 0 ORDER BY created DESC LIMIT 1`)) as { outcome: string; requirements: string; smallest: string | null; points_to: string | null; reasons: string | null; created: number }[];
-  const going = runs.filter((r) => r.ended === null).map((r) => ({ check: r.check_id, about_s: expected.get(`run:${r.id}`) ?? null }));
-  const running = [...going, ...starting.filter((check) => !going.some((r) => r.check === check)).map((check) => ({ check, about_s: null }))];
+  const going = runs.filter((r) => r.ended === null).map((r) => ({ check: r.check_id, about_s: expected.get(`run:${r.id}`) ?? (r.expected_ms === null ? null : r.expected_ms / 1000) }));
+  const running = [...going, ...starting.filter((s) => !going.some((r) => r.check === s.check))];
   // Its checks held in their places (#965): the newest record of each place, while it neither started nor gave way.
   const places = new Map<string, Obj>();
   for (const row of (await query(`SELECT data FROM events WHERE kind = 'check.held' AND subject = 'claim:${sql(id)}' ORDER BY log_pos`)) as { data: string | Obj }[]) {
