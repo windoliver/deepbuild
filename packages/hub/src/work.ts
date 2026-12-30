@@ -46,7 +46,7 @@ import { letters } from './hub-shared.js';
 import { RunAwake, type Pass } from './run-awake.js';
 import { plannedOf, unserved } from './issue-body.js';
 import { KeptLately } from './kept-lately.js';
-import { ownKey, reasonOf, RefusedStarts, type Unstarted } from './refused-starts.js';
+import { ownKey, reasonOf, RefusedStarts, StuckRuns, type Unstarted } from './refused-starts.js';
 import { sharedWith, UNREAD, type Cover } from './planned-paths.js';
 import type { Silence } from './silence.js';
 import { CONTINUE_MS, turnEnded, windowNotice, type Stop } from './turn-end.js';
@@ -166,6 +166,7 @@ export class Work {
   private readonly snapshots = new Map<string, string>();
   private readonly over = new Map<string, number>();
   private readonly refusals: RefusedStarts;
+  private readonly stuck: StuckRuns;
   private readonly sent = new Map<string, { head: string; at: number; failed: string | undefined }>();
   /** Each call's claims and requirements as this hub judged them, by the call's handle: your answer reaches each (#1345). */
   private readonly asked = new Map<string, { claim: string; req: string }[]>();
@@ -183,6 +184,7 @@ export class Work {
     this.awake = new RunAwake(o);
     this.lately = new KeptLately(() => o.now(), FORGE_MS);
     this.refusals = new RefusedStarts(o);
+    this.stuck = new StuckRuns(o, async (ask) => { const r = (await this.runs()).find((x) => x.ask === ask && !x.paused); if (r) await o.appendCore('work.run', { ask, step: 'paused', scope: r.scope }, { subject: ask }); });
     this.holders = new IssueHolders({ ...o, repoOf: async (ask, folder) => this.repos.get(ask) ?? o.spaces().idAt(folder) ?? await this.slugOf(folder).catch(() => undefined) });
     this.differences = new Differences({ ...o, ...o.compare, login: () => this.login(), closed: () => this.closed, head: (repo, space) => (space ? git(repo, 'rev-parse', 'refs/heads/main') : o.landing().headOf(repo)) });
   }
@@ -1056,7 +1058,7 @@ export class Work {
     ready.sort((a, b) => byMilestone(milestones.get(a) ?? null, milestones.get(b) ?? null) || unblocks(b).length - unblocks(a).length || a - b);
     const live = [...attempts.values()].flat().filter((a) => !a.ended && starts.live(a.run)).length;
     const tripped = rule ? await this.runBreaker(run.ask, repo, read.reverts) : undefined;
-    const stopped = run.paused ? "the run's pause" : tripped ?? (this.o.starts().pastEnd(approval) ? `the run's end at ${clockTime(approval.until!)}` : undefined);
+    const stopped = (await this.stuck.paused(run)) ? "the run's pause" : tripped ?? (this.o.starts().pastEnd(approval) ? `the run's end at ${clockTime(approval.until!)}` : undefined);
     let free = stopped ? 0 : Math.max(0, approval.at_once - live);
     const before = new Map((await this.rows(run.ask)).map((r) => [r.issue, r]));
     const queued = ready.length && free > 0 ? await this.checksHeld(approval) : undefined;
@@ -1066,6 +1068,7 @@ export class Work {
     const through = this.o.plant === 'planned-paths-held-through-ask';
     const covering = (m: number): Attempt[] => { const word = rows.get(m)?.word; return word === 'needs you' && !through ? [] : (attempts.get(m) ?? []).filter((a) => !a.ended || (a.ended.cause === RACED && word === 'working') || (through && a.ended.cause === 'gave up its slot')); };
     const covers = [...new Set([...attempts.keys(), ...joined])].sort((a, b) => a - b).flatMap((m) => { const on = covering(m); return on.length || joined.has(m) ? this.covered(m, issues.get(m), on) : []; });
+    let began = false;
     for (const n of ready) {
       if (this.closed) return;
       const goal = unlanded.find((c) => numberOf(c.task) === n);
@@ -1092,9 +1095,10 @@ export class Work {
       if (rule && !before.has(n)) { const r = rows.get(n)!; await this.o.appendCore('work.state', { ask: run.ask, issue: n, word: r.word, waits_on: r.waits_on, why: r.why }, { subject: run.ask }); before.set(n, r); }
       const r = await this.start(run.ask, approval, n, issues.get(n)!, list, order, space !== undefined, calls.filter((x) => x.issue === n && x.answer === SEND_BACK && !x.open).at(-1)).catch((error: unknown) => this.failed(run.ask, approval.repo, n, next, error));
       seen.busy ||= r.busy;
-      if (r.started) { rows.set(n, { issue: n, word: 'working', waits_on: null, why: r.why }); free--; covers.push(...this.covered(n, issues.get(n), [])); }
+      if (r.started) { rows.set(n, { issue: n, word: 'working', waits_on: null, why: r.why }); free--; began = true; covers.push(...this.covered(n, issues.get(n), [])); }
       else rows.set(n, { ...rows.get(n)!, waits_on: r.why });
     }
+    await this.stuck.look(run.ask, ready.map((n) => rows.get(n)?.waits_on ?? null), ready, began || live > 0, began);
     seen.read = [...issues.values()].every((i) => Array.isArray(i.blockers));
     for (const r of rows.values()) {
       const b = before.get(r.issue);

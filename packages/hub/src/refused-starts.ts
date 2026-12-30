@@ -1,13 +1,19 @@
-import { clockTime } from '@deepbuild/contracts';
+import type { Asks } from '@deepbuild/asks';
+import { canonicalize, clockTime, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import type { Plant } from './plant.js';
 
 const FIRST_WAIT_MS = 10_000;
 const LONGEST_WAIT_MS = 5 * 60_000;
+const STUCK_MS = 15 * 60_000;
+const DAY = 86_400_000;
+const PAUSE_RUN = 'pause';
+const CLOSES = "'ask.answered', 'ask.defaulted', 'ask.cancelled', 'ask.moot', 'ask.superseded', 'ask.unanswerable'";
 
 interface Refusal { reason: string; at: number; wait: number; next: number; busy: boolean }
 export interface Unstarted { started: false; why: string; busy: boolean }
 
-const refusedFor = (reason: string): string => `its start was refused: ${reason}`;
+const REFUSED = 'its start was refused: ';
+const refusedFor = (reason: string): string => `${REFUSED}${reason}`;
 export const reasonOf = (words: string): string => words.slice(0, 8000).replace(/[\uD800-\uDBFF]$/, '');
 export const ownKey = (ask: string, issue: number): string => `${ask} #${issue}`;
 
@@ -39,5 +45,58 @@ export class RefusedStarts {
   withNextTry<R extends { issue: number; waits_on: string | null }>(ask: string, row: R): R {
     const r = [this.refusals.get(ownKey(ask, row.issue)), ...this.refusals.values()].find((x) => x && refusedFor(x.reason) === row.waits_on);
     return r ? { ...row, waits_on: `its next try at ${clockTime(r.next)}; ${row.waits_on}` } : row;
+  }
+}
+
+interface StuckAsk { handle: string; question: string; closed: string | null; answer: string | null }
+const stuckOpening = (ask: string): string => `The work run ${ask} has started nothing`;
+const ANSWERS = "'ask.answered', 'ask.defaulted'";
+const lastOf = (what: string, kinds: string): string => `(SELECT CASE y.kind WHEN 'default.undone' THEN NULL ELSE ${what} END FROM events y WHERE y.subject = 'ask:' || c.id AND y.kind IN (${kinds}, 'default.undone') ORDER BY y.log_pos DESC LIMIT 1)`;
+
+export class StuckRuns {
+  private readonly since = new Map<string, Map<number, number>>();
+  private readonly told = new Map<string, Set<string>>();
+  constructor(
+    private readonly o: { now(): number; asks(): Asks; raw(query: string, params?: readonly (string | number | bigint | null)[]): Promise<unknown[]>; appendCore(kind: string, data: Record<string, unknown>, extra?: { subject?: string }): Promise<void> },
+    private readonly pause: (ask: string) => Promise<void>,
+  ) {}
+
+  async paused(run: { ask: string; paused: boolean }): Promise<boolean> {
+    if (run.paused) return true;
+    if (!(await this.asked(run.ask)).some((a) => a.answer === PAUSE_RUN)) return false;
+    await this.pause(run.ask);
+    return true;
+  }
+
+  async look(ask: string, waits: (string | null)[], ready: number[], going: boolean, began: boolean): Promise<void> {
+    const asked = await this.asked(ask);
+    if (began) {
+      this.told.delete(ask);
+      for (const a of asked.filter((x) => x.closed === null)) await this.o.appendCore('ask.cancelled', { answer: 'cancel', plan_hash: null, decision: 'none' }, { subject: a.handle });
+    }
+    const since = this.since.get(ask) ?? new Map<number, number>();
+    this.since.set(ask, since);
+    const reasons = new Map(ready.flatMap((n, i) => { const w = waits[i]; return w?.startsWith(REFUSED) ? [[n, w.slice(REFUSED.length)] as const] : []; }));
+    for (const n of [...since.keys()]) if (!reasons.has(n)) since.delete(n);
+    for (const n of reasons.keys()) if (!since.has(n)) since.set(n, this.o.now());
+    if (going || !ready.length || reasons.size < ready.length || this.o.now() - Math.max(...since.values()) < STUCK_MS) return;
+    const words = [...new Set(reasons.values())];
+    const told = this.told.get(ask) ?? new Set<string>();
+    this.told.set(ask, told);
+    const held = asked.filter((a) => a.closed === null || a.answer !== null);
+    if (words.every((w) => told.has(w) || held.some((a) => a.question.includes(w)))) return;
+    for (const w of words) told.add(w);
+    const pin = sha256Hex(canonicalize({ kind: 'work.stuck', ask, reasons: [...words].sort() } as JsonValue));
+    const waiting = `${ready.length} ready ${ready.length === 1 ? 'issue' : 'issues'} (${ready.map((n) => `#${n}`).join(', ')})`;
+    await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'work.stuck', {
+      kind: 'exception', may_answer: 'trusted_path', question: `${stuckOpening(ask)} since ${clockTime(Math.min(...since.values()))}: ${waiting} wait, and every start is refused: ${words.join('; ')}. Keep trying, or pause the run?`.slice(0, 2000),
+      options: [{ id: 'keep', label: 'Keep trying', decision: 'none' }, { id: PAUSE_RUN, label: 'Pause the run', decision: 'none' }],
+      recommended: 'keep', deadline: this.o.now() + DAY, fallback: 'you', default: 'keep', provisional: false, owner: 'you', key: pin, pinned_to: { kind: 'evidence', ref: pin },
+    });
+  }
+
+  private async asked(ask: string): Promise<StuckAsk[]> {
+    return (await this.o.raw(`SELECT 'ask:' || c.id AS handle, json_extract(c.data, '$.question') AS question, ${lastOf('y.kind', CLOSES)} AS closed, ${lastOf("json_extract(y.data, '$.answer')", ANSWERS)} AS answer
+      FROM events c WHERE c.kind = 'ask.created' AND c.writer = 'core' AND json_extract(c.data, '$.question') LIKE ? ORDER BY c.log_pos`, [`${stuckOpening(ask)}%`])) as StuckAsk[];
   }
 }
