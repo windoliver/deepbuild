@@ -13,7 +13,7 @@ import { crates, knownFailures, listed } from './lanes.mjs';
 import { buildBinaries, placeHubBinaries, selectBinaries } from './proof-binaries.mjs';
 import { acquire, release } from './throttle.mjs';
 import { addedLines, git, isRustTestFile, isTestFile, listFiles, named, outsideTests, reachesText, relativeImports, resolveModule, RUNNER_CONFIG, rustTags, rustTests, show, spans, tagsIn, tagsOf, tagsWithImports, TEST_DATA, testImports, testPattern, underTestPaths } from './proof-change.mjs';
-import { firstKeyNamedTwice } from './json-keys.mjs';
+import { firstKeyNamedTwice } from './proof-json-keys.mjs';
 import { namedByConfig } from './proof-guard.mjs';
 
 const REPORTER = pathToFileURL(fileURLToPath(new URL('./proof-reporter.mjs', import.meta.url))).href;
@@ -1051,6 +1051,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
     && sourceSpans.get(path).some(({ name, leaf, only, skipped }) => leaf && !only && !skipped && (name === null ? tagsWithImports(root, null, path) : tagsIn(name)).some((tag) => counts(tag, path))));
 
   const touchedBy = new Map(files.map((path) => [path, [...testImports(root, null, path).keys()].some((file) => touched.has(file))]));
+  for (const path of files.filter(isRustTestFile)) touchedBy.set(path, [...touched].some((file) => file.startsWith(`${posix.dirname(path)}/`)));
   for (const test of runs.tests) {
     const { folder, twins } = twinsOf(root, test.path);
     const own = folder ? [`${folder}/twins.json`, ...test.tags.flatMap((tag) => twins[tag] ?? []).map((twin) => `${folder}/twins/${twin}/`)] : [];
@@ -1156,13 +1157,13 @@ const staleOf = (runs, test) => (failedAtAssertion(runs.base.results.get(test.ke
 function wrongProgram(runs, test) {
   if (failedAtAssertion(runs.base.results.get(test.key))) return 'failed on the merge base at its assertion';
   if (staleOf(runs, test).length) return null;
-  const twin = (test.twins ?? []).find(({ key }) => failedAtAssertion(runs.twins.get(key)?.results.get(test.key)));
+  const twin = (test.leftAlone ? [] : test.twins ?? []).find(({ key }) => failedAtAssertion(runs.twins.get(key)?.results.get(test.key)));
   if (twin) return `failed on ${twin.twin} at its assertion`;
   // A parent test fails where its subtests do, as their failure, never at an assertion of its own. It is proven when it
   // failed only by its subtests on the merge base or a twin, and each of its subtests is proven (#1838).
   const subtests = runs.tests.filter(({ path, key }) => path === test.path && key.startsWith(`${test.key} › `) && !key.slice(test.key.length + 3).includes(' › '));
   const bySubtests = (result) => result?.status === 'fail' && result.failure.bySubtests;
-  const failed = bySubtests(runs.base.results.get(test.key)) || (test.twins ?? []).some(({ key }) => bySubtests(runs.twins.get(key)?.results.get(test.key)));
+  const failed = bySubtests(runs.base.results.get(test.key)) || (test.leftAlone ? [] : test.twins ?? []).some(({ key }) => bySubtests(runs.twins.get(key)?.results.get(test.key)));
   return failed && subtests.length && subtests.every((subtest) => subtest.status === 'pass' && wrongProgram(runs, subtest)) ? `each of its ${subtests.length} subtests is proven` : null;
 }
 
@@ -1421,7 +1422,7 @@ export function mutation({ root, change }, runs, say, print) {
         seen.set(id, mutant);
         if (mutant.status === 'Killed') {
           killed.add(id);
-          if (test) kills.set(test.key, (kills.get(test.key) ?? 0) + 1);
+          if (test && !(test.leftAlone && test.twins.length)) kills.set(test.key, (kills.get(test.key) ?? 0) + 1);
         }
       }
     }
