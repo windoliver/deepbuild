@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { runDominance, type PlayedInput } from '../catalog/dominance.ts';
 import { runAccess } from '../playtest/access.ts';
 import { runAgree } from '../playtest/agree.ts';
 import { partyLegs } from '../playtest/bots.ts';
@@ -53,6 +54,18 @@ describe('a party the player switches between', () => {
     await runAccess(input, play);
     await runEdges({ playtest: 'kit', seed: 1 }, input, play);
     expect(played).toEqual(Array.from({ length: 4 }, () => ({ bot, party: { to: ['red', 'blue'], units: [0, 1] } })));
+  });
+
+  it('has catalog.dominance refuse a playtest that switches between units before any run, naming the playtest', async () => {
+    const input = {
+      piece: 'party@1', bots: [{ jumper: { to: ['red', 'blue'] } }], seed: 1, play: { side: { units: { pos: 'p.pos', self: 'p.me' } } },
+      goals: [{ name: 'won', when: 'p.won' }, { name: 'home', when: { every: [{ region: 'red', unit: 0 }, { region: 'blue', unit: 1 }] } }],
+    } as unknown as PlayedInput;
+    const plays: string[] = [];
+    const r = await runDominance({ playtest: 'kit', catalog: 'none', table: 'items', offered: 'p.o', taken: 'p.t', goal: 'won', limit: 0.1 }, input, undefined, async (piece) => { plays.push(piece); throw Error('played'); });
+    expect(r.outcome).not.toBe('passed');
+    expect(r.failures.map((f) => f.message).join()).toMatch(/refused before any run: the playtest kit switches between the units of a party/);
+    expect(plays).toEqual([]);
   });
 
   it('never passes controls.agree on a self that names no unit or a dead one, named by an array or a number', async () => {
