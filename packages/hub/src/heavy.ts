@@ -20,6 +20,7 @@ import { basename, delimiter, dirname, extname, isAbsolute, join, sep } from 'no
 import type { Caller, Lease, LeaseTable, Mode, Resource } from '@deepbuild/leases';
 import { HELPER, memoryPressure as readMemoryPressure, mkfifo, type Supervisor, type Used } from '@deepbuild/supervisor';
 import { admitOn, CLASS_MB, type Admission } from './admission.js';
+import type { CarriedVerdict } from './heavy-carry.js';
 import { call, failure, type Reply } from './client.js';
 import { DISK_FLOOR, freeBytes } from './disk.js';
 import { controlToken, deepHook, hubAddress } from './paths.js';
@@ -392,7 +393,7 @@ export interface HeavyOptions {
    * never from the call's params; undefined, or no `unitsOf`, is 1. Asked as it joins, for each kind it names (#3218).
    */
   unitsOf?: (need: { kind: string; command: string; cwd: string }) => number | undefined;
-  reused?: (session: string, command: string, cwd: string) => Promise<{ verdict: string; outcome: string; exit: number } | undefined>;
+  reused?: (session: string, command: string, cwd: string) => Promise<CarriedVerdict | undefined>;
 }
 
 const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } };

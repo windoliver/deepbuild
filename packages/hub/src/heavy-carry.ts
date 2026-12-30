@@ -1,17 +1,17 @@
 import { execFile } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import type { RecordedRun } from '@deepbuild/gate';
+import { gitEnv, type RecordedRun } from '@deepbuild/gate';
 import type { Claim, Entry } from './claim-types.js';
 import type { GateOptions } from './gate-options.js';
 import { installsOf } from './shared-runs.js';
 
-const topOf = async (dir: string): Promise<string | undefined> => (await promisify(execFile)('git', ['rev-parse', '--show-toplevel'], { cwd: dir }).catch(() => undefined))?.stdout.trim();
+const topOf = async (dir: string): Promise<string | undefined> => (await promisify(execFile)('git', ['rev-parse', '--show-toplevel'], { cwd: dir, env: gitEnv() }).catch(() => undefined))?.stdout.trim();
 export const rootInstallsOf = async (cwd: string): Promise<string> => installsOf((await topOf(cwd)) ?? cwd);
 export const carriesOn = (e: Entry | undefined, commit: string | undefined): boolean => e?.check.commit === commit && e?.check.prerequisite === undefined;
 
 export interface CarriedVerdict { verdict: string; outcome: string; exit: number }
-export interface HeavyCarry {
+interface HeavyCarry {
   claims: readonly Claim[];
   ended(e: Entry): boolean;
   onStack(e: Entry): boolean;
@@ -28,7 +28,7 @@ export async function carriedVerdict(g: HeavyCarry, command: string, cwd: string
   const imposed = (x: Entry): boolean => x.outcome === 'overran' || x.runs.some((run) => ['memory', 'deadline'].includes(g.record(run)?.cause?.cause ?? ''));
   const standsForOwnRun = (x: Entry): boolean => carriesOn(x, undefined) && !x.check.fresh && !x.check.seeded && !x.check.timing && !g.onStack(x) && !imposed(x);
   const runs = (x: Entry): boolean => g.ended(x) && standsForOwnRun(x) && (x.check.command === command || (script?.lines.length === 1 && script.lines[0] === x.check.command));
-  const c = [...g.claims].reverse().find((x) => [...x.entries.values()].some(runs));
+  const c = [...g.claims].reverse().find((x) => x.rootInstalls !== undefined && [...x.entries.values()].some(runs));
   const e = c && [...c.entries.values()].find(runs);
   if (!c || !e || c.tree === undefined || c.state !== undefined) return undefined;
   if ((await realpath(cwd).catch(() => cwd)) !== (await topOf(c.cwd)) || !(await g.kept(e.runs))) return undefined;
