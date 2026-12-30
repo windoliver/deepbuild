@@ -106,7 +106,7 @@ function carriedLines(runs, { record, differing, named }) {
       runs.carried.set(test.test, /^carried from the proof of the tree [0-9a-f]+: /.test(how) ? how : `carried from the proof of the tree ${record.tree}: ${how}`);
     }
   }
-  return `${named}: carries the lines of ${runs.carriedFiles.size} test file${runs.carriedFiles.size === 1 ? '' : 's'}`;
+  return `${named}: carries the lines of ${runs.carriedFiles.size} test files`;
 }
 
 export function startRecord({ root, change, issue }, files, env) {
