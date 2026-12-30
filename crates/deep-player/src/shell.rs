@@ -528,6 +528,19 @@ mod tests {
     }
 
     #[test]
+    fn a_daily_sought_back_to_before_any_new_reading_keeps_its_day() {
+        let evening = 20_804.0 * 86_400.0 + 86_399.0;
+        let mut game = daily();
+        game.read_clock([evening, 0.0]);
+        game.play_to(0.5).unwrap();
+        game.play_to(0.0).unwrap();
+        game.read_clock([evening + 1.0, 0.0]);
+        game.play_to(1.0).unwrap();
+        let days: Vec<&Value> = game.run().dailies.iter().map(|r| &r["day"]).collect();
+        assert_eq!(days, [&json!(20_804)]);
+    }
+
+    #[test]
     fn a_daily_started_with_no_clock_reading_stops_and_says_so() {
         let stopped = daily().play_to(0.5).unwrap_err();
         assert!(

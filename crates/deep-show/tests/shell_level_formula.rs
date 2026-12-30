@@ -46,13 +46,10 @@ fn game(root: &Path) -> Value {
     board("Cave game", shell)
 }
 
-#[test]
-fn a_games_web_export_carries_the_math_font_a_levels_formula_is_set_in() {
-    let store = common::Store::new("5904-formula");
-    let out = store.0.join("web");
-    let document = game(&store.0);
+fn export(root: &Path, document: &Value) -> Value {
+    let out = root.join("web");
     let scenario = json!({
-        "evidence": store.0,
+        "evidence": root,
         "sessions": common::alpha(),
         "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
         "panels": {"main": {"rect": [0, 0, 1200, 800]}},
@@ -60,8 +57,31 @@ fn a_games_web_export_carries_the_math_font_a_levels_formula_is_set_in() {
         "calls": [{"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document, "include": ["issues"]},
             {"call": "export", "doc": DOC, "out": out, "video": {"codec": "web"}}],
     });
-    let answer = common::run(&scenario);
-    let page = std::fs::read_to_string(out.join("index.html")).unwrap_or_default();
+    common::run(&scenario)
+}
+
+#[test]
+fn a_game_with_a_daily_level_and_a_control_that_starts_it_passes_the_document_check() {
+    let store = common::Store::new("6009-daily");
+    let mut document = game(&store.0);
+    let title = board(
+        "title",
+        json!({"id": "plate", "kind": "rect@1", "name": "Plate", "order": "a0",
+        "params": {"box": [40, 40, 560, 280], "paint": {"fill": {"role": "raised"}}}}),
+    );
+    let params = &mut document["items"]["game"]["params"];
+    params["daily"] = json!({"level": 0, "score": "eq.score"});
+    params["screens"]["title"] = json!({"doc": stored(&store.0, &title),
+        "controls": {"today": {"kind": "press", "item": "plate", "does": {"start": "daily"}}}});
+    let answer = export(&store.0, &document);
+    assert_eq!(answer["replies"][1]["outcome"], "exported", "{answer}");
+}
+
+#[test]
+fn a_games_web_export_carries_the_math_font_a_levels_formula_is_set_in() {
+    let store = common::Store::new("5904-formula");
+    let answer = export(&store.0, &game(&store.0));
+    let page = std::fs::read_to_string(store.0.join("web/index.html")).unwrap_or_default();
     let reply = &answer["replies"][1];
     assert_eq!(reply["outcome"], "exported", "{answer}");
     assert!(
