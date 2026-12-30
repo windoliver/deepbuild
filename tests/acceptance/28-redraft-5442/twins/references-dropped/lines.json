@@ -1,0 +1,13 @@
+{
+  "scripts/benchmark.mjs": [
+    {
+      "find": [
+        "  { name: 'Mac15,7 (M3 Pro, 36 GB)', model: 'Mac15,7', chip: 'Apple M3 Pro', memoryBytes: 36 * 2 ** 30, cores: 12 },",
+        "  { name: 'Mac15,12 (M3, 16 GB)', model: 'Mac15,12', chip: 'Apple M3', memoryBytes: 16 * 2 ** 30, cores: 8 },",
+        "  { name: 'Mac17,10 (M5 Max, 64 GB)', model: 'Mac17,10', chip: 'Apple M5 Max', memoryBytes: 64 * 2 ** 30, cores: 18 },",
+        "  { name: 'Mac18,1 (M6, 32 GB)', model: 'Mac18,1', chip: 'Apple M6', memoryBytes: 32 * 2 ** 30, cores: 12 },"
+      ],
+      "wrong": []
+    }
+  ]
+}
