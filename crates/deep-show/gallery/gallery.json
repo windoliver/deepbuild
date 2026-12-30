@@ -4227,7 +4227,7 @@
     },
     {
       "file": "skin_01_lamp.json",
-      "hash": "8d90a9206ee100e167619feed2b2f8b91eb78e52f1240f06e37f052794abca3f",
+      "hash": "2fce966573d70061c1435fc8c8164e93ff958d8236e6cf0b519963dcbe23e99f",
       "title": "Lamp: light up when the moth crosses the middle",
       "steps": 600,
       "words": [
@@ -4274,7 +4274,7 @@
     },
     {
       "file": "skin_02_arm.json",
-      "hash": "64ba9ad0fd8a68e03fbd0aab649c30c14949ac104b25ec146406c59366ff88e0",
+      "hash": "6ce30f926117f75aac99e9aa099e911ef66b20f6d1595312a58a88d9d59483ff",
       "title": "Arm: lift three parcels off the belt",
       "steps": 600,
       "words": [
@@ -4321,7 +4321,7 @@
     },
     {
       "file": "skin_03_tortoise.json",
-      "hash": "2f3ae235704428f926b296806740a0bce06d97ef0aee71359e4a5fade2278e97",
+      "hash": "5fa59078595be981668c7af3885157e93c4bcf6812beaa2397847cad6ca5f05b",
       "title": "Tortoise: eat the three leaves along the path",
       "steps": 600,
       "words": [
@@ -4368,7 +4368,7 @@
     },
     {
       "file": "skin_04_eel.json",
-      "hash": "75dd8a112559b7b5a1d3566a5b8f5fc3740ec420c5962c6c2ff4a08f8ef3aa5b",
+      "hash": "c6d662a7f7011ec2382753c8c4f8269cbffe06d76afcf03a30ea847e30cc89cf",
       "title": "Eel: snap up three shrimp as they drift in",
       "steps": 600,
       "words": [

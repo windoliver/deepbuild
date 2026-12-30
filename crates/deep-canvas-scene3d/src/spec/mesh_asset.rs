@@ -22,11 +22,11 @@ pub(super) fn mesh_asset() -> Spec {
             from_default("visemes", "{set, map, fade: ms, influence: channel}", "ms", G, Value::Null, json!({"set": "narration", "map": {"A": "jaw_open"}, "fade": 60, "influence": 1}))
             .takes("{set?, map: {viseme → name | {target → ratio}}, fade?: ms (60 by default), influence?: 0..1 (1 by default)}"),
             from_default("pose", "{array, bones, from: u32, blend}", "", G, Value::Null, json!({"array": "game.turns", "bones": "all"}))
-            .takes("{array: <logic item>.<quat array>, bones: all | [bone], from?: u32 (0 by default), blend?: replace | add}"),
+            .takes("{array: <logic>.<name>, bones: all | [name], from: u32, blend: replace | add}"),
             from_default("pose_positions", "{array, bones, from: u32, blend}", "m", G, Value::Null, json!({"array": "game.places", "bones": "all"}))
-            .takes("{array: <logic item>.<vec3 array>, bones: all | [bone], from?: u32 (0 by default), blend?: replace | add}"),
+            .takes("{array: <logic>.<name>, bones: all | [name], from: u32, blend: replace | add}"),
             from_default("pose_scales", "{array, bones, from: u32, blend}", "", G, Value::Null, json!({"array": "game.sizes", "bones": "all"}))
-            .takes("{array: <logic item>.<vec3 array>, bones: all | [bone], from?: u32 (0 by default), blend?: replace | add}"),
+            .takes("{array: <logic>.<name>, bones: all | [name], from: u32, blend: replace | add}"),
             shade(),
             paint(),
         ],
