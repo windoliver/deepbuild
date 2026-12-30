@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from 'node:fs';
-import { basename, join, posix } from 'node:path';
+import { basename, join, posix, resolve } from 'node:path';
 import { exactTree } from './lanes.mjs';
 import { git, listFiles, quotedIn, relativeImports, resolveModule, RUNNER_CONFIG, show, underTestPaths } from './proof-change.mjs';
 import { namedByConfig } from './proof-guard.mjs';
@@ -113,7 +113,7 @@ function earlierRecord(root, own, everywhere) {
     bytes = readFileSync(join(folder, RECORD));
     record = JSON.parse(bytes);
   } catch (error) {
-    return { said: `before: the record in ${folder}: nothing is carried, it cannot be read (${error?.code ?? String(error?.message).split('\n')[0]})` };
+    return { said: `before: the record in ${folder}: nothing is carried, it cannot be read (${error?.code ?? 'it is not JSON'})` };
   }
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const named = `before: the record ${sha256} of the tree ${typeof record?.tree === 'string' && /^[0-9a-f]{40,64}$/.test(record.tree) ? record.tree : 'it does not name'}`;
@@ -148,7 +148,7 @@ function carriedLines(files, runs, { record, differing, named }) {
     const reads = [...lines.flatMap((test) => test.reads), ...runs.reads.get(path)];
     const reached = (moved) => moved === path || (own && moved.startsWith(`${own}/`)) || reads.some((read) => read === moved || ((read === '' || read.endsWith('/')) && moved.startsWith(read)));
     const told = (test) => `PASS before: ${test.test}: `;
-    const carries = (test) => test.state === 'PASS' && typeof test.line === 'string' && test.line.startsWith(told(test)) && !/^killed |[\0-\x1f]/.test(test.line.slice(told(test).length));
+    const carries = (test) => test.state === 'PASS' && typeof test.line === 'string' && test.line.startsWith(told(test)) && !/^killed |[\0-\x1f\x7f-\x9f\u2028\u2029]/.test(test.line.slice(told(test).length));
     if (!lines.length || !lines.every(carries) || differing.some(reached)) continue;
     runs.carriedFiles.add(path);
     for (const test of lines) {
@@ -168,6 +168,7 @@ export function startRecord({ root, change, issue }, files, env) {
   kept.reads = new Map(files.map((path) => [path, readsOf(root, path, byName, folders)]));
   const runner = [...new Set([...held.filter((path) => RUNNER_CONFIG.test(path)), ...namedByConfig(root, null, held)])].sort();
   kept.record = { issue: issue?.number ? Number(issue.number) : null, finished: false, tree: exactTree(root), base: change.base, toolchain: toolchain(root, env), runner, tests: [] };
+  if (process.env.DEEP_PROOF_REPORTS && process.env.DEEP_PROOF_EARLIER && resolve(process.env.DEEP_PROOF_REPORTS) === resolve(process.env.DEEP_PROOF_EARLIER)) keeping.unkept ??= "the proof's record could not be kept: DEEP_PROOF_REPORTS names the folder of the earlier proof's record, which it would write over";
   if (process.env.DEEP_PROOF_EARLIER) {
     const earlier = earlierRecord(root, kept.record, runner);
     kept.earlier = earlier.said ?? carriedLines(files, kept, earlier);
