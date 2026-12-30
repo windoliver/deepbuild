@@ -10363,8 +10363,10 @@ deep_contracts::record!(HelperCrashedData {
     pub signal: Option<i64> => req, RULE_255;
     pub reason: HelperCrashedDataReason => req;
     pub call: Option<String> => req, RULE_256;
+    pub sent: Option<String> => req, RULE_256;
+    pub revisions: Option<String> => req, RULE_256;
     pub stderr: String => req, RULE_8;
-} [req build, req call, req exit, req helper, req reason, req signal, req stderr]);
+} [req build, req call, req exit, req helper, req reason, req revisions, req sent, req signal, req stderr]);
 
 deep_contracts::record!(HelperCrashed {
     pub v: AcceptanceStateV => req;

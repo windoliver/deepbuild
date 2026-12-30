@@ -215,12 +215,12 @@ export class HubCanvas {
 
   readonly crashes = new HelperCrashes({
     held: () => this.options.held,
-    keepText: async (text, source) => {
-      const put = await this.options.store().connect({ role: 'deepbuild', via: 'job' }).put({ bytes: Buffer.from(text), kind: 'helper.crash', source, redaction: 'complete', license: { name: 'session', allows: [] } });
+    keepText: async (text, source, session) => {
+      const put = await this.options.store().connect(session ? { role: 'agent', session } : { role: 'deepbuild', via: 'job' }).put({ bytes: Buffer.from(text), kind: 'helper.crash', source, redaction: 'complete', license: { name: 'session', allows: [] } });
       return (await this.options.evidence.stored(put, source)).sha256;
     },
     keepFile: async (file, source) => {
-      const put = await this.options.store().connect({ role: 'deepbuild', via: 'job' }).file({ file, kind: 'helper.crash', source, redaction: 'complete', license: { name: 'session', allows: [] } });
+      const put = await this.options.store().connect({ role: 'deepbuild', via: 'job' }).file({ file, kind: 'helper.crash', source, redaction: 'unknown', license: { name: 'session', allows: [] } });
       return (await this.options.evidence.stored(put, source)).sha256;
     },
     append: async (crash) => {

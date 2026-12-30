@@ -102,6 +102,22 @@
           "pattern": "^[0-9a-f]{64}$",
           "description": "The SHA-256 of the call in flight with its world, in the evidence store; null when none was, or when several were."
         },
+        "sent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The SHA-256 of that call alone, without the ID of a document it shows whole: the same call sent again is known by it. Null when call is."
+        },
+        "revisions": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The SHA-256 of the current revisions of the documents that call reads, or null when it reads none: the call is refused only while they are the same."
+        },
         "stderr": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
@@ -115,6 +131,8 @@
         "signal",
         "reason",
         "call",
+        "sent",
+        "revisions",
         "stderr"
       ],
       "additionalProperties": false

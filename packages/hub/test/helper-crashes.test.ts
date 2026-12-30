@@ -39,30 +39,66 @@ program.path = join(folder, 'deep-show');
 writeFileSync(program.path, 'a build');
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-it('#1803 a core that dies with two calls in flight names neither, refuses neither, and the next calls go one at a time', async () => {
+const recorder = () => {
   const appended: { call: string | null; signal: number | null }[] = [];
   const crashes = new HelperCrashes({
     held: () => [], kept: async () => [],
     keepText: async (text) => `kept ${text.length}`, keepFile: async (file) => file,
     append: async (crash) => `event ${appended.push(crash)}`,
   });
-  const canvas = new Canvas('/nowhere', undefined, crashes);
+  return { appended, canvas: new Canvas('/nowhere', undefined, crashes) };
+};
+
+it('#1803 a call that ended the core is refused after another document was shown, from another ID and with another session live, and a patch only at the same revision', async () => {
+  const { appended, canvas } = recorder();
+  const from = cores.length;
+  const revisions: Record<string, { hash: string }[]> = {};
+  const world = (sessions: string[]) => ({ sessions: sessions.map((id) => ({ id, thread: id, name: id })), record: {}, file: {}, docs: Object.keys(revisions), recorded: async (doc: string) => revisions[doc] ?? [], text: async () => '' });
+  const boom = (doc: string) => ({ call: 'deep_show', session: 'one', doc, document: { items: { boom: {} } } });
+  const patch = { call: 'deep_show', session: 'one', doc: 'plain', patch: { boom: true } };
+  const dies = async (sessions: string[], call: Record<string, unknown>) => {
+    const next = cores.length;
+    const answer = canvas.call(world(sessions), call);
+    await vi.waitFor(() => expect(cores[next]?.asked).toHaveLength(1));
+    cores[next]!.die();
+    return (await answer).reply;
+  };
+
+  expect((await dies(['one'], boom('first'))).event).toBe('event 1');
+  revisions.plain = [{ hash: 'a' }];
+  const refused = await canvas.call(world(['one', 'two']), boom('second'));
+  expect(refused.reply).toMatchObject({ code: 'helper_crashed', event: 'event 1' });
+  expect(cores).toHaveLength(from + 1);
+
+  expect((await dies(['one'], patch)).event).toBe('event 2');
+  expect((await canvas.call(world(['one']), patch)).reply).toMatchObject({ code: 'helper_crashed', event: 'event 2' });
+  revisions.plain.push({ hash: 'b' });
+  expect((await dies(['one'], patch)).event).toBe('event 3');
+  expect(appended).toHaveLength(3);
+  canvas.close();
+});
+
+it('#1803 a core that dies with two calls in flight names neither, refuses neither, and the next calls go one at a time', async () => {
+  const { appended, canvas } = recorder();
+  const from = cores.length;
   const world = { sessions: [], record: {}, file: {}, docs: [] };
   const back = (doc: string) => canvas.call(world, { call: 'render_back', doc, session: doc });
 
   const first = [back('one'), back('two')];
-  await vi.waitFor(() => expect(cores[0]?.asked).toHaveLength(2));
-  cores[0]!.die();
+  await vi.waitFor(() => expect(cores[from]?.asked).toHaveLength(2));
+  cores[from]!.die();
   const answers = await Promise.all(first);
   expect(appended).toMatchObject([{ call: null, signal: 6 }]);
   expect(answers.map(({ reply }) => [reply.code, reply.reproducer])).toEqual([['helper_crashed', null], ['helper_crashed', null]]);
 
   const again = [back('one'), back('two')];
-  await vi.waitFor(() => expect(cores[1]?.asked).toHaveLength(1));
-  cores[1]!.answer(cores[1]!.asked[0]!.id);
+  await vi.waitFor(() => expect(cores[from + 1]?.asked).toHaveLength(1));
+  await new Promise(setImmediate);
+  expect(cores[from + 1]!.asked).toHaveLength(1);
+  cores[from + 1]!.answer(cores[from + 1]!.asked[0]!.id);
   await again[0];
-  await vi.waitFor(() => expect(cores[1]?.asked).toHaveLength(2));
-  cores[1]!.answer(cores[1]!.asked[1]!.id);
+  await vi.waitFor(() => expect(cores[from + 1]?.asked).toHaveLength(2));
+  cores[from + 1]!.answer(cores[from + 1]!.asked[1]!.id);
   expect((await again[1])!.reply.outcome).toBe('presented');
   canvas.close();
 });

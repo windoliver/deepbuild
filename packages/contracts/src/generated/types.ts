@@ -12569,6 +12569,8 @@ export interface HelperCrashed {
     signal: number | null;
     reason: "exited" | "timeout";
     call: string | null;
+    sent: string | null;
+    revisions: string | null;
     stderr: string;
   };
   evidence?: Array<string>;
