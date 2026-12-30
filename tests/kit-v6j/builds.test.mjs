@@ -58,8 +58,8 @@ put(source, {
   'crates/deep-supervisor/Cargo.toml': '[package]\nname = "deep-supervisor"\n\n[lib]\npath = "src/lib.rs"\n',
   'crates/deep-supervisor/src/lib.rs': 'pub fn one() {}\n',
   'adapters/index.mjs': 'export const all = 1;\n',
-  'scripts/proof.mjs': "console.log(`PASS a proof with ${process.env.CARGO_BUILD_JOBS} jobs`);\n",
-  'scripts/other.mjs': "console.log(`PASS a script with ${process.env.CARGO_BUILD_JOBS} jobs`);\n",
+  'scripts/proof.mjs': "console.log(`PASS a proof with ${process.env.CARGO_BUILD_JOBS} jobs`);\nconsole.log(`PASS debug ${process.env.CARGO_PROFILE_DEV_DEBUG}, incremental ${process.env.CARGO_INCREMENTAL}, wrapper ${process.env.RUSTC_WRAPPER}`);\n",
+  'scripts/other.mjs': "console.log(`PASS a script with ${process.env.CARGO_BUILD_JOBS} jobs, debug ${process.env.CARGO_PROFILE_DEV_DEBUG}`);\n",
   'scripts/build-packages.mjs': "import { spawnSync } from 'node:child_process';\nprocess.exit(spawnSync('npm', ['run', 'build', '--workspaces', '--if-present'], { stdio: 'inherit' }).status ?? 1);\n",
   'hangs.config.mjs': "export default { test: { globalSetup: './hangs.mjs', teardownTimeout: 600_000 } };\n",
   'hangs.mjs': "export const teardown = () => new Promise(() => setInterval(() => console.log('still here'), 700));\n",
@@ -532,14 +532,16 @@ test('a vitest that is still at work is not stopped, whatever totals its tests p
 
 test('a proof compiles with two jobs, whatever the run gives its other steps', async () => {
   const run = await begin();
-  run.env.CARGO_BUILD_JOBS = '9';
+  Object.assign(run.env, { CARGO_BUILD_JOBS: '9', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_INCREMENTAL: '0', RUSTC_WRAPPER: '/a/wrapper' });
   const lane = (name, ...args) => does(run, { name, kind: 'lane', bound: 60, run: ['node', ...args] });
   const told = async (name, ...args) => {
     assert.equal((await lane(name, ...args)).state, 'PASS');
     return readFileSync(join(run.out, `${name}.log`), 'utf8').trim();
   };
-  assert.equal(await told('proof', 'scripts/proof.mjs', 'before', '1'), 'PASS a proof with 2 jobs', 'a proof has two jobs');
-  assert.equal(await told('other', 'scripts/other.mjs'), 'PASS a script with 9 jobs', 'a script keeps the jobs of the run');
+  const [jobs, build] = (await told('proof', 'scripts/proof.mjs', 'before', '1')).split('\n');
+  assert.equal(jobs, 'PASS a proof with 2 jobs', 'a proof has two jobs');
+  assert.equal(build, 'PASS debug line-tables-only, incremental undefined, wrapper undefined', 'a proof builds in its bays with line tables only, incremental as cargo has it, and no cache');
+  assert.equal(await told('other', 'scripts/other.mjs'), 'PASS a script with 9 jobs, debug 0', 'a script keeps the jobs and the debug information of the run');
 });
 
 test('a run has the recordings of its own issue, and needs none', async () => {

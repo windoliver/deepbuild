@@ -44,6 +44,7 @@ export const WRONG = {
   "all-recordings": { test: "a run has the recordings of its own issue, and needs none", edit: ["run.mjs", "`${evidence}-*`", "`${evidence}*`"] },
   "must-have-recordings": { test: "a run has the recordings of its own issue, and needs none", edit: ["run.mjs", "if (recordings.length) await this.longGit(['fetch', '-q', 'origin', ...recordings], 600);", "if (recordings.length && (await this.longGit(['fetch', '-q', 'origin', ...recordings], 600)).outer !== 0) return 'no recordings';"] },
   "proof-four": { test: "a proof compiles with two jobs, whatever the run gives its other steps", edit: ["run.mjs", "CARGO_BUILD_JOBS: String(LIMITS.proofJobs), ", ""] },
+  "proof-full-debug": { test: "a proof compiles with two jobs, whatever the run gives its other steps", edit: ["run.mjs", "CARGO_PROFILE_DEV_DEBUG: 'line-tables-only', ", ""] },
   "kept-unsaid": { test: "the same packages are built once, and the next run says whose build it took", edit: ["run.mjs", "        return add(`kept as ${key.slice(0, 12)}`);\n", "        return;\n"] },
   "script-not-kept": { test: "the checkout's own script builds the packages too, kept apart from npm's build of them", edit: ["builds.mjs", "'npm run build --workspaces --if-present', 'node scripts/build-packages.mjs']", "'npm run build --workspaces --if-present']"] },
   "script-takes-npms": { test: "the checkout's own script builds the packages too, kept apart from npm's build of them", edit: ["run.mjs", "more: [this.kitMd5, step.run]", "more: [this.kitMd5]"] },

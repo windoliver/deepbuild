@@ -536,7 +536,7 @@ export class Run {
       }
       if (company.says) reading.note = [reading.note, company.says].filter(Boolean).join('; ');
       const { CARGO_INCREMENTAL, CARGO_PROFILE_DEV_DEBUG, RUSTC_WRAPPER, ...rest } = env;
-      env = { ...rest, CARGO_BUILD_JOBS: String(LIMITS.proofJobs), DEEP_BUILD_CACHE_BYTES: 'off', DEEP_PROOF_ISSUES: dirname(this.issueFile()) };
+      env = { ...rest, CARGO_BUILD_JOBS: String(LIMITS.proofJobs), CARGO_PROFILE_DEV_DEBUG: 'line-tables-only', DEEP_BUILD_CACHE_BYTES: 'off', DEEP_PROOF_ISSUES: dirname(this.issueFile()) };
     }
     const cpus = step.kind === 'build' ? LIMITS.buildCpus : LIMITS.testCpus;
     const inside = [process.execPath, join(KIT, 'inside.mjs'), mark, String(step.bound), String(counterOf(step) === 'vitest' ? LIMITS.exitSeconds : 0), log, isProof(step) ? join(this.out, `${step.name}.times`) : '', 'taskset', '-c', cpus, ...step.run];
