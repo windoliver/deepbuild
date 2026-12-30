@@ -48,6 +48,13 @@ fn named(part: &str) -> bool {
         && (part.chars()).all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
+fn keyed(key: &str) -> bool {
+    key.len() == 32
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 fn job_of(v: &Value) -> Option<Job> {
     let rate = v.get("frame_rate")?.as_array()?;
     let parts = v.get("parts")?.as_array()?.iter();
@@ -222,7 +229,9 @@ fn committed(store: &Path, key: &str) -> Kept {
     let mut names = marks.map(|f| f.file_name().to_string_lossy().to_string());
     let other = names.find(|n| n.starts_with(&kept_marks(key)));
     other.map_or(Kept::Absent, |m| {
-        Kept::Other(format!("marked {m}, not by this build"))
+        Kept::Other(format!(
+            "marked {m}, which names another build or other bytes"
+        ))
     })
 }
 
@@ -301,7 +310,7 @@ fn exported(out: &Path, frames: &Frames) -> std::io::Result<()> {
 
 fn read(c: &Map<String, Value>, store: &Path) -> Option<Value> {
     let call = c.get("call")?.as_str()?;
-    let key = c.get("key")?.as_str()?;
+    let key = c.get("key")?.as_str().filter(|k| keyed(k))?;
     let runner = match c.get("runner")?.as_str()? {
         "on" => true,
         "off" => false,
