@@ -60,7 +60,7 @@ fn a_level_that_reads_the_clock_is_refused_in_a_journey_and_in_a_live_shell() {
             [1280.0, 720.0],
         );
         run.live = live;
-        let refusal = run.load(0).expect_err("a level with no clock");
+        let refusal = run.load(0, None).expect_err("a level with no clock");
         let said = refusal.to_string();
         assert!(said.contains("neither a clock script"), "{said}");
     }

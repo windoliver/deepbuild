@@ -6,6 +6,7 @@ use deep_canvas::canon::sha256_hex;
 use deep_canvas_input::keys::{FIRST_PAD_CODE, PAD_BUTTONS};
 use serde_json::{json, Value};
 
+use super::run::Plants;
 use super::{Does, Kind, Shell, DEPTH, GAME_OVER, IN_LEVEL, LAYERS, LEVELS, PAUSE, TITLE};
 
 /// The shown screen while a level plays, and after quit.
@@ -29,12 +30,78 @@ pub struct State {
     pub custom: Vec<f64>,
     pub focus_stack: Vec<i32>,
     pub replay: Option<i32>,
+    pub daily: Option<Daily>,
+}
+
+const DAYS: usize = 64;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Daily {
+    pub day: i32,
+    pub streak: i32,
+    pub best: i32,
+    pub days: Vec<i32>,
+    pub scores: Vec<f64>,
+    pub won: Vec<bool>,
+}
+
+impl Daily {
+    fn new() -> Daily {
+        Daily {
+            day: -1,
+            streak: 0,
+            best: 0,
+            days: vec![-1; DAYS],
+            scores: vec![0.0; DAYS],
+            won: vec![false; DAYS],
+        }
+    }
+
+    pub fn arrays(&self) -> [(&'static str, Value); 6] {
+        [
+            ("daily_day", json!([self.day])),
+            ("daily_streak", json!([self.streak])),
+            ("daily_best", json!([self.best])),
+            ("daily_days", json!(self.days)),
+            ("daily_scores", json!(self.scores)),
+            ("daily_won", json!(self.won)),
+        ]
+    }
+
+    pub fn finish(&mut self, day: i32, score: f64, won: bool, plants: Plants) {
+        if day <= self.day {
+            if plants.daily_back_resets_streak && day < self.day {
+                self.streak = 1;
+            }
+            let last = self.days.iter().rposition(|d| *d == day);
+            let better = last.filter(|at| score > self.scores[*at]);
+            if let Some(at) = better.filter(|_| plants.daily_keeps_better && day == self.day) {
+                self.scores[at] = score;
+                self.won[at] = won;
+            }
+            return;
+        }
+        let follows = self.day >= 0 && day == self.day + 1;
+        self.streak = if follows { self.streak + 1 } else { 1 };
+        self.best = self.best.max(self.streak);
+        self.day = day;
+        let at = self.days.iter().position(|d| *d < 0).unwrap_or_else(|| {
+            self.days.rotate_left(1);
+            self.scores.rotate_left(1);
+            self.won.rotate_left(1);
+            DAYS - 1
+        });
+        self.days[at] = day;
+        self.scores[at] = score;
+        self.won[at] = won;
+    }
 }
 
 #[derive(Debug, PartialEq)]
 pub enum Then {
     Nothing,
     Load(usize),
+    Daily(usize),
     Leave,
     Opened,
     Closed(usize),
@@ -115,6 +182,7 @@ impl State {
             custom: shell.settings.custom.iter().map(|c| c.default).collect(),
             focus_stack: vec![-1; LAYERS * 2],
             replay: (!shell.replays.is_empty()).then_some(-1),
+            daily: shell.daily.as_ref().map(|_| Daily::new()),
         }
     }
 
@@ -191,6 +259,7 @@ impl State {
             ("focus_stack", json!(self.focus_stack)),
         ];
         arrays.extend(self.replay.map(|r| ("replay", json!([r]))));
+        arrays.extend(self.daily.iter().flat_map(Daily::arrays));
         arrays
     }
 
@@ -321,16 +390,12 @@ impl State {
                 if !self.unlocked.get(l).copied().unwrap_or(false) {
                     return Then::Nothing;
                 }
-                self.close_all();
-                if self.level >= 0 {
-                    // Starting again from pause leaves the level that was playing first.
-                    self.screen = self.leave_level();
-                }
-                self.push(self.screen);
-                self.screen = PLAYING;
-                self.level = l as i32;
-                self.selected = l as i32;
+                self.enter(l);
                 Then::Load(l)
+            }
+            Does::Daily(l) => {
+                self.enter(*l);
+                Then::Daily(*l)
             }
             Does::Select(l) => {
                 if self.unlocked.get(*l).copied().unwrap_or(false) {
@@ -365,6 +430,18 @@ impl State {
                 Then::Nothing
             }
         }
+    }
+
+    fn enter(&mut self, l: usize) {
+        self.close_all();
+        if self.level >= 0 {
+            // Starting again from pause leaves the level that was playing first.
+            self.screen = self.leave_level();
+        }
+        self.push(self.screen);
+        self.screen = PLAYING;
+        self.level = l as i32;
+        self.selected = l as i32;
     }
 
     fn set(&mut self, shell: &Shell, field: &str, control: &super::Control, v: f64) {
