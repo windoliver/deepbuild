@@ -1,0 +1,12 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "      proven.add(test.key);"
+      ],
+      "wrong": [
+        "      if (!runs.carried?.has(test.key)) proven.add(test.key);"
+      ]
+    }
+  ]
+}

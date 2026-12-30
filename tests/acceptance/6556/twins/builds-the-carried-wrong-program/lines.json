@@ -1,0 +1,12 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "    if (failedAtAssertion(runs.base.results.get(test.key)) || runs.carriedFiles.has(test.path)) continue;"
+      ],
+      "wrong": [
+        "    if (failedAtAssertion(runs.base.results.get(test.key))) continue;"
+      ]
+    }
+  ]
+}

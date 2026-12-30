@@ -47,9 +47,9 @@ subtest reads one earlier proof.
 
 ## The wrong programs of the lane
 
-`twins.json` names one wrong program for each criterion. None has its `lines.json` yet: each edits code of
-`scripts/proof-runs.mjs` or `scripts/proof.mjs` that the base commit does not hold, so its `find` lines are to be
-written against the implementation by a later blind step, from these descriptions.
+`twins.json` names one wrong program for each criterion. Each edits one line of `scripts/proof-runs.mjs` or
+`scripts/proof-reports.mjs` that the base commit does not hold, so its `lines.json` was written against the
+implementation in a later blind step, from these descriptions.
 
 - `builds-the-carried-wrong-program`: carries a file's lines but still builds and runs on its tests' wrong programs,
   so the first test fails at the build count of `total-ignores-count`.
