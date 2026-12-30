@@ -1104,7 +1104,10 @@ impl Hub<'_> {
     fn gated(&mut self, plugin: &str, panel: &str, op: &Op, serial: Option<u64>) -> bool {
         let now = self.now;
         match op {
-            Op::Focus => self.ring.kb_focus = Some(panel.to_string()),
+            Op::Focus => {
+                self.input_leaves_all(Some(panel), "focus");
+                self.ring.kb_focus = Some(panel.to_string());
+            }
             Op::Clipboard(text) => {
                 self.ring.clipboard = Some(json!({"text": text, "plugin": plugin, "panel": panel}))
             }
@@ -1225,7 +1228,7 @@ impl Hub<'_> {
         self.placement.input(now, panel);
         match event {
             Event::Down { .. } => {
-                self.release_looks(Some(panel), "focus", now);
+                self.input_leaves_all(Some(panel), "focus");
                 self.ring.kb_focus = Some(panel.to_string());
                 self.placement.gesture(now, panel, serial);
                 (serial, None)

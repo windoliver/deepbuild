@@ -92,7 +92,20 @@ impl Session {
     }
 
     pub(crate) fn lock_look(&mut self, button: &str) -> bool {
-        self.actions.players.keys().lock_on(button)
+        let serial = self.next_serial();
+        self.actions.players.keys().lock_on(button, serial)
+    }
+
+    pub(super) fn actions_left(&mut self, cause: &str, t: i64) -> Value {
+        let mut wrote = self.actions.players.left(cause, t);
+        if let (true, Some(last)) = (self.planted.release_without_press, wrote.last()) {
+            let value = json!({"release": 1});
+            wrote.push(Wrote {
+                value,
+                ..last.clone()
+            });
+        }
+        self.wrote(wrote)
     }
 
     pub(super) fn looked(&mut self, op: &Map<String, Value>, t: i64) -> Result<Value, Refused> {

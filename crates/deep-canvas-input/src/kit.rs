@@ -12,7 +12,7 @@
 //!   `logic.edges` puts in, so a new kind joins that check without a change there.
 
 use deep_canvas::canon::sha256_hex;
-use deep_canvas::document::entries_in;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::registry::lists::RegistryDef;
 use deep_canvas::time::flicks as fl;
 use serde_json::{json, Map, Value};
@@ -520,10 +520,40 @@ fn rule_input(v: &Value) -> Result<(), String> {
             ));
         }
     }
+    if let Some(away) = i.get("away") {
+        rule_away(away)?;
+    }
     if i["agent"].as_u64() != Some(0) {
         return Err(format!("an agent's own input wrote {} entries", i["agent"]));
     }
     Ok(())
+}
+
+fn rule_away(away: &Value) -> Result<(), String> {
+    let mut held: Vec<&Value> = elements_in(away.get("pressed"))
+        .filter(|p| p["value"]["repeat"] == 0)
+        .collect();
+    let serials: Vec<&Value> = held.iter().map(|p| &p["serial"]).collect();
+    for wrote in elements_in(away.get("wrote")) {
+        let ended = held.iter().position(|p| {
+            p["value"]["action"] == wrote["value"]["release"] && p["serial"] == wrote["serial"]
+        });
+        let lock_ends =
+            wrote["value"]["lock_end"].is_string() && serials.contains(&&wrote["serial"]);
+        match ended {
+            Some(at) => _ = held.remove(at),
+            None if lock_ends => {}
+            None => return Err(format!(
+                "while no input reaches the piece it writes {wrote}, which ends no press of yours"
+            )),
+        }
+    }
+    match held.first() {
+        Some(press) => Err(format!(
+            "input left the piece and {press} was never released"
+        )),
+        None => Ok(()),
+    }
 }
 
 fn input_cases(v: &Value) -> Value {
@@ -604,7 +634,7 @@ pub fn registry_with(planted: Planted) -> RegistryDef {
         )
         .rule(
             "input",
-            "no entry without your gesture serial but the parameter tool's, stamped as the agent",
+            "no entry without your gesture serial but the parameter tool's, stamped as the agent, and while no input reaches the piece only the ends of your own presses, each with its press's serial",
             rule_input,
         )
         .reported(input_cases)

@@ -7,6 +7,7 @@ pub const UNITS_PER_PX: f64 = 16.0;
 pub const BUTTONS: [&str; 2] = ["primary", "secondary"];
 pub const CLASSES_WITHOUT: [&str; 3] = ["figure", "data_view", "core_view"];
 pub const RELEASE_KEY: &str = "Escape";
+pub const LOCK_ENDS: [&str; 3] = ["esc", "focus", "card"];
 
 pub fn buttons(control: &Value) -> Option<Vec<String>> {
     let look = control.get("look").filter(|look| look.is_object())?;
@@ -145,6 +146,7 @@ impl Sums {
 pub struct Lock {
     held: bool,
     fresh: bool,
+    serial: u32,
 }
 
 impl Lock {
@@ -152,10 +154,14 @@ impl Lock {
         self.held
     }
 
-    pub fn take(&mut self) -> bool {
+    pub fn serial(&self) -> u32 {
+        self.serial
+    }
+
+    pub fn take(&mut self, serial: u32) -> bool {
         let taken = !self.held;
         if taken {
-            (self.held, self.fresh) = (true, true);
+            (self.held, self.fresh, self.serial) = (true, true, serial);
         }
         taken
     }

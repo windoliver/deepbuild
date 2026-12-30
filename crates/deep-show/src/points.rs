@@ -17,6 +17,7 @@ use deep_canvas::camera::FLICKS_PER_SECOND;
 use deep_canvas::document::elements_in;
 use deep_canvas::heights::Heights;
 use deep_canvas::scope::Event;
+use deep_canvas_input::look::RELEASE_KEY;
 use deep_canvas_input::point::{self as control, Drag, On, Point};
 use deep_canvas_marks::atlas;
 use deep_canvas_marks::scene::own_point;
@@ -120,6 +121,7 @@ struct Press {
     /// A ground path's last point and the distance moved since its last move entry.
     ground: Option<[f64; 3]>,
     moved: f64,
+    serial: u64,
 }
 
 /// An entry's pointer, kept for the planted twins that compute it again at a replay.
@@ -220,14 +222,30 @@ impl Hub<'_> {
 
     pub(crate) fn point_let_go(&mut self, panel: &str) -> Vec<Value> {
         let held = self.scopes.get(panel).and_then(|s| s.points.press.as_ref());
-        let (Some(last), Some((shown, _))) =
-            (held.map(|press| press.last), self.panel_document(panel))
-        else {
+        let (Some((last, serial)), Some((shown, _))) = (
+            held.map(|press| (press.last, press.serial)),
+            self.panel_document(panel),
+        ) else {
             return Vec::new();
         };
         let (up, by) = (Event::Up(last), Gesture::default());
-        let released = self.point_pointer(panel, &shown, &up, &by, 0);
+        let released = self.point_pointer(panel, &shown, &up, &by, serial);
         released.ok().flatten().unwrap_or_default()
+    }
+
+    pub(crate) fn point_escaped(
+        &mut self,
+        panel: &str,
+        event: &Event,
+        g: &Gesture,
+    ) -> Option<Vec<Value>> {
+        let Event::Key { key, .. } = event else {
+            return None;
+        };
+        let press = self.scopes.get_mut(panel)?.points.press.as_mut();
+        let press = press.filter(|_| key == RELEASE_KEY && !g.action.up)?;
+        press.last = press.at;
+        Some(self.point_let_go(panel))
     }
 
     /// A pointer event on a panel with point controls, before its scope takes it: `Some` with
@@ -271,6 +289,7 @@ impl Hub<'_> {
                     written: !late,
                     ground: None,
                     moved: 0.0,
+                    serial,
                 };
                 let mut out = Vec::new();
                 if !late {
@@ -533,6 +552,7 @@ impl Hub<'_> {
                         written: true,
                         ground: None,
                         moved: 0.0,
+                        serial: 0,
                     };
                     let probe = Point {
                         targets: Vec::new(),

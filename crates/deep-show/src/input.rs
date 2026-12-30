@@ -512,6 +512,9 @@ impl Hub<'_> {
         if matches!(reached, Some(ref to) if to.as_deref() != Some(panel)) {
             return json!({"serial": serial, "reached": [reached.flatten().map_or("shell".to_string(), |p| format!("panel:{p}"))]});
         }
+        if let Some(appended) = self.point_escaped(panel, event, g) {
+            return self.taken(panel, serial, appended);
+        }
         if let Some(reply) = self.walk_key(panel, &doc, g, serial) {
             return reply;
         }

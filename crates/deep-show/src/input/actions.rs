@@ -78,11 +78,16 @@ const RUSSIAN: [(&str, &str); 33] = [
     ("Backquote", "Ё"),
 ];
 
-pub(crate) const PLANTED: [&str; 4] = [
+pub(crate) const PLANTED: [&str; 9] = [
     "router_writes_no_lock_end",
     "router_releases_at_key_up",
     "router_drops_unfocused_release",
     "actions_release_by_frames",
+    "router_waits_for_next_input",
+    "router_releases_again_on_return",
+    "router_ends_each_notice",
+    "router_ends_at_next_agent_call",
+    "router_ends_held_at_next_frame",
 ];
 
 pub struct Given {
@@ -177,6 +182,7 @@ pub(crate) struct Viewer {
     devices: Vec<(i64, String, Device)>,
     pub(super) look: super::look::Held,
     back: Vec<Value>,
+    planted_ends: Vec<Wrote>,
 }
 
 pub(crate) fn profiles(dir: &Path, world: &mut World) -> Value {
@@ -319,6 +325,64 @@ impl Hub<'_> {
         appended
     }
 
+    pub(super) fn actions_left(&mut self, panel: &str, cause: &str) -> Vec<Value> {
+        let now = self.now;
+        let Some(scope) = self.scopes.get_mut(panel) else {
+            return Vec::new();
+        };
+        let doc = scope.doc.clone();
+        let players = scope.actions.players.as_mut();
+        let wrote = players.map_or_else(Vec::new, |players| players.left(cause, now));
+        let wrote = self.planted_left(panel, wrote);
+        self.action_entries(&doc, wrote, None)
+    }
+
+    fn planted_left(&mut self, panel: &str, wrote: Vec<Wrote>) -> Vec<Wrote> {
+        let planted = |name: &&str| self.planted_as(name);
+        let Some(name) = PLANTED[4..].iter().copied().find(planted) else {
+            return wrote;
+        };
+        if name == PLANTED[8] {
+            return self.at_next_vsync(panel, wrote, |_| true);
+        }
+        if wrote.is_empty() {
+            return match name == PLANTED[6] {
+                true => self.planted_ends(panel),
+                false => wrote,
+            };
+        }
+        if let Some(scope) = self.scopes.get_mut(panel) {
+            let again = |w: &&Wrote| name != PLANTED[5] || w.value.get("release").is_some();
+            scope.actions.planted_ends = wrote.iter().filter(again).cloned().collect();
+        }
+        match name == PLANTED[4] || name == PLANTED[7] {
+            true => Vec::new(),
+            false => wrote,
+        }
+    }
+
+    fn planted_ends(&mut self, panel: &str) -> Vec<Wrote> {
+        let t = self.now;
+        let scope = self.scopes.get_mut(panel);
+        let ends = scope.map(|scope| std::mem::take(&mut scope.actions.planted_ends));
+        let ends = ends.unwrap_or_default().into_iter();
+        ends.map(|w| Wrote { t, ..w }).collect()
+    }
+
+    pub(crate) fn planted_next_call(&mut self, at: i64) {
+        if !self.planted_as(PLANTED[7]) {
+            return;
+        }
+        self.now = at;
+        let panels: Vec<String> = self.scopes.keys().cloned().collect();
+        for panel in panels {
+            let ends = self.planted_ends(&panel);
+            if let Some(doc) = self.panel_doc(&panel) {
+                self.action_entries(&doc, ends, None);
+            }
+        }
+    }
+
     pub(super) fn pads_let_go(&mut self, panel: &str) -> Vec<Value> {
         let now = self.now;
         let Some(scope) = self.scopes.get_mut(panel) else {
@@ -331,19 +395,28 @@ impl Hub<'_> {
     }
 
     fn by_frames(&self, panel: &str, wrote: Vec<Wrote>) -> Vec<Wrote> {
-        let grid = self
-            .placement
-            .pacing(panel)
-            .map(|(_, display)| display.grid());
-        let (Some(grid), true) = (grid, self.planted_as(PLANTED[3])) else {
+        match self.planted_as(PLANTED[3]) {
+            true => self.at_next_vsync(panel, wrote, |w| w.value.get("release").is_some()),
+            false => wrote,
+        }
+    }
+
+    fn at_next_vsync(
+        &self,
+        panel: &str,
+        wrote: Vec<Wrote>,
+        moves: impl Fn(&Wrote) -> bool,
+    ) -> Vec<Wrote> {
+        let Some((_, display)) = self.placement.pacing(panel) else {
             return wrote;
         };
-        let framed = |w: Wrote| match w.value.get("release") {
-            Some(_) => Wrote {
+        let grid = display.grid();
+        let framed = |w: Wrote| match moves(&w) {
+            true => Wrote {
                 t: grid.vsync_from(w.t),
                 ..w
             },
-            None => w,
+            false => w,
         };
         wrote.into_iter().map(framed).collect()
     }
@@ -433,10 +506,14 @@ impl Hub<'_> {
         let now = self.now;
         let form = self.forms.get(&doc);
         let players = (self.scopes.get_mut(panel)).and_then(|s| s.actions.players.as_mut());
-        let wrote = players.zip(form).map_or_else(Vec::new, |(players, form)| {
+        let mut wrote = players.zip(form).map_or_else(Vec::new, |(players, form)| {
             let by = serial as u32;
             players.by_keys(form, now, by, |live, at| live.returned(at, by))
         });
+        let returns = PLANTED[4..6].iter().any(|name| self.planted_as(name));
+        if returns && self.card_asked().is_none() {
+            wrote.extend(self.planted_ends(panel));
+        }
         let back = self.action_entries(&doc, wrote, None);
         if let Some(scope) = self.scopes.get_mut(panel) {
             scope.actions.back = back;
