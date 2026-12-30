@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "Lamp: light up when the moth crosses the middle",
+  "description": "A desk lamp of four bones watches a moth. A driver turns its lower arm toward the moth and a look_at within limits keeps its head on it. Press Light as the moth crosses the middle; three catches win.",
+  "size": [320, 180],
+  "seed": 1,
+  "camera": "cam",
+  "transport": {"span": "10s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "motion": "^1", "scene3d": "^1"}},
+  "controls": {
+    "light": {"kind": "press", "class": "document", "role": "button", "label": "Light", "keys": {"Space": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Cam", "order": "a00", "params": {"projection": "perspective", "position": [1.1, 1.5, 4.6], "target": [0, 0.85, 0.2], "fov": 40, "near": 0.1, "far": 60}},
+    "sky": {"id": "sky", "kind": "sky@1", "name": "Sky", "order": "a01", "params": {"top": [0.08, 0.1, 0.22, 1], "low": [0.3, 0.26, 0.36, 1], "ambient_top": [0.6, 0.62, 0.68], "ambient_low": [0.32, 0.3, 0.28]}},
+    "sun": {"id": "sun", "kind": "light.sun@1", "name": "Sun", "order": "a02", "params": {"illuminance": 3, "shadow": true}, "at": {"rot": [-48, 28, 0]}},
+    "desk": {"id": "desk", "kind": "mark.box@1", "name": "Desk", "order": "a03", "material": "wood", "params": {"size": [3.6, 0.1, 2.6]}, "at": {"pos": [0, -0.05, 0.4]}},
+    "moth": {"id": "moth", "kind": "mark.sphere@1", "name": "Moth", "order": "a04", "material": "pale", "params": {"size": [0.13, 0.13, 0.2]}, "at": {"pos": [0, 0.75, 1.1]}},
+    "wing_l": {"id": "wing_l", "kind": "mark.sphere@1", "name": "Wing l", "order": "a05", "material": "wing", "params": {"size": [0.26, 0.03, 0.16]}, "at": {"pos": [0.14, 0.03, 0]}, "parent": "moth"},
+    "wing_r": {"id": "wing_r", "kind": "mark.sphere@1", "name": "Wing r", "order": "a06", "material": "wing", "params": {"size": [0.26, 0.03, 0.16]}, "at": {"pos": [-0.14, 0.03, 0]}, "parent": "moth"},
+    "caught1": {"id": "caught1", "kind": "mark.sphere@1", "name": "Caught1", "order": "a07", "material": "pale", "params": {"size": [0.14, 0.14, 0.14]}, "at": {"pos": [0.97, -0.2, 0.9]}},
+    "caught2": {"id": "caught2", "kind": "mark.sphere@1", "name": "Caught2", "order": "a08", "material": "pale", "params": {"size": [0.14, 0.14, 0.14]}, "at": {"pos": [1.19, -0.2, 0.9]}},
+    "caught3": {"id": "caught3", "kind": "mark.sphere@1", "name": "Caught3", "order": "a09", "material": "pale", "params": {"size": [0.14, 0.14, 0.14]}, "at": {"pos": [1.4100000000000001, -0.2, 0.9]}},
+    "wood": {"id": "wood", "kind": "material@1", "name": "Wood", "order": "a10", "params": {"base_color": [0.4, 0.22, 0.11, 1], "roughness": 0.8}},
+    "pale": {"id": "pale", "kind": "material@1", "name": "Pale", "order": "a11", "params": {"base_color": [0.95, 0.88, 0.6, 1], "roughness": 0.8}},
+    "wing": {"id": "wing", "kind": "material@1", "name": "Wing", "order": "a12", "params": {"base_color": [0.75, 0.65, 0.85, 1], "roughness": 0.8}},
+    "lamp": {"id": "lamp", "kind": "mesh.asset@1", "name": "Lamp", "order": "a13", "params": {"sha256": "19c01d2dff2ad8d5167585ce47d1fd7af56e6dd3ea9a129fe904699b00c19ab3", "node": {"scene": 0}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a14", "params": {"program": "0000000000000000000000000000000000000000000000000000000000000000", "reads": ["light"], "writes": {"x": {"type": "f64"}, "caught": {"type": "i32"}, "won": {"type": "i32"}}}}
+  },
+  "constraints": {
+    "watch": {"owner": "lamp#head", "kind": "look_at", "target": "moth", "axis": [0, 0, 1], "up": [0, 1, 0], "limits": {"yaw": [-60, 60], "pitch": [-60, 60]}}
+  },
+  "drivers": {
+    "fly": {"target": "items/moth/at/pos/0", "expr": "x", "vars": {"x": "game.x"}},
+    "lean": {"target": "items/lamp#lower/at/rot/2", "expr": "-14 * x", "vars": {"x": "game.x"}},
+    "show1": {"target": "items/caught1/at/pos/1", "expr": "0.28 * clamp(n - 0, 0, 1) - 0.2", "vars": {"n": "game.caught[0]"}},
+    "show2": {"target": "items/caught2/at/pos/1", "expr": "0.28 * clamp(n - 1, 0, 1) - 0.2", "vars": {"n": "game.caught[0]"}},
+    "show3": {"target": "items/caught3/at/pos/1", "expr": "0.28 * clamp(n - 2, 0, 1) - 0.2", "vars": {"n": "game.caught[0]"}}
+  },
+  "assets": {
+    "game_program": {"sha256": "0000000000000000000000000000000000000000000000000000000000000000", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}},
+    "model": {"sha256": "19c01d2dff2ad8d5167585ce47d1fd7af56e6dd3ea9a129fe904699b00c19ab3", "kind": "mesh", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}
+  }
+}

@@ -4224,6 +4224,194 @@
           }
         }
       }
+    },
+    {
+      "file": "skin_01_lamp.json",
+      "hash": "8d90a9206ee100e167619feed2b2f8b91eb78e52f1240f06e37f052794abca3f",
+      "title": "Lamp: light up when the moth crosses the middle",
+      "steps": 600,
+      "words": [
+        "lamp",
+        "moth",
+        "look_at",
+        "bone",
+        "driver",
+        "skin",
+        "ladder"
+      ],
+      "source": "skin_01_lamp.wat",
+      "name": "skin_01_lamp",
+      "golden": {
+        "step": 300,
+        "deep_hash": {},
+        "frame": "",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "light": [
+              [
+                1,
+                1
+              ],
+              [
+                3,
+                1
+              ],
+              [
+                5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "skin_02_arm.json",
+      "hash": "e029fa17671406b4743a5578321bbf452b7bf615bf4476c087a7b239d5052979",
+      "title": "Arm: lift three parcels off the belt",
+      "steps": 600,
+      "words": [
+        "robot",
+        "arm",
+        "reach2",
+        "limit",
+        "parcel",
+        "skin",
+        "ladder"
+      ],
+      "source": "skin_02_arm.wat",
+      "name": "skin_02_arm",
+      "golden": {
+        "step": 300,
+        "deep_hash": {},
+        "frame": "",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "grab": [
+              [
+                1.35,
+                1
+              ],
+              [
+                4.0167,
+                1
+              ],
+              [
+                6.6833,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "skin_03_tortoise.json",
+      "hash": "df3269fef23f352753d62b1fc9a7c091b87d587b77a5b67b89a52c1c0f136834",
+      "title": "Tortoise: eat the three leaves along the path",
+      "steps": 600,
+      "words": [
+        "tortoise",
+        "walk",
+        "path",
+        "mask",
+        "footstep",
+        "skin",
+        "ladder"
+      ],
+      "source": "skin_03_tortoise.wat",
+      "name": "skin_03_tortoise",
+      "golden": {
+        "step": 300,
+        "deep_hash": {},
+        "frame": "",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "eat": [
+              [
+                2.5,
+                1
+              ],
+              [
+                5,
+                1
+              ],
+              [
+                7.5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "skin_04_eel.json",
+      "hash": "75dd8a112559b7b5a1d3566a5b8f5fc3740ec420c5962c6c2ff4a08f8ef3aa5b",
+      "title": "Eel: snap up three shrimp as they drift in",
+      "steps": 600,
+      "words": [
+        "eel",
+        "swim",
+        "pose",
+        "morph",
+        "points",
+        "skin",
+        "ladder"
+      ],
+      "source": "skin_04_eel.wat",
+      "name": "skin_04_eel",
+      "golden": {
+        "step": 300,
+        "deep_hash": {},
+        "frame": "",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "snap": [
+              [
+                1.6,
+                1
+              ],
+              [
+                4.1,
+                1
+              ],
+              [
+                6.6,
+                1
+              ]
+            ]
+          }
+        }
+      }
     }
   ],
   "guides": [

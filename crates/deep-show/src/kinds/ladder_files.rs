@@ -81,6 +81,10 @@ const FILES: &[(&str, &[u8])] = gallery! { include_bytes:
     "scene3d_06_mill_sails_3" => "glb";
     "scene3d_06_mill_sails_4" => "glb";
     "scene3d_06_mill_sails_5" => "glb";
+    "skin_01_lamp" => "json" "wat" "wasm" "glb";
+    "skin_02_arm" => "json" "wat" "wasm" "glb";
+    "skin_03_tortoise" => "json" "wat" "wasm" "glb" "wav";
+    "skin_04_eel" => "json" "wat" "wasm" "glb";
 };
 
 pub(super) fn bytes(file: &str) -> Option<Vec<u8>> {
