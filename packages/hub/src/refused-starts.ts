@@ -50,6 +50,7 @@ export class RefusedStarts {
 
 interface StuckAsk { handle: string; question: string; closed: string | null; answer: string | null }
 const stuckOpening = (ask: string): string => `The work run ${ask} has started nothing`;
+const inQuestion = (reason: string): string => reason.slice(0, 200).replace(/[\uD800-\uDBFF]$/, '');
 const ANSWERS = "'ask.answered', 'ask.defaulted'";
 const lastOf = (what: string, kinds: string): string => `(SELECT CASE y.kind WHEN 'default.undone' THEN NULL ELSE ${what} END FROM events y WHERE y.subject = 'ask:' || c.id AND y.kind IN (${kinds}, 'default.undone') ORDER BY y.log_pos DESC LIMIT 1)`;
 
@@ -80,19 +81,20 @@ export class StuckRuns {
     for (const n of [...since.keys()]) if (!reasons.has(n)) since.delete(n);
     for (const n of reasons.keys()) if (!since.has(n)) since.set(n, this.o.now());
     if (going || !ready.length || reasons.size < ready.length || this.o.now() - Math.max(...since.values()) < STUCK_MS) return;
-    const words = [...new Set(reasons.values())];
+    if (asked.some((a) => a.closed === null)) return;
+    const words = [...new Set([...reasons.values()].map(inQuestion))];
     const told = this.told.get(ask) ?? new Set<string>();
     this.told.set(ask, told);
     const held = asked.filter((a) => a.closed === null || a.answer !== null);
     if (words.every((w) => told.has(w) || held.some((a) => a.question.includes(w)))) return;
-    for (const w of words) told.add(w);
     const pin = sha256Hex(canonicalize({ kind: 'work.stuck', ask, reasons: [...words].sort() } as JsonValue));
     const waiting = `${ready.length} ready ${ready.length === 1 ? 'issue' : 'issues'} (${ready.map((n) => `#${n}`).join(', ')})`;
     await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'work.stuck', {
-      kind: 'exception', may_answer: 'trusted_path', question: `${stuckOpening(ask)} since ${clockTime(Math.min(...since.values()))}: ${waiting} wait, and every start is refused: ${words.join('; ')}. Keep trying, or pause the run?`.slice(0, 2000),
+      kind: 'exception', may_answer: 'trusted_path', question: `${stuckOpening(ask)} since ${clockTime(Math.min(...since.values()))}: every start is refused: ${words.join('; ')}. ${waiting} wait. Keep trying, or pause the run?`.slice(0, 2000),
       options: [{ id: 'keep', label: 'Keep trying', decision: 'none' }, { id: PAUSE_RUN, label: 'Pause the run', decision: 'none' }],
       recommended: 'keep', deadline: this.o.now() + DAY, fallback: 'you', default: 'keep', provisional: false, owner: 'you', key: pin, pinned_to: { kind: 'evidence', ref: pin },
     });
+    for (const w of words) told.add(w);
   }
 
   private async asked(ask: string): Promise<StuckAsk[]> {
