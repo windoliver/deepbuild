@@ -368,6 +368,15 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     expect(reply.status, `the carried verdict still answers the agent's npm test: ${JSON.stringify(reply)}`).toBe('reused');
   }, 30_000);
 
+  it('runs again once an install the tree ignores changed before a later claim carried the result with no checkout', async () => {
+    const { dir, asked, gate, checks, checkedOut } = await failedOnce({}, { '.gitignore': 'node_modules/\n' });
+    mkdirSync(join(dir, 'node_modules', 'dep'), { recursive: true });
+    writeFileSync(join(dir, 'node_modules', 'dep', 'package.json'), '{"version":"2.0.0"}');
+    await gate.stop({ session: 'S', claim: 'claim:B', task: 'task:1', cwd: dir, base: 'b', requirements: [], checks, stopAt: Date.now() });
+    expect(checkedOut.some((runs) => runs.includes('claim:B')), "claim B carried claim A's result and took no checkout").toBe(false);
+    expect((await asked('npm test')).status, 'a run that never saw the new install answers no later command').not.toBe('reused');
+  }, 30_000);
+
   it('runs again once a file of the tree changed', async () => {
     const { dir, asked } = await failedOnce({});
     writeFileSync(join(dir, 'a.txt'), 'two\n');
