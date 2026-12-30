@@ -1,0 +1,12 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "    test.leftAlone = issue?.word === 'Part of' && !touchedBy.get(test.path) && ![...touched].some((path) => own.some((held) => (held.endsWith('/') ? path.startsWith(held) : path === held)));"
+      ],
+      "wrong": [
+        "    test.leftAlone = Boolean(issue?.word) && !touchedBy.get(test.path) && ![...touched].some((path) => own.some((held) => (held.endsWith('/') ? path.startsWith(held) : path === held)));"
+      ]
+    }
+  ]
+}

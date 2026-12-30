@@ -1,0 +1,12 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "  const touchedBy = new Map(files.map((path) => [path, [...testImports(root, null, path).keys()].some((file) => touched.has(file))]));"
+      ],
+      "wrong": [
+        "  const touchedBy = new Map(files.map((path) => [path, touched.has(path)]));"
+      ]
+    }
+  ]
+}

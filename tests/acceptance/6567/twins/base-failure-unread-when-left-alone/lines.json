@@ -1,0 +1,12 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "  if (failedAtAssertion(runs.base.results.get(test.key))) return 'failed on the merge base at its assertion';"
+      ],
+      "wrong": [
+        "  if (!test.leftAlone && failedAtAssertion(runs.base.results.get(test.key))) return 'failed on the merge base at its assertion';"
+      ]
+    }
+  ]
+}
