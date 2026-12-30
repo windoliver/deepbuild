@@ -93,10 +93,11 @@ impl Hub<'_> {
 
     pub(crate) fn card_takes_input(&mut self, by: i64) {
         let opens = self.card_opens().filter(|at| *at <= by);
-        let Some(opens) = opens.filter(|_| !self.card_took_input) else {
+        let again = |at: &i64| self.card_answer.is_none() && self.card_took_input < Some(*at);
+        let Some(opens) = opens.filter(again) else {
             return;
         };
-        self.card_took_input = true;
+        self.card_took_input = Some(opens);
         self.advance_ring(opens);
         self.now = opens;
         self.input_leaves_all(None, "card");
