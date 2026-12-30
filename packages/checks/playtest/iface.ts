@@ -442,7 +442,7 @@ export function gateTest(when: { gates: string[]; laps?: number; unit?: number }
   const laps = when.laps ?? 1;
   if (!(Number.isInteger(laps) && laps >= 1)) throw Error(`a goal of gates counts 1 lap or more, not ${laps}`);
   const path = pathOf(vehicle.units.pos);
-  const row = when.unit ?? vehicle.units.self ?? 0;
+  const row = when.unit ?? selfRow(vehicle.units);
   const seen = new WeakMap<object, Laps>();
   const lapsOf = (values: Values): Laps => {
     const list = values[path] ?? [];
@@ -452,7 +452,7 @@ export function gateTest(when: { gates: string[]; laps?: number; unit?: number }
     let next = 0;
     let inside = false;
     for (let k = 0; k < list.length; k++) {
-      const p = unitAt(list[k], row);
+      const p = unitAt(list[k], rowAt(row, values, k));
       const now = p !== undefined && inBox(boxes[next]!, p);
       if (now && !inside) {
         out.passed.push({ gate: when.gates[next]!, step: k });
@@ -467,7 +467,7 @@ export function gateTest(when: { gates: string[]; laps?: number; unit?: number }
     seen.set(list, out);
     return out;
   };
-  return { reads: [path], at: (values, k) => (lapsOf(values).ends[laps - 1] ?? Infinity) <= k, laps: lapsOf };
+  return { reads: [path, ...rowReads(row)], at: (values, k) => (lapsOf(values).ends[laps - 1] ?? Infinity) <= k, laps: lapsOf };
 }
 
 export interface RuleTest { reads: string[]; over: (values: Values) => { at: (k: number) => boolean; named: (k: number) => Record<string, number> } }

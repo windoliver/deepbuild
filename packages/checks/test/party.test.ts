@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { runAccess } from '../playtest/access.ts';
 import { runAgree } from '../playtest/agree.ts';
 import { partyLegs } from '../playtest/bots.ts';
-import type { PlayIface } from '../playtest/iface.ts';
+import { gateTest, type PlayIface } from '../playtest/iface.ts';
 import { outcomeOf } from '../playtest/judge.ts';
 import { runPlaytest } from '../playtest/run.ts';
 import type { Play, PlayAnswer, PlaytestInput } from '../playtest/types.ts';
@@ -15,6 +15,15 @@ describe('a party the player switches between', () => {
     const judged = (party?: { self: string; pos: string }): unknown => outcomeOf({ ...run, values }, [], { measure: 'pos', by: 1, within: 3 }, undefined, party);
     expect(judged({ self: 'me', pos: 'pos' })).toMatchObject({ kind: 'stuck', from_step: 2, step: 5 });
     expect(judged()).toMatchObject({ kind: 'ended' });
+  });
+
+  it('counts a gates goal on a space ride by the unit self names at each step', () => {
+    const box = (x: number) => ({ min: [x, 0, 0], max: [x + 1, 1, 1] });
+    const play = { space: { units: { pos: 'pos', self: 'me' }, regions: { a: box(0), b: box(5) }, ride: {} } } as unknown as PlayIface;
+    const goal = gateTest({ gates: ['a', 'b'] }, play);
+    expect(goal.reads).toEqual(['pos', 'me']);
+    const values = { pos: Array.from({ length: 3 }, () => [[0, 0, 0], [5, 0, 0]]), me: [0, 0, 1] };
+    expect([0, 1, 2].map((k) => goal.at(values, k))).toEqual([false, false, true]);
   });
 
   it('gives each leg of to the unit whose every region it leads to, in the goal\'s order', () => {
