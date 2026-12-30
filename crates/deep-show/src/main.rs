@@ -701,7 +701,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 columns,
             });
         }
-        "kit" => return Some(Call::Kit(Box::new(kit::KitCall::parse(c)?))),
+        name if kit::CALLS.contains(&name) => return kit::call(c),
         "manifest" => return Some(Call::Manifest),
         "catalog" => return Some(Call::Catalog),
         "formula" | "imported" => return formula::call(c),
