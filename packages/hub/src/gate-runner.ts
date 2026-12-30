@@ -804,7 +804,7 @@ export class GateRunner {
       const start = free[0] ?? Infinity;
       const inHold = (holdFree[0] ?? Infinity) + t.ms <= r.stopAt + this.o.hold_ms;
       if (inHold) holdFree[0]! += t.ms;
-      if (start <= budgetEnd) { free[0] = start + t.ms; fast.push(t); } else {
+      if (start + t.ms <= budgetEnd) { free[0] = start + t.ms; fast.push(t); } else {
         slow.push(t.c);
         if (inHold) budgetCost.push(t.c.check);
       }
