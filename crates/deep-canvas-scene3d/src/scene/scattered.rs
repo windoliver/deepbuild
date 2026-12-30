@@ -150,6 +150,7 @@ fn compiled_once(
     }
     let options = deep_canvas_motion::program::Options {
         size: size.map(|s| s.map(f64::from)),
+        planted: crate::gltf::motion_planted(),
         ..Default::default()
     };
     let program = Arc::new(Program::compile_with(map, options).map_err(|r| Refused {
@@ -845,6 +846,11 @@ fn asset_has_materials((read, files): Stored<'_>, params: &Value) -> bool {
     files.shaded((sha.to_string(), node.to_string()), || {
         Some(crate::gltf::node_materials(&read(sha)?, &node))
     })
+}
+
+pub(super) fn bends(stored: Stored<'_>, item: &Value) -> bool {
+    crate::skinning::has_skins(stored.0, item)
+        && drawn_by_its_file(stored, item.get("params").unwrap_or(&Value::Null), item)
 }
 
 pub(super) fn drawn_by_its_file(stored: Stored<'_>, params: &Value, item: &Value) -> bool {

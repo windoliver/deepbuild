@@ -56,9 +56,6 @@ impl Hub<'_> {
         if !self.scenario.sessions.contains_key(session) {
             return refused("no_session");
         }
-        if self.scenario.panels.contains_key(panel) {
-            self.release_looks(None, "ask", self.now);
-        }
         let Some(spec) = self.scenario.panels.get(panel) else {
             return refused("unknown_panel");
         };
@@ -192,6 +189,7 @@ impl Hub<'_> {
             }
             _ => {}
         }
+        self.input_leaves_all(None, "ask");
         self.serial += 1;
         let serial = self.serial;
         let task = format!("task:{session}-{serial}");

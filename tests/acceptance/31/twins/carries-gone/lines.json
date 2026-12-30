@@ -1,0 +1,14 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "      if (!await inStore(['cat-file', '-e', `${e.snapshot}^{commit}`]).then(() => true, () => false)) continue;",
+        "      const diff = await git(worktree, ['diff', '--name-only', '--no-renames', '-z', e.snapshot, commit], await repoEnv(worktree)).catch(() => null);",
+        "      if (diff === null) continue;"
+      ],
+      "wrong": [
+        "      const diff = await git(worktree, ['diff', '--name-only', '--no-renames', '-z', e.snapshot, commit], await repoEnv(worktree)).catch(() => '');"
+      ]
+    }
+  ]
+}

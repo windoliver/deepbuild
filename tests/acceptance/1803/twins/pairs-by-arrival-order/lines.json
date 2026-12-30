@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/canvas.ts": [
+    {
+      "find": ["      const at = reply ? core.waiting.findIndex((w) => w.id === reply.id) : -1;"],
+      "wrong": ["      const at = reply && core.waiting.length ? 0 : -1;"]
+    }
+  ]
+}

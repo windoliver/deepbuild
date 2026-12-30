@@ -176,3 +176,28 @@ pub(crate) fn write_export(target: &str, entry: &serde_json::Value) -> Option<se
     }
     Some(serde_json::json!({"name": target, "writer": entry["writer"]}))
 }
+
+#[cfg(any(feature = "test-crash", feature = "test-crash-fixed"))]
+pub fn crash(feature: &str) -> Module {
+    use deep_canvas::{kinds::Entry, registry::Manifest};
+    Module {
+        manifest: Manifest {
+            feature: feature.into(),
+            ..Manifest::first("test.crash", &[], &[])
+        },
+        register: |r| {
+            r.kind(Entry::first("test", "crash", Vec::new()), &[], "");
+            r.expands("test.crash", |request| {
+                if cfg!(feature = "test-crash") && request.id == "boom" {
+                    std::process::abort();
+                }
+                if request.id == "stall" {
+                    loop {
+                        std::thread::park();
+                    }
+                }
+                Ok(Default::default())
+            });
+        },
+    }
+}

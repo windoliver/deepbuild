@@ -697,11 +697,12 @@ impl Hub<'_> {
     /// The clock at a call's arrival: a plug-in's panel scripts run up to it (#401), terminals take
     /// the output that arrived by then (#402), and captures the frames (#105).
     pub fn arrive(&mut self, at: i64) {
+        self.card_takes_input(at);
+        self.planted_next_call(at);
         self.advance_ring(at);
         self.advance_terms(at);
         self.advance_capture(at);
         self.now = at;
-        self.card_releases_looks();
         self.advance_actions(at);
         self.advance_cameras(at);
         self.advance_hands(at);

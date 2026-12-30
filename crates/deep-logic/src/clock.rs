@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde_json::{json, Value};
 
 use crate::piece::{Piece, Read, Shape};
@@ -23,6 +25,7 @@ fn refused(what: &str) -> Value {
 struct Script {
     start: f64,
     rate: f64,
+    offset: f64,
     jumps: Vec<(i64, f64)>,
 }
 
@@ -37,10 +40,11 @@ impl Script {
             only(j, &["at", "by"])?;
             Some((j["at"].as_i64().filter(|at| *at >= 0)?, j["by"].as_f64()?))
         };
-        only(v, &["start", "rate", "jumps"])?;
+        only(v, &["start", "rate", "offset", "jumps"])?;
         Some(Script {
             start: v["start"].as_f64()?,
             rate: v.get("rate").map_or(Some(1.0), Value::as_f64)?,
+            offset: v.get("offset").map_or(Some(0.0), Value::as_f64)?,
             jumps: match v.get("jumps") {
                 None => Vec::new(),
                 Some(list) => list.as_array()?.iter().map(jump).collect::<Option<_>>()?,
@@ -86,6 +90,41 @@ impl Piece {
     }
 }
 
+const SHAPE: &str =
+    "clock: {start: Unix seconds, rate: number = 1, offset: minutes = 0, jumps: [{at: step, by: seconds}]}";
+
+#[derive(Clone, Default)]
+pub enum Clock {
+    #[default]
+    Unread,
+    Script(Value),
+    Read(BTreeMap<i64, [f64; 2]>),
+}
+
+impl Clock {
+    pub fn of(script: Option<&Value>) -> Clock {
+        let script = script.filter(|s| !s.is_null());
+        script.map_or(Clock::Unread, |s| Clock::Script(s.clone()))
+    }
+
+    pub(crate) fn at(&self, k: i64, step: i64) -> Result<[f64; 2], Value> {
+        let unread = || {
+            refused("the shell's daily level reads the clock, and neither a clock script nor the player gives it a reading")
+        };
+        match self {
+            Clock::Unread => Err(unread()),
+            Clock::Script(v) => {
+                let script = Script::of(v).ok_or_else(|| refused(SHAPE))?;
+                Ok([script.seconds(k, step), script.offset])
+            }
+            Clock::Read(readings) => {
+                let last = readings.range(..=k).next_back();
+                last.map(|(_, reading)| *reading).ok_or_else(unread)
+            }
+        }
+    }
+}
+
 pub(crate) fn scripted(
     piece: &Piece,
     script: Option<&Value>,
@@ -103,15 +142,13 @@ pub(crate) fn scripted(
     let Some(script) = script.filter(|s| !s.is_null()) else {
         return piece.holds_clock(entries, first);
     };
-    let script = Script::of(script).ok_or_else(|| {
-        refused("clock: {start: Unix seconds, rate: number = 1, jumps: [{at: step, by: seconds}]}")
-    })?;
+    let script = Script::of(script).ok_or_else(|| refused(SHAPE))?;
     let held = last(entries);
     let from = held.map_or(first, |e| first.max(e.t.div_euclid(step) + 1));
     let mut now = held.map(|e| e.value.clone());
     for k in from..until * slowest / step {
         let seconds = script.seconds(k, step);
-        let next = entry(k * step, [seconds, 0.0], (seconds * 1e6) as i64);
+        let next = entry(k * step, [seconds, script.offset], (seconds * 1e6) as i64);
         let back = matches!(&now, Some(Given::Vector(v)) if seconds < v[0]);
         if now.as_ref() == Some(&next.value) || (back && planted.clock_drops_backwards) {
             continue;

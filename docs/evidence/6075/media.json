@@ -1,0 +1,32 @@
+[
+  {
+    "name": "beside.png",
+    "bytes": 42568,
+    "sha256": "be678e4890767939235b58e582fc2e050edfe7d73a2beb4dba11feb845654a97",
+    "commit": "4487f686df499d6269014c1fb14e48944de70530"
+  },
+  {
+    "name": "on-foot.png",
+    "bytes": 46348,
+    "sha256": "59b3107081f4f6f8613e3ad038c1a194532a630c7b62f0be60c291527b99b534",
+    "commit": "4487f686df499d6269014c1fb14e48944de70530"
+  },
+  {
+    "name": "run-by-the-car.apng",
+    "bytes": 19613020,
+    "sha256": "c55705a078ba46220eff68b18dff7e9075c36c7b8c1c911c163856c766bc980c",
+    "commit": "4487f686df499d6269014c1fb14e48944de70530"
+  },
+  {
+    "name": "run-from-above.apng",
+    "bytes": 25427190,
+    "sha256": "3f2da2d502044d31b0ba47cdcff47fb951ef02ebc5f287a12cdeb27d17b60018",
+    "commit": "4487f686df499d6269014c1fb14e48944de70530"
+  },
+  {
+    "name": "seated.png",
+    "bytes": 37543,
+    "sha256": "0f60cff710aec1d73da5b9978a08aad8ab13171e88b200789971508d6c7a5a65",
+    "commit": "4487f686df499d6269014c1fb14e48944de70530"
+  }
+]

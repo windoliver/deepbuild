@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-drive with deep-app/test-confirm through ../1462/helpers.ts into the binaries folder that suite shares, then runs it from that copy; the replica draws on macOS only", "timed": [], "slow": ["in-turn.test.ts"] }

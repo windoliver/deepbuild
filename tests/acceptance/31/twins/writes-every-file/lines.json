@@ -1,0 +1,25 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "const BIG = 1 << 20;"
+      ],
+      "wrong": [
+        "const BIG = Number.MAX_SAFE_INTEGER;"
+      ]
+    },
+    {
+      "find": [
+        "    const holder = await mkdtemp(join(o.store, 'index-'));",
+        "    try {"
+      ],
+      "wrong": [
+        "    const holder = await mkdtemp(join(o.store, 'index-'));",
+        "    try {",
+        "      await mkdir(dir, { recursive: true });",
+        "      await writeFile(join(dir, '.copied-bytes'), randomBytes(200 * 1024 * 1024));",
+        "      await new Promise((resolve) => setTimeout(resolve, 15_000));"
+      ]
+    }
+  ]
+}

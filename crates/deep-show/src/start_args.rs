@@ -40,6 +40,7 @@ pub(super) fn start_args(args: &[String]) -> Result<StartArgs, ()> {
             }
             "--costs" if costs.is_none() => costs = Some(value.clone()),
             "--cache" if cache.is_none() => cache = Some(PathBuf::from(value)),
+            "--crash" if args[0] == "replay" => {}
             "--withhold" => scene3d::degradations::withhold(value)?,
             _ => return Err(()),
         }

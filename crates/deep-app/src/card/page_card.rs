@@ -2,14 +2,19 @@ use deep_shell::ui::prelude::FluentBuilder as _;
 use deep_shell::ui::*;
 
 use super::{look, Card, BOX_TALL, CARD_ID, LET_GO};
-use crate::chrome::{sizes, Chrome};
+use crate::chrome::{sizes, Chrome, Typed as _};
 use crate::question::{self, Controller};
 
 const CARD_HEADER_ID: &str = "card-header";
 const CARD_BODY_ID: &str = "card-body";
 
 impl Card {
-    pub(super) fn page_card(&mut self, chrome: &Chrome, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn page_card(
+        &mut self,
+        chrome: &Chrome,
+        viewport: Size<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let (above, mut last) = self
             .controller
             .as_ref()
@@ -31,6 +36,24 @@ impl Card {
             .enumerate()
             .map(|(index, row)| self.row(after + index, row, chrome, cx))
             .collect();
+        let open = matches!(self.drawn, Some("presented" | "armed"));
+        let holds = self
+            .controller
+            .as_ref()
+            .is_some_and(Controller::holds_a_line);
+        if open && !holds {
+            last.push(
+                div()
+                    .typed(sizes().body)
+                    .invisible()
+                    .child(crate::copy::text(crate::arming::HOLD_STILL))
+                    .into_any_element(),
+            );
+        }
+        let kept_tall = self
+            .tall_while_open
+            .filter(|(_, within)| !open && *within == viewport)
+            .map(|(tall, _)| tall);
         last.extend(
             self.failed
                 .as_deref()
@@ -60,6 +83,9 @@ impl Card {
                 let now = crate::views::now();
                 let changed = card
                     .update(cx, |card, _| {
+                        if open {
+                            card.tall_while_open = Some((bounds.size.height, viewport));
+                        }
                         let heard = |c: &&mut Controller| !look::resize_unheard(c, window);
                         let Some(controller) = card.controller.as_mut().filter(heard) else {
                             return false;
@@ -107,6 +133,7 @@ impl Card {
                     .w_full()
                     .flex_initial()
                     .min_h_0()
+                    .when_some(kept_tall, |card, tall| card.min_h(tall))
                     .flex()
                     .flex_col()
                     .gap(sizes().space(0))

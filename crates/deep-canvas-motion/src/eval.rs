@@ -48,7 +48,7 @@ impl Placement {
 
     /// The flicks the clip's repeats run for in local time.
     fn total(&self, clip_span: i64) -> i64 {
-        clip_span * i64::from(self.count)
+        clip_span.saturating_mul(i64::from(self.count))
     }
 
     /// How long it's active, given its clip's span: its own `span`, or what the local time left
@@ -95,7 +95,7 @@ impl Placement {
     /// target's delay in it: a run a close started turns the stagger around (`reverse_on_close`).
     pub(crate) fn run_start(&self, p: i64, delay: i64) -> Option<i64> {
         let t = &self.timing;
-        if t.start_on.is_none() {
+        if t.start_on.is_none() && t.runs.is_empty() {
             return Some(self.start + delay);
         }
         let of = |i: usize| t.runs[i] + self.run_delay(i, delay);
@@ -285,14 +285,14 @@ impl Placement {
                 if p >= start + active {
                     return None;
                 }
-                if !self.plain() {
-                    return Some(p + 1);
-                }
                 if unread {
                     return tr
                         .span
                         .is_none_or(|span| p < tr.start + span)
                         .then_some(p + 1);
+                }
+                if !self.plain() {
+                    return Some(p + 1);
                 }
                 let local = self.local_after(motion, p, delay)?;
                 let pass_start = start + i64::from(local.iteration) * clip.span;

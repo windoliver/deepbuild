@@ -139,7 +139,7 @@
     },
     {
       "file": "team_01_match.json",
-      "hash": "43e5ac5a921ba9a9111ad94db7db758ed94f59aed9d7f154249376c5ec03e2d5",
+      "hash": "ba7a3a02336db9db11ef26e44768de46e2cef1fff2f4a4e8fd284da93e1dfdae",
       "title": "Match: eleven a side round one ball",
       "steps": 10830,
       "words": [
@@ -4218,6 +4218,202 @@
               ],
               [
                 6,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "skin_01_lamp.json",
+      "hash": "adb8cbcd4027f1744b0df0f138625e375f36d586d2df38b88cb8a996137caaa6",
+      "title": "Lamp: catch the moth as it crosses the middle",
+      "steps": 600,
+      "words": [
+        "lamp",
+        "moth",
+        "look_at",
+        "bone",
+        "driver",
+        "skin",
+        "ladder"
+      ],
+      "source": "skin_01_lamp.wat",
+      "name": "skin_01_lamp",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "0919a0f2415071b6"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "catch": [
+              [
+                1,
+                1
+              ],
+              [
+                3,
+                1
+              ],
+              [
+                5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "skin_02_arm.json",
+      "hash": "a72d9ae606d8ec02c4afed1f4f2cf2d1b3cd4303c0a3d0ad6727cf11f127b988",
+      "title": "Arm: lift three parcels off the belt",
+      "steps": 600,
+      "words": [
+        "robot",
+        "arm",
+        "reach2",
+        "limit",
+        "parcel",
+        "skin",
+        "ladder"
+      ],
+      "source": "skin_02_arm.wat",
+      "name": "skin_02_arm",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "2ecb8c91cfa0dd29"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "grab": [
+              [
+                1.35,
+                1
+              ],
+              [
+                4.0167,
+                1
+              ],
+              [
+                6.6833,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "skin_03_tortoise.json",
+      "hash": "78b9af90fb1b7de8a003ceaa93bd3f87c092da1e64357a7996cef36120e69e49",
+      "title": "Tortoise: eat the three leaves along the path",
+      "steps": 600,
+      "words": [
+        "tortoise",
+        "walk",
+        "path",
+        "mask",
+        "footstep",
+        "skin",
+        "ladder"
+      ],
+      "source": "skin_03_tortoise.wat",
+      "name": "skin_03_tortoise",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "39f6f17a4ff68691"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "eat": [
+              [
+                2.5,
+                1
+              ],
+              [
+                5,
+                1
+              ],
+              [
+                7.5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "skin_04_eel.json",
+      "hash": "011f20e9260dc910e41926769e9c4b9c645f0294536c714be24b413ffd621bea",
+      "title": "Eel: snap up three shrimp as they drift in",
+      "steps": 600,
+      "words": [
+        "eel",
+        "swim",
+        "pose",
+        "morph",
+        "points",
+        "skin",
+        "ladder"
+      ],
+      "source": "skin_04_eel.wat",
+      "name": "skin_04_eel",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "0de4d4a22489202d"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "snap": [
+              [
+                1.6,
+                1
+              ],
+              [
+                4.1,
+                1
+              ],
+              [
+                6.6,
                 1
               ]
             ]
