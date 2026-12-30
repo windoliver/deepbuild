@@ -1240,7 +1240,7 @@ export class Work {
     const r = await this.o.starts().runStart({ ask, repo: approval.repo, issue: n, agent, prompt, told: this.refusals.told(own, agent), ...(tree ? { worktree: tree } : gone ? { gone } : {}) });
     if (r.status !== 'started') return this.refusals.refuse(r.bound === 'version' ? agent : own, r.reason, r.bound !== 'end');
     this.refusals.forget(own, agent);
-    this.snapshots.set(r.run, before ?? `${(await this.o.starts().treeOf(r.run)).base}\n`);
+    this.snapshots.set(r.run, before ?? `${gone?.branch ? gone.tip : (await this.o.starts().treeOf(r.run)).base}\n`);
     const reason = `${order}; ${turn}`;
     await this.o.appendCore('work.attempt', { ask, step: 'started', issue: n, attempt: k + 1, run: r.run, agent, model: null, worktree: r.worktree, branch: r.branch, reason, cause: 'none', verdict: null, brief: sha256Hex(new TextEncoder().encode(prompt)), score: null, claim: null }, { subject: ask, v: 3 });
     return { started: true, why: `attempt ${k + 1} in ${agent}: ${reason}`, busy: true };
