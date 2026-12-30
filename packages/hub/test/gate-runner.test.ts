@@ -311,10 +311,11 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
   }
   async function failedOnce(own: Partial<ClaimCheck>, files: Record<string, string> = {}, claimedIn = '', extra: Partial<GateOptions> = {}, early?: { joins: boolean; then: (dir: string) => void }, ran: Partial<RecordedRun> = {}) {
     let at = '';
+    const checkedOut: string[][] = [];
     const checks = [{ ...check, command: 'npm test', ...own }];
     const { ends, gate, dir } = gateOn(checks, {
       raw: async (sql) => (sql.includes('FROM verdicts') ? [{ handle: 'verdict:V', outcome: 'FAIL' }] : [{ ms: 60_000 }]),
-      checkouts: () => headCheckoutsOf(at),
+      checkouts: () => ({ ...headCheckoutsOf(at), checkout: async (o: { runs: string[] }) => { checkedOut.push(o.runs); return { dir: at, commit: 'snap' }; } }) as unknown as ReturnType<GateOptions['checkouts']>,
       packageScript: async (command, cwd) => packageScriptOf(command, cwd),
       ...extra,
     });
@@ -345,7 +346,7 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     const table = await openLeases({ record: await openRecord({ path: join(held, 'record.db'), now }), now, cores: 4 });
     const q = new HeavyQueue({ table, now, slow: SLOW_SLOT, worktreeOf: () => undefined, agentOf: () => undefined, append: async () => 'e', reused: (session, command, cwd) => gate.reusedBy(session, command, cwd) });
     const asked = (command: string, cwd = dir) => q.wait({ command, cwd, jobs: 'none' }, { pid: process.pid, start: '' }, async () => 'S');
-    return { dir, asked, q, table };
+    return { dir, asked, q, table, gate, checks, checkedOut };
   }
   const git = (dir: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, stdio: 'pipe' });
 
@@ -357,6 +358,14 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     expect(String(reply.line)).toContain('verdict:V');
     expect(q.waits('S')).toBe(false);
     expect(await table.leases()).toEqual([]);
+  }, 30_000);
+
+  it('is answered from the claim that ran the check when a later claim on the same tree carried its result with no checkout', async () => {
+    const { dir, asked, gate, checks, checkedOut } = await failedOnce({});
+    await gate.stop({ session: 'S', claim: 'claim:B', task: 'task:1', cwd: dir, base: 'b', requirements: [], checks, stopAt: Date.now() });
+    expect(checkedOut.some((runs) => runs.includes('claim:B')), "claim B carried claim A's result and took no checkout").toBe(false);
+    const reply = await asked('npm test');
+    expect(reply.status, `the carried verdict still answers the agent's npm test: ${JSON.stringify(reply)}`).toBe('reused');
   }, 30_000);
 
   it('runs again once a file of the tree changed', async () => {
