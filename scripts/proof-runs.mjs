@@ -81,6 +81,7 @@ export function childEnv(extra = {}) {
   delete inherited.DEEP_BIN_DIR;
   delete inherited.DEEP_PROOF_REPORTS;
   delete inherited.DEEP_PROOF_EARLIER;
+  delete inherited.DEEP_PROOF_RECORD;
   const environment = { ...inherited, ...extra };
   delete environment.NODE_TEST_CONTEXT;
   // A test under a mutant that runs the lanes itself mustn't hand that mutant to their own runs.

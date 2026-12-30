@@ -28,7 +28,7 @@ export function keepReports(side, reports) {
 
 const RECORD = 'proof-record.json';
 function keepRecord(record) {
-  const folder = process.env.DEEP_PROOF_REPORTS;
+  const folder = process.env.DEEP_PROOF_RECORD;
   if (keeping.unkept) return;
   try {
     const bytes = Buffer.from(`${JSON.stringify(record, null, 2)}\n`);
@@ -161,24 +161,24 @@ function carriedLines(files, runs, { record, differing, named }) {
 
 export function startRecord({ root, change, issue }, files, env) {
   const kept = { carried: new Map(), carriedFiles: new Set() };
-  if (!process.env.DEEP_PROOF_REPORTS && !process.env.DEEP_PROOF_EARLIER) return kept;
+  if (!process.env.DEEP_PROOF_RECORD && !process.env.DEEP_PROOF_EARLIER) return kept;
   const held = listFiles(root), byName = new Map(), folders = new Map();
   for (const path of held) byName.set(path.toLowerCase(), [...(byName.get(path.toLowerCase()) ?? []), path]);
   for (const path of held.filter(underTestPaths)) path.split('/').slice(1).forEach((_, at) => folders.set(path.split('/').slice(0, at + 1).join('/').toLowerCase(), path.split('/').slice(0, at + 1).join('/')));
   kept.reads = new Map(files.map((path) => [path, readsOf(root, path, byName, folders)]));
   const runner = [...new Set([...held.filter((path) => RUNNER_CONFIG.test(path)), ...namedByConfig(root, null, held)])].sort();
   kept.record = { issue: issue?.number ? Number(issue.number) : null, finished: false, tree: exactTree(root), base: change.base, toolchain: toolchain(root, env), runner, tests: [] };
-  if (process.env.DEEP_PROOF_REPORTS && process.env.DEEP_PROOF_EARLIER && resolve(process.env.DEEP_PROOF_REPORTS) === resolve(process.env.DEEP_PROOF_EARLIER)) keeping.unkept ??= "the proof's record could not be kept: DEEP_PROOF_REPORTS names the folder of the earlier proof's record, which it would write over";
+  if (process.env.DEEP_PROOF_RECORD && process.env.DEEP_PROOF_EARLIER && resolve(process.env.DEEP_PROOF_RECORD) === resolve(process.env.DEEP_PROOF_EARLIER)) keeping.unkept ??= "the proof's record could not be kept: DEEP_PROOF_RECORD names the folder of the earlier proof's record, which it would write over";
   if (process.env.DEEP_PROOF_EARLIER) {
     const earlier = earlierRecord(root, kept.record, runner);
     kept.earlier = earlier.said ?? carriedLines(files, kept, earlier);
   }
-  if (process.env.DEEP_PROOF_REPORTS && !kept.record.tree) keeping.unkept ??= "the proof's record could not be kept: git can't write this change's tree";
-  else if (process.env.DEEP_PROOF_REPORTS) keepRecord(kept.record);
+  if (process.env.DEEP_PROOF_RECORD && !kept.record.tree) keeping.unkept ??= "the proof's record could not be kept: git can't write this change's tree";
+  else if (process.env.DEEP_PROOF_RECORD) keepRecord(kept.record);
   return kept;
 }
 
 export function finishRecord(runs, first) {
-  if (!process.env.DEEP_PROOF_REPORTS || !runs.record?.tree) return;
+  if (!process.env.DEEP_PROOF_RECORD || !runs.record?.tree) return;
   keepRecord({ ...runs.record, finished: true, tests: runs.tests.map((test) => ({ test: test.key, state: first.get(test.key)?.state ?? null, line: first.get(test.key)?.line ?? null, file: test.path, reads: runs.reads.get(test.path), wrongPrograms: [...new Set(test.twins.map(({ key }) => key))] })) });
 }
