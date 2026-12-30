@@ -1048,7 +1048,8 @@ export class GateRunner {
     const session = reading?.session ?? (claim ? this.claimOf(claim)?.session : undefined);
     if (!session) return;
     const end = { session, background, stopAt, repliedAt: this.o.now(), reading };
-    void end;
+    if (claim) this.turnEnds.set(claim, end);
+    await this.queueSlow(claim, end);
   }
   private async queueSlow(claim: string | null, end: TurnEnd): Promise<void> {
     const c = claim ? this.claimOf(claim) : undefined;
