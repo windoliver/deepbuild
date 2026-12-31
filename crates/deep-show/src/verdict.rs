@@ -25,7 +25,7 @@ use crate::{evidence::keep_pictures, shared::knows};
 mod brief_sweeps;
 mod certainty;
 mod changes;
-mod closure;
+pub(crate) mod closure;
 mod film_row;
 mod import_question;
 mod missing;
