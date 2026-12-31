@@ -655,6 +655,7 @@ pub type AskedFinal = (
     deep_scene3d_render::path::Final,
     Option<Vec<[f32; 4]>>,
     Option<deep_scene3d_render::path::Finish>,
+    Option<deep_scene3d_render::path::guiding::Grow>,
     deep_scene3d_render::path::Shutter,
 );
 
@@ -667,9 +668,11 @@ pub fn ask_final(app: &mut App, asked: Option<AskedFinal>) {
             lock(&s.shared).setup(s.view.device(), move |r, _| {
                 let p = &mut r.paths;
                 (p.traced, p.failed, p.reference) = (None, None, asked.is_none());
-                (p.asked, p.light, p.finish, p.shutter) = match asked {
-                    Some((f, light, finish, shutter)) => (Some(f), light, finish, shutter),
-                    None => (None, None, None, Vec::new()),
+                (p.asked, p.light, p.finish, p.grow, p.shutter) = match asked {
+                    Some((f, light, finish, grow, shutter)) => {
+                        (Some(f), light, finish, grow, shutter)
+                    }
+                    None => (None, None, None, None, Vec::new()),
                 };
             });
         }
@@ -692,7 +695,7 @@ pub fn take_final(app: &mut App) -> TakenFinal {
             return (None, None, None);
         };
         let p = &mut r.paths;
-        (p.asked, p.finish, p.reference) = (None, None, false);
+        (p.asked, p.finish, p.grow, p.reference) = (None, None, None, false);
         (p.traced.take(), p.light.take(), p.failed.take())
     })
 }

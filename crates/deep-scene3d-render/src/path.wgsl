@@ -887,6 +887,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
     loop {
         for (; depth <= bounces + 1u + DELTA_EXTRA; depth++) {
             let g0 = 3u + depth * 5u;
+            guide_at = NO_GUIDE;
             let hit = foremost(intersect(ray.o, ray.d, 1e30, depth, global_sample, arrived), ray, depth, global_sample, arrived);
             var t = select(1e30, hit.t, hit.found);
             var fog: FogHit;
@@ -1081,6 +1082,9 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             }
             let p = g.p;
             if !delta_only {
+                if guided(b) {
+                    guide_at = guide_near(p);
+                }
                 let ul = group_pair(pseed, sample, g0 + 2u);
                 let uc = group_pair(pseed, sample, g0 + 3u);
                 let look = Look(row.receivers, eta_scale, passes && looked, viewed && b.trans > 0.0 && !b.fiber, at_surface(arrived, t), select(g.rise, vec3<f32>(0.0), b.fiber));
@@ -1093,7 +1097,13 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             }
             let uo = group_pair(pseed, sample, g0 + 1u);
             let uw = group_pair(pseed, sample, g0 + 4u);
-            var s = bsdf_sample(b, wo, uo.x, vec4<f32>(ud, uo.y, uw.y));
+            let draws = vec4<f32>(ud, uo.y, uw.y);
+            var s: Sampled;
+            if USES_GUIDING && guide_at != NO_GUIDE {
+                s = guided_sample(b, frame, wo, ng, uo.x, draws, group_pair(pseed, sample, GUIDE_DRAW + depth));
+            } else {
+                s = bsdf_sample(b, wo, uo.x, draws);
+            }
             if s.pdf <= 0.0 || all(s.weight <= vec3<f32>(0.0)) {
                 break;
             }
@@ -1127,6 +1137,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             beta = beta * s.weight;
             prev = Left(p, lamp_normal(b, frame), s.pdf, s.delta, row.receivers);
             if s.lobe == L_SSS {
+                guide_at = NO_GUIDE;
                 let seed = mix32(mix32(pseed, sample), depth);
                 let inside = select(b.sss_color, stack_inside, USES_STACKS && b.stack > 0u);
                 let walk = sss_walk(hit.inst, p, ng, wi_world, m.sss_r.xyz, inside, seed, depth, global_sample, arrived);
@@ -1334,7 +1345,7 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     }
     var mis = 1.0;
     if !delta && !clear.tinted {
-        mis = power_heuristic(pdf, e.w);
+        mis = power_heuristic(pdf, left_pdf(e.w, wi, wi_world, ng));
     }
     return e.xyz * radiance * clear.through * tr * (mis / pdf);
 }

@@ -1,13 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{c_char, c_void, CStr};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use deep_canvas_effects::{check, graph, module};
 use deep_canvas_scene3d::light;
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::seam::Clock;
-use deep_scene3d_render::path::guiding::{Guiding, Record, Tree};
+use deep_scene3d_render::path::guiding::{Grow, Guiding, Record, Tree};
 use deep_scene3d_render::path::manifold::Caustics;
 use deep_scene3d_render::path::{self, tiles, Caught, Failure, Final, Finish, Stop, Traced};
 use serde_json::{json, Map, Value};
@@ -170,17 +170,23 @@ pub(crate) fn asked(
         g => {
             let fraction = match &g["bsdf_fraction"] {
                 Value::Null => Some(0.5),
-                f => f.as_f64().filter(|f| (0.0..=1.0).contains(f)),
+                f => f.as_f64().filter(|f| (0.25..=1.0).contains(f)),
             };
             Some(Guiding {
                 train_samples: whole_in(g, "guiding.train_samples", 16, 1, 65_535)?,
                 max_nodes: whole_in(g, "guiding.max_nodes", 32_768, 2, u64::from(u32::MAX))?,
                 bsdf_fraction: fraction.ok_or_else(|| {
-                    bad("export.path.guiding.bsdf_fraction is a number from 0 to 1")
+                    bad("export.path.guiding.bsdf_fraction is a number from 0.25 to 1")
                 })? as f32,
             })
         }
     };
+    let samples = whole("samples", 1024, 1, 65_536)?;
+    if guiding.is_some_and(|g| g.train_samples >= samples) {
+        return Err(bad(
+            "export.path.guiding.train_samples is under export.path.samples, which counts them",
+        ));
+    }
     let oracle = match &call["oracle"] {
         Value::Null => None,
         o => {
@@ -192,7 +198,7 @@ pub(crate) fn asked(
         }
     };
     Ok(Some(Asked {
-        samples: whole("samples", 1024, 1, 65_536)?,
+        samples,
         bounces: whole("bounces", 8, 1, 255)?,
         roulette_after: whole("roulette_after", 3, 0, 255)?,
         denoise,
@@ -206,6 +212,24 @@ pub(crate) fn asked(
         iou: unit("iou", 0.99)?,
         exposure: unit("exposure", 0.33)?,
         oracle,
+    }))
+}
+
+fn grower(guiding: Option<Guiding>, app: &App) -> Option<Grow> {
+    let max_nodes = guiding?.max_nodes;
+    let kept = planted(app.planted, KEPT_FROM_PREVIOUS_FRAME);
+    let in_completion_order = planted(app.planted, IN_COMPLETION_ORDER);
+    let threads = app.training_threads.unwrap_or_else(|| {
+        std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get)
+    });
+    let before = Mutex::new(Vec::new());
+    Some(Arc::new(move |training: &[Record]| {
+        let mut records = before.lock().unwrap_or_else(PoisonError::into_inner);
+        if !kept {
+            records.clear();
+        }
+        records.extend_from_slice(training);
+        Tree::build(&records, max_nodes, threads, in_completion_order)
     }))
 }
 
@@ -574,6 +598,7 @@ pub(crate) struct Run {
     adapter: Value,
     base_key: Value,
     finish: Finish,
+    grow: Option<Grow>,
     tile: [u32; 2],
     clock: Option<Clock>,
     longest_submission_ms: f64,
@@ -596,7 +621,6 @@ pub(crate) struct Run {
     given: Option<Vec<[f32; 4]>>,
     drawn_without: BTreeMap<&'static str, BTreeSet<String>>,
     guided: Vec<(String, u64)>,
-    trained_before: Vec<Record>,
 }
 
 struct Pending {
@@ -714,7 +738,7 @@ impl Run {
                 "beam": asked.beam,
                 "denoise": if omits { Value::Null } else { denoise },
                 "stop": asked.stop.map(|s| json!({"noise": s.noise, "min": s.min, "every": s.every})),
-                "guiding": asked.guiding.map(|g| json!({"train_samples": g.train_samples, "max_nodes": g.max_nodes, "bsdf_fraction": g.bsdf_fraction})),
+                "guiding": asked.guiding.map(|g| json!({"train_samples": g.train_samples, "max_nodes": g.max_nodes, "bsdf_fraction": g.bsdf_fraction, "samples_drawn_from": "tree"})),
                 "caustics": asked.caustics.map(|c| json!({"max_iterations": c.max_iterations, "max_chain": c.max_chain})),
             },
             "planted": named,
@@ -726,6 +750,7 @@ impl Run {
         Ok(Some(Run {
             out: out.to_string(),
             finish: finisher(asked.denoise, app.planted),
+            grow: grower(asked.guiding, app),
             tile,
             clock: (app.worker).run(|state| state.gpu.seam().and_then(|c| c.adapter.clock)),
             longest_submission_ms: 0.0,
@@ -756,7 +781,6 @@ impl Run {
             given: app.given_light.take(),
             drawn_without: BTreeMap::new(),
             guided: Vec::new(),
-            trained_before: Vec::new(),
         }))
     }
 
@@ -932,7 +956,13 @@ impl Run {
         };
         session3::ask_final(
             app,
-            Some((asked, light, Some(self.finish.clone()), shutter)),
+            Some((
+                asked,
+                light,
+                Some(self.finish.clone()),
+                self.grow.clone(),
+                shutter,
+            )),
         );
         self.pending = Some(Pending {
             n,
@@ -988,14 +1018,11 @@ impl Run {
         let (hash, matched, maps, adapter, part, guided) = match p.cached {
             Some(s) => (s.hash, s.matched, s.maps, s.adapter, None, s.guided),
             None => {
-                let guided = (self.asked.guiding).map(|g| {
-                    self.guide(
-                        app,
-                        n,
-                        g,
-                        traced.as_ref().map_or(&[][..], |t| t.training.as_slice()),
-                    )
-                });
+                let tree = traced.as_mut().and_then(|t| t.tree.take());
+                let guided = (tree.as_ref()).map(|t| (hex(&t.bytes()), t.nodes() as u64));
+                if let Some((_, probed)) = (app.guiding_probe.as_mut()).filter(|(f, _)| *f == n) {
+                    *probed = tree;
+                }
                 self.traced.push(n);
                 let ms = traced.as_ref().map_or(0.0, |t| t.longest_submission_ms);
                 self.longest_submission_ms = self.longest_submission_ms.max(ms);
@@ -1091,30 +1118,6 @@ impl Run {
             maps,
         });
         Ok(())
-    }
-
-    fn guide(&mut self, app: &mut App, n: u64, g: Guiding, training: &[Record]) -> (String, u64) {
-        let kept = planted(self.planted, KEPT_FROM_PREVIOUS_FRAME);
-        let mut records = match kept {
-            true => std::mem::take(&mut self.trained_before),
-            false => Vec::new(),
-        };
-        records.extend_from_slice(training);
-        let threads = app.training_threads.unwrap_or_else(|| {
-            std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get)
-        });
-        let in_completion_order = planted(self.planted, IN_COMPLETION_ORDER);
-        let tree = Tree::build(&records, g.max_nodes, threads, in_completion_order);
-        if kept {
-            self.trained_before = records;
-        }
-        let guided = (hex(&tree.bytes()), tree.nodes() as u64);
-        if let Some((frame, probed)) = &mut app.guiding_probe {
-            if *frame == n {
-                *probed = Some(tree);
-            }
-        }
-        guided
     }
 
     fn keep(&self) -> std::io::Result<()> {

@@ -9,6 +9,7 @@ pub(super) const GLASS_IGNORES_BASE_COLOR: u64 = 0x200_0000;
 pub(super) const WITHOUT_PATTERN: u64 = 1 << 35;
 pub(super) const ROUND_HIGHLIGHT: u64 = 1 << 36;
 pub(super) const WITHOUT_FLAKES_OR_RETROREFLECTION: u64 = 1 << 37;
+pub(super) const GUIDED_FORGETS_MIS: u64 = 1 << 38;
 const CATCHER: &str = include_str!("../path_catch.wgsl");
 const NO_CATCHER: &str = include_str!("../path_no_catcher.wgsl");
 
@@ -42,6 +43,8 @@ pub(crate) struct Uses {
     pub(super) media: bool,
     pub(super) catchers: bool,
     pub(super) shaped_lamps: bool,
+    pub(super) guiding: bool,
+    pub(super) guided_forgets_mis: bool,
 }
 
 fn reads_a_color(s: &Solid) -> bool {
@@ -119,6 +122,8 @@ impl Uses {
              const USES_RETRO: bool = {};\n\
              const USES_MEDIA: bool = {};\n\
              const USES_SHAPED_LAMPS: bool = {};\n\
+             const USES_GUIDING: bool = {};\n\
+             const GUIDED_FORGETS_MIS: bool = {};\n\
              const PATTERN_MEANS = array<vec3<f32>, {}>({});\n{}",
             self.glass_color,
             self.pattern,
@@ -134,6 +139,8 @@ impl Uses {
             self.retro,
             self.media,
             self.shaped_lamps,
+            self.guiding,
+            self.guided_forgets_mis,
             means.len(),
             means.join(", "),
             if self.catchers { CATCHER } else { NO_CATCHER },
