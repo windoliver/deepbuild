@@ -250,13 +250,7 @@ impl Tracker<'_> {
         self.looked_up(o, d, reach, rng).map(|(through, _)| through)
     }
 
-    pub fn looked_up(
-        &self,
-        o: V3,
-        d: V3,
-        reach: f64,
-        rng: &mut Rng,
-    ) -> Result<(V3, u64), Broken> {
+    pub fn looked_up(&self, o: V3, d: V3, reach: f64, rng: &mut Rng) -> Result<(V3, u64), Broken> {
         let mut through = [1.0; 3];
         let lookups = self.candidates((o, d, reach), rng, |_, c, sigma, _| {
             for (t, s) in through.iter_mut().zip(sigma) {

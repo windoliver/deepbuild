@@ -153,8 +153,7 @@ fn run(app: &App, out: &str, call: &Value) -> Result<Value, Refusal> {
                 let (mut t, mut lookups) = (Tally::default(), 0);
                 for k in from..to {
                     let mut rng = Rng::new(seed, k);
-                    let (through, looked_up) =
-                        tracker.looked_up(o, d, f64::INFINITY, &mut rng)?;
+                    let (through, looked_up) = tracker.looked_up(o, d, f64::INFINITY, &mut rng)?;
                     t.add(through);
                     lookups += looked_up;
                 }
