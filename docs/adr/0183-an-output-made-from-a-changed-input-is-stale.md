@@ -1,6 +1,6 @@
 # 0183: An output made from a changed input is stale
 
-Status: accepted (#1790, part of acceptance criteria 9 to 11), but for two parts of the last deviation below, which await the owner. The issue's Scope gives `made_from`, `derived_stale` and its fields, and that a stale entry blocks an export. The decisions below are the ones written nowhere else.
+Status: accepted (#1790, part of acceptance criteria 9 to 11). The issue's Scope gives `made_from`, `derived_stale` and its fields, and that a stale entry blocks an export. The decisions below are the ones written nowhere else.
 
 ## Decisions
 
@@ -19,7 +19,7 @@ The Scope works the mark out "from the listing on every read". The hub works it 
 
 The Scope blocks each check "that needs a stale entry". Here one stale output blocks every check of a claim on its document but the three above, so a check that never reaches the output is blocked too: a text layout beside an unused stale mesh, or a check of another deliverable of the same claim. What a check reaches (an item's parents, lights, looks and packs) is not worked out anywhere yet, and a narrower block that missed one would pass what it shouldn't. The owner accepted this on 2026-12-31, knowing its price: it can block checks that never needed the output.
 
-The Scope blocks an export of a stale entry. An output whose history doesn't say what it was made from, such as every one recorded before this decision, can be stale and still export with a warning: the revision's document, where it can be read, shows which input it held, and this rule doesn't read that, since a document alone doesn't say what the output was made from when it entered. Before this decision such an export had no warning. The price is that an output that really is stale can still be exported, with only the warning to say it might be. The owner accepted this on 2026-12-31 for revisions recorded before ADR 0182. Two parts were not in that question and await the owner: the same holds for revisions recorded between ADR 0182 and this decision, and a claim without a `document.closure` requirement can PASS on such a document with no word of the output.
+The Scope blocks an export of a stale entry. An output whose history doesn't say what it was made from, such as every one recorded before this decision, can be stale and still export with a warning: the revision's document, where it can be read, shows which input it held, and this rule doesn't read that, since a document alone doesn't say what the output was made from when it entered. Before this decision such an export had no warning. The owner accepted this on 2026-12-31 for every output recorded before this decision, "Yes, it stands", knowing its two prices: an output that really is stale can still be exported, with only the warning to say it might be, and a claim without a `document.closure` requirement can PASS on such a document with no word of the output. The second is owed work: the verdict a person sees is to name the output, which needs a new version of the verdict's schema.
 
 ## Not decided here
 
