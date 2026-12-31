@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-media/src/mix/spatial.rs": [
+    {
+      "find": [
+        "        if !self.planted.spatial_each_sample {",
+        "            return;",
+        "        }"
+      ],
+      "wrong": []
+    }
+  ]
+}
