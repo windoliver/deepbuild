@@ -55,7 +55,9 @@ process is started but `cargo` and `deep-show run`, each waited for.
 
 Built at test time into the test's own evidence folder, blobs at `<2 hex>/<62 hex>`:
 
-- A `scene` document with 9 items: 7 `image@1`, each naming an envelope asset by ID (`img_a` … `img_g`); one
+- A `scene` document with 9 items: 7 `image@1`, each naming an envelope asset (`img_a` … `img_g`) by its hash, since
+  the base's `image@1` refuses any `params.asset` that is not 64 hex digits (`bad_asset`,
+  `crates/deep-canvas-marks/src/scene/placed.rs`, `asset_named`; repaired after the suite's one return); one
   `mesh.asset@1` naming the envelope asset `src_mesh` by its hash; one `material@1` whose `params.maps.base_color` and
   `params.maps.emission` name 2 more images by hash, listed nowhere else.
 - Envelope `assets`: the 7 images, `src_mesh`, and `made_mesh` with `made_by: {tool: "stub-mesh", version: "1.0.0",
