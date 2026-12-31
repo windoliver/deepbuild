@@ -351,7 +351,7 @@ export class Runs {
       throw error;
     };
     if (held) await (async () => { this.lay(run, held); await held.build?.(); })().catch(neverRan);
-    if (wanted && !(await wanted().catch(() => true))) await neverRan(Error('a newer snapshot of its ask came while it waited for its slot'));
+    if (wanted && !(await wanted().catch(() => true))) await neverRan(Error('a newer snapshot of its task came while it waited for its slot'));
     // Where it runs and what it needs (#29), so a later placement can pick any host from the same record.
     const ts = this.o.now();
     const { spec, withheld } = recordable(run, this.o.held);
