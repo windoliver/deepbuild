@@ -47,6 +47,20 @@ impl History {
         }
     }
 
+    fn take_row(&mut self, output: String, inputs: Vec<Input>) {
+        let entered = self.entered.get(&output);
+        let doubtful = |i: &Input| {
+            let known = entered.into_iter().flatten().any(|e| e.name == i.name);
+            let another = |o: &Input| o.name == i.name && o.sha256 != i.sha256;
+            !known && inputs.iter().any(another)
+        };
+        let certain: Vec<Input> = inputs.iter().filter(|i| !doubtful(i)).cloned().collect();
+        if certain.len() < inputs.len() {
+            self.older.insert(output.clone());
+        }
+        self.enter(output, certain);
+    }
+
     fn take_listing(&mut self, listing: &Value) {
         for row in elements_in(listing.get("entries")) {
             let sha = row["sha256"].as_str().unwrap_or_default().to_string();
@@ -55,7 +69,7 @@ impl History {
                 continue;
             }
             match listed_inputs(row) {
-                Some(inputs) => self.enter(sha, inputs),
+                Some(inputs) => self.take_row(sha, inputs),
                 None => drop(self.older.insert(sha)),
             }
         }
@@ -243,7 +257,7 @@ impl Hub<'_> {
         let sha = record["sha256"].as_str().unwrap_or_default();
         let history = self.closures.histories.get(id);
         let first = history.and_then(|h| h.entered.get(sha));
-        let older = history.filter(|h| first.is_none() && h.older.contains(sha));
+        let older = history.filter(|h| h.older.contains(sha));
         let (mut inputs, mut unknown) = (Vec::new(), Vec::new());
         for reference in input_references(record) {
             let by_hash = is_name(&reference);
@@ -256,7 +270,7 @@ impl Hub<'_> {
             let lost = older.is_some_and(|h| {
                 !by_hash || (held.is_none() && (h.gap || h.held.contains(&reference)))
             });
-            if lost {
+            if entered.is_none() && lost {
                 unknown.push(reference);
             } else {
                 inputs.extend(entered.cloned().or(held));
@@ -305,11 +319,14 @@ impl Hub<'_> {
 
     pub(crate) fn closure_history(&mut self, id: &str) {
         let mut history = History::default();
-        let mut events = self.closure_events(id);
-        events.dedup_by(|(_, later), (_, first)| !first.is_empty() && later == first);
-        for (rev, beside) in events {
+        let mut taken = Vec::new();
+        for (rev, beside) in self.closure_events(id) {
+            if !taken.is_empty() && taken == beside {
+                continue;
+            }
             if let Some((_, listing)) = self.closure_among(id, &beside) {
                 history.take_listing(&listing);
+                taken = beside;
             } else if let Some(doc) = self.closure_recorded(id, rev) {
                 history.take_unlisted(&doc);
             } else {
