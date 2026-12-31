@@ -11,11 +11,12 @@ export function git(root, args, options = {}) {
   return execFileSync('git', ['-c', 'core.quotePath=false', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'], ...options });
 }
 
-// The blob paths of each commit `show` has read by its full ID, which never changes what it holds (#3163), with the
-// files read from it: the guard probes tens of thousands of paths a commit lacks, and reads some files many times, each
-// a git process of its own, where one listing answers every probe and one read each file. A replace ref added after
-// the listing would go unseen; no script here makes one.
+// The blob paths of each commit `show` has read by its full ID, which never changes what it holds (#3163), with each
+// blob's ID, and each blob read, once for every commit that holds it: the guard probes tens of thousands of paths a
+// commit lacks, and reads some files many times, each a git process of its own, where one listing answers every probe
+// and one read each file. A replace ref added after the listing would go unseen; no script here makes one.
 const trees = new Map();
+const texts = new Map();
 const NON_ASCII = /[^\x00-\x7f]/;
 function treeOf(root, rev, path) {
   // git reads `rev:./path` and `rev:../path` from the working folder, so those still ask git, and a NUL in a path
@@ -24,8 +25,8 @@ function treeOf(root, rev, path) {
   const key = `${root}\0${rev}`;
   if (!trees.has(key)) {
     const listed = spawnSync('git', ['ls-tree', '-r', '-z', '--full-tree', rev], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
-    const names = listed.status === 0 ? new Set(listed.stdout.split('\0').filter((entry) => / blob [0-9a-f]+\t/.test(entry)).map((entry) => entry.slice(entry.indexOf('\t') + 1))) : null;
-    trees.set(key, names && { names, ascii: [...names].every((name) => !NON_ASCII.test(name)), read: new Map() });
+    const names = listed.status === 0 ? new Map(listed.stdout.split('\0').map((entry) => / blob ([0-9a-f]+)\t([^]*)/.exec(entry)).filter(Boolean).map(([, blob, name]) => [name, blob])) : null;
+    trees.set(key, names && { names, ascii: [...names.keys()].every((name) => !NON_ASCII.test(name)) });
   }
   return trees.get(key);
 }
@@ -40,10 +41,11 @@ export function show(root, rev, path) {
   // On macOS git composes a decomposed name before it looks, so a name beyond ASCII may find a file listed under
   // another spelling: it asks git, unless the tree has no such name at all, since composing keeps a name beyond ASCII.
   if (tree && (NON_ASCII.test(path) ? tree.ascii : !tree.names.has(path))) return null;
-  if (tree?.read.has(path)) return tree.read.get(path);
+  const blob = tree?.names.get(path);
+  if (texts.has(blob)) return texts.get(blob);
   const result = spawnSync('git', ['cat-file', 'blob', `${rev}:${path}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
   const text = result.status === 0 ? result.stdout : null;
-  if (tree?.names.has(path)) tree.read.set(path, text);
+  if (blob) texts.set(blob, text);
   return text;
 }
 
@@ -55,7 +57,7 @@ export function show(root, rev, path) {
 export function readAll(root, rev, paths) {
   const tree = treeOf(root, rev, '');
   if (!tree) return;
-  const wanted = [...new Set(paths)].filter((path) => tree.names.has(path) && !tree.read.has(path) && !NON_ASCII.test(path) && !/^\.\.?\//.test(path) && !/[\n\r]/.test(path));
+  const wanted = [...new Set(paths)].filter((path) => tree.names.has(path) && !texts.has(tree.names.get(path)) && !NON_ASCII.test(path) && !/^\.\.?\//.test(path) && !/[\n\r]/.test(path));
   if (wanted.length < 2) return;
   const result = spawnSync('git', ['cat-file', '--batch'], { cwd: root, input: wanted.map((path) => `${rev}:${path}\n`).join(''), maxBuffer: 1 << 30 });
   if (result.status !== 0) return;
@@ -69,7 +71,7 @@ export function readAll(root, rev, paths) {
     at = end + 1;
     if (!found) continue;
     const size = Number(found[2]);
-    if (found[1] === 'blob') tree.read.set(path, out.toString('utf8', at, at + size));
+    if (found[1] === 'blob') texts.set(tree.names.get(path), out.toString('utf8', at, at + size));
     at += size + 1;
   }
 }
