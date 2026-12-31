@@ -113,9 +113,6 @@ impl Player {
     }
 
     pub(super) fn each_sample(&self, e: &Emit, sp: &Spatial, t0: i64) {
-        if !self.planted.spatial_each_sample {
-            return;
-        }
         let step = self.mix.step();
         for i in 0..BLOCK {
             let t = t0 + i * step;
@@ -126,7 +123,11 @@ impl Player {
 
     fn sends_at(&self, e: &Emit, zones: &[Zone], t: i64) -> Vec<(usize, f64)> {
         let p = (e.place)(t);
-        let at = p.listener;
+        let at = if self.planted.zones_at_listener {
+            p.listener
+        } else {
+            p.source
+        };
         emitter::zone_sends(zones, at)
     }
 
