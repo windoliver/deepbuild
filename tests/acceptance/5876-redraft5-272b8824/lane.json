@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU: each test draws 1920 x 1080 frames with deep-show under the machine's GPU lease and times them, a read that is INCONCLUSIVE whenever anything else draws on the GPU; and the file builds deep-show into this checkout's target/ with cargo", "timed": ["planted-pass.timed.test.ts"], "slow": [] }
