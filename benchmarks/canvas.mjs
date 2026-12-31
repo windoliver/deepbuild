@@ -15,9 +15,9 @@ import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, showpiec
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
-import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, BOX_VERTICES, ballVertices, sceneDoc, unlayered } from './effects-scene.mjs';
+import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, BOX_VERTICES, ballVertices, puffedEffectsDoc, sceneDoc, unlayered } from './effects-scene.mjs';
 import { costsFit, drawReading as at, fitDraws, fitPass, frameShares } from './pass-fit.mjs';
-import { DRAWS_SIZE, PASS_SIZES, passTerms } from './pass-terms.mjs';
+import { coveredTerm, DRAWS_SIZE, PASS_SIZES, passTerms } from './pass-terms.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB96D0000000000000000001';
@@ -252,6 +252,18 @@ function guarded(passes, scenes, refused) {
   });
 }
 
+const PARTICLES = 'effects.particles';
+const COVERED_SIZE = [1024, 1024];
+const COVERED_PUFFS = [[16, 256], [64, 256], [256, 256], [1024, 256]];
+
+function particlesCovered(dir) {
+  const readings = COVERED_PUFFS.map(([count, side]) => {
+    const times = effectTimes(run, dir, COVERED_SIZE, puffedEffectsDoc(COVERED_SIZE, count, side), `puffs-${count}`);
+    return { count, side, covered: count * side * side, ns: times[PARTICLES] };
+  });
+  return { ns_per_covered_px: coveredTerm(PARTICLES, readings), readings };
+}
+
 workloads.costs = () => {
   const write = process.argv.includes('--write');
   const passesOnly = process.argv.includes('--passes-only');
@@ -309,6 +321,11 @@ workloads.costs = () => {
           const { ns_per_pass } = fitPass({ px: 256 * 256, ns: fxSmall.times[pass] }, { px: 1024 * 1024, ns: fxLarge.times[pass] });
           terms[pass] = { ns_per_pass, bytes_per_px: EFFECT_BYTES[pass], ...trafficTerms(pass, EFFECT_RW_BYTES[pass], ns_per_pass, fxSized) };
         }
+        if (terms[PARTICLES]) {
+          const covered = particlesCovered(dir);
+          terms[PARTICLES].ns_per_covered_px = covered.ns_per_covered_px;
+          readings.covered = covered.readings;
+        }
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -323,6 +340,25 @@ workloads.costs = () => {
     writeFileSync(COSTS, `${JSON.stringify({ fingerprint: { model, chip, memoryBytes, macosBuild }, build: measured.build, terms }, null, 2)}\n`);
   }
   console.log(JSON.stringify(report));
+};
+
+workloads['costs-covered'] = () => {
+  const machine = fingerprint();
+  if (process.platform !== 'darwin') throw Error('the particles pass is timed on a Mac');
+  const dir = mkdtempSync(join(tmpdir(), 'deep-canvas-bench-'));
+  let covered;
+  try {
+    covered = particlesCovered(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  if (process.argv.includes('--write')) {
+    if (!references.some((reference) => reference.model === machine.model)) throw Error(`coefficients come from a reference Mac; this is ${machine.model}`);
+    const file = JSON.parse(readFileSync(COSTS, 'utf8'));
+    file.terms[PARTICLES].ns_per_covered_px = covered.ns_per_covered_px;
+    writeFileSync(COSTS, `${JSON.stringify(file, null, 2)}\n`);
+  }
+  console.log(JSON.stringify({ fingerprint: machine, ...covered }));
 };
 
 workloads['costs-fit'] = () => costsFit({ costs: COSTS, planted: planted() });

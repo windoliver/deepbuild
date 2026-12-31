@@ -38,9 +38,10 @@ pub struct Terms {
     pub us_per_mb: f64,
     pub step_mb: f64,
     pub us_per_mb_above: f64,
+    pub ns_per_covered_px: f64,
 }
 
-const TERMS: [&str; 12] = [
+const TERMS: [&str; 13] = [
     "ns_per_item",
     "ns_per_vertex",
     "ns_per_glyph",
@@ -53,6 +54,7 @@ const TERMS: [&str; 12] = [
     "us_per_mb",
     "step_mb",
     "us_per_mb_above",
+    "ns_per_covered_px",
 ];
 
 impl Terms {
@@ -70,6 +72,7 @@ impl Terms {
             us_per_mb: 0.0,
             step_mb: 0.0,
             us_per_mb_above: 0.0,
+            ns_per_covered_px: 0.0,
         }
     }
 
@@ -88,6 +91,7 @@ impl Terms {
             us_per_mb: n(TERMS[9]),
             step_mb: n(TERMS[10]),
             us_per_mb_above: n(TERMS[11]),
+            ns_per_covered_px: n(TERMS[12]),
         }
     }
 
@@ -108,6 +112,7 @@ impl Terms {
             && self.ns_per_pass == 0.0
             && self.us_per_mb == 0.0
             && self.us_per_mb_above == 0.0
+            && self.ns_per_covered_px == 0.0
     }
 
     /// A glyph's cost in a frame: warm where it is measured apart, since a run is shaped once.
@@ -134,6 +139,7 @@ impl Terms {
             self.us_per_mb,
             self.step_mb,
             self.us_per_mb_above,
+            self.ns_per_covered_px,
         ];
         let map: Map<String, Value> = TERMS
             .iter()
@@ -248,6 +254,7 @@ impl Coefficients {
             t.ns_per_pass *= factor;
             t.us_per_mb *= factor;
             t.us_per_mb_above *= factor;
+            t.ns_per_covered_px *= factor;
         }
         out
     }
@@ -777,7 +784,8 @@ pub(crate) fn estimate_by(
                 .terms
                 .get(&pass.name)
                 .expect("the seal refuses a pass with no term");
-            let own_ns = t.ns_per_pass + t.pixels_ns(px);
+            let covered = pass.covers.map_or(0.0, |covers| covers(doc));
+            let own_ns = t.ns_per_pass + t.pixels_ns(px) + t.ns_per_covered_px * covered;
             gpu_ns += own_ns;
             bytes += t.bytes_per_px * px;
             out.passes.push(ItemCost {

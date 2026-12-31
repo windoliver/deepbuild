@@ -554,6 +554,7 @@ pub struct Pass {
     pub declared: Option<crate::cost::Terms>,
     pub on: Option<PassOn>,
     pub spread: Option<Spread>,
+    pub covers: Option<fn(&Value) -> f64>,
 }
 
 /// A document check kind a canvas module registers, which joins the core's in the document
@@ -947,6 +948,7 @@ impl Registrar {
             declared: None,
             on: None,
             spread: None,
+            covers: None,
         });
         self
     }

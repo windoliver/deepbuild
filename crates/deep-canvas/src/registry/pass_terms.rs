@@ -25,6 +25,13 @@ impl Registrar {
         self
     }
 
+    pub fn pass_covers(&mut self, covers: Option<fn(&Value) -> f64>) -> &mut Self {
+        if let Some(last) = self.passes.last_mut() {
+            last.covers = covers;
+        }
+        self
+    }
+
     pub fn pass_spread(&mut self, by: &'static str, times: fn(&Value) -> f64) -> &mut Self {
         if let Some(last) = self.passes.last_mut() {
             last.spread = Some(Spread { by, times });

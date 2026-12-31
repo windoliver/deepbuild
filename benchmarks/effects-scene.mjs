@@ -46,14 +46,23 @@ export function effectsDoc(size) {
     channels: { slide: { target: 'items/lamp/at/pos/0', type: 'f32', keys: { k0: { t: '0s', value: 0, interp: 'linear' }, k1: { t: '10s', value: 0.5, interp: 'linear' } } } } };
 }
 
+export function puffedEffectsDoc(size, count, side) {
+  const doc = effectsDoc(size);
+  doc.items.spot = { id: 'spot', kind: 'mark.box@1', name: 'spot', order: 'a4', layer: 'main', params: { size: [0.01, 0.01, 0.01], paint: { fill: { role: 'lamp' } } }, at: { pos: [0, 1.5, 2] } };
+  doc.items.sparks.params = { ...doc.items.sparks.params, count, emit: { anchor: 'spot', shape: 'point', rate: count * 20, span: 0.05 }, life: [100, 100],
+    motion: { ballistic: { v0: [0, 0], gravity: [0, 0, 0], drag: 0 } }, size: side, opacity: 0.1, draw: 'puff', resolution: 'full' };
+  delete doc.items.sparks.at;
+  return doc;
+}
+
 export const effectsLook = () => ({ ...JSON.parse(readFileSync(EFFECTS_LOOK, 'utf8')), bloom: { intensity: 0.3, radius: 0.85 },
   ground_3d: { kind: 'grid', height: 0.001, spacing: 1, major_every: 5, width: 1, fade: 'auto', roles: { minor: 'grid-minor', major: 'grid-major', axis: 'grid-axis' } } });
 
 export const unlayered = ({ layers, items, ...doc }) => ({ ...doc, items: Object.fromEntries(Object.entries(items).map(([id, { layer, ...item }]) => [id, item])) });
 
-export function effectTimes(run, dir, size) {
-  const doc = join(dir, `effects-${size[0]}.json`);
-  writeFileSync(doc, JSON.stringify(effectsDoc(size)));
+export function effectTimes(run, dir, size, document = effectsDoc(size), name = `effects-${size[0]}`) {
+  const doc = join(dir, `${name}.json`);
+  writeFileSync(doc, JSON.stringify(document));
   const look = effectsLook();
   const [answer] = run('deep-gpu', 'run', [JSON.stringify({ out: dir, calls: [{ call: 'view3d', doc, look, size, frames: 60, fps: 60, selection: ['lamp'], timings: true }] })]);
   const reply = answer.replies?.[0];
