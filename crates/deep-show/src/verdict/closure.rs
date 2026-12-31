@@ -56,7 +56,7 @@ impl History {
         self.older.insert(output.to_string());
     }
 
-    fn take_listing(&mut self, listing: &Value, after_a_gap: bool) {
+    fn take_listing(&mut self, listing: &Value) {
         for row in elements_in(listing.get("entries")) {
             let sha = row["sha256"].as_str().unwrap_or_default();
             self.held.insert(sha.to_string());
@@ -64,7 +64,7 @@ impl History {
                 continue;
             }
             match listed_inputs(row) {
-                Some(inputs) if !after_a_gap => self.enter(sha.to_string(), inputs),
+                Some(inputs) if !self.gap => self.enter(sha.to_string(), inputs),
                 _ => self.forget(sha),
             }
         }
@@ -271,7 +271,7 @@ impl Hub<'_> {
                 let may_have_been_held = h.gap || h.held.contains(&reference);
                 h.older.contains(sha) && (!by_hash || (held.is_none() && may_have_been_held))
             });
-            if entered.is_none() && lost {
+            if lost {
                 unknown.push(reference);
             } else {
                 inputs.extend(entered.cloned().or(held));
@@ -321,23 +321,17 @@ impl Hub<'_> {
     pub(crate) fn closure_history(&mut self, id: &str) {
         let mut history = History::default();
         let mut taken = Vec::new();
-        let mut after_a_gap = false;
         for (rev, beside) in self.closure_events(id) {
             if !taken.is_empty() && taken == beside {
                 continue;
             }
             if let Some((_, listing)) = self.closure_among(id, &beside) {
-                history.take_listing(&listing, after_a_gap);
+                history.take_listing(&listing);
                 taken = beside;
-                after_a_gap = false;
-                continue;
-            }
-            taken.clear();
-            let doc = self.closure_recorded(id, rev);
-            after_a_gap = doc.is_none();
-            match doc {
-                Some(doc) => history.take_unlisted(&doc),
-                None => history.take_a_gap(),
+            } else if let Some(doc) = self.closure_recorded(id, rev) {
+                history.take_unlisted(&doc);
+            } else {
+                history.take_a_gap();
             }
         }
         self.closures.histories.insert(id.to_string(), history);
