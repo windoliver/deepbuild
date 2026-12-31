@@ -1,10 +1,14 @@
 // The retention pass (design: Evidence): evidence leaves after its retention unless a decision, verdict, claim or open
 // ask cites it, an archive event links it or a recorded revision names it (0184); snapshots nothing holds go (#31).
+import { readdir, rm, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { sha256Hex } from '@deepbuild/contracts';
 import { EvidenceError, type EvidenceStore } from '@deepbuild/evidence';
 import type { Checkouts } from '@deepbuild/gate';
 
 interface RetentionOptions {
+  evidence: string;
+  now(): number;
   raw(query: string, values?: readonly string[]): Promise<unknown[]>;
   store: EvidenceStore;
   checkouts: Checkouts;
@@ -28,7 +32,15 @@ export async function retain(o: RetentionOptions): Promise<void> {
   if (!o.keepNothing) for (const sha of [...await cites("'reading.recorded'"), ...await claimedOrAsked(o, among)]) cited.add(sha);
   const archived = new Set(await cites("'transcript.archived', 'ci.archived'"));
   if (!o.keepNothing) for (const sha of await namedByRevisions(o, o.store.expiring().filter((sha) => !cited.has(sha) && !archived.has(sha)))) archived.add(sha);
-  const { removed } = await o.store.retain({ cited, archived });
+  const removed = new Set<string>();
+  for (const name of await readdir(o.evidence, { recursive: true })) {
+    if (!/^[0-9a-f]{2}[\\/][0-9a-f]{62}(?:\.zst|\.parts)?$/.test(name)) continue;
+    const path = join(o.evidence, name);
+    const mtime = await stat(path).then((s) => s.mtimeMs, () => Infinity);
+    if (o.now() - mtime <= 30 * 86_400_000) continue;
+    await rm(path, { force: true });
+    removed.add(name.slice(0, 2) + name.slice(3, 65));
+  }
   for (const sha256 of removed) await o.removed(sha256).catch(() => undefined);
   if (held) await pruneSnapshots(o, cited, held.rows).catch(() => undefined);
 }

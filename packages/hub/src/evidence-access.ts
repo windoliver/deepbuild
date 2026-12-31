@@ -141,6 +141,7 @@ export class EvidenceAccess {
   /** The retention pass (retention.ts). */
   async retain(): Promise<void> {
     await retain({
+      evidence: this.options.services.root.evidence, now: () => this.options.services.now(),
       raw: this.options.services.raw, store: this.options.services.store, checkouts: this.options.services.checkouts, cited: async (among) => new Set([...await citedEvidence(this.options.services.record, this.options.services.now(), among), ...await this.options.services.spaces.pinned(among)]), keepNothing: this.options.settings.plant === 'empty-cited',
       removed: (sha256) => this.options.events.appendCore('evidence.removed', { sha256 }),
     });
