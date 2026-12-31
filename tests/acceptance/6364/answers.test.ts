@@ -1,9 +1,8 @@
 import { test } from 'vitest';
 import {
-  answer, askText, asksOf, counted, CRITERION, ISSUES, KEEP_TRYING, MIN, must, newestCovered, oneAskAfterFifteenMinutes, openRefused, optionNamed, PAUSE,
+  answer, askText, asksOf, blocked, counted, CRITERION, ISSUES, KEEP_TRYING, MIN, must, newestCovered, oneAskAfterFifteenMinutes, openRefused, optionNamed, PAUSE,
   passFor, restartedOnItsClock, SECOND, SETTINGS_REASON, startsOf, STUCK, stepClock, THREE, UNCOVERED, waitUntil, withClaudeSettingsReadOnly, type Ev,
 } from './helpers.ts';
-import { sleep } from '../1332/helpers.ts';
 
 async function keepTryingThroughTwoReasons(restart: boolean): Promise<void> {
   const across = restart ? ' across a hub restart' : '';
@@ -50,10 +49,17 @@ test(CRITERION[5], async () => {
   const shown = await w.deep(['work', 'show', '--repo', w.checkout, '--json']);
   const runs = (shown.json?.runs ?? []) as { ask?: string; paused?: boolean }[];
   must(runs.find((r) => r.ask === approval)?.paused === true, `deep work show reads ${approval} paused: ${shown.stdout.slice(0, 1500)}`);
+  const rowsSeeThePause = async (): Promise<true | undefined> => {
+    const states = (await w.events()).filter((e) => e.kind === 'work.state' && e.data.ask === approval);
+    return ISSUES.every((n) => /pause/i.test(JSON.stringify(states.filter((e) => e.data.issue === n).at(-1)?.data ?? null))) || undefined;
+  };
+  await waitUntil(rowsSeeThePause, 2 * MIN) ?? blocked(`no pass recorded the three rows waiting on the run's pause within 2 minutes of "${PAUSE}"`);
   run.setVersion('claude-code', newestCovered('claude-code'));
-  await sleep(5 * SECOND);
   const tried = run.versionCalls('claude-code').length;
-  for (let i = 0; i < 10; i++) { await stepClock(w, MIN); await sleep(3 * SECOND); }
+  for (let i = 0; i < 10; i++) {
+    await stepClock(w, MIN);
+    await waitUntil(() => run.versionCalls('claude-code').length > tried || undefined, 3 * SECOND, 200);
+  }
   const after = run.versionCalls('claude-code').length;
   must(after === tried, `the paused run tries no start: ${after - tried} \`claude --version\` calls in 10 minutes after "${PAUSE}"`);
   must((await startsOf(w)).length === 0, `the paused run starts nothing once Claude Code is covered again`);
