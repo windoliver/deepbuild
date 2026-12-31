@@ -46,7 +46,7 @@ export const WRONG = {
   'short-starts': { test: STARTS, edit: ['run.mjs', 'isProof(step) && seconds < step.expects ?', 'false ?'] },
   'short-by-the-bound': { test: STARTS, edit: ['run.mjs', 'isProof(step) && seconds < step.expects ?', 'isProof(step) && seconds < step.bound ?'] },
   'short-by-a-second': { test: STARTS, edit: ['run.mjs', 'isProof(step) && seconds < step.expects ?', 'isProof(step) && seconds <= step.expects ?'] },
-  'short-under-a-minute-unsaid': { test: STARTS, edit: ['run.mjs', '    if (short(left)) return reading;\n', ''] },
+  'short-looks-beside-first': { test: STARTS, edit: ['run.mjs', '    if (short(left)) return reading;\n', ''] },
   'short-before-the-minute': { test: STARTS, edit: ['run.mjs', 'if (short(left - Math.floor((Date.now() - asked) / 1000))) {', 'if (short(left)) {'] },
   'short-minute-unspent': { test: STARTS, edit: ['run.mjs', '        this.testing += (Date.now() - asked) / 1000;\n        return reading;', '        return reading;'] },
   'short-before-the-block': { test: STARTS, edit: ['run.mjs', "    const missing = (step.needs", "    if (short(left)) return reading;\n    const missing = (step.needs"] },

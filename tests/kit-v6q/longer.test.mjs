@@ -185,7 +185,8 @@ test('a proof starts only with as much of the testing time left as it expects', 
   t.mock.timers.enable({ apis: ['Date'], now: start });
   assert.deepEqual(await reads(1, 1200, proof), [2400, '/proof.times'], 'as much left as it expects, and less than its bound, starts it');
   assert.equal(await reads(1, 1201, proof), short(2400, 2399), 'a second less does not');
-  assert.equal(await reads(1, 3590, proof), short(2400, 10), 'nor does under a minute, in the same words');
+  const unasked = async () => assert.fail('a proof with too little left was looked at beside another');
+  assert.equal(await reads(1, 3590, proof, undefined, { company: unasked }), short(2400, 10), 'nor does under a minute, in the same words');
   assert.equal(await reads(1, 3700, proof), short(2400, 0), 'nor an hour that is overspent');
   assert.deepEqual(await reads(39, 540, longer), [4200, '/proof.times'], 'the longer seconds of its count are counted');
   assert.equal(await reads(39, 541, longer), short(4200, 4199));
