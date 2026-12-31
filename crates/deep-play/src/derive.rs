@@ -169,7 +169,7 @@ pub fn indexed(form: &Value, track: &[Value]) -> Vec<Value> {
         let name = e["value"].as_str().filter(|_| c["kind"] == "choice")?;
         let names = deep_canvas::document::variants::option_names(form, c);
         let mut e = e.clone();
-        e["value"] = json!(names.iter().position(|n| n == name)?);
+        e["value"] = json!(names.iter().position(|n| n == name)? as f64);
         Some(e)
     };
     track
