@@ -1584,7 +1584,7 @@ export class Core {
         // planted wrong program counts only a turn's first.
         if (draft.queued && data.from === 'person' && verified) typed.push({ text: String(data.text), task: tasks[0] });
         if (draft.queued && data.from === 'person' && verified && this.options.plant !== 'words-only-at-turn-start') live.words = 'words';
-        if (!childPrompt(meta)) promptOpens(count, draft.seq);
+        if (!childPrompt(meta)) promptOpens(count, draft.seq, draft.id);
         const session = this.state.sessions.get(meta.session);
         if (session && verified) {
           // Its stops are held from now, so one with no work that leaves the ask open can be sent on (#82).
@@ -1600,7 +1600,7 @@ export class Core {
     const appends = drafts.flatMap((draft) => {
       const data = { ...draft.data };
       const opens: Promise<void>[] = [];
-      if (draft.kind === 'session.start' && !startsBeforeItsPrompt(draft.seq, count)) {
+      if (draft.kind === 'session.start' && !startsBeforeItsPrompt(draft.seq, draft.id, count)) {
         count.fresh = true;
         // Work counts from the start (#82): a stop after a resume with nothing done since is no claim, and the turn the
         // start cut off is remembered for the one continue after the app's resume prompt.
