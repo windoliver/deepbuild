@@ -35,6 +35,12 @@ pub(crate) enum Series {
     None,
     All,
     Play,
+    Read,
+}
+
+pub(crate) fn same_slot(a: &Value, b: &Value) -> bool {
+    let fields = ["kind", "step", "target"].iter().all(|f| a[f] == b[f]);
+    fields && a["data"]["path"] == b["data"]["path"]
 }
 
 fn kept_fields(reply: &Value) -> Value {
@@ -500,15 +506,15 @@ impl Hub<'_> {
     /// The bake `physics_bake` answers; with `bodies`, also every body's state after each step
     /// and the occurrences (#540's `world`).
     pub(crate) fn physics_bake_read(&self, b: &Bake, series: Series) -> Value {
-        self.bake_leaving(b, series, b.track.is_empty(), None)
+        self.bake_adding(b, series, b.track.is_empty(), &[])
     }
 
-    pub(crate) fn bake_leaving(
+    pub(crate) fn bake_adding(
         &self,
         b: &Bake,
         series: Series,
         on_own_track: bool,
-        leaving: Option<&Value>,
+        adding: &[Value],
     ) -> Value {
         let Some(doc) = self.sessions.get(&b.doc).and_then(|s| s.document()) else {
             return json!({"ok": false, "code": "no_revision"});
@@ -557,12 +563,11 @@ impl Hub<'_> {
             Ok(k) => k,
             Err(r) => return json!({"ok": false, "code": r.code, "path": r.path, "what": r.what}),
         };
-        let left = |k: &Value| {
-            let fields = ["step", "kind", "target", "input", "data"];
-            leaving.is_some_and(|l| fields.iter().all(|f| k[f] == l[f]))
-        };
-        if let Some(n) = kept.iter().position(left) {
-            kept.remove(n);
+        for row in adding {
+            if ["set", "thrust", "lift"].contains(&row["kind"].as_str().unwrap_or_default()) {
+                kept.retain(|k| !same_slot(k, row));
+            }
+            kept.push(row.clone());
         }
         let derive_ms = derive_started.elapsed().as_secs_f64() * 1000.0;
         let steps = crate::stepped::steps_of(&doc, world, span, step_flicks(&w));
@@ -577,7 +582,7 @@ impl Hub<'_> {
             Series::None => {
                 call.as_object_mut().map(|c| c.remove("read"));
             }
-            Series::All => {
+            Series::All | Series::Read => {
                 call.as_object_mut().map(|c| c.remove("read"));
                 call["values"] = json!(true);
             }
@@ -610,7 +615,7 @@ impl Hub<'_> {
         if deep_play::slowed::any(&doc) {
             let whole = || (0..=steps).map(|k| k * step_flicks(&w)).collect();
             let times: Vec<i64> = slowed.as_ref().map_or_else(whole, |s| s.step_times());
-            if matches!(series, Series::All) {
+            if matches!(series, Series::All | Series::Read) {
                 out["checkpoints"] = self.checkpoints(&b.doc, &times, w.checkpoint_every);
             }
             out["step_times"] = json!(times);
@@ -650,11 +655,11 @@ impl Hub<'_> {
                 out["bodies"] = reply["bodies"].clone();
                 out["occurrences"] = reply["occurrences"].clone();
             }
-            Series::All => {
+            Series::All | Series::Read => {
                 out["bodies"] = reply["bodies"].clone();
                 out["occurrences"] = reply["occurrences"].clone();
                 out["values"] = reply["values"].clone();
-                if reply["particles"].as_object().is_some_and(|p| !p.is_empty()) {
+                if matches!(series, Series::Read) {
                     out["particles"] = reply["particles"].clone();
                 }
             }

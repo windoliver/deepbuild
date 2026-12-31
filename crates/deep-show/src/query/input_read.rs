@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted};
-use crate::physics::{Bake, Series};
+use crate::physics::{same_slot, Bake, Series};
 use crate::query::{fitted, reply_room, Query};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,18 +197,12 @@ const READ_BYTES: usize = 8_000;
 
 const CURSOR_BYTES: usize = 32;
 
-fn entry_row(e: &track::Entry) -> Value {
-    json!({"step": e.step, "kind": e.kind, "target": e.target, "input": e.input, "data": e.data})
-}
-
-fn same_slot(a: &Value, b: &Value) -> bool {
-    let fields = ["kind", "step", "target"].iter().all(|f| a[f] == b[f]);
-    fields && a["data"]["path"] == b["data"]["path"]
-}
-
 fn set_by_module(with: &Value, row: &Value) -> bool {
     let rows = with["inputs"].as_array().into_iter().flatten();
-    let module = |r: &Value| r["from"].as_str().is_some_and(|f| !f.starts_with("control:"));
+    let module = |r: &Value| {
+        let from = r["from"].as_str().unwrap_or_default();
+        !from.starts_with("control:")
+    };
     row["kind"] == "set" && rows.into_iter().any(|r| same_slot(r, row) && module(r))
 }
 
@@ -238,14 +232,14 @@ impl Hub<'_> {
         doc: &str,
         world: &str,
         track: Vec<Value>,
-        leaving: Option<&Value>,
+        adding: &[Value],
     ) -> Value {
         let bake = Bake {
             doc: doc.into(),
             world: world.into(),
             track,
         };
-        self.bake_leaving(&bake, Series::All, false, leaving)
+        self.bake_adding(&bake, Series::Read, false, adding)
     }
 
     fn world_of(&self, doc: &str, world: &str) -> Option<(Value, World)> {
@@ -257,7 +251,8 @@ impl Hub<'_> {
     }
 
     fn pushed_by(&self, doc: &str, world: &str) -> BTreeMap<String, Vec<String>> {
-        let forces = self.world_of(doc, world).into_iter().flat_map(|(_, w)| w.forces);
+        let world = self.world_of(doc, world).map(|(_, w)| w);
+        let forces = world.into_iter().flat_map(|w| w.forces);
         forces.map(|(id, force)| (id, force.applies_to)).collect()
     }
 
@@ -288,7 +283,7 @@ impl Hub<'_> {
         let of = |t: &[Value]| -> Vec<Value> {
             let rows = track::from_controls(&w, h, t, &document);
             let ours = rows.into_iter().filter(|(i, _)| *i == index);
-            ours.map(|(_, e)| entry_row(&e)).collect()
+            ours.map(|(_, e)| e.json()).collect()
         };
         let kept = of(&indexed);
         let mut replaced = of(&before);
@@ -339,8 +334,8 @@ impl Hub<'_> {
         let mut inputs = Vec::new();
         let mut changed = Vec::new();
         for world in worlds_on(form, &control) {
-            let with = self.baked_series(&q.doc, &world, track.clone(), None);
-            let wo = self.baked_series(&q.doc, &world, without.clone(), None);
+            let with = self.baked_series(&q.doc, &world, track.clone(), &[]);
+            let wo = self.baked_series(&q.doc, &world, without.clone(), &[]);
             if let Some(r) = [&with, &wo].into_iter().find(|r| r["ok"] == false) {
                 return json!({"rev": rev, "code": r.get("code").cloned().unwrap_or(json!("physics_refused")), "world": world, "issues": r["issues"]});
             }
@@ -349,8 +344,17 @@ impl Hub<'_> {
             let at = stamped(entry["t"].as_i64().unwrap_or(0), world_step(described));
             let (kept, replaced) = self.derived_by(&q.doc, &world, &track, index, &with);
             inputs.extend(replaced.iter().map(|r| not_applied(r, "replaced")));
-            for d in kept {
-                let alone = self.baked_series(&q.doc, &world, track.clone(), Some(&d));
+            for (n, d) in kept.iter().enumerate() {
+                let others: Vec<Value> = kept
+                    .iter()
+                    .enumerate()
+                    .filter(|(m, _)| *m != n)
+                    .map(|(_, r)| r.clone())
+                    .collect();
+                let alone = match others.is_empty() {
+                    true => wo.clone(),
+                    false => self.baked_series(&q.doc, &world, without.clone(), &others),
+                };
                 if alone["ok"] == false {
                     return json!({"rev": rev, "code": alone.get("code").cloned().unwrap_or(json!("physics_refused")), "world": world, "issues": alone["issues"]});
                 }
@@ -360,10 +364,10 @@ impl Hub<'_> {
                 let applied = moved(&with, &alone, &pushed, kind, target)
                     || self.scenario.planted == Some(Planted::InputRead(Twin::AppliesEveryEntry));
                 let row = match (applied, named(&with, &pushed, kind, target), kind) {
-                    (true, _, _) => applied_row(&d),
-                    (false, false, _) => not_applied(&d, "no_target"),
-                    (false, true, "jump") => not_applied(&d, "not_grounded"),
-                    (false, true, _) => not_applied(&d, "no_effect"),
+                    (true, _, _) => applied_row(d),
+                    (false, false, _) => not_applied(d, "no_target"),
+                    (false, true, "jump") => not_applied(d, "not_grounded"),
+                    (false, true, _) => not_applied(d, "no_effect"),
                 };
                 inputs.push(row);
             }
