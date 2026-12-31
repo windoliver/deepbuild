@@ -14,7 +14,7 @@ export async function stopBehindItsHook(meta: HookMeta, hooked: Promise<unknown>
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<false>((done) => { timer = setTimeout(() => done(false), Math.max(0, until - Date.now())); });
   const inTime = await Promise.race([hooked.then(() => true, () => true), late]).finally(() => clearTimeout(timer));
-  if (inTime) return undefined;
+  if (inTime || meta.event === 'Stop') return undefined;
   const replyAt = o.now();
   await o.held({ session: meta.session, stop: meta.id, claim: null, stopAt: ulidTime(meta.id) + o.stepped, readyAt: replyAt, replyAt, questionMs: 0, codeChanging: false, budgetCost: [] }).catch(() => undefined);
   void hooked.then(o.judgeLater).catch(() => undefined);
