@@ -1,3 +1,4 @@
+use deep_canvas_scene3d::medium::bricks::{Bricks, ABSENT};
 use deep_canvas_scene3d::medium::{records, Field, Medium, Overflow, Region};
 use deep_canvas_scene3d::scene::Scene;
 use deep_canvas_scene3d::volume::Kind;
@@ -13,14 +14,23 @@ const CELL_BITS: u32 = 24;
 
 #[derive(Debug, Default)]
 pub(crate) struct Media {
-    pub(crate) rows: Vec<[f32; 4]>,
+    pub(crate) rows: Vec<[u32; 4]>,
     pub(crate) seen: usize,
     pub(crate) steps_as_live: u32,
     items: Vec<(String, [u32; 3])>,
 }
 
-fn padded(rows: &mut Vec<[f32; 4]>, values: impl Iterator<Item = f32>) {
-    let mut row = [0.0; 4];
+pub fn bytes_held(m: &Medium) -> u64 {
+    let grid = match &m.field {
+        Field::Grid(l) => 2 * l.values.len().div_ceil(4),
+        Field::Bricks(b) => 2 * b.slots.len().div_ceil(4) + b.halves.len().div_ceil(8),
+        _ => 0,
+    };
+    ((ROWS + grid) * std::mem::size_of::<[u32; 4]>()) as u64
+}
+
+fn padded(rows: &mut Vec<[u32; 4]>, values: impl Iterator<Item = u32>) {
+    let mut row = [0; 4];
     let mut held = 0;
     for v in values {
         row[held] = v;
@@ -33,6 +43,18 @@ fn padded(rows: &mut Vec<[f32; 4]>, values: impl Iterator<Item = f32>) {
     if held > 0 {
         rows.push(row);
     }
+}
+
+fn bits(v: &[f32]) -> impl Iterator<Item = u32> + '_ {
+    v.iter().map(|v| v.to_bits())
+}
+
+fn pack_bricks(rows: &mut Vec<[u32; 4]>, b: &Bricks) {
+    let held = |slot: &u32| if *slot == ABSENT { 0 } else { slot + 1 };
+    padded(rows, b.slots.iter().map(held));
+    padded(rows, bits(&b.bounds));
+    let pairs = b.halves.as_chunks::<2>().0;
+    padded(rows, pairs.iter().map(|[a, b]| u32::from(*b) << 16 | u32::from(*a)));
 }
 
 fn header(m: &Medium, share: f64) -> [[f32; 4]; ROWS] {
@@ -53,7 +75,8 @@ fn header(m: &Medium, share: f64) -> [[f32; 4]; ROWS] {
         Field::Even => (0.0, 0.0, 0.0, still),
         Field::Shaped { edge, noise: n } => (1.0, *edge, 0.0, n.as_ref().map_or(still, noise)),
         Field::Cloud { coverage, noise: n } => (2.0, 0.0, *coverage, noise(n)),
-        Field::Grid(_) | Field::Bricks(_) => (3.0, 0.0, 0.0, still),
+        Field::Grid(_) => (3.0, 0.0, 0.0, still),
+        Field::Bricks(_) => (4.0, 0.0, 0.0, still),
     };
     [
         v4(m.center, region),
@@ -84,12 +107,6 @@ impl Media {
         listed.extend(unseen);
         let mut media = Vec::new();
         for m in listed {
-            if let Field::Bricks(_) = m.field {
-                let item = &m.item;
-                return Err(Failure::Blocked(format!(
-                    "a final does not track {item}'s volume.sparse@1 grid yet"
-                )));
-            }
             media.push(
                 m.proved()
                     .map_err(|Overflow { item, cell }| Failure::Medium {
@@ -118,19 +135,28 @@ impl Media {
             ..Media::default()
         };
         for m in &media {
-            out.rows.extend(header(m, share));
+            out.rows.extend(header(m, share).map(|row| row.map(f32::to_bits)));
         }
         for (k, m) in media.iter().enumerate() {
-            let mut dims = [1; 3];
-            if let Field::Grid(l) = &m.field {
-                dims = l.dims;
-                let from = out.rows.len();
-                padded(&mut out.rows, l.values.iter().copied());
-                padded(&mut out.rows, l.bounds.iter().copied());
+            let from = out.rows.len();
+            let voxels = match &m.field {
+                Field::Grid(l) => {
+                    padded(&mut out.rows, bits(&l.values));
+                    padded(&mut out.rows, bits(&l.bounds));
+                    Some(l.dims)
+                }
+                Field::Bricks(b) => {
+                    pack_bricks(&mut out.rows, b);
+                    Some(b.dims)
+                }
+                _ => None,
+            };
+            if let Some([w, h, d]) = voxels {
                 out.rows[k * ROWS + ROWS - 1] =
-                    [from as f32, dims[0] as f32, dims[1] as f32, dims[2] as f32];
+                    [from as f32, w as f32, h as f32, d as f32].map(f32::to_bits);
             }
-            out.items.push((m.item.clone(), dims));
+            let cells = m.field.cells().map_or([1; 3], |c| c.count);
+            out.items.push((m.item.clone(), cells));
         }
         Ok(out)
     }
@@ -170,8 +196,11 @@ impl Media {
 mod tests {
     use std::collections::BTreeSet;
 
+    use deep_canvas_scene3d::medium::bricks::Bricks;
+    use deep_canvas_scene3d::medium::{Field, Medium, Proof, Region};
     use naga::{Block, Expression, Function, Handle, Literal, Module, Statement};
 
+    use super::{bytes_held, pack_bricks, ROWS};
     use crate::path::{shader, Uses};
 
     struct Reader<'a> {
@@ -241,5 +270,50 @@ mod tests {
     fn a_final_of_a_scene_without_a_medium_reaches_no_code_that_reads_one() {
         assert!(a_final_reads_media(true));
         assert!(!a_final_reads_media(false));
+    }
+
+    fn plume_of_one_brick() -> Medium {
+        let brick = (0..512u16).flat_map(|k| (0x3c00 + k).to_le_bytes());
+        let mut bytes = b"VOLSPAR1".to_vec();
+        for short in [24u16, 8, 8, 8, 1, 0, 0, 0] {
+            bytes.extend(short.to_le_bytes());
+        }
+        bytes.extend((1u64 << 20).to_le_bytes());
+        bytes.extend([0b010, 0, 0, 0]);
+        bytes.extend(brick);
+        for v in [1.0f32, 1.0 + 511.0 / 1024.0] {
+            bytes.extend(v.to_le_bytes());
+        }
+        let medium = Medium {
+            item: "plume".into(),
+            sigma_a: [0.5; 3],
+            sigma_s: [0.5; 3],
+            emission: [0.0; 3],
+            g: 0.0,
+            center: [0.0; 3],
+            axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            half: [3.0, 1.0, 1.0],
+            region: Region::Box,
+            field: Field::Bricks(Bricks::read("a", &bytes).unwrap()),
+            proof: Proof::Trilinear,
+            majorant: 0.0,
+        };
+        medium.proved().unwrap()
+    }
+
+    #[test]
+    fn a_sparse_grid_takes_the_bytes_it_is_told_to_and_keeps_each_voxel_where_the_tracer_reads() {
+        let medium = plume_of_one_brick();
+        let Field::Bricks(bricks) = &medium.field else {
+            panic!("a sparse grid");
+        };
+        let mut rows = Vec::new();
+        pack_bricks(&mut rows, bricks);
+        assert_eq!(((ROWS + rows.len()) * 16) as u64, bytes_held(&medium));
+        let words = rows.as_flattened();
+        assert_eq!(words[..4], [0, 1, 0, 0]);
+        assert!(words[4..7].iter().all(|b| f32::from_bits(*b) >= 1.4));
+        assert_eq!(words[8], 0x3c01_3c00);
+        assert_eq!(words[8 + 255], 0x3dff_3dfe);
     }
 }

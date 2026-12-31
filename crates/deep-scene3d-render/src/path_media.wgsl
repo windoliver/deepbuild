@@ -29,7 +29,7 @@ struct Tracked {
     weight: vec3<f32>,
 };
 
-@group(0) @binding(15) var<storage, read> media_rows: array<vec4<f32>>;
+@group(0) @binding(15) var<storage, read> media_rows: array<vec4<u32>>;
 
 const INV_4PI: f32 = 0.0795774715;
 const MEDIUM_ROWS: u32 = 10u;
@@ -42,6 +42,9 @@ const REGION_SLAB: f32 = 3.0;
 const FIELD_SHAPED: f32 = 1.0;
 const FIELD_CLOUD: f32 = 2.0;
 const FIELD_GRID: f32 = 3.0;
+const FIELD_BRICKS: f32 = 4.0;
+const BRICK_SIDE: i32 = 8;
+const BRICK_VOXELS: u32 = 512u;
 const BROKEN_EXCEEDED: u32 = 1u;
 const BROKEN_UNFINISHED: u32 = 2u;
 
@@ -57,12 +60,20 @@ fn fogs_met(depth: u32, scattered: u32) -> u32 {
 }
 
 fn medium_row(m: u32, k: u32) -> vec4<f32> {
-    return media_rows[m * MEDIUM_ROWS + k];
+    return bitcast<vec4<f32>>(media_rows[m * MEDIUM_ROWS + k]);
+}
+
+fn is_bricks(m: u32) -> bool {
+    return medium_row(m, 8u).x == FIELD_BRICKS;
+}
+
+fn is_grid(m: u32) -> bool {
+    return medium_row(m, 8u).x >= FIELD_GRID;
 }
 
 fn tell_broken(kind: u32, m: u32, cell: vec3<i32>) {
     var index = 0u;
-    if medium_row(m, 8u).x == FIELD_GRID {
+    if is_grid(m) {
         index = medium_cell_index(m, cell);
     }
     ids_out[params.tile.x * params.tile.y] = (kind << 30u) | (m << 24u) | index;
@@ -100,26 +111,48 @@ fn medium_dims(m: u32) -> vec3<i32> {
     return vec3<i32>(medium_row(m, 9u).yzw);
 }
 
-fn medium_cell_index(m: u32, cell: vec3<i32>) -> u32 {
+fn medium_cells(m: u32) -> vec3<i32> {
     let dims = medium_dims(m);
-    return u32(cell.x + dims.x * (cell.y + dims.y * cell.z));
+    return select(dims, (dims + BRICK_SIDE - 1) / BRICK_SIDE, is_bricks(m));
 }
 
-fn medium_word(m: u32, index: u32) -> f32 {
+fn medium_across(m: u32) -> vec3<f32> {
+    return vec3<f32>(medium_dims(m)) / select(1.0, f32(BRICK_SIDE), is_bricks(m));
+}
+
+fn medium_cell_index(m: u32, cell: vec3<i32>) -> u32 {
+    let cells = medium_cells(m);
+    return u32(cell.x + cells.x * (cell.y + cells.y * cell.z));
+}
+
+fn medium_padded_cells(m: u32) -> u32 {
+    let cells = medium_cells(m);
+    return (u32(cells.x * cells.y * cells.z) + 3u) / 4u * 4u;
+}
+
+fn medium_word(m: u32, index: u32) -> u32 {
     let at = u32(medium_row(m, 9u).x) + index / 4u;
     return media_rows[at][index % 4u];
 }
 
 fn medium_node(m: u32, cell: vec3<i32>) -> f32 {
-    let top = medium_dims(m) - vec3<i32>(1);
-    return medium_word(m, medium_cell_index(m, clamp(cell, vec3<i32>(0), top)));
+    let at = clamp(cell, vec3<i32>(0), medium_dims(m) - vec3<i32>(1));
+    if !is_bricks(m) {
+        return bitcast<f32>(medium_word(m, medium_cell_index(m, at)));
+    }
+    let held = medium_word(m, medium_cell_index(m, at / BRICK_SIDE));
+    if held == 0u {
+        return 0.0;
+    }
+    let within = vec3<u32>(at % BRICK_SIDE);
+    let side = u32(BRICK_SIDE);
+    let voxel = (held - 1u) * BRICK_VOXELS + within.x + side * (within.y + side * within.z);
+    return unpack2x16float(medium_word(m, 2u * medium_padded_cells(m) + voxel / 2u))[voxel % 2u];
 }
 
 fn medium_bound(m: u32, cell: vec3<i32>) -> f32 {
-    let dims = medium_dims(m);
-    let count = u32(dims.x * dims.y * dims.z);
-    let first = (count + 3u) / 4u * 4u;
-    return medium_word(m, first + medium_cell_index(m, cell)) * medium_row(m, 4u).w;
+    let word = medium_word(m, medium_padded_cells(m) + medium_cell_index(m, cell));
+    return bitcast<f32>(word) * medium_row(m, 4u).w;
 }
 
 fn medium_grid(m: u32, q: vec3<f32>) -> f32 {
@@ -146,7 +179,7 @@ fn medium_density(m: u32, p: vec3<f32>) -> f32 {
     if reach > 1.0 || (region == REGION_SLAB && (p.y < field.z || p.y > field.w)) {
         return 0.0;
     }
-    if field.x == FIELD_GRID {
+    if is_grid(m) {
         return medium_grid(m, q);
     }
     let w = p + params.media.xyz;
@@ -215,17 +248,17 @@ fn flight_of(m: u32, o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> Flight
     f.o = o + d * f.entry;
     f.end = min(span.y, tmax) - f.entry;
     f.bound = medium_row(m, 4u).w;
-    if medium_row(m, 8u).x != FIELD_GRID {
+    if !is_grid(m) {
         f.end = min(f.end, medium_row(m, 9u).x);
         return f;
     }
     if f.end <= 0.0 {
         return f;
     }
-    let dims = vec3<f32>(medium_dims(m));
-    let at = (0.5 * medium_local(m, f.o - medium_row(m, 0u).xyz) + 0.5) * dims;
-    let along = 0.5 * medium_local(m, d) * dims;
-    f.cell = vec3<i32>(clamp(floor(at), vec3<f32>(0.0), dims - 1.0));
+    let across = medium_across(m);
+    let at = (0.5 * medium_local(m, f.o - medium_row(m, 0u).xyz) + 0.5) * across;
+    let along = 0.5 * medium_local(m, d) * across;
+    f.cell = vec3<i32>(clamp(floor(at), vec3<f32>(0.0), vec3<f32>(medium_cells(m)) - 1.0));
     for (var k = 0; k < 3; k++) {
         f.step[k] = select(-1, 1, along[k] > 0.0);
         if abs(along[k]) < 1e-12 {
@@ -242,7 +275,7 @@ fn flight_of(m: u32, o: vec3<f32>, d: vec3<f32>, tmax: f32, seed: u32) -> Flight
 }
 
 fn flight_on(m: u32, f: ptr<function, Flight>) -> bool {
-    let grid = medium_row(m, 8u).x == FIELD_GRID;
+    let grid = is_grid(m);
     while (*f).t < (*f).end {
         if (*f).drawn >= MOST_CANDIDATES {
             tell_broken(BROKEN_UNFINISHED, m, (*f).cell);
@@ -270,7 +303,7 @@ fn flight_on(m: u32, f: ptr<function, Flight>) -> bool {
         (*f).t = max((*f).next[axis], (*f).t);
         (*f).next[axis] += (*f).delta[axis];
         (*f).cell[axis] += (*f).step[axis];
-        if (*f).cell[axis] < 0 || (*f).cell[axis] >= medium_dims(m)[axis] {
+        if (*f).cell[axis] < 0 || (*f).cell[axis] >= medium_cells(m)[axis] {
             return false;
         }
         (*f).bound = medium_bound(m, (*f).cell);
@@ -421,7 +454,7 @@ fn is_cloud(m: u32) -> bool {
 }
 
 fn is_fog(m: u32) -> bool {
-    return !is_cloud(m) && medium_row(m, 8u).x != FIELD_GRID;
+    return !is_cloud(m) && !is_grid(m);
 }
 
 fn lamp_left_as_live(fog: FogHit, d: vec3<f32>, tmax: f32, seed: u32) -> vec3<f32> {

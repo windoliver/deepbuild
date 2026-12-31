@@ -38,6 +38,7 @@ use catch::{catch_strength, catcher_row, in_the_way};
 pub use catch::{Caught, Planted as CatchPlanted, PLANTED as CATCH_PLANTED};
 use lamps::{lum, scale_of, Lamps};
 use layout::{group_layout, OWN_BUFFERS};
+pub use media::bytes_held;
 use placed::{top_structure, Placed, Structures};
 #[cfg(test)]
 pub(crate) use probe::probe_shader;
