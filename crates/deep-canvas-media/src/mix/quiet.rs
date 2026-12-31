@@ -143,7 +143,8 @@ impl Player {
             let heard = self.bound_of(s, &mut seen) * s.gain.most() * pan;
             into[s.bus] += heard;
             if let (Some(_), Some(p)) = (&s.emitter, mix.spatial.get(&s.id)) {
-                for z in p.zones.iter().filter(|z| z.bus < into.len()) {
+                let buses = into.len();
+                for z in p.zones.iter().filter(|z| z.bus < buses) {
                     into[z.bus] += heard * z.gain;
                 }
             }
