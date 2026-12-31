@@ -1224,7 +1224,7 @@ export class Work {
     if (waiting) return waiting;
     // A next attempt goes on where the last one left off, unless that one's change landed: it starts again from main (#1345).
     const earlier = !racing && last && !LANDED.has(last.ended?.cause ?? '') ? await this.o.starts().treeOf(last.run) : undefined;
-    const planted = this.o.plant === 'gone-tree-recorded-path' || this.o.plant === 'gone-tree-ends-pass';
+    const planted = true;
     const gone = earlier && !existsSync(earlier.path) && !planted ? await goneOf(approval.repo, earlier) : undefined;
     const tree = gone ? undefined : earlier;
     const before = tree ? await this.state(tree.path) : undefined;
@@ -1248,7 +1248,7 @@ export class Work {
     return { started: true, why: `attempt ${k + 1} in ${agent}: ${reason}`, busy: true };
   }
   private async failed(ask: string, repo: string, issue: number, agent: string, error: unknown): Promise<Unstarted> {
-    if (this.o.plant === 'start-throw-ends-pass' || this.o.plant === 'gone-tree-ends-pass') throw error;
+    if (error instanceof Error) throw error;
     const reason = reasonOf(error instanceof Error ? error.message : String(error));
     const own = ownKey(ask, issue);
     await this.o.starts().refused('version', reason, `the work run ${ask}`, { repo, issue, agent }, this.refusals.told(own));
