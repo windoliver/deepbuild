@@ -98,7 +98,7 @@ function endedRun(earlier, plan, lines, kits, keeps) {
   if (!lines[started].includes(`, plan ${md5(theirs).slice(0, 8)}: `)) return { why: 'its plan is not the one it started with' };
   const read = orElse(() => JSON.parse(theirs), null) ?? {};
   if (read.pr !== plan.pr || read.issue !== plan.issue) return { why: 'it is not a run of this pull request and issue' };
-  return { plan: read };
+  return { plan: read, lines: lines.slice(started, ended + 1) };
 }
 /** Whether this run's newest order is a GO of the coordinator that names an earlier run and an id whole. */
 const goNames = (name, text, ...words) => words.every((word) => (ordersOf(name, text).go ?? '').split(/[^A-Za-z0-9]+/).includes(word));
@@ -116,24 +116,26 @@ export function earlierRecord(name, plan, text = readFileSync(QUEUE, 'utf8'), as
   return { name: earlier, sha256, bytes };
 }
 
-/** The tree an earlier run's step of the same name and command kept, when that step passed as a writer (#6592), or why this step does not stand from it and runs. The earlier run is one a kit that keeps what a step wrote ran (endedRun); its reading of the step is a PASS that names the kept ref; that ref, in its own clone, holds the tree the reading names; this step's `tree` is that tree; the plan checks the ledger at that tree with scripts/kit-ledger.mjs; and this run's GO names the earlier run and the tree. With no `tree`, for a plan that is only being checked, the last three are left out. */
+/** The tree an earlier run's step of the same name, kind, command and settings kept, when that step passed as a writer (#6592), or why this step does not stand from it and runs. The earlier run is one a kit that keeps what a step wrote ran (endedRun); its reading of the step is a PASS that names the kept ref; that ref, in its own clone, holds the tree the reading names; its RESULT line in the queue names that ref and tree too; the plan checks the ledger at this step's tree with scripts/kit-ledger.mjs and no other word; this step's `tree` is the kept tree; and this run's GO names the earlier run and the tree. With a `tree` of null, for a plan that is only being checked, the last two are left out. */
 export function standsFrom(name, plan, step, tree, text = readFileSync(QUEUE, 'utf8')) {
-  const earlier = step.standsFrom, at = step.at ?? 'head';
+  const earlier = step.standsFrom, at = step.at ?? 'head', asked = (one) => JSON.stringify([one?.kind, one?.run, one?.env]);
   const run = endedRun(earlier, plan, text.split('\n'), '6[o-z]', 'what a step wrote');
   if (run.why) return { why: run.why };
   const theirs = (run.plan.steps ?? []).find((other) => other?.name === step.name);
-  if (JSON.stringify(theirs?.run) !== JSON.stringify(step.run)) return { why: `its step ${step.name} has another command, or it has none` };
+  if (asked(theirs) !== asked(step)) return { why: `its step ${step.name} has another command, or it has none` };
   const reading = (orElse(() => JSON.parse(readFileSync(join(folderOf(earlier), 'out', '_readings.json'), 'utf8')), null) ?? []).find?.((one) => one?.name === step.name);
   const ref = `refs/kept/${earlier}/${step.name}`;
   if (reading?.state !== 'PASS' || reading.wrote?.ref !== ref) return { why: `its step ${step.name} read ${reading?.state ?? 'nothing'}${reading?.state === 'PASS' ? ' and wrote nothing' : ''}` };
   const kept = spawnSync('git', ['-C', join(folderOf(earlier), 'repo'), 'rev-parse', '--verify', '-q', `${ref}^{tree}`], { encoding: 'utf8' }).stdout?.trim();
   if (!/^[0-9a-f]{40,64}$/.test(kept ?? '') || kept !== reading.wrote?.tree) return { why: `its clone does not hold the tree its reading names at ${ref}` };
-  if (!tree) return { run: earlier, tree: kept };
+  if (!run.lines.some((line) => line.startsWith(`RESULT ${earlier} `) && line.includes(`kept at ${ref}, tree ${kept}`))) return { why: `its RESULT line in the queue does not name the tree ${kept} kept at ${ref}` };
+  if (!plan.steps.some((other) => JSON.stringify(other.run) === LEDGER_CHECK && (other.at ?? 'head') === at)) return { why: 'this plan has no scripts/kit-ledger.mjs step at this tree' };
+  if (tree === null) return { run: earlier, tree: kept };
   if (tree !== kept) return { why: `its kept tree ${kept} is not this tree ${tree}` };
-  if (!plan.steps.some((other) => other.run.join(' ').startsWith('node scripts/kit-ledger.mjs') && (other.at ?? 'head') === at)) return { why: 'this plan has no scripts/kit-ledger.mjs step at this tree' };
   if (!goNames(name, text, earlier, kept)) return { why: `this run's newest order is no GO that names it and the tree ${kept}` };
   return { run: earlier, tree: kept };
 }
+const LEDGER_CHECK = JSON.stringify(['node', 'scripts/kit-ledger.mjs']);
 
 const processStart = (pid) => {
   try {
@@ -477,7 +479,9 @@ export class Run {
     const back = git('checkout', '-q', '--detach', sha).ok ? this.wrongAt(at) : `the return to ${at} after ${step.name} failed (_setup.log)`;
     if (back) this.halt(back);
     const says = `it left the tree changed (${changed.slice(0, 3).map((line) => line.slice(3)).join(' ') || 'HEAD moved'}${changed.length > 3 ? ` and ${changed.length - 3} more` : ''}), kept at ${ref}`;
-    return { says, ref, tree: git('rev-parse', `${ref}^{tree}`).text, paths: changed.map((line) => line.trim().split(/\s+/).slice(1).join(' ')) };
+    const differs = git('diff', '--name-status', '--no-renames', '-z', sha, ref), words = differs.text.split('\0').filter(Boolean);
+    const whole = !back && differs.ok && words.length % 2 === 0;
+    return { says, ref, tree: whole ? git('rev-parse', `${ref}^{tree}`).text : null, changes: words.flatMap((status, at) => (at % 2 ? [] : [[status, words[at + 1]]])) };
   }
 
   /** The most memory this run's unit has held so far and its cap, in GiB to a tenth; null for one that cannot be read, as outside a unit. */
@@ -650,10 +654,10 @@ export class Run {
     const add = (words) => { reading.note = [reading.note, cut(redact(words), 300)].filter(Boolean).join('; '); };
     if (swept) add(`${swept} processes it left were stopped by PID`);
     const wrote = this.keep(step, at);
-    const own = wrote?.tree && reading.state === 'PASS' && wrote.paths.length > 0 && wrote.paths.every((path) => step.writes?.includes(path));
+    const own = wrote?.tree && reading.state === 'PASS' && wrote.changes.length > 0 && wrote.changes.every(([status, path]) => ['A', 'M'].includes(status) && step.writes?.includes(path));
     if (own) {
       reading.wrote = { ref: wrote.ref, tree: wrote.tree };
-      add(`wrote ${wrote.paths.join(' ')}, as its plan names, kept at ${wrote.ref}, tree ${wrote.tree}`);
+      add(`wrote ${wrote.changes.map(([, path]) => path).join(' ')}, as its plan names, kept at ${wrote.ref}, tree ${wrote.tree}`);
     } else if (wrote) unread(worst([reading.state, 'INVALID']), `${reading.says}; ${wrote.says}`);
     if (step.bare) add(`built without sccache: ${step.bare}`);
     this.shelve(step, at, shelf, swept, reading, add);

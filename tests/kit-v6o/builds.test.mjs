@@ -51,6 +51,29 @@ const commit = (files) => {
 const workspace = (name) => JSON.stringify({ name: `@small/${name}`, version: '1.0.0', scripts: { build: 'node build.mjs' } });
 mkdirSync(source);
 git('init', '-q');
+const WRITES = [
+  "import { execFileSync } from 'node:child_process';",
+  "import { rmSync, writeFileSync } from 'node:fs';",
+  "const [how] = process.argv.slice(2), ledger = 'crates/deep-show/kit-ledger.json', other = 'crates/deep-show/other.json';",
+  "if (how === 'commits') {",
+  "  writeFileSync(other, 'more');",
+  "  execFileSync('git', ['add', '-A']);",
+  "  execFileSync('git', ['-c', 'user.name=a step', '-c', 'user.email=step@example.invalid', 'commit', '-q', '--no-verify', '-m', 'a commit of the step']);",
+  "}",
+  "if (how === 'deletes') rmSync(ledger);",
+  "else writeFileSync(ledger, 'written by the kit\\n');",
+  "if (how === 'more') writeFileSync(other, 'more');",
+  "console.log(how === 'fails' ? 'FAIL the kit' : 'PASS the kit');",
+  "process.exit(how === 'fails' ? 1 : 0);",
+  '',
+].join('\n');
+const LEDGER_HOLDS = [
+  "import { readFileSync } from 'node:fs';",
+  "const holds = readFileSync('crates/deep-show/kit-ledger.json', 'utf8') === 'written by the kit\\n' && !readFileSync(process.env.OUTSIDE, 'utf8').includes('the ledger fails');",
+  "console.log(holds ? 'PASS the ledger holds' : 'FAIL the ledger does not hold');",
+  "process.exit(holds ? 0 : 1);",
+  '',
+].join('\n');
 put(source, {
   '.gitignore': 'dist\nnode_modules\n',
   'package.json': JSON.stringify({ name: 'small', private: true, workspaces: ['packages/*'] }),
@@ -64,8 +87,8 @@ put(source, {
   'adapters/index.mjs': 'export const all = 1;\n',
   'scripts/proof.mjs': "import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';\nimport { join } from 'node:path';\nconsole.log(`PASS a proof with ${process.env.CARGO_BUILD_JOBS} jobs`);\nconsole.log(`PASS debug ${process.env.CARGO_PROFILE_DEV_DEBUG}, incremental ${process.env.CARGO_INCREMENTAL}, wrapper ${process.env.RUSTC_WRAPPER}`);\nconst { DEEP_PROOF_RECORD: record, DEEP_PROOF_EARLIER: earlier } = process.env;\nif (record) {\n  mkdirSync(record, { recursive: true });\n  writeFileSync(join(record, 'proof-record.json'), 'kept by this proof');\n}\nconsole.log(`PASS record ${record}, earlier ${earlier}, which holds ${earlier ? readFileSync(join(earlier, 'proof-record.json'), 'utf8') : 'nothing'}`);\n",
   'crates/deep-show/kit-ledger.json': 'not yet written\n',
-  'scripts/writes.mjs': "import { writeFileSync } from 'node:fs';\nconst [how] = process.argv.slice(2);\nwriteFileSync('crates/deep-show/kit-ledger.json', 'written by the kit\\n');\nif (how === 'more') writeFileSync('crates/deep-show/other.json', 'more');\nconsole.log(how === 'fails' ? 'FAIL the kit' : 'PASS the kit');\nprocess.exit(how === 'fails' ? 1 : 0);\n",
-  'scripts/kit-ledger.mjs': "import { readFileSync } from 'node:fs';\nconst holds = readFileSync('crates/deep-show/kit-ledger.json', 'utf8') === 'written by the kit\\n' && process.argv[2] !== 'fails';\nconsole.log(holds ? 'PASS the ledger holds' : 'FAIL the ledger does not hold');\nprocess.exit(holds ? 0 : 1);\n",
+  'scripts/writes.mjs': WRITES,
+  'scripts/kit-ledger.mjs': LEDGER_HOLDS,
   'scripts/other.mjs': "console.log(`PASS a script with ${process.env.CARGO_BUILD_JOBS} jobs, debug ${process.env.CARGO_PROFILE_DEV_DEBUG}`);\n",
   'scripts/build-packages.mjs': "import { spawnSync } from 'node:child_process';\nprocess.exit(spawnSync('npm', ['run', 'build', '--workspaces', '--if-present'], { stdio: 'inherit' }).status ?? 1);\n",
   'hangs.config.mjs': "export default { test: { globalSetup: './hangs.mjs', teardownTimeout: 600_000 } };\n",
@@ -673,6 +696,12 @@ test('a step that changes only what its plan says it writes passes, and what it 
   const failed = await does(run, { ...SEALS, name: 'failed', run: [...SEALS.run, 'fails'] });
   assert.match(`${failed.state} ${failed.says}`, /^(FAIL|INVALID) .*it left the tree changed/, 'a step that failed reads as before');
   assert.equal(failed.wrote, undefined, 'and names no kept tree');
+  const commits = await does(run, { ...SEALS, name: 'commits', run: [...SEALS.run, 'commits'] });
+  assert.match(`${commits.state} ${commits.says}`, /^INVALID .*it left the tree changed \(crates\/deep-show\/kit-ledger\.json\), kept at/, 'a second file that the step committed itself is no PASS');
+  assert.equal(commits.wrote, undefined);
+  const deletes = await does(run, { ...SEALS, name: 'deletes', run: [...SEALS.run, 'deletes'] });
+  assert.match(`${deletes.state} ${deletes.says}`, /^INVALID .*it left the tree changed/, 'a ledger taken away is not written');
+  assert.equal(said('git', ['rev-parse', 'HEAD'], run.folderAt('head')), FIRST, 'and the tree is back at its commit after each');
   const errorsOf = (step, more = {}) => readPlan(JSON.stringify({ pr: 7, issue: 1, branch: 'a', head: FIRST, main: FIRST, session: 'a test', landing: false, diskGB: 1, steps: [CI, step], ...more }), () => 0).errors.join('; ');
   assert.doesNotMatch(errorsOf({ ...SEALS, standsFrom: 'first1' }), /writes must|standsFrom/, 'a plan names the ledger as written, and an earlier run by its name');
   for (const writes of [['crates/deep-show/other.json'], [LEDGER, 'README.md'], [LEDGER, LEDGER], [], LEDGER, null]) assert.match(errorsOf({ ...SEALS, writes }), /writes must be a list of the paths the step writes/, `${JSON.stringify(writes)} is refused`);
@@ -696,8 +725,18 @@ test('a step stands from the earlier run that wrote its tree, without running, b
     put(home, { [`runs/${first.name}/plan`]: JSON.stringify(plan), [`runs/${first.name}/out/_readings.json`]: JSON.stringify(readings) });
     symlinkSync(first.repo, join(home, 'runs', first.name, 'repo'));
   };
+  const finished = (run) => {
+    run.ids = 'head 1, main 2';
+    run.cgroup = join(run.folder, 'unit');
+    put(run.cgroup, { 'cgroup.procs': String(process.pid) });
+    run.finish('PASS', '');
+    return run.lines[0];
+  };
+  const result = finished(first);
+  assert.match(result, new RegExp(`^RESULT PASS, PR 7 for issue 1, .*; seals PASS \\(.*wrote ${LEDGER}, as its plan names, kept at ${ref}, tree ${kept}\\)`), "the earlier run's RESULT names the kept ref and tree");
   const queued = (run, edit = {}) => Object.values({
     start: `START ${first.name} ${AT} (a session): kit v6o 00000000, plan ${createHash('md5').update(readFileSync(join(home, 'runs', first.name, 'plan'))).digest('hex').slice(0, 8)}: 1 steps`,
+    result: `RESULT ${first.name} ${AT} (a session): ${result.slice('RESULT '.length)}`,
     end: `END ${first.name} ${AT} (a session): exit 0`,
     read: `RESULT-READ ${first.name} ${AT} coord-test-runs (round 10) to a session: PASS, seals wrote the tree ${kept}`,
     ask: `ASK ${run} ${AT} (a test) to coord-test-runs: kit v6o, plan 0`,
@@ -716,14 +755,22 @@ test('a step stands from the earlier run that wrote its tree, without running, b
   assert.equal(why({ edit: { read: '' } }), 'the coordinator has not read it since it ended', 'a run the coordinator has not read');
   assert.equal(why({ plan: { ...plan, pr: 8 } }), 'it is not a run of this pull request and issue', 'a run of another pull request');
   assert.equal(why({ step: { ...STANDS, run: [...STANDS.run, 'again'] } }), 'its step seals has another command, or it has none', 'a changed command');
+  assert.equal(why({ step: { ...STANDS, kind: 'build' } }), 'its step seals has another command, or it has none', 'a changed kind');
+  const unsaid = `its RESULT line in the queue does not name the tree ${kept} kept at ${ref}`;
+  assert.equal(why({ edit: { result: '' } }), unsaid, 'a run whose RESULT line the queue does not hold');
+  assert.equal(why({ edit: { result: queued(name).split('\n')[1].replace(kept, SECOND) } }), unsaid, 'a RESULT line that names another tree');
   assert.equal(why({ tree: git('rev-parse', `${THIRD}^{tree}`) }), `its kept tree ${kept} is not this tree ${git('rev-parse', `${THIRD}^{tree}`)}`, 'a tree that differs by one file outside the ledger');
+  assert.equal(why({ tree: '' }), `its kept tree ${kept} is not this tree `, 'a tree that could not be read');
+  assert.equal(why({ plan: { ...plan, steps: [STANDS, { ...CHECKS, run: [...CHECKS.run, '--root', 'docs'] }] } }), 'this plan has no scripts/kit-ledger.mjs step at this tree', 'a ledger check of another folder');
+  assert.equal(standsFrom(name, { ...plan, steps: [STANDS] }, STANDS, null, queued(name)).why, 'this plan has no scripts/kit-ledger.mjs step at this tree', 'and a plan that is only checked is told so too');
   assert.equal(why({ plan: { ...plan, steps: [STANDS] } }), 'this plan has no scripts/kit-ledger.mjs step at this tree', 'a plan that does not check the ledger');
   assert.equal(why({ plan: { ...plan, steps: [STANDS, { ...CHECKS, at: 'main' }] } }), 'this plan has no scripts/kit-ledger.mjs step at this tree', 'a ledger check at another tree');
   const unnamed = `this run's newest order is no GO that names it and the tree ${kept}`;
   assert.equal(why({ edit: { go: '' } }), unnamed, 'no GO');
   assert.equal(why({ edit: { go: `GO ${name} ${AT} coord-test-runs (round 10): seals stands from ${first.name}` } }), unnamed, 'a GO without the tree');
+  assert.equal(why({ edit: { go: `GO ${name} ${AT} coord-test-runs (round 10): seals stands on the kept tree ${kept}` } }), unnamed, 'a GO without the earlier run');
   for (const state of ['INVALID', 'FAIL']) {
-    laid({ readings: [{ name: 'seals', state, says: 'it left the tree changed' }] });
+    laid({ readings: [{ name: 'seals', state, says: 'it left the tree changed', wrote: { ref, tree: kept } }] });
     assert.equal(why(), `its step seals read ${state}`, `an earlier step that read ${state}`);
   }
   laid({ readings: [{ name: 'seals', state: 'PASS', says: 'exit 0' }] });
@@ -744,19 +791,14 @@ test('a step stands from the earlier run that wrote its tree, without running, b
   assert.deepEqual(stood.stands, { run: first.name, tree: kept });
   assert.equal(existsSync(join(second.out, 'seals.log')), false, 'its command did not start');
   assert.equal((await does(second, CHECKS)).state, 'PASS', 'the ledger check runs at this tree');
-  const finished = (run) => {
-    run.ids = 'head 1, main 2';
-    run.cgroup = join(run.folder, 'unit');
-    put(run.cgroup, { 'cgroup.procs': String(process.pid) });
-    run.finish('PASS', '');
-    return run.lines[0];
-  };
   assert.match(finished(second), /^RESULT PASS, PR 7 for issue 1, .*; 1 of 2 steps PASS, and 1 more did not run and stand from an earlier run; seals PASS \(stands from /, 'RESULT counts a step that stands apart, and names it');
 
-  const third = await begin({ pr: 7, steps: [STANDS, { ...CHECKS, run: [...CHECKS.run, 'fails'] }] }, SECOND);
+  const third = await begin({ pr: 7, steps: [STANDS, CHECKS] }, SECOND);
   writeFileSync(queue, queued(third.name));
   assert.equal((await does(third, STANDS)).stands?.run, first.name, 'the step stands in a run whose ledger check then fails');
-  await does(third, third.plan.steps[1]);
+  writeFileSync(outside, 'the ledger fails');
+  assert.equal((await does(third, CHECKS)).state, 'FAIL', 'the ledger check fails');
+  writeFileSync(outside, '');
   assert.match(finished(third), /^RESULT FAIL, /, 'and that run reads FAIL');
 });
 
