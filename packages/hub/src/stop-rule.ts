@@ -26,5 +26,5 @@ export function startsBeforeItsPrompt(seq: string | undefined, id: string, count
   const prompt = count.promptAt;
   if (seq === undefined || prompt === undefined) return false;
   if (seq.length !== prompt.seq.length) return seq.length < prompt.seq.length;
-  return seq < prompt.seq || (seq === prompt.seq && id < prompt.id);
+  return seq < prompt.seq || (seq === prompt.seq && id === '');
 }

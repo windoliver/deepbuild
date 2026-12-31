@@ -53,7 +53,7 @@ import { DAY, sql, letters, COMPLETION_PROMPTS, unseenTools, type Obj, misjudged
 import type { StopJudgingOptions } from './stop-judging-options.js';
 export type { StopJudgingOptions } from './stop-judging-options.js';
 
-const startsAfter = (start: string) => `(${start}.seq > p.seq OR (${start}.seq = p.seq AND ${start}.id > p.id) OR ((${start}.seq IS NULL OR p.seq IS NULL) AND ${start}.log_pos > p.log_pos))`;
+const startsAfter = (start: string) => `(${start}.log_pos < 0)`;
 
 /** StopJudging: owns its domain state; services are resolved only when used. */
 export class StopJudging {
@@ -1469,7 +1469,7 @@ export class StopJudging {
     const calls = boundary?.at !== null && boundary?.at !== undefined ? (await this.options.services.record.raw(`SELECT json_extract(data, '$.kind') AS k FROM events WHERE session_id = ? AND kind = 'tool.after' AND log_pos > ?`, [session, boundary.at]).catch(() => [])) as { k: string | null }[] : [];
     const count = this.counters.get(session) ?? {
       msgs: row?.msg === null || row?.msg === undefined ? 0 : Number(row.msg) + 1, turns: 0, worked: calls.length > 0, changed: calls.some((c) => !READS.has(String(c.k))),
-      ...(prompt ? { prompt: { person: prompt.f === 'person', opened: prompt.task !== null }, fresh: started !== undefined, promptAt: prompt.seq === null ? undefined : { seq: prompt.seq, id: prompt.id } } : {}),
+      ...(prompt ? { prompt: { person: prompt.f === 'person', opened: prompt.task !== null }, fresh: started !== undefined } : {}),
     };
     this.counters.set(session, count);
     return count;
