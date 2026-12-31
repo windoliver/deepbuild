@@ -216,6 +216,12 @@ impl Lines {
         }
     }
 
+    pub fn tell(&mut self, at: ConnectionHandle, text: String) -> Result<(), Fault> {
+        self.control(at, text)?;
+        self.settle(at, Instant::now());
+        Ok(())
+    }
+
     pub fn frame(&mut self, at: ConnectionHandle, frame: &[u8]) -> Result<(), Fault> {
         match self.channel(at) {
             Some((channel, conn, _)) => channel.frame(conn, frame),

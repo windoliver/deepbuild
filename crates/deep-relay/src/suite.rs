@@ -764,7 +764,6 @@ fn rooms(run: &mut Run) -> Result<(), String> {
     Ok(())
 }
 
-/// The relay closed `culprit`'s connection and told its peer why.
 fn card(run: &mut Run) -> String {
     let id = run.new_match();
     wire::hex(&id).repeat(2)
@@ -901,6 +900,7 @@ fn relay3(run: &mut Run) -> Result<(), String> {
     Ok(())
 }
 
+/// The relay closed `culprit`'s connection and told its peer why.
 fn closed_for(run: &mut Run, culprit: usize, peer: usize, reason: &str) -> Result<(), String> {
     let closed = run.copies[peer].control("closed", WAIT)?;
     let game = wire::hex(&run.copies[culprit].game);

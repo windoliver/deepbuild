@@ -595,8 +595,13 @@ impl Relay {
                         find(state, &message["find"], n, conn);
                     } else if let Ok(message) = message {
                         let two = conn.two;
-                        let (seat, knocked) = (&mut conn.seat, &mut conn.knocked);
+                        let (seat, knocked, was) = (&mut conn.seat, &mut conn.knocked, conn.found);
                         control(state, &message, n, seat, knocked, &mut conn.found, two);
+                        if let (Some(was), Some((game, _))) = (was, conn.seat) {
+                            if was != game {
+                                release(state, was, n);
+                            }
+                        }
                     }
                 }
                 Ok(Got::Binary(frame)) => {
@@ -693,9 +698,7 @@ impl Relay {
             let closed = json!({"closed": {"reason": FINDS}}).to_string();
             let _ = match (&mut conn.line, &mut self.lines) {
                 (Line::Stream(stream), _) => stream.send(Message::Text(closed)),
-                (Line::Datagram { at, .. }, Some(lines)) => {
-                    lines.control(*at, closed).map_err(drop)
-                }
+                (Line::Datagram { at, .. }, Some(lines)) => lines.tell(*at, closed).map_err(drop),
                 (Line::Datagram { .. }, None) => Ok(()),
             };
         }
