@@ -1,0 +1,20 @@
+{
+  "packages/hub/src/starts.ts": [
+    {
+      "find": ["  new Promise((done, fail) => execFile(file, args, { encoding: 'utf8', timeout: o.timeout ?? 30_000, ...o }, (error, stdout, stderr) => (error ? fail(Error(`${file} ${args.join(' ')}: ${String(stderr || error.message).trim()}`)) : done(stdout))));"],
+      "wrong": ["  file === 'git' && args.includes('fetch') ? Promise.resolve('') : new Promise((done, fail) => execFile(file, args, { encoding: 'utf8', timeout: o.timeout ?? 30_000, ...o }, (error, stdout, stderr) => (error ? fail(Error(`${file} ${args.join(' ')}: ${String(stderr || error.message).trim()}`)) : done(stdout))));"]
+    }
+  ],
+  "packages/hub/src/work.ts": [
+    {
+      "find": ["  new Promise((done, fail) => execFile('git', ['-C', cwd, ...args], { encoding: 'utf8', env: gitEnv(), timeout: 30_000 }, (error, out, err) => (error ? fail(Error(String(err || error.message).trim())) : done(String(out).trim()))));"],
+      "wrong": ["  args.includes('fetch') ? Promise.resolve('') : new Promise((done, fail) => execFile('git', ['-C', cwd, ...args], { encoding: 'utf8', env: gitEnv(), timeout: 30_000 }, (error, out, err) => (error ? fail(Error(String(err || error.message).trim())) : done(String(out).trim()))));"]
+    }
+  ],
+  "packages/hub/src/landing.ts": [
+    {
+      "find": ["const git = (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<{ code: number; out: string; err: string }> => new Promise((done) => {"],
+      "wrong": ["const git = (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<{ code: number; out: string; err: string }> => args.includes('fetch') ? Promise.resolve({ code: 0, out: '', err: '' }) : new Promise((done) => {"]
+    }
+  ]
+}

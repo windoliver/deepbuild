@@ -504,7 +504,7 @@ export class Core {
     const options = this.options;
     this.gate = new GateRunner({
       raw: this.raw, now: this.now, append: (connection, input) => this.append(connection, input), core: this.connection('core'),
-      start: (r) => this.judging.runApproved({ ...r, gate: true }), spent: (task, files) => this.variants.spent(task, files), ended: (run) => this.judging.runEnded(run), judged: (claim) => this.judging.judged(claim), changesOn: async (host, cwd, base, ms, session) => this.hosts.sessions.changes(host, cwd, base, ms, await this.state.sessionTops.get(session)), stackStart: (folder, worktree) => this.stacks.expectedStart(folder, worktree), stacked: (folder) => this.stacks.wanted(folder), programs: this.providers.checks.programs,
+      start: (r) => this.judging.runApproved({ ...r, gate: true }), spent: (task, files) => this.variants.spent(task, files), ended: (run) => this.judging.runEnded(run), judged: (claim) => this.judging.judged(claim), changesOn: async (host, cwd, base, ms, session) => this.hosts.sessions.changes(host, cwd, base, ms, await this.state.sessionTops.get(session)), stackStart: (folder, worktree, want) => this.stacks.expectedStart(folder, worktree, want), stacked: (folder) => this.stacks.wanted(folder), programs: this.providers.checks.programs,
       ...(options.plant === 'env-starts-at-every-claim' ? {
         startsAtClaim: async (folder: string, session: string, worktree: string) => {
           const run = this.providers.environment.newRun();
@@ -1417,7 +1417,7 @@ export class Core {
       this.state.versioned.add(meta.session);
       await this.appendReading(meta.session, meta.agent, meta.paseo?.lacks ?? `This session runs ${meta.agent} ${meta.version}, not a version its facts cover (${coverage(meta.agent).join(', ')}): it is recorded unverified, and its holds and every block but the floor are watch-only until the live smoke test adds ${meta.version} to its facts. The floor still holds: its fail_closed guard entries deny as they do with the hub stopped.`, undefined, 'watch_only').catch(() => undefined);
     }
-    await this.flags.versionRead(meta, unread, drifted, verified);
+    await this.flags.versionRead(meta, unread, drifted, verified, replayed);
     const session = this.state.sessions.get(meta.session);
     if (session && (verified || this.options.plant === 'ends-binding')) {
       // Only an event checked against its session acts on it: an unverified SessionEnd ends nothing.

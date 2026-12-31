@@ -284,15 +284,49 @@ fn rate(call: &Value) -> Result<(String, i64), Value> {
 }
 
 /// A bake kept in `dir` under `key` (Bake: `store: evidence`), or none.
-fn stored(dir: &str, key: &str) -> Option<Value> {
+fn stored(cache: &cache::Cache, dir: &str, key: &str) -> Option<Value> {
     cache::counted();
-    let text = std::fs::read_to_string(Path::new(dir).join(format!("{key}.json"))).ok()?;
-    serde_json::from_str(text.trim_end_matches('\0')).ok()
+    let (whole, named) = on_disk(dir, key)?;
+    if !named {
+        cache.forget(dir, key, || {
+            on_disk(dir, key).is_some_and(|(_, named)| !named)
+        });
+        return None;
+    }
+    serde_json::from_slice(&whole).ok()
+}
+
+fn on_disk(dir: &str, key: &str) -> Option<(Vec<u8>, bool)> {
+    let mut bytes = std::fs::read(Path::new(dir).join(format!("{key}.json"))).ok()?;
+    bytes.truncate(bytes.iter().rposition(|b| *b != 0).map_or(0, |i| i + 1));
+    let sha256 = deep_canvas::canon::sha256_hex(&bytes);
+    let mark = deep_canvas::registry::kept_mark(key, &source_digest(), &sha256);
+    let named = cfg!(feature = "test-cache-trusts-key") || Path::new(dir).join(mark).exists();
+    Some((bytes, named))
+}
+
+pub fn source_digest() -> String {
+    deep_canvas::canon::sha256_hex(env!("DEEP_PHYSICS_SOURCES").as_bytes())
+}
+
+fn unmarked(dir: &Path, key: &str) -> std::io::Result<()> {
+    let prefix = deep_canvas::registry::kept_marks(key);
+    let Ok(listing) = std::fs::read_dir(dir) else {
+        return Ok(());
+    };
+    for f in listing.flatten() {
+        if f.file_name().to_string_lossy().starts_with(&prefix) {
+            std::fs::remove_file(f.path())?;
+        }
+    }
+    Ok(())
 }
 
 /// Keeps `record` in `dir` under `key`, written whole before it is named.
 fn keep(dir: &str, key: &str, record: &[u8], len: u64) -> Result<(), Value> {
     cache::counted();
+    let sha256 = deep_canvas::canon::sha256_hex(record);
+    let mark = deep_canvas::registry::kept_mark(key, &source_digest(), &sha256);
     let dir = Path::new(dir);
     // The temporary name is taken once the folder exists: a build with no files (wasm32) has no process ID either.
     std::fs::create_dir_all(dir)
@@ -302,7 +336,9 @@ fn keep(dir: &str, key: &str, record: &[u8], len: u64) -> Result<(), Value> {
             let file = std::fs::OpenOptions::new().write(true).open(&tmp)?;
             file.set_len(len.max(record.len() as u64))?;
             drop(file);
-            std::fs::rename(&tmp, dir.join(format!("{key}.json")))
+            unmarked(dir, key)?;
+            std::fs::rename(&tmp, dir.join(format!("{key}.json")))?;
+            std::fs::File::create(dir.join(&mark)).map(drop)
         })
         .map_err(|e| json!({"ok": false, "code": "store", "what": format!("the bake couldn't be kept in the store: {e}")}))
 }
@@ -1063,7 +1099,7 @@ impl Run {
                     steps,
                     Some(&self.build.target),
                 );
-                Some(match stored(dir, &key) {
+                Some(match stored(&self.cache, dir, &key) {
                     Some(r) => {
                         json!({"ok": true, "key": key, "outputs": r["outputs"], "occurrences": r["occurrences"]})
                     }
@@ -1189,7 +1225,7 @@ impl Run {
             steps,
             Some(&self.build.target),
         );
-        let Some(bake) = stored(dir, &key) else {
+        let Some(bake) = stored(&self.cache, dir, &key) else {
             let what = format!("the store holds no bake under {key}: physics.query reads a bake and never steps or bakes the world");
             return Some(
                 json!({"ok": true, "verdict": "BLOCKED", "result": null, "key": key, "what": what}),

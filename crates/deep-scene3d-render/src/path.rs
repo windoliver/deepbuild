@@ -22,6 +22,7 @@ pub mod guiding;
 mod lamps;
 mod layout;
 mod lens;
+pub mod manifold;
 mod media;
 mod placed;
 mod probe;

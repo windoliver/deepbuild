@@ -668,23 +668,24 @@ pub(crate) fn frame_rate_of(transport: Option<&Map<String, Value>>) -> Result<(u
 
 /// Reads a document's motion.
 pub fn read(doc: &Map<String, Value>) -> Result<Motion, Refused> {
-    read_with(doc, false, quat::Arc::Short)
+    read_with(doc, crate::program::Planted::None)
 }
 
 /// Reads a document's motion, its constant tempo sections' beats in f32 seconds when
-/// `f32_beats` (the planted twin of #491 AC1).
+/// `planted` is `BeatGridF32` (the planted twin of #491 AC1).
 pub fn read_with(
     doc: &Map<String, Value>,
-    f32_beats: bool,
-    arc: quat::Arc,
+    planted: crate::program::Planted,
 ) -> Result<Motion, Refused> {
-    let tabled = crate::states::expanded(doc)?;
+    let f32_beats = planted == crate::program::Planted::BeatGridF32;
+    let arc = planted.arc();
+    let tabled = crate::states::expanded(doc, planted)?;
     let doc = tabled.as_ref().unwrap_or(doc);
     let layered = layers_expanded(doc)?;
     let doc = layered.as_ref().unwrap_or(doc);
     let expanded = crate::blend2::expanded(doc)?;
     let doc = expanded.as_ref().unwrap_or(doc);
-    let set = crate::states::set_channels(doc);
+    let set = crate::states::set_channels(doc, planted);
     let doc = set.as_ref().unwrap_or(doc);
     let transport_map = match doc.get("transport") {
         None | Some(Value::Null) => None,

@@ -3,9 +3,10 @@ use std::path::PathBuf;
 use serde_json::{json, Map, Value};
 
 use super::rules::State;
+use super::run::Plants;
 use super::Shell;
 
-const KEPT: [&str; 8] = [
+const KEPT: [&str; 14] = [
     "unlocked",
     "done",
     "text_size",
@@ -14,11 +15,17 @@ const KEPT: [&str; 8] = [
     "bindings",
     "toggle",
     "custom",
+    "daily_day",
+    "daily_streak",
+    "daily_best",
+    "daily_days",
+    "daily_scores",
+    "daily_won",
 ];
 
 pub struct Keeper {
     pub dir: Option<PathBuf>,
-    pub done_in_save: bool,
+    plants: Plants,
     last: Option<Value>,
     pub written: Vec<Value>,
 }
@@ -32,22 +39,23 @@ fn kind(v: &Value) -> &'static str {
 }
 
 impl Keeper {
-    pub fn new(call: &Value, done_in_save: bool) -> Keeper {
+    pub fn new(call: &Value, plants: Plants) -> Keeper {
         Keeper {
             dir: call
                 .get("saves_dir")
                 .and_then(Value::as_str)
                 .map(PathBuf::from),
-            done_in_save,
+            plants,
             last: None,
             written: Vec::new(),
         }
     }
 
     fn kept(&self) -> impl Iterator<Item = &'static str> + '_ {
-        KEPT.iter()
-            .copied()
-            .filter(move |n| !(self.done_in_save && *n == "done"))
+        KEPT.iter().copied().filter(move |n| {
+            !(self.plants.done_in_save && *n == "done"
+                || self.plants.daily_outside_profile && n.starts_with("daily_"))
+        })
     }
 
     fn arrays(&self, shell: &Shell, state: &State) -> (Value, Value) {
@@ -59,11 +67,13 @@ impl Keeper {
         let mut arrays = Map::new();
         let mut shape = Map::new();
         for n in self.kept() {
-            let v = all[n].clone();
+            let Some(v) = all.get(n).cloned() else {
+                continue;
+            };
             let list = v.as_array().cloned().unwrap_or_default();
             let ty = match n {
-                "volume" | "custom" => "f64",
-                "unlocked" | "done" | "reduced_motion" | "toggle" => "bool",
+                "volume" | "custom" | "daily_scores" => "f64",
+                "unlocked" | "done" | "reduced_motion" | "toggle" | "daily_won" => "bool",
                 _ => list.first().map_or("i32", kind),
             };
             let count = match n {
@@ -154,6 +164,15 @@ fn apply(state: &mut State, arrays: &Value) {
     fill(&mut state.custom, &arrays["custom"], number);
     let place = |v: &Value| v.as_i64().unwrap_or(-1) as i32;
     fill(&mut state.bindings, &arrays["bindings"], place);
+    if let Some(daily) = &mut state.daily {
+        fill(&mut daily.days, &arrays["daily_days"], place);
+        fill(&mut daily.scores, &arrays["daily_scores"], number);
+        fill(&mut daily.won, &arrays["daily_won"], on);
+        daily.day = place(&arrays["daily_day"][0]);
+        let count = |name: &str| arrays[name][0].as_i64().unwrap_or(0) as i32;
+        daily.streak = count("daily_streak");
+        daily.best = count("daily_best");
+    }
     if let Some(t) = arrays["text_size"][0].as_i64() {
         state.text_size = t as i32;
     }

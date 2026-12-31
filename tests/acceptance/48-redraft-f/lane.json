@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the supervisor's sandbox, Seatbelt on macOS and bubblewrap on Linux, which each test's read-only job starts in through the harness, with fake agents in scratch homes; the token cap test's Codex fake holds its turn open 5 s past its cap" }

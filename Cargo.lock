@@ -1680,6 +1680,7 @@ dependencies = [
  "deep-cpu-time",
  "deep-policy",
  "deep-sandbox-wasmtime",
+ "deep-source-digest",
  "gimli",
  "libc",
  "serde_json",
@@ -1870,6 +1871,7 @@ dependencies = [
  "deep-fonts",
  "deep-physics-vbd",
  "deep-snapshot-bytes",
+ "deep-source-digest",
  "libc",
  "miniz_oxide 0.9.1",
  "postcard",
@@ -2206,6 +2208,14 @@ name = "deep-snapshot-bytes"
 version = "0.0.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "deep-source-digest"
+version = "0.0.0"
+dependencies = [
+ "ignore",
+ "sha2",
 ]
 
 [[package]]

@@ -1,0 +1,28 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/291/ac04-focus.test.ts › AC4 #291.72891131 a key let go while the piece lacks focus › AC4 #291.72891131 nothing is written while the piece lacks focus, and the click that brings focus back at step 400 writes fire's release first and then its own entries, all at step 400 with the click's serial",
+      "note": "",
+      "reason": "retired by #301: it expects a held action to stay held while the piece lacks focus and its release to come with your next input there; since #301 the release is written the moment input leaves the piece. tests/acceptance/301/ac02-focus-window.test.ts is the rule's test, written blind from #301. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner, typed in the #301 session on 2026-12-29: \"Yes, retire them\", in answer to \"Retire the three old #291 focus tests that contradict your #301 rule?\"; the rule itself is their \"yes, allow it\" (https://github.com/windoliver/deepbuild/issues/301#issuecomment-8203877905)",
+      "redraft": "tests/acceptance/301/ac02-focus-window.test.ts",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/291/ac04-focus.test.ts › AC4 #291.72891131 a key let go while the piece lacks focus › AC4 #291.72891131 planted router_releases_at_key_up: a router that writes the release at step 320, from a key-up the piece never received, fails, naming the entry",
+      "note": "",
+      "reason": "retired by #301: its planted router differs from a release that waits for your next input, which #301 ends, and #301 takes the plant out. tests/acceptance/301/ac02-focus-window.test.ts is the rule's test, written blind from #301. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner, typed in the #301 session on 2026-12-29: \"Yes, retire them\", in answer to \"Retire the three old #291 focus tests that contradict your #301 rule?\"; the rule itself is their \"yes, allow it\" (https://github.com/windoliver/deepbuild/issues/301#issuecomment-8203877905)",
+      "redraft": "tests/acceptance/301/ac02-focus-window.test.ts",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/291/ac04-focus.test.ts › AC4 #291.72891131 a key let go while the piece lacks focus › AC4 #291.72891131 planted router_drops_unfocused_release: a router that drops the release leaves fire held after step 400 and fails, naming the action",
+      "note": "",
+      "reason": "retired by #301: its planted router drops a release that waits for your next input, which #301 ends, and #301 takes the plant out. tests/acceptance/301/ac02-focus-window.test.ts is the rule's test, written blind from #301. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner, typed in the #301 session on 2026-12-29: \"Yes, retire them\", in answer to \"Retire the three old #291 focus tests that contradict your #301 rule?\"; the rule itself is their \"yes, allow it\" (https://github.com/windoliver/deepbuild/issues/301#issuecomment-8203877905)",
+      "redraft": "tests/acceptance/301/ac02-focus-window.test.ts",
+      "retired": true
+    }
+  ]
+}

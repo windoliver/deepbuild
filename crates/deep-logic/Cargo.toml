@@ -49,6 +49,12 @@ wasm-encoder = { version = "=0.258.3", default-features = false, features = ["st
 # Issue #3023: seal.rs seals test.gpu, which deep-canvas-test-modules holds.
 deep-canvas-test-modules = { path = "../deep-canvas-test-modules" }
 
+[build-dependencies]
+deep-source-digest = { path = "../deep-source-digest" }
+
+[features]
+test-cache-trusts-key = []
+
 [[bin]]
 name = "deep-logic"
 path = "src/main.rs"

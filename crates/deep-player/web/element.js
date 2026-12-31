@@ -1092,6 +1092,7 @@ class DeepPlayer extends HTMLElement {
     player.levels(JSON.stringify(bundle.images));
     player.load(bundle.document, bundle.track, JSON.stringify(bundle.logic));
     if (bundle.readings) player.recorded_readings(bundle.readings);
+    if (bundle.clock) player.shell_clock_script(JSON.stringify(bundle.clock));
     const gpu = await glue.open_gpu(this.#canvas, JSON.stringify(can.request));
     this.#backend = gpu.backend;
     this.#adapter = gpu.adapter;
@@ -1376,6 +1377,8 @@ class DeepPlayer extends HTMLElement {
   }
 
   #draw() {
+    const now = new Date();
+    this.#player.shell_clock?.(Math.floor(now.getTime() / 1000), -now.getTimezoneOffset());
     this.#player.frame(this.#t);
     if (this.#db) this.#due();
     if (this.#player.draw()) {

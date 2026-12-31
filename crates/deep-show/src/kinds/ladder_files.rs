@@ -81,11 +81,24 @@ const FILES: &[(&str, &[u8])] = gallery! { include_bytes:
     "scene3d_06_mill_sails_3" => "glb";
     "scene3d_06_mill_sails_4" => "glb";
     "scene3d_06_mill_sails_5" => "glb";
+    "skin_01_lamp" => "json" "wat" "wasm" "glb";
+    "skin_02_arm" => "json" "wat" "wasm" "glb";
+    "skin_03_tortoise" => "json" "wat" "wasm" "glb" "wav";
+    "skin_04_eel" => "json" "wat" "wasm" "glb";
 };
 
 pub(super) fn bytes(file: &str) -> Option<Vec<u8>> {
     let held = FILES.iter().find(|(name, _)| *name == file);
     held.map(|(_, bytes)| bytes.to_vec())
+}
+
+pub(super) fn named(document: &Value) -> Vec<(String, &'static [u8])> {
+    let mut hashes: Vec<&str> = Vec::new();
+    crate::evidence::named(document, &mut hashes);
+    let files = FILES.iter().map(|(_, bytes)| (sha256_hex(bytes), *bytes));
+    files
+        .filter(|(sha, _)| hashes.contains(&sha.as_str()))
+        .collect()
 }
 
 pub(crate) fn keep(evidence: &Path, document: &Value) {

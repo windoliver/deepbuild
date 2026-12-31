@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "    const free = Array.from({ length: Math.max(0, this.o.slots().free) }, () => readyAt);"
+      ],
+      "wrong": [
+        "    const free = Array.from({ length: Math.min(1, this.o.slots().free) }, () => readyAt);"
+      ]
+    }
+  ]
+}

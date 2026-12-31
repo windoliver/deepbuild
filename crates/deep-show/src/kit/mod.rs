@@ -37,6 +37,9 @@ pub mod modules;
 mod order;
 mod readers;
 mod repair;
+mod restart;
+#[cfg(feature = "test-seq")]
+mod seq;
 mod time_order;
 pub mod trial;
 pub mod waits;
@@ -91,7 +94,13 @@ fn every_part() -> impl Iterator<Item = &'static str> {
     PARTS
         .into_iter()
         .chain(INTERFACE_PARTS)
-        .chain([REGISTRY_PART, REFERENCES_PART, SANDBOX_PART, laws::PART])
+        .chain([
+            REGISTRY_PART,
+            REFERENCES_PART,
+            SANDBOX_PART,
+            laws::PART,
+            restart::PART,
+        ])
         .chain(CONTROL_PARTS)
 }
 
@@ -141,11 +150,40 @@ pub struct KitCall {
     /// #458: planted-fault twins, by fixture name, each `{path, value}`: the run judges only these
     /// fixtures, each with its twin's value set at the path in its document.
     pub twins: Map<String, Value>,
+    pub fixtures: Option<Vec<String>>,
+    pub store: Option<PathBuf>,
+    pub kept: Option<Value>,
+    #[cfg(feature = "test-seq")]
+    pub seq: Option<Map<String, Value>>,
+}
+
+#[cfg(not(feature = "test-seq"))]
+pub const CALLS: &[&str] = &["kit"];
+#[cfg(feature = "test-seq")]
+pub const CALLS: &[&str] = &[
+    "kit",
+    "seq_job",
+    "seq_read",
+    "seq_check",
+    "seq_export",
+    "seq_show",
+];
+
+pub fn call(c: &Map<String, Value>) -> Option<crate::hub::Call> {
+    KitCall::parse(c).map(Box::new).map(crate::hub::Call::Kit)
 }
 
 impl KitCall {
     /// Reads a `kit` call; `None` for an unknown part, backend or field.
     pub fn parse(c: &Map<String, Value>) -> Option<KitCall> {
+        #[cfg(feature = "test-seq")]
+        if c.get("call").and_then(Value::as_str) != Some("kit") {
+            let bare = Map::from_iter([("call".to_string(), json!("kit"))]);
+            return Some(KitCall {
+                seq: Some(c.clone()),
+                ..KitCall::parse(&bare)?
+            });
+        }
         let known = [
             "call",
             "modules",
@@ -160,6 +198,9 @@ impl KitCall {
             "ledger",
             "registries",
             "twins",
+            "fixtures",
+            "store",
+            "kept",
         ];
         if c.keys().any(|k| !known.contains(&k.as_str())) {
             return None;
@@ -197,6 +238,11 @@ impl KitCall {
                 None => Map::new(),
                 Some(t) => t.as_object()?.clone(),
             },
+            fixtures: list("fixtures")?,
+            store: path("store")?,
+            kept: c.get("kept").cloned(),
+            #[cfg(feature = "test-seq")]
+            seq: None,
         })
     }
 
@@ -428,6 +474,14 @@ impl<'a> Hub<'a> {
         if let Some(registries) = &call.registries {
             return self.registry_kit(registries);
         }
+        #[cfg(feature = "test-seq")]
+        if let Some(seq) = &call.seq {
+            return seq::answer(self, seq);
+        }
+        if let Some(kept) = &call.kept {
+            let store = restart::store_of(self, call);
+            return restart::side(self, kept, &store);
+        }
         let gpu = call.backends.iter().any(|b| b == "gpu");
         let planted = self.scenario.module_planted.clone();
         waits::plant(planted.as_deref());
@@ -441,6 +495,10 @@ impl<'a> Hub<'a> {
                 }
                 twin.is_some()
             });
+        }
+        let held = |n: &Vec<String>| manifest.fixtures.iter().any(|f| n.contains(&f.name));
+        if let Some(named) = call.fixtures.as_ref().filter(|n| held(n)) {
+            manifest.fixtures.retain(|f| named.contains(&f.name));
         }
         let mut modules = Vec::new();
         let mut corpus_files: Vec<String> = Vec::new();
@@ -568,6 +626,7 @@ impl<'a> Hub<'a> {
             REFERENCES_PART => fixtures::references(self, ctx),
             SANDBOX_PART => sandbox_part(ctx.module),
             laws::PART => laws::run(self, ctx),
+            restart::PART => restart::run(self, ctx),
             _ if CONTROL_PARTS.contains(&part) => self.control_part(part, ctx.module),
             _ => None,
         }

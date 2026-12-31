@@ -1,0 +1,15 @@
+{
+  "crates/deep-show/src/kinds.rs": [
+    {
+      "find": [
+        "        let mut fields = version.map(|v| fields_of(v, planted)).unwrap_or_default();",
+        "        fields.extend(crate::forms::of(&name));"
+      ],
+      "wrong": [
+        "        let mut fields = version.map(|v| fields_of(v, planted)).unwrap_or_default();",
+        "        fields.extend(crate::forms::of(&name));",
+        "        fields.pop();"
+      ]
+    }
+  ]
+}
