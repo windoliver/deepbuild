@@ -264,7 +264,7 @@ export class Run {
   /** Tells the session at once that a static step fails where the plan did not expect it (#6608). The line is the kit's own and addressed to the session, since a session's watch skips each line that carries its own signature. It changes no reading. */
   early(step, reading) {
     if (!isStatic(step) || step.fails !== undefined || !['head', 'trial'].includes(reading.at) || reading.state !== 'FAIL') return;
-    const text = `NOTE ${this.name} ${now()} kit ${VERSION} to the ${this.plan.session}: ${short(reading)}; a static step, told before the run's end; ${step.endsRun ? 'it ends the run' : 'the steps after it still run'}`;
+    const text = `NOTE ${this.name} ${now()} kit ${VERSION} to the ${this.plan.session}: ${short(reading)}; a static step, told before the run's end; ${step.endsRun || this.halted ? 'the run ends here' : 'the run goes on'}`;
     try {
       say(text);
     } catch (error) {

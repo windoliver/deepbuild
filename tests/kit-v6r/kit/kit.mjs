@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildsPackages } from './builds.mjs';
-import { LIMITS, RUN_NAME, boundSays, counterOf, inRunOrder, isProof, proofBound, readPlan, ruledOf, unitSeconds } from './plan.mjs';
+import { LIMITS, RUN_NAME, boundSays, counterOf, inRunOrder, isProof, overtaken, proofBound, readPlan, ruledOf, unitSeconds } from './plan.mjs';
 import { KIT, Run, VERSION, earlierRecord, standsFrom, folderOf, listedAtHead, md5, now, ordersOf, say, unruled } from './run.mjs';
 
 const FILES = ['kit.mjs', 'plan.mjs', 'run.mjs', 'inside.mjs', 'verdict.mjs', 'builds.mjs', 'throttle.mjs'];
@@ -45,7 +45,8 @@ if (verb === 'check') {
   if (earlier?.refused) refuse(earlier.refused);
   const stood = plan.steps.filter((step) => step.standsFrom).map((step) => ({ step, ...standsFrom(name, plan, step, null) }));
   console.log('The run takes the steps in this order, static steps first:');
-  for (const step of inRunOrder(plan.steps)) console.log(`${step.name}: ${step.kind} at ${step.at ?? 'head'}, ${boundSays(step)}, read by ${counterOf(step)}${step.fails ? ', expected to fail' : ''}${step.env ? `, with ${settingsOf(step)}` : ''}${mayReuse(step) ? ', or taken from an earlier run' : ''}${step.writes ? `, writes ${step.writes.join(' ')}` : ''}: ${step.run.join(' ')}`);
+  const passes = (step) => { const names = overtaken(plan.steps, step); return names.length ? `, before ${names.join(' ')}, which the plan puts ahead of it` : ''; };
+  for (const step of inRunOrder(plan.steps)) console.log(`${step.name}: ${step.kind} at ${step.at ?? 'head'}, ${boundSays(step)}, read by ${counterOf(step)}${step.fails ? ', expected to fail' : ''}${step.env ? `, with ${settingsOf(step)}` : ''}${mayReuse(step) ? ', or taken from an earlier run' : ''}${step.writes ? `, writes ${step.writes.join(' ')}` : ''}${passes(step)}: ${step.run.join(' ')}`);
   for (const { step, run, tree, why } of stood) console.log(`${step.name}: ${tree ? `stands from ${run} and does not run, if this tree is ${tree} and the GO names both` : `runs, since it does not stand from ${step.standsFrom}: ${why}`}`);
   const proofs = plan.steps.filter(isProof), bounded = proofs.length ? `proof bound ${proofs.map(boundSays).join(' and ')} of at most ${proofBound(listed, ruledOf(plan))} s, ${ruledOf(plan) ? `which only "RULING ${name} <time> coord-test-runs ...: one proof of at most ${ruledOf(plan)} s" after this ASK gives; without it ${proofBound(listed)} s` : 'the most'} for the ${listed} wrong programs that #${plan.issue} lists at the head` : 'no proof';
   console.log(`\nRuntimeMaxSec ${unitSeconds(plan, listed)}; start floor ${LIMITS.diskGuardGB + plan.diskGB}G; ${proofs.length ? 'claims a bay pair' : 'claims no bays'}`);

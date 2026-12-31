@@ -133,5 +133,8 @@ export const WRONG = {
   "early-ends-the-run": { test: "a static step that fails is told before the next step starts, and changes nothing else", edit: ["run.mjs", "this.early(step, this.readings.at(-1));", "this.early(step, this.readings.at(-1)); if (isStatic(step) && this.readings.at(-1).state === 'FAIL') over ??= 'a static step failed';"] },
   "early-unwritten-ends": { test: "a static step that fails is told before the next step starts, and changes nothing else", edit: ["run.mjs", "console.error(redact(`not written to the queue", "throw Error(redact(`not written to the queue"] },
   "early-signed-by-session": { test: "the shared queue watch wakes the session on the early line", edit: ["run.mjs", "kit ${VERSION} to the ${this.plan.session}: ${short", "${this.who}: ${short"] },
-  "early-end-unsaid": { test: "the shared queue watch wakes the session on the early line", edit: ["run.mjs", "${step.endsRun ? 'it ends the run' : 'the steps after it still run'}", "the steps after it still run"] },
+  "early-end-unsaid": { test: "the shared queue watch wakes the session on the early line", edit: ["run.mjs", "${step.endsRun || this.halted ? 'the run ends here' : 'the run goes on'}", "the run goes on"] },
+  "static-before-unnamed-install": { test: "static steps come first, as soon as the steps they name are done, and the others keep their order", edit: ["plan.mjs", " || modules(step, other));", ");"] },
+  "static-overtakes-unsaid": { test: "static steps come first, as soon as the steps they name are done, and the others keep their order", edit: ["plan.mjs", "&& after(other)).map(", "&& false).map("] },
+  "static-overtakes-any-tree": { test: "static steps come first, as soon as the steps they name are done, and the others keep their order", edit: ["plan.mjs", "!isStatic(other) && (other.at ?? 'head') === (step.at ?? 'head') && after(other)", "!isStatic(other) && after(other)"] },
 };

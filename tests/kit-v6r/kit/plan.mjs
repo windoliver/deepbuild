@@ -150,11 +150,12 @@ export const isProof = (step) => (proofLanes(step) ?? []).some((lane) => lane !=
 
 /** A step that needs no build grant's work and no test (#6608): a script's lane but the proof, or `cargo fmt --check` of any kind. */
 export const isStatic = (step) => !isProof(step) && (step.kind === 'lane' || (step.run[0] === 'cargo' && step.run[1] === 'fmt' && step.run.includes('--check')));
-/** The order the run takes a plan's steps in (#6608): a static step comes as soon as the steps its `needs` names are done, and an npm ci comes forward for the static steps that name nothing else. The other steps keep the plan's order, since a build may read an earlier one that it does not name. */
+/** The order the run takes a plan's steps in (#6608): a static step comes as soon as the steps its `needs` names are done, and for a script the npm ci the plan puts before it at its tree, and an npm ci comes forward for the static steps that name nothing else. The other steps keep the plan's order, since a build may read an earlier one that it does not name. */
 export function inRunOrder(steps) {
   const left = [...steps], order = [];
-  const needed = (step) => left.filter((other) => (step.needs ?? []).includes(other.name));
-  const installs = (step) => step.run[0] === 'npm' && step.run[1] === 'ci';
+  const installs = (step) => step.run[0] === 'npm' && step.run[1] === 'ci', treeOf = (step) => step.at ?? 'head';
+  const modules = (step, other) => step.run[0] === 'node' && installs(other) && treeOf(other) === treeOf(step) && steps.indexOf(other) < steps.indexOf(step);
+  const needed = (step) => left.filter((other) => (step.needs ?? []).includes(other.name) || modules(step, other));
   const take = (step) => order.push(...left.splice(left.indexOf(step), 1));
   while (left.length) {
     const ready = left.find((step) => isStatic(step) && !needed(step).length);
@@ -162,6 +163,11 @@ export function inRunOrder(steps) {
     take(ready ?? (waiting && needed(waiting).find((step) => !needed(step).length)) ?? left[0]);
   }
   return order;
+}
+/** The builds at a static step's own tree that the plan puts before it and the run after it (#6608), which `check` names: the step reads nothing of them now. */
+export function overtaken(steps, step) {
+  const order = inRunOrder(steps), after = (other) => order.indexOf(other) > order.indexOf(step);
+  return isStatic(step) ? steps.slice(0, steps.indexOf(step)).filter((other) => other.kind === 'build' && !isStatic(other) && (other.at ?? 'head') === (step.at ?? 'head') && after(other)).map(({ name }) => name) : [];
 }
 export function counterOf({ run: [program, ...args] }) {
   if (program === 'cargo') return args[0] === 'test' && !beforeDashes(args).includes('--no-run') ? 'cargo' : 'exit';

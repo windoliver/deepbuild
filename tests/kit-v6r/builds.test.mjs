@@ -24,7 +24,7 @@ change('run.mjs', "const URL_OF_REPO = 'https://github.com/windoliver/deepbuild'
 const wrong = WRONG[process.env.WRONG_KIT];
 if (wrong) change(...wrong.edit);
 const test = (name, body) => (!wrong || wrong.test === name) && register(name, body);
-const { Run, earlierRecord, standsFrom } = await import(join(kit, 'run.mjs')), { inRunOrder, readPlan } = await import(join(kit, 'plan.mjs')), { STORE } = await import(join(kit, 'builds.mjs'));
+const { Run, earlierRecord, standsFrom } = await import(join(kit, 'run.mjs')), { inRunOrder, overtaken, readPlan } = await import(join(kit, 'plan.mjs')), { STORE } = await import(join(kit, 'builds.mjs'));
 
 const put = (folder, files) => {
   for (const [path, text] of Object.entries(files)) {
@@ -838,12 +838,15 @@ test('static steps come first, as soon as the steps they name are done, and the 
     step('sizes', 'lane', 'node scripts/size-ratchet.mjs', 'npm-ci'), step('fmt', 'build', 'cargo fmt --all -- --check'), step('diff', 'lane', 'node scripts/contract-diff.mjs', 'npm-ci', 'contracts'),
     step('rules', 'lane', 'node scripts/repo-rules.mjs', 'npm-ci', 'crates'), step('proof', 'lane', 'node scripts/proof.mjs before trace', 'crates'), step('suite', 'test', 'node --test tests/a.test.mjs', 'npm-ci'), step('guard', 'lane', 'node scripts/proof.mjs guard', 'npm-ci'),
   ];
-  assert.equal(names(steps), 'fmt npm-ci sizes guard fetch crates rules contracts diff proof suite');
+  assert.equal(names(steps), 'fmt npm-ci sizes guard fetch crates rules contracts diff proof suite', 'static steps come as soon as what they name is done');
   assert.equal(steps[0].name, 'fetch', 'the plan itself is left as it is');
   assert.equal(names(inRunOrder(steps)), names(steps), 'a plan in that order keeps it');
   const trees = [step('ci-head', 'build', 'npm ci'), step('packages', 'build', 'npm run build', 'ci-head'), step('ci-trial', 'build', 'npm ci'), step('waits', 'lane', 'node scripts/wait-ratchet.mjs', 'ci-trial')];
   assert.equal(names(trees), 'ci-trial waits ci-head packages', 'an npm ci comes forward only for a static step that names it');
   assert.equal(names([step('crates', 'build', 'cargo build'), step('layout', 'build', 'cargo fmt --all')]), 'crates layout', 'a fmt that writes is no static step');
+  assert.equal(names([step('crates', 'build', 'cargo build'), step('npm-ci', 'build', 'npm ci'), step('rules', 'lane', 'node scripts/repo-rules.mjs', 'crates')]), 'crates npm-ci rules', 'a script waits for the npm ci before it, named or not');
+  assert.deepEqual(steps.map((one) => overtaken(steps, one).join(' ')), ['', '', '', '', 'fetch crates contracts', 'fetch crates npm-ci contracts', '', 'contracts', '', '', 'fetch crates contracts'], 'check names the builds that a static step now runs before');
+  assert.deepEqual(overtaken(trees, trees[3]), [], 'a build at another tree is not named');
 });
 
 async function works(steps, more) {
@@ -864,7 +867,7 @@ test('a static step that fails is told before the next step starts, and changes 
   const { before, notes, result, states } = await works(steps);
   assert.equal(states, 'npm-ci PASS, too-long FAIL, also-long FAIL, of-base FAIL, foreseen FAIL, short PASS, suite PASS, bad-suite FAIL', 'static steps first, and every step is read');
   assert.equal(before['also-long'].length, 1, 'the first fault is told before the next step starts');
-  assert.match(before['also-long'][0], /^NOTE small\d+ \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ kit v6d to the #77 session, PR 7: too-long FAIL \(exit 1, 0 PASS lines, 2 not: FAIL static: ~\/a-file is too long \| FAIL static: a second\); a static step, told before the run's end; the steps after it still run$/, 'it names the run, the step and its first fault, with the home folder as ~');
+  assert.match(before['also-long'][0], /^NOTE small\d+ \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ kit v6d to the #77 session, PR 7: too-long FAIL \(exit 1, 0 PASS lines, 2 not: FAIL static: ~\/a-file is too long \| FAIL static: a second\); a static step, told before the run's end; the run goes on$/, 'it names the run, the step and its first fault, with the home folder as ~');
   assert.deepEqual(notes.map((line) => line.match(/: (\S+ \w+(?: at \w+)?) \(/)?.[1]), ['too-long FAIL', 'also-long FAIL at trial'], 'only unforeseen failures of static steps at the head and the trial are told');
   const quiet = await works(steps, { early: () => {} });
   assert.deepEqual([quiet.result, quiet.states, quiet.notes], [result, states, []], 'the RESULT is the same without the early lines');
@@ -873,6 +876,7 @@ test('a static step that fails is told before the next step starts, and changes 
 });
 
 test('the shared queue watch wakes the session on the early line', async () => {
+  writeFileSync(queue, '');
   const { run, notes, states } = await works([CI, lane('too-long', 'fails', { endsRun: true }), lane('short', 'passes')]);
   assert.equal(states, 'npm-ci PASS, too-long FAIL, short BLOCKED');
   const shared = readFileSync(join(homedir(), 'runs/kit/watch/queue-watch.sh'), 'utf8').split('\nQ=/var/tmp/prq/queue.txt\n'), file = join(scratch, 'queue-watch.sh');
@@ -883,5 +887,5 @@ test('the shared queue watch wakes the session on the early line', async () => {
     const woken = stdout.split('\n').filter((line) => line.includes(run.name)).map((line) => line.replace(/^\d+: /, ''));
     assert.deepEqual(woken, notes, `the watch wakes on the early line by ${word === run.name ? "the run's name" : "the session's"}, and not on the lines the run signs as the session`);
   }
-  assert.match(notes[0], /; it ends the run$/, 'a step that ends the run says so');
+  assert.match(notes[0], /; the run ends here$/, 'a step that ends the run says so');
 });
