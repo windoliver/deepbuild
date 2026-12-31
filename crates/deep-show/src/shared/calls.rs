@@ -894,6 +894,12 @@ impl Hub<'_> {
                     Err(_) => return false,
                 }
             }
+            let at = (doc, next.rev);
+            let listed = self.closure_beside_layers(&state.join("layers"), at, &shared.doc);
+            let Ok(listed) = listed else {
+                return false;
+            };
+            written.extend(listed.clone());
             if fault == Some(&CommitFault::KillAfterLayerFile(patch.clone())) {
                 // As SIGKILL would: no answer, nothing after.
                 std::process::abort();
@@ -939,6 +945,9 @@ impl Hub<'_> {
                 .and_then(|mut f| writeln!(f, "{line}"));
             if appended.is_err() {
                 return false;
+            }
+            if let Some(listed) = listed {
+                self.listings.insert(doc.to_string(), listed);
             }
         }
         self.shared
