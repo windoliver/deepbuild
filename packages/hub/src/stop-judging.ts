@@ -162,7 +162,7 @@ export class StopJudging {
   forget(session: string): void {
     this.options.services.gate.forget(session);
     this.letGo(session);
-    for (const of of [this.lastMessage, this.counters, this.idleSent, this.completions]) of.delete(session);
+    for (const of of [this.lastMessage, this.counters, this.idleSent, this.completions, this.reply.claimed]) of.delete(session);
     this.nudgeable.delete(session);
     this.toldUntrusted.delete(session);
   }
@@ -1375,7 +1375,7 @@ export class StopJudging {
    * through host@1, whatever the head's trust; an untrusted head gets no hosts and no credentials, which no drafted
    * check has anyway.
    */
-  async runApproved(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane?: 'fast' | 'slow'; expected_ms?: number | null; deadline_ms?: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant; host?: string; memory?: Admission; gate?: true; playtest?: CheckSpec }): Promise<string> {
+  async runApproved(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane?: 'fast' | 'slow'; expected_ms?: number | null; deadline_ms?: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant; host?: string; memory?: Admission; gate?: true; playtest?: CheckSpec; wanted?: () => Promise<boolean> }): Promise<string> {
     // A spec check is a command alone: nothing of it is written. A drafted check and each expected output it
     // references are written from their approved bytes (#322), never through a link that leaves the checkout.
     // On a host (#999) there is no checkout to lay them in: its run first proves the files there are the bytes approved.
@@ -1411,7 +1411,7 @@ export class StopJudging {
     else await build?.().catch(unspent);
     // A check of another kind runs its spec through the kinds the hub holds, within its kind's budget unless it names a deadline (#1537).
     const kinded: Pick<KindCheck, 'spec' | 'definition'> | undefined = r.playtest ? { spec: r.playtest } : this.kindChecks.get(r.claim)?.get(r.check);
-    const { run } = await this.options.services.runs.start({ check: r.check, claim: r.claim, commit: r.commit, argv: ['/bin/sh', '-c', `${r.host && r.approved !== null ? this.options.services.hosts.sessions.proven(r.host, [{ path: r.check, sha256: r.approved }, ...(r.references ?? [])]) : ''}${r.command}`], command: r.command, ...(outside ? { outside: true } : {}), env: r.env ?? {}, cwd: r.cwd, ...(r.host ? { host: r.host } : {}), grant, lane: r.lane ?? 'slow', expected_ms: r.expected_ms ?? null, deadline_ms: r.deadline_ms ?? (kinded ? (await this.options.services.checkKinds()).deadline(kinded.spec.kind) : null), ...(kinded ? { spec: kinded.spec } : {}), ...(r.standIns?.length ? { stand_ins: r.standIns } : {}) }, undefined, id, r.key, heldOut, stack, r.memory, r.gate && kinded?.definition).catch(unspent);
+    const { run } = await this.options.services.runs.start({ check: r.check, claim: r.claim, commit: r.commit, argv: ['/bin/sh', '-c', `${r.host && r.approved !== null ? this.options.services.hosts.sessions.proven(r.host, [{ path: r.check, sha256: r.approved }, ...(r.references ?? [])]) : ''}${r.command}`], command: r.command, ...(outside ? { outside: true } : {}), env: r.env ?? {}, cwd: r.cwd, ...(r.host ? { host: r.host } : {}), grant, lane: r.lane ?? 'slow', expected_ms: r.expected_ms ?? null, deadline_ms: r.deadline_ms ?? (kinded ? (await this.options.services.checkKinds()).deadline(kinded.spec.kind) : null), ...(kinded ? { spec: kinded.spec } : {}), ...(r.standIns?.length ? { stand_ins: r.standIns } : {}) }, undefined, id, r.key, heldOut, stack, r.memory, r.gate && kinded?.definition, r.wanted).catch(unspent);
     if (paid) {
       const charge = () => this.options.services.ledger.charge(this.options.events.connection('core'), String(run), this.priceOf(r.check, 'costs') ?? this.priceOf(r.check) ?? 0);
       void this.options.services.runs.ended(String(run)).then(charge).catch((error: unknown) => process.stderr.write(`deep hub: ${String(run)} was not charged: ${error instanceof Error ? error.message : String(error)}\n`));
@@ -1497,4 +1497,5 @@ export class StopJudging {
     return this.reply.stopReply(meta, until, r, stepped);
   }
   unheld(meta: HookMeta, stepped: () => number): Promise<void> { return this.reply.unheld(meta, stepped); }
+  claimedAt(meta: HookMeta): void { this.reply.claimedAt(meta); }
 }

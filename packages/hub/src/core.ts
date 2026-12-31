@@ -1522,7 +1522,7 @@ export class Core {
     }
     // A stop the rule reads as a claim recomputes its tasks' definitions' hashes once the stop is in the record; the
     // agent's final message is what the claim cites, for the validity gate (#29).
-    if (claimed) this.judging.lastMessage.set(meta.session, meta.fields?.last_assistant_message ?? '');
+    if (claimed) this.judging.claimedAt(meta);
     if (claimed && replayed) this.lateStops.push(meta.session);
     else if (replayed && verified && meta.event === 'Stop' && unseenTools(meta.agent)) this.lateClaims.push(meta.session);
     // A stop while a monitor's watch runs isn't final (#997): its claims are made once the watch ends, as this stop
