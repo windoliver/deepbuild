@@ -76,6 +76,14 @@ pub(crate) fn media(scene: &Scene) -> Value {
     json!(told)
 }
 
+pub(crate) fn traced(scene: &Scene) -> Value {
+    let mut told = media(scene);
+    for m in records(scene) {
+        told[&m.item]["bytes"] = json!(deep_scene3d_render::path::bytes_held(&m));
+    }
+    told
+}
+
 fn triple(v: &Value) -> Option<V3> {
     let a = v.as_array().filter(|a| a.len() == 3)?;
     let at = |k: usize| a[k].as_f64().filter(|x| x.is_finite());

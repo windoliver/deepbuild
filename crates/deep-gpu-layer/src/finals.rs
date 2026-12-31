@@ -881,7 +881,7 @@ impl Run {
     ) -> Result<(), Refusal> {
         let position = self.position;
         self.position += 1;
-        let own = crate::medium::media(&scene);
+        let own = crate::medium::traced(&scene);
         let sky = path::shown_sky(&scene)
             .filter(|_| own == json!({}))
             .map(str::to_string);
