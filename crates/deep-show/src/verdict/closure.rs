@@ -33,6 +33,7 @@ struct History {
     entered: BTreeMap<String, Vec<Input>>,
     older: BTreeSet<String>,
     held: BTreeSet<String>,
+    spoken_for: BTreeSet<(String, String)>,
     gap: bool,
     marks: Vec<Stale>,
 }
@@ -42,11 +43,11 @@ impl History {
         self.gap || self.older.contains(output)
     }
 
-    fn enter(&mut self, output: String, inputs: Vec<Input>, named_by_id: &[String]) {
+    fn enter(&mut self, output: String, inputs: Vec<Input>, references: &[String]) {
         let any_counts = !self.has_a_hole_for(&output);
         let entered = self.entered.entry(output).or_default();
         for input in inputs {
-            let counts = any_counts || named_by_id.contains(&input.name);
+            let counts = any_counts || references.contains(&input.name);
             if counts && !entered.contains(&input) {
                 entered.push(input);
             }
@@ -64,8 +65,13 @@ impl History {
         let leaves_a_hole = certain.len() < inputs.len() || self.gap;
         let made = doc.into_iter().flat_map(outputs_in);
         let of_these_bytes = made.filter(|(_, record)| record["sha256"] == *output);
-        let named_by_id: Vec<String> = of_these_bytes.flat_map(|(_, r)| ids_named(r)).collect();
-        self.enter(output.clone(), certain, &named_by_id);
+        let references: Vec<String> = of_these_bytes
+            .flat_map(|(_, record)| input_references(record))
+            .collect();
+        self.enter(output.clone(), certain, &references);
+        for reference in references {
+            self.spoken_for.insert((output.clone(), reference));
+        }
         if leaves_a_hole {
             self.older.insert(output);
         }
@@ -112,12 +118,6 @@ fn input_references(record: &Value) -> Vec<String> {
         }
         _ => Vec::new(),
     }
-}
-
-fn ids_named(record: &Value) -> Vec<String> {
-    let mut references = input_references(record);
-    references.retain(|reference| !is_name(reference));
-    references
 }
 
 fn outputs_in(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {
@@ -287,8 +287,11 @@ impl Hub<'_> {
                 if !by_hash {
                     return older;
                 }
-                let was_held = h.held.contains(&reference);
-                held.is_none() && ((older && h.gap) || (was_held && h.has_a_hole_for(sha)))
+                if h.held.contains(&reference) {
+                    return held.is_none() && h.has_a_hole_for(sha);
+                }
+                let row = (sha.to_string(), reference.clone());
+                held.is_none() && older && h.gap && !h.spoken_for.contains(&row)
             });
             if entered.is_none() && lost {
                 unknown.push(reference);
@@ -372,7 +375,7 @@ impl Hub<'_> {
         for (name, record) in outputs_in(current.doc) {
             let sha = record["sha256"].as_str().unwrap_or_default().to_string();
             if let Ok(inputs) = self.closure_inputs(id, current.doc, (name, record)) {
-                known.push((sha, inputs, ids_named(record)));
+                known.push((sha, inputs, input_references(record)));
             }
         }
         let held = held_by(current.doc).into_values();
@@ -380,8 +383,8 @@ impl Hub<'_> {
             return;
         };
         history.held.extend(held);
-        for (output, inputs, named_by_id) in known {
-            history.enter(output, inputs, &named_by_id);
+        for (output, inputs, references) in known {
+            history.enter(output, inputs, &references);
         }
         if CHECK_STORES_ITS_MARKS {
             let mut marks = self.closure_marks(id);
