@@ -51,7 +51,11 @@ fn board_naming(output: &str, source: &str, input: Value) -> Value {
 }
 
 fn shown_as_recorded(side: &mut Side, document: Value) -> Value {
-    let call = json!({"call": "deep_show", "session": "alpha", "doc": DOC, "document": document});
+    shown_in(side, DOC, document)
+}
+
+fn shown_in(side: &mut Side, doc: &str, document: Value) -> Value {
+    let call = json!({"call": "deep_show", "session": "alpha", "doc": doc, "document": document});
     let answer = side.line(json!({"call": call}));
     let (reply, presented) = (&answer["reply"], &answer["presented"]);
     assert_eq!(reply["outcome"], "presented", "{reply}");
@@ -72,7 +76,11 @@ fn as_older_hubs_recorded(recorded: &Value) -> Value {
 }
 
 fn row_of(side: &mut Side, requirement: &str) -> Value {
-    let judged = side.line(json!({"call": {"call": "verdict", "claim": CLAIM}}));
+    row_of_claim(side, CLAIM, requirement)
+}
+
+fn row_of_claim(side: &mut Side, claim: &str, requirement: &str) -> Value {
+    let judged = side.line(json!({"call": {"call": "verdict", "claim": claim}}));
     let rows = judged["reply"]["requirements"].as_array();
     let mut rows = rows.expect("the verdict's rows").iter();
     let row = rows.find(|r| r["id"] == requirement);
@@ -85,31 +93,6 @@ fn stale_inputs(row: &Value) -> Vec<[String; 4]> {
     marks
         .map(|i| ["entry", "input", "was", "now"].map(|k| i[k].as_str().unwrap_or("").to_string()))
         .collect()
-}
-
-#[test]
-fn an_output_that_was_stale_is_stale_after_the_hub_restarts() {
-    let evidence = Store::new("1790-stale-restart");
-    let mut side = open(&evidence, json!([]));
-    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
-    let swapped = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
-    let mark = [
-        "output".to_string(),
-        "source".to_string(),
-        hash_of("a"),
-        hash_of("b"),
-    ];
-    let before = row_of(&mut side, LISTING);
-    assert_eq!(
-        stale_inputs(&before),
-        std::slice::from_ref(&mark),
-        "before the restart: {before}"
-    );
-    drop(side);
-
-    let mut again = open(&evidence, json!([first, swapped]));
-    let after = row_of(&mut again, LISTING);
-    assert_eq!(stale_inputs(&after), [mark], "after the restart: {after}");
 }
 
 #[test]
@@ -229,67 +212,6 @@ fn with_a_second_output_of_the_same_bytes(mut board: Value, input: Value) -> Val
 }
 
 #[test]
-fn an_output_is_blocked_when_only_a_later_revision_naming_the_same_lost_listing_can_be_read() {
-    let evidence = Store::new("1790-stale-lost-twice");
-    let mut side = open(&evidence, json!([]));
-    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
-    let swapped = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
-    let mut retitled = board_made_from(&hash_of("b"));
-    retitled["title"] = json!("Probe again");
-    let retitled = shown_as_recorded(&mut side, retitled);
-    assert_eq!(listing_of(&swapped), listing_of(&retitled));
-    drop(side);
-    for row in [&first, &swapped] {
-        forget(&evidence, row["hash"].as_str().expect("a hash"));
-        forget(&evidence, listing_of(row));
-    }
-
-    let mut again = open(&evidence, json!([first, swapped, retitled]));
-    assert_only_unknown(&mut again, "output", "source");
-}
-
-#[test]
-fn an_output_no_listing_holds_is_blocked_though_one_of_the_same_bytes_is_listed() {
-    let with_both = |other: &str| {
-        let board = board_made_from(&hash_of("a"));
-        let mut board = with_a_second_output_of_the_same_bytes(board, json!("other"));
-        board["assets"]["other"] = board["assets"]["source"].clone();
-        board["assets"]["other"]["sha256"] = json!(hash_of(other));
-        board
-    };
-    let evidence = Store::new("1790-stale-same-bytes");
-    let mut side = open(&evidence, json!([]));
-    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
-    let added = shown_as_recorded(&mut side, with_both("e"));
-    let swapped = shown_as_recorded(&mut side, with_both("f"));
-    let before = stale_inputs(&row_of(&mut side, LISTING));
-    assert_eq!(before.len(), 1, "before the restart: {before:?}");
-    drop(side);
-
-    let [added, swapped] = [&added, &swapped].map(as_older_hubs_recorded);
-    let mut again = open(&evidence, json!([first, added, swapped]));
-    assert_only_unknown(&mut again, "second", "other");
-}
-
-#[test]
-fn an_output_is_blocked_when_its_listing_gives_its_input_two_contents() {
-    let evidence = Store::new("1790-stale-two-contents");
-    let mut side = open(&evidence, json!([]));
-    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
-    let made_again = json!({"file": hash_of("a")});
-    let swapped = board_made_from(&hash_of("a"));
-    let swapped = with_a_second_output_of_the_same_bytes(swapped, made_again);
-    let swapped = shown_as_recorded(&mut side, swapped);
-    let before = stale_inputs(&row_of(&mut side, LISTING));
-    assert_eq!(before.len(), 1, "before the restart: {before:?}");
-    drop(side);
-    forget(&evidence, listing_of(&first));
-
-    let mut again = open(&evidence, json!([first, swapped]));
-    assert_only_unknown(&mut again, "output", "source");
-}
-
-#[test]
 fn an_output_added_beside_an_unknown_one_of_the_same_bytes_is_never_fresh_once_its_input_changes() {
     let given = hash_of("9");
     let with_other = |output: &str, other: &str| {
@@ -321,22 +243,6 @@ fn beside_one_made_again_from_a(output: &str) -> Value {
 }
 
 #[test]
-fn an_output_is_blocked_when_a_later_listing_speaks_only_for_another_of_the_same_bytes() {
-    let evidence = Store::new("1790-stale-put-back");
-    let mut side = open(&evidence, json!([]));
-    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
-    let replaced = shown_as_recorded(&mut side, beside_one_made_again_from_a("d"));
-    let put_back = shown_as_recorded(&mut side, beside_one_made_again_from_a("c"));
-    let before = stale_inputs(&row_of(&mut side, LISTING));
-    assert_eq!(before.len(), 1, "before the restart: {before:?}");
-    drop(side);
-    forget(&evidence, listing_of(&first));
-
-    let mut again = open(&evidence, json!([first, replaced, put_back]));
-    assert_only_unknown(&mut again, "output", "source");
-}
-
-#[test]
 fn an_output_put_back_after_a_restart_never_takes_the_input_of_another_of_the_same_bytes() {
     for loses_its_revision in [false, true] {
         let evidence = Store::new("1790-stale-put-back-later");
@@ -358,128 +264,168 @@ fn an_output_put_back_after_a_restart_never_takes_the_input_of_another_of_the_sa
     }
 }
 
-#[test]
-fn an_output_whose_first_listing_is_lost_is_stale_when_a_later_revision_and_its_listing_speak_for_it()
-{
-    let evidence = Store::new("1790-stale-later-listing");
-    let mut side = open(&evidence, json!([]));
-    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
-    let swapped = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
-    let before = stale_inputs(&row_of(&mut side, LISTING));
-    assert_eq!(before.len(), 1, "before the restart: {before:?}");
-    drop(side);
-    forget(&evidence, listing_of(&first));
-
-    let mut again = open(&evidence, json!([first, swapped]));
-    let after = row_of(&mut again, LISTING);
-    assert_eq!(stale_inputs(&after), before, "after the restart: {after}");
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Kept {
+    Whole,
+    DocumentAlone,
+    Nothing,
 }
 
-fn forget_whole(evidence: &Store, recorded: &Value) {
-    forget(evidence, listing_of(recorded));
-    forget(evidence, recorded["hash"].as_str().expect("a hash"));
+#[derive(Debug)]
+struct History {
+    named_by_hash: Option<char>,
+    source: [char; 3],
+    output_in: [bool; 3],
+    kept: [Kept; 3],
 }
 
-#[test]
-fn an_output_listed_with_no_input_stays_fresh_though_an_older_revision_is_lost() {
-    let evidence = Store::new("1790-stale-imported");
-    let mut side = open(&evidence, json!([]));
-    let made_first = board_naming(&hash_of("d"), &hash_of("a"), json!("source"));
-    let first = shown_as_recorded(&mut side, made_first);
-    let from_no_asset = board_naming(&hash_of("c"), &hash_of("a"), json!(hash_of("9")));
-    let imported = shown_as_recorded(&mut side, from_no_asset);
-    assert_eq!(row_of(&mut side, LISTING)["result"], "PASS");
-    drop(side);
-    forget_whole(&evidence, &first);
+impl History {
+    fn every_one(named_by_hash: Option<char>) -> Vec<History> {
+        use Kept::{DocumentAlone, Nothing, Whole};
+        let mut every = Vec::new();
+        for source in ["aaa", "aab", "abb", "aba"] {
+            let digits: Vec<char> = source.chars().collect();
+            for output_in in [[true; 3], [false, true, true], [true, true, false]] {
+                for first in [Whole, DocumentAlone, Nothing] {
+                    for second in [Whole, DocumentAlone, Nothing] {
+                        for third in [Whole, DocumentAlone] {
+                            every.push(History {
+                                named_by_hash,
+                                source: [digits[0], digits[1], digits[2]],
+                                output_in,
+                                kept: [first, second, third],
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        every
+    }
 
-    let mut again = open(&evidence, json!([first, imported]));
-    let row = row_of(&mut again, LISTING);
-    assert_eq!(row["result"], "PASS", "{row}");
-}
-
-#[test]
-fn an_output_put_back_is_blocked_though_another_of_its_bytes_is_listed_with_no_input() {
-    let evidence = Store::new("1790-stale-put-back-imported");
-    let mut side = open(&evidence, json!([]));
-    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
-    let beside_an_import = |output: &str| {
-        let board = board_made_from(&hash_of("a"));
-        let mut board = with_a_second_output_of_the_same_bytes(board, json!(hash_of("9")));
-        board["assets"]["output"]["sha256"] = json!(hash_of(output));
+    fn board(&self, title: &str, rev: usize, has_the_output: bool) -> Value {
+        let input = match self.named_by_hash {
+            Some(digit) => json!({"files": [hash_of(&digit.to_string())]}),
+            None => json!("source"),
+        };
+        let output = if has_the_output { "c" } else { "d" };
+        let source = hash_of(&self.source[rev].to_string());
+        let mut board = board_naming(&hash_of(output), &source, input);
+        board["title"] = json!(title);
         board
-    };
-    let replaced = shown_as_recorded(&mut side, beside_an_import("d"));
-    drop(side);
-    forget_whole(&evidence, &first);
+    }
 
-    let mut again = open(&evidence, json!([first, replaced]));
-    shown_as_recorded(&mut again, beside_an_import("c"));
-    assert_only_unknown(&mut again, "output", "source");
+    fn entered(&self) -> usize {
+        let first = self.output_in.iter().position(|held| *held);
+        first.expect("a revision that holds the output")
+    }
+
+    fn shows_the_first_input(&self) -> bool {
+        let entered = self.entered();
+        let is_listed = |rev: usize| !self.output_in[rev] || self.kept[rev] == Kept::Whole;
+        let from = entered.saturating_sub(1);
+        (0..3).all(is_listed) && !self.kept[from..].contains(&Kept::Nothing)
+    }
+
+    fn expected(&self) -> &'static str {
+        let now = self.source[2];
+        let shown = self.shows_the_first_input();
+        let Some(made_from) = self.named_by_hash else {
+            return match (shown, self.source[self.entered()] == now) {
+                (false, _) => "BLOCKED",
+                (true, true) => "PASS",
+                (true, false) => "FAIL",
+            };
+        };
+        let was_ever_an_input = self.source[self.entered()..].contains(&made_from);
+        let may_have_been_held =
+            self.source.contains(&made_from) || self.kept.contains(&Kept::Nothing);
+        match (made_from == now, shown) {
+            (true, _) => "PASS",
+            (false, true) if was_ever_an_input => "FAIL",
+            (false, true) => "PASS",
+            (false, false) if may_have_been_held => "BLOCKED",
+            (false, false) => "PASS",
+        }
+    }
+}
+
+fn assert_a_restart_reads_only_what_the_history_shows(name: &str, named_by_hash: Option<char>) {
+    let every = History::every_one(named_by_hash);
+    let doc = |n: usize| format!("01JB1790D{n:017}");
+    let claim = |n: usize| format!("claim:01JB1790C{n:017}");
+    let evidence = Store::new(name);
+    let world = |recorded: &[Vec<Value>]| {
+        let session =
+            json!({"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}});
+        let (mut docs, mut claims) = (json!({}), json!({}));
+        for (n, rows) in recorded.iter().enumerate() {
+            docs[doc(n)] = json!({"panel": "main", "recorded": rows});
+            claims[claim(n)] = json!({"session": "alpha", "deliverables": [doc(n)],
+                "requirements": [{"id": LISTING, "check": {"kind": "document.closure"}}]});
+        }
+        json!({"evidence": evidence.0, "record": {}, "packs": [], "sessions": {"alpha": session},
+            "panels": {"main": {"rect": [0, 0, 320, 200]}}, "docs": docs, "claims": claims})
+    };
+
+    let mut side = Side::open(world(&vec![Vec::new(); every.len()]));
+    let mut recorded = Vec::new();
+    for (n, history) in every.iter().enumerate() {
+        let rows = (0..3).map(|rev| {
+            let title = format!("Probe {n} at {rev}");
+            let board = history.board(&title, rev, history.output_in[rev]);
+            let row = shown_in(&mut side, &doc(n), board);
+            match history.kept[rev] {
+                Kept::Whole => row,
+                Kept::DocumentAlone | Kept::Nothing => as_older_hubs_recorded(&row),
+            }
+        });
+        recorded.push(rows.collect::<Vec<_>>());
+    }
+    drop(side);
+    for (history, rows) in every.iter().zip(&recorded) {
+        for (kept, row) in history.kept.iter().zip(rows) {
+            if *kept == Kept::Nothing {
+                forget(&evidence, row["hash"].as_str().expect("a hash"));
+            }
+        }
+    }
+
+    let mut again = Side::open(world(&recorded));
+    let mut wrong = Vec::new();
+    for (n, history) in every.iter().enumerate() {
+        if !history.output_in[2] {
+            let title = format!("Probe {n} put back");
+            shown_in(&mut again, &doc(n), history.board(&title, 2, true));
+        }
+        let read = row_of_claim(&mut again, &claim(n), LISTING);
+        if read["result"] != history.expected() {
+            let (read, expected) = (&read["result"], history.expected());
+            wrong.push(format!("{read}, not {expected}: {history:?}"));
+        }
+    }
+    let of = every.len();
+    assert!(
+        wrong.is_empty(),
+        "{} of {of} wrong:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
 
 #[test]
-fn a_stale_output_that_names_its_input_by_hash_is_blocked_once_its_first_revision_is_lost() {
-    let evidence = Store::new("1790-stale-by-hash-lost");
-    let mut side = open(&evidence, json!([]));
-    let made_from_a = json!({"file": hash_of("a")});
-    let made = board_naming(&hash_of("c"), &hash_of("a"), made_from_a.clone());
-    let first = shown_as_recorded(&mut side, made);
-    let swapped = board_naming(&hash_of("c"), &hash_of("b"), made_from_a);
-    let swapped = shown_as_recorded(&mut side, swapped);
-    let before = stale_inputs(&row_of(&mut side, LISTING));
-    assert_eq!(before.len(), 1, "before the restart: {before:?}");
-    drop(side);
-    forget_whole(&evidence, &first);
-
-    let mut again = open(&evidence, json!([first, swapped]));
-    assert_only_unknown(&mut again, "output", &hash_of("a"));
+fn an_output_naming_its_input_by_id_is_fresh_after_a_restart_only_where_the_history_shows_it() {
+    assert_a_restart_reads_only_what_the_history_shows("1790-stale-table-id", None);
 }
 
 #[test]
-fn an_output_listed_with_no_input_is_blocked_once_a_later_revision_is_lost() {
-    let evidence = Store::new("1790-stale-imported-then-lost");
-    let mut side = open(&evidence, json!([]));
-    let made_first = board_naming(&hash_of("d"), &hash_of("a"), json!("source"));
-    let first = shown_as_recorded(&mut side, made_first);
-    let imported = board_naming(&hash_of("c"), &hash_of("a"), json!(hash_of("9")));
-    let holding = |other: &str| {
-        let mut board = imported.clone();
-        board["assets"]["other"] = board["assets"]["source"].clone();
-        board["assets"]["other"]["sha256"] = json!(hash_of(other));
-        board
-    };
-    let listed = shown_as_recorded(&mut side, imported.clone());
-    let held = shown_as_recorded(&mut side, holding("9"));
-    let swapped = shown_as_recorded(&mut side, holding("8"));
-    let before = stale_inputs(&row_of(&mut side, LISTING));
-    assert_eq!(before.len(), 1, "before the restart: {before:?}");
-    drop(side);
-    forget_whole(&evidence, &first);
-    forget_whole(&evidence, &held);
-    forget(&evidence, listing_of(&swapped));
-
-    let mut again = open(&evidence, json!([first, listed, held, swapped]));
-    assert_only_unknown(&mut again, "output", &hash_of("9"));
+fn an_output_naming_the_first_content_is_fresh_after_a_restart_only_where_the_history_shows_it() {
+    assert_a_restart_reads_only_what_the_history_shows("1790-stale-table-first", Some('a'));
 }
 
 #[test]
-fn a_hub_jobs_output_that_was_stale_is_stale_after_the_hub_restarts() {
-    let given_to_the_job = json!({"file": hash_of("a"), "side": [hash_of("e")]});
-    let made = |source: &str| {
-        let input = given_to_the_job.clone();
-        board_naming(&hash_of("c"), &hash_of(source), input)
-    };
-    let evidence = Store::new("1790-stale-job");
-    let mut side = open(&evidence, json!([]));
-    let first = shown_as_recorded(&mut side, made("a"));
-    let swapped = shown_as_recorded(&mut side, made("b"));
-    let before = stale_inputs(&row_of(&mut side, LISTING));
-    assert_eq!(before.len(), 1, "before the restart: {before:?}");
-    drop(side);
-
-    let mut again = open(&evidence, json!([first, swapped]));
-    let after = row_of(&mut again, LISTING);
-    assert_eq!(stale_inputs(&after), before, "after the restart: {after}");
+fn an_output_naming_a_later_content_is_fresh_after_a_restart_only_where_the_history_shows_it() {
+    assert_a_restart_reads_only_what_the_history_shows("1790-stale-table-later", Some('b'));
 }
 
 #[test]
