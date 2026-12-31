@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { control, REPO } from '../29/h-d.ts';
 import { MIN, shown, sleep, World, type AgentPlan, type Ev, type IssueSpec, type Line } from '../1332/helpers.ts';
 
-export { MIN, must, shown, waitUntil, World, type Ev, type Line } from '../1332/helpers.ts';
+export { MIN, must, shown, sleep, waitUntil, World, type Ev, type Line } from '../1332/helpers.ts';
 
 export const CRITERION = {
   pause: '#6364.2cf6f3f4 "Pause the run" pauses it as `deep work pause` does',
@@ -78,9 +78,12 @@ export async function stepClock(w: World, ms: number): Promise<void> {
 export async function stepThrough<T>(w: World, total: number, step: number, each: () => Promise<T | undefined>): Promise<T | undefined> {
   for (let gone = 0; gone < total; gone += step) {
     await stepClock(w, step);
-    await sleep(3 * SECOND);
-    const found = await each();
-    if (found !== undefined) return found;
+    const end = Date.now() + 3 * SECOND;
+    while (Date.now() < end) {
+      const found = await each();
+      if (found !== undefined) return found;
+      await sleep(SECOND);
+    }
   }
   return undefined;
 }

@@ -1,6 +1,6 @@
 import { test } from 'vitest';
 import {
-  asked, asksAfter, attemptsStarted, blocked, claudeAnswers, COVERED, CRITERION, MIN, must, openShop, optionOf, runOf, SECOND, shown, stepThrough, UNCOVERED, versionCalls, waitUntil,
+  asked, asksAfter, attemptsStarted, blocked, claudeAnswers, COVERED, CRITERION, MIN, must, openShop, optionOf, runOf, SECOND, shown, sleep, stepThrough, UNCOVERED, versionCalls, waitUntil,
 } from './helpers.ts';
 
 const SCOPE = 'work through #100, #101 and #102 with Claude Code, one at a time';
@@ -24,7 +24,8 @@ test(CRITERION.pause, async () => {
 
   claudeAnswers(w, COVERED);
   await stepThrough(w, MENDED_FOR, MIN, async () => undefined);
-  await new Promise((resolve) => setTimeout(resolve, 10 * SECOND));
+  const settled = Date.now() + 10 * SECOND;
+  while (Date.now() < settled && !attemptsStarted(await w.events(), ask).length) await sleep(SECOND);
   const started = attemptsStarted(await w.events(), ask);
   must(started.length === 0, `after "Pause the run" on ask:${stuck.id}, the run ${ask} started ${started.length} attempt(s) once Claude Code was back on ${COVERED}, where deep work pause starts none: ${started.map((e) => `${e.kind} #${String(e.data.issue)}`).join(', ')}`);
 

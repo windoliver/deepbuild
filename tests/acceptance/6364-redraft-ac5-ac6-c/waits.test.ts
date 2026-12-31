@@ -3,7 +3,7 @@ import {
   approveRun as approveQueueRun, claimWaitingForASlot, holdBothCheckSlots, judgeOpenPulls, namesTheQueue, openShop as openQueueShop, RUN_ISSUE as QUEUED_ISSUE, stepHubClock, WAITED_MIN,
 } from '../5168-redraft-a/helpers.ts';
 import {
-  approveRun, asked, asksAfter, attemptsStarted, blocked, CRITERION, HOUR, hubNow, MIN, must, newestRow, openShop, reportWindow, rowWords, SECOND, signIn, stepThrough, type Line, type World,
+  approveRun, asked, asksAfter, attemptsStarted, blocked, CRITERION, HOUR, hubNow, MIN, must, newestRow, openShop, reportWindow, rowWords, SECOND, signIn, sleep, stepThrough, type Line, type World,
 } from './helpers.ts';
 
 const QUIET_FOR = 8 * HOUR;
@@ -23,7 +23,8 @@ async function judgeQuiet(w: World, ask: string, issue: number, what: string, wa
     else if (row && lost === undefined) held = hubNow(w) - began;
     return undefined;
   });
-  await new Promise((resolve) => setTimeout(resolve, 10 * SECOND));
+  const settled = Date.now() + 10 * SECOND;
+  while (Date.now() < settled && !(await asksAfter(w, ask)).length) await sleep(SECOND);
   if (held < QUIET_FOR - STEP) blocked(`the run ${ask} waited only for ${what} for ${Math.floor(held / MIN)} min of the hub's clock, not 8 hours: ${lost ?? 'no row'}`);
   const asks = await asksAfter(w, ask);
   must(asks.length === 0, `the run ${ask}, waiting only for ${what}, raised ${asks.length} ask(s) in 8 hours on the hub's clock: ${asked(asks)}`);
