@@ -1,9 +1,11 @@
+mod bricks;
 pub(crate) mod smoke;
 
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
 use deep_canvas::color::{linear_to_oklab, LinearRgb};
+use deep_canvas_scene3d::medium::bricks::Bricks;
 use deep_canvas_scene3d::scene::Scene;
 use deep_canvas_scene3d::volume::{Data, Grid, Kind, Volume};
 use deep_gpu::counted::{CountedView as _, Written};
@@ -11,7 +13,8 @@ use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 
-use crate::{pipeline, LINEAR};
+use crate::readback::read_back;
+use crate::{buffer_entry, pipeline, LINEAR};
 
 pub use deep_canvas_scene3d::module::DATA_VOLUME_PASS as DATA_PASS;
 pub const PLANTED: [&str; 4] = [
@@ -21,6 +24,7 @@ pub const PLANTED: [&str; 4] = [
     "data_max_first_above_threshold",
 ];
 const GRID: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
+const STEP_COUNTS: u64 = 8;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Planted {
@@ -96,7 +100,13 @@ pub(crate) struct March {
     pub(crate) entry: &'static str,
     pub(crate) uniform: u32,
     pub(crate) grid: u32,
+    pub(crate) sparse: Option<Sparse>,
     pub(crate) bytes: u64,
+}
+
+pub(crate) struct Sparse {
+    pub(crate) bricks: u32,
+    pub(crate) steps: u32,
 }
 
 pub(crate) const DATA: March = March {
@@ -104,12 +114,27 @@ pub(crate) const DATA: March = March {
     entry: "data_volume_fs",
     uniform: 33,
     grid: 34,
+    sparse: None,
     bytes: std::mem::size_of::<DataUniform>() as u64,
 };
 
+pub(crate) enum Voxels<'a> {
+    Dense(&'a Arc<Grid>),
+    Bricks(&'a Bricks),
+}
+
+impl Voxels<'_> {
+    fn sha(&self) -> &str {
+        match self {
+            Voxels::Dense(g) => &g.sha,
+            Voxels::Bricks(b) => &b.sha,
+        }
+    }
+}
+
 pub(crate) struct Marched<'a, U> {
     pub(crate) uniform: U,
-    pub(crate) grid: &'a Arc<Grid>,
+    pub(crate) voxels: Voxels<'a>,
     pub(crate) dims: [u32; 3],
 }
 
@@ -122,7 +147,7 @@ pub(crate) fn marched<'a>(
         .filter_map(|(v, d)| {
             Some(Marched {
                 uniform: uniform(v, d, slices_alone, planted),
-                grid: d.values.as_ref()?,
+                voxels: Voxels::Dense(d.values.as_ref()?),
                 dims: d.dims,
             })
         })
@@ -132,9 +157,10 @@ pub(crate) fn marched<'a>(
 struct Slot {
     uniform: wgpu::Buffer,
     written: Written,
-    grid: Arc<Grid>,
+    sha: String,
     dims: [u32; 3],
     view: wgpu::TextureView,
+    bricks: wgpu::TextureView,
     bind: Option<(wgpu::TextureView, wgpu::BindGroup)>,
 }
 
@@ -143,6 +169,7 @@ pub struct Pass {
     layout: wgpu::BindGroupLayout,
     pipeline: wgpu::RenderPipeline,
     slots: Vec<Slot>,
+    steps: Option<wgpu::Buffer>,
 }
 
 impl Pass {
@@ -163,40 +190,51 @@ impl Pass {
     ) -> Self {
         let d = &device.device;
         let fragment = wgpu::ShaderStages::FRAGMENT;
+        let texture = |binding, sample_type, view_dimension| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: fragment,
+            ty: wgpu::BindingType::Texture {
+                sample_type,
+                view_dimension,
+                multisampled: false,
+            },
+            count: None,
+        };
+        let unfiltered = wgpu::TextureSampleType::Float { filterable: false };
+        let mut entries = vec![
+            texture(
+                31,
+                wgpu::TextureSampleType::Depth,
+                wgpu::TextureViewDimension::D2,
+            ),
+            buffer_entry(march.uniform, fragment, wgpu::BufferBindingType::Uniform),
+            texture(march.grid, unfiltered, wgpu::TextureViewDimension::D3),
+        ];
+        if let Some(s) = &march.sparse {
+            entries.push(texture(
+                s.bricks,
+                wgpu::TextureSampleType::Uint,
+                wgpu::TextureViewDimension::D3,
+            ));
+            entries.push(buffer_entry(
+                s.steps,
+                fragment,
+                wgpu::BufferBindingType::Storage { read_only: false },
+            ));
+        }
         let layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some(march.name),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 31,
-                    visibility: fragment,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Depth,
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: march.uniform,
-                    visibility: fragment,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: march.grid,
-                    visibility: fragment,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                        view_dimension: wgpu::TextureViewDimension::D3,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-            ],
+            entries: &entries,
+        });
+        let steps = march.sparse.as_ref().map(|_| {
+            d.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("scene3d smoke steps"),
+                size: STEP_COUNTS,
+                usage: wgpu::BufferUsages::STORAGE
+                    | wgpu::BufferUsages::COPY_SRC
+                    | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
         });
         let blend = wgpu::BlendState {
             color: wgpu::BlendComponent {
@@ -231,10 +269,25 @@ impl Pass {
             layout,
             pipeline,
             slots: Vec::new(),
+            steps,
         }
     }
 
-    fn upload(device: &Device, name: &str, dims: [u32; 3], grid: &Arc<Grid>) -> wgpu::TextureView {
+    pub(crate) fn steps(&self, device: &Device) -> Option<[u32; 2]> {
+        let steps = self.steps.as_ref().filter(|_| self.drawn())?;
+        let read = read_back(device, "scene3d smoke steps back", STEP_COUNTS, |e, to| {
+            e.copy_buffer_to_buffer(steps, 0, to, 0, STEP_COUNTS);
+        })?;
+        Some(bytemuck::pod_read_unaligned(&read))
+    }
+
+    fn upload(
+        device: &Device,
+        name: &str,
+        dims: [u32; 3],
+        format: wgpu::TextureFormat,
+        texels: &[u8],
+    ) -> wgpu::TextureView {
         let size = wgpu::Extent3d {
             width: dims[0],
             height: dims[1],
@@ -246,7 +299,7 @@ impl Pass {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D3,
-            format: GRID,
+            format,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -257,10 +310,10 @@ impl Pass {
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
             },
-            bytemuck::cast_slice(&grid.values),
+            texels,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(4 * dims[0]),
+                bytes_per_row: format.block_copy_size(None).map(|b| b * dims[0]),
                 rows_per_image: Some(dims[1]),
             },
             size,
@@ -268,14 +321,38 @@ impl Pass {
         texture.counted_view(&Default::default())
     }
 
+    fn held(&self, device: &Device, d: (&Voxels<'_>, [u32; 3])) -> [wgpu::TextureView; 2] {
+        let name = self.march.name;
+        let half = wgpu::TextureFormat::R16Float;
+        let slots = wgpu::TextureFormat::R32Uint;
+        match d {
+            (Voxels::Dense(g), dims) => [
+                Self::upload(device, name, dims, GRID, bytemuck::cast_slice(&g.values)),
+                Self::upload(device, name, [1; 3], slots, &[0; 4]),
+            ],
+            (Voxels::Bricks(b), _) => {
+                let (dims, halves) = bricks::pool(b);
+                [
+                    Self::upload(device, name, dims, half, bytemuck::cast_slice(&halves)),
+                    Self::upload(
+                        device,
+                        name,
+                        b.counts(),
+                        slots,
+                        bytemuck::cast_slice(&bricks::cells(b)),
+                    ),
+                ]
+            }
+        }
+    }
+
     pub(crate) fn prepare<U: Pod>(&mut self, device: &Device, drawn: &[Marched<'_, U>]) {
         self.slots.truncate(drawn.len());
         for (k, d) in drawn.iter().enumerate() {
-            let grid = d.grid;
-            let fresh =
-                (self.slots.get(k)).is_none_or(|s| s.grid.sha != grid.sha || s.dims != d.dims);
+            let sha = d.voxels.sha();
+            let fresh = (self.slots.get(k)).is_none_or(|s| s.sha != sha || s.dims != d.dims);
             if fresh {
-                let view = Self::upload(device, self.march.name, d.dims, grid);
+                let [view, bricks] = self.held(device, (&d.voxels, d.dims));
                 let slot = Slot {
                     uniform: device.device.create_buffer(&wgpu::BufferDescriptor {
                         label: Some(self.march.name),
@@ -284,9 +361,10 @@ impl Pass {
                         mapped_at_creation: false,
                     }),
                     written: Written::default(),
-                    grid: grid.clone(),
+                    sha: sha.to_string(),
                     dims: d.dims,
                     view,
+                    bricks,
                     bind: None,
                 };
                 if k < self.slots.len() {
@@ -317,23 +395,34 @@ impl Pass {
         }
         for s in &mut self.slots {
             if s.bind.as_ref().is_none_or(|(d, _)| d != depth) {
+                let mut entries = vec![
+                    wgpu::BindGroupEntry {
+                        binding: 31,
+                        resource: wgpu::BindingResource::TextureView(depth),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: self.march.uniform,
+                        resource: s.uniform.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: self.march.grid,
+                        resource: wgpu::BindingResource::TextureView(&s.view),
+                    },
+                ];
+                if let (Some(at), Some(steps)) = (&self.march.sparse, &self.steps) {
+                    entries.push(wgpu::BindGroupEntry {
+                        binding: at.bricks,
+                        resource: wgpu::BindingResource::TextureView(&s.bricks),
+                    });
+                    entries.push(wgpu::BindGroupEntry {
+                        binding: at.steps,
+                        resource: steps.as_entire_binding(),
+                    });
+                }
                 let bind = device.device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some(self.march.name),
                     layout: &self.layout,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 31,
-                            resource: wgpu::BindingResource::TextureView(depth),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: self.march.uniform,
-                            resource: s.uniform.as_entire_binding(),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: self.march.grid,
-                            resource: wgpu::BindingResource::TextureView(&s.view),
-                        },
-                    ],
+                    entries: &entries,
                 });
                 s.bind = Some((depth.clone(), bind));
             }
@@ -348,7 +437,11 @@ impl Pass {
             lights.clone(),
         );
         let name = self.march.name;
+        let steps = self.steps.clone();
         Some(Box::new(move |encoder| {
+            if let Some(steps) = &steps {
+                encoder.clear_buffer(steps, 0, None);
+            }
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(name),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {

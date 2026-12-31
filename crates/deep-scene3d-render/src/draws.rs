@@ -48,7 +48,7 @@ fn named(
 
 impl Renderer {
     pub(crate) fn count_draws(&mut self, scene: &Scene) {
-        self.counts.fallbacks = crate::lobe_table::fallbacks_of(scene, self.volumes_off);
+        self.counts.fallbacks = crate::lobe_table::fallbacks_of(scene, self.volumes.off);
         let mut draws = std::mem::take(&mut self.spare_draws);
         let mut drawn = 0;
         for layer in &scene.layers {

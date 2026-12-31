@@ -2104,7 +2104,7 @@ impl Renderer {
             shafting: false,
             volumer: None,
             data_volumer: None,
-            volumes_off: false,
+            volumes: volumes::Switches::default(),
             froxel_region: None,
             hidden_puffs: Vec::new(),
             doffer: None,
@@ -3517,7 +3517,7 @@ impl Renderer {
     /// A solid's lobe table index above the adjust's, 0 without lobes, or `None` when its lobes
     /// aren't in this frame's table (#428).
     fn lobe_slot(&self, s: &Solid) -> Option<u32> {
-        let lobes = (s.material.as_ref()).map(|m| drawn_lobes(s, &m.lobes, self.volumes_off));
+        let lobes = (s.material.as_ref()).map(|m| drawn_lobes(s, &m.lobes, self.volumes.off));
         // A part whose operator writes a lobe has its entry while that lobe sits at 0 (#486).
         let on = |l: &light::Lobes| l.on() || op_writes(s, gpu::TABLE_LOBES);
         let (Some(m), Some(lobes)) = (s.material.as_ref(), lobes.filter(on)) else {
@@ -4459,7 +4459,7 @@ impl Renderer {
             .layers
             .iter()
             .flat_map(|l| &l.solids)
-            .filter(|s| spreads(s) && !self.volumes_off && self.recorded.has(PassSet::SUBSURFACE))
+            .filter(|s| spreads(s) && !self.volumes.off && self.recorded.has(PassSet::SUBSURFACE))
             .collect();
         let made = self.subsurface.as_ref().is_some_and(|s| s.size == internal);
         if made == spreading.is_empty() {
@@ -4812,7 +4812,7 @@ impl Renderer {
             k as u32 + 1
         };
         // Its lobes' entry in the frame's lobe table, 0 for none (#428), above the adjust's.
-        let (lobe_table, hairs, off) = (&mut self.lobe_table, &self.hairs, self.volumes_off);
+        let (lobe_table, hairs, off) = (&mut self.lobe_table, &self.hairs, self.volumes.off);
         let mut lobes_of = |s: &Solid| -> u32 {
             let off = off || through.is_some() && spreads(s);
             let lobes = s.material.as_ref().map(|m| drawn_lobes(s, &m.lobes, off));

@@ -8,6 +8,7 @@ use deep_canvas_scene3d::medium::estimate::Tally;
 use deep_canvas_scene3d::medium::track::{Rng, Tracker};
 use deep_canvas_scene3d::medium::{Field, Lattice, Medium, Proof, Region};
 use deep_canvas_scene3d::scene::{evaluate_with, Labels};
+use deep_canvas_scene3d::volume::Kind;
 use serde_json::json;
 
 const DIMS: [usize; 3] = [40, 24, 21];
@@ -163,7 +164,7 @@ fn an_asset_that_breaks_its_own_rules_is_refused_by_name() {
 }
 
 #[test]
-fn a_scene_refuses_a_sparse_grid_by_its_volume_until_a_view_draws_one() {
+fn a_scene_holds_a_smoke_whose_grid_is_sparse_with_the_bricks_of_its_asset() {
     let sha = "a".repeat(64);
     let doc = json!({"size": [64, 64], "camera": "cam", "items": {
         "plume": {"kind": "volume@1", "params": {"kind": "smoke", "grid": sha}},
@@ -172,11 +173,12 @@ fn a_scene_refuses_a_sparse_grid_by_its_volume_until_a_view_draws_one() {
     let look = Look3::read(&json!({"roles": {}})).unwrap();
     let held = |bytes: Vec<u8>| {
         let read = |asked: &str| (asked == sha).then(|| bytes.clone());
-        evaluate_with(&doc, 0, &look, &mut Labels::new(), &read).map(|_| ())
+        let scene = evaluate_with(&doc, 0, &look, &mut Labels::new(), &read);
+        scene.map(|s| s.media.items.into_iter().map(|v| v.kind).collect::<Vec<_>>())
     };
-    assert!(held(vec![0; 64]).is_ok());
-    let refused = held(asset(1 << 20)).unwrap_err();
-    assert_eq!(refused.code, "path_undefined");
-    let named = refused.path.starts_with("items/plume/params/grid");
-    assert!(named, "{}", refused.path);
+    assert!(matches!(held(vec![0; 64]).unwrap()[..], [Kind::Smoke(_)]));
+    let [Kind::Sparse(_, bricks)] = &held(asset(1 << 20)).unwrap()[..] else {
+        panic!("the scene holds no sparse smoke");
+    };
+    assert_eq!(*bricks, Bricks::read(&sha, &asset(1 << 20)).unwrap());
 }

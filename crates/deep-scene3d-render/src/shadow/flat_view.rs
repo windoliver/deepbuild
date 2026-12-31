@@ -91,7 +91,7 @@ pub(crate) fn maps(
 
 fn shows_light_in_the_air(scene: &Scene) -> bool {
     let shafts = (scene.sky.as_ref()).is_some_and(|sky| sky.shafts.is_some());
-    let smoke = (scene.media.items.iter()).any(|v| matches!(v.kind, Kind::Smoke(_)));
+    let smoke = (scene.media.items.iter()).any(|v| matches!(v.kind, Kind::Smoke(_) | Kind::Sparse(..)));
     shafts || smoke || scene.fog_grid().is_some()
 }
 
