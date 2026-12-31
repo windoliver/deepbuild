@@ -742,7 +742,11 @@ impl Match {
 
     /// The connection ended: a match still going ends as left.
     pub fn disconnected(&mut self) {
-        if let Some(copy) = self.copy.as_mut() {
+        if self.finding && self.game.is_none() {
+            self.finding = false;
+            self.no_find = true;
+            self.state = State::Open;
+        } else if let Some(copy) = self.copy.as_mut() {
             copy.leave();
             self.state = copy.ended().unwrap_or(State::Ended("left".into()));
         } else if self.state == State::Joined {
