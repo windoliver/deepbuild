@@ -1,6 +1,6 @@
 import type { HookMeta } from './wire.js';
 
-export const STOP_BEHIND_ITS_HOOK = "DeepBuild hasn't judged this stop yet: its hook is still behind the hook replay. Its claim is made once the hook is in the record, and its verdict lands then.";
+const STOP_BEHIND_ITS_HOOK = "DeepBuild hasn't judged this stop yet: its hook is still waiting behind the hooks before it. Its claim is made once the hook is in the record, and its verdict lands then.";
 
 export async function stopBehindItsHook(meta: HookMeta, hooked: Promise<unknown> | undefined, until: number, judgeLater: () => Promise<void>): Promise<{ message: string } | undefined> {
   if (meta.event !== 'Stop' || !hooked) {

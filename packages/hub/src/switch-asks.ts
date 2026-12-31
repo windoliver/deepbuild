@@ -3,9 +3,8 @@ import type { GateRecord } from './gate-record.js';
 import { DAY } from './hub-shared.js';
 import type { StopJudgingOptions } from './stop-judging-options.js';
 
-export type OffSwitch = { name: string; state: 'off' | 'unset' };
+type OffSwitch = { name: string; state: 'off' | 'unset' };
 
-/** Asks you once whether a switch the change adds stays off where it's deployed (#325). */
 export class SwitchAsks {
   private switching: Promise<unknown> = Promise.resolve();
   constructor(private readonly options: StopJudgingOptions, private readonly gateRecord: GateRecord) {}
