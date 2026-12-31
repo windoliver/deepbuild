@@ -42,7 +42,7 @@ fn input_references(record: &Value) -> Vec<String> {
         Value::String(one) => vec![one.clone()],
         Value::Object(by_name) => {
             let one_or_many = by_name.values().flat_map(|given| match given {
-                Value::Array(many) => many.iter().collect(),
+                Value::Array(many) => many.iter().collect::<Vec<_>>(),
                 one => vec![one],
             });
             let hashes = one_or_many.filter_map(Value::as_str);
