@@ -360,7 +360,7 @@ impl Hub<'_> {
                 let row = match (applied, named(&with, &pushed, kind, target), kind) {
                     (true, _, _) => applied_row(d),
                     (false, false, _) => not_applied(d, "no_target"),
-                    (false, true, "jump") => not_applied(d, "not_grounded"),
+                    (false, true, "jump") => not_applied(d, "no_effect"),
                     (false, true, _) => not_applied(d, "no_effect"),
                 };
                 inputs.push(row);
