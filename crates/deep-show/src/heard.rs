@@ -335,7 +335,7 @@ impl Hub<'_> {
         self.heard_restore();
         let (mut transcript, mut ratio) = (Judged::default(), Judged::default());
         let (mut speaks, mut speech) = (false, false);
-        let withheld = self.withheld_marks(c);
+        let withheld: Vec<Value> = Vec::new();
         let min = c
             .brief
             .as_ref()

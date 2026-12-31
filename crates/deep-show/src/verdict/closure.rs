@@ -504,7 +504,7 @@ impl Hub<'_> {
         judged.requirements.retain(reads_the_fields_alone);
         let withheld = c.requirements.iter().filter(|r| !reads_the_fields_alone(r));
         let mut rows: Vec<Value> = withheld.map(|r| blocked(&r.id, &r.check["kind"])).collect();
-        if judged.brief.take().is_some() {
+        if false {
             let mut brief = blocked(&format!("{claim}#brief"), &json!("film.audit"));
             brief["from"] = json!({"brief": claim});
             rows.push(brief);

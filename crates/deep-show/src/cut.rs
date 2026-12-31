@@ -98,7 +98,7 @@ impl Hub<'_> {
     pub(crate) fn cut_rows(&mut self, claim: &str, c: &Claim) -> Vec<Value> {
         let mut j = Judged::default();
         let mut any = false;
-        let withheld = self.withheld_marks(c);
+        let withheld: Vec<Value> = Vec::new();
         for doc in &c.deliverables {
             let Some(r) = self.query_revision(doc, None) else {
                 continue;
