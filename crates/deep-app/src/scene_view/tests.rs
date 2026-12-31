@@ -140,6 +140,60 @@ fn a_shot_draws_in_the_look_it_names_from_its_cut_on() {
 }
 
 #[test]
+fn a_scene_whose_picture_is_gone_opens_and_names_it_until_a_revision_brings_it() {
+    let (gone, stored) = ("a".repeat(64), "b".repeat(64));
+    let read = |of: &str| (of == stored).then(Vec::new);
+    let of = |paper: Value| {
+        json!({"size": [320, 240], "camera": "cam",
+        "requires": {"modules": {"scene3d": "^1", "effects": "^1"}},
+        "items": {
+            "cam": {"kind": "camera@1", "params": {"position": [0, 2, 9], "target": [0, 0, 0], "fov": 40}},
+            "paper": {"kind": "material@1", "params": paper},
+            "box": {"kind": "mark.box@1", "params": {"size": [1, 1, 1]}, "material": "paper"},
+        }})
+    };
+    let mapped = |sha: &str| of(json!({"maps": {"base_color": sha}}));
+    let operated = |sha: &str| {
+        let mut doc = of(json!({"op": "photo"}));
+        doc["items"]["photo"] = json!({"kind": "gpu.material@1", "params": {
+            "origin": "composed", "about": "A picture on a box.",
+            "inputs": {"picture": {"type": "texture", "from": {"texture": sha}}},
+            "steps": {"uv": {"op": "uv0@1"},
+                "seen": {"op": "sample@1", "args": {"tex": "picture", "uv": "uv"}},
+                "color": {"op": "split@1", "args": {"x": "seen", "pick": "xyz"}}},
+            "outputs": {"base_color": "color"}, "cost": {"ns_per_px": 50}}});
+        doc
+    };
+    let told = |doc: Value| {
+        let held = super::load(doc, None, &read).unwrap_or_else(|why| panic!("{why:?}"));
+        let (mut labels, mut maps) = (super::Labels::new(), super::maps::Stored(&read));
+        let none = super::Offsets::default();
+        let at = (0, false);
+        super::evaluated(
+            &held,
+            at,
+            [320, 240],
+            &none,
+            &mut labels,
+            &read,
+            &mut maps,
+        )
+        .err()
+        .map(|why| why.recorded)
+    };
+    for (doc, at) in [
+        (
+            &mapped as &dyn Fn(&str) -> Value,
+            "items/paper/params/maps/base_color",
+        ),
+        (&operated, "items/photo/params/inputs/picture/from/texture"),
+    ] {
+        assert_eq!(told(doc(&gone)), Some(format!("asset_missing: {at}")));
+        assert_eq!(told(doc(&stored)), None);
+    }
+}
+
+#[test]
 fn a_frame_fits_its_room_at_the_documents_own_shape() {
     assert_eq!(fitted(&json!({"size": [480, 360]}), [960, 720]), [960, 720]);
     assert_eq!(fitted(&json!({"size": [960, 540]}), [800, 600]), [800, 450]);

@@ -1,6 +1,6 @@
 mod common;
 
-use common::Store;
+use common::{Side, Store};
 use serde_json::{json, Value};
 
 const DOC: &str = "01JB1790000000000000000001";
@@ -40,7 +40,7 @@ fn worn_by_a_box(texture: Value, sample: Value) -> Value {
         2.0,
         json!({
             "photo": {"kind": "gpu.material@1", "params": {
-                "kind": "material", "origin": "composed", "about": "A picture on a box.",
+                "origin": "composed", "about": "A picture on a box.",
                 "inputs": {"picture": {"type": "texture", "from": {"texture": texture}}},
                 "steps": {
                     "uv": {"op": "uv0@1"},
@@ -77,11 +77,27 @@ fn one_unit_far_away(program: &str, picture: &str) -> Value {
     )
 }
 
-fn drawn(root: &Store, mut document: Value, picture: &str) -> Value {
-    document["assets"] = json!({"picture": {"sha256": picture, "license": "CC0-1.0"}});
-    let call = json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document,
-        "t": "0.5s", "size": [64, 64], "include": ["pixels", "issues"]});
-    common::replies(&common::scenario(&root.0, &[DOC], json!([call]))).remove(0)
+fn opened(root: &Store, recorded: Value) -> Side {
+    Side::open(json!({"evidence": root.0, "record": {}, "packs": [],
+        "sessions": {"alpha": {"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}}},
+        "panels": {"main": {"rect": [0, 0, 640, 640]}},
+        "docs": {DOC: {"panel": "main", "recorded": recorded}}}))
+}
+
+fn shown(side: &mut Side, document: Value) -> Value {
+    side.line(json!({"call": {"call": "deep_show", "session": "alpha", "doc": DOC,
+        "document": document, "t": "0.5s", "size": [64, 64], "include": ["pixels", "issues"]}}))
+}
+
+fn as_recorded(presented: &Value) -> Value {
+    let of = |field: &str| presented["writer"][field].as_str().expect("its writer");
+    json!({"rev": presented["rev"], "writer": format!("{}:{}", of("kind"), of("id")),
+        "patch": presented["patch"], "hash": presented["hash"]})
+}
+
+fn middle_and_corner(root: &Store, reply: &Value) -> Option<[[u8; 3]; 2]> {
+    let still = common::picture(&root.0, reply["snapshots"][0]["sha256"].as_str()?).to_rgb8();
+    Some([[32, 32], [1, 1]].map(|[x, y]| still.get_pixel(x, y).0))
 }
 
 fn names(reply: &Value, path: &str) -> bool {
@@ -91,47 +107,92 @@ fn names(reply: &Value, path: &str) -> bool {
         .any(|i| i["code"] == "asset_missing" && i["path"] == path)
 }
 
-fn drawn_when_stored_and_refused_when_not(
+fn is_named_when_gone_and_mended_by_a_revision_that_holds_it(
     test: &str,
     path: &str,
+    gone: &str,
     document: impl Fn(&Store, &str) -> Value,
 ) {
     let root = Store::new(&format!("1790-{test}"));
     let picture = common::put(&root.0, &white());
-    let whole = drawn(&root, document(&root, &picture), &picture);
-    assert_eq!(whole["outcome"], "presented", "with its picture: {whole}");
-    let sha = whole["snapshots"][0]["sha256"].as_str();
-    let sha = sha.unwrap_or_else(|| panic!("a still: {whole}"));
-    let still = common::picture(&root.0, sha).to_rgb8();
+    let whole = document(&root, &picture);
+    let is_drawn = |answer: &Value| {
+        let reply = &answer["reply"];
+        assert_eq!(reply["outcome"], "presented", "with its picture: {answer}");
+        let drawn = middle_and_corner(&root, reply);
+        let [middle, corner] = drawn.unwrap_or_else(|| panic!("a still: {answer}"));
+        assert_ne!(middle, corner, "the picture is drawn in the middle");
+    };
+    is_drawn(&shown(&mut opened(&root, json!([])), whole.clone()));
+
+    let first = shown(&mut opened(&root, json!([])), document(&root, gone));
+    let reply = &first["reply"];
     assert_ne!(
-        still.get_pixel(32, 32),
-        still.get_pixel(1, 1),
-        "the picture is drawn in the middle"
+        reply["outcome"],
+        "presented",
+        "without its picture, the middle and the corner drawn: {:?}",
+        middle_and_corner(&root, reply)
+    );
+    assert!(
+        names(reply, path),
+        "asset_missing is named at {path}: {reply}"
     );
 
-    let gone = "a1".repeat(32);
-    let refused = drawn(&root, document(&root, &gone), &gone);
-    assert_ne!(refused["outcome"], "presented", "{refused}");
+    let kept = json!([as_recorded(&first["presented"])]);
+    let mut reopened = opened(&root, kept);
+    let held = reopened.line(json!({"call": {"call": "presented", "doc": DOC}}));
+    assert_eq!(held["presented"]["rev"], 1, "it opens again: {held}");
+    let back = reopened.line(json!({"call": {"call": "render_back", "session": "alpha", "doc": DOC,
+        "t": "0.5s", "rev": 1, "size": [64, 64]}}));
     assert!(
-        names(&refused, path),
-        "asset_missing is named at {path}: {refused}"
+        names(&back["reply"], path),
+        "asset_missing is named at {path} once reopened: {back}"
+    );
+    let mended = shown(&mut reopened, whole);
+    assert_eq!(mended["reply"]["rev"], 2, "{mended}");
+    is_drawn(&mended);
+}
+
+fn gone() -> String {
+    "a1".repeat(32)
+}
+
+#[test]
+fn a_materials_map_that_is_gone_is_refused_at_its_map() {
+    is_named_when_gone_and_mended_by_a_revision_that_holds_it(
+        "map",
+        "items/paper/params/maps/base_color",
+        &gone(),
+        |_, picture| {
+            scene(
+                2.0,
+                json!({
+                    "paper": {"kind": "material@1", "params": {"base_color": [1, 1, 1, 1],
+                        "unlit": true, "maps": {"base_color": picture}}},
+                    "card": {"kind": "mark.box@1", "params": {"size": [1, 1, 0.02]},
+                        "at": {"pos": [0, 0, 0]}, "material": "paper"},
+                }),
+            )
+        },
     );
 }
 
 #[test]
 fn an_operators_picture_that_is_gone_is_refused_at_its_input() {
-    drawn_when_stored_and_refused_when_not(
+    is_named_when_gone_and_mended_by_a_revision_that_holds_it(
         "operator",
         "items/photo/params/inputs/picture/from/texture",
+        &gone(),
         |_, picture| worn_by_a_box(json!(picture), json!({"tex": "picture", "uv": "uv"})),
     );
 }
 
 #[test]
 fn a_layer_of_an_operators_pictures_that_is_gone_is_refused_at_that_layer() {
-    drawn_when_stored_and_refused_when_not(
+    is_named_when_gone_and_mended_by_a_revision_that_holds_it(
         "layer",
         "items/photo/params/inputs/picture/from/texture/layers/1",
+        &gone(),
         |root, picture| {
             let first = common::put(&root.0, &white());
             worn_by_a_box(
@@ -144,9 +205,10 @@ fn a_layer_of_an_operators_pictures_that_is_gone_is_refused_at_that_layer() {
 
 #[test]
 fn a_units_icon_that_is_gone_is_refused_at_its_band() {
-    drawn_when_stored_and_refused_when_not(
+    is_named_when_gone_and_mended_by_a_revision_that_holds_it(
         "icon",
         "items/units/lod/bands/0/params/image/assets/0",
+        &gone(),
         |root, picture| {
             let always_live = common::COUNTER.replace(ADDS_ONE, IS_ONE);
             let program = common::put(&root.0, &common::unhex(&always_live));
@@ -157,14 +219,15 @@ fn a_units_icon_that_is_gone_is_refused_at_its_band() {
 
 #[test]
 fn a_picture_named_in_capitals_that_is_gone_is_refused_at_its_field() {
-    drawn_when_stored_and_refused_when_not(
+    is_named_when_gone_and_mended_by_a_revision_that_holds_it(
         "capitals",
         "items/shot/params/asset",
+        &gone().to_ascii_uppercase(),
         |_, picture| {
             scene(
                 2.0,
                 json!({"shot": {"kind": "mark.image@1", "at": {"pos": [0, 0, 0]}, "params": {
-                    "asset": picture.to_ascii_uppercase(), "alt": "A white square",
+                    "asset": picture, "alt": "A white square",
                     "size": [1, 1], "size_space": "world"}}}),
             )
         },
