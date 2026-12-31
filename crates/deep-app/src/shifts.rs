@@ -32,5 +32,15 @@ pub fn kept(held: Shifts, keys: bool) -> Shifts {
     }
 }
 
+pub fn let_go(held: Shifts, send: impl FnMut(&'static str, &'static str) -> bool) -> Shifts {
+    let _ = (held, send);
+    Shifts::default()
+}
+
+pub fn settle(owed: Shifts, send: impl FnMut(&'static str, &'static str) -> bool) -> Shifts {
+    let _ = send;
+    owed
+}
+
 #[cfg(test)]
 mod tests;

@@ -273,6 +273,7 @@ pub struct CanvasPanel {
     viewer: crate::viewer::Viewer,
     focus: Option<FocusHandle>,
     shifts: Shifts,
+    owed: Shifts,
     /// #1815: the item ⌘F's match is in, as `outline` gives a selection's boxes.
     found: Option<[f32; 4]>,
     scale: Option<f32>,
@@ -327,6 +328,7 @@ impl CanvasPanel {
             viewer: Default::default(),
             focus: None,
             shifts: Shifts::default(),
+            owed: Shifts::default(),
             found: None,
             scale: None,
         }
@@ -528,12 +530,20 @@ impl CanvasPanel {
     }
 
     fn key(&mut self, key: &Keystroke, phase: &str, cx: &mut Context<Self>) {
+        self.settle(cx);
         if let Some((code, name)) = crate::viewer::code(&key.key) {
             self.send_key(&code, &name, phase, cx);
         }
     }
 
+    fn settle(&mut self, cx: &mut Context<Self>) {
+        let owed = std::mem::take(&mut self.owed);
+        let send = |code, phase| self.send_key(code, "Shift", phase, cx);
+        self.owed = crate::shifts::settle(owed, send);
+    }
+
     fn shift_to(&mut self, now: Shifts, cx: &mut Context<Self>) {
+        self.settle(cx);
         for (code, phase) in crate::shifts::moves(self.shifts, now) {
             if self.send_key(code, "Shift", phase, cx) {
                 self.shifts = crate::shifts::told(self.shifts, code, phase);
@@ -995,10 +1005,14 @@ fn in_panel(rect: [f32; 4], panel: Bounds<Pixels>) -> impl Fn([f32; 4]) -> Bound
 impl Render for CanvasPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let keys = self.focus.as_ref().is_some_and(|f| f.is_focused(window));
-        let kept = crate::shifts::kept(self.shifts, keys);
-        if kept != self.shifts {
-            self.shift_to(kept, cx);
-            self.shifts = kept;
+        if crate::shifts::kept(self.shifts, keys) != self.shifts {
+            let held = std::mem::take(&mut self.shifts);
+            let owed =
+                crate::shifts::let_go(held, |code, phase| self.send_key(code, "Shift", phase, cx));
+            self.owed = Shifts {
+                left: self.owed.left || owed.left,
+                right: self.owed.right || owed.right,
+            };
         }
         #[cfg(feature = "canvas-fixture")]
         let keeps = crate::canvas_fixture::keeps_old_picture() && self.scale.is_some();

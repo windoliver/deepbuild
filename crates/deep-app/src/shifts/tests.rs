@@ -1,4 +1,4 @@
-use super::{kept, moves, told};
+use super::{kept, let_go, moves, settle, told};
 use deep_canvas_input::actions::Live;
 use deep_shell::ui::Shifts;
 use serde_json::{json, Value};
@@ -101,5 +101,29 @@ fn only_a_move_the_piece_was_told_of_changes_what_it_holds() {
         told(LEFT, "ShiftRight", "down"),
         BOTH,
         "right Shift told down joins left"
+    );
+}
+
+#[test]
+fn a_shift_whose_up_was_refused_on_focus_loss_goes_up_before_the_next_key() {
+    let doc = piece();
+    let mut live = Live::of(&doc);
+    let mut n = 0;
+    let mut press = |live: &mut Live, code: &str, phase: &str| {
+        n += 1;
+        live.key(&doc, code, phase == "down", n, n as u32);
+        true
+    };
+    for (code, phase) in moves(NONE, LEFT) {
+        press(&mut live, code, phase);
+    }
+    let owed = let_go(LEFT, |_, _| false);
+    assert_eq!(owed, LEFT, "a Shift whose up was refused is owed");
+    let owed = settle(owed, |code, phase| press(&mut live, code, phase));
+    assert_eq!(owed, NONE, "the owed up is sent once a send goes through");
+    let j = live.key(&doc, "KeyJ", true, 100, 100);
+    assert!(
+        j.is_empty(),
+        "a plain J after focus is back completes no chord"
     );
 }
