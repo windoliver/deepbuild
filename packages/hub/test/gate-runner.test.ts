@@ -226,7 +226,7 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     release();
     await until(() => started.includes('claim:C'));
     await reached(() => ends.has('run2') && seen.get('claim:A')?.checks[0]?.never_started === true, "claim C's run started and claim A's check read never started");
-    expect([started, seen.get('claim:A')?.checks.map((c) => [c.outcome, c.never_started, c.reasons.includes('never started on this snapshot (newer_claim)')])], "the newest claim's run starts once the older ones are outdated").toEqual([['claim:A', 'claim:C'], [['pending', true, true]]]);
+    expect([started, seen.get('claim:A')?.checks.map((c) => [c.outcome, c.never_started, c.reasons.some((r) => r.endsWith(': never started on this snapshot (newer_claim)'))])], "the newest claim's run starts once the older ones are outdated").toEqual([['claim:A', 'claim:C'], [['pending', true, true]]]);
   }, 30_000);
 
   it("withdraws an older snapshot's slow run that has yet to start once a newer claim of the ask is made", async () => {
@@ -266,14 +266,14 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     await stop('claim:B');
     release();
     await reached(() => seen.get('claim:A')?.checks[0]?.never_started === true, "claim A's check read never started");
-    expect(seen.get('claim:A')?.checks.map((c) => [c.outcome, c.never_started, c.reasons.includes('never started on this snapshot (newer_claim)')]), "the withdrawn start's check reads never started for the newer claim, not missing").toEqual([['pending', true, true]]);
+    expect(seen.get('claim:A')?.checks.map((c) => [c.outcome, c.never_started, c.reasons.some((r) => r.endsWith(': never started on this snapshot (newer_claim)'))]), "the withdrawn start's check reads never started for the newer claim, not missing").toEqual([['pending', true, true]]);
   }, 30_000);
 
   it("starts an older snapshot's admitted run when the newer claim kept the tree, and the newer claim then runs its own", async () => {
     const started: string[] = [];
     let release!: () => void;
     const admitted = new Promise<void>((done) => { release = done; });
-    const { ends, ended, gate, stop } = gateOn([check], {
+    const { ends, gate, stop } = gateOn([check], {
       start: async (r) => {
         started.push(r.claim);
         await admitted;
@@ -355,7 +355,7 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     await stopFor('claim:C', 'task:1');
     release();
     await reached(() => seen.get('claim:A')?.checks[0]?.never_started === true, "claim A's check read never started");
-    expect(seen.get('claim:A')?.checks.map((c) => [c.outcome, c.never_started, c.reasons.includes('never started on this snapshot (newer_claim)')]), "the older run withdrawn for this ask's claim on the tree another ask took first reads never started for that claim").toEqual([['pending', true, true]]);
+    expect(seen.get('claim:A')?.checks.map((c) => [c.outcome, c.never_started, c.reasons.some((r) => r.endsWith(': never started on this snapshot (newer_claim)'))]), "the older run withdrawn for this ask's claim on the tree another ask took first reads never started for that claim").toEqual([['pending', true, true]]);
   }, 30_000);
 
   it("starts an older snapshot's admitted run when this ask's claim goes back to its tree after another ask's claim changed it", async () => {
