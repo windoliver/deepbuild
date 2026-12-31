@@ -162,7 +162,7 @@ fn body_changes(world: &str, with: &Value, without: &Value, steps: [u64; 2], out
 fn entry_at(track: &[Value], h: i64, step: u64, seq: u64) -> Option<usize> {
     let of_step =
         |e: &Value| e["control"].is_string() && stamped(e["t"].as_i64().unwrap_or(0), h) == step;
-    let mut entries = track.iter().enumerate().filter(|(_, e)| of_step(e));
+    let mut entries = track.iter().enumerate().filter(|(_, e)| of_step(e)).rev();
     entries.nth(seq as usize).map(|(at, _)| at)
 }
 
