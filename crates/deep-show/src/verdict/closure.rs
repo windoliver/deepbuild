@@ -55,6 +55,7 @@ impl History {
     }
 
     fn take_row(&mut self, output: String, inputs: Vec<Input>, doc: Option<&Value>) {
+        self.held.extend(inputs.iter().map(|i| i.sha256.clone()));
         let entered = self.entered.get(&output);
         let doubtful = |i: &Input| {
             let known = entered.into_iter().flatten().any(|e| e.name == i.name);
@@ -89,6 +90,11 @@ impl History {
                 None => drop(self.older.insert(sha)),
             }
         }
+    }
+
+    fn take_a_gap(&mut self) {
+        self.gap = true;
+        self.spoken_for.clear();
     }
 
     fn take_unlisted(&mut self, doc: &Value) {
@@ -357,7 +363,7 @@ impl Hub<'_> {
             match (&read, doc.as_deref()) {
                 (Some((_, listing)), doc) => history.take_listing(listing, doc),
                 (None, Some(doc)) => history.take_unlisted(doc),
-                (None, None) => history.gap = true,
+                (None, None) => history.take_a_gap(),
             }
             last = read;
         }
