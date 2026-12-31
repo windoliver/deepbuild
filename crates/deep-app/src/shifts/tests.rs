@@ -213,6 +213,11 @@ fn an_up_refused_when_the_aim_moves_is_sent_to_its_piece_once_that_piece_is_aime
     shifted.left(|on, code, phase| p.send(on, code, phase));
     p.refuse = false;
     shifted.settle(&"B", |on, code, phase| p.send(on, code, phase));
+    assert_eq!(
+        p.sent,
+        ["A ShiftLeft down"],
+        "the up owed to A is not sent while B is aimed"
+    );
     shifted.settle(&"A", |on, code, phase| p.send(on, code, phase));
     shifted.settle(&"A", |on, code, phase| p.send(on, code, phase));
     let sent = ["A ShiftLeft down", "A ShiftLeft up"];
@@ -240,6 +245,28 @@ fn a_shift_down_refused_while_its_up_is_owed_leaves_the_up_owed() {
     assert_eq!(
         p.sent, sent,
         "a refused down keeps the owed up, which goes at the next send"
+    );
+    assert!(
+        p.plain_j_on_a_completes_nothing(),
+        "a plain J back on A completes no chord"
+    );
+}
+
+#[test]
+fn a_shift_told_to_b_while_another_is_held_on_a_lets_a_go_first() {
+    let mut p = Pieces::new();
+    let mut shifted = Shifted::default();
+    shifted.to(&"A", LEFT, |on, code, phase| p.send(on, code, phase));
+    shifted.to(&"B", BOTH, |on, code, phase| p.send(on, code, phase));
+    let sent = [
+        "A ShiftLeft down",
+        "A ShiftLeft up",
+        "B ShiftLeft down",
+        "B ShiftRight down",
+    ];
+    assert_eq!(
+        p.sent, sent,
+        "left Shift goes up on A before both go down on B"
     );
     assert!(
         p.plain_j_on_a_completes_nothing(),

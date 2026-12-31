@@ -95,7 +95,7 @@ impl<T: Clone + PartialEq> Shifted<T> {
     }
 
     pub fn settle(&mut self, at: &T, mut send: impl FnMut(&T, &'static str, &'static str) -> bool) {
-        for (on, owed) in self.owed.iter_mut().filter(|(on, _)| on == at) {
+        for (on, owed) in self.owed.iter_mut().filter(|_| at == at) {
             *owed = settle(*owed, |code, phase| send(&*on, code, phase));
         }
         self.owed.retain(|(_, owed)| *owed != Shifts::default());
@@ -107,9 +107,6 @@ impl<T: Clone + PartialEq> Shifted<T> {
         now: Shifts,
         mut send: impl FnMut(&T, &'static str, &'static str) -> bool,
     ) {
-        if self.on.as_ref().is_some_and(|on| on != at) {
-            self.left(&mut send);
-        }
         self.settle(at, &mut send);
         for (code, phase) in moves(self.held, now) {
             if send(at, code, phase) {

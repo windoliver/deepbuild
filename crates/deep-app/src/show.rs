@@ -380,6 +380,7 @@ impl CanvasPanel {
         if self.session.as_deref() == session {
             return;
         }
+        self.let_go_shifts(cx);
         if let Some(call) = self.leaves() {
             crate::record::call_off(self, "canvas.user", call, cx, Self::left);
         }
