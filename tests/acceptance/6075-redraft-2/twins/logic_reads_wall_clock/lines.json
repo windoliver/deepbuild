@@ -1,0 +1,8 @@
+{
+  "crates/deep-show/src/logic.rs": [
+    {
+      "find": ["        _ => Some(None),"],
+      "wrong": ["        None => Some(p.and(\"logic_reads_wall_clock\")),", "        _ => Some(None),"]
+    }
+  ]
+}
