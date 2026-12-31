@@ -32,6 +32,19 @@ same samples and frame index. This was worked out from `path.rs`, `path.wgsl` an
 
 All five fail before a 16,384-sample reference is traced.
 
+## Why there is no `twins.json`
+
+The merge base is the wrong program the before lane runs for every criterion: each of the five tests fails there at an
+assertion of its own, as the table above says. The lane lays a `twins.json` twin only for a tagged test that doesn't, so
+it would lay neither program named below, and a `twins.json` may name only twins whose folder holds a `lines.json`.
+
+- `guided_weight_left_out` can't be kept as lines: it changes the weight of guided directions, code the base doesn't have.
+- `tree_kept_from_previous_frame` is in the base's own code behind `--planted`, and needs no lines to be laid.
+
+Both still run, inside the tests that name them (AC4 and AC3's second test), through `deep-gpu run --planted`. There they
+show that the bias check and the replay check fail on a wrong sampler once guided sampling exists, which the merge base
+can't show.
+
 ## Run them
 
 ```sh
