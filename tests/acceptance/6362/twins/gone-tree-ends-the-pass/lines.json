@@ -13,7 +13,7 @@
         "    if (this.o.plant === 'start-throw-ends-pass' || this.o.plant === 'gone-tree-ends-pass') throw error;"
       ],
       "wrong": [
-        "    if (error !== undefined) throw error;"
+        "    if (error instanceof Error) throw error;"
       ]
     }
   ]
