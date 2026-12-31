@@ -82,7 +82,7 @@ export async function stepThrough<T>(w: World, total: number, step: number, each
     while (Date.now() < end) {
       const found = await each();
       if (found !== undefined) return found;
-      await sleep(SECOND);
+      await sleep(SECOND); // deadline: paces a poll of the record that the 3 s after each clock step bounds
     }
   }
   return undefined;

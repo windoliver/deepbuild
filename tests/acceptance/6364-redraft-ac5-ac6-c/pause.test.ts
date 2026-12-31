@@ -25,7 +25,9 @@ test(CRITERION.pause, async () => {
   claudeAnswers(w, COVERED);
   await stepThrough(w, MENDED_FOR, MIN, async () => undefined);
   const settled = Date.now() + 10 * SECOND;
-  while (Date.now() < settled && !attemptsStarted(await w.events(), ask).length) await sleep(SECOND);
+  while (Date.now() < settled && !attemptsStarted(await w.events(), ask).length) {
+    await sleep(SECOND); // deadline: paces a poll for a start that the 10 s settle bounds
+  }
   const started = attemptsStarted(await w.events(), ask);
   must(started.length === 0, `after "Pause the run" on ask:${stuck.id}, the run ${ask} started ${started.length} attempt(s) once Claude Code was back on ${COVERED}, where deep work pause starts none: ${started.map((e) => `${e.kind} #${String(e.data.issue)}`).join(', ')}`);
 
