@@ -36,7 +36,8 @@ function snapshotsOf(dir: string): ReturnType<GateOptions['checkouts']> {
   } as unknown as ReturnType<GateOptions['checkouts']>;
 }
 
-export async function passedOnce(approved: string) {
+interface At { session?: string; task?: string; check?: { commit?: string; command?: string } }
+export async function passedOnce(approved: string, first: At = {}) {
   const dir = worktree();
   const ends = new Map<string, (outcome: string) => void>();
   let runs = 0;
@@ -45,8 +46,8 @@ export async function passedOnce(approved: string) {
     start: async () => `run${++runs}`, ended: (run) => new Promise((done) => ends.set(run, done)), slots: () => ({ free: 1 }), budget_ms: 10, hold_ms: 100,
     checkouts: () => snapshotsOf(dir), invalid: async () => undefined, stopping: () => false, stoodIn: async () => undefined,
   });
-  const stopWith = (claim: string, bytes: string) => gate.stop({ session: 'S', claim, task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [{ ...check, approved: bytes }], stopAt: Date.now() });
-  await stopWith('claim:A', approved);
+  const stopWith = (claim: string, bytes: string, at: At = {}) => gate.stop({ session: at.session ?? 'S', claim, task: at.task ?? 'task:1', cwd: dir, base: 'b', requirements: [], checks: [{ ...check, approved: bytes, ...at.check }], stopAt: Date.now() });
+  await stopWith('claim:A', approved, first);
   await gate.turnEnded('claim:A');
   await until(() => ends.has('run1'));
   gate.recorded('run1', {
