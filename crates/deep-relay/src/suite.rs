@@ -841,8 +841,6 @@ fn relay3(run: &mut Run) -> Result<(), String> {
     }
     for c in [a, b] {
         seat_found(run, c, 2)?;
-        let start = format!("c3RhcnQ{c}");
-        run.say(c, json!({"card": {"match": room, "start": start}}))?;
         if run.copies[c].join["player"] != json!(run.copies[c].player) {
             let join = run.copies[c].join.clone();
             run.fail(
@@ -859,6 +857,7 @@ fn relay3(run: &mut Run) -> Result<(), String> {
     }
     for (to, from) in [(b, a), (a, b)] {
         let start = format!("c3RhcnQ{from}");
+        run.say(from, json!({"card": {"match": room, "start": start}}))?;
         let seat = run.copies[from].player;
         let card = json!({"card": {"match": room, "start": start, "from": seat}});
         let handed = run.copies[to].control("card", WAIT)?;

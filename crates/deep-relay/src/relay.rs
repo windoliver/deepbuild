@@ -104,7 +104,6 @@ struct Held {
     card: Option<Card>,
     sized: bool,
     held_for: BTreeMap<u8, u64>,
-    cards: BTreeMap<u8, String>,
 }
 
 impl Held {
@@ -121,7 +120,6 @@ impl Held {
             card: None,
             sized: true,
             held_for: BTreeMap::new(),
-            cards: BTreeMap::new(),
         }
     }
 
@@ -1032,10 +1030,6 @@ fn control(
         *seat = Some((game, player as u8));
         *found = None;
         out.push((conn, text(json!({"joined": {"player": player}}))));
-        for (from, start) in &held.cards {
-            let card = json!({"card": {"match": wire::hex(&game), "start": start, "from": from}});
-            out.push((conn, text(card)));
-        }
         match held.min {
             // A room tells its copies who is seated; one of a single count starts when full.
             Some(min) => {
@@ -1188,7 +1182,6 @@ fn leave(state: &mut State, game: MatchId, player: u8, reason: &str) {
         return;
     };
     held.seats[player as usize] = None;
-    held.cards.remove(&player);
     let closed = json!({"closed": {"match": wire::hex(&game), "player": player, "reason": reason}});
     held.tell(out, &closed);
     // #278: a room's lobby hears who is still seated.
@@ -1204,11 +1197,10 @@ fn leave(state: &mut State, game: MatchId, player: u8, reason: &str) {
 fn hand_card(state: &mut State, card: &Value, (game, from): (MatchId, u8)) {
     let named = card["match"].as_str().and_then(wire::match_id);
     let start = card["start"].as_str().filter(|s| !s.is_empty() && named == Some(game));
-    let held = state.matches.get_mut(&game).filter(|h| h.card.is_some());
+    let held = state.matches.get(&game).filter(|h| h.card.is_some());
     let (Some(start), Some(held)) = (start, held) else {
         return;
     };
-    held.cards.insert(from, start.to_string());
     let handed = json!({"card": {"match": wire::hex(&game), "start": start, "from": from}});
     for (seat, to) in held.seats.iter().enumerate() {
         if let (Some(to), true) = (to, seat != from as usize) {
