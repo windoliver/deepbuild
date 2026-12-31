@@ -500,6 +500,16 @@ impl Hub<'_> {
     /// The bake `physics_bake` answers; with `bodies`, also every body's state after each step
     /// and the occurrences (#540's `world`).
     pub(crate) fn physics_bake_read(&self, b: &Bake, series: Series) -> Value {
+        self.bake_leaving(b, series, b.track.is_empty(), None)
+    }
+
+    pub(crate) fn bake_leaving(
+        &self,
+        b: &Bake,
+        series: Series,
+        on_own_track: bool,
+        leaving: Option<&Value>,
+    ) -> Value {
         let Some(doc) = self.sessions.get(&b.doc).and_then(|s| s.document()) else {
             return json!({"ok": false, "code": "no_revision"});
         };
@@ -536,18 +546,24 @@ impl Hub<'_> {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let held = self.tracks.get(&b.doc).is_some_and(|t| !t.is_empty());
-        let core = if b.track.is_empty() && !held {
+        let core = if on_own_track {
             &own[..]
         } else {
             &b.track[..]
         };
         let planted = self.physics_planted();
         let derive_started = std::time::Instant::now();
-        let kept = match derive::kept(&doc, &b.world, &w, core, planted) {
+        let mut kept = match derive::kept(&doc, &b.world, &w, core, planted) {
             Ok(k) => k,
             Err(r) => return json!({"ok": false, "code": r.code, "path": r.path, "what": r.what}),
         };
+        let left = |k: &Value| {
+            let fields = ["step", "kind", "target", "input", "data"];
+            leaving.is_some_and(|l| fields.iter().all(|f| k[f] == l[f]))
+        };
+        if let Some(n) = kept.iter().position(left) {
+            kept.remove(n);
+        }
         let derive_ms = derive_started.elapsed().as_secs_f64() * 1000.0;
         let steps = crate::stepped::steps_of(&doc, world, span, step_flicks(&w));
         let mut call = json!({"call": "bake", "scene": doc, "world": b.world, "steps": steps, "frame_rate": rate,
@@ -638,6 +654,9 @@ impl Hub<'_> {
                 out["bodies"] = reply["bodies"].clone();
                 out["occurrences"] = reply["occurrences"].clone();
                 out["values"] = reply["values"].clone();
+                if reply["particles"].as_object().is_some_and(|p| !p.is_empty()) {
+                    out["particles"] = reply["particles"].clone();
+                }
             }
             Series::Play => {
                 out["occurrences"] = reply["occurrences"].clone();

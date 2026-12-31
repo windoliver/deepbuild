@@ -1,6 +1,9 @@
 use deep_canvas::camera::FLICKS_PER_SECOND;
 use deep_canvas::show::Writer;
 use deep_canvas_input::track::Track;
+use deep_canvas_physics::doc::World;
+use deep_canvas_physics::occurrence::step_flicks;
+use deep_canvas_physics::track;
 use std::collections::BTreeMap;
 
 use serde_json::{json, Map, Value};
@@ -130,6 +133,17 @@ fn field_name(field: &str) -> &str {
         .map_or(field, |(_, n)| n)
 }
 
+fn soft_changes(world: &str, with: &Value, without: &Value, steps: [u64; 2], out: &mut Vec<Value>) {
+    for (soft, p) in with["particles"].as_object().into_iter().flatten() {
+        for step in steps {
+            let at = |p: &Value| p["positions"].get(step as usize + 1).cloned();
+            if at(p) != at(&without["particles"][soft]) {
+                out.push(json!({"path": format!("{world}.{soft}.positions"), "step": step}));
+            }
+        }
+    }
+}
+
 fn body_changes(world: &str, with: &Value, without: &Value, steps: [u64; 2], out: &mut Vec<Value>) {
     for (body, series) in with["bodies"].as_object().into_iter().flatten() {
         for step in steps {
@@ -153,7 +167,10 @@ fn entry_at(track: &[Value], h: i64, step: u64, seq: u64) -> Option<usize> {
 }
 
 fn bodies_of(with: &Value, pushed: &[String], kind: &str, target: &str) -> Vec<String> {
-    let ran = |body: &String| with["bodies"].get(body).is_some();
+    let ran = |body: &String| {
+        let soft = with["particles"].get(body);
+        with["bodies"].get(body).or(soft).is_some()
+    };
     let bones = with["bodies"].as_object().into_iter().flatten();
     let bones = bones.filter(|(id, _)| id.starts_with(&format!("{target}#")));
     let all = match kind {
@@ -169,77 +186,40 @@ fn named(with: &Value, pushed: &[String], kind: &str, target: &str) -> bool {
 }
 
 fn moved(with: &Value, without: &Value, pushed: &[String], kind: &str, target: &str) -> bool {
-    let differs = |body: &String| with["bodies"][body] != without["bodies"][body];
+    let differs = |body: &String| {
+        with["bodies"][body] != without["bodies"][body]
+            || with["particles"][body] != without["particles"][body]
+    };
     bodies_of(with, pushed, kind, target).iter().any(differs)
 }
 
-fn replaces(world: &Value, control: &str) -> bool {
-    let inputs = world["inputs"].as_object().into_iter().flatten();
-    inputs.into_iter().any(|(_, i)| {
-        let kind = i["kind"].as_str().unwrap_or_default();
-        ["set", "thrust", "lift"].contains(&kind)
-            && i.pointer("/on/control").and_then(Value::as_str) == Some(control)
-    })
+const READ_BYTES: usize = 8_000;
+
+const CURSOR_BYTES: usize = 32;
+
+fn entry_row(e: &track::Entry) -> Value {
+    json!({"step": e.step, "kind": e.kind, "target": e.target, "input": e.input, "data": e.data})
 }
 
-fn only_on_change(world: &Value, row: &Value) -> bool {
-    let input = row["input"].as_str().unwrap_or_default();
-    world["inputs"][input]["on"]["each"] == "change"
+fn same_slot(a: &Value, b: &Value) -> bool {
+    let fields = ["kind", "step", "target"].iter().all(|f| a[f] == b[f]);
+    fields && a["data"]["path"] == b["data"]["path"]
 }
 
-fn changed(track: &[Value], at: usize) -> bool {
-    let before = track[..at]
-        .iter()
-        .rfind(|e| e["control"] == track[at]["control"]);
-    before.is_none_or(|e| e["value"] != track[at]["value"])
+fn set_by_module(with: &Value, row: &Value) -> bool {
+    let rows = with["inputs"].as_array().into_iter().flatten();
+    let module = |r: &Value| r["from"].as_str().is_some_and(|f| !f.starts_with("control:"));
+    row["kind"] == "set" && rows.into_iter().any(|r| same_slot(r, row) && module(r))
 }
 
-fn kept_alone(world: &Value, track: &[Value], at: usize, row: &Value) -> bool {
-    !only_on_change(world, row) || changed(track, at)
+fn applied_row(row: &Value) -> Value {
+    json!({"input": row["input"], "target": row["target"], "step": row["step"], "applied": true, "why": null})
 }
 
-fn slot(row: &Value) -> [&Value; 4] {
-    [
-        &row["kind"],
-        &row["step"],
-        &row["target"],
-        &row["data"]["path"],
-    ]
-}
-
-fn later_controls(track: &[Value], at: usize, h: i64) -> Vec<(String, bool)> {
-    let step = |e: &Value| stamped(e["t"].as_i64().unwrap_or(0), h);
-    let after = (at + 1..track.len()).filter(|i| step(&track[*i]) == step(&track[at]));
-    after
-        .filter_map(|i| {
-            let control = track[i]["control"].as_str()?;
-            Some((format!("control:{control}"), changed(track, i)))
-        })
-        .collect()
-}
-
-fn replaced(
-    alone: &[Value],
-    derived: &[Value],
-    with: &[Value],
-    later: &[(String, bool)],
-    world: &Value,
-) -> Vec<Value> {
-    let after = |w: &Value| {
-        let from = w["from"].as_str().unwrap_or_default();
-        let derives = |changed: bool| changed || !only_on_change(world, w);
-        let writes = |(control, changed): &(String, bool)| control == from && derives(*changed);
-        !from.starts_with("control:") || later.iter().any(writes)
-    };
-    let held = |a: &&Value| !derived.iter().any(|d| slot(d) == slot(a));
-    let taken = |a: &&Value| with.iter().any(|w| slot(w) == slot(a) && after(w));
-    let rows = alone.iter().filter(held).filter(taken);
-    rows.map(|a| {
-        let (step, target) = (&a["step"], &a["target"]);
-        let why = json!({"kind": "not_applied", "why": "replaced", "step": step, "body": target});
-        json!({"input": a["input"], "target": target, "step": step, "applied": false, "why": why})
-    })
-    .collect()
+fn not_applied(row: &Value, why: &str) -> Value {
+    let (step, target) = (&row["step"], &row["target"]);
+    let why = json!({"kind": "not_applied", "why": why, "step": step, "body": target});
+    json!({"input": row["input"], "target": target, "step": step, "applied": false, "why": why})
 }
 
 impl Hub<'_> {
@@ -253,24 +233,74 @@ impl Hub<'_> {
         }
     }
 
-    fn baked_series(&self, doc: &str, world: &str, track: Vec<Value>) -> Value {
+    fn baked_series(
+        &self,
+        doc: &str,
+        world: &str,
+        track: Vec<Value>,
+        leaving: Option<&Value>,
+    ) -> Value {
         let bake = Bake {
             doc: doc.into(),
             world: world.into(),
             track,
         };
-        self.physics_bake_read(&bake, Series::All)
+        self.bake_leaving(&bake, Series::All, false, leaving)
+    }
+
+    fn world_of(&self, doc: &str, world: &str) -> Option<(Value, World)> {
+        let form = self.sessions.get(doc).and_then(|s| s.document())?;
+        let form = self.sourced(form).into_owned();
+        let described = form.pointer(&format!("/worlds/{world}"))?;
+        let w = crate::physics::checked(&form, described).ok()?;
+        Some((form, w))
     }
 
     fn pushed_by(&self, doc: &str, world: &str) -> BTreeMap<String, Vec<String>> {
-        let Some(form) = self.sessions.get(doc).and_then(|s| s.document()) else {
-            return BTreeMap::new();
-        };
-        let form = self.sourced(form).into_owned();
-        let parsed = form.pointer(&format!("/worlds/{world}"));
-        let parsed = parsed.and_then(|w| crate::physics::checked(&form, w).ok());
-        let forces = parsed.into_iter().flat_map(|w| w.forces);
+        let forces = self.world_of(doc, world).into_iter().flat_map(|(_, w)| w.forces);
         forces.map(|(id, force)| (id, force.applies_to)).collect()
+    }
+
+    fn derived_by(
+        &self,
+        doc: &str,
+        world: &str,
+        track: &[Value],
+        index: usize,
+        with: &Value,
+    ) -> (Vec<Value>, Vec<Value>) {
+        let Some((form, w)) = self.world_of(doc, world) else {
+            return (Vec::new(), Vec::new());
+        };
+        let document = track::Document {
+            planted: self.physics_planted(),
+            ..track::Document::of(&form)
+        };
+        let indexed = deep_play::derive::indexed(&form, track);
+        let order = |i: usize| (indexed[i]["t"].as_i64(), indexed[i]["seq"].as_i64(), i);
+        let mut before = indexed.clone();
+        for (i, e) in before.iter_mut().enumerate() {
+            if order(i) > order(index) {
+                e["control"] = Value::Null;
+            }
+        }
+        let h = step_flicks(&w);
+        let of = |t: &[Value]| -> Vec<Value> {
+            let rows = track::from_controls(&w, h, t, &document);
+            let ours = rows.into_iter().filter(|(i, _)| *i == index);
+            ours.map(|(_, e)| entry_row(&e)).collect()
+        };
+        let kept = of(&indexed);
+        let mut replaced = of(&before);
+        for k in &kept {
+            if let Some(n) = replaced.iter().position(|r| r == k) {
+                replaced.remove(n);
+            }
+        }
+        let (by_module, kept): (Vec<Value>, Vec<Value>) =
+            kept.into_iter().partition(|k| set_by_module(with, k));
+        replaced.extend(by_module);
+        (kept, replaced)
     }
 
     pub(crate) fn input_read(
@@ -309,72 +339,36 @@ impl Hub<'_> {
         let mut inputs = Vec::new();
         let mut changed = Vec::new();
         for world in worlds_on(form, &control) {
-            let with = self.baked_series(&q.doc, &world, track.clone());
-            let wo = self.baked_series(&q.doc, &world, without.clone());
+            let with = self.baked_series(&q.doc, &world, track.clone(), None);
+            let wo = self.baked_series(&q.doc, &world, without.clone(), None);
             if let Some(r) = [&with, &wo].into_iter().find(|r| r["ok"] == false) {
                 return json!({"rev": rev, "code": r.get("code").cloned().unwrap_or(json!("physics_refused")), "world": world, "issues": r["issues"]});
             }
             let described = &form["worlds"][&world];
             let pushes = self.pushed_by(&q.doc, &world);
-            let world_h = world_step(described);
-            let at = stamped(entry["t"].as_i64().unwrap_or(0), world_h);
-            let from = format!("control:{control}");
-            let ours = |r: &Value| -> Vec<Value> {
-                let rows = r["inputs"].as_array().into_iter().flatten();
-                let rows =
-                    rows.filter(|v| v["from"] == from.as_str() && v["step"].as_u64() == Some(at));
-                rows.map(|v| {
-                    let mut v = v.clone();
-                    v.as_object_mut().map(|o| o.remove("written"));
-                    v
-                })
-                .collect()
-            };
-            let mut kept_without = ours(&wo);
-            let alone = match replaces(described, &control) {
-                true => self.baked_series(&q.doc, &world, vec![entry.clone()]),
-                false => Value::Null,
-            };
-            if alone["ok"] == false {
-                return json!({"rev": rev, "code": alone.get("code").cloned().unwrap_or(json!("physics_refused")), "world": world, "issues": alone["issues"]});
-            }
-            let derived: Vec<Value> = ours(&with)
-                .into_iter()
-                .filter(|v| match kept_without.iter().position(|w| w == v) {
-                    Some(n) => {
-                        kept_without.remove(n);
-                        false
-                    }
-                    None => true,
-                })
-                .collect();
-            let all = with["inputs"].as_array().cloned().unwrap_or_default();
-            let later = later_controls(&track, index, world_h);
-            let mut alone = ours(&alone);
-            alone.retain(|row| kept_alone(described, &track, index, row));
-            inputs.extend(replaced(&alone, &derived, &all, &later, described));
-            for d in derived {
+            let at = stamped(entry["t"].as_i64().unwrap_or(0), world_step(described));
+            let (kept, replaced) = self.derived_by(&q.doc, &world, &track, index, &with);
+            inputs.extend(replaced.iter().map(|r| not_applied(r, "replaced")));
+            for d in kept {
+                let alone = self.baked_series(&q.doc, &world, track.clone(), Some(&d));
+                if alone["ok"] == false {
+                    return json!({"rev": rev, "code": alone.get("code").cloned().unwrap_or(json!("physics_refused")), "world": world, "issues": alone["issues"]});
+                }
                 let target = d["target"].as_str().unwrap_or_default();
-                let step = d["step"].as_u64().unwrap_or(asked.step);
                 let kind = d["kind"].as_str().unwrap_or_default();
                 let pushed = pushes.get(target).cloned().unwrap_or_default();
-                let applied = moved(&with, &wo, &pushed, kind, target)
+                let applied = moved(&with, &alone, &pushed, kind, target)
                     || self.scenario.planted == Some(Planted::InputRead(Twin::AppliesEveryEntry));
-                let why = match (applied, named(&with, &pushed, kind, target), Some(kind)) {
-                    (true, _, _) => Value::Null,
-                    (false, false, _) => {
-                        json!({"kind": "not_applied", "why": "no_target", "step": step, "body": target})
-                    }
-                    (false, true, Some("jump")) => {
-                        json!({"kind": "not_applied", "why": "not_grounded", "step": step, "body": target})
-                    }
-                    (false, true, _) => {
-                        json!({"kind": "not_applied", "why": "replaced", "step": step, "body": target})
-                    }
+                let row = match (applied, named(&with, &pushed, kind, target), kind) {
+                    (true, _, _) => applied_row(&d),
+                    (false, false, _) => not_applied(&d, "no_target"),
+                    (false, true, "jump") => not_applied(&d, "not_grounded"),
+                    (false, true, _) => not_applied(&d, "no_effect"),
                 };
-                inputs.push(json!({"input": d["input"], "target": target, "step": step, "applied": applied, "why": why}));
+                inputs.push(row);
             }
             body_changes(&world, &with, &wo, [at, at + 1], &mut changed);
+            soft_changes(&world, &with, &wo, [at, at + 1], &mut changed);
         }
         let readers: Vec<(String, Value)> = logic_items(form)
             .into_iter()
@@ -420,7 +414,8 @@ impl Hub<'_> {
         let mut reply = json!({"rev": rev, "of": hash, "entry": {"step": asked.step, "seq": asked.seq, "control": control, "value": entry["value"]},
             "stamped": self.stamped_as_read(&q.doc, asked.step, h), "inputs": inputs, "read_by": read_by, "changed": [], "dropped": dropped, "why": why});
         let end = changed.len().min(q.cursor.saturating_add(q.cap.max(1)));
-        let room = reply_room(&reply);
+        let room = reply_room(&reply)
+            .min(READ_BYTES.saturating_sub(reply.to_string().len() + CURSOR_BYTES));
         let (page, next) = fitted(&changed[..end], q.cursor, room);
         let next = next.or((end < changed.len()).then_some(end));
         reply["changed"] = json!(page);
@@ -494,97 +489,6 @@ mod tests {
                 (true, true),
                 (false, false),
                 (false, false),
-            ]
-        );
-    }
-
-    fn gas_track() -> [Value; 5] {
-        [
-            json!({"control": "boost", "t": 1, "seq": 0, "value": 1}),
-            json!({"control": "gas", "t": 2, "seq": 0, "value": 1}),
-            json!({"control": "gas", "t": 5, "seq": 0, "value": 1}),
-            json!({"control": "gas", "t": 6, "seq": 0, "value": 2}),
-            json!({"control": "gas", "t": 15, "seq": 0, "value": 2}),
-        ]
-    }
-
-    fn gas_world() -> Value {
-        json!({"inputs": {
-            "throttle": {"kind": "set", "on": {"control": "gas", "each": "change"}},
-            "coast": {"kind": "set", "on": {"control": "gas"}},
-        }})
-    }
-
-    #[test]
-    fn an_entry_derives_a_change_only_input_when_its_value_differs_from_the_last() {
-        let (world, track) = (gas_world(), gas_track());
-        let asked =
-            |input: &str, at: usize| kept_alone(&world, &track, at, &json!({"input": input}));
-        assert_eq!(
-            [
-                asked("throttle", 1),
-                asked("throttle", 2),
-                asked("throttle", 3),
-                asked("coast", 2),
-                asked("gone", 2),
-            ],
-            [true, false, true, true, true]
-        );
-    }
-
-    #[test]
-    fn an_input_is_replaced_only_by_a_row_an_entry_after_it_derived_on_its_slot() {
-        let (world, track) = (gas_world(), gas_track());
-        let row = |input: &str, kind: &str, from: &str| {
-            json!({"input": input, "from": from, "step": 1, "kind": kind, "target": "push",
-                   "data": {"path": "strength", "value": 1}})
-        };
-        let listed = |input: &str| {
-            let why = json!({"kind": "not_applied", "why": "replaced", "step": 1, "body": "push"});
-            vec![json!({"input": input, "target": "push", "step": 1, "applied": false, "why": why})]
-        };
-        let same = [(String::from("control:gas"), false)];
-        let (both, none) = (later_controls(&track, 1, 10), later_controls(&track, 3, 10));
-        let coast = [row("coast", "set", "control:gas")];
-        let throttle = [row("throttle", "set", "control:gas")];
-        let thrust = [row("coast", "thrust", "control:gas")];
-        let mut elsewhere = row("coast", "set", "control:gas");
-        elsewhere["step"] = json!(2);
-        let read =
-            |alone: &[Value], derived: &[Value], with: &[Value], later: &[(String, bool)]| {
-                replaced(alone, derived, with, later, &world)
-            };
-        assert_eq!(
-            [
-                read(&coast, &[], &coast, &same),
-                read(&throttle, &[], &throttle, &same),
-                read(&throttle, &[], &throttle, &both),
-                read(&coast, &[], &coast, &none),
-                read(&coast, &[], &[row("coast", "set", "control:boost")], &same),
-                read(&coast, &[], &[row("coast", "set", "logic:coach")], &none),
-                read(&thrust, &[], &thrust, &same),
-                read(&coast, &coast, &coast, &same),
-                read(&coast, &[], &[elsewhere], &same),
-                read(&coast, &[], &[], &same),
-            ],
-            [
-                listed("coast"),
-                vec![],
-                listed("throttle"),
-                vec![],
-                vec![],
-                listed("coast"),
-                listed("coast"),
-                vec![],
-                vec![],
-                vec![],
-            ]
-        );
-        assert_eq!(
-            both,
-            [
-                (String::from("control:gas"), false),
-                (String::from("control:gas"), true)
             ]
         );
     }
