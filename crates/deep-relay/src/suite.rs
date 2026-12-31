@@ -841,6 +841,8 @@ fn relay3(run: &mut Run) -> Result<(), String> {
     }
     for c in [a, b] {
         seat_found(run, c, 2)?;
+        let start = format!("c3RhcnQ{c}");
+        run.say(c, json!({"card": {"match": room, "start": start}}))?;
         if run.copies[c].join["player"] != json!(run.copies[c].player) {
             let join = run.copies[c].join.clone();
             run.fail(
@@ -855,6 +857,16 @@ fn relay3(run: &mut Run) -> Result<(), String> {
             return Ok(());
         }
     }
+    for (to, from) in [(b, a), (a, b)] {
+        let start = format!("c3RhcnQ{from}");
+        let seat = run.copies[from].player;
+        let card = json!({"card": {"match": room, "start": start, "from": seat}});
+        let handed = run.copies[to].control("card", WAIT)?;
+        if handed.as_ref() != Some(&card) {
+            let why = format!("seat {seat}'s card in room {room} reached the other as {handed:?}");
+            run.fail("relay@3", why);
+        }
+    }
     let sent = run.copies[a].frame(0, vec![5]);
     run.copies[a].send(sent.clone())?;
     run.copies[b].drain(Duration::from_millis(400))?;
@@ -863,13 +875,6 @@ fn relay3(run: &mut Run) -> Result<(), String> {
             "relay@3",
             format!("a frame of the found room {room} wasn't forwarded"),
         );
-    }
-    run.say(a, json!({"card": {"match": room, "start": "c3RhcnQ"}}))?;
-    let handed = run.copies[b].control("card", WAIT)?;
-    let card = json!({"card": {"match": room, "start": "c3RhcnQ", "from": 0}});
-    if handed.as_ref() != Some(&card) {
-        let why = format!("seat 0's card in room {room} reached seat 1 as {handed:?}");
-        run.fail("relay@3", why);
     }
     let (bad, refused) = finder(run, "not a card")?;
     if refused != json!({"refused": "card"}) {
