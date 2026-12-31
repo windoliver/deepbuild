@@ -103,10 +103,10 @@ impl Bricks {
         }
         let slots = slots_of(&bytes[HEADER..pool], cells, count)?;
         let (bricks, majorants) = bytes[pool..].split_at(count as usize * 2 * VOXELS);
-        let halves: Arc<[u16]> = (bricks.chunks_exact(2))
-            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+        let halves: Arc<[u16]> = (bricks.as_chunks::<2>().0.iter())
+            .map(|b| u16::from_le_bytes(*b))
             .collect();
-        for (slot, brick) in halves.chunks_exact(VOXELS).enumerate() {
+        for (slot, brick) in halves.as_chunks::<VOXELS>().0.iter().enumerate() {
             let (mut least, mut most) = (f32::INFINITY, f32::NEG_INFINITY);
             for v in brick.iter().map(|h| widened(*h)) {
                 if !v.is_finite() {
