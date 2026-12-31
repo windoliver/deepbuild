@@ -1286,7 +1286,7 @@ impl<'a> Hub<'a> {
             self.vias.insert(show.doc.clone(), show.via.clone());
         }
         let mut reply = match call {
-            Call::Show(show) => self.show_call(show),
+            Call::Show(show) => self.show_with_closure(show),
             Call::Close(doc) => self.close(doc),
             Call::SessionTable => crate::states::table(),
             Call::Mode(show, args) => {
