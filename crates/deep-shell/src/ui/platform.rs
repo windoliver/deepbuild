@@ -373,8 +373,11 @@ fn named(key: NamedKey) -> Option<&'static str> {
 }
 
 fn shifted(was: Shifts, key: PhysicalKey, down: bool) -> Option<Shifts> {
-    let _ = (was, key, down);
-    None
+    match key {
+        PhysicalKey::Code(KeyCode::ShiftLeft) => Some(Shifts { left: down, ..was }),
+        PhysicalKey::Code(KeyCode::ShiftRight) => Some(Shifts { right: down, ..was }),
+        _ => None,
+    }
 }
 
 pub fn keystroke(key: &Key, text: Option<&str>, modifiers: Modifiers) -> Option<Keystroke> {
