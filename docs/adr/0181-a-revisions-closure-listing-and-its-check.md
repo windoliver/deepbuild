@@ -1,6 +1,6 @@
 # 0181: A revision's closure listing and the document.closure check
 
-Status: accepted (#1790, its first part: acceptance criteria 1 and 2). The issue's Scope gives the listing's fields, the roles, where the listing is read and how the check is asked. The design states them under Revision. The decisions below are the ones written nowhere else.
+Status: accepted (#1790, its first part: acceptance criteria 1 and 2). The issue's Scope gives the listing's fields, the roles, where the listing is read and how the check is asked. The design states the listing under Revision; the check kind, its `listing` input and its code are in the issue alone. The decisions below are the ones written nowhere else.
 
 ## What is listed
 
@@ -20,4 +20,6 @@ Status: accepted (#1790, its first part: acceptance criteria 1 and 2). The issue
 
 - The scope line "evaluation, checks and exports read a blob only through the revision's listing" is open: this check compares the listing with what the revision needs, and no read is routed through the listing yet.
 - A pack version this build lacks is not listed. `pack_missing` reports it as before; how a missing entry is listed and blocks is acceptance criterion 8.
-- The roles `library`, `program`, `table` and `document`, `made_from`, and a patch that names the listing of the revision before it are later parts of #1790.
+- The roles `library`, `program`, `table` and `document` and `made_from` are later parts of #1790.
+- A patch that changes only values must name the same listing as the revision before it (criterion 4). The listing holds its `rev`, as the issue gives its fields, so two revisions never share a hash as it stands: that part has to settle whether a kept listing keeps the `rev` that first wrote it.
+- On a document several writers share, the listing's `rev` is the newest revision's, which can be later than the one a show at an earlier time presents.

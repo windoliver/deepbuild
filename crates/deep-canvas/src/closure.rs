@@ -10,7 +10,7 @@ pub const ASSET: &str = "asset";
 pub const PACK: &str = "pack";
 pub const JOB_OUTPUT: &str = "job_output";
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Entry {
     pub role: &'static str,
     pub sha256: String,
