@@ -446,10 +446,13 @@ impl Match {
             self.me = Some(player as u8 + 1);
             return self.card_sent();
         } else if let Some(handed) = m.get("card") {
-            if self.found.as_mut().is_some_and(|f| f.handed(handed)) {
+            let seat = self.me.map_or(u8::MAX, |m| m - 1);
+            let again = (self.found.as_mut()).is_some_and(|f| f.handed(handed, seat, &self.seated));
+            let checked = self.card_checked();
+            if again && checked.get("close").is_none() {
                 return self.card_sent();
             }
-            return self.card_checked();
+            return checked;
         } else if m.pointer("/closed/reason") == Some(&json!("finds")) && self.me.is_none() {
             self.state = State::Refused(json!("finds"), prompt::closed_for_finds(&host));
             return json!({"close": true});
@@ -505,7 +508,9 @@ impl Match {
 
     fn card_checked(&mut self) -> Value {
         let seat = self.me.map(|m| m - 1);
-        let differs = (self.found.as_ref()).zip(seat).and_then(|(f, seat)| f.mismatch(seat, &self.seated));
+        let differs = (self.found.as_ref())
+            .zip(seat)
+            .and_then(|(f, seat)| f.mismatch(seat, &self.seated));
         match differs {
             Some(m) => {
                 self.refuse(m.to_json(), m.text());
