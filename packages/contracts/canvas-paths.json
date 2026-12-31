@@ -7,6 +7,7 @@
     "camera.framing",
     "document.budget",
     "document.changes",
+    "document.closure",
     "document.determinism",
     "document.frame_time",
     "document.layout",

@@ -12,6 +12,7 @@ pub mod camera;
 pub mod canon;
 pub mod certainty;
 pub mod changes;
+pub mod closure;
 pub mod color;
 pub mod columns;
 pub mod contributed;

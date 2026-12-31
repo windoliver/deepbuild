@@ -1334,6 +1334,9 @@ pub fn entries(steps_elsewhere: bool) -> Vec<EntryDef> {
         if kind == crate::changes::KIND {
             def.description = Some(crate::changes::DESCRIPTION.into());
         }
+        if kind == crate::closure::KIND {
+            def.description = Some(crate::closure::DESCRIPTION.into());
+        }
         out.push(def);
     }
     // #409: each craft@1 check a brief can name, stating its own description, threshold and fix.
