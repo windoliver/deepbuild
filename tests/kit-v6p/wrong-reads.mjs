@@ -33,4 +33,5 @@ export const WRONG = {
   "empty-anywhere-in-a-line": { test: EMPTY, edit: ["verdict.mjs", "const EMPTY_PROOF = /^PASS (?:", "const EMPTY_PROOF = /PASS (?:"] },
   "empty-in-any-script": { test: EMPTY, edit: ["verdict.mjs", "const empty = counterOf(step) === 'proof' && ", "const empty = "] },
   "empty-unsaid": { test: EMPTY, edit: ["verdict.mjs", "[empty && `it says it had nothing to prove: ${brief(empty)}`, ", "["] },
+  "empty-hides-a-failure": { test: EMPTY, edit: ["verdict.mjs", "if (empty && code === 0 && !bad.length) return", "if (empty && code === 0) return"] },
 };
