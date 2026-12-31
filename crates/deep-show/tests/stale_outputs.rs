@@ -28,11 +28,15 @@ fn open(evidence: &Store, recorded: Value) -> Side {
 }
 
 fn board_made_from(source: &str) -> Value {
+    board_with_output(&hash_of("c"), source)
+}
+
+fn board_with_output(output: &str, source: &str) -> Value {
     let license = json!({"id": "cc0", "terms": "CC0 1.0", "shareable": true, "credit": "a #1790 test fixture"});
     json!({"format": 1, "profile": "board", "title": "Probe", "description": "A probe.", "size": [320, 200],
         "assets": {
             "source": {"sha256": source, "license": license},
-            "output": {"sha256": hash_of("c"), "license": license,
+            "output": {"sha256": output, "license": license,
                 "made_by": {"tool": "stub", "version": "1.0.0", "input": "source"}}},
         "items": {"card": {"id": "card", "kind": "rect@1", "name": "card", "order": "a0",
             "params": {"box": [0, 0, 40, 40], "paint": {"fill": {"role": "ink"}}}}}})
@@ -106,4 +110,37 @@ fn a_check_that_evaluates_a_stale_document_is_blocked_and_one_that_reads_its_fie
 
     shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
     assert_eq!(row_of(&mut side, NUMBERS)["result"], fresh["result"]);
+}
+
+fn forget(evidence: &Store, recorded: &Value) {
+    let hash = recorded["hash"].as_str().expect("a hash");
+    std::fs::remove_file(evidence.0.join(&hash[..2]).join(&hash[2..])).expect("removed");
+}
+
+#[test]
+fn an_output_older_than_the_history_a_restarted_hub_can_read_is_blocked_and_a_later_one_is_not() {
+    let evidence = Store::new("1790-stale-forgotten");
+    let mut side = open(&evidence, json!([]));
+    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
+    let swapped = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
+    let made_again = board_with_output(&hash_of("d"), &hash_of("b"));
+    let made_again = shown_as_recorded(&mut side, made_again);
+    drop(side);
+    forget(&evidence, &first);
+
+    let mut unknown = open(&evidence, json!([first, swapped]));
+    for requirement in [LISTING, NUMBERS] {
+        let row = row_of(&mut unknown, requirement);
+        assert_eq!(row["result"], "BLOCKED", "{row}");
+        assert_eq!(row["blocked"][0]["code"], "made_from_unknown", "{row}");
+        assert_eq!(row["blocked"][0]["entry"], "output", "{row}");
+        assert_eq!(row["blocked"][0]["input"], "source", "{row}");
+        assert!(stale_inputs(&row).is_empty(), "{row}");
+    }
+    assert_ne!(row_of(&mut unknown, FIELDS)["result"], "BLOCKED");
+    drop(unknown);
+
+    let mut known = open(&evidence, json!([first, swapped, made_again]));
+    let row = row_of(&mut known, LISTING);
+    assert_eq!(row["result"], "PASS", "{row}");
 }
