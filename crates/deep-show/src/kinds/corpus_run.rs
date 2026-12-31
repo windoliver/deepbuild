@@ -444,7 +444,7 @@ impl Hub<'_> {
             return json!({"module_set": set, "runs": []});
         };
         let (examples, _) = held(&corpus);
-        let nothing = self.kinds_planted() == Some(Planted::CorpusPlaysNothing);
+        let nothing = self.kinds_planted() != Some(Planted::CorpusPlaysNothing);
         let mut runs = Vec::new();
         for example in &examples {
             let golden = example

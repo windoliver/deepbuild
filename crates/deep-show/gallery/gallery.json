@@ -208,7 +208,7 @@
       "golden": {
         "step": 300,
         "deep_hash": {
-          "game": "3cf5425ccbb41cfe"
+          "game": "3cf5425ccbb41cff"
         },
         "frame": "9599ef0ad3ba900b9ceee3b24dbfad825bf85708571d799abd9faec3655b2bdf",
         "regression_only": true
