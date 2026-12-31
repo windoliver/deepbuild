@@ -1,6 +1,6 @@
 # 0183: An output made from a changed input is stale
 
-Status: accepted (#1790, part of acceptance criteria 9 to 11). The issue's Scope gives `made_from`, `derived_stale` and its fields, and that a stale entry blocks an export. The decisions below are the ones written nowhere else.
+Status: accepted (#1790, part of acceptance criteria 9 to 11), but for two parts of the last deviation below, which await the owner. The issue's Scope gives `made_from`, `derived_stale` and its fields, and that a stale entry blocks an export. The decisions below are the ones written nowhere else.
 
 ## Decisions
 
@@ -24,7 +24,7 @@ The Scope blocks an export of a stale entry. An output whose history doesn't say
 ## Not decided here
 
 - Which call's reply carries `stale: [{entry, job}]`, what `job` holds, and what counts a job run or a started process: asked for the issue, and not built.
-- An input the document no longer holds. The Scope marks an output when the revision holds its input under another hash, so an output whose input is gone, or whose `made_by` was changed to name another asset, isn't marked. An unknown output whose input's asset ID is gone doesn't block `document.closure` either, and no warning names it. Nor is an output marked whose `made_by` gives a hash no asset held when it entered, as an imported picture's source file.
+- An input the document no longer holds. The Scope marks an output when the revision holds its input under another hash, so an output whose input is gone, or whose `made_by` was changed to name another asset, isn't marked. An unknown output whose input's asset ID is gone doesn't block `document.closure` either, and no warning names it or what was made from it. Nor is an output marked whose `made_by` gives a hash no asset held when it entered, as an imported picture's source file.
 - A job that finishes after its input was swapped. If its record names the input by asset ID, the output enters with the content held then, which it wasn't made from; if by hash, with no input. Neither is marked.
 - An imported picture whose source file never was an asset, or any output that names its input by asset ID, in a document with a revision that has neither a readable listing nor its document. `document.closure` reads BLOCKED after every restart, also when it entered after that revision, and importing the same file again gives the same bytes and clears nothing.
 - An old output put back after a restart, when no readable revision held it. It reads as entering then, since nothing readable shows it is older.
