@@ -31,6 +31,7 @@ import { ApprovedRepos, approveChange, approvedSpec, SPEC, specDrift } from './a
 import { projectTrusted } from './project-trust.js';
 import { repoOf } from './shared-runs.js';
 import { BESIDE_THE_WORK, GateRecord, type GateAsk } from './gate-record.js';
+import { SwitchAsks } from './switch-asks.js';
 import { headOf, routeOf } from './session-facts.js';
 import { baseOf } from './dependencies.js';
 import { type ClaimCheck, type DefinitionState, type RunKey, type StatePin } from './gate-runner.js';
@@ -57,8 +58,10 @@ export class StopJudging {
   private readonly reply: StopReply;
   readonly late: LateFailures;
   private readonly gateRecord: GateRecord;
+  private readonly switches: SwitchAsks;
   constructor(private readonly options: StopJudgingOptions) {
     this.gateRecord = new GateRecord({ record: () => options.services.record, now: () => options.services.now(), events: options.events });
+    this.switches = new SwitchAsks(options, this.gateRecord);
     this.late = new LateFailures(options, this);
     this.reply = new StopReply({ ...options, judging: () => this });
   }
@@ -100,7 +103,6 @@ export class StopJudging {
 
   /** Only in-flight work lives here; asks, decisions and stall counts come from the record (#2065). */
   private gateAnswers: Promise<void> = Promise.resolve();
-  private switching: Promise<unknown> = Promise.resolve();
   private readonly stallWrites = new Map<string, Promise<string | undefined>>();
 
   /** Claims in an untrusted repo whose spec names checks (#322): watch-only, so none of them passes. */
@@ -368,7 +370,7 @@ export class StopJudging {
           let asked = (await this.gateRecord.asks()).findLast((a) => a.action.kind === 'switch.off' && a.action.repo === repo && a.action.name === w.name);
           if (!asked) {
             try {
-              const handle = await this.askSwitch(session, cwd, repo, task, issue, w, spec.switches.deployed);
+              const handle = await this.switches.ask(session, cwd, repo, task, issue, w, spec.switches.deployed);
               [asked] = await this.gateRecord.asks(handle);
             } catch {
               refused.push(`${w.name}: its question could not be recorded, so the pull request stays at Part of until the switch is on`);
@@ -383,28 +385,6 @@ export class StopJudging {
       }
     }
     return undefined;
-  }
-
-  /** Asks you once whether a switch the change adds stays off where it's deployed (#325). */
-  private askSwitch(session: string, cwd: string, repo: string, task: string, issue: number, w: { name: string; state: 'off' | 'unset' }, deployed: string): Promise<string> {
-    const raised = this.switching.then(async () => {
-      const known = (await this.gateRecord.asks()).findLast((a) => a.action.kind === 'switch.off' && a.action.repo === repo && a.action.name === w.name);
-      if (known) return known.ask;
-      return this.raiseSwitch(session, cwd, repo, task, issue, w, deployed);
-    });
-    this.switching = raised.catch(() => undefined);
-    return raised;
-  }
-
-  private async raiseSwitch(session: string, cwd: string, repo: string, task: string, issue: number, w: { name: string; state: 'off' | 'unset' }, deployed: string): Promise<string> {
-    const agent = this.options.state().live.get(session)?.agent ?? 'claude-code';
-    const question = `The change for #${issue} ships behind ${w.name}, which is ${w.state === 'off' ? 'off' : 'unset'} where it's deployed (${deployed}). Does it stay off for now? Then the pull request may say Closes, with a follow-up to turn ${w.name} on.`;
-    return this.options.services.asks.raise(this.options.events.connection('core', { session, agent }), 'switch.off', {
-      action: { kind: 'switch.off', repo, name: w.name, deployed, task, issue }, kind: 'exception', may_answer: 'trusted_path', question,
-      options: [{ id: 'stay-off', label: `${w.name} stays off: close it with a follow-up to turn it on`, decision: 'none' }, { id: 'not-yet', label: "Keep the pull request at Part of until it's on", decision: 'none' }],
-      recommended: 'stay-off', deadline: this.options.services.now() + 2 * DAY, fallback: 'you', default: 'not-yet', provisional: false, owner: 'you',
-      key: sha256Hex(canonicalize({ kind: 'switch.off', repo, name: w.name })), pinned_to: await this.options.mcp().pinOf(cwd, question),
-    });
   }
 
   /** Serializes a task's send-backs and resets; the recorded count chooses another round or one stalled ask. */

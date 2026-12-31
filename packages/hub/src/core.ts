@@ -81,6 +81,7 @@ import { isNextQuestion, isStatusQuestion, newestClaim, statusAnswer } from './v
 import { networkCheck, slackThreads } from './reach.js';
 import { tryNetwork } from './server-error.js';
 import { LiveOrder } from './live-order.js';
+import { stopBehindItsHook } from './stop-behind-hook.js';
 import { signInCheck } from './sign-in.js';
 
 import { Answers, OF_PROMPT, readsAnswer } from './answers.js';
@@ -1253,7 +1254,7 @@ export class Core {
     }).finally(() => { this.hooksIn--; });
     if (waiter) intake.then(waiter.queued, waiter.queued);
     const handled = intake.then(({ settled }) => settled);
-    return tried || item || prior ? this.promptItems.keep(handled, meta, item || prior ? intake : undefined, Boolean(replayed)) : handled;
+    return tried || item || prior || (waiter && meta.event === 'Stop') ? this.promptItems.keep(handled, meta, item || prior || (waiter && meta.event === 'Stop') ? intake : undefined, Boolean(replayed)) : handled;
   }
   /** Handles the session's prompt set aside for its entry, if any, with whatever the transcript now shows. */
   private async placeHeld(session: string): Promise<void> {
@@ -2143,8 +2144,7 @@ export class Core {
     // Only a hook whose reply is being built can be abandoned; once it is built, its ID is kept no longer (#41's soak).
     this.replying.add(meta.id);
     try {
-      await this.promptItems.replying.get(meta.id);
-      return await this.buildReply(meta, until);
+      return (await stopBehindItsHook(meta, this.promptItems.replying.get(meta.id), until, () => this.judging.judgeEnded(meta.session))) ?? await this.buildReply(meta, until);
     } finally {
       this.replying.delete(meta.id);
       if (this.abandoned.delete(meta.id) || this.memory.late.has(meta.id)) this.memory.untell(meta);
