@@ -115,22 +115,22 @@ const stale = listed ? [...list].filter((folder) => !whole.has(folder) && !unrea
 for (const folder of stale) findings.push(`${folder}: named in ${LIST}, but holds no whole file a twins.json names`);
 
 const wholeFound = findings.length - stale.length;
-let emptyLeft = 0;
+let bareLeft = 0;
 for (const folder of bare) {
   const finding = `${folder}: has no files`;
   if (!listed || !bareList.has(folder)) findings.push(finding);
   else if (bareBase && !bareBase.has(folder)) findings.push(`${finding}; ${BARE} at the merge base doesn't name it, and a twin is never added to the list`);
-  else emptyLeft++;
+  else bareLeft++;
 }
-const emptyStale = listed ? [...bareList].filter((folder) => !bare.has(folder) && !unread.has(folder.replace(/\/twins\/.*$/, ''))).sort() : [];
-for (const folder of emptyStale) findings.push(`${folder}: named in ${BARE}, but has files or no twins.json names it`);
-const bareFound = findings.length - wholeFound - stale.length - emptyStale.length;
+const bareStale = listed ? [...bareList].filter((folder) => !bare.has(folder) && !unread.has(folder.replace(/\/twins\/.*$/, ''))).sort() : [];
+for (const folder of bareStale) findings.push(`${folder}: named in ${BARE}, but has files or no twins.json names it`);
+const bareFound = findings.length - wholeFound - stale.length - bareStale.length;
 
 for (const finding of findings) console.log(`FAIL twins: ${finding}`);
 if (wholeFound) console.log("  Fix: Keep each twin as its wrong lines in the twin's lines.json, converted by a blind redraft of its suite (tests/acceptance/1832/README.md, The line form).");
 if (stale.length) console.log(`  Fix: Take each stale entry off ${LIST}: the list only shrinks.`);
 if (bareFound) console.log("  Fix: Plant the wrong program as its wrong lines in the twin's lines.json, by the blind job of its suite (tests/acceptance/1832/README.md, The line form); the before lane reads a twin only from its folder.");
-if (emptyStale.length) console.log(`  Fix: Take each stale entry off ${BARE}: the list only shrinks.`);
-if (!findings.length) console.log(listed ? `PASS twins: ${left} whole-file twin${left === 1 ? '' : 's'} left, each named in ${LIST}${unbased}\n  twins without files: ${emptyLeft} left, each named in ${BARE}` : 'PASS twins');
+if (bareStale.length) console.log(`  Fix: Take each stale entry off ${BARE}: the list only shrinks.`);
+if (!findings.length) console.log(listed ? `PASS twins: ${left} whole-file twin${left === 1 ? '' : 's'} left, each named in ${LIST}${unbased}\n  twins without files: ${bareLeft} left, each named in ${BARE}` : 'PASS twins');
 // exitCode, not exit(): piped stdout drains first, so a slow reader gets every finding.
 process.exitCode = findings.length ? 1 : 0;
