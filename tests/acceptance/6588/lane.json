@@ -1,1 +1,1 @@
-{ "why": "lane.test.mjs runs this checkout's before lane over a scratch repository, and checkout.test.mjs runs the twins lint over every suite of this checkout four times, two of them as the merge base holds it", "slow": ["lane.test.mjs", "checkout.test.mjs"] }
+{ "alone": true, "why": "shared: the machine's CPU and disk; lane.test.mjs runs this checkout's before lane over a scratch repository, and checkout.test.mjs runs the twins lint over every suite of this checkout four times, two of them as the merge base holds it", "slow": ["lane.test.mjs", "checkout.test.mjs"] }
