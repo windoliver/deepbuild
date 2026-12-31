@@ -32,14 +32,18 @@ pub fn kept(held: Shifts, keys: bool) -> Shifts {
     }
 }
 
-pub fn let_go(held: Shifts, send: impl FnMut(&'static str, &'static str) -> bool) -> Shifts {
-    let _ = (held, send);
-    Shifts::default()
+pub fn let_go(held: Shifts, mut send: impl FnMut(&'static str, &'static str) -> bool) -> Shifts {
+    let ups = moves(held, Shifts::default()).into_iter();
+    ups.filter(|&(code, phase)| !send(code, phase))
+        .fold(Shifts::default(), |owed, (code, _)| {
+            told(owed, code, "down")
+        })
 }
 
-pub fn settle(owed: Shifts, send: impl FnMut(&'static str, &'static str) -> bool) -> Shifts {
-    let _ = send;
-    owed
+pub fn settle(owed: Shifts, mut send: impl FnMut(&'static str, &'static str) -> bool) -> Shifts {
+    let ups = moves(owed, Shifts::default()).into_iter();
+    ups.filter(|&(code, phase)| send(code, phase))
+        .fold(owed, |owed, (code, phase)| told(owed, code, phase))
 }
 
 #[cfg(test)]
