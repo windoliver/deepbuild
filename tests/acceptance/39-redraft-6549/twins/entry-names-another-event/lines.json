@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/codex-settings.ts": [
+    {
+      "find": [
+        "  return Object.fromEntries(HOOKS.map((event) => [event, { hooks: [{ type: 'command', command: WINDOWS ? `\"${hook}\" codex ${event}` : `exec ${q(hook)} codex ${event}`, ...(event === 'Stop' ? { timeout: STOP_TIMEOUT_S } : {}) }] }]));"
+      ],
+      "wrong": [
+        "  return Object.fromEntries(HOOKS.map((event) => [event, { hooks: [{ type: 'command', command: WINDOWS ? `\"${hook}\" codex ${event}` : `exec ${q(hook)} codex ${event === 'PermissionRequest' ? 'PreToolUse' : event}`, ...(event === 'Stop' ? { timeout: STOP_TIMEOUT_S } : {}) }] }]));"
+      ]
+    }
+  ]
+}
