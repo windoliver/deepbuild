@@ -1,0 +1,22 @@
+# NOT RUN on the base 50841cc862: this file is no base failure. The job that wrote the suite was told to run nothing on
+# this machine but file and git reads: no install, no build, no vitest, no tsc, no node --check. So the suite is neither
+# run nor typechecked. The implementer runs both on the base and puts the output here.
+#
+#   node scripts/throttle.mjs test --wait <min> -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/6362 --no-file-parallelism
+#
+# From reading work.ts and starts.ts at the base: start() takes the last attempt's worktree from the record (treeOf) and
+# runs git in it (state) before anything else, so with the folder gone git fails with "cannot change to
+# '~/.deepbuild/worktrees/checkout/<id>'"; the pass's catch turns that into failed(): a refused start and #6357's wait,
+# for that issue alone. Each test should fail on:
+#
+# AC1 gone-tree.test.ts            "#100's attempt 2 never started in 5 minutes after attempt 1 was killed: the run went on
+#                                  with the recorded worktree ~/.deepbuild/worktrees/checkout/<id>, whose folder is gone"
+# AC2 gone-tree.test.ts            the same message, in the run with the branch deleted too
+# AC3 gone-tree.test.ts            the same message, in the first gone run it reads; its twin with the folder kept passes
+#                                  at the base, which says "its uncommitted files kept"
+# AC4 gone-tree.test.ts            the same message: the list is read only once attempt 2 has started
+# AC5 no-worktrees-folder.test.ts  "#100's row names the reason, the missing folder ~/.deepbuild/worktrees": the row holds
+#                                  git's error, which names a worktree inside it. No folder or worktree is made at the base
+# AC6 other-issue.test.ts          the unplanted half passes at the base, which holds #100 alone and starts #101 in the
+#                                  same pass; then "BLOCKED: the hub with the plant DEEP_HUB_PLANT=gone-tree-ends-pass did
+#                                  not start"

@@ -300,6 +300,7 @@ impl Hub<'_> {
                 serial: Some(wrote.serial),
                 player: wrote.player,
                 device: None,
+                ended: None,
             };
             appended.push(entry.to_json());
             self.tracks

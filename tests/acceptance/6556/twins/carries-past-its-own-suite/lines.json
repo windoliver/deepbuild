@@ -1,0 +1,12 @@
+{
+  "scripts/proof-reports.mjs": [
+    {
+      "find": [
+        "    const reached = (moved) => moved === path || (own && moved.startsWith(`${own}/`)) || reads.some((read) => read === moved || ((read === '' || read.endsWith('/')) && moved.startsWith(read)));"
+      ],
+      "wrong": [
+        "    const reached = (moved) => reads.some((read) => read === moved || ((read === '' || read.endsWith('/')) && moved.startsWith(read)));"
+      ]
+    }
+  ]
+}

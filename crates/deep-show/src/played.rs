@@ -603,6 +603,7 @@ impl Hub<'_> {
                     serial: Some(serial as u32),
                     player,
                     device: None,
+                    ended: None,
                 };
                 appended = Some(entry.to_json());
                 self.tracks

@@ -17,6 +17,7 @@
 // change whose only open requirements are calls on you lands on its other checks unless it reaches a release or a
 // published page; its issue stays open naming the calls, and their answers close it, revert it or start an attempt.
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import type { Asks } from '@deepbuild/asks';
 import { isRecord as isObj, canonicalize, clockTime, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { gitEnv } from '@deepbuild/gate';
@@ -26,7 +27,7 @@ import { headKey, UNTRUSTED_HEAD, UNTRUSTED_PROJECT } from './landing-judge.js';
 import { ownReading } from './gate-record.js';
 import { real } from './paths.js';
 import type { Plant } from './plant.js';
-import { defaultRef, type Starts } from './starts.js';
+import { defaultRef, goneOf, type Gone, type Starts } from './starts.js';
 import type { WorkspaceService } from './workspaces-port.js';
 import { agentWords as agentName } from './socket-adapters.js';
 import { refusal, Refused } from './wire.js';
@@ -46,7 +47,7 @@ import { letters } from './hub-shared.js';
 import { RunAwake, type Pass } from './run-awake.js';
 import { plannedOf, unserved } from './issue-body.js';
 import { KeptLately } from './kept-lately.js';
-import { ownKey, reasonOf, RefusedStarts, type Unstarted } from './refused-starts.js';
+import { ownKey, reasonOf, RefusedStarts, StuckRuns, type Unstarted } from './refused-starts.js';
 import { sharedWith, UNREAD, type Cover } from './planned-paths.js';
 import type { Silence } from './silence.js';
 import { CONTINUE_MS, turnEnded, windowNotice, type Stop } from './turn-end.js';
@@ -166,6 +167,7 @@ export class Work {
   private readonly snapshots = new Map<string, string>();
   private readonly over = new Map<string, number>();
   private readonly refusals: RefusedStarts;
+  private readonly stuck: StuckRuns;
   private readonly sent = new Map<string, { head: string; at: number; failed: string | undefined }>();
   /** Each call's claims and requirements as this hub judged them, by the call's handle: your answer reaches each (#1345). */
   private readonly asked = new Map<string, { claim: string; req: string }[]>();
@@ -183,6 +185,11 @@ export class Work {
     this.awake = new RunAwake(o);
     this.lately = new KeptLately(() => o.now(), FORGE_MS);
     this.refusals = new RefusedStarts(o);
+    this.stuck = new StuckRuns(o, async (ask) => {
+      const r = (await this.runs()).find((x) => x.ask === ask && !x.paused), approval = await o.starts().approvalOf(ask);
+      if (approval) await o.starts().pauseRun(approval, 'you');
+      if (r) await o.appendCore('work.run', { ask, step: 'paused', scope: r.scope }, { subject: ask });
+    });
     this.holders = new IssueHolders({ ...o, repoOf: async (ask, folder) => this.repos.get(ask) ?? o.spaces().idAt(folder) ?? await this.slugOf(folder).catch(() => undefined) });
     this.differences = new Differences({ ...o, ...o.compare, login: () => this.login(), closed: () => this.closed, head: (repo, space) => (space ? git(repo, 'rev-parse', 'refs/heads/main') : o.landing().headOf(repo)) });
   }
@@ -1056,7 +1063,7 @@ export class Work {
     ready.sort((a, b) => byMilestone(milestones.get(a) ?? null, milestones.get(b) ?? null) || unblocks(b).length - unblocks(a).length || a - b);
     const live = [...attempts.values()].flat().filter((a) => !a.ended && starts.live(a.run)).length;
     const tripped = rule ? await this.runBreaker(run.ask, repo, read.reverts) : undefined;
-    const stopped = run.paused ? "the run's pause" : tripped ?? (this.o.starts().pastEnd(approval) ? `the run's end at ${clockTime(approval.until!)}` : undefined);
+    const stopped = (await this.stuck.paused(run)) ? "the run's pause" : tripped ?? (this.o.starts().pastEnd(approval) ? `the run's end at ${clockTime(approval.until!)}` : undefined);
     let free = stopped ? 0 : Math.max(0, approval.at_once - live);
     const before = new Map((await this.rows(run.ask)).map((r) => [r.issue, r]));
     const queued = ready.length && free > 0 ? await this.checksHeld(approval) : undefined;
@@ -1066,6 +1073,7 @@ export class Work {
     const through = this.o.plant === 'planned-paths-held-through-ask';
     const covering = (m: number): Attempt[] => { const word = rows.get(m)?.word; return word === 'needs you' && !through ? [] : (attempts.get(m) ?? []).filter((a) => !a.ended || (a.ended.cause === RACED && word === 'working') || (through && a.ended.cause === 'gave up its slot')); };
     const covers = [...new Set([...attempts.keys(), ...joined])].sort((a, b) => a - b).flatMap((m) => { const on = covering(m); return on.length || joined.has(m) ? this.covered(m, issues.get(m), on) : []; });
+    let began = false;
     for (const n of ready) {
       if (this.closed) return;
       const goal = unlanded.find((c) => numberOf(c.task) === n);
@@ -1092,9 +1100,10 @@ export class Work {
       if (rule && !before.has(n)) { const r = rows.get(n)!; await this.o.appendCore('work.state', { ask: run.ask, issue: n, word: r.word, waits_on: r.waits_on, why: r.why }, { subject: run.ask }); before.set(n, r); }
       const r = await this.start(run.ask, approval, n, issues.get(n)!, list, order, space !== undefined, calls.filter((x) => x.issue === n && x.answer === SEND_BACK && !x.open).at(-1)).catch((error: unknown) => this.failed(run.ask, approval.repo, n, next, error));
       seen.busy ||= r.busy;
-      if (r.started) { rows.set(n, { issue: n, word: 'working', waits_on: null, why: r.why }); free--; covers.push(...this.covered(n, issues.get(n), [])); }
+      if (r.started) { rows.set(n, { issue: n, word: 'working', waits_on: null, why: r.why }); free--; began = true; covers.push(...this.covered(n, issues.get(n), [])); }
       else rows.set(n, { ...rows.get(n)!, waits_on: r.why });
     }
+    await this.stuck.look(run.ask, ready.map((n) => rows.get(n)?.waits_on ?? null), ready, began || live > 0, began);
     seen.read = [...issues.values()].every((i) => Array.isArray(i.blockers));
     for (const r of rows.values()) {
       const b = before.get(r.issue);
@@ -1222,7 +1231,10 @@ export class Work {
     const waiting = this.refusals.waiting(racing ? [own] : [own, turnOf]);
     if (waiting) return waiting;
     // A next attempt goes on where the last one left off, unless that one's change landed: it starts again from main (#1345).
-    const tree = !racing && last && !LANDED.has(last.ended?.cause ?? '') ? await this.o.starts().treeOf(last.run) : undefined;
+    const earlier = !racing && last && !LANDED.has(last.ended?.cause ?? '') ? await this.o.starts().treeOf(last.run) : undefined;
+    const planted = this.o.plant === 'gone-tree-recorded-path' || this.o.plant === 'gone-tree-ends-pass';
+    const gone = earlier && !existsSync(earlier.path) && !planted ? await goneOf(approval.repo, earlier) : undefined;
+    const tree = gone ? undefined : earlier;
     const before = tree ? await this.state(tree.path) : undefined;
     if (last && LANDED.has(last.ended?.cause ?? '')) await this.o.deadEnds.record(this.tried(ask, n, last));
     const ends = list.length ? await this.o.deadEnds.of(ask, n) : [];
@@ -1233,18 +1245,18 @@ export class Work {
     if (held) return held;
     const goal = task ? await goalCheckOf(this.o.raw, `${this.repos.get(ask)!}#${n}`) : undefined;
     const given = goal ? { ...issue, body: `${issue.body}\n\n${theCheck(goal.check, await this.o.compare.fetch(goal.sha256))}` } : issue;
-    const prompt = tried?.prompt ?? this.brief(n, given, list, tree?.branch, task, back, ends, await this.answersOf(list));
+    const prompt = tried?.prompt ?? this.brief(n, given, list, tree?.branch, task, back, ends, await this.answersOf(list), gone);
     const turn = racing ? `${agent}, a try no earlier attempt of its race made` : approval.agents.length > 1 ? `${agent}'s turn, as the approved agents take turns` : `${agent}, the approved agent`;
-    const r = await this.o.starts().runStart({ ask, repo: approval.repo, issue: n, agent, prompt, told: this.refusals.told(own, agent), ...(tree ? { worktree: tree } : {}) });
+    const r = await this.o.starts().runStart({ ask, repo: approval.repo, issue: n, agent, prompt, told: this.refusals.told(own, agent), ...(tree ? { worktree: tree } : gone ? { gone } : {}) });
     if (r.status !== 'started') return this.refusals.refuse(r.bound === 'version' ? agent : own, r.reason, r.bound !== 'end');
     this.refusals.forget(own, agent);
-    this.snapshots.set(r.run, before ?? `${(await this.o.starts().treeOf(r.run)).base}\n`);
+    this.snapshots.set(r.run, before ?? `${gone?.branch ? gone.tip : (await this.o.starts().treeOf(r.run)).base}\n`);
     const reason = `${order}; ${turn}`;
     await this.o.appendCore('work.attempt', { ask, step: 'started', issue: n, attempt: k + 1, run: r.run, agent, model: null, worktree: r.worktree, branch: r.branch, reason, cause: 'none', verdict: null, brief: sha256Hex(new TextEncoder().encode(prompt)), score: null, claim: null }, { subject: ask, v: 3 });
     return { started: true, why: `attempt ${k + 1} in ${agent}: ${reason}`, busy: true };
   }
   private async failed(ask: string, repo: string, issue: number, agent: string, error: unknown): Promise<Unstarted> {
-    if (this.o.plant === 'start-throw-ends-pass') throw error;
+    if (this.o.plant === 'start-throw-ends-pass' || this.o.plant === 'gone-tree-ends-pass') throw error;
     const reason = reasonOf(error instanceof Error ? error.message : String(error));
     const own = ownKey(ask, issue);
     await this.o.starts().refused('version', reason, `the work run ${ask}`, { repo, issue, agent }, this.refusals.told(own));
@@ -1280,14 +1292,19 @@ export class Work {
   }
 
   /** The brief an attempt starts from, written only from the record: the issue, the branch and each earlier attempt's verdict line. */
-  private brief(n: number, issue: Issue, list: Attempt[], branch: string | undefined, task: boolean, back: CallRow | undefined, ends: DeadEnd[], answers: string[]): string {
+  private brief(n: number, issue: Issue, list: Attempt[], branch: string | undefined, task: boolean, back: CallRow | undefined, ends: DeadEnd[], answers: string[], gone?: Gone): string {
     // A workspace's task (#1347) has no forge: its change finishes on the workspace's main once its checks pass there.
     const finish = task ? `When your change is ready, commit it on your branch; it finishes once its checks pass on the workspace's main. Its criteria: ${issue.body}`
       : 'When your change is ready, commit it on your branch; DeepBuild pushes it and opens its pull request.';
     const what = task ? 'task' : 'issue';
     if (!list.length) return `#${n}: ${issue.title}\nWork this ${what}. ${finish}`;
+    const lost = `attempt ${list.length}'s worktree ${gone?.branch ? 'is' : 'and its branch are'} gone, so its uncommitted work is gone`;
+    const from = LANDED.has(list.at(-1)?.ended?.cause ?? '') ? 'you start again from main, where the last change landed and was reverted'
+      : gone?.branch ? `${lost}: you go on in a new worktree on the branch ${gone.branch}, at its tip, with what was committed`
+      : gone ? `${lost}: you start again from the default branch`
+      : `you go on in the worktree and on the branch ${branch ?? 'of the earlier attempts'}, its uncommitted files kept`;
     return [
-      `#${n}: ${issue.title}\nWork this ${what}. This is attempt ${list.length + 1}: ${LANDED.has(list.at(-1)?.ended?.cause ?? '') ? 'you start again from main, where the last change landed and was reverted' : `you go on in the worktree and on the branch ${branch ?? 'of the earlier attempts'}, its uncommitted files kept`}.`,
+      `#${n}: ${issue.title}\nWork this ${what}. This is attempt ${list.length + 1}: ${from}.`,
       ...list.map((a) => `Attempt ${a.attempt}: ${a.agent}${a.model ? ` on ${a.model}` : ''}, ended ${a.ended?.cause ?? 'unknown'}${a.ended?.verdict ? `: ${a.ended.verdict}` : ''}.`),
       // Your Send back on its call, with your words, is why it goes again (#1345).
       ...(back ? [`You sent its change back on ${back.handle} ("${back.text}")${back.words ? `: ${back.words}` : ''}.`] : []),

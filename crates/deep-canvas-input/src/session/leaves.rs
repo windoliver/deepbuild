@@ -20,7 +20,7 @@ impl Session {
         };
         if escapes {
             self.advance(t, true);
-            return Some(Ok(self.drag_ends(t, true)));
+            return Some(Ok(self.drag_ends(t, None)));
         }
         let cause = match op.get("cause").and_then(Value::as_str) {
             Some("window") => LOCK_ENDS[1],
@@ -34,14 +34,14 @@ impl Session {
         matches!(self.gesture, Some(Gesture::Drag(_))) || self.games.pressed()
     }
 
-    fn drag_ends(&mut self, t: i64, back: bool) -> Value {
+    fn drag_ends(&mut self, t: i64, cause: Option<&'static str>) -> Value {
         let mut out = self.point_ends(t);
         match self.gesture.take() {
             Some(Gesture::Drag(mut d)) => {
                 let c = &self.controls[d.control];
-                let value = match back {
-                    true => d.began,
-                    false => d.value,
+                let value = match cause {
+                    None => d.began,
+                    Some(_) => d.value,
                 };
                 let on_path = self.knob(c, value).filter(|_| c.behavior == Behavior::Path);
                 d.samples.push(Sample {
@@ -50,7 +50,14 @@ impl Session {
                     at: on_path.map(|r| [r[0] + r[2] / 2.0, r[1] + r[3] / 2.0]),
                     px: None,
                 });
-                let dropped = self.yours(d.control, d.t0, json!(value), Some(d.samples), d.serial);
+                let dropped = self.yours(
+                    d.control,
+                    d.t0,
+                    json!(value),
+                    Some(d.samples),
+                    d.serial,
+                    cause,
+                );
                 self.end(t);
                 out = json!({"value": value, "appended": 1, "dropped": dropped});
             }
@@ -60,11 +67,15 @@ impl Session {
         out
     }
 
-    fn input_left(&mut self, cause: &str, t: i64) -> Value {
+    fn input_left(&mut self, cause: &'static str, t: i64) -> Value {
         self.advance(t, true);
+        let named = match self.planted.drag_names_card {
+            true => LOCK_ENDS[2],
+            false => cause,
+        };
         let drag = match self.planted.drag_runs_on {
             true => Value::Null,
-            false => self.drag_ends(t, false),
+            false => self.drag_ends(t, Some(named)),
         };
         let mut out = self.actions_left(cause, t);
         for count in ["appended", "dropped"] {
