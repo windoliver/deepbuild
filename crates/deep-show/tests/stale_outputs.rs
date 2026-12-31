@@ -184,7 +184,10 @@ fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_
     let [source, output, later, before, after] =
         ["a source", "an output", "a later output", "before", "after"]
             .map(|text| common::put(&evidence.0, text.as_bytes()));
-    let board = board_naming(&output, &source, json!("source"));
+    let fresh = common::put(&evidence.0, b"a fresh output");
+    let mut board = board_naming(&output, &source, json!("source"));
+    board["assets"]["fresh"] = board["assets"]["output"].clone();
+    board["assets"]["fresh"]["sha256"] = json!(fresh);
     let shown = exported(&evidence, &[&board]);
     assert_eq!(shown["outcome"], "exported", "{shown}");
     assert!(unproven_in(&shown).is_empty(), "{shown}");
