@@ -1,0 +1,8 @@
+{
+  "scripts/agent-harness.mjs": [
+    {
+      "find": ["        if (typeof result?.total_cost_usd === 'number') cost = { basis: 'reported', usd: result.total_cost_usd };"],
+      "wrong": ["        if (typeof result?.cost_usd === 'number') cost = { basis: 'reported', usd: result.cost_usd };"]
+    }
+  ]
+}

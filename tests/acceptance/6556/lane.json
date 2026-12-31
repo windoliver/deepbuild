@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the cores; carry.test.mjs runs the before lane about fifteen times over a scratch workspace, each running node tests on the change, the merge base and up to two wrong programs", "slow": ["carry.test.mjs"] }

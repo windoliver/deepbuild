@@ -1,0 +1,2 @@
+const limits = { sessionMs: 60000, wholeMs: 600000 };
+process.stdout.write(`${JSON.stringify({ lane: 'harness budgets', status: 'INITIAL', reason: 'first measurement', baseCommit: '1de288cb4c27b33e83f75ef854d49caaaff41088', touched: ['scripts/agent-harness.mjs'], limits, machine: { reference: true }, current: { wholeMs: 0, sessions: [] }, base: null, initialReason: 'Issue #48 first measurement: the merge base has no harness.', over: [] })}\n`);

@@ -1,0 +1,8 @@
+{
+  "benchmarks/tasks/0016-verdict-1000-runs.json": [
+    {
+      "find": ["  \"margin\": 0.5,"],
+      "wrong": ["  \"margin\": 1,"]
+    }
+  ]
+}

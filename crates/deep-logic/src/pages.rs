@@ -16,7 +16,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -262,7 +262,7 @@ pub(crate) fn judged(layout: &layouts::Layout, bytes: &[u8]) -> Result<Judged, S
 
 /// A `pages@1` asset's pages, refused by the layout's validator under the one subset, naming the
 /// offset and the field, or with a page past `max`.
-fn init_pages(id: &str, bytes: &[u8], max: u32) -> Result<Paged, (String, Value)> {
+pub fn init_pages(id: &str, bytes: &[u8], max: u32) -> Result<Paged, (String, Value)> {
     let layout = layouts::named("pages@1").expect("pages@1 is first-party");
     if bytes.len() as u64 > layout.cap(layouts::Planted::default()) {
         return Err((
@@ -314,6 +314,45 @@ fn init_pages(id: &str, bytes: &[u8], max: u32) -> Result<Paged, (String, Value)
         out.insert(page, (sha(&b), b));
     }
     Ok(out)
+}
+
+pub fn source_digest() -> String {
+    deep_canvas::canon::sha256_hex(env!("DEEP_LOGIC_SOURCES").as_bytes())
+}
+
+fn mark_of(key: &str, page: &[u8]) -> String {
+    let sha256 = deep_canvas::canon::sha256_hex(page);
+    deep_canvas::registry::kept_mark(key, &source_digest(), &sha256)
+}
+
+pub fn keep(dir: &Path, key: &str, page: &[u8]) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let part = dir.join(format!("{key}.page.{}", std::process::id()));
+    std::fs::write(&part, page)?;
+    std::fs::rename(&part, dir.join(format!("{key}.page")))?;
+    std::fs::File::create(dir.join(mark_of(key, page))).map(drop)
+}
+
+pub fn kept(dir: &Path, key: &str) -> Option<Vec<u8>> {
+    let bytes = std::fs::read(dir.join(format!("{key}.page"))).ok()?;
+    if cfg!(feature = "test-cache-trusts-key") || dir.join(mark_of(key, &bytes)).exists() {
+        return Some(bytes);
+    }
+    let _ = std::fs::remove_file(dir.join(format!("{key}.page")));
+    let prefix = deep_canvas::registry::kept_marks(key);
+    for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if f.file_name().to_string_lossy().starts_with(&prefix) {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+    None
+}
+
+fn forget(dir: &Path, h: &Hash) {
+    let key = hex(h);
+    let mark = deep_canvas::registry::kept_mark(&key, &source_digest(), &key);
+    let _ = std::fs::remove_file(dir.join(format!("{key}.page")));
+    let _ = std::fs::remove_file(dir.join(mark));
 }
 
 /// The test disk a store spills to: its folder and the delay of every read.
@@ -391,7 +430,7 @@ impl Store {
         }
         if self.on_disk.remove(h) {
             if let Some(d) = &self.disk {
-                let _ = std::fs::remove_file(d.dir.join(hex(h)));
+                forget(&d.dir, h);
             }
         }
     }
@@ -406,8 +445,7 @@ impl Store {
             let Some(b) = self.mem.remove(&h) else {
                 continue;
             };
-            let _ = std::fs::create_dir_all(&d.dir);
-            if std::fs::write(d.dir.join(hex(&h)), &b).is_err() {
+            if keep(&d.dir, &hex(&h), &b).is_err() {
                 self.mem.insert(h, b);
                 break;
             }
@@ -443,7 +481,7 @@ impl Store {
     fn taken(&mut self, h: &Hash, read: Vec<u8>) -> Rc<[u8]> {
         self.on_disk.remove(h);
         if let Some(d) = &self.disk {
-            let _ = std::fs::remove_file(d.dir.join(hex(h)));
+            forget(&d.dir, h);
         }
         let b: Rc<[u8]> = Rc::from(read);
         self.insert(*h, b.clone());
@@ -456,10 +494,10 @@ impl Store {
         if !self.mem.contains_key(h) && self.on_disk.contains(h) && !self.reads.contains_key(h) {
             if let Some(d) = self.disk.clone() {
                 let (tx, rx) = std::sync::mpsc::channel();
-                let path = d.dir.join(hex(h));
+                let key = hex(h);
                 std::thread::spawn(move || {
                     std::thread::sleep(d.delay);
-                    let _ = tx.send(std::fs::read(path).unwrap_or_default());
+                    let _ = tx.send(kept(&d.dir, &key).unwrap_or_default());
                 });
                 self.reads.insert(*h, rx);
             }
@@ -482,7 +520,7 @@ impl Store {
                 None => {
                     let d = self.disk.clone().expect("a version on disk has a disk");
                     std::thread::sleep(d.delay);
-                    std::fs::read(d.dir.join(hex(h))).unwrap_or_default()
+                    kept(&d.dir, &hex(h)).unwrap_or_default()
                 }
             };
             (self.taken(h, read), true)

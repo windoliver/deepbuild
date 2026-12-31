@@ -1,0 +1,11 @@
+{
+  "packages/hub/src/starts.ts": [
+    {
+      "find": ["    await git('worktree', 'add', '--quiet', '-b', branch, path, base).catch(async (error: Error) => {"],
+      "wrong": [
+        "    await git('merge', '-q', '--ff-only', base).catch(() => '');",
+        "    await git('worktree', 'add', '--quiet', '-b', branch, path, base).catch(async (error: Error) => {"
+      ]
+    }
+  ]
+}

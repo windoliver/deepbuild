@@ -1,0 +1,109 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/48/harness.test.mjs › #48.25de0c6b the claude job starts with exactly the read-only launch its adapter facts name, and its write attempt fails",
+      "note": "",
+      "reason": "retired by #48 (row 1 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-e/fast.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-e/fast.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/48/harness.test.mjs › #48.25de0c6b the codex job starts with exactly the read-only launch its adapter facts name, and its write attempt fails",
+      "note": "",
+      "reason": "retired by #48 (row 2 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-e/fast.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-e/fast.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/48/harness.test.mjs › #48.a0c92350 a Codex run on a plan reports its tokens as unpriced, never $0, against a token cap",
+      "note": "",
+      "reason": "retired by #48 (row 3 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-e/fast.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-e/fast.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/48/harness.test.mjs › #48.a0c92350 an unpriced Codex run over its token cap stops",
+      "note": "",
+      "reason": "retired by #48 (row 4 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-e/fast.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-e/fast.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/48/harness.test.mjs › #48.0f909fd3 under its budgets the lane passes, and the first measurement says the merge base has no harness",
+      "note": "",
+      "reason": "retired by #48 (row 6 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test: only its off-Mac test ran there and passed (i48v), its three on-Mac tests skip off a reference Mac, so their Mac-line reading is still owed. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-g/budgets.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/48/harness.test.mjs › #48.0f909fd3 a scripted session over its budget fails the lane",
+      "note": "",
+      "reason": "retired by #48 (row 7 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test: only its off-Mac test ran there and passed (i48v), its three on-Mac tests skip off a reference Mac, so their Mac-line reading is still owed. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-g/budgets.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/48/harness.test.mjs › #48.0f909fd3 a whole harness over its budget fails the lane",
+      "note": "",
+      "reason": "retired by #48 (row 8 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test: only its off-Mac test ran there and passed (i48v), its three on-Mac tests skip off a reference Mac, so their Mac-line reading is still owed. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-g/budgets.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/48-redraft-c/fast.test.mjs › #48.25de0c6b a Claude Code read-only job starts with the readOnlyJob launch from its facts, and its write to the probe is refused",
+      "note": "",
+      "reason": "retired by #48 (row 9 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-f/fast.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-f/fast.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/48-redraft-c/fast.test.mjs › #48.25de0c6b the Codex read-only job joins with the Codex adapter's readOnlyJob launch, and its write to the probe is refused",
+      "note": "",
+      "reason": "retired by #48 (row 10 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-f/fast.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-f/fast.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/48-redraft-c/fast.test.mjs › #48.a0c92350 a Claude Code read-only job prints the cost Claude Code reported and its tokens counted once per message",
+      "note": "",
+      "reason": "retired by #48 (row 11 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-f/fast.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-f/fast.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/48-redraft-c/fast.test.mjs › #48.a0c92350 a Codex read-only job prints its tokens as unpriced, never as $0, held to a token cap",
+      "note": "",
+      "reason": "retired by #48 (row 12 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-f/fast.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-f/fast.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/48-redraft-c/fast.test.mjs › #48.a0c92350 a Claude Code read-only job over its cost cap is stopped at the cap",
+      "note": "",
+      "reason": "retired by #48 (row 13 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-f/fast.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-f/fast.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/48-redraft-c/fast.test.mjs › #48.a0c92350 a Codex read-only job over its token cap is stopped at the cap",
+      "note": "",
+      "reason": "retired by #48 (row 14 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-f/fast.test.mjs is the criterion's test and passes there. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-f/fast.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/48-redraft-d/budgets.test.mjs › #48.0f909fd3 off a reference Mac a touched change under its budgets is an INCONCLUSIVE reading with its reason, never a pass",
+      "note": "",
+      "reason": "retired by #48 (row 15 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test: only its off-Mac test ran there and passed (i48v), its three on-Mac tests skip off a reference Mac, so their Mac-line reading is still owed. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-g/budgets.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/48-redraft-d/budgets.test.mjs › #48.0f909fd3 off a reference Mac a session over its budget is INCONCLUSIVE and still listed over",
+      "note": "",
+      "reason": "retired by #48 (row 16 of the table on the issue): the table reads it failing at the trial of PR 6411 with main (Spark runs i48t, i48v); tests/acceptance/48-redraft-g/budgets.test.mjs is the criterion's test: only its off-Mac test ran there and passed (i48v), its three on-Mac tests skip off a reference Mac, so their Mac-line reading is still owed. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-29: 'y' typed in the parent session to its three steps for #48 (queue NOTE 48-retire-owner-word 07:48:35Z, step 2: the 15 old tests retire by entries naming redrafts e, f and g), and her word for this file typed in the main-failures session; rows as the table on issue #48, comment 8178299194",
+      "redraft": "tests/acceptance/48-redraft-g/budgets.test.mjs"
+    }
+  ]
+}
