@@ -886,13 +886,13 @@ mod tests {
             Played::new(self.sealed, &self.doc, &[], &self.read(), look).expect("it plays")
         }
 
-        fn copy(&self, played: &Played, player: u64) -> Match {
+        fn unjoined(&self, played: &Played) -> Match {
             let read = self.read();
             let piece =
                 deep_play::logic::logic_piece(self.sealed, played.document(), &[], &read, false)
                     .expect("its logic")
                     .expect("a logic piece");
-            let mut live = Match::of(
+            Match::of(
                 self.sealed,
                 (&self.doc, played.document(), &read),
                 Some(piece),
@@ -900,9 +900,13 @@ mod tests {
                 "document",
                 "track",
             )
-            .expect("its match");
+            .expect("its match")
+        }
+
+        fn copy(&self, played: &Played, player: u64) -> Match {
+            let mut live = self.unjoined(played);
             let game = [7u8; 16];
-            live.join("", game);
+            live.join("", game, false);
             live.control(&json!({"joined": {"player": player}}).to_string(), 0.0);
             let start = json!({"start": {"match": wire::hex(&game)}});
             live.control(&start.to_string(), 0.0);
@@ -971,6 +975,23 @@ mod tests {
                 _ => panic!("the copy's whole record draws no arrays"),
             }
         }
+    }
+
+    #[test]
+    fn a_find_whose_connection_closes_before_any_hello_shows_join_alone_and_a_join_still_opens() {
+        let mut arena = Arena::new();
+        arena.doc["items"]["match"]["params"]["find"] = json!(true);
+        let played = arena.played();
+        let mut live = arena.unjoined(&played);
+        assert_eq!(live.prompt()["find"]["label"], json!(FIND_LABEL));
+        let opened = live.join("", [0; 16], true);
+        assert_eq!(opened["protocols"], json!([wire::SUBPROTOCOL3]));
+        live.disconnected();
+        let shown = live.prompt();
+        assert_eq!(shown["state"], json!("open"), "{shown}");
+        assert_eq!(shown["find"], Value::Null, "{shown}");
+        let opened = live.join("", [7; 16], false);
+        assert!(opened["url"].is_string(), "a link's Join still opens: {opened}");
     }
 
     #[test]
