@@ -72,7 +72,7 @@ export interface Turn { uuid: string; from: number; calls: string[]; at?: number
  * A session's numbering and what the stop rule reads of its turn: no prompt since its start, the prompt the turn
  * began with (typed by a person, opening a task or not), and whether it made an edit, a write or an ask.
  */
-export interface Counter { msgs: number; turns: number; worked: boolean; fresh?: boolean; prompt?: { person: boolean; opened: boolean }; changed?: boolean }
+export interface Counter { msgs: number; turns: number; worked: boolean; fresh?: boolean; prompt?: { person: boolean; opened: boolean }; changed?: boolean; promptSeq?: string }
 
 /**
  * The routes back into a session (#25): the hooks of ours it showed firing since it last started, on a version its

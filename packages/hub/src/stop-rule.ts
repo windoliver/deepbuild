@@ -15,3 +15,14 @@ export function isAnswer(plant: Plant, count: Counter): boolean {
   if (plant === 'skips-prompt-turns') return count.prompt !== undefined;
   return count.prompt?.person === true && !count.prompt.opened && !count.changed;
 }
+
+export function promptOpens(count: Counter, seq: string | undefined): void {
+  count.fresh = false;
+  count.changed = false;
+  count.promptSeq = seq;
+}
+
+export function startsBeforeItsPrompt(seq: string | undefined, count: Counter): boolean {
+  const prompt = count.promptSeq;
+  return seq !== undefined && prompt !== undefined && (seq.length < prompt.length || (seq.length === prompt.length && seq < prompt));
+}
