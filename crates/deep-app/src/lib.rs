@@ -107,6 +107,7 @@ pub mod script_panel;
 // Issue #1498: select and copy the text the window draws.
 pub mod select;
 pub mod setup;
+mod shifts;
 mod shipped_views;
 pub mod show;
 pub mod shown;
