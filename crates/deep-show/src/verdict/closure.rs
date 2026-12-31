@@ -38,16 +38,22 @@ struct History {
 }
 
 impl History {
-    fn enter(&mut self, output: String, inputs: Vec<Input>) {
+    fn has_a_hole_for(&self, output: &str) -> bool {
+        self.gap || self.older.contains(output)
+    }
+
+    fn enter(&mut self, output: String, inputs: Vec<Input>, named_by_id: &[String]) {
+        let any_counts = !self.has_a_hole_for(&output);
         let entered = self.entered.entry(output).or_default();
         for input in inputs {
-            if !entered.contains(&input) {
+            let counts = any_counts || named_by_id.contains(&input.name);
+            if counts && !entered.contains(&input) {
                 entered.push(input);
             }
         }
     }
 
-    fn take_row(&mut self, output: String, inputs: Vec<Input>) {
+    fn take_row(&mut self, output: String, inputs: Vec<Input>, doc: Option<&Value>) {
         let entered = self.entered.get(&output);
         let doubtful = |i: &Input| {
             let known = entered.into_iter().flatten().any(|e| e.name == i.name);
@@ -55,13 +61,17 @@ impl History {
             !known && inputs.iter().any(another)
         };
         let certain: Vec<Input> = inputs.iter().filter(|i| !doubtful(i)).cloned().collect();
-        if certain.len() < inputs.len() {
-            self.older.insert(output.clone());
+        let leaves_a_hole = certain.len() < inputs.len() || self.gap;
+        let made = doc.into_iter().flat_map(outputs_in);
+        let of_these_bytes = made.filter(|(_, record)| record["sha256"] == *output);
+        let named_by_id: Vec<String> = of_these_bytes.flat_map(|(_, r)| ids_named(r)).collect();
+        self.enter(output.clone(), certain, &named_by_id);
+        if leaves_a_hole {
+            self.older.insert(output);
         }
-        self.enter(output, certain);
     }
 
-    fn take_listing(&mut self, listing: &Value) {
+    fn take_listing(&mut self, listing: &Value, doc: Option<&Value>) {
         for row in elements_in(listing.get("entries")) {
             let sha = row["sha256"].as_str().unwrap_or_default().to_string();
             self.held.insert(sha.clone());
@@ -69,7 +79,7 @@ impl History {
                 continue;
             }
             match listed_inputs(row) {
-                Some(inputs) => self.take_row(sha, inputs),
+                Some(inputs) => self.take_row(sha, inputs, doc),
                 None => drop(self.older.insert(sha)),
             }
         }
@@ -102,6 +112,12 @@ fn input_references(record: &Value) -> Vec<String> {
         }
         _ => Vec::new(),
     }
+}
+
+fn ids_named(record: &Value) -> Vec<String> {
+    let mut references = input_references(record);
+    references.retain(|reference| !is_name(reference));
+    references
 }
 
 fn outputs_in(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {
@@ -257,7 +273,6 @@ impl Hub<'_> {
         let sha = record["sha256"].as_str().unwrap_or_default();
         let history = self.closures.histories.get(id);
         let first = history.and_then(|h| h.entered.get(sha));
-        let older = history.filter(|h| h.older.contains(sha));
         let (mut inputs, mut unknown) = (Vec::new(), Vec::new());
         for reference in input_references(record) {
             let by_hash = is_name(&reference);
@@ -265,17 +280,20 @@ impl Hub<'_> {
                 let named = if by_hash { &i.sha256 } else { &i.name };
                 *named == reference
             };
-            let named: Vec<&Input> = first.into_iter().flatten().filter(names_it).collect();
-            let two_contents = named.iter().any(|i| i.sha256 != named[0].sha256);
-            let torn = two_contents && (older.is_some() || history.is_some_and(|h| h.gap));
+            let entered = first.into_iter().flatten().find(names_it);
             let held = input_held(doc, name, &reference);
-            let lost = older.is_some_and(|h| {
-                !by_hash || (held.is_none() && (h.gap || h.held.contains(&reference)))
+            let lost = history.is_some_and(|h| {
+                let older = h.older.contains(sha);
+                if !by_hash {
+                    return older;
+                }
+                let was_held = h.held.contains(&reference);
+                held.is_none() && ((older && h.gap) || (was_held && h.has_a_hole_for(sha)))
             });
-            if torn || (named.is_empty() && lost) {
+            if entered.is_none() && lost {
                 unknown.push(reference);
             } else {
-                inputs.extend(named.first().copied().cloned().or(held));
+                inputs.extend(entered.cloned().or(held));
             }
         }
         if unknown.is_empty() {
@@ -321,19 +339,24 @@ impl Hub<'_> {
 
     pub(crate) fn closure_history(&mut self, id: &str) {
         let mut history = History::default();
-        let mut taken = Vec::new();
+        let mut last: Option<(Vec<String>, Value)> = None;
         for (rev, beside) in self.closure_events(id) {
-            if !taken.is_empty() && taken == beside {
-                continue;
+            let repeated = last.take().filter(|(named, _)| *named == beside);
+            let read = repeated.or_else(|| {
+                let (_, listing) = self.closure_among(id, &beside)?;
+                Some((beside, listing))
+            });
+            let has_holes = history.gap || !history.older.is_empty();
+            let doc = match &read {
+                Some(_) if !has_holes => None,
+                _ => self.closure_recorded(id, rev),
+            };
+            match (&read, doc.as_deref()) {
+                (Some((_, listing)), doc) => history.take_listing(listing, doc),
+                (None, Some(doc)) => history.take_unlisted(doc),
+                (None, None) => history.gap = true,
             }
-            if let Some((_, listing)) = self.closure_among(id, &beside) {
-                history.take_listing(&listing);
-                taken = beside;
-            } else if let Some(doc) = self.closure_recorded(id, rev) {
-                history.take_unlisted(&doc);
-            } else {
-                history.gap = true;
-            }
+            last = read;
         }
         self.closures.histories.insert(id.to_string(), history);
     }
@@ -346,22 +369,19 @@ impl Hub<'_> {
             return;
         };
         let mut known = Vec::new();
-        let mut unknown = BTreeSet::new();
         for (name, record) in outputs_in(current.doc) {
             let sha = record["sha256"].as_str().unwrap_or_default().to_string();
-            match self.closure_inputs(id, current.doc, (name, record)) {
-                Ok(inputs) => known.push((sha, inputs)),
-                Err(_) => drop(unknown.insert(sha)),
+            if let Ok(inputs) = self.closure_inputs(id, current.doc, (name, record)) {
+                known.push((sha, inputs, ids_named(record)));
             }
         }
-        known.retain(|(sha, _)| !unknown.contains(sha));
         let held = held_by(current.doc).into_values();
         let Some(history) = self.closures.histories.get_mut(id) else {
             return;
         };
         history.held.extend(held);
-        for (output, inputs) in known {
-            history.enter(output, inputs);
+        for (output, inputs, named_by_id) in known {
+            history.enter(output, inputs, &named_by_id);
         }
         if CHECK_STORES_ITS_MARKS {
             let mut marks = self.closure_marks(id);
