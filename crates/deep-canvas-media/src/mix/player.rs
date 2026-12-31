@@ -289,7 +289,7 @@ impl Player {
             if self.planted.air_restarts_at_seek && self.block == heard {
                 self.air.fill(Aired::default());
             }
-            if self.block == heard {
+            if self.planted.warp_restarts_at_seek && self.block == heard {
                 self.warps.clear();
             }
             if tailless && self.block == heard {

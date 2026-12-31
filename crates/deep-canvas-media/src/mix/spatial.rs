@@ -90,7 +90,7 @@ impl Player {
         let cached = self.warps.remove(&(s.id.clone(), s.start, t0));
         let (w0, p0) = match cached {
             Some((w, p)) => (Some(w), Some(p)),
-            None if t0 > s.start => {
+            None if self.planted.warp_restarts_at_seek && t0 > s.start => {
                 (Some((t0 - s.start) as f64), None)
             }
             None => {

@@ -1215,7 +1215,8 @@ fn right_of(fwd: [f64; 3]) -> [f64; 3] {
     }
 }
 
-pub(crate) fn listener(d: &Value, camera_only: bool) -> Result<Ear, String> {
+pub(crate) fn listener(d: &Value, _: bool) -> Result<Ear, String> {
+    let camera_only = true;
     let cam = d
         .pointer("/scene/camera/position")
         .and_then(leading_three)
