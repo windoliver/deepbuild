@@ -126,11 +126,7 @@ impl Player {
 
     fn sends_at(&self, e: &Emit, zones: &[Zone], t: i64) -> Vec<(usize, f64)> {
         let p = (e.place)(t);
-        let at = if self.planted.zones_at_listener {
-            p.listener
-        } else {
-            p.source
-        };
+        let at = p.listener;
         emitter::zone_sends(zones, at)
     }
 
