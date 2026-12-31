@@ -444,11 +444,9 @@ mod tests {
     }
 
     #[test]
-    fn a_control_row_a_module_fires_on_the_same_slot_reads_replaced_for_every_kind_the_bake_replaces() {
+    fn a_module_row_on_a_control_slot_reads_replaced_for_each_kind_the_bake_replaces() {
         let read = |kind: &str, from: &str| {
-            let slot = |from: &str| {
-                json!({"kind": kind, "step": 3, "target": "puck", "data": {"path": "force"}, "from": from})
-            };
+            let slot = |from: &str| json!({"kind": kind, "step": 3, "target": "puck", "data": {"path": "force"}, "from": from});
             let control = slot("control:gas");
             set_by_module(&json!({"inputs": [control.clone(), slot(from)]}), &control)
         };
