@@ -186,14 +186,18 @@ export class HubCanvas {
    * last count is the document's.
    */
   private async recordedRevisions(doc: string): Promise<Obj[]> {
-    const rows = (await this.options.record().raw(`SELECT data FROM events WHERE kind = 'doc.patched' AND v >= 2 AND subject = ? ORDER BY log_pos`, [`doc:${doc}`])) as { data: string }[];
-    let out: (Obj & { rev: number; hash: string })[] = [];
+    const rows = (await this.options.record().raw(`SELECT data, evidence FROM events WHERE kind = 'doc.patched' AND v >= 2 AND subject = ? ORDER BY log_pos`, [`doc:${doc}`])) as { data: string; evidence: string | null }[];
+    let out: (Obj & { rev: number; hash: string; evidence: string[] })[] = [];
     for (const row of rows) {
+      const evidence = row.evidence === null ? [] : JSON.parse(row.evidence) as string[];
       const d = JSON.parse(row.data) as { rev: number; patch: string | null; writer: string; hash: string; thread: string | null };
       const last = out.at(-1);
-      if (last?.rev === d.rev && last.hash === d.hash) continue;
+      if (last?.rev === d.rev && last.hash === d.hash) {
+        last.evidence = evidence;
+        continue;
+      }
       if (last && d.rev <= last.rev) out = [];
-      out.push({ rev: d.rev, writer: `${d.writer}:${d.thread ?? d.writer}`, patch: d.patch, hash: d.hash });
+      out.push({ rev: d.rev, writer: `${d.writer}:${d.thread ?? d.writer}`, patch: d.patch, hash: d.hash, evidence });
     }
     return out;
   }
@@ -496,12 +500,13 @@ export class HubCanvas {
       bytes: new Uint8Array(readFileSync(join(this.options.root.evidence, hash.slice(0, 2), hash.slice(2)))), kind: 'canvas.revision', source: `doc:${String(p.doc)}`,
       redaction: 'complete', license: { name: 'session', allows: [] },
     }), "the revision's canonical document");
+    const listing = typeof p.closure === 'string' ? [p.closure] : [];
     const ts = this.options.now();
     const agent = session ? this.options.sessions().get(session)?.agent : undefined;
     const connection = session ? this.options.events.agentConnection(session) : this.options.events.connection('cli');
     const count = (k: string) => ((reply[k] as unknown[] | undefined) ?? []).length;
     await this.options.events.append({ ...connection, ...(agent ? { agent } : {}) }, {
-      v: 2, id: ulid(ts), kind: 'doc.patched', ts, subject: `doc:${String(p.doc)}`, evidence: [hash],
+      v: 2, id: ulid(ts), kind: 'doc.patched', ts, subject: `doc:${String(p.doc)}`, evidence: [hash, ...listing],
       data: {
         doc: `doc:${String(p.doc)}`, rev: Number(p.rev), patch: typeof p.patch === 'string' ? p.patch : null, writer: writer.kind,
         achieved: isObj(reply.achieved) ? reply.achieved : { created: {}, updated: count('changed'), deleted: {}, unchanged: count('changed') + count('created') + count('removed') === 0 },

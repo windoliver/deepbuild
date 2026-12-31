@@ -1,0 +1,16 @@
+{
+  "issue": 1059,
+  "criterion": "#1059.d4e3c62b",
+  "verdict": "looks_right",
+  "who": "the #1059 AC7 session (JingW6's Claude Code), on the owner's delegation: AGENTS.md (Delivery) delegates a taste criterion, and asked 'which surface should the recipe have?' the owner picked '[No preference]' (OWNER-WORD spark-decisions-1231 2026-12-31T07:43:42Z on the coordinator queue); the owner overrules by reopening #1059",
+  "when": "2026-12-31T09:43:02Z",
+  "screenshots": {
+    "idle.png": "13ae81ca19829b4a9593dde6f64ef188fc6e2b2447f22807d4a33c201b4d0f8c",
+    "walk.png": "c0296da9a84257d219a193317c07e600646a71aed4efbef67da6f8cb46187ee6",
+    "run.png": "ad65116dd4428b6854b396ac7dc7231cfc9e654fd5f54966145763ca20408617",
+    "jump.png": "e67b3e46bbac9bff04990a3269e58673acc43a628690f8d30d6c513cfdb12b51",
+    "attack.png": "46293a9bfba03a4e17cb9730cbf87a508f15d06bec0e37784d4775f2fbe9a411",
+    "states.apng": "0cc66dd0a4c982c6595a4421b046672764c06871261d069321677cbc1a1e5c97"
+  },
+  "note": "Mac run mac1059h at 25e46dbf6b (Metal, Mac18,1). One box-built skinned figure in frame in every still: idle stands with arms down; walk is a short stride; run a long stride with bent, pumping arms and a forward lean; jump has the knees tucked, the feet off the ground and both arms up; attack has the right arm punched straight out. The recording's 200 frames show smooth cross-fades from idle into walk, walk widening into run as speed rises, run into the jump's crouch and apex, the jump into idle, and the attack one-shot rising, holding and falling back to idle with no pop. A box rig is a plain character, but the states read clearly, which is what the criterion asks."
+}

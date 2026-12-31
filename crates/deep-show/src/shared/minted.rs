@@ -18,9 +18,15 @@ pub struct Recorded {
     /// The canonical document the evidence store keeps by `hash`; `None` when its bytes are gone
     /// or don't hash to it.
     doc: Option<Value>,
+    evidence: Vec<String>,
 }
 
 impl Recorded {
+    pub(crate) fn beside_the_document(&self) -> impl Iterator<Item = &str> {
+        let named = self.evidence.iter().map(String::as_str);
+        named.filter(|sha| *sha != self.hash)
+    }
+
     pub(crate) fn rev_hashed(&self, hash: &str) -> Option<u64> {
         (self.hash == hash).then_some(self.rev)
     }
@@ -48,6 +54,7 @@ pub fn recorded(input: &Map<String, Value>) -> Option<BTreeMap<String, Vec<Recor
             writer: Writer::parse(r["writer"].as_str()?)?,
             patch: r["patch"].as_str().map(str::to_string),
             doc: evidence::read(evidence, &hash).and_then(|b| serde_json::from_slice(&b).ok()),
+            evidence: crate::strings_in(r.get("evidence")),
             hash,
         })
     };
