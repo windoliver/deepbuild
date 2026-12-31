@@ -13,6 +13,7 @@ const IN_THE_AIR = 75;
 function jumpAndPush(): JsonObject {
   const document = platformerDocument();
   const world = (document['worlds'] as JsonObject)[LEVEL] as JsonObject;
+  (((world['bodies'] as JsonObject)[HERO] as JsonObject)['character'] as JsonObject)['jump'] = { height: 1 };
   (world['inputs'] as JsonObject)[PUSH_INPUT] = { kind: 'move', targets: [HERO], on: { control: MOVES, each: 'entry' }, data: { velocity: 'vec3(2, 0, 0)' } };
   return document;
 }

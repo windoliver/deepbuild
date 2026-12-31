@@ -59,7 +59,7 @@ export function pushWorld(bodies: string[], on: SetOn, input = THROTTLE): JsonOb
     contact_materials: { m: { friction: 0.5, restitution: 0, density: 1000 } },
     shapes: { ball: { kind: 'sphere', radius: 0.25 } },
     bodies: placed,
-    forces: { [PUSH]: { kind: { uniform: { accel: [2, 0, 0] } }, applies_to: bodies, strength: 0 } },
+    forces: { [PUSH]: { kind: { uniform: { accel: [2, 0, 0] } }, applies_to: bodies, strength: input } },
     inputs: { [input]: setInput(PUSH, on) },
   };
 }
@@ -79,7 +79,7 @@ export function sailWorld(): JsonObject {
         damping: 0.5, contact_material: 'cloth',
       },
     },
-    forces: { [WIND]: { kind: { wind: { velocity: [0, 0, 3], coupling: { kind: 'aero_triangles', coefficient: 1 } } }, applies_to: [SAIL], strength: 0 } },
+    forces: { [WIND]: { kind: { wind: { velocity: [0, 0, 3], coupling: { kind: 'aero_triangles', coefficient: 1 } } }, applies_to: [SAIL], strength: THROTTLE } },
     inputs: { [THROTTLE]: setInput(WIND, { control: GAS, each: 'entry', value: GAS }) },
   };
 }
