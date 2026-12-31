@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -69,38 +69,67 @@ it('a document last patched 31 days ago opens at its hash after a retention pass
   expect([patched.outcome, patched.rev], JSON.stringify(patched)).toEqual(['applied', 5]);
 }), 180_000);
 
-it('a file a revision reaches only through another stored file outlives the pass, and one that merely looks like it does not', async () => {
+interface Kept { store: EvidenceStore; recorded: (rev: number, hash: string) => Promise<void>; removedBy: (o?: { keepNothing?: boolean; failing?: string }) => Promise<string[]>; damage: (sha: string, text: string) => void }
+async function hundredDaysOn(body: (w: Kept) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'revisions-kept-'));
   let at = Date.UTC(2026, 11, 22);
   const now = (): number => ++at;
   const store = await openEvidenceStore({ root: join(dir, 'evidence'), now });
   const record = await openRecord({ path: join(dir, 'record.db'), now, evidence: store });
   try {
-    const take = await putIn(store, 'a take');
-    const takes = await putIn(store, JSON.stringify({ variants: { soft: { sha256: take } } }));
-    const screen = await putIn(store, JSON.stringify({ assets: { sound: { sha256: takes } } }));
-    const revision = await putIn(store, JSON.stringify({ items: { shell: { params: { screens: { title: screen } } } } }), 'canvas.revision');
-    const lost = shaOf('a revision whose document left before this rule');
-    for (const [rev, hash] of [[1, lost], [2, revision]] as const) {
-      await record.append({ writer: 'core', actor: 'you', scope: 'you' }, {
-        v: 2, id: ulid(now()), kind: 'doc.patched', subject: `doc:${DOC}`, ts: now(), evidence: [hash],
-        data: { doc: `doc:${DOC}`, rev, patch: null, writer: 'you', achieved: { created: {}, updated: 0, deleted: {}, unchanged: false }, hash, layer: 'you-main', thread: null },
-      });
-    }
-    const orphan = await putIn(store, 'a take only an unnamed file names');
-    const unnamed = await putIn(store, JSON.stringify({ variants: { loud: { sha256: orphan } } }));
-    at += 100 * DAY;
-    const removed: string[] = [];
-    const pass = (keepNothing: boolean) => retain({
-      raw: (query, values) => record.raw(query, values), store, checkouts: { prune: async () => ({ removed: [] }) } as unknown as Checkouts,
-      cited: (among) => citedEvidence(record, now(), among), keepNothing, removed: async (sha256) => void removed.push(sha256),
+    await body({
+      store,
+      recorded: async (rev, hash) => {
+        await record.append({ writer: 'core', actor: 'you', scope: 'you' }, {
+          v: 2, id: ulid(now()), kind: 'doc.patched', subject: `doc:${DOC}`, ts: now(), evidence: [hash],
+          data: { doc: `doc:${DOC}`, rev, patch: null, writer: 'you', achieved: { created: {}, updated: 0, deleted: {}, unchanged: false }, hash, layer: 'you-000000000001', thread: null },
+        });
+      },
+      removedBy: async ({ keepNothing = false, failing } = {}) => {
+        at += 100 * DAY;
+        const removed: string[] = [];
+        await retain({
+          raw: async (query, values) => { if (failing && query.includes(failing)) throw Error('the record cannot be read'); return record.raw(query, values); },
+          store, checkouts: { prune: async () => ({ removed: [] }) } as unknown as Checkouts,
+          cited: (among) => citedEvidence(record, now(), among), keepNothing, removed: async (sha256) => void removed.push(sha256),
+        }).catch((error: Error) => { if (!failing) throw error; });
+        return removed.toSorted();
+      },
+      damage: (sha, text) => writeFileSync(join(dir, 'evidence', sha.slice(0, 2), sha.slice(2)), text),
     });
-    await pass(false);
-    expect(removed.toSorted()).toEqual([orphan, unnamed].toSorted());
-    await pass(true);
-    expect(removed.toSorted(), 'the pass that keeps nothing removes the rest').toEqual([orphan, unnamed, take, takes, screen, revision].toSorted());
   } finally {
     await record.close();
     rmSync(dir, { recursive: true, force: true });
   }
-});
+}
+
+it('a file a revision reaches only through another stored file outlives the pass, and one only an unnamed file names does not', () => hundredDaysOn(async ({ store, recorded, removedBy }) => {
+  const take = await putIn(store, 'a take');
+  const takes = await putIn(store, JSON.stringify({ variants: { soft: { sha256: take } } }));
+  const screen = await putIn(store, JSON.stringify({ assets: { sound: { sha256: takes } } }));
+  const revision = await putIn(store, JSON.stringify({ items: { shell: { params: { screens: { title: screen } } } } }), 'canvas.revision');
+  await recorded(1, shaOf('a revision whose document left before this rule'));
+  await recorded(2, revision);
+  const orphan = await putIn(store, 'a take only an unnamed file names');
+  const unnamed = await putIn(store, JSON.stringify({ variants: { loud: { sha256: orphan } } }));
+  expect(await removedBy()).toEqual([orphan, unnamed].toSorted());
+  expect(await removedBy({ keepNothing: true }), 'the pass that keeps nothing removes the rest').toEqual([take, takes, screen, revision].toSorted());
+}));
+
+it('a pass that cannot read a revision, a file one names or the record of them removes nothing', () => hundredDaysOn(async ({ store, recorded, removedBy, damage }) => {
+  const take = await putIn(store, 'a take');
+  const takesText = JSON.stringify({ variants: { soft: { sha256: take } } });
+  const takes = await putIn(store, takesText);
+  const revisionText = JSON.stringify({ assets: { sound: { sha256: takes } } });
+  const revision = await putIn(store, revisionText, 'canvas.revision');
+  await recorded(1, revision);
+  const unnamed = await putIn(store, 'a file nothing names');
+  expect(await removedBy({ failing: 'doc.patched' }), 'the record of revisions').toEqual([]);
+  damage(revision, 'not a document');
+  expect(await removedBy(), 'a revision').toEqual([]);
+  damage(revision, revisionText);
+  damage(takes, takesText.slice(0, 20));
+  expect(await removedBy(), 'a file it names').toEqual([]);
+  damage(takes, takesText);
+  expect(await removedBy(), 'all of them read').toEqual([unnamed]);
+}));
