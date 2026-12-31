@@ -60,6 +60,39 @@ pub fn on(pass: &str) -> Option<PassOn> {
     Some(on)
 }
 
+pub fn covers(pass: &str) -> Option<fn(&Value) -> f64> {
+    (pass == SPARKS).then_some(sprites_covered_px as fn(&Value) -> f64)
+}
+
+fn sprites_covered_px(doc: &Value) -> f64 {
+    let frame = |i: usize| doc["size"][i].as_f64().unwrap_or(0.0);
+    drawn(doc)
+        .filter(|i| matches!(kind(i), "particles@1" | "particles.stepped@1"))
+        .map(|i| {
+            let p = &i["params"];
+            let count = p["count"].as_f64().unwrap_or(256.0);
+            let side = largest_size(&p["size"]);
+            let halved = p["draw"] == "puff" && p["resolution"] != "full";
+            let scale = if halved { 0.5 } else { 1.0 };
+            let clipped = |i: usize| (side * scale).min((frame(i) * scale).ceil());
+            count * clipped(0) * clipped(1)
+        })
+        .sum()
+}
+
+fn largest_size(size: &Value) -> f64 {
+    let value = |v: &Value| v.get("value").unwrap_or(v).as_f64();
+    let ends: Vec<f64> = match size {
+        Value::Array(keys) if !keys.is_empty() => [&keys[0], &keys[keys.len() - 1]]
+            .into_iter()
+            .filter_map(value)
+            .collect(),
+        Value::Array(_) => Vec::new(),
+        v => value(v).into_iter().collect(),
+    };
+    ends.into_iter().reduce(f64::max).unwrap_or(3.0)
+}
+
 fn kind(item: &Value) -> &str {
     item.get("kind").and_then(Value::as_str).unwrap_or("")
 }

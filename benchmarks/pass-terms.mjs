@@ -18,6 +18,15 @@ const miss = (points, rate) => points.reduce((s, p) => s + (rate * p.mb - p.us) 
 
 const rounded = (x, digits) => Number(x.toFixed(digits));
 
+export function coveredTerm(pass, readings) {
+  const n = readings.length;
+  const mx = readings.reduce((s, r) => s + r.covered, 0) / n;
+  const my = readings.reduce((s, r) => s + r.ns, 0) / n;
+  const slope = readings.reduce((s, r) => s + (r.covered - mx) * (r.ns - my), 0) / readings.reduce((s, r) => s + (r.covered - mx) ** 2, 0);
+  if (!(slope > 0)) throw Error(`${pass}: its time doesn't rise with the pixels its sprites cover: ${JSON.stringify(readings)}`);
+  return Number(slope.toPrecision(3));
+}
+
 export function passTerms({ pass, rw_bytes_per_px, readings }) {
   const points = readings
     .map(({ size: [w, h], ns }) => ({ mb: (w * h * rw_bytes_per_px) / 1e6, us: ns / 1e3 }))

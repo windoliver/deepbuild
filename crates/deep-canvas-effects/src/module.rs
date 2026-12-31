@@ -807,6 +807,7 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
     for (name, place) in PASSES {
         r.pass(name, place)
             .pass_on(passes::on(name))
+            .pass_covers(passes::covers(name))
             .pass_declares(passes::declared(name));
     }
     r.pack_field("operators", |m, _, s| pack_operators(m, s))
