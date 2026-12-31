@@ -200,7 +200,11 @@ impl Row {
                 key.items.into_iter().map(|(k, v)| (k, json!(v))).collect();
             let fog = if key.fog.is_empty() { "none" } else { key.fog };
             let mut volumes = json!({"on": key.on, "fog": fog, "march": key.march, "items": items, "media": crate::medium::media(scene)});
-            let steps = if noop { None } else { session3::smoke_steps(app)? };
+            let steps = if noop {
+                None
+            } else {
+                session3::smoke_steps(app)?
+            };
             if let Some([read, skipped]) = steps {
                 volumes["smoke_steps"] = json!({"read": read, "skipped": skipped});
             }
