@@ -347,7 +347,7 @@ impl Hub<'_> {
                     .collect();
                 let alone = match others.is_empty() {
                     true => wo.clone(),
-                    false => self.baked_series(&q.doc, &world, without.clone(), &others),
+                    false => wo.clone(),
                 };
                 if alone["ok"] == false {
                     return json!({"rev": rev, "code": alone.get("code").cloned().unwrap_or(json!("physics_refused")), "world": world, "issues": alone["issues"]});
