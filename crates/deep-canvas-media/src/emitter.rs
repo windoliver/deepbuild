@@ -194,4 +194,16 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn a_source_closing_at_or_past_the_speed_of_sound_reads_the_highest_ratio_at_any_scale() {
+        let listener = ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]);
+        for speed in [343.0, 400.0] {
+            let source = ([10.0, 0.0, 0.0], [10.0 + speed, 0.0, 0.0]);
+            for scale in [0.25, 0.5, 1.0] {
+                let ratio = doppler_ratio(&Doppler { c: 343.0, scale }, source, listener, 1.0);
+                assert_eq!(ratio, 2.0, "closing at {speed} m/s, scale {scale}");
+            }
+        }
+    }
 }
