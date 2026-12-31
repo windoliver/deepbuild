@@ -544,6 +544,7 @@ impl CanvasPanel {
 
     fn shift_to(&mut self, now: Shifts, cx: &mut Context<Self>) {
         self.settle(cx);
+        self.owed = crate::shifts::pressed(self.owed, now);
         for (code, phase) in crate::shifts::moves(self.shifts, now) {
             if self.send_key(code, "Shift", phase, cx) {
                 self.shifts = crate::shifts::told(self.shifts, code, phase);

@@ -1,4 +1,4 @@
-use super::{kept, let_go, moves, settle, told};
+use super::{kept, let_go, moves, pressed, settle, told};
 use deep_canvas_input::actions::Live;
 use deep_shell::ui::Shifts;
 use serde_json::{json, Value};
@@ -125,5 +125,24 @@ fn a_shift_whose_up_was_refused_on_focus_loss_goes_up_before_the_next_key() {
     assert!(
         j.is_empty(),
         "a plain J after focus is back completes no chord"
+    );
+}
+
+#[test]
+fn a_shift_pressed_again_while_its_up_is_owed_is_owed_no_longer() {
+    assert_eq!(
+        pressed(LEFT, LEFT),
+        NONE,
+        "left Shift down again owes no left up"
+    );
+    assert_eq!(
+        pressed(BOTH, RIGHT),
+        LEFT,
+        "right Shift down again still owes the left up"
+    );
+    assert_eq!(
+        pressed(LEFT, NONE),
+        LEFT,
+        "no Shift down still owes the left up"
     );
 }

@@ -46,5 +46,10 @@ pub fn settle(owed: Shifts, mut send: impl FnMut(&'static str, &'static str) -> 
         .fold(owed, |owed, (code, phase)| told(owed, code, phase))
 }
 
+pub fn pressed(owed: Shifts, now: Shifts) -> Shifts {
+    let _ = now;
+    owed
+}
+
 #[cfg(test)]
 mod tests;
