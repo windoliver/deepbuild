@@ -1244,7 +1244,6 @@ class DeepPlayer extends HTMLElement {
       // Only a person's click joins: an event a script dispatched carries no user activation and is left alone.
       button.addEventListener('click', (e) => { if (e.isTrusted && navigator.userActivation?.isActive !== false) this.#joinMatch(false); });
       const find = document.createElement('button');
-      find.type = 'button';
       find.setAttribute('data-deep-find', '');
       find.setAttribute('style', 'margin-left:8px');
       find.addEventListener('click', (e) => { if (e.isTrusted && navigator.userActivation?.isActive !== false) this.#joinMatch(true); });
