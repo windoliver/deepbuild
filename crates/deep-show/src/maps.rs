@@ -3,7 +3,7 @@
 //! document names, and every map its solids sample made ready for the GPU as deep-gpu's view makes
 //! them, in the run's decode worker, once per run by the image's hash, its role and the cutoff a
 //! mask samples it at, within the document's 64 MiB decoded-image cap. A map a glTF file holds is
-//! read from that file; a material's map whose image isn't in the store is answered
+//! read from that file; an image a field names that isn't in the store is answered
 //! `asset_missing` at its field.
 
 use std::borrow::Cow;
@@ -271,7 +271,7 @@ impl Hub<'_> {
     }
 
     /// Map `of` made ready in the decode worker; `None` for an image that is neither in the store
-    /// nor a material's map, which draws without it.
+    /// nor named by a field, such as an inset's picture, which is painted after.
     fn transcode(&mut self, doc: &Value, of: &MapUse) -> Result<Option<Texels>, Unfit> {
         let (sha, role) = (of.sha.as_str(), of.role());
         let root = self.scenario.evidence.clone();

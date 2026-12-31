@@ -70,6 +70,13 @@ fn band_of(item: &Value) -> Option<(usize, &Value)> {
     bands.iter().enumerate().find(|(_, b)| b["show"] == "icon")
 }
 
+pub(crate) fn field(item: &Value, names: impl Fn(&Value) -> bool) -> Option<String> {
+    let (band, held) = band_of(item)?;
+    let assets = held.pointer("/params/image/assets")?.as_array()?;
+    let k = assets.iter().position(names)?;
+    Some(format!("lod/bands/{band}/params/image/assets/{k}"))
+}
+
 pub(crate) fn readers(id: &str, item: &Value) -> Vec<Reader> {
     let Some((i, band)) = band_of(item) else {
         return Vec::new();
