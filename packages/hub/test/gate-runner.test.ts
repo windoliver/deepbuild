@@ -556,3 +556,33 @@ describe('the expected time each run of a check records (#29)', () => {
     expect(starts.map((r) => [r.commit, r.expected_ms]), "the base run's stack, on the head run's install, starts in 2 s").toEqual([['snap1', 7_000], ['base', 6_000]]);
   }, 30_000);
 });
+
+describe('a result a newer claim on the same tree reuses (#29)', () => {
+  it("runs a check again when its approved bytes changed under the same name, and carries nothing the older bytes ran", async () => {
+    const { dir, ended, ends, gate } = gateOn([check]);
+    const stopWith = (claim: string, approved: string) => gate.stop({ session: 'S', claim, task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [{ ...check, approved }], stopAt: Date.now() });
+    await stopWith('claim:A', 'sha-of-the-first-bytes');
+    await gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    ended('run1', 'passed', '');
+    await until(() => gate.verdictOf('claim:A')?.checks[0]?.outcome === 'passed');
+    expect((await stopWith('claim:B', 'sha-of-the-approved-change')).changed, 'the same tree stopped again').toBe(false);
+    await gate.turnEnded('claim:B');
+    await until(() => ends.has('run2'));
+    expect(ends.has('run2'), "the check's approved bytes changed, so the older bytes' pass is not evidence for it").toBe(true);
+  }, 30_000);
+
+  it('carries a check whose approved bytes are unchanged to a newer claim on the same tree', async () => {
+    const { dir, ended, ends, gate } = gateOn([check]);
+    const stopWith = (claim: string) => gate.stop({ session: 'S', claim, task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [{ ...check, approved: 'sha-of-the-bytes' }], stopAt: Date.now() });
+    await stopWith('claim:A');
+    await gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    ended('run1', 'passed', '');
+    await until(() => gate.verdictOf('claim:A')?.checks[0]?.outcome === 'passed');
+    await stopWith('claim:B');
+    await gate.turnEnded('claim:B');
+    await until(() => gate.verdictOf('claim:B')?.checks[0]?.outcome === 'passed');
+    expect([ends.has('run2'), gate.verdictOf('claim:B')?.checks[0]?.outcome], 'the same check on the same tree carries its pass').toEqual([false, 'passed']);
+  }, 30_000);
+});
