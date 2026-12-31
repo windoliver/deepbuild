@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::mem;
 use std::path::Path;
 
 use deep_canvas::closure::{
@@ -33,74 +34,52 @@ struct History {
     entered: BTreeMap<String, Vec<Input>>,
     older: BTreeSet<String>,
     held: BTreeSet<String>,
-    spoken_for: BTreeSet<(String, String)>,
     gap: bool,
     marks: Vec<Stale>,
 }
 
 impl History {
-    fn has_a_hole_for(&self, output: &str) -> bool {
-        self.gap || self.older.contains(output)
-    }
-
-    fn enter(&mut self, output: String, inputs: Vec<Input>, references: &[String]) {
-        let any_counts = !self.has_a_hole_for(&output);
+    fn enter(&mut self, output: String, inputs: Vec<Input>) {
+        if self.older.contains(&output) {
+            return;
+        }
         let entered = self.entered.entry(output).or_default();
         for input in inputs {
-            let counts = any_counts || references.contains(&input.name);
-            if counts && !entered.contains(&input) {
+            if !entered.contains(&input) {
                 entered.push(input);
             }
         }
     }
 
-    fn take_row(&mut self, output: String, inputs: Vec<Input>, doc: Option<&Value>) {
-        self.held.extend(inputs.iter().map(|i| i.sha256.clone()));
-        let entered = self.entered.get(&output);
-        let doubtful = |i: &Input| {
-            let known = entered.into_iter().flatten().any(|e| e.name == i.name);
-            let another = |o: &Input| o.name == i.name && o.sha256 != i.sha256;
-            !known && inputs.iter().any(another)
-        };
-        let certain: Vec<Input> = inputs.iter().filter(|i| !doubtful(i)).cloned().collect();
-        let leaves_a_hole = certain.len() < inputs.len() || self.gap;
-        let made = doc.into_iter().flat_map(outputs_in);
-        let of_these_bytes = made.filter(|(_, record)| record["sha256"] == *output);
-        let references: Vec<String> = of_these_bytes
-            .flat_map(|(_, record)| input_references(record))
-            .collect();
-        self.enter(output.clone(), certain, &references);
-        for reference in references {
-            self.spoken_for.insert((output.clone(), reference));
-        }
-        if leaves_a_hole {
-            self.older.insert(output);
-        }
+    fn forget(&mut self, output: &str) {
+        self.entered.remove(output);
+        self.older.insert(output.to_string());
     }
 
-    fn take_listing(&mut self, listing: &Value, doc: Option<&Value>) {
+    fn take_listing(&mut self, listing: &Value, after_a_gap: bool) {
         for row in elements_in(listing.get("entries")) {
-            let sha = row["sha256"].as_str().unwrap_or_default().to_string();
-            self.held.insert(sha.clone());
+            let sha = row["sha256"].as_str().unwrap_or_default();
+            self.held.insert(sha.to_string());
             if row["role"] != JOB_OUTPUT {
                 continue;
             }
             match listed_inputs(row) {
-                Some(inputs) => self.take_row(sha, inputs, doc),
-                None => drop(self.older.insert(sha)),
+                Some(inputs) if !after_a_gap => self.enter(sha.to_string(), inputs),
+                _ => self.forget(sha),
             }
+        }
+    }
+
+    fn take_unlisted(&mut self, doc: &Value) {
+        self.held.extend(held_by(doc).into_values());
+        for (_, record) in outputs_in(doc) {
+            self.forget(record["sha256"].as_str().unwrap_or_default());
         }
     }
 
     fn take_a_gap(&mut self) {
         self.gap = true;
-        self.spoken_for.clear();
-    }
-
-    fn take_unlisted(&mut self, doc: &Value) {
-        self.held.extend(held_by(doc).into_values());
-        let made = outputs_in(doc).filter_map(|(_, record)| record["sha256"].as_str());
-        self.older.extend(made.map(String::from));
+        self.older.extend(mem::take(&mut self.entered).into_keys());
     }
 }
 
@@ -289,15 +268,8 @@ impl Hub<'_> {
             let entered = first.into_iter().flatten().find(names_it);
             let held = input_held(doc, name, &reference);
             let lost = history.is_some_and(|h| {
-                let older = h.older.contains(sha);
-                if !by_hash {
-                    return older;
-                }
-                if h.held.contains(&reference) {
-                    return held.is_none() && h.has_a_hole_for(sha);
-                }
-                let row = (sha.to_string(), reference.clone());
-                held.is_none() && older && h.gap && !h.spoken_for.contains(&row)
+                let may_have_been_held = h.gap || h.held.contains(&reference);
+                h.older.contains(sha) && (!by_hash || (held.is_none() && may_have_been_held))
             });
             if entered.is_none() && lost {
                 unknown.push(reference);
@@ -348,24 +320,25 @@ impl Hub<'_> {
 
     pub(crate) fn closure_history(&mut self, id: &str) {
         let mut history = History::default();
-        let mut last: Option<(Vec<String>, Value)> = None;
+        let mut taken = Vec::new();
+        let mut after_a_gap = false;
         for (rev, beside) in self.closure_events(id) {
-            let repeated = last.take().filter(|(named, _)| *named == beside);
-            let read = repeated.or_else(|| {
-                let (_, listing) = self.closure_among(id, &beside)?;
-                Some((beside, listing))
-            });
-            let has_holes = history.gap || !history.older.is_empty();
-            let doc = match &read {
-                Some(_) if !has_holes => None,
-                _ => self.closure_recorded(id, rev),
-            };
-            match (&read, doc.as_deref()) {
-                (Some((_, listing)), doc) => history.take_listing(listing, doc),
-                (None, Some(doc)) => history.take_unlisted(doc),
-                (None, None) => history.take_a_gap(),
+            if !taken.is_empty() && taken == beside {
+                continue;
             }
-            last = read;
+            if let Some((_, listing)) = self.closure_among(id, &beside) {
+                history.take_listing(&listing, after_a_gap);
+                taken = beside;
+                after_a_gap = false;
+                continue;
+            }
+            taken.clear();
+            let doc = self.closure_recorded(id, rev);
+            after_a_gap = doc.is_none();
+            match doc {
+                Some(doc) => history.take_unlisted(&doc),
+                None => history.take_a_gap(),
+            }
         }
         self.closures.histories.insert(id.to_string(), history);
     }
@@ -381,7 +354,7 @@ impl Hub<'_> {
         for (name, record) in outputs_in(current.doc) {
             let sha = record["sha256"].as_str().unwrap_or_default().to_string();
             if let Ok(inputs) = self.closure_inputs(id, current.doc, (name, record)) {
-                known.push((sha, inputs, input_references(record)));
+                known.push((sha, inputs));
             }
         }
         let held = held_by(current.doc).into_values();
@@ -389,8 +362,8 @@ impl Hub<'_> {
             return;
         };
         history.held.extend(held);
-        for (output, inputs, references) in known {
-            history.enter(output, inputs, &references);
+        for (output, inputs) in known {
+            history.enter(output, inputs);
         }
         if CHECK_STORES_ITS_MARKS {
             let mut marks = self.closure_marks(id);
