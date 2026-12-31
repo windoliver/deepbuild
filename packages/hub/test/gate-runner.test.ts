@@ -855,31 +855,37 @@ describe('the expected time each run of a check records (#29)', () => {
 });
 
 describe('a result a newer claim on the same tree reuses (#29)', () => {
-  it("runs a check again when its approved bytes changed under the same name, and carries nothing the older bytes ran", async () => {
-    const { dir, ended, ends, gate } = gateOn([check]);
-    const stopWith = (claim: string, approved: string) => gate.stop({ session: 'S', claim, task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [{ ...check, approved }], stopAt: Date.now() });
-    await stopWith('claim:A', 'sha-of-the-first-bytes');
+  const EMPTY = createHash('sha256').update('').digest('hex');
+  const passedOnce = async (approved: string) => {
+    const { dir, ends, gate } = gateOn([check]);
+    const stopWith = (claim: string, bytes: string) => gate.stop({ session: 'S', claim, task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [{ ...check, approved: bytes }], stopAt: Date.now() });
+    await stopWith('claim:A', approved);
     await gate.turnEnded('claim:A');
     await until(() => ends.has('run1'));
-    ended('run1', 'passed', '');
-    await until(() => gate.verdictOf('claim:A')?.checks[0]?.outcome === 'passed');
+    gate.recorded('run1', {
+      run: 'run1', outcome: 'passed', testsRun: 1, failures: [], evidence: [], read: [], mask: null, exit: { code: 0, signal: null, cause: 'exit' },
+      output: { stdout: '', stderr: '', sha256: { stdout: EMPTY, stderr: EMPTY } }, attempts: [], seeded: [], contract: null,
+    } as unknown as RecordedRun);
+    ends.get('run1')!('passed');
+    await until(() => gate.verdictOf('claim:A')?.checks[0]?.outcome === 'PASS');
+    expect(gate.verdictOf('claim:A')?.checks[0]?.outcome, "the older bytes' run passed").toBe('PASS');
+    return { ends, gate, stopWith };
+  };
+
+  it("runs a check again when its approved bytes changed under the same name, and carries nothing the older bytes ran", async () => {
+    const { ends, gate, stopWith } = await passedOnce('sha-of-the-first-bytes');
     expect((await stopWith('claim:B', 'sha-of-the-approved-change')).changed, 'the same tree stopped again').toBe(false);
     await gate.turnEnded('claim:B');
     await until(() => ends.has('run2'));
-    expect(ends.has('run2'), "the check's approved bytes changed, so the older bytes' pass is not evidence for it").toBe(true);
+    expect([ends.has('run2'), gate.verdictOf('claim:B')?.checks[0]?.outcome], "the check's approved bytes changed, so the older bytes' pass is not evidence for it").toEqual([true, 'pending']);
   }, 30_000);
 
   it('carries a check whose approved bytes are unchanged to a newer claim on the same tree', async () => {
-    const { dir, ended, ends, gate } = gateOn([check]);
-    const stopWith = (claim: string) => gate.stop({ session: 'S', claim, task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [{ ...check, approved: 'sha-of-the-bytes' }], stopAt: Date.now() });
-    await stopWith('claim:A');
-    await gate.turnEnded('claim:A');
-    await until(() => ends.has('run1'));
-    ended('run1', 'passed', '');
-    await until(() => gate.verdictOf('claim:A')?.checks[0]?.outcome === 'passed');
-    await stopWith('claim:B');
+    const { ends, gate, stopWith } = await passedOnce('sha-of-the-bytes');
+    await stopWith('claim:B', 'sha-of-the-bytes');
     await gate.turnEnded('claim:B');
-    await until(() => gate.verdictOf('claim:B')?.checks[0]?.outcome === 'passed');
-    expect([ends.has('run2'), gate.verdictOf('claim:B')?.checks[0]?.outcome], 'the same check on the same tree carries its pass').toEqual([false, 'passed']);
+    await until(() => gate.verdictOf('claim:B')?.checks[0]?.outcome === 'PASS');
+    const b = gate.verdictOf('claim:B')?.checks[0];
+    expect([ends.has('run2'), b?.outcome, b?.counted], 'the same check on the same tree carries its pass').toEqual([false, 'PASS', ['run1']]);
   }, 30_000);
 });
