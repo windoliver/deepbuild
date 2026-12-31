@@ -159,6 +159,8 @@ pub struct Emit {
     pub cone: Cone,
     pub place: Arc<dyn Fn(i64) -> Place + Send + Sync>,
     pub air: Option<crate::air::Air>,
+    pub doppler: Option<emitter::Doppler>,
+    pub zones: Arc<[emitter::Zone]>,
 }
 
 #[derive(Clone)]
@@ -571,6 +573,10 @@ pub struct Planted {
     pub air_cutoff_linear_in_hertz: bool,
     pub air_dulls_behind: bool,
     pub air_restarts_at_seek: bool,
+    pub doppler_frame: Option<i64>,
+    pub warp_restarts_at_seek: bool,
+    pub zones_at_listener: bool,
+    pub spatial_each_sample: bool,
 }
 
 /// A processor as it runs.
@@ -909,11 +915,15 @@ pub struct Player {
     added: Vec<Strip>,
     air: Vec<Aired>,
     voice: Vec<f32>,
+    warps: std::collections::HashMap<(usize, i64), f64>,
 }
 
 mod aired;
 mod player;
 mod quiet;
+mod spatial;
+
+pub use spatial::Reading;
 
 /// A stereo pan of a stereo signal (W3C StereoPannerNode).
 fn balance(l: f32, r: f32, pan: f64) -> (f32, f32) {
@@ -1059,6 +1069,8 @@ mod tests {
                 }
             }),
             air: None,
+            doppler: None,
+            zones: Arc::new([]),
         });
         let mix = Arc::new(mix);
         let mut sought = Player::new(mix.clone(), Planted::default());

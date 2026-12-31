@@ -2299,7 +2299,7 @@ Game assets. A dry run wrote ten game assets as documents, from a treasure chest
 - The 3D city as the Map's face. It's a view you can switch to, built like any other scene, and flat maps are drawn from data first.
 - A web view in the app. Web output opens in your browser.
 - Raw extension shaders. A pack may write operators in a WGSL subset the core lowers to its public steps, so only the core writes the WGSL a GPU runs and every operator's cost, termination and exactness stay computed.
-- Spatial audio beyond panning and distance.
+- Spatial audio beyond panning, distance, a listener on an item, doppler and reverb zones (Spawn: listener, doppler and zones): head-related filtering, sound blocked by walls, reflections from geometry, and a listener per player on a split screen.
 - A registry or marketplace for packages. Later: a package installs from a path or a link you give, in the one package envelope, and sharing one carries none of your data.
 - An editor in the ring, or one that writes around a patch. The timeline and inspector ship as the editor panel, an extension you can replace like any shipped panel, and each change it makes is a patch written as you and checked as an agent's is.
 - Scripted drivers, and operators as the way to author. Drivers stay numeric expressions, and rules that need code are a piece's logic.

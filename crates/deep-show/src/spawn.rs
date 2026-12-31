@@ -10,7 +10,7 @@ use deep_canvas::document::{elements_in, entries_in, frame_rate_of};
 use deep_canvas::expr::{Expr, Nothing};
 use deep_canvas_media::air::Air;
 use deep_canvas_media::analysis::onsets::{self, Method, Onset};
-use deep_canvas_media::emitter::{Cone, Distance, Model};
+use deep_canvas_media::emitter::{Cone, Distance, Doppler, Model};
 use deep_canvas_media::mix::{Curve, Emit, Fade, Gain, Place, Source, Strip};
 use deep_canvas_media::spawn::{self, Ends, Occ, Pick, Plan, Steal, Twists};
 use deep_canvas_media::{doc, FLICKS};
@@ -321,6 +321,7 @@ struct Reading<'d> {
     at: &'d str,
     distance: Option<Distance>,
     air: Option<Air>,
+    doppler: Option<Doppler>,
     follow: bool,
     remap_rate: Option<Option<(i64, i64)>>,
     lines: Option<quantize::Lines>,
@@ -383,7 +384,7 @@ impl Hub<'_> {
         let planted = |p: &str| planted == Some(p);
         let ms = FLICKS / 1000;
         let three_d = d.get("scene").is_some_and(Value::is_object);
-        let (ear, right) = listener(d);
+        let ear = listener(d, planted(crate::mixdown::LISTENER_STAYS_CAMERA)).map_err(bad)?;
         // Each item's place by the body it shows.
         let bodies: BTreeMap<i64, Path> = entries_in(d.pointer("/scene/items"))
             .filter_map(|(_, it)| Some((it.get("body")?.as_i64()?, path_of(it.get("position"))?)))
@@ -413,6 +414,7 @@ impl Hub<'_> {
             }
             obj("buses").keys().position(|b| b == id)
         };
+        let zones = crate::mixdown::zones(d, &bus_of).map_err(bad)?;
         let mut all: Vec<Planned> = Vec::new();
         let mut spawns: Vec<(&String, &Value)> = obj("spawns").iter().collect();
         spawns.sort_by(|a, b| a.0.cmp(b.0));
@@ -660,6 +662,8 @@ impl Hub<'_> {
                 .unwrap_or(false);
             let air =
                 quantize::air(&format!("spawn {sid}"), sp.get("air"), &bus_of).map_err(bad)?;
+            let doppler =
+                crate::mixdown::doppler(&format!("spawn {sid}"), sp.get("doppler")).map_err(bad)?;
             if air.is_some() && distance.is_none() {
                 return Err(bad(format!(
                     "spawn {sid}: air follows the voice's distance, so the spawn sets distance"
@@ -763,8 +767,8 @@ impl Hub<'_> {
                     _ => 0,
                 };
                 let distance = heard(r, at, pan.is_some()).map_or(0.0, |path| {
-                    let p = along(&path, start);
-                    let v = [p[0] - ear[0], p[1] - ear[1], p[2] - ear[2]];
+                    let (p, e) = (along(&path, start), ear(start).0);
+                    let v = [p[0] - e[0], p[1] - e[1], p[2] - e[2]];
                     deep_canvas::ops::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
                 });
                 let id = |k: &str| r.get(k).map_or_else(String::new, Value::to_string);
@@ -840,6 +844,7 @@ impl Hub<'_> {
                 at,
                 distance,
                 air,
+                doppler,
                 follow,
                 remap_rate: rate_of_remap,
                 lines,
@@ -873,13 +878,21 @@ impl Hub<'_> {
                         ..Distance::default()
                     }),
                     cone: Cone::default(),
-                    place: Arc::new(move |t| Place {
-                        source: along(&path, t),
-                        forward: [0.0, 0.0, 1.0],
-                        listener: ear,
-                        right,
-                    }),
+                    place: {
+                        let ear = ear.clone();
+                        Arc::new(move |t| {
+                            let (listener, right) = ear(t);
+                            Place {
+                                source: along(&path, t),
+                                forward: [0.0, 0.0, 1.0],
+                                listener,
+                                right,
+                            }
+                        })
+                    },
                     air: r.air,
+                    doppler: r.doppler,
+                    zones: zones.clone(),
                 });
                 let rate = rate_of(t);
                 // The planted spawn starts each voice at the first block after its occurrence.

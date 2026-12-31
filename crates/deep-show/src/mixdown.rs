@@ -11,10 +11,10 @@ use deep_canvas::camera::leading_three;
 use deep_canvas::document::elements_in;
 use deep_canvas_media::delay::{DelaySpec, PitchSpec};
 use deep_canvas_media::dynamics::{CompressorSpec, LimiterSpec, Makeup};
-use deep_canvas_media::emitter::{Cone, Distance, Model};
+use deep_canvas_media::emitter::{Cone, Distance, Doppler, Model, Zone};
 use deep_canvas_media::mix::{
-    Bus, BusSend, Curve, Emit, Gain, Mix, Place, Planted as MixPlanted, Player, Proc, ProcKind,
-    Source, Strip,
+    amp, Bus, BusSend, Curve, Emit, Gain, Mix, Place, Planted as MixPlanted, Player, Proc,
+    ProcKind, Source, Strip,
 };
 use deep_canvas_media::shape::{CrushSpec, ModulateSpec, ShaperSpec};
 use deep_canvas_media::synth::preset::Curve as SynthCurve;
@@ -186,6 +186,10 @@ pub fn planted_of(scenario: &Scenario, live: bool) -> MixPlanted {
         air_cutoff_linear_in_hertz: module("air_cutoff_linear_in_hz"),
         air_dulls_behind: module("air_dulls_voice_behind"),
         air_restarts_at_seek: module("air_filter_restarts_at_seek"),
+        doppler_frame: None,
+        warp_restarts_at_seek: module("doppler_read_restarts_at_seek"),
+        zones_at_listener: module("zone_tests_listener_position"),
+        spatial_each_sample: module("doppler_and_zones_each_sample"),
     }
 }
 
@@ -351,7 +355,7 @@ impl Hub<'_> {
     fn mix_with(
         &mut self,
         d: &Value,
-    ) -> Result<(Mix, Map<String, Value>, spawn::twins::Planning), Value> {
+    ) -> Result<(Mix, Map<String, Value>, spawn::twins::Planning, Vec<String>), Value> {
         let folded = doc::with_strip_items(d);
         let d = folded.as_ref();
         // #155: generator sources play the assets their jobs made, or the mix is BLOCKED.
@@ -505,12 +509,13 @@ impl Hub<'_> {
         }
         // Emitters, by the strip they play.
         let mut emits: BTreeMap<String, Emit> = BTreeMap::new();
+        let camera_only = self.scenario.module_planted.as_deref() == Some(LISTENER_STAYS_CAMERA);
         for (eid, e) in obj("emitters") {
             let strip = e
                 .pointer("/src/strip")
                 .and_then(Value::as_str)
                 .ok_or_else(|| bad(format!("emitter {eid}: src.strip")))?;
-            emits.insert(strip.to_string(), emitter(d, eid, e, &index).map_err(bad)?);
+            emits.insert(strip.to_string(), emitter(d, eid, e, &index, camera_only).map_err(bad)?);
         }
         let (mut strips, mut runs) = (Vec::new(), Vec::new());
         let plants = synth::Plants::of(self.scenario.module_planted.as_deref());
@@ -654,6 +659,7 @@ impl Hub<'_> {
         }
         strips.extend(runs);
         let mut extra = Map::new();
+        let mut heard = Vec::new();
         let mut planning = spawn::twins::Planning::default();
         if d.get("cues").is_some() {
             extra.insert("cues".into(), Value::Object(spawn::cues(d, &mut strips)));
@@ -669,6 +675,7 @@ impl Hub<'_> {
                     sp.inherits = sp.inherits.map(|i| i + offset);
                 }
             }
+            heard.extend(voices.iter().map(|v| v.id.clone()));
             strips.extend(voices);
             extra.insert("voices".into(), Value::Array(report));
         }
@@ -676,7 +683,7 @@ impl Hub<'_> {
             crate::present::clocked(strips, &path, &crate::present::playing(d), FLICKS / rate);
         let mix =
             Mix::new(rate, strips, buses).map_err(|b| json!({"code": "bus_cycle", "bus": b}))?;
-        Ok((mix, extra, planning))
+        Ok((mix, extra, planning, heard))
     }
 
     pub fn mix_call(&mut self, call: &MixCall) -> Value {
@@ -705,12 +712,21 @@ impl Hub<'_> {
                 if let Err(i) = self.inline_occurrences(&mut doc, track) {
                     return json!({"code": i.code, "issues": [i.to_json()]});
                 }
-                let (mix, mut extra, mut planning) = match self.mix_with(&doc) {
-                    Ok((m, extra, planning)) => (Arc::new(m), extra, planning),
+                let (mix, mut extra, mut planning, voiced) = match self.mix_with(&doc) {
+                    Ok((m, extra, planning, voiced)) => (Arc::new(m), extra, planning, voiced),
                     Err(e) => return e,
                 };
                 let rate = mix.rate;
-                let mut player = Player::new(mix, planted_of(self.scenario, false));
+                let scenario = self.scenario;
+                let frame = (scenario.module_planted.as_deref() == Some("doppler_from_frame_delta"))
+                    .then(|| doc.get("transport").and_then(deep_canvas::document::frame_rate_of))
+                    .flatten()
+                    .map(|(n, q)| FLICKS * i64::from(q) / i64::from(n.max(1)));
+                let planted = move || MixPlanted {
+                    doppler_frame: frame,
+                    ..planted_of(scenario, false)
+                };
+                let mut player = Player::new(mix, planted());
                 // #204: a synth's report times its voices' render on the host's clock.
                 let epoch = std::time::Instant::now();
                 player.clock = Some(Arc::new(move || epoch.elapsed().as_nanos() as u64));
@@ -736,8 +752,7 @@ impl Hub<'_> {
                                 Err(e) => return e,
                             };
                             if live_clock || planning.silence_ending_at(*from, &mut again.strips) {
-                                let planted = planted_of(self.scenario, false);
-                                player = Player::new(Arc::new(again), planted);
+                                player = Player::new(Arc::new(again), planted());
                             }
                         }
                         let s = player.seek(first);
@@ -802,6 +817,7 @@ impl Hub<'_> {
                 if doc.get("spawns").is_some() {
                     extra.insert("spawns".into(), planning.report());
                 }
+                spatial_readings(&player, &voiced, &mut extra);
                 let mut reply = json!({"sample_rate": rate, "channels": 2, "segments": out, "processors": processors, "synths": synths});
                 reply
                     .as_object_mut()
@@ -1095,8 +1111,68 @@ pub(crate) fn along(path: &Path, t: i64) -> [f64; 3] {
     [0, 1, 2].map(|k| at_keys(&path[k], t))
 }
 
-/// The listener (the camera) and its right, forward × up.
-pub(crate) fn listener(d: &Value) -> ([f64; 3], [f64; 3]) {
+fn spatial_readings(player: &Player, voiced: &[String], extra: &mut Map<String, Value>) {
+    let mix = player.mix();
+    let blocks = |i: usize| -> Value {
+        player
+            .readings(i)
+            .into_iter()
+            .map(|r| {
+                let sends: Map<String, Value> = r
+                    .sends
+                    .iter()
+                    .filter(|(_, g)| *g > 0.0)
+                    .map(|(b, g)| (mix.buses[*b].id.clone(), json!(20.0 * deep_canvas::ops::log10(*g))))
+                    .collect();
+                json!({"t": r.t, "pitch": r.pitch, "gain": r.gain, "pan": r.pan, "sends": sends})
+            })
+            .collect()
+    };
+    let at = |id: &str| mix.strips.iter().position(|s| s.id == id);
+    let mut emitters = Map::new();
+    for (i, s) in mix.strips.iter().enumerate() {
+        if let Some(e) = s.emitter.as_ref().filter(|_| !voiced.contains(&s.id)) {
+            emitters.entry(e.id.clone()).or_insert_with(|| json!({"blocks": blocks(i)}));
+        }
+    }
+    if !emitters.is_empty() {
+        extra.insert("emitters".into(), Value::Object(emitters));
+    }
+    if let Some(Value::Array(voices)) = extra.get_mut("voices") {
+        for (v, id) in voices.iter_mut().zip(voiced) {
+            if let Some(i) = at(id).filter(|i| mix.strips[*i].emitter.is_some()) {
+                v["blocks"] = blocks(i);
+            }
+        }
+    }
+}
+
+pub(crate) const LISTENER_STAYS_CAMERA: &str = "listener_stays_camera";
+
+pub(crate) type Ear = Arc<dyn Fn(i64) -> ([f64; 3], [f64; 3]) + Send + Sync>;
+
+fn yaw_of(it: &Value) -> Option<Vec<(i64, f64, bool)>> {
+    match it.get("yaw") {
+        None => Some(vec![(0, 0.0, false)]),
+        Some(Value::Number(n)) => Some(vec![(0, n.as_f64()?, false)]),
+        Some(k) => keys(k)?
+            .into_iter()
+            .map(|(t, v, l)| Some((t, v.as_f64()?, l)))
+            .collect(),
+    }
+}
+
+fn right_of(fwd: [f64; 3]) -> [f64; 3] {
+    let r = [-fwd[2], 0.0, fwd[0]];
+    let rl = deep_canvas::ops::sqrt(r[0] * r[0] + r[2] * r[2]);
+    if rl > 0.0 {
+        [r[0] / rl, 0.0, r[2] / rl]
+    } else {
+        [1.0, 0.0, 0.0]
+    }
+}
+
+pub(crate) fn listener(d: &Value, camera_only: bool) -> Result<Ear, String> {
     let cam = d
         .pointer("/scene/camera/position")
         .and_then(leading_three)
@@ -1105,16 +1181,81 @@ pub(crate) fn listener(d: &Value) -> ([f64; 3], [f64; 3]) {
         .pointer("/scene/camera/forward")
         .and_then(leading_three)
         .unwrap_or([0.0, 0.0, -1.0]);
-    let r = [-fwd[2], 0.0, fwd[0]];
-    let rl = deep_canvas::ops::sqrt(r[0] * r[0] + r[2] * r[2]);
-    (
-        cam,
-        if rl > 0.0 {
-            [r[0] / rl, 0.0, r[2] / rl]
-        } else {
-            [1.0, 0.0, 0.0]
-        },
-    )
+    let right = right_of(fwd);
+    let on = match d.pointer("/scene/listener") {
+        Some(l) if !camera_only && l.as_str() != Some("camera") => l,
+        _ => return Ok(Arc::new(move |_| (cam, right))),
+    };
+    let item = on
+        .get("item")
+        .and_then(Value::as_str)
+        .ok_or("listener: camera or {item, offset}")?;
+    let it = d
+        .pointer(&format!("/scene/items/{item}"))
+        .ok_or(format!("listener: no scene item {item}"))?;
+    let path = path_of(it.get("position")).ok_or(format!("listener: item {item} position"))?;
+    let yaw = yaw_of(it).ok_or(format!("listener: item {item} yaw"))?;
+    let offset = on.get("offset").map_or(Some(0.0), Value::as_f64).ok_or("listener: offset")?;
+    Ok(Arc::new(move |t| {
+        let p = along(&path, t);
+        let a = deep_canvas::ops::rad(at_keys(&yaw, t));
+        let fwd = [deep_canvas::ops::sin(a), 0.0, deep_canvas::ops::cos(a)];
+        ([p[0], p[1] + offset, p[2]], right_of(fwd))
+    }))
+}
+
+pub(crate) fn doppler(what: &str, v: Option<&Value>) -> Result<Option<Doppler>, String> {
+    match v {
+        None => Ok(None),
+        Some(Value::String(s)) if s == "none" => Ok(None),
+        Some(o @ Value::Object(_)) => {
+            let f = |k: &str, dflt: f64| {
+                o.get(k)
+                    .map_or(Some(dflt), Value::as_f64)
+                    .ok_or(format!("{what}: doppler.{k}"))
+            };
+            Ok(Some(Doppler {
+                c: f("c", 343.0)?,
+                scale: f("scale", 1.0)?,
+            }))
+        }
+        Some(_) => Err(format!("{what}: doppler is {{c, scale}} or none")),
+    }
+}
+
+pub(crate) fn zones(d: &Value, bus: &dyn Fn(&str) -> Option<usize>) -> Result<Arc<[Zone]>, String> {
+    let Some(list) = d.pointer("/scene/zones") else {
+        return Ok(Arc::new([]));
+    };
+    let list = list.as_array().ok_or("scene.zones: a list")?;
+    if list.len() > 16 {
+        return Err(format!("scene.zones: {} zones, at most 16", list.len()));
+    }
+    list.iter()
+        .enumerate()
+        .map(|(i, z)| {
+            let corner = |k: &str| {
+                z.pointer(&format!("/box/{k}"))
+                    .and_then(leading_three)
+                    .ok_or(format!("zone {i}: box.{k}"))
+            };
+            let name = z
+                .pointer("/send/bus")
+                .and_then(Value::as_str)
+                .ok_or(format!("zone {i}: send.bus"))?;
+            Ok(Zone {
+                min: corner("min")?,
+                max: corner("max")?,
+                bus: bus(name).ok_or(format!("zone {i}: no bus {name}"))?,
+                gain: amp(z
+                    .pointer("/send/dB")
+                    .and_then(Value::as_f64)
+                    .ok_or(format!("zone {i}: send.dB"))?),
+                fade: z.get("fade").map_or(Some(1.0), Value::as_f64).ok_or(format!("zone {i}: fade"))?,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()
+        .map(Arc::from)
 }
 
 /// An emitter: its item's place in the document's scene at t, heard by the camera.
@@ -1123,6 +1264,7 @@ fn emitter(
     id: &str,
     e: &Value,
     bus: &dyn Fn(&str) -> Option<usize>,
+    camera_only: bool,
 ) -> Result<Emit, String> {
     let air = spawn::quantize::air(&format!("emitter {id}"), e.get("air"), bus)?;
     let item = e
@@ -1133,17 +1275,8 @@ fn emitter(
         .pointer(&format!("/scene/items/{item}"))
         .ok_or(format!("emitter {id}: no scene item {item}"))?;
     let path = path_of(it.get("position")).ok_or(format!("emitter {id}: position"))?;
-    let yaw: Vec<(i64, f64, bool)> = match it.get("yaw") {
-        None => vec![(0, 0.0, false)],
-        Some(Value::Number(n)) => vec![(0, n.as_f64().unwrap_or(0.0), false)],
-        Some(k) => keys(k)
-            .ok_or(format!("emitter {id}: yaw keys"))?
-            .into_iter()
-            .map(|(t, v, l)| Some((t, v.as_f64()?, l)))
-            .collect::<Option<_>>()
-            .ok_or(format!("emitter {id}: a yaw key"))?,
-    };
-    let (cam, right) = listener(d);
+    let yaw = yaw_of(it).ok_or(format!("emitter {id}: yaw keys"))?;
+    let ear = listener(d, camera_only)?;
     let dist = e.get("distance");
     let f = |o: Option<&Value>, k: &str, dflt: f64| {
         o.and_then(|o| o.get(k))
@@ -1172,13 +1305,16 @@ fn emitter(
         },
         place: Arc::new(move |t| {
             let a = deep_canvas::ops::rad(at_keys(&yaw, t));
+            let (listener, right) = ear(t);
             Place {
                 source: along(&path, t),
                 forward: [deep_canvas::ops::sin(a), 0.0, deep_canvas::ops::cos(a)],
-                listener: cam,
+                listener,
                 right,
             }
         }),
         air,
+        doppler: doppler(&format!("emitter {id}"), e.get("doppler"))?,
+        zones: zones(d, bus)?,
     })
 }

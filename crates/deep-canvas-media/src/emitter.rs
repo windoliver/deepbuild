@@ -2,7 +2,7 @@
 //! formulas, with the cone's sign fixed as listener minus source, then an equal-power pan from the
 //! direction to the listener.
 
-use deep_canvas::camera::{length as norm, sub};
+use deep_canvas::camera::{dot, length as norm, sub};
 use deep_canvas::ops;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -112,6 +112,66 @@ pub fn cone_gain(
 pub fn pan_gains(pan: f64) -> (f64, f64) {
     let x = (pan.clamp(-1.0, 1.0) + 1.0) / 2.0;
     (ops::cos(x * ops::PI / 2.0), ops::sin(x * ops::PI / 2.0))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Doppler {
+    pub c: f64,
+    pub scale: f64,
+}
+
+pub fn doppler_ratio(
+    d: &Doppler,
+    source: ([f64; 3], [f64; 3]),
+    listener: ([f64; 3], [f64; 3]),
+    seconds: f64,
+) -> f64 {
+    let to = sub(listener.0, source.0);
+    let n = norm(to);
+    if n == 0.0 || seconds <= 0.0 {
+        return 1.0;
+    }
+    let u = [to[0] / n, to[1] / n, to[2] / n];
+    let vs = dot(sub(source.0, source.1), u) / seconds;
+    let vl = -dot(sub(listener.0, listener.1), u) / seconds;
+    let r = if d.c - vs <= 0.0 {
+        2.0
+    } else {
+        (d.c + vl) / (d.c - vs)
+    };
+    (1.0 + d.scale * (r - 1.0)).clamp(0.5, 2.0)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Zone {
+    pub min: [f64; 3],
+    pub max: [f64; 3],
+    pub bus: usize,
+    pub gain: f64,
+    pub fade: f64,
+}
+
+pub fn zone_sends(zones: &[Zone], at: [f64; 3]) -> Vec<(usize, f64)> {
+    let mut out: Vec<(usize, f64)> = Vec::new();
+    for z in zones {
+        let depth = (0..3)
+            .map(|k| (at[k] - z.min[k]).min(z.max[k] - at[k]))
+            .fold(f64::INFINITY, f64::min);
+        if depth <= 0.0 {
+            continue;
+        }
+        let g = z.gain
+            * if z.fade > 0.0 {
+                (depth / z.fade).min(1.0)
+            } else {
+                1.0
+            };
+        match out.iter_mut().find(|(b, _)| *b == z.bus) {
+            Some(o) => o.1 = o.1.max(g),
+            None => out.push((z.bus, g)),
+        }
+    }
+    out
 }
 
 #[cfg(test)]

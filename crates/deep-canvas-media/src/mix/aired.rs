@@ -49,6 +49,7 @@ impl Player {
 
     fn air_pass(
         &mut self,
+        strip: usize,
         s: &Strip,
         e: &Emit,
         air: &Air,
@@ -65,6 +66,8 @@ impl Player {
             *filter = Filter::default();
         }
         let fades = s.fade_lengths();
+        let warp = self.warp(strip, s, e, t0);
+        self.each_sample(e, t0);
         let (a, b) = (self.heard(e, t0), self.heard(e, end));
         let cut = air
             .lowpass
@@ -88,7 +91,9 @@ impl Player {
             let dry = match synth {
                 Some(live) => f64::from(self.synths[live].1.out[i as usize] as f32),
                 None => {
-                    let (l, r) = s.source.read(s.source_at(t - s.start));
+                    let (l, r) = s
+                        .source
+                        .read(s.source_at(warp.as_ref().map_or(t - s.start, |w| w.rel(i))));
                     f64::from(if mono { l } else { (l + r) * 0.5 })
                 }
             };
@@ -121,7 +126,7 @@ impl Player {
         let at = |bus: usize, edges: &Edges| (k * BLOCK - edges.strips[bus]) * step;
         let mut state = self.air.get(strip).copied().unwrap_or_default();
         let t0 = at(s.bus, &self.edges);
-        let mut heard = self.air_pass(s, e, air, t0, synth, &mut state.dry);
+        let mut heard = self.air_pass(strip, s, e, air, t0, synth, &mut state.dry);
         if heard.is_some() {
             let around = synth.is_some() && self.planted.synth_around_master;
             let out = if around {
@@ -132,11 +137,12 @@ impl Player {
             for (o, x) in out.iter_mut().zip(&self.voice) {
                 *o += x;
             }
+            self.zone_sends(e, t0);
         }
         if let Some(send) = air.send.filter(|send| send.bus < self.buses.len()) {
             if synth.is_none() && at(send.bus, &self.edges) != t0 {
                 let sent_t0 = at(send.bus, &self.edges);
-                heard = self.air_pass(s, e, air, sent_t0, None, &mut state.sent);
+                heard = self.air_pass(strip, s, e, air, sent_t0, None, &mut state.sent);
             }
             if let Some((a, b)) = heard {
                 let (g0, g1) = (send.gain(a.metres), send.gain(b.metres));
