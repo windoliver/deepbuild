@@ -13,7 +13,7 @@ use crate::evidence;
 use crate::hub::{Claim, Hub, Requirement, Show};
 
 const LISTS_EVERY_REVISION: bool = cfg!(feature = "test-closure-listing-every-revision");
-const LISTER_FOLLOWS_REFERENCES: bool = !cfg!(feature = "test-closure-lister-follows-nothing");
+const LISTER_FOLLOWS_REFERENCES: bool = false;
 
 fn issue_of(doc: &str, entry: &Entry) -> Value {
     json!({"check": KIND, "code": UNLISTED, "severity": "error", "doc": doc, "ids": [],
