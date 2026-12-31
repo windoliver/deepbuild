@@ -1,0 +1,22 @@
+{
+  "packages/hub/src/claude-settings.ts": [
+    {
+      "find": [
+        "const HOOKS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd', 'FileChanged', 'Notification', 'Elicitation', 'ElicitationResult', 'InstructionsLoaded'];"
+      ],
+      "wrong": [
+        "const HOOKS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd', 'FileChanged', 'Notification', 'Elicitation', 'ElicitationResult', 'InstructionsLoaded', 'SubagentStop', 'TaskCompleted'];"
+      ]
+    }
+  ],
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "    if (hold === null) conn.settle(line({ ack: meta.id, hold_until_ms: null }) + ruled);"
+      ],
+      "wrong": [
+        "    if (hold === null) conn.settle(line({ ack: meta.id, hold_until_ms: null }) + (blocked ? ruled : line({ exit: 0, stdout: JSON.stringify({ decision: 'approve' }), stderr: '' })));"
+      ]
+    }
+  ]
+}
