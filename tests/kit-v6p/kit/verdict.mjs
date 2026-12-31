@@ -105,9 +105,9 @@ function exited(step, code, text) {
   const lines = [...text.matchAll(STATE_LINE)], bad = lines.filter(([, state]) => state !== 'PASS'), passed = lines.length - bad.length;
   const tally = lines.length ? `${passed} PASS lines, ${bad.length} not` : '';
   const shown = bad.slice(0, 3).map(([line]) => brief(line)).join(' | ');
-  const says = [tally, shown].filter(Boolean).join(': ');
   const empty = counterOf(step) === 'proof' && text.match(EMPTY_PROOF)?.[0];
-  if (empty && (code === 0 || bad.length)) return [worst(['INVALID', ...bad.map(([, state]) => state)]), `it had nothing to prove: ${brief(empty)}; ${says}`];
+  const says = [empty && `it says it had nothing to prove: ${brief(empty)}`, [tally, shown].filter(Boolean).join(': ')].filter(Boolean).join('; ');
+  if (empty && code === 0 && !bad.length) return ['INVALID', says];
   if (code === 0) {
     if (counterOf(step) === 'proof' && !passed) return ['INCONCLUSIVE', 'it printed no PASS line'];
     return [worst(bad.map(([, state]) => state)), says];

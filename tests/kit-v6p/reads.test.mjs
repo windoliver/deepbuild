@@ -128,11 +128,12 @@ test('a proof that had nothing to prove reads INVALID, with the line that says s
   const REAL = 'PASS before: tests/reads.test.ts > one: failed on the merge base', TRACED = 'PASS trace: every criterion of #1 is proven', wall = 'proof: wall time 2.4 s';
   const proof = (lines, code = 0, step = PROOF) => read([...lines, wall, ''].join('\n'), step, code);
   assert.deepEqual(proof([REAL, TRACED]), ['PASS', 'exit 0, 2 PASS lines, 0 not'], 'a proof that proved its criteria passes as before');
-  assert.deepEqual(proof([NONE, NAMELESS]), ['INVALID', `exit 0, it had nothing to prove: ${NONE}; 2 PASS lines, 0 not`], 'the empty proof of i31a');
+  assert.deepEqual(proof([NONE, NAMELESS]), ['INVALID', `exit 0, it says it had nothing to prove: ${NONE}; 2 PASS lines, 0 not`], 'the empty proof of i31a');
   assert.equal(proof([NONE, TRACED])[0], 'INVALID', 'no tagged test alone');
   assert.equal(proof([REAL, NAMELESS])[0], 'INVALID', 'no named issue alone');
   assert.equal(proof([`${NONE} (2 tagged files by hand, not run)`, TRACED])[0], 'INVALID', 'tagged files that were not run');
-  assert.equal(proof([NONE, 'INCONCLUSIVE before: a build did not finish'], 1)[0], 'INVALID', 'beside a line that is less than a failure');
+  assert.deepEqual(proof([NONE, 'BLOCKED before: tests/reads.test.ts: cannot run on the change: npm ci failed'], 1), ['BLOCKED', `exit 1, it says it had nothing to prove: ${NONE}; 1 PASS lines, 1 not: BLOCKED before: tests/reads.test.ts: cannot run on the change: npm ci failed`], 'a proof whose tests could not run stays blocked, and quotes both lines');
+  assert.equal(proof([NONE, 'Error: the record could not be kept', '    at keepRecord (scripts/proof-reports.mjs:1:1)'], 1)[0], 'BLOCKED', 'a proof that threw after the line keeps its reading');
   assert.equal(proof([NONE, 'FAIL trace: #1.0123abcd has no test'], 1)[0], 'FAIL', 'a failure beside it stays a failure');
   assert.equal(proof([REAL.replace('one', NONE), TRACED])[0], 'PASS', "a test whose name holds the words is not the proof's own line");
   assert.equal(proof([NONE], 0, { ...PROOF, name: 'other', run: ['node', 'scripts/other.mjs'] })[0], 'PASS', "another script's words are its own");
