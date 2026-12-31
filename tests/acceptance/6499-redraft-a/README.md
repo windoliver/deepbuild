@@ -52,7 +52,11 @@ It goes stale if that line changes.
 Linux with Node 24. It needs no network, GPU, hub or cargo build. Its `lane.json` runs it alone, since the lane run
 installs and builds with npm on the machine's cores. No file is timed or slow. The temporary folder is removed.
 
-Run on the Spark: see the last section.
+Run once on the Spark on 2026-12-31 (hand unit `r6499a-u1`, coord-test-runs' GO, load about 4), in a clone at this
+suite's first commit `7c219d069c` over the base: on the base it passed in 2.9 s, with the five `PASS … failed on <its
+wrong program> at its assertion` lines; with `scope-drops-dependents` laid over `scripts/proof-runs.mjs` it failed at its
+assertion in 2.9 s, naming `#9499.cb44f177 b's build says big apple, on a-says-pear`, whose line read `FAIL before: …:
+fails on neither the merge base nor its planted wrong program`. The other four lines were unchanged.
 
 ## Not proven here
 
