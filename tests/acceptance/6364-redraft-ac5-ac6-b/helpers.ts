@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { control } from '../29/h-d.ts';
-import { must, names, shown, waitUntil, World, type Ev, type IssueSpec, type Line } from '../1332/helpers.ts';
+import { must, names, SHOP, shown, waitUntil, World, type Ev, type IssueSpec, type Line } from '../1332/helpers.ts';
 
 export { MIN, must, shown, waitUntil, World, type Ev, type Line } from '../1332/helpers.ts';
 
@@ -28,7 +28,7 @@ export async function steppedWorld(issues: IssueSpec[]): Promise<World> {
 export async function hubNow(w: World): Promise<number> {
   return Number((await control(w.hub, 'test.clock', { advance_ms: 0 })).now);
 }
-export async function step(w: World, ms: number): Promise<void> {
+async function step(w: World, ms: number): Promise<void> {
   await control(w.hub, 'test.clock', { advance_ms: ms }).catch((error: unknown) => blocked(`the hub's clock did not step: ${String(error)}`));
 }
 
@@ -54,13 +54,21 @@ export async function asksRaisedAbout(w: World, ask: string, issues: number[], f
     && (textOf(e).includes(ask) || issues.some((n) => names(String(e.data.question ?? ''), n) || names(textOf(e), n))));
 }
 
+const shopReads = (w: World): number => w.forge.calls.filter((c) => c.method === 'GET' && c.path.startsWith(`/repos/${SHOP}/`)).length;
+async function nextForgeRead(w: World): Promise<void> {
+  const before = shopReads(w);
+  if (!(await waitUntil(() => shopReads(w) > before, 5 * 60_000, 250))) blocked(`no pass of the run read ${SHOP} from the forge within 5 minutes of a step of the hub's clock`);
+}
+export async function passAfterStep(w: World, ms: number, between: () => Promise<void> = async () => undefined): Promise<void> {
+  await step(w, ms);
+  await between();
+  await nextForgeRead(w);
+  await step(w, 31 * SECOND);
+  await nextForgeRead(w);
+}
+
 export async function eightHours(w: World, between: () => Promise<void> = async () => undefined): Promise<void> {
-  for (let half = 0; half < 16; half++) {
-    await step(w, HOUR / 2);
-    await between();
-    await new Promise((r) => setTimeout(r, 6 * SECOND));
-  }
-  await new Promise((r) => setTimeout(r, 15 * SECOND));
+  for (let half = 0; half < 16; half++) await passAfterStep(w, HOUR / 2, between);
 }
 
 export async function judgeNothingRaised(w: World, ask: string, issues: number[], from: number, waits: string): Promise<void> {
