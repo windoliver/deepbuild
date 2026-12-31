@@ -999,6 +999,25 @@ mod tests {
     }
 
     #[test]
+    fn a_find_closed_for_finds_after_a_relay3_hello_shows_the_reason_and_keeps_the_choice() {
+        let mut arena = Arena::new();
+        arena.doc["items"]["match"]["params"]["find"] = json!(true);
+        let played = arena.played();
+        let mut live = arena.unjoined(&played);
+        live.join("", [0; 16], true);
+        let limits = json!({"frames_per_s": wire::FRAMES_PER_S, "frame_bytes": wire::FRAME_BYTES});
+        let hello = json!({"hello": {"protocol": wire::PROTOCOL3,
+            "digest": wire::digest_of(wire::PROTOCOL3), "limits": limits}});
+        let sent = live.control(&hello.to_string(), 0.0);
+        assert!(sent["send"].as_str().is_some_and(|s| s.contains("find")), "{sent}");
+        live.control(&json!({"closed": {"reason": "finds"}}).to_string(), 0.0);
+        live.disconnected();
+        let shown = live.prompt();
+        assert_eq!(shown["refused"], json!("finds"), "{shown}");
+        assert!(shown["text"].as_str().is_some_and(|t| t.contains("find a room")), "{shown}");
+    }
+
+    #[test]
     fn before_its_copys_first_step_a_live_match_draws_the_pieces_first_frame() {
         let arena = Arena::new();
         let mut played = arena.played();
