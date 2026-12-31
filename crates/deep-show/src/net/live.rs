@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use deep_canvas::scope::Event;
-use deep_net::card;
+use deep_net::card::{self, Cards};
 use deep_net::prompt::{self, State};
 use deep_net::{Config, Copy, End, Planted, FLICKS};
 use deep_play::net::Logic;
@@ -21,8 +21,15 @@ use serde_json::{json, Map, Value};
 use super::{since, PlayCall, Setup, DIRECT, SEATING};
 use crate::hub::Hub;
 
+fn host_name() -> String {
+    let out = std::process::Command::new("hostname").output();
+    out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default()
+}
+
 /// How often the first player's copy repeats its Start to the relay until the match starts.
 const BEGIN_EVERY: Duration = Duration::from_millis(250);
+const CARD_WAIT: Duration = Duration::from_secs(10);
 
 /// The room a copy sits in: its connection to the relay, kept from the Join on.
 pub struct Room {
@@ -47,16 +54,23 @@ pub struct Room {
     limits: wire::Limits,
     signals: Vec<Value>,
     closed_since_start: Option<Value>,
+    found: Option<Cards>,
 }
 
 impl Room {
     /// What the relay tells a room between matches: who is seated, a start, a copy that left.
     fn take(&mut self, m: &Value) {
         if let Some(seats) = m.pointer("/seated/seats").and_then(Value::as_array) {
-            self.seated = seats
+            let seated: Vec<u8> = seats
                 .iter()
                 .filter_map(|s| s.as_u64().map(|s| s as u8))
                 .collect();
+            if let Some(f) = &mut self.found {
+                f.seated(&self.seated, &seated);
+            }
+            self.seated = seated;
+        } else if let Some(handed) = m.get("card") {
+            self.handed(handed);
         } else if let Some(start) = m.get("start") {
             // Frames before a start are the last match's.
             self.early.clear();
@@ -89,6 +103,27 @@ impl Room {
                 return Ok(());
             }
         }
+    }
+
+    fn handed(&mut self, handed: &Value) {
+        if self.found.as_mut().is_some_and(|f| f.handed(handed)) {
+            self.send_card();
+        }
+    }
+
+    fn send_card(&mut self) {
+        if let Some(f) = &mut self.found {
+            let _ = self.conn.send_control(&f.message(&self.game, &self.seated));
+        }
+    }
+
+    fn card_waited(&self) -> bool {
+        let seat = self.me.wrapping_sub(1);
+        self.found.as_ref().is_some_and(|f| f.waited(seat, &self.seated))
+    }
+
+    fn mismatch(&self) -> Option<card::Mismatch> {
+        self.found.as_ref()?.mismatch(self.me.wrapping_sub(1), &self.seated)
     }
 
     /// Whether this copy is the room's first player: the lowest seat taken.
@@ -144,7 +179,8 @@ impl Hub<'_> {
         &mut self,
         panel: &str,
         cfg: &Config,
-        game: &wire::MatchId,
+        game: Option<&wire::MatchId>,
+        find: bool,
     ) -> Result<(Connection, wire::Limits), Value> {
         let ca = match &self.scenario.net.relay_ca {
             None => Vec::new(),
@@ -156,12 +192,18 @@ impl Hub<'_> {
         self.opened(panel, "relay", &cfg.host, game);
         // #277: a piece whose rules play a changed seat asks for relay@2, as a room does (#278).
         let two = cfg.seats || cfg.room();
-        let protocol = match two {
-            true => wire::PROTOCOL2,
-            false => wire::PROTOCOL,
+        let protocol = match (find, two) {
+            (true, _) => wire::PROTOCOL3,
+            (false, true) => wire::PROTOCOL2,
+            (false, false) => wire::PROTOCOL,
         };
-        let (conn, hello) = Connection::open_for_join(&cfg.relay, &ca, two.then_some(protocol))
+        let asked = (find || two).then_some(protocol);
+        let (conn, hello) = Connection::open_for_join(&cfg.relay, &ca, asked)
             .map_err(|why| self.refuse(panel, json!("unreachable"), why))?;
+        if find && hello["protocol"] != wire::PROTOCOL3 {
+            conn.close();
+            return Err(self.finds_nothing(panel, &cfg.host));
+        }
         match prompt::carried_by(cfg, &hello, protocol) {
             Ok(limits) => Ok((conn, limits)),
             Err(why) => {
@@ -195,12 +237,19 @@ impl Hub<'_> {
         {
             return Err(self.refuse(panel, m.to_json(), m.text()));
         }
-        let (game, open) = match (&through, random16()) {
-            (Some((game, _)), _) => (*game, false),
-            (None, Ok(game)) => (game, true),
-            (None, Err(why)) => return Err(json!({"code": "no_random", "why": why})),
+        let finding = self.join_mut(panel).is_some_and(|j| j.finding) && through.is_none();
+        let (game, open, mut conn, limits) = match (&through, finding) {
+            (None, true) => self.find_room(panel, s)?,
+            (Some((game, _)), _) => {
+                let (conn, limits) = self.relay_conn(panel, cfg, Some(game), false)?;
+                (*game, false, conn, limits)
+            }
+            (None, false) => {
+                let game = random16().map_err(|why| json!({"code": "no_random", "why": why}))?;
+                let (conn, limits) = self.relay_conn(panel, cfg, Some(&game), false)?;
+                (game, true, conn, limits)
+            }
         };
-        let (mut conn, limits) = self.relay_conn(panel, cfg, &game)?;
         let hex = wire::hex(&game);
         let mut join = json!({"match": hex, "players": cfg.players, "open": open});
         // #278: a room's join names the copies its match needs before it starts.
@@ -226,6 +275,7 @@ impl Hub<'_> {
             limits,
             signals: Vec::new(),
             closed_since_start: None,
+            found: finding.then(|| Cards::new(&s.card)),
         };
         let seating = Instant::now() + SEATING;
         while room.me == 0 {
@@ -245,6 +295,7 @@ impl Hub<'_> {
                 Arrived::Control(m) => {
                     if let Some(player) = m.pointer("/joined/player").and_then(Value::as_u64) {
                         room.me = player as u8 + 1;
+                        room.send_card();
                         if let (true, Some(to)) = (open, link_to) {
                             let _ = std::fs::write(to, &room.link);
                         }
@@ -263,6 +314,61 @@ impl Hub<'_> {
             }
         }
         Ok(room)
+    }
+
+    fn find_room(
+        &mut self,
+        panel: &str,
+        s: &Setup,
+    ) -> Result<(wire::MatchId, bool, Connection, wire::Limits), Value> {
+        let cfg = &s.cfg;
+        let (mut conn, limits) = self.relay_conn(panel, cfg, None, true)?;
+        let mut find = json!({"card": card::found_by(&s.card)});
+        if self.scenario.module_planted.as_deref() == Some(prompt::FIND_SENDS_HOST) {
+            find["host"] = json!(host_name());
+        }
+        if let Err(why) = conn.send_control(&json!({ "find": find })) {
+            return Err(self.refuse(panel, json!("unreachable"), why));
+        }
+        let seating = Instant::now() + SEATING;
+        loop {
+            let arrived = conn.next(seating.saturating_duration_since(Instant::now()));
+            let m = match arrived {
+                Ok(Some(Arrived::Control(m))) => m,
+                Ok(Some(Arrived::Frame(_))) => continue,
+                Ok(None) => {
+                    let why = format!("the relay {} found no room within an hour", cfg.host);
+                    return Err(self.refuse(panel, json!("unknown"), why));
+                }
+                Err(why) => return Err(self.refuse(panel, json!("unreachable"), why)),
+            };
+            let game = m.pointer("/found/match").and_then(Value::as_str);
+            let seat = m.pointer("/found/seat").and_then(Value::as_u64);
+            if let (Some(game), Some(seat)) = (game.and_then(wire::match_id), seat) {
+                return Ok((game, seat == 0, conn, limits));
+            }
+            if let Some(reason) = m.get("refused").and_then(Value::as_str) {
+                conn.close();
+                let State::Refused(refused, why) = prompt::refused_by_relay(&cfg.host, reason)
+                else {
+                    return Err(json!({"code": "refused"}));
+                };
+                return Err(self.refuse(panel, refused, why));
+            }
+            if m.pointer("/closed/reason").is_some() {
+                conn.close();
+                return Err(self.refuse(panel, json!("finds"), prompt::closed_for_finds(&cfg.host)));
+            }
+        }
+    }
+
+    fn finds_nothing(&mut self, panel: &str, host: &str) -> Value {
+        if let Some(join) = self.join_mut(panel) {
+            join.state = None;
+            join.finding = false;
+            join.no_find = true;
+        }
+        json!({"code": "no_find", "why": format!("The relay {host} speaks no relay@3, so it finds no room: Join through a link.")})
     }
 
     /// The planted module that starts a room's match on the third join, with no click.
@@ -299,10 +405,17 @@ impl Hub<'_> {
             }
         };
         let seating = Instant::now() + SEATING;
-        while room.seated.len() < l.joined && Instant::now() < seating {
+        let carding = Instant::now() + CARD_WAIT;
+        while (room.seated.len() < l.joined && Instant::now() < seating)
+            || (room.card_waited() && Instant::now() < carding)
+        {
             if let Err(why) = room.pump(Duration::from_millis(50)) {
                 return self.refuse(&l.panel, json!("unreachable"), why);
             }
+        }
+        if let Some(m) = room.mismatch() {
+            room.conn.close();
+            return self.refuse(&l.panel, m.to_json(), m.text());
         }
         self.starts_alone(&mut room);
         let reply = json!({"player": room.me, "joined": room.seated.len(),
@@ -349,7 +462,7 @@ impl Hub<'_> {
     pub(crate) fn window_prompt(
         &mut self,
         panel: &str,
-    ) -> Option<(String, &'static str, [f64; 4])> {
+    ) -> Option<(String, &'static str, [f64; 4], Option<[f64; 4]>)> {
         let start = self.start_prompt(panel).unwrap_or(Value::Null);
         let (shown, word) = match start["state"] == "open" {
             true => (start, "Start"),
@@ -361,7 +474,8 @@ impl Hub<'_> {
             _ => return None,
         };
         let text = shown["text"].as_str()?;
-        Some((text.to_string(), word, self.join_button(panel)))
+        let find = (word == "Join" && self.offers_find(panel)).then(|| self.find_button(panel));
+        Some((text.to_string(), word, self.join_button(panel), find))
     }
 
     #[cfg(target_os = "macos")]
@@ -423,6 +537,9 @@ impl Hub<'_> {
         loop {
             if let Err(why) = room.pump(Duration::from_millis(20)) {
                 return Err(self.refuse(panel, json!("unreachable"), why));
+            }
+            if let Some(m) = room.mismatch() {
+                return Err(self.refuse(panel, m.to_json(), m.text()));
             }
             if let Some(start) = room.start.take() {
                 return Ok(start);
@@ -556,7 +673,7 @@ impl Hub<'_> {
         let mut signalled = std::mem::take(&mut room.signals).into_iter();
         while direct.len() < wanted && Instant::now() < patience && ended.is_none() {
             if let Some((player, peer)) = listener.as_mut().and_then(|l| l.accept(&room.game)) {
-                self.opened(&p.panel, "direct", &peer.host, &room.game);
+                self.opened(&p.panel, "direct", &peer.host, Some(&room.game));
                 direct.insert(player, peer);
                 continue;
             }
@@ -578,7 +695,7 @@ impl Hub<'_> {
                     {
                         if from < me {
                             if let Ok(peer) = Peer::connect(address, &room.game, offer, me) {
-                                self.opened(&p.panel, "direct", &peer.host, &room.game);
+                                self.opened(&p.panel, "direct", &peer.host, Some(&room.game));
                                 direct.insert(from, peer);
                             }
                         }

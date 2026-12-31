@@ -1242,13 +1242,21 @@ class DeepPlayer extends HTMLElement {
       button.type = 'button';
       button.textContent = 'Join';
       // Only a person's click joins: an event a script dispatched carries no user activation and is left alone.
-      button.addEventListener('click', (e) => { if (e.isTrusted && navigator.userActivation?.isActive !== false) this.#joinMatch(); });
-      this.#join.append(text, button);
+      button.addEventListener('click', (e) => { if (e.isTrusted && navigator.userActivation?.isActive !== false) this.#joinMatch(false); });
+      const find = document.createElement('button');
+      find.type = 'button';
+      find.setAttribute('data-deep-find', '');
+      find.setAttribute('style', 'margin-left:8px');
+      find.addEventListener('click', (e) => { if (e.isTrusted && navigator.userActivation?.isActive !== false) this.#joinMatch(true); });
+      this.#join.append(text, button, find);
       this.appendChild(this.#join);
     }
+    const [text, button, find] = this.#join.children;
     this.#join.setAttribute('data-deep-join', p.state);
-    this.#join.firstChild.textContent = p.text;
-    this.#join.lastChild.hidden = p.state !== 'open';
+    text.textContent = p.text;
+    button.hidden = p.state !== 'open';
+    find.textContent = p.find?.label ?? '';
+    find.hidden = !p.find || /(^|[#&])match=/.test(location.hash);
     this.#startPrompt();
   }
 
@@ -1283,9 +1291,9 @@ class DeepPlayer extends HTMLElement {
   }
 
   /** A person clicked Join: the one connection the piece declares, the viewer's browser's own, with no credential. */
-  #joinMatch() {
+  #joinMatch(find) {
     if (this.#socket) return;
-    const opened = JSON.parse(this.#player.join(location.href, crypto.getRandomValues(new Uint8Array(16))));
+    const opened = JSON.parse(find ? this.#player.find_room(location.href) : this.#player.join(location.href, crypto.getRandomValues(new Uint8Array(16))));
     this.#prompt();
     if (!opened.url) return;
     if (opened.hosted) return (this.#socket = hostJoin({ player: this.#player, url: opened.url, redraw: () => this.#redraw(), lags: (rows) => this.#lags(rows), prompt: () => this.#prompt() }));
@@ -1339,7 +1347,7 @@ class DeepPlayer extends HTMLElement {
     // them; a key a script dispatched is left alone.
     const keys = (e) => { if (e.isTrusted && this.#player.net_key(e.key)) e.preventDefault(); };
     ws.addEventListener('open', () => { timer = setInterval(tick, 8); window.addEventListener('keydown', keys); document.addEventListener('visibilitychange', shown); });
-    ws.addEventListener('close', () => { clearInterval(timer); window.removeEventListener('keydown', keys); document.removeEventListener('visibilitychange', shown); this.#player.net_disconnected(); this.#notify(0); this.#lags([]); this.#prompt(); });
+    ws.addEventListener('close', () => { if (JSON.parse(this.#player.join_prompt()).state === 'open') this.#socket = null; clearInterval(timer); window.removeEventListener('keydown', keys); document.removeEventListener('visibilitychange', shown); this.#player.net_disconnected(); this.#notify(0); this.#lags([]); this.#prompt(); });
   }
 
   #lags(rows) {

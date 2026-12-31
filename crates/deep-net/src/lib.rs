@@ -23,7 +23,7 @@ pub use copy::{Array, Change, Copy, Defect, End, Hashed, Planted, Stepper};
 
 /// #551's planted names that aren't a copy's: logic's rollback ring and page tracker, and the
 /// rate rule; and #278's, the test relay's.
-pub const PLANTED: [&str; 12] = [
+pub const PLANTED: [&str; 13] = [
     "net_ring_misses_fill",
     "physics_ring_skips_wake",
     "physics_ring_skips_woken_island_edges",
@@ -37,5 +37,6 @@ pub const PLANTED: [&str; 12] = [
     server::TRUSTS_CLIENT_POSITIONS,
     server::BROADCASTS_FULL_STATE,
     server::REPLAYS_ACKED_INPUTS,
+    prompt::FIND_SENDS_HOST,
 ];
 pub use kind::{Config, FLICKS};

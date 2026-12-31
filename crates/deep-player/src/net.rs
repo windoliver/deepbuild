@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use deep_canvas::registry::Sealed;
 use deep_logic::piece::Piece;
-use deep_net::card::{self, Card};
+use deep_net::card::{self, Card, Cards};
 use deep_net::prompt::{self, State};
 use deep_net::server::live::Live;
 use deep_net::server::Server;
@@ -52,9 +52,13 @@ pub struct Match {
     over: bool,
     limits: wire::Limits,
     draws_track: bool,
+    finding: bool,
+    no_find: bool,
+    found: Option<Cards>,
 }
 
 const DRAWS_TRACK: &str = "web_live_draws_track";
+const FIND_LABEL: &str = "Find a room";
 
 /// #280: net.budget's web part (canvas primitives: Check input: net kinds): the match's stepping
 /// on `ask`'s track, measured in this player on the page's clock as `deep_net::window::part`
@@ -329,21 +333,25 @@ impl Match {
             over: false,
             limits: wire::SHIPPED,
             draws_track: false,
+            finding: false,
+            no_find: false,
+            found: None,
         })
     }
 
     /// #277: the relay protocol this copy asks for: relay@2 when the piece's rules play a seat
     /// that changes, or its match is a room's (#278).
     fn protocol(&self) -> &'static str {
-        match self.cfg.seats || self.cfg.room() {
-            true => wire::PROTOCOL2,
-            false => wire::PROTOCOL,
+        match (self.finding, self.cfg.seats || self.cfg.room()) {
+            (true, _) => wire::PROTOCOL3,
+            (false, true) => wire::PROTOCOL2,
+            (false, false) => wire::PROTOCOL,
         }
     }
 
     /// The prompt as the page draws it.
     pub fn prompt(&self) -> Value {
-        prompt::prompt(
+        let mut p = prompt::prompt(
             &self.cfg.host,
             self.cfg.min,
             self.cfg.players,
@@ -351,7 +359,13 @@ impl Match {
             self.cfg.controls.get(deep_net::kind::PROFILE).is_some(),
             self.cfg.readings_from,
             &self.state,
-        )
+        );
+        let offered = self.cfg.find && self.state == State::Open && !self.no_find;
+        p["find"] = match offered {
+            true => json!({"label": FIND_LABEL}),
+            false => Value::Null,
+        };
+        p
     }
 
     fn refuse(&mut self, refused: Value, why: String) -> Value {
@@ -363,7 +377,7 @@ impl Match {
     /// player's match when this copy joins one; `drawn` is 16 bytes from the browser's secure
     /// random source, the ID of a match this copy opens. It answers the URL to open, or nothing
     /// when the Join is refused before anything is opened.
-    pub fn join(&mut self, link: &str, drawn: MatchId) -> Value {
+    pub fn join(&mut self, link: &str, drawn: MatchId, find: bool) -> Value {
         if self.state != State::Open {
             return json!({});
         }
@@ -378,6 +392,7 @@ impl Match {
                 }
                 self.game = Some(game);
             }
+            None if find && self.cfg.find && !self.no_find => self.finding = true,
             None => {
                 self.game = Some(drawn);
                 self.open = true;
@@ -385,10 +400,7 @@ impl Match {
         }
         self.state = State::Joined;
         // #277: a piece whose rules play a changed seat asks for relay@2 by the subprotocol.
-        let protocols: Vec<&str> = (self.protocol() == wire::PROTOCOL2)
-            .then_some(wire::SUBPROTOCOL2)
-            .into_iter()
-            .collect();
+        let protocols: Vec<&str> = wire::subprotocol_of(self.protocol()).into_iter().collect();
         json!({"url": format!("wss://{}/", self.cfg.host), "step_ms": 1000.0 / self.cfg.step_rate as f64,
                "protocols": protocols})
     }
@@ -401,6 +413,12 @@ impl Match {
         };
         let host = self.cfg.host.clone();
         if let Some(hello) = m.get("hello") {
+            if self.finding && hello["protocol"] != wire::PROTOCOL3 {
+                self.finding = false;
+                self.no_find = true;
+                self.state = State::Open;
+                return json!({"close": true});
+            }
             // A relay that answers another protocol or digest is refused before anything is sent.
             match prompt::carried_by(&self.cfg, hello, self.protocol()) {
                 Ok(limits) => self.limits = limits,
@@ -409,28 +427,46 @@ impl Match {
                     return json!({"close": true});
                 }
             }
-            let Some(game) = self.game else {
-                return json!({"close": true});
-            };
-            let mut join =
-                json!({"match": wire::hex(&game), "players": self.cfg.players, "open": self.open});
-            // #278: a room's join names the copies its match needs before it starts.
-            if self.cfg.room() {
-                join["min"] = json!(self.cfg.min);
+            if self.finding {
+                let find = json!({"find": {"card": card::found_by(&self.card)}});
+                return json!({"send": find.to_string()});
             }
-            return json!({"send": json!({ "join": join }).to_string()});
+            return self.join_sent();
+        }
+        let found = (m.pointer("/found/match").and_then(Value::as_str))
+            .and_then(wire::match_id)
+            .zip(m.pointer("/found/seat").and_then(Value::as_u64));
+        if let (true, Some((game, seat))) = (self.finding, found) {
+            self.game = Some(game);
+            self.open = seat == 0;
+            self.found = Some(Cards::new(&self.card));
+            return self.join_sent();
         }
         if let Some(player) = m.pointer("/joined/player").and_then(Value::as_u64) {
             self.me = Some(player as u8 + 1);
+            return self.card_sent();
+        } else if let Some(handed) = m.get("card") {
+            if self.found.as_mut().is_some_and(|f| f.handed(handed)) {
+                return self.card_sent();
+            }
+            return self.card_checked();
+        } else if m.pointer("/closed/reason") == Some(&json!("finds")) && self.me.is_none() {
+            self.state = State::Refused(json!("finds"), prompt::closed_for_finds(&host));
+            return json!({"close": true});
         } else if let Some(reason) = m.get("refused").and_then(Value::as_str) {
             self.state = prompt::refused_by_relay(&host, reason);
             return json!({"close": true});
         } else if let Some(seats) = m.pointer("/seated/seats").and_then(Value::as_array) {
             // #278: who sits in the room, which the player's own Start reads.
-            self.seated = seats
+            let seated: Vec<u8> = seats
                 .iter()
                 .filter_map(|s| s.as_u64().map(|s| s as u8))
                 .collect();
+            if let Some(f) = &mut self.found {
+                f.seated(&self.seated, &seated);
+            }
+            self.seated = seated;
+            return self.card_checked();
         } else if let Some(start) = m.get("start") {
             self.start(start, flicks(now_ms));
         } else if ["closed", "holds", "seat", "catch_up", "knock"]
@@ -445,6 +481,38 @@ impl Match {
             }
         }
         json!({})
+    }
+
+    fn join_sent(&self) -> Value {
+        let Some(game) = self.game else {
+            return json!({"close": true});
+        };
+        let mut join =
+            json!({"match": wire::hex(&game), "players": self.cfg.players, "open": self.open});
+        // #278: a room's join names the copies its match needs before it starts.
+        if self.cfg.room() {
+            join["min"] = json!(self.cfg.min);
+        }
+        json!({"send": json!({ "join": join }).to_string()})
+    }
+
+    fn card_sent(&mut self) -> Value {
+        let (Some(f), Some(game)) = (self.found.as_mut(), self.game) else {
+            return json!({});
+        };
+        json!({"send": f.message(&game, &self.seated).to_string()})
+    }
+
+    fn card_checked(&mut self) -> Value {
+        let seat = self.me.map(|m| m - 1);
+        let differs = (self.found.as_ref()).zip(seat).and_then(|(f, seat)| f.mismatch(seat, &self.seated));
+        match differs {
+            Some(m) => {
+                self.refuse(m.to_json(), m.text());
+                json!({"close": true})
+            }
+            None => json!({}),
+        }
     }
 
     /// Every seat is taken, or a room's first player pressed Start (#278): this copy's match

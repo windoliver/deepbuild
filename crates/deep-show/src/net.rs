@@ -38,7 +38,9 @@ mod server;
 #[derive(Default)]
 pub struct Join {
     state: Option<State>,
-    pressed: bool,
+    pressed: Option<bool>,
+    finding: bool,
+    no_find: bool,
     log: Vec<Value>,
     /// #552: the copy `match`'s `on_panel` put on the panel: its drawn form, through its own
     /// `match.me`, and the time it stood at after the match's last step.
@@ -530,6 +532,8 @@ struct Setup {
 const DIRECT: Duration = Duration::from_secs(15);
 /// How long a copy waits for its seat, and for the match's other copies.
 const SEATING: Duration = Duration::from_secs(3600);
+const FIND_LABEL: &str = "Find a room";
+const FIND_WIDTH: f64 = 140.0;
 
 /// #280: net.feel's profile, items and bounds are the brief's or the definition's, never the
 /// working agent's: the refusal of a writer's change to one among `stored`'s own checks, naming
@@ -686,8 +690,8 @@ impl Hub<'_> {
         self.panel_scope(panel).ok().map(|s| &mut s.join)
     }
 
-    fn opened(&mut self, panel: &str, kind: &str, host: &str, game: &wire::MatchId) {
-        let entry = json!({"kind": kind, "host": host, "grant": host, "match": wire::hex(game), "opened_by": "join"});
+    fn opened(&mut self, panel: &str, kind: &str, host: &str, game: Option<&wire::MatchId>) {
+        let entry = json!({"kind": kind, "host": host, "grant": host, "match": game.map(wire::hex), "opened_by": "join"});
         if let Some(join) = self.join_mut(panel) {
             join.log.push(entry);
         }
@@ -1085,7 +1089,26 @@ impl Hub<'_> {
     /// The Join button, in panel px: centred, near the panel's foot.
     fn join_button(&self, panel: &str) -> [f64; 4] {
         let [_, _, w, h] = self.slot(panel).unwrap_or([0.0, 0.0, 640.0, 360.0]);
-        [(w / 2.0 - 60.0).max(0.0), (h - 56.0).max(0.0), 120.0, 36.0]
+        let left = match self.offers_find(panel) {
+            true => w / 2.0 - 60.0 - FIND_WIDTH / 2.0 - 6.0,
+            false => w / 2.0 - 60.0,
+        };
+        [left.max(0.0), (h - 56.0).max(0.0), 120.0, 36.0]
+    }
+
+    fn find_button(&self, panel: &str) -> [f64; 4] {
+        let [x, y, w, h] = self.join_button(panel);
+        [x + w + 12.0, y, FIND_WIDTH, h]
+    }
+
+    fn offers_find(&self, panel: &str) -> bool {
+        let Some((doc, cfg)) = self.join_of(panel) else {
+            return false;
+        };
+        let join = self.scopes.get(panel).map(|s| &s.join);
+        cfg.find
+            && !self.scenario.net.links.contains_key(&doc)
+            && join.is_none_or(|j| j.state.is_none() && !j.no_find)
     }
 
     /// The app's own Join prompt for the panel's piece (Net: relay and Join), drawn by the app
@@ -1108,6 +1131,10 @@ impl Hub<'_> {
             &state.unwrap_or(State::Open),
         );
         p["button"] = json!(self.join_button(panel));
+        p["find"] = match self.offers_find(panel) {
+            true => json!({"label": FIND_LABEL, "button": self.find_button(panel)}),
+            false => Value::Null,
+        };
         p
     }
 
@@ -1129,11 +1156,14 @@ impl Hub<'_> {
             self.host_of_panel(panel)?;
         }
         let open = self.join_mut(panel)?.state.is_none();
-        let [x, y, w, h] = self.join_button(panel);
-        let over = (x..=x + w).contains(&pos[0]) && (y..=y + h).contains(&pos[1]);
+        let inside = |[x, y, w, h]: [f64; 4]| {
+            (x..=x + w).contains(&pos[0]) && (y..=y + h).contains(&pos[1])
+        };
+        let find = self.offers_find(panel) && inside(self.find_button(panel));
+        let over = find || inside(self.join_button(panel));
         if !open || !over {
             if !down {
-                self.join_mut(panel)?.pressed = false;
+                self.join_mut(panel)?.pressed = None;
             }
             return None;
         }
@@ -1145,8 +1175,9 @@ impl Hub<'_> {
         let (serial, _) = self.route(panel, event);
         let join = self.join_mut(panel)?;
         if down {
-            join.pressed = true;
-        } else if std::mem::take(&mut join.pressed) {
+            join.pressed = Some(find);
+        } else if join.pressed.take() == Some(find) {
+            join.finding = find;
             join.state = Some(State::Joined);
         }
         Some(json!({"serial": serial, "reached": ["join"], "join": self.join_prompt(panel)}))

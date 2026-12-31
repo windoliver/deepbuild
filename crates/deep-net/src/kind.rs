@@ -55,6 +55,7 @@ fn register(r: &mut Registrar) {
             "",
             json!("none"),
         ),
+        Param::new("find", ParamType::Json("bool"), "", json!(false)),
     ];
     r.kind(Entry::first("", "net", params), &[], "")
         .described(LINE);
@@ -426,6 +427,7 @@ pub struct Config {
     /// the piece's bot at one agreed step; else the match ends as before, nothing playing it.
     pub seats: bool,
     pub readings_from: Option<u8>,
+    pub find: bool,
 }
 
 impl Config {
@@ -474,6 +476,7 @@ impl Config {
                 .as_u64()
                 .and_then(|n| u8::try_from(n).ok())
                 .filter(|n| (1..=players).contains(n)),
+            find: p["find"].as_bool().unwrap_or(false),
         })
     }
 

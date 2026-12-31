@@ -59,7 +59,7 @@ enum Entry {
         /// The app's own prompt over the panel, never the piece's: its words, its button's word
         /// and its button. #552's Join while no one has clicked it (a piece that reads `match.me`
         /// adds the courtesy line), or #278's Start while the first player may press it.
-        prompt: Option<(String, &'static str, [f64; 4])>,
+        prompt: Option<(String, &'static str, [f64; 4], Option<[f64; 4]>)>,
         overlay: Vec<String>,
     },
     Card,
@@ -102,13 +102,14 @@ impl Scene {
             .collect();
         for e in &self.entries {
             if let Entry::Layer {
-                prompt: Some((text, word, _)),
+                prompt: Some((text, word, _, find)),
                 ..
             } = e
             {
                 let [words, word] = prompt_labels(text, word);
                 out.push(words);
                 out.extend((!word.text.is_empty()).then_some(word));
+                out.extend(find.map(|_| find_label()));
             }
             if let Entry::Layer { overlay, .. } = e {
                 out.extend(overlay.iter().cloned().map(Label::new));
@@ -165,8 +166,8 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
                 if let Some(b) = button {
                     full_screen_button(scene, bounds(*b), w);
                 }
-                if let Some((text, word, b)) = prompt {
-                    prompt_card(scene, text, word, *b, w);
+                if let Some((text, word, b, find)) = prompt {
+                    prompt_card(scene, text, word, *b, *find, w);
                 }
                 overlay_card(scene, overlay, panel, below, w);
             });
@@ -256,10 +257,18 @@ fn readout_boxes(scene: &deep_canvas_scene3d::scene::Scene) -> Vec<(String, [f64
 
 /// The app's own prompt over a panel (#552's Join, #278's Start), never the piece's: a ground
 /// card of its words above its button, both outlined in ink, the button's word centred in it.
-fn prompt_card(scene: &Scene, text: &str, word: &str, b: [f64; 4], window: &mut Window) {
+fn prompt_card(
+    scene: &Scene,
+    text: &str,
+    word: &str,
+    b: [f64; 4],
+    find: Option<[f64; 4]>,
+    window: &mut Window,
+) {
     let [words, word] = prompt_labels(text, word);
     let height = f32::from(deep_shell::ui::label::measure(&words).height) + 32.;
-    let centre = (b[0] + b[2] / 2.) as f32;
+    let right = find.map_or(b[0] + b[2], |f| f[0] + f[2]);
+    let centre = ((b[0] + right) / 2.) as f32;
     let card = Bounds {
         origin: point(
             px(centre - PROMPT_WIDTH / 2.),
@@ -280,9 +289,22 @@ fn prompt_card(scene: &Scene, text: &str, word: &str, b: [f64; 4], window: &mut 
     if word.text.is_empty() {
         return;
     }
-    let w = f32::from(deep_shell::ui::label::measure(&word).width);
-    let at = point(px(centre - w / 2.), px(b[1] as f32 + 8.));
-    deep_shell::ui::label::paint_label(at, &word, hsla(scene.ink), window);
+    for (r, label) in [(b, word)].into_iter().chain(find.map(|f| (f, find_label()))) {
+        if r != b {
+            plate(scene, bounds(r), 6., scene.ink, window);
+        }
+        let w = f32::from(deep_shell::ui::label::measure(&label).width);
+        let mid = (r[0] + r[2] / 2.) as f32;
+        let at = point(px(mid - w / 2.), px(r[1] as f32 + 8.));
+        deep_shell::ui::label::paint_label(at, &label, hsla(scene.ink), window);
+    }
+}
+
+fn find_label() -> Label {
+    Label {
+        weight: 600,
+        ..Label::new("Find a room".to_string())
+    }
 }
 
 const OVERLAY_ROW: f32 = 20.;
@@ -602,7 +624,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         // The app's own prompt, its button in window points: #552's Join while no one has
         // clicked it, or #278's Start while the first player may press it.
         let prompt =
-            (hub.window_prompt(&panel_id)).map(|(text, word, b)| (text, word, in_window(b)));
+            (hub.window_prompt(&panel_id)).map(|(text, word, b, find)| (text, word, in_window(b), find.map(in_window)));
         let mut overlay = hub.window_overlay(&panel_id);
         if let Some(u) = reason {
             placeholders

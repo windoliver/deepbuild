@@ -4,6 +4,8 @@
 //! player's link carries the match ID and its card in its fragment, which the host serving the
 //! piece never sees, so a copy that differs is refused before it sends anything.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use deep_canvas::canon::{revision_hash, NoShape};
 use deep_canvas::registry::{Equivalence, Sealed, StateClass};
 use deep_relay::wire::{self, MatchId};
@@ -170,8 +172,72 @@ impl Card {
 
 /// The fragment of the first player's link: the match ID, then the opener's card.
 pub fn fragment(game: &MatchId, card: &Card) -> String {
-    let card = deep_canvas::base64::encode(card.to_json().to_string().as_bytes());
-    format!("match={}&start={card}", wire::hex(game))
+    format!("match={}&start={}", wire::hex(game), start(card))
+}
+
+pub fn start(card: &Card) -> String {
+    deep_canvas::base64::encode(card.to_json().to_string().as_bytes())
+}
+
+pub fn found_by(card: &Card) -> String {
+    deep_canvas::canon::sha256_hex(card.to_json().to_string().as_bytes())
+}
+
+pub fn of_start(start: &str) -> Option<Card> {
+    let bytes = deep_canvas::base64::decode(start)?;
+    Card::from_json(&serde_json::from_slice(&bytes).ok()?)
+}
+
+pub struct Cards {
+    start: String,
+    card: Card,
+    sent: BTreeSet<u8>,
+    others: BTreeMap<u8, Card>,
+}
+
+impl Cards {
+    pub fn new(card: &Card) -> Cards {
+        Cards {
+            start: start(card),
+            card: card.clone(),
+            sent: BTreeSet::new(),
+            others: BTreeMap::new(),
+        }
+    }
+
+    pub fn message(&mut self, game: &MatchId, seated: &[u8]) -> Value {
+        self.sent = seated.iter().copied().collect();
+        json!({"card": {"match": wire::hex(game), "start": self.start}})
+    }
+
+    pub fn seated(&mut self, before: &[u8], now: &[u8]) {
+        let taken = |s: &u8| now.contains(s) && !before.contains(s);
+        self.sent.retain(|s| !taken(s));
+        self.others.retain(|s, _| now.contains(s) && !taken(s));
+    }
+
+    pub fn handed(&mut self, handed: &Value) -> bool {
+        let from = handed["from"].as_u64().and_then(|f| u8::try_from(f).ok());
+        let card = handed["start"].as_str().and_then(of_start);
+        let (Some(from), Some(card)) = (from, card) else {
+            return false;
+        };
+        self.others.insert(from, card);
+        !self.sent.contains(&from)
+    }
+
+    fn lowest_other(seat: u8, seated: &[u8]) -> Option<u8> {
+        seated.iter().copied().find(|s| *s != seat)
+    }
+
+    pub fn waited(&self, seat: u8, seated: &[u8]) -> bool {
+        Self::lowest_other(seat, seated).is_some_and(|s| !self.others.contains_key(&s))
+    }
+
+    pub fn mismatch(&self, seat: u8, seated: &[u8]) -> Option<Mismatch> {
+        self.card
+            .differs(self.others.get(&Self::lowest_other(seat, seated)?)?)
+    }
 }
 
 /// The match ID and the opener's card a link's fragment carries (with or without its `#`, after
@@ -183,9 +249,7 @@ pub fn parse(link: &str) -> Option<(MatchId, Card)> {
             .split('&')
             .find_map(|p| p.strip_prefix(key)?.strip_prefix('='))
     };
-    let game = wire::match_id(part("match")?)?;
-    let card = deep_canvas::base64::decode(part("start")?)?;
-    Some((game, Card::from_json(&serde_json::from_slice(&card).ok()?)?))
+    Some((wire::match_id(part("match")?)?, of_start(part("start")?)?))
 }
 
 #[cfg(test)]
