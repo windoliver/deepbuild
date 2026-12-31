@@ -53,6 +53,8 @@ import { DAY, sql, letters, COMPLETION_PROMPTS, unseenTools, type Obj, misjudged
 import type { StopJudgingOptions } from './stop-judging-options.js';
 export type { StopJudgingOptions } from './stop-judging-options.js';
 
+const startsAfter = (start: string) => `(${start}.seq > p.seq OR (${start}.seq = p.seq AND ${start}.id > p.id) OR ((${start}.seq IS NULL OR p.seq IS NULL) AND ${start}.log_pos > p.log_pos))`;
+
 /** StopJudging: owns its domain state; services are resolved only when used. */
 export class StopJudging {
   private readonly reply: StopReply;
@@ -1460,10 +1462,10 @@ export class StopJudging {
     // The newest prompt stands for the turn's: a mid-turn message after the one that opened a task reads, until
     // the next prompt, as a prompt that opened none.
     const [prompt] = session ? await this.options.services.record.raw(`SELECT json_extract(data, '$.from') AS f, json_extract(data, '$.tasks[0]') AS task, log_pos FROM events WHERE session_id = ? AND kind = 'user.ask' AND NOT (agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(data, '$.from') = 'subagent') ORDER BY log_pos DESC LIMIT 1`, [session, ...CHILD_PROMPT_AGENTS]).catch(() => []) as { f: string | null; task: string | null; log_pos: number }[] : [];
-    const [started] = prompt ? await this.options.services.record.raw(`SELECT 1 AS one FROM events WHERE session_id = ? AND kind = 'session.start' AND log_pos > ? LIMIT 1`, [session, prompt.log_pos]).catch(() => []) as { one: number }[] : [];
+    const [started] = prompt ? await this.options.services.record.raw(`SELECT 1 AS one FROM events s JOIN events p ON p.log_pos = ? WHERE s.session_id = ? AND s.kind = 'session.start' AND ${startsAfter('s')} LIMIT 1`, [prompt.log_pos, session]).catch(() => []) as { one: number }[] : [];
     // The turn's work since its last boundary (its prompt, its last stop or a start), so a turn a hub restart
     // interrupted is judged at its stop as the rule reads it (#83): a tool call, and one that may have changed code.
-    const [boundary] = session ? await this.options.services.record.raw(`SELECT MAX(log_pos) AS at FROM events e WHERE e.session_id = ? AND e.kind IN ('user.ask', 'agent.stop', 'session.start') AND ${OWN_TURN} AND NOT (e.kind = 'user.ask' AND e.agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(e.data, '$.from') = 'subagent')`, [session, ...CHILD_PROMPT_AGENTS]).catch(() => []) as { at: number | null }[] : [];
+    const [boundary] = session ? await this.options.services.record.raw(`SELECT MAX(log_pos) AS at FROM events e WHERE e.session_id = ? AND e.kind IN ('user.ask', 'agent.stop', 'session.start') AND ${OWN_TURN} AND NOT (e.kind = 'session.start' AND EXISTS (SELECT 1 FROM events p WHERE p.session_id = e.session_id AND p.kind = 'user.ask' AND p.log_pos < e.log_pos AND NOT ${startsAfter('e')})) AND NOT (e.kind = 'user.ask' AND e.agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(e.data, '$.from') = 'subagent')`, [session, ...CHILD_PROMPT_AGENTS]).catch(() => []) as { at: number | null }[] : [];
     const calls = boundary?.at !== null && boundary?.at !== undefined ? (await this.options.services.record.raw(`SELECT json_extract(data, '$.kind') AS k FROM events WHERE session_id = ? AND kind = 'tool.after' AND log_pos > ?`, [session, boundary.at]).catch(() => [])) as { k: string | null }[] : [];
     const count = this.counters.get(session) ?? {
       msgs: row?.msg === null || row?.msg === undefined ? 0 : Number(row.msg) + 1, turns: 0, worked: calls.length > 0, changed: calls.some((c) => !READS.has(String(c.k))),
