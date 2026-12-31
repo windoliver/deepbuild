@@ -98,6 +98,7 @@ impl Hub<'_> {
     pub(crate) fn cut_rows(&mut self, claim: &str, c: &Claim) -> Vec<Value> {
         let mut j = Judged::default();
         let mut any = false;
+        let withheld = self.withheld_marks(c);
         for doc in &c.deliverables {
             let Some(r) = self.query_revision(doc, None) else {
                 continue;
@@ -108,6 +109,10 @@ impl Hub<'_> {
                 .collect();
             for (id, item) in items {
                 any = true;
+                if !withheld.is_empty() {
+                    j.blocked = withheld.clone();
+                    continue;
+                }
                 self.cut_heard(doc, (&r.doc, &r.drawn), &id, &item, &mut j);
             }
         }
