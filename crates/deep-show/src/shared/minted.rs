@@ -26,9 +26,7 @@ impl Recorded {
         let named = self.evidence.iter().map(String::as_str);
         named.filter(|sha| *sha != self.hash)
     }
-}
 
-impl Recorded {
     pub(crate) fn rev_hashed(&self, hash: &str) -> Option<u64> {
         (self.hash == hash).then_some(self.rev)
     }
