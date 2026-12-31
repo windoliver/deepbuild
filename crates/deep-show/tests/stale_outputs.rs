@@ -612,3 +612,97 @@ fn a_question_an_audit_would_ask_waits_until_the_document_is_no_longer_stale() {
     let asked = fresh["asks"][0]["exception"]["floating"].as_str();
     assert_eq!(asked, Some("vase"), "the question is asked now: {fresh}");
 }
+
+fn a_film_that_speaks_and_cuts_one_take(evidence: &Store, source: &str) -> Value {
+    let (wav, pcm) = common::tone(0.2);
+    let [take, pcm] = [wav, pcm].map(|bytes| common::put(&evidence.0, &bytes));
+    let word = |text: &str, start: i64, end: i64| {
+        let [start, end] = [start, end].map(|hundredths| hundredths * 7_056_000);
+        json!({"text": text, "start": start, "end": end, "phonemes": []})
+    };
+    let words = json!({"kind": "bake.words", "analyzer": "charsiu-aligner@1.0.0", "weights": [],
+        "pcm_sha256": pcm, "frame": 7_056_000, "words": [word("one", 5, 20), word("two", 25, 40)]});
+    let words = evidence.keep(&words);
+    let mut assets = assets(&hash_of("c"), source, json!("source"));
+    let license = assets["source"]["license"].clone();
+    assets["take"] = json!({"sha256": take, "license": license, "attached": [words]});
+    json!({"format": 1, "profile": "film", "title": "A take", "description": "A take spoken, and cut by its words.",
+        "size": [320, 180], "camera": "cam", "requires": {"modules": {"media": "^1"}},
+        "transport": {"frame_rate": [24, 1], "span": "1s", "sample_rate": 48_000},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+            "cut": {"id": "cut", "kind": "cut.words@1", "name": "Cut", "order": "a1", "params": {"recording": "take", "keep": [0]}}},
+        "assets": assets,
+        "script": {"narrator": {"name": "A tone", "license": license},
+            "lines": {"line": {"t": "0.2s", "text": "one two", "recording": {"asset": "take"}}},
+            "captions": {"profile": "netflix-en-adult"}}})
+}
+
+#[test]
+fn the_rows_a_claim_gets_for_its_brief_its_speech_and_its_cuts_are_blocked_while_it_is_stale() {
+    let evidence = Store::new("1790-stale-default-rows");
+    let calls = ["a", "b"].map(|source| {
+        let film = a_film_that_speaks_and_cuts_one_take(&evidence, &hash_of(source));
+        let show = json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC,
+            "document": film, "include": ["issues"]});
+        [show, json!({"call": "verdict", "claim": CLAIM})]
+    });
+    let mut scenario = common::scenario(&evidence.0, &[DOC], json!(calls.concat()));
+    scenario["claims"] = json!({CLAIM: {"session": "sess-alpha", "deliverables": [DOC],
+        "requirements": [], "brief": {}}});
+    let replies = common::replies(&scenario);
+    for shown in [&replies[0], &replies[2]] {
+        assert_eq!(shown["outcome"], "presented", "{shown}");
+    }
+
+    let blocked_as_stale = |judged: &Value| {
+        let rows = judged["requirements"].as_array().expect("rows").iter();
+        let blocked = rows.filter(|r| r["blocked"][0]["code"] == "derived_stale");
+        let mut kinds: Vec<String> = blocked.map(|r| r["kind"].to_string()).collect();
+        kinds.sort();
+        kinds
+    };
+    assert!(blocked_as_stale(&replies[1]).is_empty(), "{}", replies[1]);
+    let withheld = [
+        "cut.heard",
+        "film.audit",
+        "mix.speech_ratio",
+        "narration.transcript@1",
+    ];
+    let withheld = withheld.map(|kind| json!(kind).to_string());
+    assert_eq!(blocked_as_stale(&replies[3]), withheld, "{}", replies[3]);
+}
+
+#[test]
+fn a_still_saved_on_an_indexed_look_is_refused_while_its_document_is_stale() {
+    let mut look = deep_canvas_marks::look::shipped("clean").expect("the clean look");
+    look["basis"] = json!({"indexed": {"size": [160, 100], "scale": 2, "palette": ["ground", "ink"],
+        "tables": {}, "protected": [], "snap": "integer"}});
+    let saved = |name: &str, sources: &[&str]| {
+        let evidence = Store::new(name);
+        let look = evidence.keep(&look);
+        let boards = sources.iter().map(|source| {
+            let mut board = board_made_from(&hash_of(source));
+            let license = board["assets"]["source"]["license"].clone();
+            board["assets"]["inks"] = json!({"sha256": look, "license": license});
+            board["look"] = json!({"asset": "inks@1"});
+            board
+        });
+        let boards: Vec<Value> = boards.collect();
+        let press = json!({"call": "input", "at": 705_600_000, "panel": "main",
+            "event": {"type": "action", "action": "save_still"}});
+        let boards: Vec<&Value> = boards.iter().collect();
+        let card = run_with_a_state_folder(&evidence, &boards, press)["clip"].take();
+        let files = common::walk(&evidence.0.join("state/exports")).len();
+        (card, files)
+    };
+    let (fresh, files) = saved("1790-stale-indexed-fresh", &["a"]);
+    assert_eq!(fresh["outcome"], "written", "{fresh}");
+    assert_eq!(files, 1, "{fresh}");
+
+    let (stale, files) = saved("1790-stale-indexed", &["a", "b"]);
+    assert_eq!(stale["outcome"], "blocked", "{stale}");
+    assert_eq!(stale["code"], "derived_stale", "{stale}");
+    assert_eq!(files, 0, "{stale}");
+}
