@@ -423,6 +423,7 @@ impl<'a> Hub<'a> {
         if !missing && !docs.is_empty() {
             rows.extend(briefed);
         }
+        self.withhold_from_stale(c, &mut rows);
         self.ask_stylized_once(&mut rows);
         self.returned(claim, &revisions, &mut rows);
         // A deliverable the hub doesn't hold is INVALID; a definition with no requirement checks

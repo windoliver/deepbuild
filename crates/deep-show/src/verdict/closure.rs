@@ -2,23 +2,29 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use deep_canvas::closure::{
-    distinct, listing, stale, unlisted, Entry, Input, Stale, ASSET, JOB_OUTPUT, KIND,
-    PACK, STALE, UNLISTED,
+    distinct, listing, stale, unlisted, Entry, Input, Stale, ASSET, JOB_OUTPUT, KIND, PACK, STALE,
+    UNLISTED,
 };
 use deep_canvas::document::elements_in;
 use deep_canvas::stored::is_name;
 use serde_json::{json, Value};
 
 use crate::evidence;
-use crate::hub::{Claim, Hub, Requirement, Show};
+use crate::hub::{whole_of, Claim, Hub, Requirement, Show};
 
 const LISTER_FOLLOWS_REFERENCES: bool = !cfg!(feature = "test-closure-lister-follows-nothing");
 const CHECK_COMPARES_INPUTS: bool = !cfg!(feature = "test-closure-check-reads-back-only");
 const CHECK_FOLLOWS_OUTPUTS: bool = !cfg!(feature = "test-closure-check-direct-inputs-only");
 const CHECK_STORES_ITS_MARKS: bool = cfg!(feature = "test-closure-check-stores-stale-flag");
 
+const READ_THE_FIELDS_ALONE: [&str; 3] = [KIND, "document.validate", "document.changes"];
+const KEPT_WHEN_BLOCKED: [&str; 5] = ["id", "kind", "from", "machines", "determinism"];
+
+type Entered = Vec<((String, String), Input)>;
+
 #[derive(Default)]
 pub(crate) struct Closures {
+    replayed: bool,
     listed: Option<String>,
     entered: BTreeMap<(String, String), Input>,
     marks: Vec<Stale>,
@@ -35,7 +41,11 @@ fn input_references(record: &Value) -> Vec<String> {
     match &record["made_by"]["input"] {
         Value::String(one) => vec![one.clone()],
         Value::Object(by_name) => {
-            let hashes = by_name.values().filter_map(Value::as_str);
+            let one_or_many = by_name.values().flat_map(|given| match given {
+                Value::Array(many) => many.iter().collect(),
+                one => vec![one],
+            });
+            let hashes = one_or_many.filter_map(Value::as_str);
             hashes.filter(|s| is_name(s)).map(String::from).collect()
         }
         _ => Vec::new(),
@@ -158,13 +168,7 @@ impl Hub<'_> {
         reply
     }
 
-    fn closure_inputs(
-        &self,
-        id: &str,
-        doc: &Value,
-        output: &str,
-        record: &Value,
-    ) -> Vec<((String, String), Input)> {
+    fn closure_inputs(&self, id: &str, doc: &Value, output: &str, record: &Value) -> Entered {
         let sha = record["sha256"].as_str().unwrap_or_default();
         let entered = self.closures.get(id).map(|c| &c.entered);
         let references = input_references(record).into_iter();
@@ -178,18 +182,48 @@ impl Hub<'_> {
             .collect()
     }
 
-    fn closure_enter(&mut self, id: &str) {
-        let Some(current) = self.current_of(id) else {
-            return;
-        };
-        let records = current.doc["assets"].as_object().into_iter().flatten();
-        let inputs: Vec<_> = records
-            .flat_map(|(name, record)| self.closure_inputs(id, current.doc, name, record))
-            .collect();
+    fn closure_inputs_in(&self, id: &str, doc: &Value) -> Entered {
+        let records = doc["assets"].as_object().into_iter().flatten();
+        records
+            .flat_map(|(name, record)| self.closure_inputs(id, doc, name, record))
+            .collect()
+    }
+
+    fn closure_revisions(&self, id: &str) -> Vec<Value> {
+        if let Some(shared) = self.shared.get(id) {
+            let revs = 0..shared.revs.len();
+            return revs.map(|k| shared.at(k).0.into_owned()).collect();
+        }
+        let rows = self.revisions.get(id).map_or(&[][..], Vec::as_slice);
+        rows.iter()
+            .filter(|row| row.state != "refused")
+            .filter_map(|row| Some(whole_of(rows, row)?.into_owned()))
+            .collect()
+    }
+
+    fn closure_keep(&mut self, id: &str, inputs: Entered) {
         let closures = self.closures.entry(id.to_string()).or_default();
         for (key, input) in inputs {
             closures.entered.entry(key).or_insert(input);
         }
+    }
+
+    fn closure_enter(&mut self, id: &str) {
+        let Some(current) = self.current_of(id) else {
+            return;
+        };
+        let inputs = self.closure_inputs_in(id, current.doc);
+        if inputs.is_empty() {
+            return;
+        }
+        if !self.closures.get(id).is_some_and(|c| c.replayed) {
+            for doc in self.closure_revisions(id) {
+                let inputs = self.closure_inputs_in(id, &doc);
+                self.closure_keep(id, inputs);
+            }
+            self.closures.entry(id.to_string()).or_default().replayed = true;
+        }
+        self.closure_keep(id, inputs);
         if CHECK_STORES_ITS_MARKS {
             let mut marks = self.closure_marks(id);
             let stored = &mut self.closures.entry(id.to_string()).or_default().marks;
@@ -232,8 +266,7 @@ impl Hub<'_> {
         Some(sha)
     }
 
-    fn closure_stale(&mut self, id: &str) -> Vec<Stale> {
-        self.closure_enter(id);
+    fn closure_stale(&self, id: &str) -> Vec<Stale> {
         if !CHECK_COMPARES_INPUTS {
             return Vec::new();
         }
@@ -243,11 +276,35 @@ impl Hub<'_> {
     }
 
     pub(crate) fn closure_blocks(&mut self, doc: &str) -> Option<Value> {
+        self.closure_enter(doc);
         let marks = self.closure_stale(doc);
         let issues: Vec<Value> = marks.iter().map(|m| stale_issue(doc, m)).collect();
         (!issues.is_empty()).then(|| {
             json!({"outcome": "blocked", "state": "BLOCKED", "code": STALE, "issues": issues})
         })
+    }
+
+    pub(super) fn withhold_from_stale(&self, c: &Claim, rows: &mut [Value]) {
+        let mut marks = Vec::new();
+        for doc in &c.deliverables {
+            let stale = self.closure_stale(doc);
+            marks.extend(stale.iter().map(|m| stale_issue(doc, m)));
+        }
+        if marks.is_empty() {
+            return;
+        }
+        let evaluates = |row: &Value| {
+            let kind = row["kind"].as_str().unwrap_or_default();
+            row["result"] != "INVALID" && !READ_THE_FIELDS_ALONE.contains(&kind)
+        };
+        for row in rows.iter_mut().filter(|row| evaluates(row)) {
+            if let Some(fields) = row.as_object_mut() {
+                fields.retain(|name, _| KEPT_WHEN_BLOCKED.contains(&name.as_str()));
+            }
+            row["result"] = json!("BLOCKED");
+            row["issues"] = json!([]);
+            row["blocked"] = json!(marks);
+        }
     }
 
     fn closure_read(&self, sha: &str) -> Option<Value> {
@@ -257,6 +314,9 @@ impl Hub<'_> {
     }
 
     pub(crate) fn document_closure_runs(&mut self, c: &Claim) -> BTreeMap<String, Value> {
+        for doc in &c.deliverables {
+            self.closure_enter(doc);
+        }
         let named = c.requirements.iter().filter(|r| r.check["kind"] == KIND);
         named
             .map(|r| (r.id.clone(), self.document_closure_row(c, r)))
