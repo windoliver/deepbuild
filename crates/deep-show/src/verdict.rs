@@ -25,6 +25,7 @@ use crate::{evidence::keep_pictures, shared::knows};
 mod brief_sweeps;
 mod certainty;
 mod changes;
+mod closure;
 mod film_row;
 mod import_question;
 mod missing;
@@ -298,6 +299,7 @@ impl<'a> Hub<'a> {
         shapes.extend(self.scene_relations_runs(c));
         shapes.extend(self.film_motion_runs(c));
         shapes.extend(self.document_changes_runs(c));
+        shapes.extend(self.document_closure_runs(c));
         shapes.extend(self.story_voices_runs(c));
         shapes.extend(self.chamfer_rows(c, &mut read));
         // #456: render.review's readings, each from its model in a fresh context.

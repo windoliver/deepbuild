@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/heavy.ts": [
+    {
+      "find": [
+        "      const reading = `deep lease ran \\`${h.command}\\` for ${span(this.o.now() - h.started)}${waited ? ` after waiting ${waited}` : ' with no wait'}; load ${(h.load ?? 0).toFixed(1)} on ${availableParallelism()} cores when it started${use}`;"
+      ],
+      "wrong": [
+        "      const reading = `deep lease ran \\`${h.command}\\` for ${span(this.o.now() - h.started)}${waited ? ` after waiting ${waited}` : ' with no wait'}${use}`;"
+      ]
+    }
+  ]
+}

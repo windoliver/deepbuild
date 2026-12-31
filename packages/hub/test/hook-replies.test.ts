@@ -1,6 +1,10 @@
 // #2084: the core's words are added to the settled hook reply, not substituted for the rewrite and notices in it.
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { agentReply, allowReply, coreReplyLine } from '../src/hook-replies.js';
+import { agentReply, allowReply, coreReplyLine, EMPTY_REPLY, heavyReply } from '../src/hook-replies.js';
+import type { HookMeta } from '../src/wire.js';
 
 it('keeps the lease rewrite, deadline, scoped rule and wait line beside the core notice and message', () => {
   const updatedInput = { command: 'deep lease -- cargo test --workspace', timeout: 60_000, description: 'Run the tests' };
@@ -45,4 +49,35 @@ it("keeps the settled reply's wait line and rewrite beside a standing rule's all
   const ruled = settled({ systemMessage, hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput } });
   const reply = { denies: [], context: [{ extension: 'acme/open-notes', text: '3 notes are open' }] };
   expect(read(agentReply('claude-code', reply, ruled))).toEqual({ systemMessage, hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput, additionalContext: '[acme/open-notes] 3 notes are open' } });
+});
+
+const repoWithLeaseScript = (): string => {
+  const repo = mkdtempSync(join(tmpdir(), 'dh29-lease-'));
+  mkdirSync(join(repo, '.git'));
+  mkdirSync(join(repo, 'scripts'));
+  writeFileSync(join(repo, 'scripts', 'lease'), '#!/bin/sh\nexec "$@"\n');
+  chmodSync(join(repo, 'scripts', 'lease'), 0o755);
+  return repo;
+};
+const rewrittenCommand = (cwd: string, kinds: string[], form: string): unknown => {
+  const meta = { cwd, call: { input: { command: 'cargo test --workspace' } }, heavy: { name: 'cargo-test', kinds, form } } as unknown as HookMeta;
+  return JSON.parse(JSON.parse(heavyReply(meta, EMPTY_REPLY, true, undefined)).stdout).hookSpecificOutput.updatedInput.command;
+};
+
+it("hands a repo's scripts/lease the hub's whole lease line when the line names lease kinds", () => {
+  const repo = repoWithLeaseScript();
+  expect(rewrittenCommand(repo, ['gpu:shared', 'cpu:exclusive'], 'deep lease gpu:shared cpu:exclusive -- cargo test --workspace'))
+    .toBe('scripts/lease deep lease gpu:shared cpu:exclusive -- cargo test --workspace');
+});
+
+it("hands a repo's scripts/lease the bare command when the hub's lease line names no lease kinds", () => {
+  const repo = repoWithLeaseScript();
+  expect(rewrittenCommand(repo, [], 'deep lease -- cargo test --workspace')).toBe('scripts/lease cargo test --workspace');
+});
+
+it("keeps the hub's lease line when the repo's scripts/lease is a folder, not a file", () => {
+  const repo = mkdtempSync(join(tmpdir(), 'dh29-lease-'));
+  mkdirSync(join(repo, '.git'));
+  mkdirSync(join(repo, 'scripts', 'lease'), { recursive: true });
+  expect(rewrittenCommand(repo, [], 'deep lease -- cargo test --workspace')).toBe('deep lease -- cargo test --workspace');
 });

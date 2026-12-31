@@ -358,6 +358,7 @@ test-physics-hands-no-changes = []
 test-cast-sorts-by-id = ["deep-physics-rapier/test-cast-sorts-by-id"]
 test-motion-reads-physics-array = []
 test-cache-trusts-key = ["deep-physics-rapier/test-cache-trusts-key", "deep-logic/test-cache-trusts-key"]
+test-closure-lister-follows-nothing = []
 
 [dependencies]
 # Issue #4394: the font folder's reader, set before main for this crate's binaries.

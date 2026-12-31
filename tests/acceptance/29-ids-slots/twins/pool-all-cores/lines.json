@@ -1,0 +1,12 @@
+{
+  "packages/leases/src/index.ts": [
+    {
+      "find": [
+        "  await table.declare('core', { name: 'cpu.slot', match: `pool(${Math.max(1, Math.floor(cores / 2))})`, cap: cores, cooldown: 0, cost: 0 });"
+      ],
+      "wrong": [
+        "  await table.declare('core', { name: 'cpu.slot', match: `pool(${cores})`, cap: cores, cooldown: 0, cost: 0 });"
+      ]
+    }
+  ]
+}
