@@ -1,6 +1,6 @@
 {
  "tool": "deep-train@1.1.0",
- "wasm": "a36b21abaf8d63a1a1e1ee451dbe69c0b71c91da46123308bc5a6e2adb1df240",
+ "wasm": "12e2a77ad77dbaefca6f18304e49e4fa4ce75751abc5d6a4cd9436ce6c45316c",
  "crates": [
   "addr2line 0.26.1",
   "adler2 2.0.1",
@@ -1047,7 +1047,7 @@
   "crates/deep-canvas/src/canon.rs": "66c54a9075b548b2",
   "crates/deep-canvas/src/certainty.rs": "552050bf2e349da8",
   "crates/deep-canvas/src/changes.rs": "5d4c5ab8bef996f8",
-  "crates/deep-canvas/src/closure.rs": "9fa743f04c2d7f86",
+  "crates/deep-canvas/src/closure.rs": "3b449a99646c2abb",
   "crates/deep-canvas/src/color.rs": "cbacf5f5380b2cff",
   "crates/deep-canvas/src/columns.rs": "3f46ee4652396d98",
   "crates/deep-canvas/src/columns/baked.rs": "cce1f303f270281a",
@@ -1560,7 +1560,7 @@
   "crates/deep-play/src/access.rs": "8da08656f55efd36",
   "crates/deep-play/src/beside.rs": "e49ed50654721076",
   "crates/deep-play/src/cast.rs": "7f2632d8af611e48",
-  "crates/deep-play/src/derive.rs": "4abe66c9216a2fb5",
+  "crates/deep-play/src/derive.rs": "cdb0d74f050172d4",
   "crates/deep-play/src/drawing.rs": "eb89f0550392fd28",
   "crates/deep-play/src/fires.rs": "3109c636ad02b653",
   "crates/deep-play/src/form.rs": "f45d2af8019edea2",
