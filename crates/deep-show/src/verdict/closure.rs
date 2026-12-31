@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use deep_canvas::closure::{
-    distinct, listing, unlisted, Entry, ASSET, JOB_OUTPUT, KIND, PACK, UNLISTED,
+    distinct, is_listing_of, listing, unlisted, Entry, ASSET, JOB_OUTPUT, KIND, PACK, UNLISTED,
 };
 use deep_canvas::document::elements_in;
 use deep_canvas::stored::is_name;
@@ -97,14 +97,38 @@ impl Hub<'_> {
         reply
     }
 
-    fn closure_listed(&self, doc: &str) -> Option<String> {
+    fn closure_named(&self, doc: &str) -> Option<String> {
+        let newest = self.scenario.recorded.get(doc)?.last()?;
+        let mut listings = newest.beside_the_document().filter(|sha| {
+            let read = self.closure_read(sha);
+            read.is_some_and(|read| is_listing_of(doc, &read))
+        });
+        let named = listings.next()?;
+        listings.next().is_none().then(|| named.to_string())
+    }
+
+    pub(crate) fn closure_listed(&mut self, doc: &str) -> Option<String> {
         if self.scenario.evidence.as_os_str().is_empty() {
             return None;
         }
         let current = self.current_of(doc)?;
         let entries = self.closure_needs(current.doc, LISTER_FOLLOWS_REFERENCES);
-        let bytes = serde_json::to_vec(&listing(doc, current.rev, &entries)).ok()?;
-        evidence::put(&self.scenario.evidence, &bytes).ok()
+        let last = self.listings.get(doc).cloned();
+        let kept = last.or_else(|| self.closure_named(doc)).filter(|sha| {
+            self.closure_read(sha).is_some_and(|read| {
+                let first = read["rev"].as_u64().unwrap_or(current.rev);
+                listing(doc, first, &entries) == read
+            })
+        });
+        let sha = match kept {
+            Some(sha) => sha,
+            None => {
+                let bytes = serde_json::to_vec(&listing(doc, current.rev, &entries)).ok()?;
+                evidence::put(&self.scenario.evidence, &bytes).ok()?
+            }
+        };
+        self.listings.insert(doc.to_string(), sha.clone());
+        Some(sha)
     }
 
     fn closure_read(&self, sha: &str) -> Option<Value> {
@@ -113,19 +137,19 @@ impl Hub<'_> {
         listed["entries"].is_array().then_some(listed)
     }
 
-    pub(crate) fn document_closure_runs(&self, c: &Claim) -> BTreeMap<String, Value> {
+    pub(crate) fn document_closure_runs(&mut self, c: &Claim) -> BTreeMap<String, Value> {
         let named = c.requirements.iter().filter(|r| r.check["kind"] == KIND);
         named
             .map(|r| (r.id.clone(), self.document_closure_row(c, r)))
             .collect()
     }
 
-    fn document_closure_row(&self, c: &Claim, r: &Requirement) -> Value {
+    fn document_closure_row(&mut self, c: &Claim, r: &Requirement) -> Value {
         let (mut issues, mut blocked, mut read) = (Vec::new(), Vec::new(), 0);
         for doc in &c.deliverables {
-            let Some(current) = self.current_of(doc) else {
+            if self.current_of(doc).is_none() {
                 continue;
-            };
+            }
             let named = r.check["listing"].as_str().map(str::to_string);
             let listed = named.or_else(|| self.closure_listed(doc));
             let Some(listed) = listed.and_then(|sha| self.closure_read(&sha)) else {
@@ -134,6 +158,9 @@ impl Hub<'_> {
                 continue;
             };
             read += 1;
+            let Some(current) = self.current_of(doc) else {
+                continue;
+            };
             let needed = self.closure_needs(current.doc, true);
             let lacking = unlisted(&needed, &listed);
             issues.extend(lacking.into_iter().map(|e| issue_of(doc, e)));

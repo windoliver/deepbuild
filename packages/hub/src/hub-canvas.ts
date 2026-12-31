@@ -77,6 +77,7 @@ export class HubCanvas {
   private untaken: Obj[] = [];
   private untakenFrom = 0;
 
+  private readonly listings = new Map<string, string>();
   private readonly refusedLayers = new Set<string>();
 
   /** The documents deep_show has named, each on the app's canvas panel. */
@@ -186,14 +187,14 @@ export class HubCanvas {
    * last count is the document's.
    */
   private async recordedRevisions(doc: string): Promise<Obj[]> {
-    const rows = (await this.options.record().raw(`SELECT data FROM events WHERE kind = 'doc.patched' AND v >= 2 AND subject = ? ORDER BY log_pos`, [`doc:${doc}`])) as { data: string }[];
+    const rows = (await this.options.record().raw(`SELECT data, evidence FROM events WHERE kind = 'doc.patched' AND v >= 2 AND subject = ? ORDER BY log_pos`, [`doc:${doc}`])) as { data: string; evidence: string | null }[];
     let out: (Obj & { rev: number; hash: string })[] = [];
     for (const row of rows) {
       const d = JSON.parse(row.data) as { rev: number; patch: string | null; writer: string; hash: string; thread: string | null };
       const last = out.at(-1);
       if (last?.rev === d.rev && last.hash === d.hash) continue;
       if (last && d.rev <= last.rev) out = [];
-      out.push({ rev: d.rev, writer: `${d.writer}:${d.thread ?? d.writer}`, patch: d.patch, hash: d.hash });
+      out.push({ rev: d.rev, writer: `${d.writer}:${d.thread ?? d.writer}`, patch: d.patch, hash: d.hash, evidence: row.evidence === null ? [] : JSON.parse(row.evidence) });
     }
     return out;
   }
@@ -496,12 +497,13 @@ export class HubCanvas {
       bytes: new Uint8Array(readFileSync(join(this.options.root.evidence, hash.slice(0, 2), hash.slice(2)))), kind: 'canvas.revision', source: `doc:${String(p.doc)}`,
       redaction: 'complete', license: { name: 'session', allows: [] },
     }), "the revision's canonical document");
+    const listing = await this.listed(String(p.doc), p.closure);
     const ts = this.options.now();
     const agent = session ? this.options.sessions().get(session)?.agent : undefined;
     const connection = session ? this.options.events.agentConnection(session) : this.options.events.connection('cli');
     const count = (k: string) => ((reply[k] as unknown[] | undefined) ?? []).length;
     await this.options.events.append({ ...connection, ...(agent ? { agent } : {}) }, {
-      v: 2, id: ulid(ts), kind: 'doc.patched', ts, subject: `doc:${String(p.doc)}`, evidence: [hash],
+      v: 2, id: ulid(ts), kind: 'doc.patched', ts, subject: `doc:${String(p.doc)}`, evidence: [hash, ...listing],
       data: {
         doc: `doc:${String(p.doc)}`, rev: Number(p.rev), patch: typeof p.patch === 'string' ? p.patch : null, writer: writer.kind,
         achieved: isObj(reply.achieved) ? reply.achieved : { created: {}, updated: count('changed'), deleted: {}, unchanged: count('changed') + count('created') + count('removed') === 0 },
@@ -511,6 +513,18 @@ export class HubCanvas {
     this.present({ doc: p.doc, rev: p.rev, panel: p.panel, rect: p.rect, scale: p.scale, layers: p.layers, session });
     if (writer.kind === 'agent') await this.plantedFigure(String(p.doc), Number(p.rev), hash);
     await this.staleOnRevision(String(p.doc), { rev: Number(p.rev), hash });
+  }
+
+  private async listed(doc: string, sha: unknown): Promise<string[]> {
+    if (typeof sha !== 'string') return [];
+    if (this.listings.get(doc) !== sha) {
+      const bytes = new Uint8Array(readFileSync(join(this.options.root.evidence, sha.slice(0, 2), sha.slice(2))));
+      const writer = await this.options.store().connect({ role: 'deepbuild', via: 'job' });
+      const put = await writer.put({ bytes, kind: 'canvas.closure', source: `doc:${doc}`, redaction: 'complete', license: { name: 'session', allows: [] } });
+      await this.options.evidence.stored(put, "the revision's closure listing");
+      this.listings.set(doc, sha);
+    }
+    return [sha];
   }
 
   /** The document checks a worktree's spec names (#1723). */
