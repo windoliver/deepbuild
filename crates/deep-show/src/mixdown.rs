@@ -1261,6 +1261,9 @@ pub(crate) fn doppler(what: &str, v: Option<&Value>) -> Result<Option<Doppler>, 
                     .ok_or(format!("{what}: doppler.{k}"))
             };
             let c = f("c", 343.0)?;
+            if c.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
+                return Err(format!("{what}: doppler.c is a speed above 0"));
+            }
             Ok(Some(Doppler {
                 c,
                 scale: f("scale", 1.0)?,

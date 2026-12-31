@@ -137,8 +137,8 @@ pub fn doppler_ratio(
     if d.c - vs <= 0.0 {
         return match d.scale.partial_cmp(&0.0) {
             Some(std::cmp::Ordering::Greater) => 2.0,
-            Some(std::cmp::Ordering::Less) => 2.0,
-            _ => 2.0,
+            Some(std::cmp::Ordering::Less) => 0.5,
+            _ => 1.0,
         };
     }
     let r = (d.c + vl) / (d.c - vs);
