@@ -907,7 +907,7 @@ fn changed(item: &Item, arrays: &mut [u8]) {
 fn walled(item: &Item, arrays: &mut [u8]) {
     let Some(w) = item.writes.first() else { return };
     let at = item.write(&w.name).expect("a write entry").offset as usize;
-    let ns = web_time::SystemTime::now()
+    let ns = web_time::UNIX_EPOCH
         .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.subsec_nanos() as u64 + d.as_secs() * 1_000_000_000)
         % (1 << 30);
