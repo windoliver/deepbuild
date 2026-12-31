@@ -552,11 +552,7 @@ impl Hub<'_> {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let core = if on_own_track {
-            &own[..]
-        } else {
-            &b.track[..]
-        };
+        let core = if on_own_track { &own[..] } else { &b.track[..] };
         let planted = self.physics_planted();
         let derive_started = std::time::Instant::now();
         let mut kept = match derive::kept(&doc, &b.world, &w, core, planted) {

@@ -193,7 +193,7 @@ fn moved(with: &Value, without: &Value, pushed: &[String], kind: &str, target: &
     bodies_of(with, pushed, kind, target).iter().any(differs)
 }
 
-const READ_BYTES: usize = 8_000;
+const READ_BYTES: usize = 7_700;
 
 const CURSOR_BYTES: usize = 32;
 
@@ -227,13 +227,7 @@ impl Hub<'_> {
         }
     }
 
-    fn baked_series(
-        &self,
-        doc: &str,
-        world: &str,
-        track: Vec<Value>,
-        adding: &[Value],
-    ) -> Value {
+    fn baked_series(&self, doc: &str, world: &str, track: Vec<Value>, adding: &[Value]) -> Value {
         let bake = Bake {
             doc: doc.into(),
             world: world.into(),
