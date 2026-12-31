@@ -20,7 +20,7 @@ pub fn grid(form: &Value) -> i64 {
 
 fn step(e: &Value, h: i64) -> Option<u64> {
     let t = e["t"].as_i64().unwrap_or(0).max(0);
-    e["control"].is_string().then(|| (t / h.max(1)) as u64)
+    e["control"].is_string().then(|| ((t + h - 1) / h.max(1)) as u64)
 }
 
 pub fn address(track: &[Value], h: i64, index: usize) -> Option<(u64, u64)> {
