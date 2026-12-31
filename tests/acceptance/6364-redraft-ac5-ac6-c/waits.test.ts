@@ -24,7 +24,9 @@ async function judgeQuiet(w: World, ask: string, issue: number, what: string, wa
     return undefined;
   });
   const settled = Date.now() + 10 * SECOND;
-  while (Date.now() < settled && !(await asksAfter(w, ask)).length) await sleep(SECOND);
+  while (Date.now() < settled && !(await asksAfter(w, ask)).length) {
+    await sleep(SECOND); // deadline: paces a poll for an ask that the 10 s settle bounds
+  }
   if (held < QUIET_FOR - STEP) blocked(`the run ${ask} waited only for ${what} for ${Math.floor(held / MIN)} min of the hub's clock, not 8 hours: ${lost ?? 'no row'}`);
   const asks = await asksAfter(w, ask);
   must(asks.length === 0, `the run ${ask}, waiting only for ${what}, raised ${asks.length} ask(s) in 8 hours on the hub's clock: ${asked(asks)}`);
