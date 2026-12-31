@@ -995,7 +995,11 @@ fn in_panel(rect: [f32; 4], panel: Bounds<Pixels>) -> impl Fn([f32; 4]) -> Bound
 impl Render for CanvasPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let keys = self.focus.as_ref().is_some_and(|f| f.is_focused(window));
-        self.shift_to(crate::shifts::kept(self.shifts, keys), cx);
+        let kept = crate::shifts::kept(self.shifts, keys);
+        if kept != self.shifts {
+            self.shift_to(kept, cx);
+            self.shifts = kept;
+        }
         #[cfg(feature = "canvas-fixture")]
         let keeps = crate::canvas_fixture::keeps_old_picture() && self.scale.is_some();
         #[cfg(not(feature = "canvas-fixture"))]
