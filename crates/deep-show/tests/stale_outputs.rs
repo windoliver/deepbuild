@@ -216,7 +216,7 @@ fn an_output_added_beside_an_unknown_one_of_the_same_bytes_is_never_fresh_once_i
     let given = hash_of("9");
     let with_other = |output: &str, other: &str| {
         let board = board_made_from(&hash_of("a"));
-        let mut board = with_a_second_output_of_the_same_bytes(board, json!({"file": given}));
+        let mut board = with_a_second_output_of_the_same_bytes(board, json!(given));
         board["assets"]["output"]["sha256"] = json!(hash_of(output));
         board["assets"]["other"] = board["assets"]["source"].clone();
         board["assets"]["other"]["sha256"] = json!(hash_of(other));
@@ -262,6 +262,24 @@ fn an_output_put_back_after_a_restart_never_takes_the_input_of_another_of_the_sa
         let mut again = open(&evidence, json!([first, replaced, put_back]));
         assert_only_unknown(&mut again, "output", "source");
     }
+}
+
+#[test]
+fn an_output_is_blocked_after_a_lost_revision_whatever_later_listings_say_of_its_bytes() {
+    let evidence = Store::new("1790-stale-listed-later");
+    let mut side = open(&evidence, json!([]));
+    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
+    let replaced = board_naming(&hash_of("d"), &hash_of("a"), json!("source"));
+    let replaced = shown_as_recorded(&mut side, replaced);
+    let put_back = shown_as_recorded(&mut side, beside_one_made_again_from_a("c"));
+    let before = stale_inputs(&row_of(&mut side, LISTING));
+    assert_eq!(before.len(), 1, "before the restart: {before:?}");
+    drop(side);
+    forget(&evidence, listing_of(&first));
+    forget(&evidence, first["hash"].as_str().expect("a hash"));
+
+    let mut again = open(&evidence, json!([first, replaced, put_back]));
+    assert_only_unknown(&mut again, "output", "source");
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -320,14 +338,19 @@ impl History {
         first.expect("a revision that holds the output")
     }
 
+    fn shows_the_output(&self) -> bool {
+        (0..3).any(|rev| self.output_in[rev] && self.kept[rev] != Kept::Nothing)
+    }
+
     fn shows_the_first_input(&self) -> bool {
-        let entered = self.entered();
         let is_listed = |rev: usize| !self.output_in[rev] || self.kept[rev] == Kept::Whole;
-        let from = entered.saturating_sub(1);
-        (0..3).all(is_listed) && !self.kept[from..].contains(&Kept::Nothing)
+        (0..3).all(is_listed) && !self.kept.contains(&Kept::Nothing)
     }
 
     fn expected(&self) -> &'static str {
+        if !self.shows_the_output() {
+            return "PASS";
+        }
         let now = self.source[2];
         let shown = self.shows_the_first_input();
         let Some(made_from) = self.named_by_hash else {
