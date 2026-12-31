@@ -289,6 +289,9 @@ impl Player {
             if self.planted.air_restarts_at_seek && self.block == heard {
                 self.air.fill(Aired::default());
             }
+            if self.planted.warp_restarts_at_seek && self.block == heard {
+                self.warps.clear();
+            }
             if tailless && self.block == heard {
                 for (.., unit) in &mut self.units {
                     if let Unit::Reverb(r) = unit {
