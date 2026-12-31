@@ -104,7 +104,7 @@ export async function makeWorld(): Promise<Rig> {
 async function stopPids(pids: readonly number[]): Promise<void> {
   for (const pid of pids) try { process.kill(pid, 'SIGTERM'); } catch { continue; }
   const deadline = Date.now() + 10_000;
-  while (pids.some(alive) && Date.now() < deadline) await sleep(50);
+  while (pids.some(alive) && Date.now() < deadline) await sleep(50); // deadline: paces a poll for the stopped PIDs that the 10 s clock above bounds
   for (const pid of pids) if (alive(pid)) try { process.kill(pid, 'SIGKILL'); } catch { continue; }
 }
 
@@ -129,7 +129,7 @@ export async function startWorldHub(rig: Rig, plant?: string): Promise<Hub> {
   let out = '';
   child.stderr!.setEncoding('utf8').on('data', (d: string) => (err += d));
   const started = await new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => resolve(false), 60_000);
+    const timer = setTimeout(() => resolve(false), 60_000); // deadline: bounds the wait for the hub's ready line, so a hub that never starts fails BLOCKED
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       out += d;
       if (!out.includes('\n')) return;
