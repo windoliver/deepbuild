@@ -281,7 +281,7 @@ impl Hub<'_> {
         };
         let kept = of(&indexed);
         let mut replaced = of(&before);
-        for k in &kept {
+        for k in &track::from_controls(&w, h, &indexed, &document).into_iter().map(|(_, e)| e.json()).collect::<Vec<_>>() {
             if let Some(n) = replaced.iter().position(|r| r == k) {
                 replaced.remove(n);
             }
