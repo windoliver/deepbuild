@@ -141,8 +141,10 @@ fn a_document_in_a_state_folder_opens_again_and_names_the_same_listing() {
     let named: Vec<Value> = record
         .lines()
         .map(|line| serde_json::from_str::<Value>(line).expect("an event"))
-        .map(|line| line["event"]["evidence"].as_array().expect("hashes").last().cloned())
-        .map(|last| last.expect("a hash"))
+        .map(|line| {
+            let hashes = line["event"]["evidence"].as_array().expect("hashes");
+            hashes.last().expect("a hash").clone()
+        })
         .collect();
     assert_eq!(named, vec![first[0]["closure"].clone(); 3]);
 }

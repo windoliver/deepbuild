@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/verdict/closure.rs": [
+    {
+      "find": [
+        "const LISTS_EVERY_REVISION: bool = cfg!(feature = \"test-closure-listing-every-revision\");"
+      ],
+      "wrong": [
+        "const LISTS_EVERY_REVISION: bool = true;"
+      ]
+    }
+  ]
+}
