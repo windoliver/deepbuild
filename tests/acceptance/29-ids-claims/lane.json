@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every test starts a real deep hub with the built CLI in packages/cli/dist and drives Claude Code sessions through the deep-hook binary built in this checkout's target/debug folder and the CLI's deep mcp server. Both paths are read through ../29/h-d.ts", "slow": ["claims.test.ts"] }

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": [
+        "        data.claim = this.judging.stopRule(plantedStatusClaim(this.options.plant, meta.fields?.last_assistant_message, count));"
+      ],
+      "wrong": [
+        "        data.claim = this.judging.stopRule(/\\b(done|finished|complete)\\b/i.test(String(meta.fields?.last_assistant_message ?? \"\")) ? { ...count, worked: true, fresh: false, changed: true } : plantedStatusClaim(this.options.plant, meta.fields?.last_assistant_message, count));"
+      ]
+    }
+  ]
+}
