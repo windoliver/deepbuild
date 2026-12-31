@@ -54,6 +54,7 @@ pub struct Match {
     draws_track: bool,
     finding: bool,
     no_find: bool,
+    heard: bool,
     found: Option<Cards>,
 }
 
@@ -335,6 +336,7 @@ impl Match {
             draws_track: false,
             finding: false,
             no_find: false,
+            heard: false,
             found: None,
         })
     }
@@ -413,6 +415,7 @@ impl Match {
         };
         let host = self.cfg.host.clone();
         if let Some(hello) = m.get("hello") {
+            self.heard = true;
             if self.finding && hello["protocol"] != wire::PROTOCOL3 {
                 self.finding = false;
                 self.no_find = true;
@@ -742,7 +745,7 @@ impl Match {
 
     /// The connection ended: a match still going ends as left.
     pub fn disconnected(&mut self) {
-        if self.finding && self.game.is_none() {
+        if self.finding && !self.heard {
             self.finding = false;
             self.no_find = true;
             self.state = State::Open;
