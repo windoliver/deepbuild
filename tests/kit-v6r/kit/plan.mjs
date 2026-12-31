@@ -150,7 +150,7 @@ export const isProof = (step) => (proofLanes(step) ?? []).some((lane) => lane !=
 
 /** A step that needs no build grant's work and no test (#6608): a script's lane but the proof, or `cargo fmt --check` of any kind. */
 export const isStatic = (step) => !isProof(step) && (step.kind === 'lane' || (step.run[0] === 'cargo' && step.run[1] === 'fmt' && step.run.includes('--check')));
-/** The order the run takes a plan's steps in (#6608): a static step comes as soon as the steps its `needs` names are done, and for a script the npm ci the plan puts before it at its tree, and an npm ci comes forward for the static steps that name nothing else. The other steps keep the plan's order, since a build may read an earlier one that it does not name. */
+/** The order the run takes a plan's steps in (#6608): a static step comes as soon as the steps its `needs` names are done, and for a script the npm ci the plan puts before it at its tree, and an npm ci comes forward for the static steps that wait for nothing else. The other steps keep the plan's order, since a build may read an earlier one that it does not name. */
 export function inRunOrder(steps) {
   const left = [...steps], order = [];
   const installs = (step) => step.run[0] === 'npm' && step.run[1] === 'ci', treeOf = (step) => step.at ?? 'head';

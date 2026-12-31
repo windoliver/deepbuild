@@ -841,7 +841,7 @@ test('static steps come first, as soon as the steps they name are done, and the 
   assert.equal(names(steps), 'fmt npm-ci sizes guard fetch crates rules contracts diff proof suite', 'static steps come as soon as what they name is done');
   assert.equal(steps[0].name, 'fetch', 'the plan itself is left as it is');
   assert.equal(names(inRunOrder(steps)), names(steps), 'a plan in that order keeps it');
-  const trees = [step('ci-head', 'build', 'npm ci'), step('packages', 'build', 'npm run build', 'ci-head'), step('ci-trial', 'build', 'npm ci'), step('waits', 'lane', 'node scripts/wait-ratchet.mjs', 'ci-trial')];
+  const trees = [step('ci-head', 'build', 'npm ci'), step('packages', 'build', 'npm run build', 'ci-head'), { ...step('ci-trial', 'build', 'npm ci'), at: 'trial' }, { ...step('waits', 'lane', 'node scripts/wait-ratchet.mjs', 'ci-trial'), at: 'trial' }];
   assert.equal(names(trees), 'ci-trial waits ci-head packages', 'an npm ci comes forward only for a static step that names it');
   assert.equal(names([step('crates', 'build', 'cargo build'), step('layout', 'build', 'cargo fmt --all')]), 'crates layout', 'a fmt that writes is no static step');
   assert.equal(names([step('crates', 'build', 'cargo build'), step('npm-ci', 'build', 'npm ci'), step('rules', 'lane', 'node scripts/repo-rules.mjs', 'crates')]), 'crates npm-ci rules', 'a script waits for the npm ci before it, named or not');
