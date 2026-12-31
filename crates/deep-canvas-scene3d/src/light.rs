@@ -368,7 +368,7 @@ pub fn material_maps(doc: &Value) -> MapUses {
     uses
 }
 
-/// The first field in `doc` that names image `sha`: where one that isn't in the store is answered.
+/// The first field of an image mark, a material or an operator in `doc` that names image `sha`.
 pub fn map_field(doc: &Value, sha: &str) -> Option<String> {
     let names = |v: &Value| {
         let named = v.as_str().or_else(|| v.get("sha256")?.as_str());
@@ -402,7 +402,7 @@ pub fn map_field(doc: &Value, sha: &str) -> Option<String> {
         })
         .or_else(|| {
             items.iter().find_map(|(id, i)| {
-                let field = operator_field(i, names).or_else(|| crate::icons::field(i, names))?;
+                let field = operator_field(i, names)?;
                 Some(format!("items/{id}/{field}"))
             })
         })

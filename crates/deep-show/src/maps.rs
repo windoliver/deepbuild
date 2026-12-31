@@ -271,7 +271,7 @@ impl Hub<'_> {
     }
 
     /// Map `of` made ready in the decode worker; `None` for an image that is neither in the store
-    /// nor named by a field, such as an inset's picture, which is painted after.
+    /// nor named by a field `map_field` reads: an inset's picture, painted after, or a unit's icon.
     fn transcode(&mut self, doc: &Value, of: &MapUse) -> Result<Option<Texels>, Unfit> {
         let (sha, role) = (of.sha.as_str(), of.role());
         let root = self.scenario.evidence.clone();
