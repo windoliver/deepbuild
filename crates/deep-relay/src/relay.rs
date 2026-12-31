@@ -745,11 +745,7 @@ fn upgrade(request: &str, state: &State) -> Option<(String, &'static str)> {
         return Some((response, wire::PROTOCOL3));
     }
     let (response, two) = ws::upgrade(request, wire::SUBPROTOCOL2)?;
-    let protocol = if two {
-        wire::PROTOCOL2
-    } else {
-        wire::PROTOCOL
-    };
+    let protocol = if two { wire::PROTOCOL2 } else { wire::PROTOCOL };
     Some((response, protocol))
 }
 
@@ -995,7 +991,11 @@ fn control(
         if !held.sized {
             held.size(players as u8, min);
         }
-        let mine = held.held_for.iter().find(|(_, c)| **c == conn).map(|(p, _)| *p);
+        let mine = held
+            .held_for
+            .iter()
+            .find(|(_, c)| **c == conn)
+            .map(|(p, _)| *p);
         let free = mine.or_else(|| (0..held.players).find(|p| held.free(*p)));
         let running = match held.min {
             Some(_) => !held.started.is_empty(),
@@ -1243,7 +1243,9 @@ fn find(state: &mut State, asked: &Value, n: u64, conn: &mut Conn) {
         return;
     }
     let Some(card) = asked["card"].as_str().and_then(card_of) else {
-        state.out.push((n, Message::Text(json!({"refused": "card"}).to_string())));
+        state
+            .out
+            .push((n, Message::Text(json!({"refused": "card"}).to_string())));
         return;
     };
     if let Some(game) = conn.found.take() {

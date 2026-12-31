@@ -800,7 +800,10 @@ fn finder(run: &mut Run, card: &str) -> Result<(usize, Value), String> {
 }
 
 fn seat_found(run: &mut Run, copy: usize, players: u8) -> Result<(), String> {
-    let (game, open) = (wire::hex(&run.copies[copy].game), run.copies[copy].player == 0);
+    let (game, open) = (
+        wire::hex(&run.copies[copy].game),
+        run.copies[copy].player == 0,
+    );
     let join = json!({"join": {"match": game, "players": players, "open": open}});
     run.say(copy, join)?;
     run.answer(copy)
@@ -815,7 +818,10 @@ fn relay3(run: &mut Run) -> Result<(), String> {
         return Ok(());
     }
     let Some(finds_per_s) = hello["limits"]["finds_per_s"].as_u64().filter(|n| *n > 0) else {
-        run.fail("relay@3", format!("its relay@3 hello names no finds_per_s: {hello}"));
+        run.fail(
+            "relay@3",
+            format!("its relay@3 hello names no finds_per_s: {hello}"),
+        );
         return Ok(());
     };
     let (mine, theirs) = (card(run), card(run));
@@ -837,7 +843,10 @@ fn relay3(run: &mut Run) -> Result<(), String> {
         seat_found(run, c, 2)?;
         if run.copies[c].join["player"] != json!(run.copies[c].player) {
             let join = run.copies[c].join.clone();
-            run.fail("relay@3", format!("a join to its seat of room {room} was answered {join}"));
+            run.fail(
+                "relay@3",
+                format!("a join to its seat of room {room} was answered {join}"),
+            );
         }
     }
     for c in [a, b] {
@@ -850,11 +859,17 @@ fn relay3(run: &mut Run) -> Result<(), String> {
     run.copies[a].send(sent.clone())?;
     run.copies[b].drain(Duration::from_millis(400))?;
     if !run.copies[b].received.contains(&sent.encode()) {
-        run.fail("relay@3", format!("a frame of the found room {room} wasn't forwarded"));
+        run.fail(
+            "relay@3",
+            format!("a frame of the found room {room} wasn't forwarded"),
+        );
     }
     let (bad, refused) = finder(run, "not a card")?;
     if refused != json!({"refused": "card"}) {
-        run.fail("relay@3", format!("a find of no card was answered {refused}"));
+        run.fail(
+            "relay@3",
+            format!("a find of no card was answered {refused}"),
+        );
     }
     let game = run.copies[a].game;
     for c in [a, b, x, bad] {
