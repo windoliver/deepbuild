@@ -303,7 +303,7 @@ fn prompt_card(
 fn find_label() -> Label {
     Label {
         weight: 600,
-        ..Label::new("Find a room".to_string())
+        ..Label::new(crate::net::FIND_LABEL.to_string())
     }
 }
 
@@ -623,8 +623,8 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         }
         // The app's own prompt, its button in window points: #552's Join while no one has
         // clicked it, or #278's Start while the first player may press it.
-        let prompt =
-            (hub.window_prompt(&panel_id)).map(|(text, word, b, find)| (text, word, in_window(b), find.map(in_window)));
+        let prompt = (hub.window_prompt(&panel_id))
+            .map(|(text, word, b, find)| (text, word, in_window(b), find.map(in_window)));
         let mut overlay = hub.window_overlay(&panel_id);
         if let Some(u) = reason {
             placeholders

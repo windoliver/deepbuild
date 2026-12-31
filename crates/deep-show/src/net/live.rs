@@ -106,7 +106,8 @@ impl Room {
     }
 
     fn handed(&mut self, handed: &Value) {
-        if self.found.as_mut().is_some_and(|f| f.handed(handed)) {
+        let seat = self.me.wrapping_sub(1);
+        if (self.found.as_mut()).is_some_and(|f| f.handed(handed, seat, &self.seated)) {
             self.send_card();
         }
     }
@@ -355,7 +356,7 @@ impl Hub<'_> {
                 };
                 return Err(self.refuse(panel, refused, why));
             }
-            if m.pointer("/closed/reason").is_some() {
+            if m.pointer("/closed/reason") == Some(&json!("finds")) {
                 conn.close();
                 return Err(self.refuse(panel, json!("finds"), prompt::closed_for_finds(&cfg.host)));
             }

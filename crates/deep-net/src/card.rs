@@ -175,7 +175,7 @@ pub fn fragment(game: &MatchId, card: &Card) -> String {
     format!("match={}&start={}", wire::hex(game), start(card))
 }
 
-pub fn start(card: &Card) -> String {
+fn start(card: &Card) -> String {
     deep_canvas::base64::encode(card.to_json().to_string().as_bytes())
 }
 
@@ -183,7 +183,7 @@ pub fn found_by(card: &Card) -> String {
     deep_canvas::canon::sha256_hex(card.to_json().to_string().as_bytes())
 }
 
-pub fn of_start(start: &str) -> Option<Card> {
+fn of_start(start: &str) -> Option<Card> {
     let bytes = deep_canvas::base64::decode(start)?;
     Card::from_json(&serde_json::from_slice(&bytes).ok()?)
 }
@@ -193,6 +193,7 @@ pub struct Cards {
     card: Card,
     sent: BTreeSet<u8>,
     others: BTreeMap<u8, Card>,
+    differs: Option<Mismatch>,
 }
 
 impl Cards {
@@ -202,6 +203,7 @@ impl Cards {
             card: card.clone(),
             sent: BTreeSet::new(),
             others: BTreeMap::new(),
+            differs: None,
         }
     }
 
@@ -216,12 +218,15 @@ impl Cards {
         self.others.retain(|s, _| now.contains(s) && !taken(s));
     }
 
-    pub fn handed(&mut self, handed: &Value) -> bool {
+    pub fn handed(&mut self, handed: &Value, seat: u8, seated: &[u8]) -> bool {
         let from = handed["from"].as_u64().and_then(|f| u8::try_from(f).ok());
         let card = handed["start"].as_str().and_then(of_start);
         let (Some(from), Some(card)) = (from, card) else {
             return false;
         };
+        if Self::lowest_other(seat, seated).is_none_or(|s| from <= s) && self.differs.is_none() {
+            self.differs = self.card.differs(&card);
+        }
         self.others.insert(from, card);
         !self.sent.contains(&from)
     }
@@ -235,8 +240,8 @@ impl Cards {
     }
 
     pub fn mismatch(&self, seat: u8, seated: &[u8]) -> Option<Mismatch> {
-        self.card
-            .differs(self.others.get(&Self::lowest_other(seat, seated)?)?)
+        let lowest = Self::lowest_other(seat, seated).and_then(|s| self.others.get(&s));
+        self.differs.clone().or_else(|| self.card.differs(lowest?))
     }
 }
 

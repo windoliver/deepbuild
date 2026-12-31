@@ -106,7 +106,9 @@ pub fn prompt(
 pub const FIND_SENDS_HOST: &str = "net_find_sends_host";
 
 pub fn closed_for_finds(host: &str) -> String {
-    format!("The relay {host} closed this copy's connection for asking it to find a room too often.")
+    format!(
+        "The relay {host} closed this copy's connection for asking it to find a room too often."
+    )
 }
 
 pub fn carried_by(cfg: &Config, hello: &Value, protocol: &str) -> Result<Limits, String> {

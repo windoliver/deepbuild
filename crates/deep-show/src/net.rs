@@ -532,7 +532,7 @@ struct Setup {
 const DIRECT: Duration = Duration::from_secs(15);
 /// How long a copy waits for its seat, and for the match's other copies.
 const SEATING: Duration = Duration::from_secs(3600);
-const FIND_LABEL: &str = "Find a room";
+pub(crate) const FIND_LABEL: &str = "Find a room";
 const FIND_WIDTH: f64 = 140.0;
 
 /// #280: net.feel's profile, items and bounds are the brief's or the definition's, never the
@@ -691,7 +691,7 @@ impl Hub<'_> {
     }
 
     fn opened(&mut self, panel: &str, kind: &str, host: &str, game: Option<&wire::MatchId>) {
-        let entry = json!({"kind": kind, "host": host, "grant": host, "match": game.map(wire::hex), "opened_by": "join"});
+        let entry = json!({"kind": kind, "host": host, "grant": host, "match": game.map(|g| wire::hex(&g[..])), "opened_by": "join"});
         if let Some(join) = self.join_mut(panel) {
             join.log.push(entry);
         }
