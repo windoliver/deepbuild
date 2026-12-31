@@ -114,4 +114,6 @@ export const WRONG = {
   "stands-go-any-run": { test: "a step stands from the earlier run that wrote its tree, without running, beside the ledger check", edit: ["run.mjs", "if (!goNames(name, text, earlier, kept))", "if (!goNames(name, text, kept))"] },
   "stands-unread-tree": { test: "a step stands from the earlier run that wrote its tree, without running, beside the ledger check", edit: ["run.mjs", "if (tree === null) return { run: earlier", "if (!tree) return { run: earlier"] },
   "stands-result-unsaid": { test: "a step stands from the earlier run that wrote its tree, without running, beside the ledger check", edit: ["run.mjs", ", kept at ${wrote.ref}, tree ${wrote.tree}`);", ", kept at ${wrote.ref}`);"] },
+  "stands-result-after-end": { test: "a step stands from the earlier run that wrote its tree, without running, beside the ledger check", edit: ["run.mjs", "lines: lines.slice(started, ended + 1)", "lines"] },
+  "stands-any-settings": { test: "a step stands from the earlier run that wrote its tree, without running, beside the ledger check", edit: ["run.mjs", "JSON.stringify([one?.kind, one?.run, one?.env])", "JSON.stringify([one?.kind, one?.run])"] },
 };

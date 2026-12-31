@@ -759,6 +759,8 @@ test('a step stands from the earlier run that wrote its tree, without running, b
   const unsaid = `its RESULT line in the queue does not name the tree ${kept} kept at ${ref}`;
   assert.equal(why({ edit: { result: '' } }), unsaid, 'a run whose RESULT line the queue does not hold');
   assert.equal(why({ edit: { result: queued(name).split('\n')[1].replace(kept, SECOND) } }), unsaid, 'a RESULT line that names another tree');
+  assert.equal(why({ edit: { result: '', read: `${queued(name).split('\n')[3]}\n${queued(name).split('\n')[1]}` } }), unsaid, 'a RESULT line written after the run ended');
+  assert.equal(why({ step: { ...STANDS, env: { DEEP_5510_CONVERTED_GLB: 'deep/one.glb' } } }), 'its step seals has another command, or it has none', 'a changed setting');
   assert.equal(why({ tree: git('rev-parse', `${THIRD}^{tree}`) }), `its kept tree ${kept} is not this tree ${git('rev-parse', `${THIRD}^{tree}`)}`, 'a tree that differs by one file outside the ledger');
   assert.equal(why({ tree: '' }), `its kept tree ${kept} is not this tree `, 'a tree that could not be read');
   assert.equal(why({ plan: { ...plan, steps: [STANDS, { ...CHECKS, run: [...CHECKS.run, '--root', 'docs'] }] } }), 'this plan has no scripts/kit-ledger.mjs step at this tree', 'a ledger check of another folder');
