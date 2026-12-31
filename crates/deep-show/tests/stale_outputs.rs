@@ -418,6 +418,51 @@ fn an_output_put_back_is_blocked_though_another_of_its_bytes_is_listed_with_no_i
 }
 
 #[test]
+fn a_stale_output_that_names_its_input_by_hash_is_blocked_once_its_first_revision_is_lost() {
+    let evidence = Store::new("1790-stale-by-hash-lost");
+    let mut side = open(&evidence, json!([]));
+    let made_from_a = json!({"file": hash_of("a")});
+    let made = board_naming(&hash_of("c"), &hash_of("a"), made_from_a.clone());
+    let first = shown_as_recorded(&mut side, made);
+    let swapped = board_naming(&hash_of("c"), &hash_of("b"), made_from_a);
+    let swapped = shown_as_recorded(&mut side, swapped);
+    let before = stale_inputs(&row_of(&mut side, LISTING));
+    assert_eq!(before.len(), 1, "before the restart: {before:?}");
+    drop(side);
+    forget_whole(&evidence, &first);
+
+    let mut again = open(&evidence, json!([first, swapped]));
+    assert_only_unknown(&mut again, "output", &hash_of("a"));
+}
+
+#[test]
+fn an_output_listed_with_no_input_is_blocked_once_a_later_revision_is_lost() {
+    let evidence = Store::new("1790-stale-imported-then-lost");
+    let mut side = open(&evidence, json!([]));
+    let made_first = board_naming(&hash_of("d"), &hash_of("a"), json!("source"));
+    let first = shown_as_recorded(&mut side, made_first);
+    let imported = board_naming(&hash_of("c"), &hash_of("a"), json!(hash_of("9")));
+    let holding = |other: &str| {
+        let mut board = imported.clone();
+        board["assets"]["other"] = board["assets"]["source"].clone();
+        board["assets"]["other"]["sha256"] = json!(hash_of(other));
+        board
+    };
+    let listed = shown_as_recorded(&mut side, imported.clone());
+    let held = shown_as_recorded(&mut side, holding("9"));
+    let swapped = shown_as_recorded(&mut side, holding("8"));
+    let before = stale_inputs(&row_of(&mut side, LISTING));
+    assert_eq!(before.len(), 1, "before the restart: {before:?}");
+    drop(side);
+    forget_whole(&evidence, &first);
+    forget_whole(&evidence, &held);
+    forget(&evidence, listing_of(&swapped));
+
+    let mut again = open(&evidence, json!([first, listed, held, swapped]));
+    assert_only_unknown(&mut again, "output", &hash_of("9"));
+}
+
+#[test]
 fn a_hub_jobs_output_that_was_stale_is_stale_after_the_hub_restarts() {
     let given_to_the_job = json!({"file": hash_of("a"), "side": [hash_of("e")]});
     let made = |source: &str| {
