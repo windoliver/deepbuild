@@ -1,0 +1,26 @@
+# 0183: An output made from a changed input is stale
+
+Status: accepted (#1790, part of acceptance criteria 9 to 11). The issue's Scope gives `made_from`, `derived_stale` and its fields, and that a stale entry blocks an export. The decisions below are the ones written nowhere else.
+
+## Decisions
+
+- **`made_from` is what the output entered the document with.** `crates/deep-show/src/verdict/closure.rs`, `closure_enter`. The hub keeps, by the output's hash, the inputs it had when the document first held them both. It reads the current revision before and after each show, presented or not. An undo gives an old output its old input, and an output under a new asset ID keeps what it was made from.
+- **A restarted hub takes it from the listings its events name** (ADR 0182), oldest first. `closure_history`. It replays no revision, so the bytes of the revision that first held the output may be gone.
+- **An input is what `made_by.input` names:** an asset ID, or a hash, alone or in the map a hub job writes, whose values are a hash or a list of them. A hash is entered under the asset ID that holds those bytes then. Anything else, such as a formula's source text, names no input.
+- **An output whose first input no listing gives is BLOCKED `made_from_unknown`,** neither fresh nor `derived_stale`. That is an output a recorded revision held whose event names no listing, several, or one that can't be read, as events before ADR 0182 do. Its row in later listings has no `made_from`, so it stays unknown after another restart. `document.closure`, the other checks and exports read BLOCKED until its job has run again and its new output is entered as the job's reply gives it. An output that names its input by a hash the document still holds is known without a listing.
+- **The marks are worked out on every read** from each asset record, so two outputs of the same bytes are judged apart though the listing holds them as one entry. `crates/deep-canvas/src/closure.rs`, `stale`. They come in the order the jobs must run; outputs that need each other, and those after them, come last in the order of the asset records. An output reached only through a stale output is marked with that output as its `input`, and its `was` and `now` are then equal.
+- **A stale revision FAILs `document.closure`,** since the mark is what that check looks for. An export or a saved still of it answers with the same issues before it opens a file. Every other check of a claim on it is not run: it reads BLOCKED with those issues, so no question is recorded as asked before a person can see it. A malformed requirement reads BLOCKED there too, and INVALID once nothing is stale. The exceptions are `document.validate` and `document.changes`, which read the document's own fields and never an output's contents. A brief on such a claim is one BLOCKED row.
+
+## Deviation from the Scope
+
+The Scope blocks each check "that needs a stale entry". Here one stale or unknown output blocks every check of a claim on its document but the three above, so a check that never reaches the output is blocked too: a text layout beside an unused stale mesh, or a check of another deliverable of the same claim. What a check reaches (an item's parents, lights, looks and packs) is not worked out anywhere yet, and a narrower block that missed one would pass what it shouldn't.
+
+## Not decided here
+
+- Which call's reply carries `stale: [{entry, job}]`, what `job` holds, and what counts a job run or a started process: asked for the issue, and not built.
+- An input the document no longer holds. The Scope marks an output when the revision holds its input under another hash, so an output whose input is gone, or whose `made_by` was changed to name another asset, isn't marked. Nor is one whose `made_by` gives a hash no asset held when it entered, as an imported picture's source file.
+- An unknown output that names a hash no asset is known to have held, when a recorded revision has neither a readable listing nor its own bytes. It reads BLOCKED, and an imported picture whose source file never was an asset can't clear that by being imported again.
+- An old output put back after a restart, when the only revisions that held it have neither a listing nor their bytes. It reads as entering then, since nothing readable shows it is older.
+- Which asset was read when two hold the same bytes and `made_by` gives the hash. The first other record that holds them is taken, so a change to it marks the output while the second still holds the bytes, and a change to the second marks nothing.
+- A job that runs again and gives the same bytes. When its record names the input by asset ID, nothing in the document tells the two runs apart and the output stays stale, or unknown. When it names the input by hash, the new hash clears it.
+- Two outputs that name each other by asset ID. Making one again marks the other, so once stale they stay so until their first input is put back.

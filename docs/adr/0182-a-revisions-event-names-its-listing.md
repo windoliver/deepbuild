@@ -13,4 +13,4 @@ Status: accepted (#1790, a part of its Scope and of acceptance criterion 4). The
 ## Not decided here
 
 - **A named listing can be gone.** The listing isn't synced before its event (criterion 3). The hub doesn't put it in the evidence store's index: the 30-day retention pass removes an indexed file that no rule cites, and no rule cites a listing until criterion 5 adds one. So nothing removes a listing today, one no revision names included. An unreadable one is not named again: the next revision writes its own.
-- **What a restarted hub learns from the listing about a job output's first inputs** is criteria 9 to 11.
+- **What a restarted hub learns from the listing about a job output's first inputs** is ADR 0183.

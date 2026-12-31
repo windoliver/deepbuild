@@ -13,6 +13,9 @@ impl Hub<'_> {
             Some(r) => r.doc.clone(),
             None => return json!({"outcome": "refused", "code": "no_revision"}),
         };
+        if let Some(blocked) = self.closure_blocks(&job.doc) {
+            return blocked;
+        }
         // #409: what the hub's own frames draw, each recipe instance's derived items in its place.
         let form = self.export_form(&doc);
         self.export_doc(job, form)
