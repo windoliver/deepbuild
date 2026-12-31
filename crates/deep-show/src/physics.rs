@@ -38,6 +38,10 @@ pub(crate) enum Series {
     Read,
 }
 
+pub(crate) fn replaces_its_slot(row: &Value) -> bool {
+    ["set", "thrust", "lift"].contains(&row["kind"].as_str().unwrap_or_default())
+}
+
 pub(crate) fn same_slot(a: &Value, b: &Value) -> bool {
     let fields = ["kind", "step", "target"].iter().all(|f| a[f] == b[f]);
     fields && a["data"]["path"] == b["data"]["path"]
@@ -560,7 +564,7 @@ impl Hub<'_> {
             Err(r) => return json!({"ok": false, "code": r.code, "path": r.path, "what": r.what}),
         };
         for row in adding {
-            if ["set", "thrust", "lift"].contains(&row["kind"].as_str().unwrap_or_default()) {
+            if replaces_its_slot(row) {
                 kept.retain(|k| !same_slot(k, row));
             }
             kept.push(row.clone());

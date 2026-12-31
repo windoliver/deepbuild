@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted};
-use crate::physics::{same_slot, Bake, Series};
+use crate::physics::{replaces_its_slot, same_slot, Bake, Series};
 use crate::query::{fitted, reply_room, Query};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -203,7 +203,7 @@ fn set_by_module(with: &Value, row: &Value) -> bool {
         let from = r["from"].as_str().unwrap_or_default();
         !from.starts_with("control:")
     };
-    row["kind"] == "set" && rows.into_iter().any(|r| same_slot(r, row) && module(r))
+    replaces_its_slot(row) && rows.into_iter().any(|r| same_slot(r, row) && module(r))
 }
 
 fn applied_row(row: &Value) -> Value {
