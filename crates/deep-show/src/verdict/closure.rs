@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use crate::evidence;
 use crate::hub::{Claim, Hub, Requirement, Show};
 
-const LISTS_EVERY_REVISION: bool = cfg!(feature = "test-closure-listing-every-revision");
+const LISTS_EVERY_REVISION: bool = true;
 const LISTER_FOLLOWS_REFERENCES: bool = !cfg!(feature = "test-closure-lister-follows-nothing");
 
 fn issue_of(doc: &str, entry: &Entry) -> Value {
