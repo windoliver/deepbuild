@@ -224,10 +224,10 @@ fn grower(guiding: Option<Guiding>, app: &App) -> Option<Grow> {
     });
     let before = Mutex::new(Vec::new());
     Some(Arc::new(move |training: &[Record]| {
-        let mut records = before.lock().unwrap_or_else(PoisonError::into_inner);
         if !kept {
-            records.clear();
+            return Tree::build(training, max_nodes, threads, in_completion_order);
         }
+        let mut records = before.lock().unwrap_or_else(PoisonError::into_inner);
         records.extend_from_slice(training);
         Tree::build(&records, max_nodes, threads, in_completion_order)
     }))
@@ -738,7 +738,7 @@ impl Run {
                 "beam": asked.beam,
                 "denoise": if omits { Value::Null } else { denoise },
                 "stop": asked.stop.map(|s| json!({"noise": s.noise, "min": s.min, "every": s.every})),
-                "guiding": asked.guiding.map(|g| json!({"train_samples": g.train_samples, "max_nodes": g.max_nodes, "bsdf_fraction": g.bsdf_fraction, "samples_drawn_from": "tree"})),
+                "guiding": asked.guiding.map(|g| json!({"train_samples": g.train_samples, "max_nodes": g.max_nodes, "bsdf_fraction": g.bsdf_fraction})),
                 "caustics": asked.caustics.map(|c| json!({"max_iterations": c.max_iterations, "max_chain": c.max_chain})),
             },
             "planted": named,
@@ -1405,5 +1405,31 @@ pub(crate) fn guiding_probe(app: &mut App, out: &str, call: &Value) -> Value {
             json!({"tree": hex(&tree.bytes()), "nodes": tree.nodes(), "lobes": lobes.len(), "pdf": sha})
         }
         Err(e) => e,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::asked;
+    use serde_json::{json, Value};
+    use std::collections::BTreeMap;
+
+    fn code(samples: u32, guiding: Value) -> Option<Value> {
+        let call = json!({"export": {"frames": "path_traced", "path": {"samples": samples, "guiding": guiding}}});
+        asked(&call, &BTreeMap::new())
+            .err()
+            .map(|r| r.0["code"].clone())
+    }
+
+    #[test]
+    fn a_guided_final_keeps_a_quarter_of_its_directions_for_the_surface() {
+        assert_eq!(code(64, json!({"bsdf_fraction": 0.25})), None);
+        assert_eq!(code(64, json!({"bsdf_fraction": 0.24})), Some(json!("bad_input")));
+    }
+
+    #[test]
+    fn a_guided_final_has_samples_left_after_its_training() {
+        assert_eq!(code(17, json!({"train_samples": 16})), None);
+        assert_eq!(code(16, json!({"train_samples": 16})), Some(json!("bad_input")));
     }
 }

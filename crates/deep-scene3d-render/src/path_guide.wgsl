@@ -2,11 +2,10 @@ const NO_GUIDE: u32 = 0xffffffffu;
 const GUIDE_HEADER: u32 = 7u;
 const GUIDE_LEAF: u32 = 3u;
 const GUIDE_DRAW: u32 = 0x67756964u;
-const INV_4PI: f32 = 0.07957747155;
 
 var<private> guide_at: u32 = NO_GUIDE;
 
-fn guided(b: Bsdf) -> bool {
+fn follows_guide(b: Bsdf) -> bool {
     return USES_GUIDING && !TRAINING && !b.fiber && b.trans <= 0.0 && b.stack == 0u;
 }
 

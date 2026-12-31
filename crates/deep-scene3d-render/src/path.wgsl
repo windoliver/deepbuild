@@ -1082,7 +1082,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             }
             let p = g.p;
             if !delta_only {
-                if guided(b) {
+                if follows_guide(b) {
                     guide_at = guide_near(p);
                 }
                 let ul = group_pair(pseed, sample, g0 + 2u);
