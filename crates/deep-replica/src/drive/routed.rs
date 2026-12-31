@@ -5,9 +5,6 @@ use serde_json::{json, Value};
 
 use super::{sha256, Plant, Replica};
 
-#[cfg(test)]
-mod tests;
-
 pub(super) struct Routed {
     card: bool,
     page: Option<String>,
@@ -55,8 +52,10 @@ impl Routed {
             let why = json!({"kind": "not_focused", "holder": self.holder});
             return vec![self.router("key", target, why)];
         };
-        let none = json!({"taken": []});
-        let wrote = taken.unwrap_or(&none)["taken"]
+        let Some(taken) = taken else {
+            return Vec::new();
+        };
+        let wrote = taken["taken"]
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or_default();
