@@ -1074,6 +1074,7 @@ export class Work {
     const covering = (m: number): Attempt[] => { const word = rows.get(m)?.word; return word === 'needs you' && !through ? [] : (attempts.get(m) ?? []).filter((a) => !a.ended || (a.ended.cause === RACED && word === 'working') || (through && a.ended.cause === 'gave up its slot')); };
     const covers = [...new Set([...attempts.keys(), ...joined])].sort((a, b) => a - b).flatMap((m) => { const on = covering(m); return on.length || joined.has(m) ? this.covered(m, issues.get(m), on) : []; });
     let began = false;
+    const ended = new Set<number>();
     for (const n of ready) {
       if (this.closed) return;
       const goal = unlanded.find((c) => numberOf(c.task) === n);
@@ -1101,9 +1102,9 @@ export class Work {
       const r = await this.start(run.ask, approval, n, issues.get(n)!, list, order, space !== undefined, calls.filter((x) => x.issue === n && x.answer === SEND_BACK && !x.open).at(-1)).catch((error: unknown) => this.failed(run.ask, approval.repo, n, next, error));
       seen.busy ||= r.busy;
       if (r.started) { rows.set(n, { issue: n, word: 'working', waits_on: null, why: r.why }); free--; began = true; covers.push(...this.covered(n, issues.get(n), [])); }
-      else rows.set(n, { ...rows.get(n)!, waits_on: r.why });
+      else { rows.set(n, { ...rows.get(n)!, waits_on: r.why }); if (!r.busy) ended.add(n); }
     }
-    await this.stuck.look(run.ask, ready.map((n) => rows.get(n)?.waits_on ?? null), ready, began || live > 0, began);
+    await this.stuck.look(run.ask, ready.map((n) => (ended.has(n) ? null : rows.get(n)?.waits_on ?? null)), ready, began || live > 0, began);
     seen.read = [...issues.values()].every((i) => Array.isArray(i.blockers));
     for (const r of rows.values()) {
       const b = before.get(r.issue);
