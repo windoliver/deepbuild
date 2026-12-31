@@ -12,9 +12,9 @@ export function git(root, args, options = {}) {
 }
 
 // The blob paths of each commit `show` has read by its full ID, which never changes what it holds (#3163), with each
-// blob's ID, and each blob read, once for every commit that holds it: the guard probes tens of thousands of paths a
-// commit lacks, and reads some files many times, each a git process of its own, where one listing answers every probe
-// and one read each file. A replace ref added after the listing would go unseen; no script here makes one.
+// blob's ID, and the text of each blob read by an ASCII name, once for all commits: the guard probes tens of thousands
+// of paths a commit lacks, and reads some files many times, each a git process of its own, where one listing answers
+// every probe and one read each file. A replace ref added after the listing would go unseen; no script here makes one.
 const trees = new Map();
 const texts = new Map();
 const NON_ASCII = /[^\x00-\x7f]/;
@@ -25,7 +25,7 @@ function treeOf(root, rev, path) {
   const key = `${root}\0${rev}`;
   if (!trees.has(key)) {
     const listed = spawnSync('git', ['ls-tree', '-r', '-z', '--full-tree', rev], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
-    const names = listed.status === 0 ? new Map(listed.stdout.split('\0').map((entry) => / blob ([0-9a-f]+)\t([^]*)/.exec(entry)).filter(Boolean).map(([, blob, name]) => [name, blob])) : null;
+    const names = listed.status === 0 ? new Map(listed.stdout.split('\0').map((entry) => /^\d+ blob ([0-9a-f]+)\t([^]*)/.exec(entry)).filter(Boolean).map(([, blob, name]) => [name, blob])) : null;
     trees.set(key, names && { names, ascii: [...names.keys()].every((name) => !NON_ASCII.test(name)) });
   }
   return trees.get(key);
@@ -41,11 +41,11 @@ export function show(root, rev, path) {
   // On macOS git composes a decomposed name before it looks, so a name beyond ASCII may find a file listed under
   // another spelling: it asks git, unless the tree has no such name at all, since composing keeps a name beyond ASCII.
   if (tree && (NON_ASCII.test(path) ? tree.ascii : !tree.names.has(path))) return null;
-  const blob = tree?.names.get(path);
+  const blob = NON_ASCII.test(path) ? undefined : tree?.names.get(path);
   if (texts.has(blob)) return texts.get(blob);
   const result = spawnSync('git', ['cat-file', 'blob', `${rev}:${path}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
   const text = result.status === 0 ? result.stdout : null;
-  if (blob) texts.set(blob, text);
+  if (blob && text !== null) texts.set(blob, text);
   return text;
 }
 
