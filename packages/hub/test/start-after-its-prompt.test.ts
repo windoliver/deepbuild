@@ -13,10 +13,10 @@ const HIGH = 'ff'.repeat(10);
 type Start = { at: bigint; id: string; source: 'startup' | 'clear' };
 type Stopped = { stdout: string; claim: boolean | null; claims: number };
 
-async function promptEditThenStart(start: (prompt: bigint) => Start): Promise<Stopped> {
+async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restartBeforeStop?: boolean } = {}): Promise<Stopped> {
   const claude = idleAgent();
   let stopped: Stopped | undefined;
-  await withHub(async (root, home) => {
+  await withHub(async (root, home, { restart }) => {
     const { work, transcript, payload } = sessionIn(home, SESSION);
     const prompt = BigInt(Date.now()) * MS;
     const hook = (event: string, extra: Record<string, unknown>, at: bigint, id = ulid(Number(at / MS))) => send(join(root, 'hub.sock'), hookLine(id, event, payload(event, extra), { ppid: claude.pid, seq: String(at) }));
@@ -29,6 +29,7 @@ async function promptEditThenStart(start: (prompt: bigint) => Start): Promise<St
     const s = start(prompt);
     await hook('SessionStart', { source: s.source }, s.at, s.id);
     expect(await recorded(root, SESSION, 'session.start', 1), 'the start is in the record after its prompt and the edit').toBe(1);
+    if (o.restartBeforeStop) await restart();
     const answer = await reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), 'Stop', payload('Stop', { stop_hook_active: false, last_assistant_message: 'Done.' }), { ppid: claude.pid }));
     expect(await recorded(root, SESSION, 'agent.stop', 1)).toBe(1);
     const [row] = rows<{ claim: number | null }>(root, "SELECT json_extract(data, '$.claim') AS claim FROM events WHERE kind = 'agent.stop' AND session_id = ?", SESSION);
@@ -43,6 +44,12 @@ describe('a session whose start reaches the hub after its own prompt', () => {
   it('is judged at a stop after an edit when the start is stamped before the prompt: the start resets nothing, so the reply carries the line and the turn makes its claim', async () => {
     const stopped = await promptEditThenStart((prompt) => ({ at: prompt - 30n * MS, id: ulid(Number((prompt - 30n * MS) / MS)), source: 'startup' }));
     expect(stopped.stdout, 'a stop whose turn edited is judged, and its reply carries the line, never nothing').toMatch(JUDGED);
+    expect([stopped.claim, stopped.claims], 'the stop reads as a claim and the turn\'s claim is made').toEqual([true, 1]);
+  }, 60_000);
+
+  it('is judged at its stop across a hub restart when the start is stamped before the prompt: the counter read back from the record resets nothing either', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt - 30n * MS, id: ulid(Number((prompt - 30n * MS) / MS)), source: 'startup' }), { restartBeforeStop: true });
+    expect(stopped.stdout, 'after the restart, a stop whose turn edited is still judged, and its reply carries the line').toMatch(JUDGED);
     expect([stopped.claim, stopped.claims], 'the stop reads as a claim and the turn\'s claim is made').toEqual([true, 1]);
   }, 60_000);
 
