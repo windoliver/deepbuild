@@ -743,8 +743,7 @@ impl Hub<'_> {
                 };
                 let rate = mix.rate;
                 let scenario = self.scenario;
-                let frame = (scenario.module_planted.as_deref()
-                    == Some("doppler_from_frame_delta"))
+                let frame = true
                 .then(|| {
                     doc.get("transport")
                         .and_then(deep_canvas::document::frame_rate_of)
