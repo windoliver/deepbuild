@@ -7,10 +7,10 @@ pub const MAGIC: &[u8] = b"VOLSPAR1";
 pub const INVALID: &str = "volume.sparse_invalid";
 pub const OVER_CAP: &str = "volume.sparse_cap";
 const HEADER: usize = 32;
-const SIDE: usize = 8;
-const VOXELS: usize = SIDE * SIDE * SIDE;
+pub const SIDE: usize = 8;
+pub const VOXELS: usize = SIDE * SIDE * SIDE;
 const LONGEST: u32 = 1024;
-const ABSENT: u32 = u32::MAX;
+pub const ABSENT: u32 = u32::MAX;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bricks {
@@ -133,7 +133,7 @@ impl Bricks {
         })
     }
 
-    pub(super) fn counts(&self) -> [u32; 3] {
+    pub fn counts(&self) -> [u32; 3] {
         counted(self.dims)
     }
 
@@ -154,7 +154,7 @@ impl Bricks {
         trilinear(self.dims, unit, |at| self.node(at))
     }
 
-    pub(super) fn hulls(&self) -> Vec<f32> {
+    pub fn hulls(&self) -> Vec<f32> {
         let counts = self.counts();
         let [w, h, _] = counts.map(|c| c as usize);
         let mut most = vec![0f32; self.slots.len()];

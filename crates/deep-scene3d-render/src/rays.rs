@@ -591,7 +591,7 @@ impl Rays {
 
 impl Renderer {
     pub(crate) fn traces(&self, device: &Device, scene: &Scene) -> bool {
-        allowed(device) && !self.volumes_off && scene.shadowing.rays.asked()
+        allowed(device) && !self.volumes.off && scene.shadowing.rays.asked()
     }
 
     pub(crate) fn rays_wanted(&mut self, device: &Device, scene: &Scene) -> bool {

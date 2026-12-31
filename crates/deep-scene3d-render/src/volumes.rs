@@ -101,6 +101,12 @@ pub struct Key {
     pub items: Vec<(String, String)>,
 }
 
+#[derive(Default)]
+pub(crate) struct Switches {
+    pub(crate) off: bool,
+    pub(crate) counted: bool,
+}
+
 pub(crate) struct Plan<'a> {
     pub on: bool,
     pub grid: Option<Froxels>,
@@ -168,7 +174,11 @@ fn plan(scene: &Scene, off: bool, traced: bool, planted: Planted) -> Plan<'_> {
 }
 
 fn smoked(v: &Volume) -> bool {
-    matches!(&v.kind, Kind::Smoke(s) if s.values.is_some())
+    match &v.kind {
+        Kind::Smoke(s) => s.values.is_some(),
+        Kind::Sparse(..) => true,
+        _ => false,
+    }
 }
 
 fn sliced(v: &Volume) -> bool {
@@ -859,7 +869,16 @@ fn beside(view: &wgpu::TextureView, kept: bool) -> wgpu::RenderPassColorAttachme
 
 impl crate::Renderer {
     pub fn set_volumes(&mut self, on: bool) {
-        self.volumes_off = !on;
+        self.volumes.off = !on;
+    }
+
+    pub fn count_smoke_steps(&mut self, on: bool) {
+        self.volumes.counted = on;
+    }
+
+    pub fn smoke_steps(&self, device: &Device) -> Option<[u32; 2]> {
+        let v = self.volumer.as_ref().filter(|_| self.volumes.counted)?;
+        v.smoke.as_ref()?.steps(device)
     }
 
     pub fn fog_points(&self, device: &Device, at: &[[f64; 2]], view: [u32; 2]) -> Vec<[f32; 4]> {
@@ -880,7 +899,7 @@ impl crate::Renderer {
 
     pub(crate) fn plan_volumes<'s>(&mut self, scene: &'s Scene) -> Plan<'s> {
         let traced = self.paths.asked.is_some();
-        let plan = plan(scene, self.volumes_off, traced, self.planted.volumes);
+        let plan = plan(scene, self.volumes.off, traced, self.planted.volumes);
         self.froxel_region = plan.grid.map(layout);
         self.hidden_puffs.clone_from(&plan.hidden);
         plan
@@ -901,7 +920,7 @@ impl crate::Renderer {
         if let (true, Some(v)) = (plan.on, self.volumer.as_mut()) {
             v.prepare(device, scene, plan, self.planted.volumes, self.origin);
             let smokes = match plan.smokes {
-                true => crate::data_volume::smoke::drawn(scene),
+                true => crate::data_volume::smoke::drawn(scene, self.volumes.counted),
                 false => Vec::new(),
             };
             if !smokes.is_empty() && v.smoke.is_none() {

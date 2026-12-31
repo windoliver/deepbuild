@@ -199,10 +199,12 @@ impl Row {
             let items: Map<String, Value> =
                 key.items.into_iter().map(|(k, v)| (k, json!(v))).collect();
             let fog = if key.fog.is_empty() { "none" } else { key.fog };
-            self.put(
-                "volumes",
-                json!({"on": key.on, "fog": fog, "march": key.march, "items": items, "media": crate::medium::media(scene)}),
-            );
+            let mut volumes = json!({"on": key.on, "fog": fog, "march": key.march, "items": items, "media": crate::medium::media(scene)});
+            let steps = if noop { None } else { session3::smoke_steps(app)? };
+            if let Some([read, skipped]) = steps {
+                volumes["smoke_steps"] = json!({"read": read, "skipped": skipped});
+            }
+            self.put("volumes", volumes);
         }
         if let Some(at) = &args.fog_points {
             let read = if noop {

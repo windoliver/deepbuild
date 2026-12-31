@@ -425,24 +425,6 @@ fn bad_grid(code: &'static str, path: &str, why: &str) -> Refused {
     bad(code, format!("{path}/grid: {why}"))
 }
 
-pub(crate) fn placed(
-    id: &str,
-    params: &Value,
-    path: &str,
-    look: &Look3,
-    seconds: f64,
-    at: (Affine3, Option<Assets<'_>>, Option<&str>),
-) -> Result<Volume, Refused> {
-    let v = parse(id, params, path, look, seconds, at)?;
-    match v.kind {
-        Kind::Sparse(..) => refused(
-            deep_canvas::registry::paths::UNDEFINED,
-            format!("{path}/grid: no view or final draws a volume.sparse@1 grid yet"),
-        ),
-        _ => Ok(v),
-    }
-}
-
 pub fn parse(
     id: &str,
     params: &Value,

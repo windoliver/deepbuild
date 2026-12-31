@@ -627,6 +627,10 @@ pub fn fog_points(app: &App, at: Vec<[f64; 2]>, view: [u32; 2]) -> Result<Vec<[f
     rendered(app, move |r, device| Ok(r.fog_points(device, &at, view)))
 }
 
+pub fn smoke_steps(app: &App) -> Result<Option<[u32; 2]>, Value> {
+    rendered(app, |r, device| Ok(r.smoke_steps(device)))
+}
+
 pub fn volumes_key(app: &App) -> Option<deep_scene3d_render::volumes::Key> {
     app.worker.run(|state| {
         let s = state.scene3d.as_ref()?;
@@ -637,7 +641,7 @@ pub fn volumes_key(app: &App) -> Option<deep_scene3d_render::volumes::Key> {
 
 /// Culls the camera's lists by occlusion too or by the frustum alone (`occlusion: off`, #1637),
 /// and draws volumes or, under a rung without effects, their fallbacks (#478).
-pub fn set_switches(app: &mut App, occlusion: bool, volumes: bool) {
+pub fn set_switches(app: &mut App, occlusion: bool, volumes: bool, counted: bool) {
     app.worker.run(move |state| {
         if let Some(s) = state.scene3d.as_ref() {
             let mut shared = lock(&s.shared);
@@ -645,6 +649,7 @@ pub fn set_switches(app: &mut App, occlusion: bool, volumes: bool) {
                 shared.setup(s.view.device(), move |r, _| {
                     r.set_occlusion(occlusion);
                     r.set_volumes(volumes);
+                    r.count_smoke_steps(counted);
                 });
             }
         }
