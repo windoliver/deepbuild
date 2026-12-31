@@ -163,7 +163,7 @@ fn logic_fired(form: &Value, world: &str, w: &World) -> Vec<Fired> {
 /// `track` with each entry of a choice of `form` valued as its option's index (Control: in an
 /// expression a choice reads as the index of its option), so a world input's data reads it as a
 /// number.
-pub fn indexed(form: &Value, track: &[Value]) -> Vec<Value> {
+fn indexed(form: &Value, track: &[Value]) -> Vec<Value> {
     let index = |e: &Value| {
         let c = &form["controls"][e["control"].as_str()?];
         let name = e["value"].as_str().filter(|_| c["kind"] == "choice")?;

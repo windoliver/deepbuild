@@ -271,9 +271,8 @@ impl Hub<'_> {
             planted: self.physics_planted(),
             ..track::Document::of(&form)
         };
-        let indexed = deep_play::derive::indexed(&form, track);
-        let order = |i: usize| (indexed[i]["t"].as_i64(), indexed[i]["seq"].as_i64(), i);
-        let mut before = indexed.clone();
+        let order = |i: usize| (track[i]["t"].as_i64(), track[i]["seq"].as_i64(), i);
+        let mut before = track.to_vec();
         for (i, e) in before.iter_mut().enumerate() {
             if order(i) > order(index) {
                 e["control"] = Value::Null;
@@ -285,7 +284,7 @@ impl Hub<'_> {
             let ours = rows.into_iter().filter(|(i, _)| *i == index);
             ours.map(|(_, e)| e.json()).collect()
         };
-        let kept = of(&indexed);
+        let kept = of(track);
         let mut replaced = of(&before);
         for k in &kept {
             if let Some(n) = replaced.iter().position(|r| r == k) {
