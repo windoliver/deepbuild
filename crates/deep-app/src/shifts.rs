@@ -1,13 +1,24 @@
 use deep_shell::ui::Shifts;
 
 pub fn moves(was: Shifts, now: Shifts) -> Vec<(&'static str, &'static str)> {
-    let _ = (was, now);
-    Vec::new()
+    let side = |code, was: bool, now: bool| {
+        (was != now).then_some((code, if now { "down" } else { "up" }))
+    };
+    [
+        side("ShiftLeft", was.left, now.left),
+        side("ShiftRight", was.right, now.right),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 pub fn kept(held: Shifts, keys: bool) -> Shifts {
-    let _ = keys;
-    held
+    if keys {
+        held
+    } else {
+        Shifts::default()
+    }
 }
 
 #[cfg(test)]
