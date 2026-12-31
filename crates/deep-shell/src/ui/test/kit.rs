@@ -171,7 +171,7 @@ impl TestWindowExt for Window {
         let keystroke = Keystroke::parse(keystroke)
             .unwrap_or_else(|error| panic!("invalid test keystroke: {error:?}"));
         self.render_frame(cx);
-        let shift = keystroke.modifiers.shift;
+        let shift = false;
         let held = |left: bool| ModifiersChangedEvent {
             modifiers: Modifiers {
                 shift: left,

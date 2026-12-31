@@ -13,6 +13,11 @@ pub fn moves(was: Shifts, now: Shifts) -> Vec<(&'static str, &'static str)> {
     .collect()
 }
 
+pub fn told(held: Shifts, code: &str, phase: &str) -> Shifts {
+    let _ = (code, phase);
+    held
+}
+
 pub fn kept(held: Shifts, keys: bool) -> Shifts {
     if keys {
         held

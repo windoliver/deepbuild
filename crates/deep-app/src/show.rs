@@ -534,23 +534,26 @@ impl CanvasPanel {
     }
 
     fn shift_to(&mut self, now: Shifts, cx: &mut Context<Self>) {
-        let was = std::mem::replace(&mut self.shifts, now);
-        for (code, phase) in crate::shifts::moves(was, now) {
-            self.send_key(code, "Shift", phase, cx);
+        for (code, phase) in crate::shifts::moves(self.shifts, now) {
+            if self.send_key(code, "Shift", phase, cx) {
+                self.shifts = crate::shifts::told(self.shifts, code, phase);
+            }
         }
     }
 
-    fn send_key(&mut self, code: &str, name: &str, phase: &str, cx: &mut Context<Self>) {
+    fn send_key(&mut self, code: &str, name: &str, phase: &str, cx: &mut Context<Self>) -> bool {
         let Some((session, on)) = self.aim(cx) else {
-            return;
+            return false;
         };
         let Some(now) = self.now() else {
-            return;
+            return false;
         };
         let event = json!({"type": "key", "code": code, "key": name, "phase": phase, "at": now});
-        if self.send(session, on.clone(), event, cx).is_some() && self.viewer.locked() {
+        let sent = self.send(session, on.clone(), event, cx).is_some();
+        if sent && self.viewer.locked() {
             self.viewer.hold(&on, now);
         }
+        sent
     }
 
     #[cfg(target_os = "macos")]

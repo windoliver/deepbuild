@@ -1,4 +1,4 @@
-use super::{kept, moves};
+use super::{kept, moves, told};
 use deep_canvas_input::actions::Live;
 use deep_shell::ui::Shifts;
 use serde_json::{json, Value};
@@ -86,5 +86,20 @@ fn a_shift_held_when_focus_is_lost_is_let_go() {
     assert!(
         !dashes(&[(NONE, LEFT), (LEFT, kept(LEFT, false))]),
         "no chord after focus is lost"
+    );
+}
+
+#[test]
+fn only_a_move_the_piece_was_told_of_changes_what_it_holds() {
+    let sent = |was: Shifts, now: Shifts| {
+        let moved = moves(was, now).into_iter();
+        moved.fold(was, |held, (code, phase)| told(held, code, phase))
+    };
+    assert_eq!(sent(NONE, BOTH), BOTH, "both Shifts told down are held");
+    assert_eq!(sent(BOTH, RIGHT), RIGHT, "left Shift told up is let go");
+    assert_eq!(
+        told(LEFT, "ShiftRight", "down"),
+        BOTH,
+        "right Shift told down joins left"
     );
 }
