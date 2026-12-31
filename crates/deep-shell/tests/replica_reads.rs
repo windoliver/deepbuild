@@ -443,6 +443,7 @@ fn a_modifier_change_carries_caps_lock_to_the_window() {
                 PlatformInput::ModifiersChanged(deep_shell::ui::ModifiersChangedEvent {
                     modifiers: Modifiers::none(),
                     capslock: deep_shell::ui::Capslock { on: true },
+                    ..Default::default()
                 }),
                 cx,
             );

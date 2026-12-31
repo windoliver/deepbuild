@@ -1,5 +1,7 @@
 use deep_canvas::show::Writer;
-use deep_canvas_input::track::{entry_at, grid, logic_items, logic_step, stamped, world_step, Track};
+use deep_canvas_input::track::{
+    entry_at, grid, logic_items, logic_step, stamped, world_step, Track,
+};
 use deep_canvas_physics::doc::World;
 use deep_canvas_physics::occurrence::step_flicks;
 use deep_canvas_physics::track;

@@ -2,7 +2,7 @@ use deep_canvas_input::actions::{controls, Spec};
 use deep_shell::ui::{Keystroke, Modifiers};
 use serde_json::{json, Value};
 
-use super::Replica;
+use super::{sha256, Plant, Replica};
 
 pub(super) struct Routed {
     card: bool,
@@ -54,18 +54,25 @@ impl Routed {
         let Some(taken) = taken else {
             return Vec::new();
         };
-        let wrote = taken["taken"].as_array().map(Vec::as_slice).unwrap_or_default();
+        let wrote = taken["taken"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
         let specs = controls(doc);
         let rows = specs.iter().filter_map(|spec| {
             let at = spec.context_at(doc, self.t).ok()?;
             let (context, _) = spec.contexts.get(at)?;
             let reached = json!({"delivered_to": {"layer": "page", "id": spec.id}, "control": spec.id, "context": context});
             let mut row = self.row("key", target, reached);
-            let acted = |w: &&Value| w["control"] == spec.id.as_str() && w["value"]["action"].is_string();
-            match wrote.iter().find(acted) {
-                Some(w) => {
-                    row["action"] = w["value"]["action"].clone();
-                    row["entry"] = w["entry"].clone();
+            let named = |w: &Value| {
+                let index = w["value"]["action"].as_u64()? as usize;
+                let action = spec.actions.get(index)?;
+                (w["control"] == spec.id.as_str()).then(|| (action.name.clone(), w["entry"].clone()))
+            };
+            match wrote.iter().find_map(named) {
+                Some((action, entry)) => {
+                    row["action"] = json!(action);
+                    row["entry"] = entry;
                 }
                 None => {
                     row["dropped"] = json!("control");
@@ -136,7 +143,26 @@ impl Replica {
         at
     }
 
-    pub(super) fn pressed(&mut self, at: Routed, keys: &[String], locator: &Value) {
+    pub(super) fn press_keys(&mut self, keys: &[String], locator: &Value) {
+        let at = self.routed_at();
+        for key in keys {
+            let twice = key == "enter" && self.plant == Some(Plant::PanelKeyTwice);
+            for _ in 0..if twice { 2 } else { 1 } {
+                let _ = (self.cx).update_window(self.window, |_, window, cx| window.press(key, cx));
+            }
+        }
+        self.pressed(at, keys, locator);
+    }
+
+    pub(super) fn track_file(&mut self) -> Value {
+        let held = self.hub_copy.core(|core| core.input_track()).to_string();
+        let path = self.out.join("track.json");
+        let hash = sha256(held.as_bytes());
+        let _ = std::fs::write(&path, held);
+        json!({"sha256": hash, "path": path})
+    }
+
+    fn pressed(&mut self, at: Routed, keys: &[String], locator: &Value) {
         let mut keyed = self.hub_copy.core(|core| core.keyed());
         let codes = keys.iter().filter_map(|k| code(k));
         let rows: Vec<Value> = codes

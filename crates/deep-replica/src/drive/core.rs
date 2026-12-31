@@ -17,10 +17,10 @@ use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::scope::{Event, Planted, Scope, Texts};
 use deep_canvas::show::{stamp, Writer, WriterKind};
 use deep_canvas_cells::emulator::{glyphs, mouse_report, Terminal};
+use deep_canvas_cells::palette::{resolve_in, ANSI};
 use deep_canvas_input::actions::controls;
 use deep_canvas_input::local::Players;
 use deep_canvas_input::track::{address, grid, Entry, Track, Writer as By};
-use deep_canvas_cells::palette::{resolve_in, ANSI};
 use deep_canvas_marks::look::{self, Look};
 use deep_canvas_marks::scene::Record;
 use deep_canvas_marks::select::{self, TextBox};
@@ -71,46 +71,53 @@ struct Page {
     keyed: Vec<Value>,
 }
 
+fn by_actions(
+    players: &mut Option<Players>,
+    track: &mut Track,
+    doc: &Value,
+    e: &Value,
+    now: i64,
+    serial: u32,
+) -> Option<Value> {
+    let (Some("key"), Some(code)) = (e["type"].as_str(), e["code"].as_str()) else {
+        return None;
+    };
+    let down = e["phase"].as_str() != Some("up");
+    let specs = controls(doc);
+    if !(players.as_ref()).is_some_and(|held| held.plays(&specs, doc)) {
+        *players = Some(Players::of(doc, None).taking_over(players.take()));
+    }
+    let wrote = players.as_mut()?.by_keys(doc, now, serial, |live, at| {
+        live.key(doc, code, down, at, serial)
+    });
+    let mut taken = Vec::new();
+    for w in wrote {
+        let (control, value) = (w.control.clone(), w.value.clone());
+        track.append(Entry {
+            t: w.t,
+            seq: 0,
+            control: w.control,
+            value: w.value,
+            samples: None,
+            writer: By::You,
+            serial: Some(w.serial),
+            player: w.player,
+            device: None,
+            ended: None,
+        });
+        let held = track.to_json();
+        let held = held.as_array().map(Vec::as_slice).unwrap_or_default();
+        let at = address(held, grid(doc), held.len().saturating_sub(1));
+        let entry = at.map(|(step, seq)| json!({"step": step, "seq": seq}));
+        taken.push(json!({"control": control, "value": value, "entry": entry}));
+    }
+    down.then(|| json!({"code": code, "taken": taken}))
+}
+
 impl Page {
     fn by_actions(&mut self, doc: &Value, e: &Value, now: i64, serial: u32) {
-        let (Some("key"), Some(code)) = (e["type"].as_str(), e["code"].as_str()) else {
-            return;
-        };
-        let down = e["phase"].as_str() != Some("up");
-        let specs = controls(doc);
-        if !(self.players.as_ref()).is_some_and(|players| players.plays(&specs, doc)) {
-            let anew = Players::of(doc, None);
-            self.players = Some(anew.taking_over(self.players.take()));
-        }
-        let Some(players) = self.players.as_mut() else {
-            return;
-        };
-        let wrote = players.by_keys(doc, now, serial, |live, at| {
-            live.key(doc, code, down, at, serial)
-        });
-        let mut taken = Vec::new();
-        for w in wrote {
-            let (control, value) = (w.control.clone(), w.value.clone());
-            self.track.append(Entry {
-                t: w.t,
-                seq: 0,
-                control: w.control,
-                value: w.value,
-                samples: None,
-                writer: By::You,
-                serial: Some(w.serial),
-                player: w.player,
-                device: None,
-                ended: None,
-            });
-            let held = self.track.to_json();
-            let held = held.as_array().map(Vec::as_slice).unwrap_or_default();
-            let at = address(held, grid(doc), held.len().saturating_sub(1));
-            let entry = at.map(|(step, seq)| json!({"step": step, "seq": seq}));
-            taken.push(json!({"control": control, "value": value, "entry": entry}));
-        }
-        if down {
-            self.keyed.push(json!({"code": code, "taken": taken}));
+        if let Some(keyed) = by_actions(&mut self.players, &mut self.track, doc, e, now, serial) {
+            self.keyed.push(keyed);
         }
     }
 
@@ -266,7 +273,11 @@ impl Core {
     }
 
     pub fn input_track(&self) -> Value {
-        let held = self.pages.values().map(|p| &p.track).find(|t| !t.is_empty());
+        let held = self
+            .pages
+            .values()
+            .map(|p| &p.track)
+            .find(|t| !t.is_empty());
         held.map_or_else(|| json!([]), Track::to_json)
     }
 

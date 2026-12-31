@@ -545,7 +545,9 @@ pub fn entry_at(track: &[Value], h: i64, step: u64, seq: u64) -> Option<usize> {
 
 pub fn address(track: &[Value], h: i64, index: usize) -> Option<(u64, u64)> {
     let step = step_of(track.get(index)?, h)?;
-    let before = track[..index].iter().filter(|e| step_of(e, h) == Some(step));
+    let before = track[..index]
+        .iter()
+        .filter(|e| step_of(e, h) == Some(step));
     Some((step, before.count() as u64))
 }
 
@@ -570,9 +572,15 @@ mod tests {
 
     #[test]
     fn each_entry_s_address_finds_that_entry_again() {
-        let track = [(1, "gas"), (5, "gas"), (12, "gas"), (15, "brake")].map(|(t, c)| e(t, c, 1.0).to_json());
-        let found = (0..track.len()).map(|i| address(&track, 10, i).and_then(|(step, seq)| entry_at(&track, 10, step, seq)));
-        assert_eq!(found.collect::<Vec<_>>(), [Some(0), Some(1), Some(2), Some(3)]);
+        let track = [(1, "gas"), (5, "gas"), (12, "gas"), (15, "brake")]
+            .map(|(t, c)| e(t, c, 1.0).to_json());
+        let found = (0..track.len()).map(|i| {
+            address(&track, 10, i).and_then(|(step, seq)| entry_at(&track, 10, step, seq))
+        });
+        assert_eq!(
+            found.collect::<Vec<_>>(),
+            [Some(0), Some(1), Some(2), Some(3)]
+        );
         assert_eq!(address(&track, 10, 3), Some((2, 1)));
     }
 
