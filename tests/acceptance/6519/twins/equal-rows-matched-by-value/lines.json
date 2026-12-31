@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/query/input_read.rs": [
+    {
+      "find": [
+        "        for k in &kept {"
+      ],
+      "wrong": [
+        "        for k in &track::from_controls(&w, h, &indexed, &document).into_iter().map(|(_, e)| e.json()).collect::<Vec<_>>() {"
+      ]
+    }
+  ]
+}
