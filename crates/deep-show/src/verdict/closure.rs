@@ -265,15 +265,17 @@ impl Hub<'_> {
                 let named = if by_hash { &i.sha256 } else { &i.name };
                 *named == reference
             };
-            let entered = first.into_iter().flatten().find(names_it);
+            let named: Vec<&Input> = first.into_iter().flatten().filter(names_it).collect();
+            let two_contents = named.iter().any(|i| i.sha256 != named[0].sha256);
+            let torn = two_contents && (older.is_some() || history.is_some_and(|h| h.gap));
             let held = input_held(doc, name, &reference);
             let lost = older.is_some_and(|h| {
                 !by_hash || (held.is_none() && (h.gap || h.held.contains(&reference)))
             });
-            if entered.is_none() && lost {
+            if torn || (named.is_empty() && lost) {
                 unknown.push(reference);
             } else {
-                inputs.extend(entered.cloned().or(held));
+                inputs.extend(named.first().copied().cloned().or(held));
             }
         }
         if unknown.is_empty() {
@@ -353,9 +355,11 @@ impl Hub<'_> {
             }
         }
         known.retain(|(sha, _)| !unknown.contains(sha));
+        let held = held_by(current.doc).into_values();
         let Some(history) = self.closures.histories.get_mut(id) else {
             return;
         };
+        history.held.extend(held);
         for (output, inputs) in known {
             history.enter(output, inputs);
         }
