@@ -141,20 +141,24 @@ fn exported(side: &mut Side, evidence: &Store) -> Value {
     reply
 }
 
-fn unproven_in(reply: &Value) -> Vec<[&Value; 3]> {
+fn unproven_in(reply: &Value) -> Vec<Value> {
     let warnings = reply["receipt"]["warnings"].as_array();
     let warnings = warnings.into_iter().flatten();
     let unproven = warnings.filter(|w| w["code"] == "made_from_unknown");
     unproven
-        .map(|w| ["severity", "entry", "input"].map(|k| &w[k]))
+        .map(|w| json!([w["severity"], w["entry"], w["input"]]))
         .collect()
 }
 
 #[test]
 fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_it() {
     let evidence = Store::new("1790-stale-exports");
+    let [source, output, later, before, after] =
+        ["a source", "an output", "a later output", "before", "after"]
+            .map(|text| common::put(&evidence.0, text.as_bytes()));
+    let board = board_naming(&output, &source, json!("source"));
     let mut side = open(&evidence, json!([]));
-    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
+    let first = shown_as_recorded(&mut side, board.clone());
     let shown = exported(&mut side, &evidence);
     assert_eq!(shown["outcome"], "exported", "{shown}");
     assert!(unproven_in(&shown).is_empty(), "{shown}");
@@ -163,25 +167,25 @@ fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_
     let mut side = open(&evidence, json!([as_older_hubs_recorded(&first)]));
     let unknown = exported(&mut side, &evidence);
     assert_eq!(unknown["outcome"], "exported", "{unknown}");
-    let named = [["warning", "output", "source"].map(Value::from)];
-    let read = unproven_in(&unknown);
-    assert_eq!(read, named.each_ref().map(|w| w.each_ref()), "{unknown}");
+    let named = json!(["warning", "output", "source"]);
+    assert_eq!(unproven_in(&unknown), [named], "{unknown}");
 
-    let beside = |source: &str| {
-        let mut board = board_made_from(&hash_of("a"));
+    let beside = |other: &str| {
+        let mut board = board.clone();
         board["assets"]["later"] = board["assets"]["output"].clone();
-        board["assets"]["later"]["sha256"] = json!(hash_of("e"));
+        board["assets"]["later"]["sha256"] = json!(later);
         board["assets"]["later"]["made_by"]["input"] = json!("other");
         board["assets"]["other"] = board["assets"]["source"].clone();
-        board["assets"]["other"]["sha256"] = json!(hash_of(source));
+        board["assets"]["other"]["sha256"] = json!(other);
         board
     };
-    shown_as_recorded(&mut side, beside("8"));
-    shown_as_recorded(&mut side, beside("9"));
+    shown_as_recorded(&mut side, beside(&before));
+    shown_as_recorded(&mut side, beside(&after));
     let stale = exported(&mut side, &evidence);
     assert_eq!(stale["outcome"], "blocked", "{stale}");
-    assert_eq!(stale["issues"].as_array().map(Vec::len), Some(1), "{stale}");
-    assert_eq!(stale["issues"][0]["entry"], "later", "{stale}");
+    let issues = stale["issues"].as_array().expect("what blocks it");
+    let entries: Vec<&Value> = issues.iter().map(|i| &i["entry"]).collect();
+    assert_eq!(entries, ["later"], "{stale}");
 }
 
 #[test]
