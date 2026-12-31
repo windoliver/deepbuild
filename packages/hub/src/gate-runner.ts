@@ -35,7 +35,7 @@ import { admissionOf, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } from '
 import { digestsOf, type Spent, type Variant } from './variants.js';
 import { afterSleep, sleptReason, type GateOptions, type RunKey } from './gate-options.js';
 import { SlowQueue } from './slow-queue.js';
-import { carriedVerdict, carriesOn, rootInstallsOf, type CarriedVerdict } from './heavy-carry.js';
+import { carriedVerdict, carriesOn, pinnedKey, rootInstallsOf, sameDefinition, type CarriedVerdict } from './heavy-carry.js';
 import { bareOf, foundIn, knownFailures, listed, unsilence } from './unsilenced.js';
 
 export type { ClaimCheck, DefinitionState, StatePin } from './claim-types.js';
@@ -671,7 +671,7 @@ export class GateRunner {
     // commit, and not a prerequisite's. Asked before the checkout and again by the carry itself.
     const pruned = new Set<Entry>();
     const carriedFrom = (from: Claim[], t: string | undefined, c: ClaimCheck): Entry | undefined => t === undefined || c.fresh || this.o.plant === 'empty-commit-run-alone' ? undefined
-      : from.filter((o) => o.tree === t).reverse().map((o) => o.entries.get(c.check)).find((e) => ended(e) && !pruned.has(e!) && carriesOn(e, c.commit));
+      : from.filter((o) => o.tree === t).reverse().map((o) => o.entries.get(c.check)).find((e) => ended(e) && !pruned.has(e!) && carriesOn(e, c.commit) && sameDefinition(e!.check, c));
     // What a workspace's checks read is one of their inputs: another reading on the same tree is new work (#67).
     const stated = (t: string | undefined): string | undefined => (t !== undefined && r.state?.digests.length ? sha256Hex(new TextEncoder().encode(`${t}\n${r.state.digests.join('\n')}`)) : t);
     // A claim with no check to run yet, its definition still to come, takes no snapshot: nothing would run on it.
@@ -793,7 +793,7 @@ export class GateRunner {
     for (const t of timed) {
       // A check pinned to a commit of its own runs in the slow lane, and only once per commit (#325).
       if (t.c.commit) {
-        const ran = this.pinned.get(`${t.c.commit}\0${t.c.check}\0${claim.base}`);
+        const ran = this.pinned.get(pinnedKey(t.c.commit, t.c, claim.base));
         if (ran) claim.entries.set(t.c.check, { check: t.c, claim: r.claim, commit: t.c.commit, lane: 'slow', runs: [ran.run], base: ran.base, ...(ran.baseFrom ? { baseFrom: ran.baseFrom } : {}), outcome: ran.outcome, running: false, stale: false });
         else slow.push(t.c);
         continue;
@@ -1336,7 +1336,7 @@ export class GateRunner {
       }).then(async () => {
         await this.onBase(c, e);
         // Cache only once inheritance is known; another session must not turn an inherited BLOCKED into FAIL.
-        if (pinned && (e.outcome === 'passed' || e.outcome === 'failed')) this.pinned.set(`${e.commit}\0${e.check.check}\0${c.base}`, { run: e.runs.at(-1)!, outcome: e.outcome, base: e.base, ...(e.baseFrom ? { baseFrom: e.baseFrom } : {}) });
+        if (pinned && (e.outcome === 'passed' || e.outcome === 'failed')) this.pinned.set(pinnedKey(e.commit, e.check, c.base), { run: e.runs.at(-1)!, outcome: e.outcome, base: e.base, ...(e.baseFrom ? { baseFrom: e.baseFrom } : {}) });
         e.running = false;
         // Its result still reports, as that snapshot's; the readings count what outdated it (#45).
         const run = e.runs.at(-1);

@@ -2,13 +2,15 @@ import { execFile } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { gitEnv, type RecordedRun } from '@deepbuild/gate';
-import type { Claim, Entry } from './claim-types.js';
+import type { Claim, ClaimCheck, Entry } from './claim-types.js';
 import type { GateOptions } from './gate-options.js';
 import { installsOf } from './shared-runs.js';
 
 const topOf = async (dir: string): Promise<string | undefined> => (await promisify(execFile)('git', ['rev-parse', '--show-toplevel'], { cwd: dir, env: gitEnv() }).catch(() => undefined))?.stdout.trim();
 export const rootInstallsOf = async (cwd: string): Promise<string> => installsOf((await topOf(cwd)) ?? cwd);
 export const carriesOn = (e: Entry | undefined, commit: string | undefined): boolean => e?.check.commit === commit && e?.check.prerequisite === undefined;
+export const sameDefinition = (a: ClaimCheck, b: ClaimCheck): boolean => a.approved === b.approved && a.command === b.command;
+export const pinnedKey = (commit: string, c: ClaimCheck, base: string): string => `${commit}\0${c.check}\0${c.approved ?? ''}\0${c.command}\0${base}`;
 
 export interface CarriedVerdict { verdict: string; outcome: string; exit: number }
 interface HeavyCarry {
