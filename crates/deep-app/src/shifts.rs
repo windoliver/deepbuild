@@ -47,8 +47,10 @@ pub fn settle(owed: Shifts, mut send: impl FnMut(&'static str, &'static str) -> 
 }
 
 pub fn pressed(owed: Shifts, now: Shifts) -> Shifts {
-    let _ = now;
-    owed
+    Shifts {
+        left: owed.left && !now.left,
+        right: owed.right && !now.right,
+    }
 }
 
 #[cfg(test)]
