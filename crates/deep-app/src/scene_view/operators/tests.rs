@@ -1,5 +1,7 @@
 use super::{scene_of, ONE_PANEL};
-use crate::scene_view::{evaluated, load, lock, maps::Stored, Ask, Labels, Offsets, SceneView, Told};
+use crate::scene_view::{
+    evaluated, load, lock, maps::Stored, Ask, Labels, Offsets, SceneView, Told,
+};
 use deep_gpu::device::{Backend, Gpu};
 use serde_json::{json, Value};
 
