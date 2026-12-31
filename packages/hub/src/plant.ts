@@ -36,6 +36,7 @@ const names = [
   // keeps a budget-only blocker's dependents waiting for the window.
   'starts-before-blockers-done', 'starts-past-check-queue', 'state-from-comment', 'breaker-counts-per-agent', 'waits-for-budget-window',
   'refused-start-no-wait', 'refused-agent-holds-run', 'start-throw-ends-pass', 'failed-start-cleans-earlier-tree',
+  'gone-tree-recorded-path', 'gone-tree-prunes-all', 'gone-tree-ends-pass',
   'planned-paths-unread', 'planned-lines-only', 'planned-paths-held-through-ask', 'planned-globs-as-text',
   'stuck-without-limit', 'stuck-on-silence-alone', 'stuck-counts-sleep', 'stuck-reads-in-pass',
   'run-reads-only-itself', 'map-reads-issue-from-words', 'runs-open-before-map',
