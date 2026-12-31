@@ -14,8 +14,14 @@ pub fn moves(was: Shifts, now: Shifts) -> Vec<(&'static str, &'static str)> {
 }
 
 pub fn told(held: Shifts, code: &str, phase: &str) -> Shifts {
-    let _ = (code, phase);
-    held
+    let down = phase == "down";
+    match code {
+        "ShiftLeft" => Shifts { left: down, ..held },
+        _ => Shifts {
+            right: down,
+            ..held
+        },
+    }
 }
 
 pub fn kept(held: Shifts, keys: bool) -> Shifts {
