@@ -1156,9 +1156,8 @@ impl Hub<'_> {
             self.host_of_panel(panel)?;
         }
         let open = self.join_mut(panel)?.state.is_none();
-        let inside = |[x, y, w, h]: [f64; 4]| {
-            (x..=x + w).contains(&pos[0]) && (y..=y + h).contains(&pos[1])
-        };
+        let inside =
+            |[x, y, w, h]: [f64; 4]| (x..=x + w).contains(&pos[0]) && (y..=y + h).contains(&pos[1]);
         let find = self.offers_find(panel) && inside(self.find_button(panel));
         let over = find || inside(self.join_button(panel));
         if !open || !over {

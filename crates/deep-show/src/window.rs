@@ -289,7 +289,10 @@ fn prompt_card(
     if word.text.is_empty() {
         return;
     }
-    for (r, label) in [(b, word)].into_iter().chain(find.map(|f| (f, find_label()))) {
+    for (r, label) in [(b, word)]
+        .into_iter()
+        .chain(find.map(|f| (f, find_label())))
+    {
         if r != b {
             plate(scene, bounds(r), 6., scene.ink, window);
         }

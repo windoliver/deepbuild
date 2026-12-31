@@ -120,11 +120,15 @@ impl Room {
 
     fn card_waited(&self) -> bool {
         let seat = self.me.wrapping_sub(1);
-        self.found.as_ref().is_some_and(|f| f.waited(seat, &self.seated))
+        self.found
+            .as_ref()
+            .is_some_and(|f| f.waited(seat, &self.seated))
     }
 
     fn mismatch(&self) -> Option<card::Mismatch> {
-        self.found.as_ref()?.mismatch(self.me.wrapping_sub(1), &self.seated)
+        self.found
+            .as_ref()?
+            .mismatch(self.me.wrapping_sub(1), &self.seated)
     }
 
     /// Whether this copy is the room's first player: the lowest seat taken.
@@ -358,7 +362,11 @@ impl Hub<'_> {
             }
             if m.pointer("/closed/reason") == Some(&json!("finds")) {
                 conn.close();
-                return Err(self.refuse(panel, json!("finds"), prompt::closed_for_finds(&cfg.host)));
+                return Err(self.refuse(
+                    panel,
+                    json!("finds"),
+                    prompt::closed_for_finds(&cfg.host),
+                ));
             }
         }
     }
