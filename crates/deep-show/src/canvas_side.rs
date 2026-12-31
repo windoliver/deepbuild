@@ -67,6 +67,7 @@ struct CanvasSide {
     again: BTreeSet<String>,
     reread: bool,
     beside_world: Option<Arc<World>>,
+    listings: BTreeMap<String, String>,
 }
 
 struct Shown {
@@ -219,6 +220,7 @@ fn play_lines<'scope>(
                 let mut hub = hub::Hub::new(&played, startup);
                 hub.run_calls();
                 replayed = side.docs_kept();
+                hub.listings = side.listings.clone();
                 hub.onto(&scenario, startup)
             }
         };
@@ -459,6 +461,7 @@ impl CanvasSide {
             again: BTreeSet::new(),
             reread: false,
             beside_world: None,
+            listings: BTreeMap::new(),
         }
     }
 
@@ -916,7 +919,7 @@ impl CanvasSide {
     /// the side holds after it.
     fn answer(
         &mut self,
-        hub: &hub::Hub,
+        hub: &mut hub::Hub,
         reply: Value,
         doc: Option<&str>,
         scale: f64,
@@ -931,7 +934,13 @@ impl CanvasSide {
                     && !["refused", "no_change", "conflict", "superseded"]
                         .contains(&reply["outcome"].as_str().unwrap_or_default()) =>
             {
-                hub.presented_revision(doc, scale)
+                let listed = hub.closure_listed(doc);
+                let mut presented = hub.presented_revision(doc, scale);
+                if let (Some(presented), Some(listed)) = (&mut presented, listed) {
+                    presented["closure"] = json!(listed);
+                    self.listings.insert(doc.to_string(), listed);
+                }
+                presented
             }
             _ => None,
         };
@@ -1017,6 +1026,7 @@ impl hub::Hub<'_> {
             programs: self.programs,
             sessions: self.sessions,
             clips: self.clips,
+            listings: self.listings,
             panels_shown: self.panels_shown,
             gpu3: self.gpu3,
             looks3: self.looks3,

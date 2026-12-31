@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1059/ac7-taste.test.ts › AC7 #1059.d4e3c62b the check run's pictures of one skinned character's states, and the one taste call on them › AC7 #1059.d4e3c62b the check run draws the idle, walk, run, jump and attack states and a recording of the changes and blends from the renderer's own output, and the recorded call on exactly those says they look right; with none the run is INCONCLUSIVE, never PASS",
+      "note": "",
+      "reason": "retired by #1059: the first draft's hidden rig draws an empty sky in its idle, walk, run and attack stills, so no taste call can be made on its pictures and it reads INCONCLUSIVE; tests/acceptance/1059-redraft-ac7b/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's word, 2026-12-31 ('Merge and retire (Recommended)', picked in the Spark parent session to 'Merge it, and retire the old tests/acceptance/1059/ac7-taste.test.ts through a known-failures entry naming the redraft?', OWNER-WORD spark-decisions-1231b 2026-12-31T19:56:17Z), on the second blind redraft passing on the Mac at PR 6601's head 53e6c53bd6 (RESULT mac1059i 2026-12-31T10:10:29Z, read by coord-test-runs as RESULT-READ mac1059i 2026-12-31T10:11:56Z: Tests 1 passed (1))",
+      "redraft": "tests/acceptance/1059-redraft-ac7b/shown.test.ts"
+    }
+  ]
+}
