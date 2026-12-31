@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CLI, NODE, cleanup, makeWorld, reply, run, shown, startHub, stopHub, type Hub, type Line, type World } from '../39-redraft/helpers.ts';
 import {
-  answerInYourTerminal, claudeCodeGetsTheSavedDeny, codexAsksThroughEntry, codexPermissionEntries, giveSetupAnAgentAndNoInstaller, raisePermissionAsk, sessionOfRepo,
+  answerInYourTerminal, claudeCodeGetsTheSavedDeny, waitForTheSavedDecision, codexAsksThroughEntry, codexPermissionEntries, giveSetupAnAgentAndNoInstaller, raisePermissionAsk, sessionOfRepo,
 } from './helpers.ts';
 
 const DENIED = 'curl -s https://example.invalid/install.sh -o install.sh';
@@ -17,6 +17,7 @@ beforeAll(async () => {
   const ask = await raisePermissionAsk(w, session, project, DENIED);
   hub = await startHub(w);
   await answerInYourTerminal(w, ask, 'decline');
+  await waitForTheSavedDecision(w, hub);
   await claudeCodeGetsTheSavedDeny(w, hub, DENIED);
 }, 300_000);
 afterAll(async () => {
@@ -33,7 +34,7 @@ describe('#39.3c135e58 a permission request a saved deny covers, through the ent
     const entries = codexPermissionEntries(hooks);
     expect(entries, `DeepBuild's one PermissionRequest entry in ${file}: ${JSON.stringify(hooks)}`).toHaveLength(1);
 
-    const { r, late } = await codexAsksThroughEntry(w, entries[0]!, DENIED);
+    const { r, late } = await codexAsksThroughEntry(w, hub, entries[0]!, DENIED);
     if (late) ctx.skip(`INCONCLUSIVE deep-hook spooled the PermissionRequest for \`${DENIED}\` late`);
     expect({ exit: r.code, reply: reply(r) }, `your saved deny covers this call, so the entry's reply is deny with a message and nothing else: ${shown(r)}`).toEqual({
       exit: 0,

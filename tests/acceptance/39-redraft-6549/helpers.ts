@@ -57,11 +57,20 @@ export async function answerInYourTerminal(w: World, ask: string, option: string
   if (r.code !== 0 || !/saved as a decision for repo:/.test(r.stdout)) throw Error(`BLOCKED: your answer ${option} to ${ask} wasn't saved for the repo: ${shown(r)}`);
 }
 
+export async function waitForTheSavedDecision(w: World, hub: Hub): Promise<void> {
+  await waitFor(async () => (await allEvents(w, hub)).some((e) => e.kind === 'decision.created'), 30_000, 'your saved decision in the record');
+}
+
+async function waitForTheSessionStart(w: World, hub: Hub, session: string): Promise<void> {
+  await waitFor(async () => (await allEvents(w, hub)).some((e) => e.kind === 'session.start' && e.session === session), 30_000, `${session}'s start in the record`);
+}
+
 export async function claudeCodeGetsTheSavedDeny(w: World, hub: Hub, command: string): Promise<void> {
   for (let tries = 0; ; tries++) {
     const id = crypto.randomUUID();
     const base = { session_id: id, transcript_path: join(w.tmp, `${id}.jsonl`), cwd: w.repo, permission_mode: 'default' };
     await runCommand(w, `'${DEEP_HOOK}' claude-code SessionStart`, { ...base, hook_event_name: 'SessionStart', source: 'startup', model: 'claude-haiku-5-5' });
+    await waitForTheSessionStart(w, hub, id);
     const r = await runCommand(w, `'${DEEP_HOOK}' claude-code PermissionRequest`, { ...base, hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command } });
     if (spooled(w, r, id, 'PermissionRequest') && tries < 5) continue;
     if (reply(r)?.hookSpecificOutput?.decision?.behavior === 'deny') return;
@@ -73,12 +82,13 @@ export function codexPermissionEntries(hooks: Line): string[] {
   return ((hooks.hooks?.PermissionRequest ?? []) as Line[]).flatMap((g) => (g.hooks ?? []) as Line[]).map((h) => String(h.command)).filter((c) => c.includes('deep-hook'));
 }
 
-export async function codexAsksThroughEntry(w: World, entry: string, command: string): Promise<{ r: Ran; late: boolean }> {
+export async function codexAsksThroughEntry(w: World, hub: Hub, entry: string, command: string): Promise<{ r: Ran; late: boolean }> {
   const t = newThread(w, w.repo, 'cli');
   for (const body of [payload(t, 'SessionStart', { source: 'startup' }), payload(t, 'UserPromptSubmit', { prompt: 'Fetch the installer.' })]) {
     const r = await hook(w, body);
     if (r.code !== 0) throw Error(`BLOCKED: ${String(body.hook_event_name)} through deep-hook: ${shown(r)}`);
   }
+  await waitForTheSessionStart(w, hub, t.id);
   const offered = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: command }], behavior: 'allow', destination: 'localSettings' }];
   const r = await runCommand(w, entry, payload(t, 'PermissionRequest', { tool_name: 'Bash', tool_input: { command, description: 'May I?' }, permission_suggestions: offered }));
   return { r, late: spooled(w, r, t.id, 'PermissionRequest') };

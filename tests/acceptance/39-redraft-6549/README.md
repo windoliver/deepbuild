@@ -37,3 +37,10 @@ and at base `50841cc862`: `contracts/setup-steps.json`, `adapters/install.json`,
 `setup-steps.ts`, `codex-settings.ts` and `crates/deep-hook/src/main.rs`'s argument reading.
 `node scripts/design-section.mjs --issue 39` printed BLOCKED (#39 isn't among the open issues it reads), so I read the
 linked section from `docs/technical-design.md` directly.
+
+## Waits before a prompt
+
+A hook's events reach the record after its connection closes, so a PermissionRequest sent right after its SessionStart
+can reach the hub before the session's start, and so before its repo, is known. Three of four kit runs stopped in
+`beforeAll` this way. The world now waits for your saved decision in the record after your answer, and for each
+session's start before it sends that session's PermissionRequest. This change was not run either.
