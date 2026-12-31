@@ -131,10 +131,38 @@ fn assert_blocked_as_unknown(side: &mut Side, input: &str) {
     }
 }
 
-fn exported(side: &mut Side, evidence: &Store) -> Value {
+fn run_with_a_state_folder(evidence: &Store, documents: &[&Value], last: Value) -> Value {
+    let shows = documents.iter().map(|document| {
+        json!({"call": "deep_show", "at": 0, "session": "sess-alpha", "doc": DOC, "document": document})
+    });
+    let calls: Vec<Value> = shows.chain([last]).collect();
+    let mut scenario = common::scenario(&evidence.0, &[DOC], json!(calls));
+    scenario["state"] = json!(evidence.0.join("state"));
+    scenario["clock"] = json!({"refresh_hz": 60, "lead": 0, "check": 0});
+    let mut replies = common::replies(&scenario);
+    let last = replies.pop().expect("a reply");
+    for shown in &replies {
+        assert_eq!(shown["outcome"], "presented", "{shown}");
+    }
+    last
+}
+
+fn record_the_output_with_no_input(evidence: &Store, output: &str) {
+    let entry = json!({"role": "job_output", "name": "output", "sha256": output, "bytes": 9});
+    let listing = json!({"doc": DOC, "rev": 1, "entries": [entry], "count": 1, "bytes": 9});
+    let event = json!({"kind": "doc.patched", "data": {"doc": format!("doc:{DOC}"), "rev": 1},
+        "evidence": [evidence.keep(&listing)]});
+    let state = evidence.0.join("state");
+    std::fs::create_dir_all(&state).expect("the state folder");
+    let line = format!("{}\n", json!({"event": event}));
+    std::fs::write(state.join("record.jsonl"), line).expect("written");
+}
+
+fn exported(evidence: &Store, documents: &[&Value]) -> Value {
     let out = evidence.0.join("exported");
-    let call = json!({"call": "export", "doc": DOC, "out": out, "video": {"codec": "web"}});
-    let reply = side.line(json!({"call": call}))["reply"].clone();
+    let call =
+        json!({"call": "export", "at": 0, "doc": DOC, "out": out, "video": {"codec": "web"}});
+    let reply = run_with_a_state_folder(evidence, documents, call);
     let written = out.join("index.html").is_file();
     assert_eq!(written, reply["outcome"] == "exported", "{reply}");
     let _ = std::fs::remove_dir_all(&out);
@@ -156,16 +184,16 @@ fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_
     let [source, output, later, before, after] =
         ["a source", "an output", "a later output", "before", "after"]
             .map(|text| common::put(&evidence.0, text.as_bytes()));
-    let board = board_naming(&output, &source, json!("source"));
-    let mut side = open(&evidence, json!([]));
-    let first = shown_as_recorded(&mut side, board.clone());
-    let shown = exported(&mut side, &evidence);
+    let fresh = common::put(&evidence.0, b"a fresh output");
+    let mut board = board_naming(&output, &source, json!("source"));
+    board["assets"]["fresh"] = board["assets"]["output"].clone();
+    board["assets"]["fresh"]["sha256"] = json!(fresh);
+    let shown = exported(&evidence, &[&board]);
     assert_eq!(shown["outcome"], "exported", "{shown}");
     assert!(unproven_in(&shown).is_empty(), "{shown}");
-    drop(side);
 
-    let mut side = open(&evidence, json!([as_older_hubs_recorded(&first)]));
-    let unknown = exported(&mut side, &evidence);
+    record_the_output_with_no_input(&evidence, &output);
+    let unknown = exported(&evidence, &[&board]);
     assert_eq!(unknown["outcome"], "exported", "{unknown}");
     let named = json!(["warning", "output", "source"]);
     assert_eq!(unproven_in(&unknown), [named], "{unknown}");
@@ -179,13 +207,59 @@ fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_
         board["assets"]["other"]["sha256"] = json!(other);
         board
     };
-    shown_as_recorded(&mut side, beside(&before));
-    shown_as_recorded(&mut side, beside(&after));
-    let stale = exported(&mut side, &evidence);
+    let stale = exported(&evidence, &[&beside(&before), &beside(&after)]);
     assert_eq!(stale["outcome"], "blocked", "{stale}");
     let issues = stale["issues"].as_array().expect("what blocks it");
     let entries: Vec<&Value> = issues.iter().map(|i| &i["entry"]).collect();
     assert_eq!(entries, ["later"], "{stale}");
+}
+
+#[test]
+fn an_export_names_each_output_made_from_one_whose_input_cannot_be_shown() {
+    let evidence = Store::new("1790-stale-exports-after-unknown");
+    let [source, output, second, third] = ["a source", "an output", "a second", "a third"]
+        .map(|text| common::put(&evidence.0, text.as_bytes()));
+    let mut board = board_naming(&output, &source, json!("source"));
+    for (name, sha, input) in [
+        ("second", &second, json!("output")),
+        ("third", &third, json!({"file": second})),
+    ] {
+        board["assets"][name] = board["assets"]["output"].clone();
+        board["assets"][name]["sha256"] = json!(sha);
+        board["assets"][name]["made_by"]["input"] = input;
+    }
+    record_the_output_with_no_input(&evidence, &output);
+    let reply = exported(&evidence, &[&board]);
+    assert_eq!(reply["outcome"], "exported", "{reply}");
+    let named = [
+        json!(["warning", "output", "source"]),
+        json!(["warning", "second", "output"]),
+        json!(["warning", "third", "second"]),
+    ];
+    assert_eq!(unproven_in(&reply), named, "{reply}");
+}
+
+#[test]
+fn a_saved_still_names_an_output_whose_input_cannot_be_shown() {
+    let evidence = Store::new("1790-stale-still");
+    let [source, output] =
+        ["a source", "an output"].map(|text| common::put(&evidence.0, text.as_bytes()));
+    let board = board_naming(&output, &source, json!("source"));
+    let saved = || {
+        let press = json!({"call": "input", "at": 705_600_000, "panel": "main",
+            "event": {"type": "action", "action": "save_still"}});
+        let mut reply = run_with_a_state_folder(&evidence, &[&board], press);
+        let card = reply["clip"].take();
+        assert_eq!(card["outcome"], "written", "{card}");
+        card
+    };
+    assert_eq!(saved()["warnings"], Value::Null);
+
+    record_the_output_with_no_input(&evidence, &output);
+    let warned = saved();
+    let first = &warned["warnings"][0];
+    assert_eq!(first["code"], "made_from_unknown", "{warned}");
+    assert_eq!(first["entry"], "output", "{warned}");
 }
 
 #[test]
@@ -537,4 +611,98 @@ fn a_question_an_audit_would_ask_waits_until_the_document_is_no_longer_stale() {
     let fresh = row_of(&mut side, LISTING);
     let asked = fresh["asks"][0]["exception"]["floating"].as_str();
     assert_eq!(asked, Some("vase"), "the question is asked now: {fresh}");
+}
+
+fn a_film_that_speaks_and_cuts_one_take(evidence: &Store, source: &str) -> Value {
+    let (wav, pcm) = common::tone(0.2);
+    let [take, pcm] = [wav, pcm].map(|bytes| common::put(&evidence.0, &bytes));
+    let word = |text: &str, start: i64, end: i64| {
+        let [start, end] = [start, end].map(|hundredths| hundredths * 7_056_000);
+        json!({"text": text, "start": start, "end": end, "phonemes": []})
+    };
+    let words = json!({"kind": "bake.words", "analyzer": "charsiu-aligner@1.0.0", "weights": [],
+        "pcm_sha256": pcm, "frame": 7_056_000, "words": [word("one", 5, 20), word("two", 25, 40)]});
+    let words = evidence.keep(&words);
+    let mut assets = assets(&hash_of("c"), source, json!("source"));
+    let license = assets["source"]["license"].clone();
+    assets["take"] = json!({"sha256": take, "license": license, "attached": [words]});
+    json!({"format": 1, "profile": "film", "title": "A take", "description": "A take spoken, and cut by its words.",
+        "size": [320, 180], "camera": "cam", "requires": {"modules": {"media": "^1"}},
+        "transport": {"frame_rate": [24, 1], "span": "1s", "sample_rate": 48_000},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+            "cut": {"id": "cut", "kind": "cut.words@1", "name": "Cut", "order": "a1", "params": {"recording": "take", "keep": [0]}}},
+        "assets": assets,
+        "script": {"narrator": {"name": "A tone", "license": license},
+            "lines": {"line": {"t": "0.2s", "text": "one two", "recording": {"asset": "take"}}},
+            "captions": {"profile": "netflix-en-adult"}}})
+}
+
+#[test]
+fn the_rows_a_claim_gets_for_its_brief_its_speech_and_its_cuts_are_blocked_while_it_is_stale() {
+    let evidence = Store::new("1790-stale-default-rows");
+    let calls = ["a", "b"].map(|source| {
+        let film = a_film_that_speaks_and_cuts_one_take(&evidence, &hash_of(source));
+        let show = json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC,
+            "document": film, "include": ["issues"]});
+        [show, json!({"call": "verdict", "claim": CLAIM})]
+    });
+    let mut scenario = common::scenario(&evidence.0, &[DOC], json!(calls.concat()));
+    scenario["claims"] = json!({CLAIM: {"session": "sess-alpha", "deliverables": [DOC],
+        "requirements": [], "brief": {}}});
+    let replies = common::replies(&scenario);
+    for shown in [&replies[0], &replies[2]] {
+        assert_eq!(shown["outcome"], "presented", "{shown}");
+    }
+
+    let blocked_as_stale = |judged: &Value| {
+        let rows = judged["requirements"].as_array().expect("rows").iter();
+        let blocked = rows.filter(|r| r["blocked"][0]["code"] == "derived_stale");
+        let mut kinds: Vec<String> = blocked.map(|r| r["kind"].to_string()).collect();
+        kinds.sort();
+        kinds
+    };
+    assert!(blocked_as_stale(&replies[1]).is_empty(), "{}", replies[1]);
+    let withheld = [
+        "cut.heard",
+        "film.audit",
+        "mix.speech_ratio",
+        "narration.transcript@1",
+    ];
+    let withheld = withheld.map(|kind| json!(kind).to_string());
+    assert_eq!(blocked_as_stale(&replies[3]), withheld, "{}", replies[3]);
+}
+
+#[test]
+fn a_still_saved_on_an_indexed_look_is_refused_while_its_document_is_stale() {
+    let mut look = deep_canvas_marks::look::shipped("clean").expect("the clean look");
+    look["basis"] = json!({"indexed": {"size": [160, 100], "scale": 2, "palette": ["ground", "ink"],
+        "tables": {}, "protected": [], "snap": "integer"}});
+    let saved = |name: &str, sources: &[&str]| {
+        let evidence = Store::new(name);
+        let look = evidence.keep(&look);
+        let boards = sources.iter().map(|source| {
+            let mut board = board_made_from(&hash_of(source));
+            let license = board["assets"]["source"]["license"].clone();
+            board["assets"]["inks"] = json!({"sha256": look, "license": license});
+            board["look"] = json!({"asset": "inks@1"});
+            board
+        });
+        let boards: Vec<Value> = boards.collect();
+        let press = json!({"call": "input", "at": 705_600_000, "panel": "main",
+            "event": {"type": "action", "action": "save_still"}});
+        let boards: Vec<&Value> = boards.iter().collect();
+        let card = run_with_a_state_folder(&evidence, &boards, press)["clip"].take();
+        let files = common::walk(&evidence.0.join("state/exports")).len();
+        (card, files)
+    };
+    let (fresh, files) = saved("1790-stale-indexed-fresh", &["a"]);
+    assert_eq!(fresh["outcome"], "written", "{fresh}");
+    assert_eq!(files, 1, "{fresh}");
+
+    let (stale, files) = saved("1790-stale-indexed", &["a", "b"]);
+    assert_eq!(stale["outcome"], "blocked", "{stale}");
+    assert_eq!(stale["code"], "derived_stale", "{stale}");
+    assert_eq!(files, 0, "{stale}");
 }
