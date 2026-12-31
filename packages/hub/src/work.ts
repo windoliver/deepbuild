@@ -1093,6 +1093,7 @@ export class Work {
       const list = attempts.get(n) ?? [];
       const next = approval.agents[list.length % approval.agents.length]!, plan = starts.planHeld(approval, next), held = plan ?? queued;
       const by = held ? undefined : await this.holders.waitsNow(place, n, readAt());
+      if (plan === undefined && queued !== undefined) await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'work.stuck', { kind: 'exception', may_answer: 'trusted_path', question: `The run ${run.ask} is stuck: #${n} waits on ${queued}. Keep trying, or pause the run?`.slice(0, 2000), options: [{ id: 'keep', label: 'Keep trying', decision: 'none' }, { id: 'pause', label: 'Pause the run', decision: 'none' }], recommended: 'keep', deadline: this.o.now() + DAY, fallback: 'you', default: 'keep', provisional: false, owner: 'you', key: key({ kind: 'work.stuck', ask: run.ask, issue: n, at: this.o.now() }), pinned_to: { kind: 'evidence', ref: key({ kind: 'work.stuck', ask: run.ask, issue: n, at: this.o.now() }) } });
       if (held ?? by) { rows.set(n, { ...rows.get(n)!, waits_on: (held ?? by)!, ...(by ? { why: HELD } : {}) }); seen.busy ||= held !== undefined && (plan === undefined || this.awake.soon(starts.planFreeAt(approval, next))); continue; }
       const blocked = unblocks(n);
       const milestone = milestones.get(n);
