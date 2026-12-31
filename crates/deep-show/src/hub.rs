@@ -752,7 +752,7 @@ pub struct Hub<'a> {
     pub sessions: BTreeMap<String, DocSession>,
     /// #1250: each piece's live play as the app keeps it for clips, and each panel's cards.
     pub(crate) clips: crate::clip::Clips,
-    pub(crate) listings: BTreeMap<String, String>,
+    pub(crate) closures: crate::verdict::closure::Closures,
     pub panels_shown: BTreeMap<String, bool>,
     /// The GPU 3D revisions draw on (#378): unopened until the first, `None` inside where there is none.
     pub gpu3: Option<Option<crate::scene3d::Gpu3>>,
@@ -876,7 +876,7 @@ impl<'a> Hub<'a> {
             clips: Default::default(),
             background: Vec::new(),
             panels_shown: BTreeMap::new(),
-            listings: BTreeMap::new(),
+            closures: Default::default(),
             gpu3: None,
             looks3: BTreeMap::new(),
             reduced_motion: false,
