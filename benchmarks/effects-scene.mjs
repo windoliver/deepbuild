@@ -48,7 +48,7 @@ export function effectsDoc(size) {
 
 export function puffedEffectsDoc(size, count, side) {
   const doc = effectsDoc(size);
-  doc.items.spot = { id: 'spot', kind: 'mark.box@1', name: 'spot', order: 'a4', layer: 'main', params: { size: [0.01, 0.01, 0.01], paint: { fill: { role: 'lamp' } } }, at: { pos: [0, 1.5, 2] } };
+  doc.items.spot = { id: 'spot', kind: 'mark.box@1', name: 'spot', order: 'a4', layer: 'main', params: { size: [0.01, 0.01, 0.01], paint: { fill: { role: 'lamp' } } }, at: { pos: [2.54, 2.77, 4.4] } };
   doc.items.sparks.params = { ...doc.items.sparks.params, count, emit: { anchor: 'spot', shape: 'point', rate: count * 20, span: 0.05 }, life: [100, 100],
     motion: { ballistic: { v0: [0, 0], gravity: [0, 0, 0], drag: 0 } }, size: side, opacity: 0.1, draw: 'puff', resolution: 'full' };
   delete doc.items.sparks.at;
@@ -60,8 +60,8 @@ export const effectsLook = () => ({ ...JSON.parse(readFileSync(EFFECTS_LOOK, 'ut
 
 export const unlayered = ({ layers, items, ...doc }) => ({ ...doc, items: Object.fromEntries(Object.entries(items).map(([id, { layer, ...item }]) => [id, item])) });
 
-export function effectTimes(run, dir, size, document = effectsDoc(size), name = `effects-${size[0]}`) {
-  const doc = join(dir, `${name}.json`);
+export function effectTimes(run, dir, size, document = effectsDoc(size)) {
+  const doc = join(dir, `effects-${size[0]}.json`);
   writeFileSync(doc, JSON.stringify(document));
   const look = effectsLook();
   const [answer] = run('deep-gpu', 'run', [JSON.stringify({ out: dir, calls: [{ call: 'view3d', doc, look, size, frames: 60, fps: 60, selection: ['lamp'], timings: true }] })]);

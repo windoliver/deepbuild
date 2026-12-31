@@ -17,7 +17,7 @@ import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from
 import { budgetsText } from '../scripts/budget-tasks.mjs';
 import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, BOX_VERTICES, ballVertices, puffedEffectsDoc, sceneDoc, unlayered } from './effects-scene.mjs';
 import { costsFit, drawReading as at, fitDraws, fitPass, frameShares } from './pass-fit.mjs';
-import { coveredTerm, DRAWS_SIZE, PASS_SIZES, passTerms } from './pass-terms.mjs';
+import { coveredTerm, DRAWS_SIZE, PASS_SIZES, passTerms, pixelsNs } from './pass-terms.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB96D0000000000000000001';
@@ -253,15 +253,19 @@ function guarded(passes, scenes, refused) {
 }
 
 const PARTICLES = 'effects.particles';
-const COVERED_SIZE = [1024, 1024];
-const COVERED_PUFFS = [[16, 256], [64, 256], [256, 256], [1024, 256]];
+const COVERED_SIZE = [1920, 1080];
+const COVERED_DEPTHS = [1, 2, 4, 8];
+const FRAME_WIDE_PX = 2400;
 
-function particlesCovered(dir) {
-  const readings = COVERED_PUFFS.map(([count, side]) => {
-    const times = effectTimes(run, dir, COVERED_SIZE, puffedEffectsDoc(COVERED_SIZE, count, side), `puffs-${count}`);
-    return { count, side, covered: count * side * side, ns: times[PARTICLES] };
+function particlesCovered(dir, term) {
+  const px = COVERED_SIZE[0] * COVERED_SIZE[1];
+  const charged = term.ns_per_pass + pixelsNs(term, px);
+  const readings = COVERED_DEPTHS.map((depth) => {
+    const ns = effectTimes(run, dir, COVERED_SIZE, puffedEffectsDoc(COVERED_SIZE, depth, FRAME_WIDE_PX))[PARTICLES];
+    const covered = depth * px;
+    return { depth, covered, ns, ns_past_terms: ns - charged, ns_per_covered_px: (ns - charged) / covered };
   });
-  return { ns_per_covered_px: coveredTerm(PARTICLES, readings), readings };
+  return { ns_per_covered_px: coveredTerm(PARTICLES, readings), charged_ns: charged, readings };
 }
 
 workloads.costs = () => {
@@ -321,11 +325,9 @@ workloads.costs = () => {
           const { ns_per_pass } = fitPass({ px: 256 * 256, ns: fxSmall.times[pass] }, { px: 1024 * 1024, ns: fxLarge.times[pass] });
           terms[pass] = { ns_per_pass, bytes_per_px: EFFECT_BYTES[pass], ...trafficTerms(pass, EFFECT_RW_BYTES[pass], ns_per_pass, fxSized) };
         }
-        if (terms[PARTICLES]) {
-          const covered = particlesCovered(dir);
-          terms[PARTICLES].ns_per_covered_px = covered.ns_per_covered_px;
-          readings.covered = covered.readings;
-        }
+        const covered = particlesCovered(dir, terms[PARTICLES]);
+        terms[PARTICLES].ns_per_covered_px = covered.ns_per_covered_px;
+        readings.covered = covered.readings;
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -345,20 +347,21 @@ workloads.costs = () => {
 workloads['costs-covered'] = () => {
   const machine = fingerprint();
   if (process.platform !== 'darwin') throw Error('the particles pass is timed on a Mac');
+  const file = JSON.parse(readFileSync(COSTS, 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'deep-canvas-bench-'));
   let covered;
   try {
-    covered = particlesCovered(dir);
+    covered = particlesCovered(dir, file.terms[PARTICLES]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+  console.log(JSON.stringify({ fingerprint: machine, ...covered }));
   if (process.argv.includes('--write')) {
-    if (!references.some((reference) => reference.model === machine.model)) throw Error(`coefficients come from a reference Mac; this is ${machine.model}`);
-    const file = JSON.parse(readFileSync(COSTS, 'utf8'));
+    const { model, chip } = file.fingerprint;
+    if (machine.model !== model || machine.chip !== chip) throw Error(`${COSTS} was measured on a ${model} (${chip}); this is a ${machine.model} (${machine.chip})`);
     file.terms[PARTICLES].ns_per_covered_px = covered.ns_per_covered_px;
     writeFileSync(COSTS, `${JSON.stringify(file, null, 2)}\n`);
   }
-  console.log(JSON.stringify({ fingerprint: machine, ...covered }));
 };
 
 workloads['costs-fit'] = () => costsFit({ costs: COSTS, planted: planted() });

@@ -172,11 +172,14 @@ mod tests {
     }
 
     #[test]
-    fn a_sprite_that_grows_over_its_life_is_charged_its_largest_size() {
-        let keys = json!([{"at": 0, "value": 10}, {"at": 1, "value": 30}]);
-        assert_eq!(
-            particles_pass_ns(&puffs(2, keys, "full")),
-            2.0 * 30.0 * 30.0
-        );
+    fn a_sprite_that_changes_size_over_its_life_is_charged_its_largest_size() {
+        let grows = json!([{"at": 0, "value": 10}, {"at": 1, "value": 30}]);
+        let shrinks = json!([{"at": 0, "value": 30}, {"at": 1, "value": 10}]);
+        for keys in [grows, shrinks] {
+            assert_eq!(
+                particles_pass_ns(&puffs(2, keys, "full")),
+                2.0 * 30.0 * 30.0
+            );
+        }
     }
 }

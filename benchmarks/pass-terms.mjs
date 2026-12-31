@@ -18,13 +18,15 @@ const miss = (points, rate) => points.reduce((s, p) => s + (rate * p.mb - p.us) 
 
 const rounded = (x, digits) => Number(x.toFixed(digits));
 
+export function pixelsNs({ ns_per_px = 0, rw_bytes_per_px = 0, us_per_mb = 0, step_mb = 0, us_per_mb_above = 0 }, px) {
+  const mb = (px * rw_bytes_per_px) / 1e6;
+  return ns_per_px * px + mb * (step_mb > 0 && mb >= step_mb ? us_per_mb_above : us_per_mb) * 1e3;
+}
+
 export function coveredTerm(pass, readings) {
-  const n = readings.length;
-  const mx = readings.reduce((s, r) => s + r.covered, 0) / n;
-  const my = readings.reduce((s, r) => s + r.ns, 0) / n;
-  const slope = readings.reduce((s, r) => s + (r.covered - mx) * (r.ns - my), 0) / readings.reduce((s, r) => s + (r.covered - mx) ** 2, 0);
-  if (!(slope > 0)) throw Error(`${pass}: its time doesn't rise with the pixels its sprites cover: ${JSON.stringify(readings)}`);
-  return Number(slope.toPrecision(3));
+  const rate = readings.reduce((s, r) => s + r.covered * r.ns_past_terms, 0) / readings.reduce((s, r) => s + r.covered ** 2, 0);
+  if (!(rate > 0)) throw Error(`${pass}: its time doesn't rise with the pixels its sprites cover: ${JSON.stringify(readings)}`);
+  return Number(rate.toPrecision(3));
 }
 
 export function passTerms({ pass, rw_bytes_per_px, readings }) {
