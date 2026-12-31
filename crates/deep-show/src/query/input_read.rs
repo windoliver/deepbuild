@@ -444,6 +444,27 @@ mod tests {
     }
 
     #[test]
+    fn a_control_row_a_module_fires_on_the_same_slot_reads_replaced_for_every_kind_the_bake_replaces() {
+        let read = |kind: &str, from: &str| {
+            let slot = |from: &str| {
+                json!({"kind": kind, "step": 3, "target": "puck", "data": {"path": "force"}, "from": from})
+            };
+            let control = slot("control:gas");
+            set_by_module(&json!({"inputs": [control.clone(), slot(from)]}), &control)
+        };
+        assert_eq!(
+            [
+                read("set", "logic:burn"),
+                read("thrust", "logic:burn"),
+                read("lift", "logic:burn"),
+                read("thrust", "control:gas"),
+                read("poke", "logic:burn"),
+            ],
+            [true, true, true, false, false]
+        );
+    }
+
+    #[test]
     fn a_target_is_applied_through_the_bodies_its_kind_names() {
         let (rest, fast) = (json!({"linear": [0, 0, 0]}), json!({"linear": [1, 0, 0]}));
         let run = |mover: &str| {
