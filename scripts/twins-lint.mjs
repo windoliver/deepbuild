@@ -78,6 +78,7 @@ if (listed) {
 const findings = [];
 const whole = new Map();
 const bare = new Set();
+const read = new Set();
 const unread = new Set();
 for (const file of files.filter((path) => /^tests\/acceptance\/[^/]+\/twins\.json$/.test(path)).sort()) {
   const suite = file.slice(0, -'/twins.json'.length);
@@ -96,6 +97,7 @@ for (const file of files.filter((path) => /^tests\/acceptance\/[^/]+\/twins\.jso
     unread.add(suite);
     continue;
   }
+  read.add(suite);
   for (const name of [...new Set(Object.values(twins).flat())].sort()) {
     const folder = `${suite}/twins/${name}`;
     const held = files.filter((path) => path === folder || path.startsWith(`${folder}/`)).map((path) => path.slice(folder.length + 1) || name).filter((path) => path !== 'lines.json').sort();
@@ -122,7 +124,7 @@ for (const folder of bare) {
   else if (bareBase && !bareBase.has(folder)) findings.push(`${finding}; ${BARE} at the merge base doesn't name it, and a twin is never added to the list`);
   else bareLeft++;
 }
-const bareStale = listed ? [...bareList].filter((folder) => !bare.has(folder) && !unread.has(folder.replace(/\/twins\/.*$/, ''))).sort() : [];
+const bareStale = listed ? [...bareList].filter((folder) => !bare.has(folder) && read.has(folder.replace(/\/twins\/.*$/, ''))).sort() : [];
 for (const folder of bareStale) findings.push(`${folder}: named in ${BARE}, but has files or no twins.json names it`);
 const bareFound = findings.length - wholeFound - stale.length - bareStale.length;
 
