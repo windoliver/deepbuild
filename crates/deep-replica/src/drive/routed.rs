@@ -52,10 +52,8 @@ impl Routed {
             let why = json!({"kind": "not_focused", "holder": self.holder});
             return vec![self.router("key", target, why)];
         };
-        let Some(taken) = taken else {
-            return Vec::new();
-        };
-        let wrote = taken["taken"]
+        let none = json!({"taken": []});
+        let wrote = taken.unwrap_or(&none)["taken"]
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or_default();
