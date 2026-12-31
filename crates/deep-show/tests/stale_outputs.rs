@@ -119,15 +119,69 @@ fn forget(evidence: &Store, hash: &str) {
 }
 
 fn assert_blocked_as_unknown(side: &mut Side, input: &str) {
-    for requirement in [LISTING, NUMBERS] {
+    let row = row_of(side, LISTING);
+    assert_eq!(row["result"], "BLOCKED", "{row}");
+    assert_eq!(row["blocked"][0]["code"], "made_from_unknown", "{row}");
+    assert_eq!(row["blocked"][0]["entry"], "output", "{row}");
+    assert_eq!(row["blocked"][0]["input"], input, "{row}");
+    assert!(stale_inputs(&row).is_empty(), "{row}");
+    for requirement in [NUMBERS, FIELDS] {
         let row = row_of(side, requirement);
-        assert_eq!(row["result"], "BLOCKED", "{row}");
-        assert_eq!(row["blocked"][0]["code"], "made_from_unknown", "{row}");
-        assert_eq!(row["blocked"][0]["entry"], "output", "{row}");
-        assert_eq!(row["blocked"][0]["input"], input, "{row}");
-        assert!(stale_inputs(&row).is_empty(), "{row}");
+        assert_ne!(row["result"], "BLOCKED", "{row}");
     }
-    assert_ne!(row_of(side, FIELDS)["result"], "BLOCKED");
+}
+
+fn exported(side: &mut Side, evidence: &Store) -> Value {
+    let out = evidence.0.join("exported");
+    let call = json!({"call": "export", "doc": DOC, "out": out, "video": {"codec": "web"}});
+    let reply = side.line(json!({"call": call}))["reply"].clone();
+    let written = out.join("index.html").is_file();
+    assert_eq!(written, reply["outcome"] == "exported", "{reply}");
+    let _ = std::fs::remove_dir_all(&out);
+    reply
+}
+
+fn unproven_in(reply: &Value) -> Vec<[&Value; 3]> {
+    let warnings = reply["receipt"]["warnings"].as_array();
+    let warnings = warnings.into_iter().flatten();
+    let unproven = warnings.filter(|w| w["code"] == "made_from_unknown");
+    unproven
+        .map(|w| ["severity", "entry", "input"].map(|k| &w[k]))
+        .collect()
+}
+
+#[test]
+fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_it() {
+    let evidence = Store::new("1790-stale-exports");
+    let mut side = open(&evidence, json!([]));
+    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
+    let shown = exported(&mut side, &evidence);
+    assert_eq!(shown["outcome"], "exported", "{shown}");
+    assert!(unproven_in(&shown).is_empty(), "{shown}");
+    drop(side);
+
+    let mut side = open(&evidence, json!([as_older_hubs_recorded(&first)]));
+    let unknown = exported(&mut side, &evidence);
+    assert_eq!(unknown["outcome"], "exported", "{unknown}");
+    let named = [["warning", "output", "source"].map(Value::from)];
+    let read = unproven_in(&unknown);
+    assert_eq!(read, named.each_ref().map(|w| w.each_ref()), "{unknown}");
+
+    let beside = |source: &str| {
+        let mut board = board_made_from(&hash_of("a"));
+        board["assets"]["later"] = board["assets"]["output"].clone();
+        board["assets"]["later"]["sha256"] = json!(hash_of("e"));
+        board["assets"]["later"]["made_by"]["input"] = json!("other");
+        board["assets"]["other"] = board["assets"]["source"].clone();
+        board["assets"]["other"]["sha256"] = json!(hash_of(source));
+        board
+    };
+    shown_as_recorded(&mut side, beside("8"));
+    shown_as_recorded(&mut side, beside("9"));
+    let stale = exported(&mut side, &evidence);
+    assert_eq!(stale["outcome"], "blocked", "{stale}");
+    assert_eq!(stale["issues"].as_array().map(Vec::len), Some(1), "{stale}");
+    assert_eq!(stale["issues"][0]["entry"], "later", "{stale}");
 }
 
 #[test]
