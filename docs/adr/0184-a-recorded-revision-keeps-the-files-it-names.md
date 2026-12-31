@@ -8,18 +8,21 @@ The evidence store's retention pass removes a file 30 days after it was last sto
 
 ## Decision
 
-The pass keeps every file a `doc.patched` event lists as evidence, and every file reached from one: a stored file that starts as JSON is read for hashes, and each file those name is kept and read the same way. That finds an asset a document names, and a take named only by a sound record or a page named only by a shell.
+The pass keeps every file a `doc.patched` event lists as evidence, and the files reached from one: a stored file that starts as JSON is read for hashes, and each file those name is kept and read the same way. That finds an asset a document names, and a take named only by a sound record or a page named only by a shell.
 
 Every recorded revision counts, not only the current one. An undo can return to any revision in the document's count, and nothing yet says how long undo steps are kept.
 
-A revision whose document has already left names nothing, and doesn't stop the pass.
+A pass that can't tell keeps. If a revision, or a stored JSON file one reaches, can't be read whole, the pass removes nothing that no other rule keeps, and the hub's log names the file. If the record's own read fails, the pass stops before it removes anything. Only a file the store's index doesn't hold and the disk doesn't have counts as holding no names: a revision that left before this rule is such, and so is a hash that never was a stored file.
 
 ## Consequences
 
 - Superseded revisions and the assets only they name now stay for good, so the store grows with a document's history. Letting them go waits for a limit on undo steps.
-- When any file is due to leave and nothing else cites it, each pass reads every recorded revision, at the hub's start too. That time isn't measured here.
+- Once any uncited file is 30 days old, and a revision kept by this rule is one, each pass reads every recorded revision, at the hub's start too, before the hub is ready.
 - A file named only inside a stored file that isn't JSON, such as an SVG or a program, isn't found.
+- An asset only a pack's manifest names isn't found, since a document names the pack by its version. The hub fetches a pack's asset into the store when a document names it by hash, so one it holds is found there.
 - What left before this rule doesn't come back.
+- While one revision's file is damaged, every pass keeps all that is due to leave, transcripts included, until its bytes are put back.
+- A file that isn't JSON is read only at its start, so a stored JSON file damaged at its first byte is taken for one.
 - A file due to leave that a patch first names while the pass runs can still be removed.
 
 ## Not decided here

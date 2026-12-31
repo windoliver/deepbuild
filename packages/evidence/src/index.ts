@@ -116,8 +116,8 @@ export interface EvidenceStore {
 }
 
 export class EvidenceError extends Error {
-  constructor(readonly code: 'missing' | 'corrupt' | 'refused', message: string, readonly sha256?: string) {
-    super(message);
+  constructor(readonly code: 'missing' | 'corrupt' | 'refused', message: string, readonly sha256?: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'EvidenceError';
   }
 }
@@ -340,7 +340,7 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
       }
     };
     try { for await (const bytes of consume()) { hash.update(bytes); yield bytes; } }
-    catch (error) { throw new EvidenceError('corrupt', `evidence ${sha} is corrupt or missing: ${error instanceof Error ? error.message : String(error)}`, sha); }
+    catch (error) { throw new EvidenceError('corrupt', `evidence ${sha} is corrupt or missing: ${error instanceof Error ? error.message : String(error)}`, sha, { cause: error }); }
     if (hash.digest('hex') !== sha) throw new EvidenceError('corrupt', `evidence ${sha} is corrupt: its bytes no longer match its hash`, sha);
   }
   const read = async (sha: string): Promise<Uint8Array> => {

@@ -1,7 +1,7 @@
 // The retention pass (design: Evidence): evidence leaves after its retention unless a decision, verdict, claim or open
 // ask cites it, an archive event links it or a recorded revision names it (0184); snapshots nothing holds go (#31).
 import { sha256Hex } from '@deepbuild/contracts';
-import type { EvidenceStore } from '@deepbuild/evidence';
+import { EvidenceError, type EvidenceStore } from '@deepbuild/evidence';
 import type { Checkouts } from '@deepbuild/gate';
 
 interface RetentionOptions {
@@ -27,7 +27,7 @@ export async function retain(o: RetentionOptions): Promise<void> {
   const cited = o.keepNothing ? new Set<string>() : await o.cited(JSON.parse(among) as string[]);
   if (!o.keepNothing) for (const sha of [...await cites("'reading.recorded'"), ...await claimedOrAsked(o, among)]) cited.add(sha);
   const archived = new Set(await cites("'transcript.archived', 'ci.archived'"));
-  if (!o.keepNothing) for (const sha of await namedByRevisions(o, (JSON.parse(among) as string[]).filter((sha) => !cited.has(sha) && !archived.has(sha)))) archived.add(sha);
+  if (!o.keepNothing) for (const sha of await namedByRevisions(o, o.store.expiring().filter((sha) => !cited.has(sha) && !archived.has(sha)))) archived.add(sha);
   const { removed } = await o.store.retain({ cited, archived });
   for (const sha256 of removed) await o.removed(sha256).catch(() => undefined);
   if (held) await pruneSnapshots(o, cited, held.rows).catch(() => undefined);
@@ -39,27 +39,44 @@ async function claimedOrAsked(o: RetentionOptions, among: string): Promise<strin
   return rows.map((r) => r.hash);
 }
 
-async function namedByRevisions(o: RetentionOptions, leaving: readonly string[]): Promise<string[]> {
+async function namedByRevisions(o: RetentionOptions, leaving: readonly string[]): Promise<readonly string[]> {
   if (!leaving.length) return [];
   const rows = (await o.raw("SELECT DISTINCT j.value AS hash FROM events e, json_each(e.evidence) j WHERE e.kind = 'doc.patched' AND e.evidence IS NOT NULL")) as { hash: string }[];
-  const named = new Set(rows.map((r) => r.hash));
-  for (const sha of named) for (const next of await namesInJson(o.store, sha)) named.add(next);
+  const recorded = new Set(rows.map((r) => r.hash));
+  const named = new Set(recorded);
+  for (const sha of named) {
+    const names = await namesIn(o.store, sha, recorded.has(sha));
+    if (!names) {
+      process.stderr.write(`deep hub: the retention pass let nothing go: ${sha}, which a document's revision names, can't be read\n`);
+      return leaving;
+    }
+    for (const name of names) named.add(name);
+  }
   return leaving.filter((sha) => named.has(sha));
 }
 
-async function namesInJson(store: EvidenceStore, sha: string): Promise<Set<string>> {
+async function namesIn(store: EvidenceStore, sha: string, isRevision: boolean): Promise<Set<string> | undefined> {
   const names = new Set<string>();
   let tail: string | undefined;
   try {
     for await (const bytes of store.chunks(sha)) {
       const text = Buffer.from(bytes).toString('latin1');
-      if (tail === undefined && !/^\s*[[{]/.test(text)) break;
+      if (tail === undefined && !isRevision && !/^\s*[[{]/.test(text)) break;
       const read = (tail ?? '') + text;
       for (const [name] of read.matchAll(/[0-9a-f]{64}/g)) names.add(name);
       tail = read.slice(-63);
     }
-  } catch { return names; }
-  return names;
+    return names;
+  } catch (error) {
+    return await holdsNoFile(store, sha, error) ? names : undefined;
+  }
+}
+
+async function holdsNoFile(store: EvidenceStore, sha: string, error: unknown): Promise<boolean> {
+  if (!(error instanceof EvidenceError)) return false;
+  if (error.code !== 'corrupt') return true;
+  const isGone = (error.cause as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
+  return isGone && !await store.get(sha).then(Boolean, () => true);
 }
 
 type Held = { sha: string | null; evidence: string }[];
