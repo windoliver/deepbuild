@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-show (full) and deep-relay with cargo, starts a relay and a door on 127.0.0.1, and drives headless Chrome with WebGPU through the web player", "timed": [], "slow": ["join-after-failed-find.test.ts"] }
