@@ -998,7 +998,10 @@ mod tests {
         assert_eq!(shown["state"], json!("open"), "{shown}");
         assert_eq!(shown["find"], Value::Null, "{shown}");
         let opened = live.join("", [7; 16], false);
-        assert!(opened["url"].is_string(), "a link's Join still opens: {opened}");
+        assert!(
+            opened["url"].is_string(),
+            "a link's Join still opens: {opened}"
+        );
     }
 
     #[test]
@@ -1012,12 +1015,20 @@ mod tests {
         let hello = json!({"hello": {"protocol": wire::PROTOCOL3,
             "digest": wire::digest_of(wire::PROTOCOL3), "limits": limits}});
         let sent = live.control(&hello.to_string(), 0.0);
-        assert!(sent["send"].as_str().is_some_and(|s| s.contains("find")), "{sent}");
+        assert!(
+            sent["send"].as_str().is_some_and(|s| s.contains("find")),
+            "{sent}"
+        );
         live.control(&json!({"closed": {"reason": "finds"}}).to_string(), 0.0);
         live.disconnected();
         let shown = live.prompt();
         assert_eq!(shown["refused"], json!("finds"), "{shown}");
-        assert!(shown["text"].as_str().is_some_and(|t| t.contains("find a room")), "{shown}");
+        assert!(
+            shown["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("find a room")),
+            "{shown}"
+        );
     }
 
     #[test]
