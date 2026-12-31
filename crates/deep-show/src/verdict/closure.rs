@@ -31,9 +31,8 @@ fn last_named_in(state: &Path, doc: &str) -> Vec<String> {
         let event = &line["event"];
         event["kind"] == "doc.patched" && event["data"]["doc"] == *subject
     });
-    newest.map_or_else(Vec::new, |line| {
-        crate::strings_in(line["event"].get("evidence"))
-    })
+    let named = newest.as_ref().and_then(|line| line["event"].get("evidence"));
+    crate::strings_in(named)
 }
 
 impl Hub<'_> {
