@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{json, Value};
 
 pub const KIND: &str = "document.closure";
-pub const DESCRIPTION: &str = "Compares what the revision needs to evaluate with its closure listing, or with the one listing names: an asset, a pack version or a job's output the listing lacks is raised by its role and its hash.";
+pub const DESCRIPTION: &str = "Compares what the revision needs to evaluate with its closure listing, or with the one listing names: an asset, a pack version or a job's output the listing lacks is raised by its role and its hash, and an output made from an input that has changed since is raised as derived_stale.";
 pub const UNLISTED: &str = "document.closure_unlisted";
 pub const STALE: &str = "derived_stale";
 
@@ -42,7 +42,15 @@ pub fn distinct(mut entries: Vec<Entry>) -> Vec<Entry> {
         .collect();
     entries.retain(|e| e.role != ASSET || !made.contains(&e.sha256));
     entries.sort();
-    entries.dedup_by(|later, first| later.role == first.role && later.sha256 == first.sha256);
+    entries.dedup_by(|later, first| {
+        let same = later.role == first.role && later.sha256 == first.sha256;
+        if same {
+            first.made_from.append(&mut later.made_from);
+            first.made_from.sort();
+            first.made_from.dedup();
+        }
+        same
+    });
     entries
 }
 
@@ -78,20 +86,48 @@ pub fn unlisted<'e>(needed: &'e [Entry], listing: &Value) -> Vec<&'e Entry> {
         .collect()
 }
 
-pub fn made_from(listing: &Value, name: &str, sha256: &str) -> Option<Vec<Input>> {
-    let rows = listing["entries"].as_array()?;
-    let kept = rows
-        .iter()
-        .find(|e| e["role"] == JOB_OUTPUT && e["name"] == name && e["sha256"] == sha256)?;
-    let inputs = kept["made_from"].as_array()?.iter();
-    inputs
-        .map(|i| {
-            Some(Input {
-                name: i["name"].as_str()?.to_string(),
-                sha256: i["sha256"].as_str()?.to_string(),
+fn changed_names<'e>(
+    outputs: &[&'e Entry],
+    held: &BTreeMap<String, String>,
+    follows_outputs: bool,
+) -> BTreeSet<&'e str> {
+    let mut changed: BTreeSet<&str> = BTreeSet::new();
+    loop {
+        let more: Vec<&str> = outputs
+            .iter()
+            .filter(|e| !changed.contains(e.name.as_str()))
+            .filter(|e| {
+                e.made_from.iter().any(|i| {
+                    let now = held.get(&i.name);
+                    now.is_some_and(|now| *now != i.sha256)
+                        || (follows_outputs && changed.contains(i.name.as_str()))
+                })
             })
-        })
-        .collect()
+            .map(|e| e.name.as_str())
+            .collect();
+        if more.is_empty() {
+            return changed;
+        }
+        changed.extend(more);
+    }
+}
+
+fn in_run_order(mut waiting: Vec<&Entry>) -> Vec<&Entry> {
+    let mut out = Vec::new();
+    while !waiting.is_empty() {
+        let unrun: BTreeSet<&str> = waiting.iter().map(|e| e.name.as_str()).collect();
+        let (later, ready): (Vec<&Entry>, Vec<&Entry>) = waiting
+            .into_iter()
+            .partition(|e| e.made_from.iter().any(|i| unrun.contains(i.name.as_str())));
+        let in_a_cycle = ready.is_empty();
+        out.extend(ready);
+        if in_a_cycle {
+            out.extend(later);
+            break;
+        }
+        waiting = later;
+    }
+    out
 }
 
 pub fn stale(
@@ -99,26 +135,16 @@ pub fn stale(
     held: &BTreeMap<String, String>,
     follows_outputs: bool,
 ) -> Vec<Stale> {
-    let mut waiting: Vec<&Entry> = entries.iter().filter(|e| e.role == JOB_OUTPUT).collect();
-    let (mut marked, mut out) = (BTreeSet::new(), Vec::new());
-    while !waiting.is_empty() {
-        let unread: BTreeSet<&str> = waiting.iter().map(|e| e.name.as_str()).collect();
-        let (later, ready): (Vec<&Entry>, Vec<&Entry>) = waiting
-            .into_iter()
-            .partition(|e| e.made_from.iter().any(|i| unread.contains(i.name.as_str())));
-        if ready.is_empty() {
-            break;
-        }
-        for entry in ready {
-            for input in &entry.made_from {
-                let Some(now) = held.get(&input.name) else {
-                    continue;
-                };
-                let through = follows_outputs && marked.contains(input.name.as_str());
-                if *now == input.sha256 && !through {
-                    continue;
-                }
-                marked.insert(entry.name.as_str());
+    let outputs: Vec<&Entry> = entries.iter().filter(|e| e.role == JOB_OUTPUT).collect();
+    let changed = changed_names(&outputs, held, follows_outputs);
+    let mut out = Vec::new();
+    for entry in in_run_order(outputs) {
+        for input in &entry.made_from {
+            let Some(now) = held.get(&input.name) else {
+                continue;
+            };
+            let through = follows_outputs && changed.contains(input.name.as_str());
+            if *now != input.sha256 || through {
                 out.push(Stale {
                     entry: entry.name.clone(),
                     input: input.name.clone(),
@@ -127,7 +153,6 @@ pub fn stale(
                 });
             }
         }
-        waiting = later;
     }
     out
 }
@@ -189,11 +214,27 @@ mod tests {
     }
 
     #[test]
-    fn a_listing_gives_back_what_each_output_was_made_from() {
-        let listed = listing("doc", 1, &[made("out", "bb", "src", "aa")]);
-        let inputs = made_from(&listed, "out", "bb");
-        assert_eq!(inputs, Some(made("out", "bb", "src", "aa").made_from));
-        assert_eq!(made_from(&listed, "out", "cc"), None);
+    fn two_outputs_of_one_content_are_one_entry_made_from_both_inputs() {
+        let two = vec![made("a", "bb", "x", "x1"), made("b", "bb", "y", "y1")];
+        let held = [("a", "bb"), ("b", "bb"), ("x", "x1"), ("y", "y2")];
+        assert_eq!(stale_names(&two, &held), ["b"]);
+        let listed = listing("doc", 1, &distinct(two));
+        assert_eq!(listed["count"], 1);
+        assert_eq!(
+            listed["entries"][0]["made_from"],
+            json!([{"name": "x", "sha256": "x1"}, {"name": "y", "sha256": "y1"}])
+        );
+    }
+
+    #[test]
+    fn a_changed_source_marks_every_output_of_a_cycle_it_feeds() {
+        let mut fed = made("b", "b1", "a", "a1");
+        fed.made_from.extend(made("b", "b1", "src", "s1").made_from);
+        let cycle = [made("a", "a1", "b", "b1"), fed];
+        let held = [("a", "a1"), ("b", "b1"), ("src", "s1")];
+        assert!(stale_names(&cycle, &held).is_empty());
+        let held = [("a", "a1"), ("b", "b1"), ("src", "s2")];
+        assert_eq!(stale_names(&cycle, &held), ["a", "b", "b"]);
     }
 
     #[test]

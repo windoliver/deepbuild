@@ -722,8 +722,8 @@ pub struct Hub<'a> {
     pub unread: BTreeMap<String, String>,
     /// The clock's time, in flicks: a read shows what is current then.
     pub now: i64,
+    /// When each writer's patches were checked, and the shared documents it wrote, for its quota.
     pub applied_at: BTreeMap<String, Vec<i64>>,
-    /// The shared documents each writer has written, for its quota.
     pub written: BTreeMap<String, std::collections::BTreeSet<String>>,
     pub look: Look,
     /// #464: the document's look as defined, for its print fields; and the GPU snapshots this

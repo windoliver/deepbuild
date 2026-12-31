@@ -1017,6 +1017,7 @@ impl hub::Hub<'_> {
             programs: self.programs,
             sessions: self.sessions,
             clips: self.clips,
+            closures: self.closures,
             panels_shown: self.panels_shown,
             gpu3: self.gpu3,
             looks3: self.looks3,

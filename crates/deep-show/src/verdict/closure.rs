@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use deep_canvas::closure::{
-    distinct, listing, made_from, stale, unlisted, Entry, Input, Stale, ASSET, JOB_OUTPUT, KIND,
+    distinct, listing, stale, unlisted, Entry, Input, Stale, ASSET, JOB_OUTPUT, KIND,
     PACK, STALE, UNLISTED,
 };
 use deep_canvas::document::elements_in;
@@ -19,7 +19,8 @@ const CHECK_STORES_ITS_MARKS: bool = cfg!(feature = "test-closure-check-stores-s
 
 #[derive(Default)]
 pub(crate) struct Closures {
-    listings: Vec<String>,
+    listed: Option<String>,
+    entered: BTreeMap<(String, String), Input>,
     marks: Vec<Stale>,
 }
 
@@ -28,6 +29,30 @@ fn held_by(doc: &Value) -> BTreeMap<String, String> {
     records
         .filter_map(|(id, r)| Some((id.clone(), r["sha256"].as_str()?.to_string())))
         .collect()
+}
+
+fn input_references(record: &Value) -> Vec<String> {
+    match &record["made_by"]["input"] {
+        Value::String(one) => vec![one.clone()],
+        Value::Object(by_name) => {
+            let hashes = by_name.values().filter_map(Value::as_str);
+            hashes.filter(|s| is_name(s)).map(String::from).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn input_held(doc: &Value, output: &str, reference: &str) -> Option<Input> {
+    let assets = doc["assets"].as_object()?;
+    let by_id = assets.get_key_value(reference);
+    let (name, record) = by_id.or_else(|| {
+        let mut others = assets.iter().filter(|(id, _)| *id != output);
+        others.find(|(_, r)| r["sha256"] == reference)
+    })?;
+    Some(Input {
+        name: name.clone(),
+        sha256: record["sha256"].as_str()?.to_string(),
+    })
 }
 
 fn stale_issue(doc: &str, mark: &Stale) -> Value {
@@ -56,18 +81,26 @@ impl Hub<'_> {
         }
     }
 
-    fn closure_needs(&self, doc: &Value, follows_references: bool) -> Vec<Entry> {
+    fn closure_records(&self, id: &str, doc: &Value) -> Vec<Entry> {
         let mut out = Vec::new();
-        let mut recorded = BTreeSet::new();
-        for (id, record) in doc["assets"].as_object().into_iter().flatten() {
+        for (name, record) in doc["assets"].as_object().into_iter().flatten() {
             let Some(sha) = record["sha256"].as_str().filter(|s| is_name(s)) else {
                 continue;
             };
             let made = record.get("made_by").is_some();
             let role = if made { JOB_OUTPUT } else { ASSET };
-            recorded.insert(sha.to_string());
-            out.push(self.closure_entry(role, id, sha));
+            let inputs = self.closure_inputs(id, doc, name, record);
+            out.push(Entry {
+                made_from: inputs.into_iter().map(|(_, input)| input).collect(),
+                ..self.closure_entry(role, name, sha)
+            });
         }
+        out
+    }
+
+    fn closure_needs(&self, id: &str, doc: &Value, follows_references: bool) -> Vec<Entry> {
+        let mut out = self.closure_records(id, doc);
+        let recorded: BTreeSet<String> = out.iter().map(|e| e.sha256.clone()).collect();
         if follows_references {
             let named_by_items = crate::extended::hashes(doc, false)
                 .into_iter()
@@ -114,7 +147,9 @@ impl Hub<'_> {
     }
 
     pub(crate) fn show_with_closure(&mut self, show: &Show) -> Value {
+        self.closure_enter(&show.doc);
         let mut reply = self.show_call(show);
+        self.closure_enter(&show.doc);
         if reply["outcome"] == "presented" {
             if let Some(listing) = self.closure_listed(&show.doc) {
                 reply["closure"] = json!(listing);
@@ -123,40 +158,62 @@ impl Hub<'_> {
         reply
     }
 
-    fn closure_inputs(&self, id: &str, doc: &Value, output: &Entry) -> Vec<Input> {
-        let kept = self.closures.get(id).into_iter().flat_map(|c| &c.listings);
-        let entered = kept
-            .rev()
-            .filter_map(|sha| self.closure_read(sha))
-            .find_map(|listed| made_from(&listed, &output.name, &output.sha256));
-        entered.unwrap_or_else(|| {
-            let named = doc["assets"][&output.name]["made_by"]["input"].as_str();
-            let held = named.and_then(|name| {
-                Some(Input {
-                    name: name.to_string(),
-                    sha256: held_by(doc).remove(name)?,
-                })
-            });
-            held.into_iter().collect()
-        })
+    fn closure_inputs(
+        &self,
+        id: &str,
+        doc: &Value,
+        output: &str,
+        record: &Value,
+    ) -> Vec<((String, String), Input)> {
+        let sha = record["sha256"].as_str().unwrap_or_default();
+        let entered = self.closures.get(id).map(|c| &c.entered);
+        let references = input_references(record).into_iter();
+        references
+            .filter_map(|reference| {
+                let held = input_held(doc, output, &reference);
+                let key = (sha.to_string(), reference);
+                let first = entered.and_then(|e| e.get(&key)).cloned();
+                Some((key, first.or(held)?))
+            })
+            .collect()
     }
 
-    fn closure_entries(&self, id: &str, doc: &Value, follows_references: bool) -> Vec<Entry> {
-        let mut entries = self.closure_needs(doc, follows_references);
-        for entry in entries.iter_mut().filter(|e| e.role == JOB_OUTPUT) {
-            entry.made_from = self.closure_inputs(id, doc, entry);
+    fn closure_enter(&mut self, id: &str) {
+        let Some(current) = self.current_of(id) else {
+            return;
+        };
+        let records = current.doc["assets"].as_object().into_iter().flatten();
+        let inputs: Vec<_> = records
+            .flat_map(|(name, record)| self.closure_inputs(id, current.doc, name, record))
+            .collect();
+        let closures = self.closures.entry(id.to_string()).or_default();
+        for (key, input) in inputs {
+            closures.entered.entry(key).or_insert(input);
         }
-        entries
+        if CHECK_STORES_ITS_MARKS {
+            let mut marks = self.closure_marks(id);
+            let stored = &mut self.closures.entry(id.to_string()).or_default().marks;
+            marks.retain(|m| !stored.contains(m));
+            stored.append(&mut marks);
+        }
+    }
+
+    fn closure_marks(&self, id: &str) -> Vec<Stale> {
+        let Some(current) = self.current_of(id) else {
+            return Vec::new();
+        };
+        let records = self.closure_records(id, current.doc);
+        stale(&records, &held_by(current.doc), CHECK_FOLLOWS_OUTPUTS)
     }
 
     fn closure_listed(&mut self, doc: &str) -> Option<String> {
         if self.scenario.evidence.as_os_str().is_empty() {
             return None;
         }
+        self.closure_enter(doc);
         let current = self.current_of(doc)?;
-        let entries = self.closure_entries(doc, current.doc, LISTER_FOLLOWS_REFERENCES);
-        let marks = stale(&entries, &held_by(current.doc), CHECK_FOLLOWS_OUTPUTS);
-        let last = self.closures.get(doc).and_then(|c| c.listings.last());
+        let entries = self.closure_needs(doc, current.doc, LISTER_FOLLOWS_REFERENCES);
+        let last = self.closures.get(doc).and_then(|c| c.listed.as_ref());
         let kept = last.filter(|sha| {
             self.closure_read(sha).is_some_and(|listed| {
                 let first = listed["rev"].as_u64().unwrap_or(current.rev);
@@ -171,28 +228,21 @@ impl Hub<'_> {
             }
         };
         let closures = self.closures.entry(doc.to_string()).or_default();
-        if closures.listings.last() != Some(&sha) {
-            closures.listings.push(sha.clone());
-        }
-        if CHECK_STORES_ITS_MARKS {
-            let new = marks.into_iter().filter(|m| !closures.marks.contains(m));
-            let new: Vec<Stale> = new.collect();
-            closures.marks.extend(new);
-        }
+        closures.listed = Some(sha.clone());
         Some(sha)
     }
 
-    fn closure_stale(&self, id: &str) -> Vec<Stale> {
-        let Some(current) = self.current_of(id).filter(|_| CHECK_COMPARES_INPUTS) else {
+    fn closure_stale(&mut self, id: &str) -> Vec<Stale> {
+        self.closure_enter(id);
+        if !CHECK_COMPARES_INPUTS {
             return Vec::new();
-        };
-        let entries = self.closure_entries(id, current.doc, true);
-        let marks = stale(&entries, &held_by(current.doc), CHECK_FOLLOWS_OUTPUTS);
+        }
         let stored = self.closures.get(id).map(|c| c.marks.clone());
-        stored.filter(|m| !m.is_empty()).unwrap_or(marks)
+        let stored = stored.filter(|marks| !marks.is_empty());
+        stored.unwrap_or_else(|| self.closure_marks(id))
     }
 
-    pub(crate) fn closure_blocks(&self, doc: &str) -> Option<Value> {
+    pub(crate) fn closure_blocks(&mut self, doc: &str) -> Option<Value> {
         let marks = self.closure_stale(doc);
         let issues: Vec<Value> = marks.iter().map(|m| stale_issue(doc, m)).collect();
         (!issues.is_empty()).then(|| {
@@ -230,7 +280,7 @@ impl Hub<'_> {
             let Some(current) = self.current_of(doc) else {
                 continue;
             };
-            let needed = self.closure_needs(current.doc, true);
+            let needed = self.closure_needs(doc, current.doc, true);
             let lacking = unlisted(&needed, &listed);
             issues.extend(lacking.into_iter().map(|e| issue_of(doc, e)));
             let marks = self.closure_stale(doc);
