@@ -1,4 +1,5 @@
 use deep_canvas_input::actions::{controls, Spec};
+use deep_shell::ui::test::TestWindowExt as _;
 use deep_shell::ui::{Keystroke, Modifiers};
 use serde_json::{json, Value};
 
