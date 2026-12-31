@@ -86,7 +86,8 @@ mod tests {
     #[test]
     fn an_entry_the_listing_lacks_is_unlisted_by_role_and_hash() {
         let needed = vec![entry(ASSET, "aa", "img"), entry(PACK, "aa", "acme/p@1.0.0")];
-        let listed = json!({"entries": [{"role": "asset", "name": "other", "sha256": "aa", "bytes": 3}]});
+        let listed =
+            json!({"entries": [{"role": "asset", "name": "other", "sha256": "aa", "bytes": 3}]});
         assert_eq!(unlisted(&needed, &listed), vec![&needed[1]]);
     }
 }

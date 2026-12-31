@@ -1234,16 +1234,6 @@ impl<'a> Hub<'a> {
 
     /// A deep_show or deep show call's reply, on a shared document or a sole writer's.
     pub fn show_call(&mut self, show: &Show) -> Value {
-        let mut reply = self.show_reply(show);
-        if reply["outcome"] == "presented" {
-            if let Some(listing) = self.closure_listed(&show.doc) {
-                reply["closure"] = json!(listing);
-            }
-        }
-        reply
-    }
-
-    fn show_reply(&mut self, show: &Show) -> Value {
         // #140: every deep_show reply names the backends that fed it.
         if self.shared.contains_key(&show.doc) {
             return crate::seams::named(self.show_shared(show));
@@ -1296,7 +1286,7 @@ impl<'a> Hub<'a> {
             self.vias.insert(show.doc.clone(), show.via.clone());
         }
         let mut reply = match call {
-            Call::Show(show) => self.show_call(show),
+            Call::Show(show) => self.show_with_closure(show),
             Call::Close(doc) => self.close(doc),
             Call::SessionTable => crate::states::table(),
             Call::Mode(show, args) => {

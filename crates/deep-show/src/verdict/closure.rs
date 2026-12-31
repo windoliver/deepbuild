@@ -9,7 +9,7 @@ use deep_canvas::stored::is_name;
 use serde_json::{json, Value};
 
 use crate::evidence;
-use crate::hub::{Claim, Hub, Requirement};
+use crate::hub::{Claim, Hub, Requirement, Show};
 
 const LISTER_FOLLOWS_REFERENCES: bool = !cfg!(feature = "test-closure-lister-follows-nothing");
 
@@ -87,7 +87,17 @@ impl Hub<'_> {
         distinct(out)
     }
 
-    pub(crate) fn closure_listed(&self, doc: &str) -> Option<String> {
+    pub(crate) fn show_with_closure(&mut self, show: &Show) -> Value {
+        let mut reply = self.show_call(show);
+        if reply["outcome"] == "presented" {
+            if let Some(listing) = self.closure_listed(&show.doc) {
+                reply["closure"] = json!(listing);
+            }
+        }
+        reply
+    }
+
+    fn closure_listed(&self, doc: &str) -> Option<String> {
         if self.scenario.evidence.as_os_str().is_empty() {
             return None;
         }
