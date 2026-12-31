@@ -36,6 +36,7 @@ export interface GateOptions {
   stacked?(folder: string): boolean;
   /** Each program a check's command names, with its reading (#2060); a runner without it reads none. */
   programs?(command: string, checkout: string, read: Map<string, string>): Promise<[string, string][]>;
+  packageScript?(command: string, cwd: string): Promise<{ lines: string[] } | null>;
   /** Resolves with the run's outcome once it has finished. */
   ended(run: string): Promise<string>;
   /**

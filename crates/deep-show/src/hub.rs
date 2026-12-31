@@ -722,9 +722,8 @@ pub struct Hub<'a> {
     pub unread: BTreeMap<String, String>,
     /// The clock's time, in flicks: a read shows what is current then.
     pub now: i64,
-    /// When each writer's applied patches were checked, for its quota.
+    /// When each writer's patches were checked, and the shared documents it wrote, for its quota.
     pub applied_at: BTreeMap<String, Vec<i64>>,
-    /// The shared documents each writer has written, for its quota.
     pub written: BTreeMap<String, std::collections::BTreeSet<String>>,
     pub look: Look,
     /// #464: the document's look as defined, for its print fields; and the GPU snapshots this
@@ -753,7 +752,7 @@ pub struct Hub<'a> {
     pub sessions: BTreeMap<String, DocSession>,
     /// #1250: each piece's live play as the app keeps it for clips, and each panel's cards.
     pub(crate) clips: crate::clip::Clips,
-    /// Panels a `panel` call showed or hid.
+    pub(crate) listings: BTreeMap<String, String>,
     pub panels_shown: BTreeMap<String, bool>,
     /// The GPU 3D revisions draw on (#378): unopened until the first, `None` inside where there is none.
     pub gpu3: Option<Option<crate::scene3d::Gpu3>>,
@@ -877,6 +876,7 @@ impl<'a> Hub<'a> {
             clips: Default::default(),
             background: Vec::new(),
             panels_shown: BTreeMap::new(),
+            listings: BTreeMap::new(),
             gpu3: None,
             looks3: BTreeMap::new(),
             reduced_motion: false,
@@ -1286,7 +1286,7 @@ impl<'a> Hub<'a> {
             self.vias.insert(show.doc.clone(), show.via.clone());
         }
         let mut reply = match call {
-            Call::Show(show) => self.show_call(show),
+            Call::Show(show) => self.show_with_closure(show),
             Call::Close(doc) => self.close(doc),
             Call::SessionTable => crate::states::table(),
             Call::Mode(show, args) => {

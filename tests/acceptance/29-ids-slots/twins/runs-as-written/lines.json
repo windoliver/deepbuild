@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/hook-replies.ts": [
+    {
+      "find": [
+        "  if ((!meta.heavy && !retried) || command === undefined || plant === 'runs-matched-as-written') return ruled;"
+      ],
+      "wrong": [
+        "  if (true) return ruled;"
+      ]
+    }
+  ]
+}
