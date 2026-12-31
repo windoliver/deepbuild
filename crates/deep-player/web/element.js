@@ -1346,7 +1346,7 @@ class DeepPlayer extends HTMLElement {
     // them; a key a script dispatched is left alone.
     const keys = (e) => { if (e.isTrusted && this.#player.net_key(e.key)) e.preventDefault(); };
     ws.addEventListener('open', () => { timer = setInterval(tick, 8); window.addEventListener('keydown', keys); document.addEventListener('visibilitychange', shown); });
-    ws.addEventListener('close', () => { clearInterval(timer); window.removeEventListener('keydown', keys); document.removeEventListener('visibilitychange', shown); this.#player.net_disconnected(); if (JSON.parse(this.#player.join_prompt()).state === 'open') this.#socket = null; this.#notify(0); this.#lags([]); this.#prompt(); });
+    ws.addEventListener('close', () => { if (JSON.parse(this.#player.join_prompt()).state === 'open') this.#socket = null; clearInterval(timer); window.removeEventListener('keydown', keys); document.removeEventListener('visibilitychange', shown); this.#player.net_disconnected(); this.#notify(0); this.#lags([]); this.#prompt(); });
   }
 
   #lags(rows) {
