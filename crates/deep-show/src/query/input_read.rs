@@ -247,7 +247,7 @@ impl Hub<'_> {
     fn pushed_by(&self, doc: &str, world: &str) -> BTreeMap<String, Vec<String>> {
         let world = self.world_of(doc, world).map(|(_, w)| w);
         let forces = world.into_iter().flat_map(|w| w.forces);
-        forces.map(|(id, force)| (id, force.applies_to)).collect()
+        forces.map(|(id, _)| (id, Vec::new())).collect()
     }
 
     fn derived_by(
