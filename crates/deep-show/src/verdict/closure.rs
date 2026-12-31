@@ -1,0 +1,143 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+
+use deep_canvas::closure::{
+    distinct, listing, unlisted, Entry, ASSET, JOB_OUTPUT, KIND, PACK, UNLISTED,
+};
+use deep_canvas::document::elements_in;
+use deep_canvas::stored::is_name;
+use serde_json::{json, Value};
+
+use crate::evidence;
+use crate::hub::{Claim, Hub, Requirement};
+
+const LISTER_FOLLOWS_REFERENCES: bool = !cfg!(feature = "test-closure-lister-follows-nothing");
+
+fn issue_of(doc: &str, entry: &Entry) -> Value {
+    json!({"check": KIND, "code": UNLISTED, "severity": "error", "doc": doc, "ids": [],
+           "role": entry.role, "name": entry.name, "sha256": entry.sha256,
+           "what": format!("the revision needs the {} {}, and its closure listing lacks it", entry.role, entry.sha256),
+           "fix": "List the entry by its role and hash: show the revision again, or name a listing that holds it."})
+}
+
+impl Hub<'_> {
+    fn closure_entry(&self, role: &'static str, name: &str, sha: &str) -> Entry {
+        let kept = fs::metadata(evidence::file_of(&self.scenario.evidence, sha));
+        Entry {
+            role,
+            sha256: sha.to_string(),
+            name: name.to_string(),
+            bytes: kept.map_or(0, |file| file.len()),
+        }
+    }
+
+    fn closure_needs(&self, doc: &Value, follows_references: bool) -> Vec<Entry> {
+        let mut out = Vec::new();
+        let mut recorded = BTreeSet::new();
+        for (id, record) in doc["assets"].as_object().into_iter().flatten() {
+            let Some(sha) = record["sha256"].as_str().filter(|s| is_name(s)) else {
+                continue;
+            };
+            let made = record.get("made_by").is_some();
+            let role = if made { JOB_OUTPUT } else { ASSET };
+            recorded.insert(sha.to_string());
+            out.push(self.closure_entry(role, id, sha));
+        }
+        if follows_references {
+            let named_by_items = crate::extended::hashes(doc, false)
+                .into_iter()
+                .filter(|(item, _, sha)| !item.is_empty() && !recorded.contains(sha));
+            for (_, path, sha) in named_by_items {
+                out.push(self.closure_entry(ASSET, &path, &sha));
+            }
+        }
+        let mut reached = BTreeSet::new();
+        let mut next: Vec<String> = elements_in(doc.get("packs"))
+            .filter_map(|p| p.as_str().map(str::to_string))
+            .collect();
+        while let Some(reference) = next.pop() {
+            let Some(manifest) = crate::packs::manifest_of(&reference) else {
+                continue;
+            };
+            let id = manifest["id"].as_str().unwrap_or_default();
+            let version = manifest["version"].as_str().unwrap_or_default();
+            let name = format!("{id}@{version}");
+            if !reached.insert(name.clone()) {
+                continue;
+            }
+            let digest = deep_canvas::document::packs::digest(&manifest);
+            out.push(Entry {
+                role: PACK,
+                sha256: digest.trim_start_matches("d1:").to_string(),
+                bytes: manifest.to_string().len() as u64,
+                name: name.clone(),
+            });
+            if !follows_references {
+                continue;
+            }
+            for asset in elements_in(manifest.get("assets")) {
+                let path = asset["path"].as_str().unwrap_or_default();
+                if let Some(sha) = asset["sha256"].as_str().filter(|s| is_name(s)) {
+                    out.push(self.closure_entry(ASSET, &format!("{name}:{path}"), sha));
+                }
+            }
+            let requires = elements_in(manifest["requires"].get("packs"));
+            next.extend(requires.filter_map(|p| p.as_str().map(str::to_string)));
+        }
+        distinct(out)
+    }
+
+    pub(crate) fn closure_listed(&self, doc: &str) -> Option<String> {
+        if self.scenario.evidence.as_os_str().is_empty() {
+            return None;
+        }
+        let current = self.current_of(doc)?;
+        let entries = self.closure_needs(current.doc, LISTER_FOLLOWS_REFERENCES);
+        let bytes = serde_json::to_vec(&listing(doc, current.rev, &entries)).ok()?;
+        evidence::put(&self.scenario.evidence, &bytes).ok()
+    }
+
+    fn closure_read(&self, sha: &str) -> Option<Value> {
+        let bytes = evidence::read(&self.scenario.evidence, sha)?;
+        let listed: Value = serde_json::from_slice(&bytes).ok()?;
+        listed["entries"].is_array().then_some(listed)
+    }
+
+    pub(crate) fn document_closure_runs(&self, c: &Claim) -> BTreeMap<String, Value> {
+        let named = c.requirements.iter().filter(|r| r.check["kind"] == KIND);
+        named
+            .map(|r| (r.id.clone(), self.document_closure_row(c, r)))
+            .collect()
+    }
+
+    fn document_closure_row(&self, c: &Claim, r: &Requirement) -> Value {
+        let (mut issues, mut blocked, mut read) = (Vec::new(), Vec::new(), 0);
+        for doc in &c.deliverables {
+            let Some(current) = self.current_of(doc) else {
+                continue;
+            };
+            let named = r.check["listing"].as_str().map(str::to_string);
+            let listed = named.or_else(|| self.closure_listed(doc));
+            let Some(listed) = listed.and_then(|sha| self.closure_read(&sha)) else {
+                blocked.push(json!({"code": "asset_missing", "kind": KIND, "doc": doc,
+                                    "path": "listing", "listing": r.check["listing"]}));
+                continue;
+            };
+            read += 1;
+            let needed = self.closure_needs(current.doc, true);
+            let lacking = unlisted(&needed, &listed);
+            issues.extend(lacking.into_iter().map(|e| issue_of(doc, e)));
+        }
+        let result = match (blocked.is_empty() && read > 0, issues.is_empty()) {
+            (false, _) => "BLOCKED",
+            (true, false) => "FAIL",
+            (true, true) => "PASS",
+        };
+        let mut row = json!({"id": r.id, "kind": KIND, "machines": "any", "determinism": "exact",
+                             "result": result, "issues": issues});
+        if !blocked.is_empty() {
+            row["blocked"] = Value::Array(blocked);
+        }
+        row
+    }
+}
