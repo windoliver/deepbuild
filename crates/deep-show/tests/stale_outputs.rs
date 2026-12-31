@@ -185,7 +185,7 @@ fn a_question_an_audit_would_ask_waits_until_the_document_is_no_longer_stale() {
                 "params": {"size": size}, "at": {"pos": [0, y, 0]}})
         };
         json!({"format": 1, "profile": "scene", "title": "Vase", "description": "A vase.", "size": [480, 360],
-            "requires": {"modules": {"scene3d": "^1"}},
+            "transport": {"span": "1s"}, "requires": {"modules": {"scene3d": "^1"}},
             "checks": [{"kind": "geometry.audit", "scope": "scene", "support": {"floating": ["floor", "vase"]}}],
             "assets": assets(&hash_of("c"), &hash_of(source), json!("source")),
             "items": {"floor": block("floor", json!([4, 0.2, 4]), 0.0), "vase": block("vase", json!([0.2, 0.4, 0.2]), 1.0)}})
