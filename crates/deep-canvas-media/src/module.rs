@@ -79,11 +79,23 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
     });
     crate::profiles::register(r);
     for (name, fields) in [
-        ("listener", json!({"listener": "camera | {item: ID, offset: m = 0} = camera"})),
-        ("doppler", json!({"doppler": "{c: m/s = 343, scale: f32 = 1} | none = none"})),
-        ("zones", json!({"zones": "[{box: {min: vec3, max: vec3}, send: {bus, dB}, fade: m = 1}] (at most 16)"})),
+        (
+            "listener",
+            json!({"listener": "camera | {item: ID, offset: m = 0} = camera"}),
+        ),
+        (
+            "doppler",
+            json!({"doppler": "{c: m/s = 343, scale: f32 = 1} | none = none"}),
+        ),
+        (
+            "zones",
+            json!({"zones": "[{box: {min: vec3, max: vec3}, send: {bus, dB}, fade: m = 1}] (at most 16)"}),
+        ),
     ] {
-        r.tool_entry("deep_kinds", &json!({"name": name, "kind": name, "fields": fields}).to_string());
+        r.tool_entry(
+            "deep_kinds",
+            &json!({"name": name, "kind": name, "fields": fields}).to_string(),
+        );
     }
     // The targets the encode job writes (Export: Targets): each held to the document by
     // export.fidelity on what a fresh decode worker reads back, hidden items left out.

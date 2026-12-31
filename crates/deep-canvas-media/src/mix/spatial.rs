@@ -1,4 +1,5 @@
 use super::*;
+use crate::emitter::{Doppler, Zone};
 
 pub struct Reading {
     pub t: i64,
@@ -33,19 +34,19 @@ impl Warp {
 }
 
 impl Player {
-    fn behind(&self) -> i64 {
-        self.planted
-            .doppler_frame
-            .unwrap_or(BLOCK * self.mix.step())
+    pub fn mix(&self) -> &Mix {
+        &self.mix
     }
 
-    pub(super) fn pitch(&self, e: &Emit, t: i64) -> f64 {
-        let Some(d) = &e.doppler else {
-            return 1.0;
-        };
-        let back = self.behind();
+    pub(super) fn spatial_of(&self, s: &Strip) -> Option<Spatial> {
+        self.mix.spatial.get(&s.id).cloned()
+    }
+
+    pub(super) fn pitch(&self, e: &Emit, d: &Doppler, t: i64) -> f64 {
+        let length = BLOCK * self.mix.step();
+        let back = self.planted.doppler_frame.unwrap_or(length);
         let (now, before) = ((e.place)(t), (e.place)(t - back));
-        let seconds = (BLOCK * self.mix.step()) as f64 / FLICKS as f64;
+        let seconds = length as f64 / FLICKS as f64;
         emitter::doppler_ratio(
             d,
             (now.source, before.source),
@@ -54,7 +55,15 @@ impl Player {
         )
     }
 
-    fn block_warp(&self, s: &Strip, e: &Emit, t0: i64, w0: Option<f64>) -> Warp {
+    fn block_warp(
+        &self,
+        s: &Strip,
+        e: &Emit,
+        d: &Doppler,
+        t0: i64,
+        w0: Option<f64>,
+        p0: Option<f64>,
+    ) -> Warp {
         let step = self.mix.step();
         let from = if s.start > t0 {
             (s.start - t0 + step - 1).div_euclid(step)
@@ -64,67 +73,72 @@ impl Player {
         Warp {
             w0: w0.unwrap_or((t0 + from * step - s.start) as f64),
             from,
-            p0: self.pitch(e, t0),
-            p1: self.pitch(e, t0 + BLOCK * step),
+            p0: p0.unwrap_or_else(|| self.pitch(e, d, t0)),
+            p1: self.pitch(e, d, t0 + BLOCK * step),
             step,
         }
     }
 
-    pub(super) fn warp(&mut self, strip: usize, s: &Strip, e: &Emit, t0: i64) -> Option<Warp> {
-        e.doppler?;
+    pub(super) fn warp(&mut self, s: &Strip, e: &Emit, d: &Doppler, t0: i64) -> Warp {
         let length = BLOCK * self.mix.step();
-        let restarted = self.planted.warp_restarts_at_seek && t0 > s.start;
-        let w0 = self.warps.remove(&(strip, t0)).or_else(|| {
-            if restarted {
-                return Some((t0 - s.start) as f64);
+        let cached = self.warps.remove(&(s.id.clone(), s.start, t0));
+        let (w0, p0) = match cached {
+            Some((w, p)) => (Some(w), Some(p)),
+            None if self.planted.warp_restarts_at_seek && t0 > s.start => {
+                (Some((t0 - s.start) as f64), None)
             }
-            let blocks = if t0 > s.start {
-                (t0 - s.start + length - 1).div_euclid(length)
-            } else {
-                0
-            };
-            let first = t0 - blocks * length;
-            (blocks > 0).then(|| {
-                (0..blocks).fold(None, |w, j| {
-                    Some(self.block_warp(s, e, first + j * length, w).next())
+            None => {
+                let blocks = if t0 > s.start {
+                    (t0 - s.start + length - 1).div_euclid(length)
+                } else {
+                    0
+                };
+                let first = t0 - blocks * length;
+                (0..blocks).fold((None, None), |(w, p), j| {
+                    let b = self.block_warp(s, e, d, first + j * length, w, p);
+                    (Some(b.next()), Some(b.p1))
                 })
-            })?
-        });
-        let warp = self.block_warp(s, e, t0, w0);
-        self.warps.insert((strip, t0 + length), warp.next());
-        Some(warp)
+            }
+        };
+        let warp = self.block_warp(s, e, d, t0, w0, p0);
+        self.warps
+            .insert((s.id.clone(), s.start, t0 + length), (warp.next(), warp.p1));
+        warp
     }
 
-    pub(super) fn each_sample(&self, e: &Emit, t0: i64) {
+    pub(super) fn each_sample(&self, e: &Emit, sp: &Spatial, t0: i64) {
         if !self.planted.spatial_each_sample {
             return;
         }
         let step = self.mix.step();
         for i in 0..BLOCK {
-            std::hint::black_box((self.pitch(e, t0 + i * step), self.sends_at(e, t0 + i * step)));
+            let t = t0 + i * step;
+            let pitch = sp.doppler.as_ref().map(|d| self.pitch(e, d, t));
+            std::hint::black_box((pitch, self.sends_at(e, &sp.zones, t)));
         }
     }
 
-    fn sends_at(&self, e: &Emit, t: i64) -> Vec<(usize, f64)> {
+    fn sends_at(&self, e: &Emit, zones: &[Zone], t: i64) -> Vec<(usize, f64)> {
         let p = (e.place)(t);
         let at = if self.planted.zones_at_listener {
             p.listener
         } else {
             p.source
         };
-        emitter::zone_sends(&e.zones, at)
+        emitter::zone_sends(zones, at)
     }
 
-    pub(super) fn zone_sends(&mut self, e: &Emit, t0: i64) {
+    pub(super) fn zone_sends(&mut self, e: &Emit, zones: &[Zone], t0: i64) {
         let end = t0 + BLOCK * self.mix.step();
-        let (a, b) = (self.sends_at(e, t0), self.sends_at(e, end));
+        let (a, b) = (self.sends_at(e, zones, t0), self.sends_at(e, zones, end));
         let gain = |v: &[(usize, f64)], bus: usize| {
             v.iter().find(|(b, _)| *b == bus).map_or(0.0, |(_, g)| *g)
         };
         let mut buses: Vec<usize> = a.iter().chain(&b).map(|(bus, _)| *bus).collect();
         buses.sort_unstable();
         buses.dedup();
-        for bus in buses.into_iter().filter(|bus| *bus < self.buses.len()) {
+        buses.retain(|bus| *bus < self.buses.len());
+        for bus in buses {
             let (g0, g1) = (gain(&a, bus), gain(&b, bus));
             let frames = self.buses[bus].as_chunks_mut::<2>().0;
             for (i, (o, x)) in frames
@@ -139,30 +153,37 @@ impl Player {
         }
     }
 
-    pub fn mix(&self) -> &Mix {
-        &self.mix
-    }
-
-    pub fn readings(&self, strip: usize) -> Vec<Reading> {
+    pub fn readings(&self, strip: usize, spans: &[(i64, i64)]) -> Vec<Reading> {
         let Some(s) = self.mix.strips.get(strip) else {
             return Vec::new();
         };
         let Some(e) = &s.emitter else {
             return Vec::new();
         };
+        let sp = self.spatial_of(s);
         let length = BLOCK * self.mix.step();
-        let first = s.start.div_euclid(length);
-        let last = (s.start + s.span + length - 1).div_euclid(length);
-        (first..last)
+        let end = s.start.saturating_add(s.span);
+        let mut blocks = std::collections::BTreeSet::new();
+        for &(from, to) in spans {
+            let (from, to) = (from.max(s.start), to.min(end));
+            if from < to {
+                blocks.extend(from.div_euclid(length)..=(to - 1).div_euclid(length));
+            }
+        }
+        blocks
+            .into_iter()
             .map(|k| {
                 let t = k * length;
                 let heard = self.heard(e, t);
+                let doppler = sp.as_ref().and_then(|p| p.doppler.as_ref());
                 Reading {
                     t,
-                    pitch: self.pitch(e, t),
+                    pitch: doppler.map_or(1.0, |d| self.pitch(e, d, t)),
                     gain: heard.gain,
                     pan: heard.pan,
-                    sends: self.sends_at(e, t + length),
+                    sends: sp
+                        .as_ref()
+                        .map_or_else(Vec::new, |p| self.sends_at(e, &p.zones, t + length)),
                 }
             })
             .collect()

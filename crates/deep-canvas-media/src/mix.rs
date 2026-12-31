@@ -159,6 +159,10 @@ pub struct Emit {
     pub cone: Cone,
     pub place: Arc<dyn Fn(i64) -> Place + Send + Sync>,
     pub air: Option<crate::air::Air>,
+}
+
+#[derive(Clone)]
+pub struct Spatial {
     pub doppler: Option<emitter::Doppler>,
     pub zones: Arc<[emitter::Zone]>,
 }
@@ -442,6 +446,7 @@ pub struct Mix {
     /// Per bus, in samples: the latest latency among its inputs, and its output's.
     arrival: Vec<i64>,
     latency: Vec<i64>,
+    pub spatial: std::collections::BTreeMap<String, Spatial>,
 }
 
 impl Mix {
@@ -521,6 +526,7 @@ impl Mix {
             master,
             arrival,
             latency,
+            spatial: std::collections::BTreeMap::new(),
         })
     }
 
@@ -915,7 +921,7 @@ pub struct Player {
     added: Vec<Strip>,
     air: Vec<Aired>,
     voice: Vec<f32>,
-    warps: std::collections::HashMap<(usize, i64), f64>,
+    warps: std::collections::HashMap<(String, i64, i64), (f64, f64)>,
 }
 
 mod aired;
@@ -1069,8 +1075,6 @@ mod tests {
                 }
             }),
             air: None,
-            doppler: None,
-            zones: Arc::new([]),
         });
         let mix = Arc::new(mix);
         let mut sought = Player::new(mix.clone(), Planted::default());

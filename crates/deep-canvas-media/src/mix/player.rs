@@ -477,11 +477,15 @@ impl Player {
                 continue;
             }
             let fades = s.fade_lengths();
-            let warp = s.emitter.as_ref().and_then(|e| self.warp(si, s, e, t0));
-            if let Some(e) = &s.emitter {
-                self.each_sample(e, t0);
+            let sp = s.emitter.as_ref().and_then(|_| mix.spatial.get(&s.id));
+            let warp = match (&s.emitter, sp.and_then(|p| p.doppler.as_ref())) {
+                (Some(e), Some(d)) if synth.is_none() => Some(self.warp(s, e, d, t0)),
+                _ => None,
+            };
+            if let (Some(e), Some(p)) = (&s.emitter, sp) {
+                self.each_sample(e, p, t0);
             }
-            let zoned = s.emitter.as_ref().is_some_and(|e| !e.zones.is_empty());
+            let zoned = sp.is_some_and(|p| !p.zones.is_empty());
             if zoned {
                 self.voice.iter_mut().for_each(|x| *x = 0.0);
             }
@@ -517,7 +521,10 @@ impl Player {
                         let x = self.synths[li].1.out[i as usize] as f32;
                         (x, x)
                     }
-                    None => s.source.read(s.source_at(warp.as_ref().map_or(t - s.start, |w| w.rel(i)))),
+                    None => {
+                        let rel = warp.as_ref().map_or(t - s.start, |w| w.rel(i));
+                        s.source.read(s.source_at(rel))
+                    }
                 };
                 let (gl, gr) = if mono || s.emitter.is_some() {
                     let (pl, pr) = emitter::pan_gains(p);
@@ -534,8 +541,8 @@ impl Player {
                     self.voice[2 * i as usize + 1] = gr;
                 }
             }
-            if let (true, Some(e)) = (zoned, &s.emitter) {
-                self.zone_sends(e, t0);
+            if let (Some(e), Some(p)) = (&s.emitter, sp.filter(|_| zoned)) {
+                self.zone_sends(e, &p.zones, t0);
             }
         }
         self.added = added;

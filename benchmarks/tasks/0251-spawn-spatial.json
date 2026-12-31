@@ -1,0 +1,13 @@
+{
+  "id": "spawn-spatial",
+  "command": [
+    "node",
+    "benchmarks/spatial.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #928 first measurement (#928.d96feebb): the merge base has no listener on an item, no doppler and no zones. One `deep-show run` mixes 10 s through media_mix in one segment: 32 Spawn voices with doppler, four zones that send to four buses, and a listener on an item that walks 100 m, so every voice moves against its listener and sends to a zone. Its report's work is the voices, 32, and their block readings. The issue's limit, under 0.5 ms of audio-thread time a block against the same document without doppler or zones, stays in tests/acceptance/928/ac6-budget.test.ts, read in the scheduled budget window on a reference Mac. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#928.d96feebb"
+  ]
+}

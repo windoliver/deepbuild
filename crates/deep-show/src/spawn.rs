@@ -11,7 +11,7 @@ use deep_canvas::expr::{Expr, Nothing};
 use deep_canvas_media::air::Air;
 use deep_canvas_media::analysis::onsets::{self, Method, Onset};
 use deep_canvas_media::emitter::{Cone, Distance, Doppler, Model};
-use deep_canvas_media::mix::{Curve, Emit, Fade, Gain, Place, Source, Strip};
+use deep_canvas_media::mix::{Curve, Emit, Fade, Gain, Place, Source, Spatial, Strip};
 use deep_canvas_media::spawn::{self, Ends, Occ, Pick, Plan, Steal, Twists};
 use deep_canvas_media::{doc, FLICKS};
 use serde_json::{json, Map, Value};
@@ -891,9 +891,14 @@ impl Hub<'_> {
                         })
                     },
                     air: r.air,
-                    doppler: r.doppler,
-                    zones: zones.clone(),
                 });
+                if emitter.is_some() && (r.doppler.is_some() || !zones.is_empty()) {
+                    let sp = Spatial {
+                        doppler: r.doppler,
+                        zones: zones.clone(),
+                    };
+                    planning.spatial.insert(format!("{sid}.{n}"), sp);
+                }
                 let rate = rate_of(t);
                 // The planted spawn starts each voice at the first block after its occurrence.
                 let sample = FLICKS
