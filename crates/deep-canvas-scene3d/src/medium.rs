@@ -314,9 +314,8 @@ impl Medium {
 
     pub fn followed(&self) -> f64 {
         match (&self.field, self.region) {
-            (Field::Even | Field::Grid(_) | Field::Bricks(_), _) | (_, Region::Box | Region::Ellipsoid) => {
-                f64::INFINITY
-            }
+            (Field::Even | Field::Grid(_) | Field::Bricks(_), _)
+            | (_, Region::Box | Region::Ellipsoid) => f64::INFINITY,
             _ => FOLLOWED / self.majorant,
         }
     }
