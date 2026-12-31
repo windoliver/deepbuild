@@ -199,13 +199,13 @@ mod tests {
     }
 
     #[test]
-    fn a_source_closing_at_or_past_the_speed_of_sound_reads_the_highest_ratio_at_any_scale() {
+    fn a_source_closing_at_or_past_the_speed_of_sound_reads_the_bound_its_scale_points_to() {
         let listener = ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]);
         for speed in [343.0, 400.0] {
             let source = ([10.0, 0.0, 0.0], [10.0 + speed, 0.0, 0.0]);
-            for (scale, highest) in [(0.25, 2.0), (0.5, 2.0), (1.0, 2.0), (0.0, 1.0), (-0.5, 0.5)] {
+            for (scale, bound) in [(0.25, 2.0), (0.5, 2.0), (1.0, 2.0), (0.0, 1.0), (-0.5, 0.5)] {
                 let ratio = doppler_ratio(&Doppler { c: 343.0, scale }, source, listener, 1.0);
-                assert_eq!(ratio, highest, "closing at {speed} m/s, scale {scale}");
+                assert_eq!(ratio, bound, "closing at {speed} m/s, scale {scale}");
             }
         }
     }
