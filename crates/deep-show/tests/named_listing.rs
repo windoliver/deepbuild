@@ -112,3 +112,37 @@ fn a_restarted_hub_takes_no_listing_it_cannot_tell_for_the_revisions_own() {
         assert!(!taken.contains(&&next["closure"]), "{named}: {next}");
     }
 }
+
+#[test]
+fn a_document_in_a_state_folder_opens_again_and_names_the_same_listing() {
+    let root = Store::new("1790-state");
+    let state = root.0.join("state");
+    let stored = json!({"format": 1, "profile": "board", "title": "Probe", "description": "A probe.",
+        "size": [320, 200], "items": {}});
+    let play = |calls: Value| {
+        let mut scenario = common::scenario(&root.0.join("evidence"), &[DOC], calls);
+        scenario["docs"][DOC]["document"] = stored.clone();
+        scenario["state"] = json!(state);
+        common::replies(&scenario)
+    };
+    let widen = |patch: &str, base: u64, width: u32| {
+        json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "patch": {
+            "patch": patch, "doc": DOC, "base": base, "reason": "a test",
+            "ops": [{"op": "set", "id": "card", "path": "items/card/params/box", "value": [0, 0, width, 40]}]}})
+    };
+    let show =
+        json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": board("a")});
+    let first = play(json!([show, widen("01JB1790P00000000000000031", 1, 50)]));
+    assert_eq!(first[1]["outcome"], "applied", "{first:?}");
+    let again = play(json!([widen("01JB1790P00000000000000032", 2, 60)]));
+    assert_eq!(again[0]["outcome"], "applied", "after a restart: {again:?}");
+
+    let record = std::fs::read_to_string(state.join("record.jsonl")).expect("the record");
+    let named: Vec<Value> = record
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).expect("an event"))
+        .map(|line| line["event"]["evidence"].as_array().expect("hashes").last().cloned())
+        .map(|last| last.expect("a hash"))
+        .collect();
+    assert_eq!(named, vec![first[0]["closure"].clone(); 3]);
+}
