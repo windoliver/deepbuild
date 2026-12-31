@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-input with cargo and copies the binary out of target/debug/" }

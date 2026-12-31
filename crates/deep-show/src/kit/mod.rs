@@ -160,7 +160,14 @@ pub struct KitCall {
 #[cfg(not(feature = "test-seq"))]
 pub const CALLS: &[&str] = &["kit"];
 #[cfg(feature = "test-seq")]
-pub const CALLS: &[&str] = &["kit", "seq_job", "seq_read", "seq_check", "seq_export"];
+pub const CALLS: &[&str] = &[
+    "kit",
+    "seq_job",
+    "seq_read",
+    "seq_check",
+    "seq_export",
+    "seq_show",
+];
 
 pub fn call(c: &Map<String, Value>) -> Option<crate::hub::Call> {
     KitCall::parse(c).map(Box::new).map(crate::hub::Call::Kit)

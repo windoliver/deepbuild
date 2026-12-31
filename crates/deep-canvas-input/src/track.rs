@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 use deep_canvas::canon::sha256_hex;
 use serde_json::{json, Map, Value};
 
+use crate::look::LOCK_ENDS;
+
 /// #860: the control a rewind entry is kept under (its value is where it returns), which no
 /// control's ID can be.
 pub const REWIND: &str = ":rewind";
@@ -60,6 +62,7 @@ pub struct Entry {
     /// #297: the player who made it, in a match's merged track; none for a piece played alone.
     pub player: Option<u8>,
     pub device: Option<Box<Device>>,
+    pub ended: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -86,6 +89,7 @@ impl Entry {
             serial,
             player: None,
             device: None,
+            ended: None,
         }
     }
 
@@ -144,6 +148,9 @@ impl Entry {
         if let Some(serial) = self.serial {
             o.insert("serial".into(), json!(serial));
         }
+        if let Some(ended) = self.ended {
+            o.insert("ended".into(), json!(ended));
+        }
         if let Some(player) = self.player {
             o.insert("player".into(), json!(player));
         }
@@ -173,6 +180,7 @@ const FLOAT: u8 = 2;
 const OTHER: u8 = 3;
 const SERIAL: u8 = 1 << 2;
 const PLAYER: u8 = 1 << 3;
+const ENDED: u8 = 4;
 
 /// One entry as the track keeps it, in 32 bytes (#1250: a 60-minute play's track as a held key
 /// writes it, an entry a step, kept in under 8 MiB; canvas primitives: Input track, "about 32 B
@@ -284,6 +292,10 @@ impl Track {
             serial: (k.flags & SERIAL != 0).then_some(k.serial),
             player: (k.flags & PLAYER != 0).then_some(k.player),
             device: self.devices.get(&(i as u32)).cloned(),
+            ended: match usize::from(k.flags >> ENDED) {
+                0 => None,
+                cause => Some(LOCK_ENDS[cause]),
+            },
         }
     }
 
@@ -343,6 +355,7 @@ impl Track {
                 (0, OTHER)
             }
         };
+        let ended = LOCK_ENDS.iter().position(|cause| e.ended == Some(*cause));
         let kept = Kept {
             t: e.t,
             bits,
@@ -353,7 +366,8 @@ impl Track {
             player: e.player.unwrap_or(0),
             flags: kind
                 | if e.serial.is_some() { SERIAL } else { 0 }
-                | if e.player.is_some() { PLAYER } else { 0 },
+                | if e.player.is_some() { PLAYER } else { 0 }
+                | (ended.unwrap_or(0) as u8) << ENDED,
         };
         if self.chunks.last().is_none_or(|c| c.len() == CHUNK) {
             self.chunks.push(Vec::with_capacity(CHUNK));
@@ -486,6 +500,7 @@ mod tests {
             serial: Some(1),
             player: None,
             device: None,
+            ended: None,
         }
     }
 

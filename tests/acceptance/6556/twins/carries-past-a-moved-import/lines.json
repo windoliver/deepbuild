@@ -1,0 +1,12 @@
+{
+  "scripts/proof-reports.mjs": [
+    {
+      "find": [
+        "    const reads = [...lines.flatMap((test) => test.reads), ...runs.reads.get(path)];"
+      ],
+      "wrong": [
+        "    const reads = [];"
+      ]
+    }
+  ]
+}

@@ -114,6 +114,7 @@ pub struct Planted {
     pub lock_end_without_serial: bool,
     pub release_without_press: bool,
     pub drag_runs_on: bool,
+    pub drag_names_card: bool,
     pub actions: Option<&'static str>,
 }
 
@@ -138,6 +139,7 @@ impl Planted {
             "tour_pointer_glide_before_key" => p.pointer_glide_before_key = true,
             "tour_pointer_takes_hits" => p.pointer_takes_hits = true,
             "drag_runs_on_after_input_leaves" => p.drag_runs_on = true,
+            "drag_names_card_as_window_leaves" => p.drag_names_card = true,
             _ => {
                 let mut pads = crate::actions::PLANTED.iter().chain(&crate::local::PLANTED);
                 p.actions = Some(*pads.find(|a| **a == name)?);
@@ -611,6 +613,7 @@ impl Session {
         value: Value,
         samples: Option<Vec<Sample>>,
         serial: u32,
+        ended: Option<&'static str>,
     ) -> usize {
         let Some((t, player)) = self.seated(t) else {
             return 0;
@@ -619,6 +622,7 @@ impl Session {
         self.append(Entry {
             samples,
             player,
+            ended,
             ..Entry::new(t, id, value, Writer::You, Some(serial))
         })
     }
@@ -789,7 +793,7 @@ impl Session {
                             return Ok(json!({"value": v, "appended": 0, "dropped": 0}));
                         }
                         let dropped =
-                            self.yours(d.control, d.t0, json!(v), Some(d.samples), d.serial);
+                            self.yours(d.control, d.t0, json!(v), Some(d.samples), d.serial, None);
                         self.end(t);
                         Ok(json!({"value": v, "appended": 1, "dropped": dropped}))
                     }
@@ -816,7 +820,7 @@ impl Session {
                             return Ok(json!({"appended": 0, "dropped": 0}));
                         }
                         let value = self.picked(control, &option);
-                        let dropped = self.yours(control, t0, value.clone(), None, serial);
+                        let dropped = self.yours(control, t0, value.clone(), None, serial, None);
                         Ok(json!({"value": value, "appended": 1, "dropped": dropped}))
                     }
                     None => Ok(self.hover_move(w, t)),
@@ -1100,7 +1104,7 @@ impl Session {
             }
         };
         let serial = self.next_serial();
-        let dropped = self.yours(i, t, value.clone(), None, serial);
+        let dropped = self.yours(i, t, value.clone(), None, serial, None);
         Ok(json!({"value": value, "appended": 1, "dropped": dropped}))
     }
 
@@ -1212,7 +1216,7 @@ impl Session {
         self.begin(t);
         self.end(t);
         let serial = self.next_serial();
-        let dropped = self.yours(i, t, value, None, serial);
+        let dropped = self.yours(i, t, value, None, serial, None);
         Ok(json!({"appended": 1, "dropped": dropped}))
     }
 
