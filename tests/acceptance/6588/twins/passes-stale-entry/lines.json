@@ -1,0 +1,13 @@
+{
+  "scripts/twins-lint.mjs": [
+    {
+      "find": [
+        "for (const finding of findings) console.log(`FAIL twins: ${finding}`);"
+      ],
+      "wrong": [
+        "findings.splice(0, findings.length, ...findings.filter((finding) => !/: named in scripts\\/twins-without-files\\.json, but has files or no twins\\.json names it$/.test(finding)));",
+        "for (const finding of findings) console.log(`FAIL twins: ${finding}`);"
+      ]
+    }
+  ]
+}

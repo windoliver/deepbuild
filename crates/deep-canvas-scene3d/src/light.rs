@@ -368,11 +368,12 @@ pub fn material_maps(doc: &Value) -> MapUses {
     uses
 }
 
-/// The first field of a `material@1` in `doc` that names map `sha`, as
-/// `items/<id>/params/maps/<map>` or `items/<id>/params/normal_map`: where a map whose image
-/// isn't in the store is answered (#1729).
+/// The first field of an image mark, a material or an operator in `doc` that names image `sha`.
 pub fn map_field(doc: &Value, sha: &str) -> Option<String> {
-    let names = |v: &Value| v.as_str().or_else(|| v.get("sha256")?.as_str()) == Some(sha);
+    let names = |v: &Value| {
+        let named = v.as_str().or_else(|| v.get("sha256")?.as_str());
+        named.is_some_and(|named| named.eq_ignore_ascii_case(sha))
+    };
     let kind = |i: &Value, k: &str| i.get("kind").and_then(Value::as_str) == Some(k);
     let items = doc.get("items")?.as_object()?;
     let image = items
@@ -399,6 +400,25 @@ pub fn map_field(doc: &Value, sha: &str) -> Option<String> {
                 })?;
             Some(format!("items/{id}/params/{field}"))
         })
+        .or_else(|| {
+            items.iter().find_map(|(id, i)| {
+                let field = operator_field(i, names)?;
+                Some(format!("items/{id}/{field}"))
+            })
+        })
+}
+
+fn operator_field(item: &Value, names: impl Fn(&Value) -> bool) -> Option<String> {
+    let inputs = item.pointer("/params/inputs")?.as_object()?;
+    inputs.iter().find_map(|(input, v)| {
+        let texture = v.pointer("/from/texture")?;
+        let field = format!("params/inputs/{input}/from/texture");
+        if names(texture) {
+            return Some(field);
+        }
+        let layer = texture.get("layers")?.as_array()?.iter().position(&names)?;
+        Some(format!("{field}/layers/{layer}"))
+    })
 }
 
 /// One map field: a SHA-256, or `{sha256, uv, transform: {offset, scale, rotation: deg}, wrap,
