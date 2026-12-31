@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/exec.ts": [
+    {
+      "find": [
+        "  return plant !== 'counts-run-under-load' && typeof idle === 'number' && Number.isFinite(idle) && idle < ONE_CORE_IDLE && !setAsideBefore;"
+      ],
+      "wrong": [
+        "  return plant !== 'counts-run-under-load' && typeof idle === 'number' && Number.isFinite(idle) && idle < ONE_CORE_IDLE - ONE_CORE_IDLE && !setAsideBefore;"
+      ]
+    }
+  ]
+}
