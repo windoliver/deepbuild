@@ -190,7 +190,7 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     writeFileSync(join(dir, 'a.txt'), 'two\n');
     await stop('claim:B');
     release();
-    await reached(() => seen.get('claim:A')?.checks[0]?.never_started === true, "claim A's check read never started");
+    await reached(() => seen.get('claim:A')?.checks[0]?.never_started === true, "claim A's check read never started once claim B was answered proceed");
     const read = (v: ReturnType<GateRunner['verdictOf']>) => [v?.outcome === 'PASS', v?.stale, v?.checks.map((c) => c.outcome)];
     expect([read(seen.get('claim:A')), read(gate.verdictOf('claim:B')), started], "the withdrawn check passes on neither claim, the older reads stale, and nothing starts while the agent keeps working").toEqual([[false, true, ['pending']], [false, false, ['pending']], ['claim:A']]);
     writeFileSync(join(dir, 'a.txt'), 'three\n');
@@ -265,7 +265,7 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     writeFileSync(join(dir, 'a.txt'), 'two\n');
     await stop('claim:B');
     release();
-    await reached(() => seen.get('claim:A')?.checks[0]?.never_started === true, "claim A's check read never started");
+    await reached(() => seen.get('claim:A')?.checks[0]?.never_started === true, "claim A's withdrawn start read never started for claim B");
     expect(seen.get('claim:A')?.checks.map((c) => [c.outcome, c.never_started, c.reasons.some((r) => r.endsWith(': never started on this snapshot (newer_claim)'))]), "the withdrawn start's check reads never started for the newer claim, not missing").toEqual([['pending', true, true]]);
   }, 30_000);
 
@@ -354,7 +354,7 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     await stopFor('claim:B', 'task:2');
     await stopFor('claim:C', 'task:1');
     release();
-    await reached(() => seen.get('claim:A')?.checks[0]?.never_started === true, "claim A's check read never started");
+    await reached(() => seen.get('claim:A')?.checks[0]?.never_started === true, "claim A's run withdrawn for claim C on the tree the other ask took read never started");
     expect(seen.get('claim:A')?.checks.map((c) => [c.outcome, c.never_started, c.reasons.some((r) => r.endsWith(': never started on this snapshot (newer_claim)'))]), "the older run withdrawn for this ask's claim on the tree another ask took first reads never started for that claim").toEqual([['pending', true, true]]);
   }, 30_000);
 
