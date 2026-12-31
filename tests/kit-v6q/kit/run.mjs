@@ -583,8 +583,7 @@ export class Run {
     const unread = (state, says) => Object.assign(reading, { state, says });
     if (this.halted) return unread('INCONCLUSIVE', `not run: ${this.halted}`);
     const short = (seconds) => (isProof(step) && seconds < step.expects ? unread('INCONCLUSIVE', `not run: the proof expects ${step.expects} s and ${Math.max(0, seconds)} s of the testing hour are left`) : null);
-    if (short(left)) return reading;
-    if (tested && left < 60) return unread('INCONCLUSIVE', `not run: the testing hour is spent (${Math.round(this.testing)} s used)`);
+    if (tested && !isProof(step) && left < 60) return unread('INCONCLUSIVE', `not run: the testing hour is spent (${Math.round(this.testing)} s used)`);
     const missing = (step.needs ?? []).filter((name) => this.readings.find((other) => other.name === name)?.state !== 'PASS');
     if (missing.length) return unread('BLOCKED', `not run: ${missing.join(', ')} did not pass`);
 
@@ -592,6 +591,7 @@ export class Run {
     if (absent) return unread('BLOCKED', `not run: ${absent[0]} is not in the tree`);
     const past = boundError(step, listed, ruled) ?? (ruled ? this.unruled() : null);
     if (past) return unread('BLOCKED', `not run: ${past}`);
+    if (short(left)) return reading;
     const earlier = isProof(step) && this.plan.earlierRecord ? this.earlier() : null;
     if (earlier?.refused) return unread('BLOCKED', `not run: ${earlier.refused}`);
     const stands = step.standsFrom ? this.standing(step, at) : null;

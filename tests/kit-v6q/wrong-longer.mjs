@@ -49,4 +49,6 @@ export const WRONG = {
   'short-under-a-minute-unsaid': { test: STARTS, edit: ['run.mjs', '    if (short(left)) return reading;\n', ''] },
   'short-before-the-minute': { test: STARTS, edit: ['run.mjs', 'if (short(left - Math.floor((Date.now() - asked) / 1000))) {', 'if (short(left)) {'] },
   'short-minute-unspent': { test: STARTS, edit: ['run.mjs', '        this.testing += (Date.now() - asked) / 1000;\n        return reading;', '        return reading;'] },
+  'short-before-the-block': { test: STARTS, edit: ['run.mjs', "    const missing = (step.needs", "    if (short(left)) return reading;\n    const missing = (step.needs"] },
+  'example-expects-nothing': { test: 'the plans under examples are plans this version takes', edit: ['examples/landing.json', '"expects": 2400, ', ''] },
 };

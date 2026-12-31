@@ -18,6 +18,6 @@
     { "name": "comments", "kind": "lane", "at": "trial", "bound": 300, "needs": ["npm-ci"], "run": ["node", "scripts/comment-ratchet.mjs"] },
     { "name": "sizes", "kind": "lane", "at": "trial", "bound": 300, "needs": ["npm-ci"], "run": ["node", "scripts/size-ratchet.mjs"] },
     { "name": "waits", "kind": "lane", "at": "trial", "bound": 300, "needs": ["npm-ci"], "run": ["node", "scripts/wait-ratchet.mjs"] },
-    { "name": "proof", "kind": "lane", "at": "trial", "bound": 3300, "needs": ["contracts", "packages", "helpers"], "run": ["node", "scripts/proof.mjs", "before", "trace"] }
+    { "name": "proof", "kind": "lane", "at": "trial", "bound": 3300, "expects": 2400, "needs": ["contracts", "packages", "helpers"], "run": ["node", "scripts/proof.mjs", "before", "trace"] }
   ]
 }

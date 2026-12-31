@@ -24,6 +24,6 @@ export const WRONG = {
   'looks-once': { test: SEEN, edit: ['units = under(), memory', 'units = first, memory'], also: ['if (!under().length) return {};', 'const first = under(); if (!first.length) return {};'] },
   'dead-grant': { test: PAIR, edit: ["cls === 'bay-pair' && startedAt(pid, start)", "cls === 'bay-pair'"] },
   'bytes': { test: READ, edit: ['freemem() / 2 ** 30', 'freemem()'] },
-  'minute-free': { test: HELD, edit: ['left - Math.floor((Date.now() - asked) / 1000)', 'left'] },
+  'minute-free': { test: HELD, edit: ['Math.max(1, left - Math.floor((Date.now() - asked) / 1000))', 'Math.max(1, left)'] },
   'no-limit': { test: HELD, edit: ['Math.max(1, left - Math.floor((Date.now() - asked) / 1000))', 'left - Math.floor((Date.now() - asked) / 1000)'] },
 };

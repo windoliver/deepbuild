@@ -190,6 +190,8 @@ test('a proof starts only with as much of the testing time left as it expects', 
   assert.deepEqual(await reads(39, 540, longer), [4200, '/proof.times'], 'the longer seconds of its count are counted');
   assert.equal(await reads(39, 541, longer), short(4200, 4199));
   assert.deepEqual(await reads(59, 7000, { ...step('proof', PROOF, 11400), expects: 4000 }, { seconds: 11400, missing: null }), [4700, '/proof.times'], "a ruling's seconds are counted");
+  const over = { ...step('proof', PROOF, 4440), expects: 2400 };
+  assert.equal(await reads(20, 3590, over), 'BLOCKED not run: its bound is past the testing hour, 3600 s', 'a proof that is blocked anyway says so first');
   let held;
   const company = async function () {
     held = this;
@@ -199,4 +201,10 @@ test('a proof starts only with as much of the testing time left as it expects', 
   assert.equal(await reads(1, 1150, proof, undefined, { company }), short(2400, 2389), 'the minute spent beside another proof is counted before it starts');
   assert.equal(held.testing, 1211, 'and stays spent');
   assert.deepEqual(readdirSync(held.out).filter((name) => name.startsWith('proof')), [], 'a proof that does not start leaves no log');
+});
+
+test('the plans under examples are plans this version takes', () => {
+  const folder = join(kit, 'examples'), names = readdirSync(folder);
+  assert.ok(names.includes('landing.json'), names.join());
+  for (const name of names) assert.deepEqual(readPlan(readFileSync(join(folder, name), 'utf8'), () => 0).errors, [], name);
 });
