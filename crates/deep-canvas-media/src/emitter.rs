@@ -134,11 +134,14 @@ pub fn doppler_ratio(
     let u = [to[0] / n, to[1] / n, to[2] / n];
     let vs = dot(sub(source.0, source.1), u) / seconds;
     let vl = -dot(sub(listener.0, listener.1), u) / seconds;
-    let r = if d.c - vs <= 0.0 {
-        2.0
-    } else {
-        (d.c + vl) / (d.c - vs)
-    };
+    if d.c - vs <= 0.0 {
+        return match d.scale.partial_cmp(&0.0) {
+            Some(std::cmp::Ordering::Greater) => 2.0,
+            Some(std::cmp::Ordering::Less) => 0.5,
+            _ => 1.0,
+        };
+    }
+    let r = (d.c + vl) / (d.c - vs);
     (1.0 + d.scale * (r - 1.0)).clamp(0.5, 2.0)
 }
 
