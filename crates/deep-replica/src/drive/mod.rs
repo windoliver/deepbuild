@@ -1380,7 +1380,7 @@ impl Replica {
         let held = |modifiers| {
             ModifiersChangedEvent {
                 modifiers,
-                capslock: Capslock::default(),
+                ..Default::default()
             }
             .into()
         };
