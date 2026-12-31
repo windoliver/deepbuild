@@ -160,7 +160,8 @@ fn record_the_output_with_no_input(evidence: &Store, output: &str) {
 
 fn exported(evidence: &Store, documents: &[&Value]) -> Value {
     let out = evidence.0.join("exported");
-    let call = json!({"call": "export", "at": 0, "doc": DOC, "out": out, "video": {"codec": "web"}});
+    let call =
+        json!({"call": "export", "at": 0, "doc": DOC, "out": out, "video": {"codec": "web"}});
     let reply = run_with_a_state_folder(evidence, documents, call);
     let written = out.join("index.html").is_file();
     assert_eq!(written, reply["outcome"] == "exported", "{reply}");
