@@ -5,6 +5,9 @@ use serde_json::{json, Value};
 
 use super::{sha256, Plant, Replica};
 
+#[cfg(test)]
+mod tests;
+
 pub(super) struct Routed {
     card: bool,
     page: Option<String>,
