@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/stop-rule.ts": [
+    {
+      "find": [
+        "  const turn = { work: count.worked && !count.fresh, answer: isAnswer(plant, count) };"
+      ],
+      "wrong": [
+        "  const turn = { work: !count.fresh, answer: isAnswer(plant, count) };"
+      ]
+    }
+  ]
+}

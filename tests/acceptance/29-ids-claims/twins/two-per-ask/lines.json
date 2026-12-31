@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/ask-tasks.ts": [
+    {
+      "find": [
+        "        made.push(await this.judge(session, agent, cwd, task_ref));"
+      ],
+      "wrong": [
+        "        made.push(await this.judge(session, agent, cwd, task_ref), await this.judge(session, agent, cwd, task_ref));"
+      ]
+    }
+  ]
+}

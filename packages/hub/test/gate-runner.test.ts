@@ -2,13 +2,16 @@
 // inputs; a newer claim with the same tree, a question answered and the same words stopped again, carries the run and
 // writes no run.stale.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { packageScriptOf } from '@deepbuild/checks-command';
 import type { Added, RecordedRun } from '@deepbuild/gate';
-import type { Connection, EventInput } from '@deepbuild/record';
-import { GateRunner, type GateOptions, type RunKey } from '../src/gate-runner.js';
+import { openLeases, SLOW_SLOT } from '@deepbuild/leases';
+import { openRecord, type Connection, type EventInput } from '@deepbuild/record';
+import { GateRunner, type ClaimCheck, type GateOptions, type RunKey } from '../src/gate-runner.js';
+import { HeavyQueue } from '../src/heavy.js';
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -289,6 +292,211 @@ describe("the hub's timing rerun sets a run aside by the gate package's rule, se
     expect(timed()?.counted, 'the failed run under load counts').toEqual(['run1']);
     expect(timed()?.outcome, 'and decides the check with no run alone').toBe('FAIL');
     expect(ends.has('run2')).toBe(false);
+  }, 30_000);
+});
+
+describe("an agent's heavy command on its last claim's unchanged tree (#29)", () => {
+  function headCheckoutsOf(dir: string): ReturnType<GateOptions['checkouts']> {
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, stdio: 'pipe', env: { ...process.env, GIT_INDEX_FILE: join(dir, '.git', 'snapshot-index') } }).toString().trim();
+    return {
+      budget: () => ({ since: Date.now() }),
+      snapshot: async () => {
+        git('add', '-A');
+        const tree = git('write-tree');
+        return { commit: `${git('rev-parse', 'HEAD')}:${tree}`, wrote: true, tree };
+      },
+      checkout: async () => ({ dir, commit: 'snap' }),
+      ended: async () => undefined,
+    } as unknown as ReturnType<GateOptions['checkouts']>;
+  }
+  async function failedOnce(own: Partial<ClaimCheck>, files: Record<string, string> = {}, claimedIn = '', extra: Partial<GateOptions> = {}, early?: { joins: boolean; then: (dir: string) => void }, ran: Partial<RecordedRun> = {}) {
+    let at = '';
+    const checkedOut: string[][] = [];
+    const checks = [{ ...check, command: 'npm test', ...own }];
+    const { ends, gate, dir } = gateOn(checks, {
+      raw: async (sql) => (sql.includes('FROM verdicts') ? [{ handle: 'verdict:V', outcome: 'FAIL' }] : [{ ms: 60_000 }]),
+      checkouts: () => ({ ...headCheckoutsOf(at), checkout: async (o: { runs: string[] }) => { checkedOut.push(o.runs); return { dir: at, commit: 'snap' }; } }) as unknown as ReturnType<GateOptions['checkouts']>,
+      packageScript: async (command, cwd) => packageScriptOf(command, cwd),
+      ...extra,
+    });
+    at = dir;
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      writeFileSync(join(dir, file), text);
+    }
+    const stop = (r: Partial<Parameters<GateRunner['stop']>[0]>) => gate.stop({ session: 'S', claim: 'claim:A', task: 'task:1', cwd: join(dir, claimedIn), base: 'b', requirements: [], checks, stopAt: Date.now(), ...r });
+    if (early) {
+      await stop({ checks: [], definition: 'pending', joins: early.joins });
+      early.then(dir);
+    }
+    await stop(early ? { definition: 'locked', joins: true } : {});
+    gate.turnEnded('claim:A');
+    if (!own.prerequisite) {
+      await until(() => ends.has('run1'));
+      gate.recorded('run1', {
+        run: 'run1', outcome: 'failed', testsRun: 1, failures: [], evidence: [], read: [], mask: null, exit: { code: 3, signal: null, cause: 'exit' },
+        output: { stdout: '', stderr: '', sha256: { stdout: '', stderr: '' } }, attempts: [], seeded: [], contract: null, ...ran,
+      } as unknown as RecordedRun);
+      ends.get('run1')!(ran.outcome ?? 'failed');
+    }
+    await until(() => gate.verdictOf('claim:A')?.outcome !== 'pending');
+    const held = mkdtempSync(join(tmpdir(), 'heavy-reuse-'));
+    dirs.push(held);
+    const now = () => Date.now();
+    const table = await openLeases({ record: await openRecord({ path: join(held, 'record.db'), now }), now, cores: 4 });
+    const q = new HeavyQueue({ table, now, slow: SLOW_SLOT, worktreeOf: () => undefined, agentOf: () => undefined, append: async () => 'e', reused: (session, command, cwd) => gate.reusedBy(session, command, cwd) });
+    const asked = (command: string, cwd = dir) => q.wait({ command, cwd, jobs: 'none' }, { pid: process.pid, start: '' }, async () => 'S');
+    return { dir, asked, q, table, gate, checks, checkedOut };
+  }
+  const git = (dir: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, stdio: 'pipe' });
+
+  it("is answered with the carried verdict and its last run's own exit code, 3, and never takes a place in the queue or a lease", async () => {
+    const { asked, q, table } = await failedOnce({});
+    const reply = await asked('npm test');
+    expect(reply.status, JSON.stringify(reply)).toBe('reused');
+    expect(reply.exit, "the last run's own exit code, not one made from the verdict's outcome").toBe(3);
+    expect(String(reply.line)).toContain('verdict:V');
+    expect(q.waits('S')).toBe(false);
+    expect(await table.leases()).toEqual([]);
+  }, 30_000);
+
+  it('is answered from the claim that ran the check when a later claim on the same tree carried its result with no checkout', async () => {
+    const { dir, asked, gate, checks, checkedOut } = await failedOnce({});
+    await gate.stop({ session: 'S', claim: 'claim:B', task: 'task:1', cwd: dir, base: 'b', requirements: [], checks, stopAt: Date.now() });
+    expect(checkedOut.some((runs) => runs.includes('claim:B')), "claim B carried claim A's result and took no checkout").toBe(false);
+    const reply = await asked('npm test');
+    expect(reply.status, `the carried verdict still answers the agent's npm test: ${JSON.stringify(reply)}`).toBe('reused');
+  }, 30_000);
+
+  it('runs again once an install the tree ignores changed before a later claim carried the result with no checkout', async () => {
+    const { dir, asked, gate, checks, checkedOut } = await failedOnce({}, { '.gitignore': 'node_modules/\n' });
+    mkdirSync(join(dir, 'node_modules', 'dep'), { recursive: true });
+    writeFileSync(join(dir, 'node_modules', 'dep', 'package.json'), '{"version":"2.0.0"}');
+    await gate.stop({ session: 'S', claim: 'claim:B', task: 'task:1', cwd: dir, base: 'b', requirements: [], checks, stopAt: Date.now() });
+    expect(checkedOut.some((runs) => runs.includes('claim:B')), "claim B carried claim A's result and took no checkout").toBe(false);
+    expect((await asked('npm test')).status, 'a run that never saw the new install answers no later command').not.toBe('reused');
+  }, 30_000);
+
+  it('runs again once a file of the tree changed', async () => {
+    const { dir, asked } = await failedOnce({});
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs again on the same tree under a new HEAD', async () => {
+    const { dir, asked } = await failedOnce({});
+    git(dir, 'commit', '-q', '--allow-empty', '-m', 'two');
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs again once an install the tree ignores changed', async () => {
+    const { dir, asked } = await failedOnce({}, { '.gitignore': 'node_modules/\n' });
+    mkdirSync(join(dir, 'node_modules', 'dep'), { recursive: true });
+    writeFileSync(join(dir, 'node_modules', 'dep', 'package.json'), '{"version":"2.0.0"}');
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it("runs again when the package script's command gets arguments the check's never had", async () => {
+    const { asked } = await failedOnce({ command: 'node suite.mjs' }, { 'package.json': '{"scripts":{"test":"node suite.mjs"}}' });
+    expect((await asked('npm test')).status, 'the bare package script is the check').toBe('reused');
+    expect((await asked('npm test -- -u')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs again when a check of 2000 characters is typed with more words past them', async () => {
+    const long = `npm test -- ${'a'.repeat(1988)}`;
+    const { asked } = await failedOnce({ command: long });
+    expect(long).toHaveLength(2000);
+    expect((await asked(long)).status, 'the check as it ran').toBe('reused');
+    expect((await asked(`${long} -u`)).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs again when the package script is run with an environment assignment before it', async () => {
+    const { asked } = await failedOnce({ command: 'node suite.mjs' }, { 'package.json': '{"scripts":{"test":"node suite.mjs"}}' });
+    expect((await asked('npm test')).status, 'the bare package script is the check').toBe('reused');
+    expect((await asked('CI= npm test')).status).not.toBe('reused');
+    expect((await asked('UPDATE_SNAPSHOTS=1 npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs again from a folder below the worktree the check ran from', async () => {
+    const { dir, asked } = await failedOnce({}, { 'sub/b.txt': 'b\n' });
+    expect((await asked('npm test')).status, 'the worktree itself carries').toBe('reused');
+    expect((await asked('npm test', join(dir, 'sub'))).status).not.toBe('reused');
+  }, 30_000);
+
+  it("carries to the worktree's top from a claim made in a subfolder, and runs there in the subfolder, whose package script differs", async () => {
+    const packages = { 'package.json': '{"scripts":{"test":"node suite.mjs"}}', 'sub/package.json': '{"scripts":{"test":"node other.mjs"}}' };
+    const { dir, asked } = await failedOnce({ command: 'node suite.mjs' }, packages, 'sub');
+    expect((await asked('npm test')).status, "the check ran at the checkout's root, the worktree's top").toBe('reused');
+    expect((await asked('npm test', join(dir, 'sub'))).status).not.toBe('reused');
+  }, 30_000);
+
+  it("runs again from a claim made in a subfolder once an install at the worktree's top changed", async () => {
+    const { dir, asked } = await failedOnce({}, { '.gitignore': 'node_modules/\n', 'sub/b.txt': 'b\n' }, 'sub');
+    mkdirSync(join(dir, 'node_modules', 'dep'), { recursive: true });
+    writeFileSync(join(dir, 'node_modules', 'dep', 'package.json'), '{"version":"2.0.0"}');
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it("carries from a claim whose definition's checks joined an early claim that had none to run", async () => {
+    const { asked } = await failedOnce({}, {}, '', {}, { joins: false, then: () => undefined });
+    expect((await asked('npm test')).status).toBe('reused');
+  }, 30_000);
+
+  it('runs again once the installs go back to what an early claim read before its joined checks ran on others', async () => {
+    const dep = (dir: string, version: string) => writeFileSync(join(dir, 'node_modules', 'dep', 'package.json'), `{"version":"${version}"}`);
+    const { dir, asked } = await failedOnce({}, { '.gitignore': 'node_modules/\n', 'node_modules/dep/package.json': '{"version":"1.0.0"}' }, '', {}, { joins: true, then: (at) => dep(at, '2.0.0') });
+    dep(dir, '1.0.0');
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a release check pinned to a commit of its own again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({ commit: 'c1' });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it("runs a check whose prerequisite failed, so it never ran, on an unchanged tree", async () => {
+    const { asked } = await failedOnce({ prerequisite: { outcome: 'failed', cause: 'the merge with main has conflicts' } });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a check of what no file holds again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({ fresh: true });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a check the gate stopped at its deadline again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({}, {}, '', {}, undefined, { outcome: 'overran', cause: { cause: 'deadline' } });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a check that overran with no cause recorded again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({}, {}, '', {}, undefined, { outcome: 'overran' });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a check whose failed run the gate stopped at its deadline again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({}, {}, '', {}, undefined, { cause: { cause: 'deadline' } });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a check the gate stopped at its memory cap again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({}, {}, '', {}, undefined, { cause: { cause: 'memory' } });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a seeded check, read on a held-out seed, again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({ seeded: true });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a journey check on its warm stack again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({ depth: 'journey' }, {}, '', { stacked: () => true });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a timing check again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({ timing: true });
+    expect((await asked('npm test')).status).not.toBe('reused');
   }, 30_000);
 });
 
