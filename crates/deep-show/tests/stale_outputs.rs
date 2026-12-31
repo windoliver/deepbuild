@@ -131,14 +131,12 @@ fn assert_blocked_as_unknown(side: &mut Side, input: &str) {
     }
 }
 
-fn run_in_the_state_folder(evidence: &Store, documents: &[&Value], last: Value) -> Value {
+fn run_with_a_state_folder(evidence: &Store, documents: &[&Value], last: Value) -> Value {
     let shows = documents.iter().map(|document| {
         json!({"call": "deep_show", "at": 0, "session": "sess-alpha", "doc": DOC, "document": document})
     });
     let calls: Vec<Value> = shows.chain([last]).collect();
     let mut scenario = common::scenario(&evidence.0, &[DOC], json!(calls));
-    scenario["docs"][DOC]["document"] = json!({"format": 1, "profile": "board", "title": "Probe",
-        "description": "A probe.", "size": [320, 200], "items": {}});
     scenario["state"] = json!(evidence.0.join("state"));
     scenario["clock"] = json!({"refresh_hz": 60, "lead": 0, "check": 0});
     let mut replies = common::replies(&scenario);
@@ -149,22 +147,21 @@ fn run_in_the_state_folder(evidence: &Store, documents: &[&Value], last: Value) 
     last
 }
 
-fn forget_the_listings(evidence: &Store) {
-    let record = evidence.0.join("state/record.jsonl");
-    let lines = std::fs::read_to_string(&record).expect("the record");
-    let without_listings = lines.lines().map(|line| {
-        let mut line: Value = serde_json::from_str(line).expect("a recorded line");
-        let named = line["event"]["evidence"].as_array_mut();
-        named.expect("hashes").pop().expect("the listing");
-        format!("{line}\n")
-    });
-    std::fs::write(&record, without_listings.collect::<String>()).expect("written");
+fn record_the_output_with_no_input(evidence: &Store, output: &str) {
+    let entry = json!({"role": "job_output", "name": "output", "sha256": output, "bytes": 9});
+    let listing = json!({"doc": DOC, "rev": 1, "entries": [entry], "count": 1, "bytes": 9});
+    let event = json!({"kind": "doc.patched", "data": {"doc": format!("doc:{DOC}"), "rev": 1},
+        "evidence": [evidence.keep(&listing)]});
+    let state = evidence.0.join("state");
+    std::fs::create_dir_all(&state).expect("the state folder");
+    let line = format!("{}\n", json!({"event": event}));
+    std::fs::write(state.join("record.jsonl"), line).expect("written");
 }
 
 fn exported(evidence: &Store, documents: &[&Value]) -> Value {
     let out = evidence.0.join("exported");
-    let call = json!({"call": "export", "doc": DOC, "out": out, "video": {"codec": "web"}});
-    let reply = run_in_the_state_folder(evidence, documents, call);
+    let call = json!({"call": "export", "at": 0, "doc": DOC, "out": out, "video": {"codec": "web"}});
+    let reply = run_with_a_state_folder(evidence, documents, call);
     let written = out.join("index.html").is_file();
     assert_eq!(written, reply["outcome"] == "exported", "{reply}");
     let _ = std::fs::remove_dir_all(&out);
@@ -191,8 +188,8 @@ fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_
     assert_eq!(shown["outcome"], "exported", "{shown}");
     assert!(unproven_in(&shown).is_empty(), "{shown}");
 
-    forget_the_listings(&evidence);
-    let unknown = exported(&evidence, &[]);
+    record_the_output_with_no_input(&evidence, &output);
+    let unknown = exported(&evidence, &[&board]);
     assert_eq!(unknown["outcome"], "exported", "{unknown}");
     let named = json!(["warning", "output", "source"]);
     assert_eq!(unproven_in(&unknown), [named], "{unknown}");
@@ -222,14 +219,14 @@ fn a_saved_still_names_an_output_whose_input_cannot_be_shown() {
     let saved = || {
         let press = json!({"call": "input", "at": 705_600_000, "panel": "main",
             "event": {"type": "action", "action": "save_still"}});
-        let mut reply = run_in_the_state_folder(&evidence, &[&board], press);
+        let mut reply = run_with_a_state_folder(&evidence, &[&board], press);
         let card = reply["clip"].take();
         assert_eq!(card["outcome"], "written", "{card}");
         card
     };
     assert_eq!(saved()["warnings"], Value::Null);
 
-    forget_the_listings(&evidence);
+    record_the_output_with_no_input(&evidence, &output);
     let warned = saved();
     let first = &warned["warnings"][0];
     assert_eq!(first["code"], "made_from_unknown", "{warned}");
