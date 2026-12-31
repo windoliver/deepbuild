@@ -102,7 +102,7 @@ fn an_output_that_was_stale_is_stale_after_the_hub_restarts() {
     let before = row_of(&mut side, LISTING);
     assert_eq!(
         stale_inputs(&before),
-        [mark.clone()],
+        std::slice::from_ref(&mark),
         "before the restart: {before}"
     );
     drop(side);
@@ -214,7 +214,9 @@ fn assert_only_unknown(side: &mut Side, output: &str, input: &str) {
     let row = row_of(side, LISTING);
     assert_eq!(row["result"], "BLOCKED", "{row}");
     let blocked = row["blocked"].as_array().expect("what blocks it");
-    let named = blocked.iter().map(|b| [&b["code"], &b["entry"], &b["input"]]);
+    let named = blocked
+        .iter()
+        .map(|b| [&b["code"], &b["entry"], &b["input"]]);
     let named: Vec<_> = named.collect();
     assert_eq!(named, [["made_from_unknown", output, input]], "{row}");
 }
