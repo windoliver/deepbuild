@@ -20,14 +20,16 @@ describe("a held stop's reply and its own hook (#29)", () => {
     const { hooked, done } = deferred();
     const w = watched();
     done();
-    const reply = await stopBehindItsHook(stop, hooked, Date.now() + 60_000, w.o);
+    const until = Date.now() + 60_000;
+    const reply = await stopBehindItsHook(stop, hooked, until, w.o);
     expect([reply, w.held, w.judged], "the hook came in time, so the reply is built as ever").toEqual([undefined, [], []]);
   });
 
   it("past the reply's deadline tells the agent the stop isn't judged yet, records the hold with no claim, and judges the turn only once the hook is in", async () => {
     const { hooked, done } = deferred();
     const w = watched();
-    const reply = await stopBehindItsHook(stop, hooked, Date.now() - 1, w.o);
+    const until = Date.now() - 1;
+    const reply = await stopBehindItsHook(stop, hooked, until, w.o);
     const before = [...w.judged];
     done();
     await hooked;
@@ -43,7 +45,8 @@ describe("a held stop's reply and its own hook (#29)", () => {
   it("waits for another hook's own intake however long it takes, as before", async () => {
     const { hooked, done } = deferred();
     const w = watched();
-    const reply = stopBehindItsHook({ ...stop, event: 'UserPromptSubmit' }, hooked, Date.now() - 1, w.o);
+    const until = Date.now() - 1;
+    const reply = stopBehindItsHook({ ...stop, event: 'UserPromptSubmit' }, hooked, until, w.o);
     done();
     expect([await reply, w.held, w.judged], 'only a Stop gives up at its deadline').toEqual([undefined, [], []]);
   });
