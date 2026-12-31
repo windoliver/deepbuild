@@ -375,6 +375,48 @@ fn an_output_whose_first_listing_is_lost_is_stale_when_a_later_revision_and_its_
     assert_eq!(stale_inputs(&after), before, "after the restart: {after}");
 }
 
+fn forget_whole(evidence: &Store, recorded: &Value) {
+    forget(evidence, listing_of(recorded));
+    forget(evidence, recorded["hash"].as_str().expect("a hash"));
+}
+
+#[test]
+fn an_output_listed_with_no_input_stays_fresh_though_an_older_revision_is_lost() {
+    let evidence = Store::new("1790-stale-imported");
+    let mut side = open(&evidence, json!([]));
+    let made_first = board_naming(&hash_of("d"), &hash_of("a"), json!("source"));
+    let first = shown_as_recorded(&mut side, made_first);
+    let from_no_asset = board_naming(&hash_of("c"), &hash_of("a"), json!(hash_of("9")));
+    let imported = shown_as_recorded(&mut side, from_no_asset);
+    assert_eq!(row_of(&mut side, LISTING)["result"], "PASS");
+    drop(side);
+    forget_whole(&evidence, &first);
+
+    let mut again = open(&evidence, json!([first, imported]));
+    let row = row_of(&mut again, LISTING);
+    assert_eq!(row["result"], "PASS", "{row}");
+}
+
+#[test]
+fn an_output_put_back_is_blocked_though_another_of_its_bytes_is_listed_with_no_input() {
+    let evidence = Store::new("1790-stale-put-back-imported");
+    let mut side = open(&evidence, json!([]));
+    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
+    let beside_an_import = |output: &str| {
+        let board = board_made_from(&hash_of("a"));
+        let mut board = with_a_second_output_of_the_same_bytes(board, json!(hash_of("9")));
+        board["assets"]["output"]["sha256"] = json!(hash_of(output));
+        board
+    };
+    let replaced = shown_as_recorded(&mut side, beside_an_import("d"));
+    drop(side);
+    forget_whole(&evidence, &first);
+
+    let mut again = open(&evidence, json!([first, replaced]));
+    shown_as_recorded(&mut again, beside_an_import("c"));
+    assert_only_unknown(&mut again, "output", "source");
+}
+
 #[test]
 fn a_hub_jobs_output_that_was_stale_is_stale_after_the_hub_restarts() {
     let given_to_the_job = json!({"file": hash_of("a"), "side": [hash_of("e")]});
