@@ -33,11 +33,17 @@ impl Warp {
     }
 }
 
-impl Player {
-    pub fn mix(&self) -> &Mix {
-        &self.mix
+impl Strip {
+    pub(super) fn read_warped(&self, rel: i64, warped: bool) -> (f32, f32) {
+        let src = self.source_at(rel);
+        if warped && !self.looped && src >= self.out {
+            return (0.0, 0.0);
+        }
+        self.source.read(src)
     }
+}
 
+impl Player {
     pub(super) fn spatial_of(&self, s: &Strip) -> Option<Spatial> {
         self.mix.spatial.get(&s.id).cloned()
     }

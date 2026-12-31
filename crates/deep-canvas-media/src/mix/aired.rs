@@ -93,9 +93,8 @@ impl Player {
             let dry = match synth {
                 Some(live) => f64::from(self.synths[live].1.out[i as usize] as f32),
                 None => {
-                    let (l, r) = s
-                        .source
-                        .read(s.source_at(warp.as_ref().map_or(t - s.start, |w| w.rel(i))));
+                    let rel = warp.as_ref().map_or(t - s.start, |w| w.rel(i));
+                    let (l, r) = s.read_warped(rel, warp.is_some());
                     f64::from(if mono { l } else { (l + r) * 0.5 })
                 }
             };

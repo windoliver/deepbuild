@@ -523,7 +523,7 @@ impl Player {
                     }
                     None => {
                         let rel = warp.as_ref().map_or(t - s.start, |w| w.rel(i));
-                        s.source.read(s.source_at(rel))
+                        s.read_warped(rel, warp.is_some())
                     }
                 };
                 let (gl, gr) = if mono || s.emitter.is_some() {

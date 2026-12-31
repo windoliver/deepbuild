@@ -355,7 +355,7 @@ impl Hub<'_> {
     fn mix_with(
         &mut self,
         d: &Value,
-    ) -> Result<(Mix, Map<String, Value>, spawn::twins::Planning, Vec<String>), Value> {
+    ) -> Result<(Mix, Map<String, Value>, spawn::twins::Planning), Value> {
         let folded = doc::with_strip_items(d);
         let d = folded.as_ref();
         // #155: generator sources play the assets their jobs made, or the mix is BLOCKED.
@@ -707,7 +707,8 @@ impl Hub<'_> {
         let mut mix =
             Mix::new(rate, strips, buses).map_err(|b| json!({"code": "bus_cycle", "bus": b}))?;
         mix.spatial = spatial;
-        Ok((mix, extra, planning, heard))
+        planning.voiced = heard;
+        Ok((mix, extra, planning))
     }
 
     pub fn mix_call(&mut self, call: &MixCall) -> Value {
@@ -736,8 +737,8 @@ impl Hub<'_> {
                 if let Err(i) = self.inline_occurrences(&mut doc, track) {
                     return json!({"code": i.code, "issues": [i.to_json()]});
                 }
-                let (mix, mut extra, mut planning, voiced) = match self.mix_with(&doc) {
-                    Ok((m, extra, planning, voiced)) => (Arc::new(m), extra, planning, voiced),
+                let (mix, mut extra, mut planning) = match self.mix_with(&doc) {
+                    Ok((m, extra, planning)) => (Arc::new(m), extra, planning),
                     Err(e) => return e,
                 };
                 let rate = mix.rate;
@@ -847,7 +848,7 @@ impl Hub<'_> {
                 }
                 let spans: Vec<(i64, i64)> =
                     segments.iter().map(|(from, to, _)| (*from, *to)).collect();
-                spatial_readings(&player, &voiced, &spans, &mut extra);
+                spatial_readings(&player, &planning.voiced, &spans, &mut extra);
                 let mut reply = json!({"sample_rate": rate, "channels": 2, "segments": out, "processors": processors, "synths": synths});
                 reply
                     .as_object_mut()
@@ -1147,7 +1148,7 @@ fn spatial_readings(
     spans: &[(i64, i64)],
     extra: &mut Map<String, Value>,
 ) {
-    let mix = player.mix();
+    let mix = &player.mix;
     let blocks = |i: usize| -> Value {
         player
             .readings(i, spans)
@@ -1306,7 +1307,7 @@ pub(crate) fn zones(d: &Value, bus: &dyn Fn(&str) -> Option<usize>) -> Result<Ar
         .map(Arc::from)
 }
 
-/// An emitter: its item's place in the document's scene at t, heard by the camera.
+/// An emitter: its item's place in the document's scene at t, heard by the listener.
 fn emitter(
     d: &Value,
     id: &str,
