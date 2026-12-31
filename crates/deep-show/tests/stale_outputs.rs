@@ -14,12 +14,17 @@ fn hash_of(digit: &str) -> String {
 }
 
 fn open(evidence: &Store, recorded: Value) -> Side {
-    let requirements = json!([
+    let checks = json!([
         {"id": LISTING, "check": {"kind": "document.closure"}},
         {"id": NUMBERS, "check": {"kind": "honest_numbers"}},
         {"id": FIELDS, "check": {"kind": "document.validate"}}
     ]);
-    let session = json!({"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}});
+    open_judging(evidence, recorded, checks)
+}
+
+fn open_judging(evidence: &Store, recorded: Value, requirements: Value) -> Side {
+    let session =
+        json!({"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}});
     Side::open(json!({"evidence": evidence.0, "record": {}, "packs": [],
         "sessions": {"alpha": session},
         "panels": {"main": {"rect": [0, 0, 320, 200]}},
@@ -27,17 +32,24 @@ fn open(evidence: &Store, recorded: Value) -> Side {
         "claims": {CLAIM: {"session": "alpha", "deliverables": [DOC], "requirements": requirements}}}))
 }
 
+fn assets(output: &str, source: &str, input: Value) -> Value {
+    let license = json!({"id": "cc0", "terms": "CC0 1.0", "shareable": true, "credit": "a #1790 test fixture"});
+    json!({"source": {"sha256": source, "license": license},
+        "output": {"sha256": output, "license": license,
+            "made_by": {"tool": "stub", "version": "1.0.0", "input": input}}})
+}
+
 fn board_made_from(source: &str) -> Value {
     board_with_output(&hash_of("c"), source)
 }
 
 fn board_with_output(output: &str, source: &str) -> Value {
-    let license = json!({"id": "cc0", "terms": "CC0 1.0", "shareable": true, "credit": "a #1790 test fixture"});
+    board_naming(output, source, json!("source"))
+}
+
+fn board_naming(output: &str, source: &str, input: Value) -> Value {
     json!({"format": 1, "profile": "board", "title": "Probe", "description": "A probe.", "size": [320, 200],
-        "assets": {
-            "source": {"sha256": source, "license": license},
-            "output": {"sha256": output, "license": license,
-                "made_by": {"tool": "stub", "version": "1.0.0", "input": "source"}}},
+        "assets": assets(output, source, input),
         "items": {"card": {"id": "card", "kind": "rect@1", "name": "card", "order": "a0",
             "params": {"box": [0, 0, 40, 40], "paint": {"fill": {"role": "ink"}}}}}})
 }
@@ -143,4 +155,54 @@ fn an_output_older_than_the_history_a_restarted_hub_can_read_is_blocked_and_a_la
     let mut known = open(&evidence, json!([first, swapped, made_again]));
     let row = row_of(&mut known, LISTING);
     assert_eq!(row["result"], "PASS", "{row}");
+}
+
+#[test]
+fn a_hub_jobs_output_that_was_stale_is_stale_after_the_hub_restarts() {
+    let given_to_the_job = json!({"file": hash_of("a"), "side": [hash_of("e")]});
+    let made = |source: &str| {
+        let input = given_to_the_job.clone();
+        board_naming(&hash_of("c"), &hash_of(source), input)
+    };
+    let evidence = Store::new("1790-stale-job");
+    let mut side = open(&evidence, json!([]));
+    let first = shown_as_recorded(&mut side, made("a"));
+    let swapped = shown_as_recorded(&mut side, made("b"));
+    let before = stale_inputs(&row_of(&mut side, LISTING));
+    assert_eq!(before.len(), 1, "before the restart: {before:?}");
+    drop(side);
+
+    let mut again = open(&evidence, json!([first, swapped]));
+    let after = row_of(&mut again, LISTING);
+    assert_eq!(stale_inputs(&after), before, "after the restart: {after}");
+}
+
+#[test]
+fn a_question_an_audit_would_ask_waits_until_the_document_is_no_longer_stale() {
+    let vase_excused_by_its_own_document = |source: &str| {
+        let block = |id: &str, size: Value, y: f64| {
+            json!({"id": id, "kind": "mark.box@1", "name": id, "order": "a0",
+                "params": {"size": size}, "at": {"pos": [0, y, 0]}})
+        };
+        json!({"format": 1, "profile": "scene", "title": "Vase", "description": "A vase.", "size": [480, 360],
+            "requires": {"modules": {"scene3d": "^1"}},
+            "checks": [{"kind": "geometry.audit", "scope": "scene", "support": {"floating": ["floor", "vase"]}}],
+            "assets": assets(&hash_of("c"), &hash_of(source), json!("source")),
+            "items": {"floor": block("floor", json!([4, 0.2, 4]), 0.0), "vase": block("vase", json!([0.2, 0.4, 0.2]), 1.0)}})
+    };
+    let audit =
+        json!({"kind": "geometry.audit", "scope": "scene", "support": {"floating": ["floor"]}});
+    let evidence = Store::new("1790-stale-question");
+    let requirements = json!([{"id": LISTING, "check": audit}]);
+    let mut side = open_judging(&evidence, json!([]), requirements);
+    shown_as_recorded(&mut side, vase_excused_by_its_own_document("a"));
+    shown_as_recorded(&mut side, vase_excused_by_its_own_document("b"));
+    let stale = row_of(&mut side, LISTING);
+    assert_eq!(stale["result"], "BLOCKED", "{stale}");
+    assert!(stale["asks"].is_null(), "{stale}");
+
+    shown_as_recorded(&mut side, vase_excused_by_its_own_document("a"));
+    let fresh = row_of(&mut side, LISTING);
+    let asked = fresh["asks"][0]["exception"]["floating"].as_str();
+    assert_eq!(asked, Some("vase"), "the question is asked now: {fresh}");
 }
