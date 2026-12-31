@@ -19,7 +19,7 @@ const LISTS_EVERY_REVISION: bool = cfg!(feature = "test-closure-listing-every-re
 const LISTER_FOLLOWS_REFERENCES: bool = !cfg!(feature = "test-closure-lister-follows-nothing");
 const CHECK_COMPARES_INPUTS: bool = !cfg!(feature = "test-closure-check-reads-back-only");
 const CHECK_FOLLOWS_OUTPUTS: bool = !cfg!(feature = "test-closure-check-direct-inputs-only");
-const CHECK_STORES_ITS_MARKS: bool = cfg!(feature = "test-closure-check-stores-stale-flag");
+const CHECK_STORES_ITS_MARKS: bool = true;
 
 const READ_THE_FIELDS_ALONE: [&str; 3] = [KIND, "document.validate", "document.changes"];
 
