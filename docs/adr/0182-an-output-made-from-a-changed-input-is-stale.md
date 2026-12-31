@@ -10,12 +10,17 @@ Status: accepted (#1790, part of acceptance criteria 9 to 11). The issue's Scope
 - **The marks are worked out on every read** from each asset record, so two outputs of the same bytes are judged apart though the listing holds them as one entry. `crates/deep-canvas/src/closure.rs`, `stale`. They come in the order the jobs must run; outputs that need each other, and those after them, come last in the order of the asset records. An output reached only through a stale output is marked with that output as its `input`, and its `was` and `now` are then equal.
 - **A stale revision FAILs `document.closure`,** since the mark is what that check looks for. An export or a saved still of it answers with the same issues before it opens a file. Every other check of a claim on it reads BLOCKED with those issues and asks nothing of a person, except `document.validate` and `document.changes`, which read the document's own fields and never an output's contents.
 
+- **An output whose first input can't be established is BLOCKED `made_from_unknown`,** neither fresh nor `derived_stale`. This is an output that the oldest readable revision already holds, in a document whose earlier revisions' bytes are gone, with its input named by asset ID. `document.closure`, the other checks and exports read BLOCKED until its job has run again, and the listing gives that output no `made_from` for the input. One that names its input by hash says itself what it was made from.
+
+## Deviation from the Scope
+
+The Scope blocks each check "that needs a stale entry". Here one stale or unknown output blocks every check of a claim on its document but the three above, so a check that never reaches the output is blocked too: a text layout beside an unused stale mesh, or a check of another deliverable of the same claim. What a check reaches (an item's parents, lights, looks and packs) is not worked out anywhere yet, and a narrower block that missed one would pass what it shouldn't.
+
 ## Not decided here
 
 - Which call's reply carries `stale: [{entry, job}]`, what `job` holds, and what counts a job run or a started process: asked for the issue, and not built.
-- Which items of a document reach the stale entry. A check that never touches it is BLOCKED too.
 - An input the document no longer holds. The Scope marks an output when the revision holds its input under another hash, so an output whose input is gone, or whose `made_by` was changed to name another asset, isn't marked. Nor is one whose `made_by` gives a hash no asset held when it entered.
-- A revision whose bytes the evidence store no longer holds can't be read after a restart. An output that went stale before the oldest revision still held then reads fresh. That ends when `doc.patched` names the listing, a later part of #1790.
+- An old output put back after a restart, when the only revisions that held it are gone. It reads as entering then, since nothing readable shows it is older. That ends when `doc.patched` names the listing, a later part of #1790.
 - Which asset was read when two hold the same bytes and `made_by` gives the hash. The first other record that holds them is taken, so a change to it marks the output while the second still holds the bytes, and a change to the second marks nothing.
 - A job that runs again and gives the same bytes. When its record names the input by asset ID, nothing in the document tells the two runs apart and the output stays stale. When it names the input by hash, the new hash clears the mark.
 - Two outputs that name each other by asset ID. Making one again marks the other, so once stale they stay so until their first input is put back.

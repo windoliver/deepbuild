@@ -6,6 +6,7 @@ pub const KIND: &str = "document.closure";
 pub const DESCRIPTION: &str = "Compares what the revision needs to evaluate with its closure listing, or with the one listing names: an asset, a pack version or a job's output the listing lacks is raised by its role and its hash, and an output made from an input that has changed since is raised as derived_stale.";
 pub const UNLISTED: &str = "document.closure_unlisted";
 pub const STALE: &str = "derived_stale";
+pub const MADE_FROM_UNKNOWN: &str = "made_from_unknown";
 
 pub const ASSET: &str = "asset";
 pub const PACK: &str = "pack";
