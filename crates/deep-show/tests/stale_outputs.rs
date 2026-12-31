@@ -312,20 +312,21 @@ fn an_output_added_beside_an_unknown_one_of_the_same_bytes_is_never_fresh_once_i
     assert_only_unknown(&mut side, "second", &given);
 }
 
+fn beside_one_made_again_from_a(output: &str) -> Value {
+    let made_again = json!({"file": hash_of("a")});
+    let board = board_made_from(&hash_of("a"));
+    let mut board = with_a_second_output_of_the_same_bytes(board, made_again);
+    board["assets"]["output"]["sha256"] = json!(hash_of(output));
+    board
+}
+
 #[test]
 fn an_output_is_blocked_when_a_later_listing_speaks_only_for_another_of_the_same_bytes() {
-    let with_output = |output: &str| {
-        let made_again = json!({"file": hash_of("a")});
-        let board = board_made_from(&hash_of("a"));
-        let mut board = with_a_second_output_of_the_same_bytes(board, made_again);
-        board["assets"]["output"]["sha256"] = json!(hash_of(output));
-        board
-    };
     let evidence = Store::new("1790-stale-put-back");
     let mut side = open(&evidence, json!([]));
     let first = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
-    let replaced = shown_as_recorded(&mut side, with_output("d"));
-    let put_back = shown_as_recorded(&mut side, with_output("c"));
+    let replaced = shown_as_recorded(&mut side, beside_one_made_again_from_a("d"));
+    let put_back = shown_as_recorded(&mut side, beside_one_made_again_from_a("c"));
     let before = stale_inputs(&row_of(&mut side, LISTING));
     assert_eq!(before.len(), 1, "before the restart: {before:?}");
     drop(side);
@@ -333,6 +334,45 @@ fn an_output_is_blocked_when_a_later_listing_speaks_only_for_another_of_the_same
 
     let mut again = open(&evidence, json!([first, replaced, put_back]));
     assert_only_unknown(&mut again, "output", "source");
+}
+
+#[test]
+fn an_output_put_back_after_a_restart_never_takes_the_input_of_another_of_the_same_bytes() {
+    for loses_its_revision in [false, true] {
+        let evidence = Store::new("1790-stale-put-back-later");
+        let mut side = open(&evidence, json!([]));
+        let first = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
+        let replaced = shown_as_recorded(&mut side, beside_one_made_again_from_a("d"));
+        drop(side);
+        forget(&evidence, listing_of(&first));
+        if loses_its_revision {
+            forget(&evidence, first["hash"].as_str().expect("a hash"));
+        }
+
+        let mut side = open(&evidence, json!([first, replaced]));
+        let put_back = shown_as_recorded(&mut side, beside_one_made_again_from_a("c"));
+        assert_only_unknown(&mut side, "output", "source");
+        drop(side);
+        let mut again = open(&evidence, json!([first, replaced, put_back]));
+        assert_only_unknown(&mut again, "output", "source");
+    }
+}
+
+#[test]
+fn an_output_whose_first_listing_is_lost_is_stale_when_a_later_revision_and_its_listing_speak_for_it()
+{
+    let evidence = Store::new("1790-stale-later-listing");
+    let mut side = open(&evidence, json!([]));
+    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
+    let swapped = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
+    let before = stale_inputs(&row_of(&mut side, LISTING));
+    assert_eq!(before.len(), 1, "before the restart: {before:?}");
+    drop(side);
+    forget(&evidence, listing_of(&first));
+
+    let mut again = open(&evidence, json!([first, swapped]));
+    let after = row_of(&mut again, LISTING);
+    assert_eq!(stale_inputs(&after), before, "after the restart: {after}");
 }
 
 #[test]
