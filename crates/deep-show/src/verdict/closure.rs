@@ -343,12 +343,16 @@ impl Hub<'_> {
         let Some(current) = self.current_of(id) else {
             return;
         };
-        let known = outputs_in(current.doc).filter_map(|(name, record)| {
-            let sha = record["sha256"].as_str()?.to_string();
-            let inputs = self.closure_inputs(id, current.doc, (name, record));
-            Some((sha, inputs.ok()?))
-        });
-        let known: Vec<(String, Vec<Input>)> = known.collect();
+        let mut known = Vec::new();
+        let mut unknown = BTreeSet::new();
+        for (name, record) in outputs_in(current.doc) {
+            let sha = record["sha256"].as_str().unwrap_or_default().to_string();
+            match self.closure_inputs(id, current.doc, (name, record)) {
+                Ok(inputs) => known.push((sha, inputs)),
+                Err(_) => drop(unknown.insert(sha)),
+            }
+        }
+        known.retain(|(sha, _)| !unknown.contains(sha));
         let Some(history) = self.closures.histories.get_mut(id) else {
             return;
         };
