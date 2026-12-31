@@ -335,6 +335,7 @@ impl Hub<'_> {
         self.heard_restore();
         let (mut transcript, mut ratio) = (Judged::default(), Judged::default());
         let (mut speaks, mut speech) = (false, false);
+        let withheld = self.withheld_marks(c);
         let min = c
             .brief
             .as_ref()
@@ -355,6 +356,11 @@ impl Hub<'_> {
             }
             speaks = true;
             speech |= s.lines.iter().any(|l| !l.caption && !l.vocal);
+            if !withheld.is_empty() {
+                transcript.blocked = withheld.clone();
+                ratio.blocked = withheld.clone();
+                continue;
+            }
             if let Some(p) = &s.problem {
                 let mut p = p.clone();
                 p["doc"] = json!(doc);

@@ -274,6 +274,8 @@ impl<'a> Hub<'a> {
         } else {
             c
         };
+        let (withheld, judged) = self.withheld_from(claim, c);
+        let c = judged.as_ref().unwrap_or(c);
         let mut read = self.evaluated_reads(c);
         let balanced = |r: &Requirement| r.check["kind"] == crate::physics::LAB_BALANCE;
         if c.requirements.iter().any(balanced) {
@@ -423,7 +425,7 @@ impl<'a> Hub<'a> {
         if !missing && !docs.is_empty() {
             rows.extend(briefed);
         }
-        self.withhold_from_stale(c, &mut rows);
+        rows.extend(withheld);
         self.ask_stylized_once(&mut rows);
         self.returned(claim, &revisions, &mut rows);
         // A deliverable the hub doesn't hold is INVALID; a definition with no requirement checks

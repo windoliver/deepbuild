@@ -18,7 +18,6 @@ const CHECK_FOLLOWS_OUTPUTS: bool = !cfg!(feature = "test-closure-check-direct-i
 const CHECK_STORES_ITS_MARKS: bool = cfg!(feature = "test-closure-check-stores-stale-flag");
 
 const READ_THE_FIELDS_ALONE: [&str; 3] = [KIND, "document.validate", "document.changes"];
-const KEPT_WHEN_BLOCKED: [&str; 5] = ["id", "kind", "from", "machines", "determinism"];
 
 type Named = (String, String);
 type Entered = Vec<(Named, Input)>;
@@ -54,6 +53,21 @@ fn input_references(record: &Value) -> Vec<String> {
     }
 }
 
+fn references_in(doc: &Value) -> Vec<(&String, Named)> {
+    let mut out = Vec::new();
+    for (name, record) in doc["assets"].as_object().into_iter().flatten() {
+        let sha = record["sha256"].as_str().unwrap_or_default();
+        let references = input_references(record).into_iter();
+        out.extend(references.map(|reference| (name, (sha.to_string(), reference))));
+    }
+    out
+}
+
+fn named_by_id(doc: &Value) -> BTreeSet<Named> {
+    let named = references_in(doc).into_iter().map(|(_, named)| named);
+    named.filter(|(_, reference)| !is_name(reference)).collect()
+}
+
 fn input_held(doc: &Value, output: &str, reference: &str) -> Option<Input> {
     let assets = doc["assets"].as_object()?;
     let by_id = assets.get_key_value(reference);
@@ -78,7 +92,7 @@ fn unknown_issue(doc: &str, entry: &str, input: &str) -> Value {
     json!({"check": KIND, "code": MADE_FROM_UNKNOWN, "severity": "error", "doc": doc, "ids": [],
            "entry": entry, "input": input,
            "what": format!("{entry} is older than the oldest revision that can be read, so what {input} held when it was made can't be established"),
-           "fix": "Run its job again on the input the document holds now and enter the new output."})
+           "fix": "Run its job again on the input the document holds now, and enter its output with the made_by the job's reply gives."})
 }
 
 fn issue_of(doc: &str, entry: &Entry) -> Value {
@@ -201,29 +215,29 @@ impl Hub<'_> {
             .collect()
     }
 
-    fn closure_revisions(&self, id: &str) -> (bool, Vec<Value>) {
+    fn closure_revision(&self, id: &str, k: usize) -> Option<(u64, Value)> {
         if let Some(shared) = self.shared.get(id) {
-            let revs = 0..shared.revs.len();
-            let docs = revs.map(|k| shared.at(k).0.into_owned());
-            return (false, docs.collect());
+            return Some((0, shared.at(k).0.into_owned()));
         }
-        let rows = self.revisions.get(id).map_or(&[][..], Vec::as_slice);
-        let mut taken = rows.iter().filter(|row| row.state != "refused").peekable();
-        let earlier_ones_are_gone = taken.peek().is_some_and(|oldest| oldest.base_rev > 0);
-        let docs = taken.filter_map(|row| Some(whole_of(rows, row)?.into_owned()));
-        (earlier_ones_are_gone, docs.collect())
+        let rows = self.revisions.get(id)?;
+        let row = rows.get(k).filter(|row| row.state != "refused")?;
+        Some((row.base_rev, whole_of(rows, row)?.into_owned()))
     }
 
     fn closure_replay(&mut self, id: &str) {
-        let (earlier_ones_are_gone, docs) = self.closure_revisions(id);
-        for (k, doc) in docs.iter().enumerate() {
-            let inputs = self.closure_inputs_in(id, doc);
-            if k == 0 && earlier_ones_are_gone {
-                let by_id = inputs.iter().map(|(named, _)| named.clone());
-                let by_id = by_id.filter(|(_, reference)| doc["assets"].get(reference).is_some());
-                let unknown: BTreeSet<Named> = by_id.collect();
-                self.closures.entry(id.to_string()).or_default().unknown = unknown;
+        let rows = self.revisions.get(id).map_or(0, Vec::len);
+        let count = self.shared.get(id).map_or(rows, |shared| shared.revs.len());
+        let mut oldest = true;
+        for k in 0..count {
+            let Some((base_rev, doc)) = self.closure_revision(id, k) else {
+                continue;
+            };
+            if oldest && base_rev > 0 {
+                let closures = self.closures.entry(id.to_string()).or_default();
+                closures.unknown = named_by_id(&doc);
             }
+            oldest = false;
+            let inputs = self.closure_inputs_in(id, &doc);
             self.closure_keep(id, inputs);
         }
         self.closures.entry(id.to_string()).or_default().replayed = true;
@@ -242,14 +256,15 @@ impl Hub<'_> {
         let Some(current) = self.current_of(id) else {
             return;
         };
-        let inputs = self.closure_inputs_in(id, current.doc);
-        if inputs.is_empty() {
+        if references_in(current.doc).is_empty() {
             return;
         }
-        if !self.closures.get(id).is_some_and(|c| c.replayed) {
+        if self.closures.get(id).is_some_and(|c| c.replayed) {
+            let inputs = self.closure_inputs_in(id, current.doc);
+            self.closure_keep(id, inputs);
+        } else {
             self.closure_replay(id);
         }
-        self.closure_keep(id, inputs);
         if CHECK_STORES_ITS_MARKS {
             let mut marks = self.closure_marks(id);
             let stored = &mut self.closures.entry(id.to_string()).or_default().marks;
@@ -305,17 +320,12 @@ impl Hub<'_> {
         let (Some(current), Some(closures)) = (self.current_of(id), self.closures.get(id)) else {
             return Vec::new();
         };
-        let mut out = Vec::new();
-        for (name, record) in current.doc["assets"].as_object().into_iter().flatten() {
-            let sha = record["sha256"].as_str().unwrap_or_default();
-            for reference in input_references(record) {
-                let named = (sha.to_string(), reference);
-                if closures.unknown.contains(&named) {
-                    out.push(unknown_issue(id, name, &named.1));
-                }
-            }
-        }
-        out
+        references_in(current.doc)
+            .into_iter()
+            .filter(|(_, named)| closures.unknown.contains(named))
+            .filter(|(_, (_, reference))| current.doc["assets"].get(reference).is_some())
+            .map(|(name, (_, reference))| unknown_issue(id, name, &reference))
+            .collect()
     }
 
     fn closure_withholds(&self, id: &str) -> Vec<Value> {
@@ -332,26 +342,38 @@ impl Hub<'_> {
         Some(json!({"outcome": "blocked", "state": "BLOCKED", "code": code, "issues": issues}))
     }
 
-    pub(super) fn withhold_from_stale(&self, c: &Claim, rows: &mut [Value]) {
-        let deliverables = c.deliverables.iter();
-        let withheld: Vec<Value> = deliverables
-            .flat_map(|doc| self.closure_withholds(doc))
-            .collect();
-        if withheld.is_empty() {
-            return;
+    pub(crate) fn withheld_marks(&mut self, c: &Claim) -> Vec<Value> {
+        let mut out = Vec::new();
+        for doc in &c.deliverables {
+            self.closure_enter(doc);
+            out.extend(self.closure_withholds(doc));
         }
-        let evaluates = |row: &Value| {
-            let kind = row["kind"].as_str().unwrap_or_default();
-            row["result"] != "INVALID" && !READ_THE_FIELDS_ALONE.contains(&kind)
+        out
+    }
+
+    pub(super) fn withheld_from(&mut self, claim: &str, c: &Claim) -> (Vec<Value>, Option<Claim>) {
+        let marks = self.withheld_marks(c);
+        if marks.is_empty() {
+            return (Vec::new(), None);
+        }
+        let blocked = |id: &str, kind: &Value| {
+            json!({"id": id, "kind": kind, "machines": "any", "determinism": "exact",
+                   "result": "BLOCKED", "issues": [], "blocked": marks})
         };
-        for row in rows.iter_mut().filter(|row| evaluates(row)) {
-            if let Some(fields) = row.as_object_mut() {
-                fields.retain(|name, _| KEPT_WHEN_BLOCKED.contains(&name.as_str()));
-            }
-            row["result"] = json!("BLOCKED");
-            row["issues"] = json!([]);
-            row["blocked"] = json!(withheld);
+        let reads_the_fields_alone = |r: &Requirement| {
+            let kind = r.check["kind"].as_str().unwrap_or_default();
+            READ_THE_FIELDS_ALONE.contains(&kind)
+        };
+        let mut judged = c.clone();
+        judged.requirements.retain(reads_the_fields_alone);
+        let withheld = c.requirements.iter().filter(|r| !reads_the_fields_alone(r));
+        let mut rows: Vec<Value> = withheld.map(|r| blocked(&r.id, &r.check["kind"])).collect();
+        if judged.brief.take().is_some() {
+            let mut brief = blocked(&format!("{claim}#brief"), &json!("film.audit"));
+            brief["from"] = json!({"brief": claim});
+            rows.push(brief);
         }
+        (rows, Some(judged))
     }
 
     fn closure_read(&self, sha: &str) -> Option<Value> {
@@ -361,9 +383,6 @@ impl Hub<'_> {
     }
 
     pub(crate) fn document_closure_runs(&mut self, c: &Claim) -> BTreeMap<String, Value> {
-        for doc in &c.deliverables {
-            self.closure_enter(doc);
-        }
         let named = c.requirements.iter().filter(|r| r.check["kind"] == KIND);
         named
             .map(|r| (r.id.clone(), self.document_closure_row(c, r)))
