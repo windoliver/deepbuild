@@ -1,9 +1,9 @@
+use deep_canvas::camera::FLICKS_PER_SECOND;
 use deep_canvas::show::Writer;
 use deep_canvas_input::track::Track;
 use deep_canvas_physics::doc::World;
 use deep_canvas_physics::occurrence::step_flicks;
 use deep_canvas_physics::track;
-use deep_replica::steps::{entry_at, grid, logic_items, logic_step, stamped, world_step};
 use std::collections::BTreeMap;
 
 use serde_json::{json, Map, Value};
@@ -43,6 +43,50 @@ pub fn asked(c: &Map<String, Value>) -> Option<Asked> {
         step: entry.get("step")?.as_u64()?,
         seq: entry.get("seq")?.as_u64()?,
     })
+}
+
+const STEP: i64 = FLICKS_PER_SECOND / 60;
+
+fn stamped(t: i64, h: i64) -> u64 {
+    ((t.max(0) + h - 1) / h.max(1)) as u64
+}
+
+fn world_step(world: &Value) -> i64 {
+    let hz = world
+        .get("step_rate")
+        .and_then(Value::as_f64)
+        .unwrap_or(60.0);
+    (FLICKS_PER_SECOND as f64 / hz).round() as i64
+}
+
+fn logic_step(item: &Value) -> i64 {
+    let hz = item
+        .pointer("/params/step_rate")
+        .and_then(Value::as_f64)
+        .unwrap_or(60.0);
+    (FLICKS_PER_SECOND as f64 / hz).round() as i64
+}
+
+fn grid(form: &Value) -> i64 {
+    let worlds = form.get("worlds").and_then(Value::as_object);
+    match worlds.and_then(|w| w.values().next()) {
+        Some(w) => world_step(w),
+        None => logic_items(form)
+            .first()
+            .map_or(STEP, |(_, i)| logic_step(i)),
+    }
+}
+
+fn logic_items(form: &Value) -> Vec<(String, Value)> {
+    let items = form
+        .get("items")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten();
+    items
+        .filter(|(_, i)| i["kind"].as_str().is_some_and(|k| k.starts_with("logic")))
+        .map(|(id, i)| (id.clone(), i.clone()))
+        .collect()
 }
 
 fn reads_control(item: &Value, control: &str) -> bool {
@@ -113,6 +157,13 @@ fn body_changes(world: &str, with: &Value, without: &Value, steps: [u64; 2], out
             }
         }
     }
+}
+
+fn entry_at(track: &[Value], h: i64, step: u64, seq: u64) -> Option<usize> {
+    let of_step =
+        |e: &Value| e["control"].is_string() && stamped(e["t"].as_i64().unwrap_or(0), h) == step;
+    let mut entries = track.iter().enumerate().filter(|(_, e)| of_step(e));
+    entries.nth(seq as usize).map(|(at, _)| at)
 }
 
 fn bodies_of(with: &Value, pushed: &[String], kind: &str, target: &str) -> Vec<String> {
@@ -459,5 +510,39 @@ mod tests {
                 (false, false),
             ]
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_replica_s_copy_gives_each_entry_the_step_and_seq_deep_show_reads() {
+        use deep_replica::steps;
+        let docs = [
+            json!({"worlds": {"level": {"step_rate": 30}}}),
+            json!({"items": {"rules": {"kind": "logic@1", "params": {"step_rate": 50}}}}),
+            json!({}),
+        ];
+        for doc in docs {
+            let h = grid(&doc);
+            assert_eq!(steps::grid(&doc), h, "the step of {doc}");
+            let entry = |t: i64, control: Value| json!({"t": t, "control": control});
+            let track = [
+                entry(2 * h, json!("moves")),
+                entry(2 * h + 1, json!("moves")),
+                entry(3 * h, json!(7)),
+                entry(3 * h, json!("moves")),
+            ];
+            let read = |i: usize| {
+                let at = stamped(track[i]["t"].as_i64().unwrap_or(0), h);
+                let seqs = 0..track.len() as u64;
+                let seq = seqs
+                    .into_iter()
+                    .find(|seq| entry_at(&track, h, at, *seq) == Some(i));
+                seq.map(|seq| (at, seq))
+            };
+            for i in 0..track.len() {
+                let said = steps::address(&track, h, i);
+                assert_eq!(said, read(i), "entry {i} of {doc}");
+            }
+        }
     }
 }
