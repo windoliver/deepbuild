@@ -1,0 +1,1 @@
+{ "alone": true, "why": "macOS only: each file compiles and ad-hoc signs the test's deep-confirm with cc and codesign, copies the checkout's hub, runs deep setup in its own home and starts a hub there, about a minute a file; off macOS each stops BLOCKED", "slow": ["replay.test.ts", "plants.test.ts"] }
