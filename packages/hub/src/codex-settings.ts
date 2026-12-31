@@ -54,7 +54,7 @@ type Group = { hooks: Obj[] };
 // Codex runs a command with your login shell's `-c`, and `exec` keeps deep-hook Codex's own child, whose parent the
 // hub checks a hook by: dash, a /bin/sh login shell on Debian and Ubuntu, runs a lone command in a new shell's child.
 function ourGroups(hook: string): Record<string, Group> {
-  return Object.fromEntries(HOOKS.map((event) => [event, { hooks: [{ type: 'command', command: WINDOWS ? `"${hook}" codex ${event}` : `exec ${q(hook)} codex ${event === 'PermissionRequest' ? 'PreToolUse' : event}`, ...(event === 'Stop' ? { timeout: STOP_TIMEOUT_S } : {}) }] }]));
+  return Object.fromEntries(HOOKS.map((event) => [event, { hooks: [{ type: 'command', command: WINDOWS ? `"${hook}" codex ${event}` : `exec ${q(hook)} codex ${event}`, ...(event === 'Stop' ? { timeout: STOP_TIMEOUT_S } : {}) }] }]));
 }
 const present = (groups: unknown, command: string): boolean => Array.isArray(groups) && groups.some((g) => isObj(g) && Array.isArray(g.hooks) && g.hooks.some((h) => isObj(h) && h.command === command));
 
