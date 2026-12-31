@@ -85,8 +85,10 @@ fn opened(root: &Store, recorded: Value) -> Side {
 }
 
 fn shown(side: &mut Side, document: Value) -> Value {
-    side.line(json!({"call": {"call": "deep_show", "session": "alpha", "doc": DOC,
-        "document": document, "t": "0.5s", "size": [64, 64], "include": ["pixels", "issues"]}}))
+    side.line(
+        json!({"call": {"call": "deep_show", "session": "alpha", "doc": DOC,
+        "document": document, "t": "0.5s", "size": [64, 64], "include": ["pixels", "issues"]}}),
+    )
 }
 
 fn as_recorded(presented: &Value) -> Value {
@@ -142,8 +144,10 @@ fn is_named_when_gone_and_mended_by_a_revision_that_holds_it(
     let mut reopened = opened(&root, kept);
     let held = reopened.line(json!({"call": {"call": "presented", "doc": DOC}}));
     assert_eq!(held["presented"]["rev"], 1, "it opens again: {held}");
-    let back = reopened.line(json!({"call": {"call": "render_back", "session": "alpha", "doc": DOC,
-        "t": "0.5s", "rev": 1, "size": [64, 64]}}));
+    let back = reopened.line(
+        json!({"call": {"call": "render_back", "session": "alpha", "doc": DOC,
+        "t": "0.5s", "rev": 1, "size": [64, 64]}}),
+    );
     assert!(
         names(&back["reply"], path),
         "asset_missing is named at {path} once reopened: {back}"
