@@ -27,24 +27,33 @@ try {
 }
 
 const LIST = 'scripts/whole-file-twins.json';
+const BARE = 'scripts/twins-without-files.json';
 const listed = process.argv.includes('--listed');
 const parseList = (text, from) => {
   const list = JSON.parse(text);
   if (!Array.isArray(list) || !list.every((entry) => typeof entry === 'string')) throw Error(`${from} isn't a list of twin folders`);
   return new Set(list);
 };
-const invalid = (where, error) => {
-  console.log(`INVALID twins: ${where} can't be read: ${String(error.message).split('\n')[0]}\n  Fix: Restore ${LIST}: a JSON list of the twin folders, tests/acceptance/<suite>/twins/<twin>, still kept as whole files.`);
+const HOLDS = { [LIST]: 'still kept as whole files', [BARE]: 'that hold no file' };
+const invalid = (file, error, where = '') => {
+  console.log(`INVALID twins: ${file}${where} can't be read: ${String(error.message).split('\n')[0]}\n  Fix: Restore ${file}: a JSON list of the twin folders, tests/acceptance/<suite>/twins/<twin>, ${HOLDS[file]}.`);
   process.exit(1);
 };
 let list = new Set();
 let base = null;
+let bareList = new Set();
+let bareBase = null;
 let unbased = '';
 if (listed) {
   try {
     list = parseList(readFileSync(join(root, LIST), 'utf8'), LIST);
   } catch (error) {
     invalid(LIST, error);
+  }
+  try {
+    bareList = parseList(readFileSync(join(root, BARE), 'utf8'), BARE);
+  } catch (error) {
+    invalid(BARE, error);
   }
   const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
   let at;
@@ -57,12 +66,19 @@ if (listed) {
     if (at && git('ls-tree', '--name-only', at, '--', LIST).trim()) base = parseList(git('show', `${at}:${LIST}`), `${LIST} at the merge base`);
     else if (at) unbased = `; the merge base holds no ${LIST} to compare with`;
   } catch (error) {
-    invalid(`${LIST} at the merge base`, error);
+    invalid(LIST, error, ' at the merge base');
+  }
+  try {
+    if (at && git('ls-tree', '--name-only', at, '--', BARE).trim()) bareBase = parseList(git('show', `${at}:${BARE}`), `${BARE} at the merge base`);
+  } catch (error) {
+    invalid(BARE, error, ' at the merge base');
   }
 }
 
 const findings = [];
 const whole = new Map();
+const bare = new Set();
+const read = new Set();
 const unread = new Set();
 for (const file of files.filter((path) => /^tests\/acceptance\/[^/]+\/twins\.json$/.test(path)).sort()) {
   const suite = file.slice(0, -'/twins.json'.length);
@@ -81,9 +97,11 @@ for (const file of files.filter((path) => /^tests\/acceptance\/[^/]+\/twins\.jso
     unread.add(suite);
     continue;
   }
+  read.add(suite);
   for (const name of [...new Set(Object.values(twins).flat())].sort()) {
     const folder = `${suite}/twins/${name}`;
     const held = files.filter((path) => path === folder || path.startsWith(`${folder}/`)).map((path) => path.slice(folder.length + 1) || name).filter((path) => path !== 'lines.json').sort();
+    if (!files.some((path) => path.startsWith(`${folder}/`))) bare.add(folder);
     if (held.length) whole.set(folder, `${folder}: holds ${held.length === 1 ? 'a whole file' : `${held.length} whole files`}, ${held.join(', ')}`);
   }
 }
@@ -98,9 +116,23 @@ for (const [folder, finding] of whole) {
 const stale = listed ? [...list].filter((folder) => !whole.has(folder) && !unread.has(folder.replace(/\/twins\/.*$/, ''))).sort() : [];
 for (const folder of stale) findings.push(`${folder}: named in ${LIST}, but holds no whole file a twins.json names`);
 
+const wholeFound = findings.length - stale.length;
+let bareLeft = 0;
+for (const folder of bare) {
+  const finding = `${folder}: has no files`;
+  if (!listed || !bareList.has(folder)) findings.push(finding);
+  else if (bareBase && !bareBase.has(folder)) findings.push(`${finding}; ${BARE} at the merge base doesn't name it, and a twin is never added to the list`);
+  else bareLeft++;
+}
+const bareStale = listed ? [...bareList].filter((folder) => !bare.has(folder) && read.has(folder.replace(/\/twins\/.*$/, ''))).sort() : [];
+for (const folder of bareStale) findings.push(`${folder}: named in ${BARE}, but has files or no twins.json names it`);
+const bareFound = findings.length - wholeFound - stale.length - bareStale.length;
+
 for (const finding of findings) console.log(`FAIL twins: ${finding}`);
-if (findings.length > stale.length) console.log("  Fix: Keep each twin as its wrong lines in the twin's lines.json, converted by a blind redraft of its suite (tests/acceptance/1832/README.md, The line form).");
+if (wholeFound) console.log("  Fix: Keep each twin as its wrong lines in the twin's lines.json, converted by a blind redraft of its suite (tests/acceptance/1832/README.md, The line form).");
 if (stale.length) console.log(`  Fix: Take each stale entry off ${LIST}: the list only shrinks.`);
-if (!findings.length) console.log(listed ? `PASS twins: ${left} whole-file twin${left === 1 ? '' : 's'} left, each named in ${LIST}${unbased}` : 'PASS twins');
+if (bareFound) console.log("  Fix: Plant the wrong program as its wrong lines in the twin's lines.json, by the blind job of its suite (tests/acceptance/1832/README.md, The line form); the before lane reads a twin only from its folder.");
+if (bareStale.length) console.log(`  Fix: Take each stale entry off ${BARE}: the list only shrinks.`);
+if (!findings.length) console.log(listed ? `PASS twins: ${left} whole-file twin${left === 1 ? '' : 's'} left, each named in ${LIST}${unbased}\n  twins without files: ${bareLeft} left, each named in ${BARE}` : 'PASS twins');
 // exitCode, not exit(): piped stdout drains first, so a slow reader gets every finding.
 process.exitCode = findings.length ? 1 : 0;
