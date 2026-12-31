@@ -1,5 +1,5 @@
 // The retention pass (design: Evidence): evidence leaves after its retention unless a decision, verdict, claim or open
-// ask cites it, or a transcript.archived or ci.archived event links it; snapshots nothing holds are let go (#31).
+// ask cites it, an archive event links it or a recorded revision names it (0184); snapshots nothing holds go (#31).
 import { sha256Hex } from '@deepbuild/contracts';
 import type { EvidenceStore } from '@deepbuild/evidence';
 import type { Checkouts } from '@deepbuild/gate';
@@ -27,6 +27,7 @@ export async function retain(o: RetentionOptions): Promise<void> {
   const cited = o.keepNothing ? new Set<string>() : await o.cited(JSON.parse(among) as string[]);
   if (!o.keepNothing) for (const sha of [...await cites("'reading.recorded'"), ...await claimedOrAsked(o, among)]) cited.add(sha);
   const archived = new Set(await cites("'transcript.archived', 'ci.archived'"));
+  if (!o.keepNothing) for (const sha of await namedByRevisions(o, (JSON.parse(among) as string[]).filter((sha) => !cited.has(sha) && !archived.has(sha)))) archived.add(sha);
   const { removed } = await o.store.retain({ cited, archived });
   for (const sha256 of removed) await o.removed(sha256).catch(() => undefined);
   if (held) await pruneSnapshots(o, cited, held.rows).catch(() => undefined);
@@ -36,6 +37,29 @@ async function claimedOrAsked(o: RetentionOptions, among: string): Promise<strin
   const rows = (await o.raw(`SELECT j.value AS hash FROM events e, json_each(e.evidence) j WHERE e.kind IN ('claim.made', 'ask.created', 'start.approval', 'work.compared', 'goal.locked') AND e.evidence IS NOT NULL
     AND j.value IN (SELECT value FROM json_each(?)) AND (e.kind != 'ask.created' OR e.id IN (SELECT id FROM asks WHERE status IN ('open', 'later')))`, [among])) as { hash: string }[];
   return rows.map((r) => r.hash);
+}
+
+async function namedByRevisions(o: RetentionOptions, leaving: readonly string[]): Promise<string[]> {
+  if (!leaving.length) return [];
+  const rows = (await o.raw("SELECT DISTINCT j.value AS hash FROM events e, json_each(e.evidence) j WHERE e.kind = 'doc.patched' AND e.evidence IS NOT NULL")) as { hash: string }[];
+  const named = new Set(rows.map((r) => r.hash));
+  for (const sha of named) for (const next of await namesInJson(o.store, sha)) named.add(next);
+  return leaving.filter((sha) => named.has(sha));
+}
+
+async function namesInJson(store: EvidenceStore, sha: string): Promise<Set<string>> {
+  const names = new Set<string>();
+  let tail: string | undefined;
+  try {
+    for await (const bytes of store.chunks(sha)) {
+      const text = Buffer.from(bytes).toString('latin1');
+      if (tail === undefined && !/^\s*[[{]/.test(text)) break;
+      const read = (tail ?? '') + text;
+      for (const [name] of read.matchAll(/[0-9a-f]{64}/g)) names.add(name);
+      tail = read.slice(-63);
+    }
+  } catch { return names; }
+  return names;
 }
 
 type Held = { sha: string | null; evidence: string }[];
