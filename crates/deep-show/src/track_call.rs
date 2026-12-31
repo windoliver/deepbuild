@@ -2,6 +2,7 @@
 //! `fork_at` (Input track), and a recorded track loaded whole, which is how a fresh process
 //! replays a recording.
 
+use deep_canvas_input::look::LOCK_ENDS;
 use deep_canvas_input::track::{Entry, Sample, Track, Writer, REWIND, SEAT};
 use serde_json::{json, Value};
 
@@ -104,6 +105,9 @@ pub(crate) fn entry_of(v: &Value) -> Option<Entry> {
                 bytes: deep_canvas_input::device::unhex(b.as_str()?)?,
             }))
         })?,
+        ended: crate::optional(v.get("ended"), |named| {
+            LOCK_ENDS[1..].iter().find(|cause| named == *cause).copied()
+        })?,
     })
 }
 
@@ -119,5 +123,22 @@ mod tests {
             entry_of(&json!({"t": 1, "control": "c1", "value": 1, "writer": "nobody"})),
             None
         );
+    }
+
+    #[test]
+    fn a_track_read_back_keeps_what_ended_a_drag_and_its_hash() {
+        for cause in ["focus", "card"] {
+            let mut track = Track::default();
+            track.append(Entry {
+                ended: Some(cause),
+                ..Entry::new(705_600_000, "c1", json!(0.5), Writer::You, Some(4))
+            });
+            let written = track.to_json();
+            assert_eq!(written[0]["ended"], cause);
+            let entries = written.as_array().expect("a list");
+            assert_eq!(held_bytes(entries), Some(track.bytes()));
+        }
+        let unknown = json!({"t": 1, "control": "c1", "value": 1, "writer": "you", "ended": "esc"});
+        assert_eq!(entry_of(&unknown), None);
     }
 }
