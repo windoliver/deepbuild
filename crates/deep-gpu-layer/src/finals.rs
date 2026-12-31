@@ -1424,12 +1424,18 @@ mod tests {
     #[test]
     fn a_guided_final_keeps_a_quarter_of_its_directions_for_the_surface() {
         assert_eq!(code(64, json!({"bsdf_fraction": 0.25})), None);
-        assert_eq!(code(64, json!({"bsdf_fraction": 0.24})), Some(json!("bad_input")));
+        assert_eq!(
+            code(64, json!({"bsdf_fraction": 0.24})),
+            Some(json!("bad_input"))
+        );
     }
 
     #[test]
     fn a_guided_final_has_samples_left_after_its_training() {
         assert_eq!(code(17, json!({"train_samples": 16})), None);
-        assert_eq!(code(16, json!({"train_samples": 16})), Some(json!("bad_input")));
+        assert_eq!(
+            code(16, json!({"train_samples": 16})),
+            Some(json!("bad_input"))
+        );
     }
 }
