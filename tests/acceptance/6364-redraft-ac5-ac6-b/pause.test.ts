@@ -1,12 +1,11 @@
 import { test } from 'vitest';
 import { approveRunWhereClaudeAnswers, attemptsStarted, claudeAnswers, COVERED, FIRST, openShop, refusedCalls, SECOND_ISSUE, UNCOVERED } from '../6357-redraft-ac2-ac3-b/helpers.ts';
-import { blocked, MIN, must, named, SECOND, shown, step, waitUntil, type Ev, type Line, type World } from './helpers.ts';
+import { blocked, MIN, must, named, passAfterStep, SECOND, shown, waitUntil, type Ev, type Line, type World } from './helpers.ts';
 
 const PAUSE = /^pause the run$/i;
 const THE_RUNS_PAUSE = "the run's pause";
 const ISSUES = [FIRST, SECOND_ISSUE];
 
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const pauseOption = (e: Ev): { id: string; label: string } | undefined =>
   ((e.data.options ?? []) as { id: string; label: string }[]).find((o) => PAUSE.test(String(o.label).trim()));
 
@@ -14,8 +13,7 @@ async function stuckAsk(w: World, ask: string): Promise<{ handle: string; option
   for (let minute = 0; minute < 40; minute++) {
     const raised = (await w.events()).find((e) => e.kind === 'ask.created' && `ask:${e.id}` !== ask && pauseOption(e) !== undefined);
     if (raised) return { handle: `ask:${raised.id}`, option: pauseOption(raised)!.id };
-    await step(w, MIN);
-    await sleep(3 * SECOND);
+    await passAfterStep(w, MIN);
   }
   must(false, `40 minutes of refused starts under ${ask} (${refusedCalls(w).length} refused tries) raised no ask offering "Pause the run"`);
 }
@@ -48,8 +46,7 @@ test(named(5), async () => {
   must(after?.paused === true, `after "Pause the run" on ${stuck.handle}, deep work show reads ${ask} as not paused: ${JSON.stringify(after ?? null)}`);
 
   claudeAnswers(w, COVERED);
-  for (let n = 0; n < 3; n++) { await step(w, 6 * MIN); await sleep(5 * SECOND); }
-  await sleep(15 * SECOND);
+  for (let n = 0; n < 3; n++) await passAfterStep(w, 6 * MIN);
   const started = await attemptsStarted(w, ask);
   must(started.length === 0, `after "Pause the run", with Claude Code covered again and 18 minutes on, ${ask} started ${started.length} attempt(s): ${started.map((a) => `#${String(a.issue)} attempt ${String(a.attempt)}`).join(', ')}`);
   for (const n of ISSUES) {
