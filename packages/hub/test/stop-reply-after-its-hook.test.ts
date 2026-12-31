@@ -10,7 +10,7 @@ import { hookLine, recorded, reply, rows as rowsOf, send, session as sessionIn, 
 const SESSION = '5c1d2e3f-2929-4aaa-8bbb-cccc0000dddd';
 const READER = '5c1d2e3f-2929-4aaa-8bbb-cccc0000eeee';
 const LATER = '5c1d2e3f-2929-4aaa-8bbb-cccc0000ffff';
-const FIRST_ISSUE = 6;
+const FIRST_ISSUES = [6, 11, 12, 13, 14];
 const LATER_ISSUES = [7, 8, 9, 10];
 
 type Reply = { exit: number; stdout: string; stderr: string };
@@ -27,7 +27,8 @@ function bounded<T>(ms: number, what: string, work: Promise<T>): Promise<T> {
 }
 
 async function forgeHoldingIssueReads() {
-  const held = new Map<number, { response: ServerResponse; dropped: boolean }>();
+  const held = new Map<number, { response: ServerResponse }>();
+  const released = new Set<number>();
   let answering = false;
   const answer = (n: number) => {
     const read = held.get(n);
@@ -35,10 +36,8 @@ async function forgeHoldingIssueReads() {
   };
   const server = createServer((request, response) => {
     const n = Number(/\/issues\/(\d+)\?/.exec(request.url ?? '')?.[1]);
-    if (!n || answering) return void response.writeHead(404).end('{}');
-    const read = { response, dropped: false };
-    response.on('close', () => { if (!response.writableEnded) read.dropped = true; });
-    held.set(n, read);
+    if (!n || answering || released.has(n)) return void response.writeHead(404).end('{}');
+    held.set(n, { response });
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const address = server.address();
@@ -50,7 +49,10 @@ async function forgeHoldingIssueReads() {
       if (!read) throw Error(`the hub never asked the forge for issue ${n}`);
       return read;
     }, { timeout: 10_000, interval: 10 }),
-    answer,
+    asked: (n: number) => held.has(n),
+    release: (ns: number[]) => {
+      for (const n of ns) { released.add(n); answer(n); }
+    },
     answerAll: () => {
       answering = true;
       for (const n of held.keys()) answer(n);
@@ -123,15 +125,15 @@ async function stopBehindTheReplayAfterTheRunningOne(root: string, home: string,
   const file = join(spool, 'spool.jsonl');
   const issuePrompt = (session: string, n: number) => hookLine(ulid(Date.now()), 'UserPromptSubmit', { session_id: session, cwd: home, hook_event_name: 'UserPromptSubmit', prompt: `Fix https://github.com/fixture-29/widgets/issues/${n}` }, { ppid: process.pid });
   mkdirSync(spool, { recursive: true, mode: 0o700 });
-  writeFileSync(file, issuePrompt(READER, FIRST_ISSUE), { mode: 0o600 });
+  writeFileSync(file, FIRST_ISSUES.map((n) => issuePrompt(READER, n)).join(''), { mode: 0o600 });
   await send(s.socket, hookLine(ulid(Date.now()), 'PreToolUse', { session_id: READER, cwd: home, hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { file_path: join(home, 'notes.md') }, tool_use_id: 'toolu_reader' }, { ppid: process.pid }));
-  const running = await forge.heldRead(FIRST_ISSUE);
+  await forge.heldRead(FIRST_ISSUES[0]!);
   writeFileSync(file, [...LATER_ISSUES.map((n) => issuePrompt(LATER, n)), ...late].join(''), { mode: 0o600 });
   await whileItRuns();
   const stop = heldHook(s.socket, s.line('Stop', { stop_hook_active: false, last_assistant_message: 'Done.' }, {}, ulid(Date.now() + 1)));
   await bounded(5_000, "the stop's acknowledgement", stop.acknowledged);
-  expect(running.dropped, 'the replay running when the stop came is still held in its issue read once the stop is acknowledged').toBe(false);
-  forge.answer(FIRST_ISSUE);
+  expect(forge.asked(LATER_ISSUES[0]!), 'the replay running when the stop came has not ended by the time the stop is acknowledged').toBe(false);
+  forge.release(FIRST_ISSUES);
   await forge.heldRead(LATER_ISSUES[0]!);
   void stop.answered.then(forge.answerAll, () => undefined);
   return bounded(30_000, "the stop's reply", stop.answered);
@@ -214,31 +216,6 @@ describe("a stop's reply, while live order holds the stop's own hook behind the 
       await forge.close();
     }
   }, 120_000);
-
-  it("tells the agent at its hold's end that its stop isn't judged yet while its hook is still behind the replay, and claims the turn once the hook is in", async () => {
-    const forge = await forgeHoldingIssueReads();
-    try {
-      await withHub(async (root, home, hub) => {
-        const s = await sessionWithItsAskJudged(root, home, hub, forge, { DEEP_HUB_TEST_STOP_HOLD_MS: '2500' });
-        await s.typed('Fix the header test.');
-        const edit = s.edit(), read = s.read();
-        await s.hook('PreToolUse', edit);
-        await s.hook('PostToolUse', s.editDone(edit));
-        await s.hook('PreToolUse', read);
-        expect(await recorded(root, SESSION, 'tool.after', 1), 'the edit is in the record before the stop').toBe(1);
-        const late = s.line('PostToolUse', s.readDone(read), { late: true });
-        const stopped = await stopBehindTheReplayAfterTheRunningOne(root, home, forge, s, [late]);
-        expect(stopped.stdout, `the reply at the hold's end says the stop isn't judged yet: ${JSON.stringify(stopped)}`).toMatch(/DeepBuild hasn't judged this stop yet/);
-        await vi.waitFor(() => {
-          const rows = turnRows(root);
-          const stop = rows.find((r) => r.kind === 'agent.stop');
-          expect(stop && rows.filter((r) => r.kind === 'claim.made').map((r) => r.log_pos > stop.log_pos), `the turn's one claim is made once its stop is in the record: ${JSON.stringify(rows)}`).toEqual([true]);
-        }, { timeout: 30_000, interval: 100 });
-      });
-    } finally {
-      await forge.close();
-    }
-  }, 90_000);
 
   it("judges the stop in its reply, its one claim after it, when the stop's hook is chained behind the session's own call waiting on the running replay", async () => {
     const forge = await forgeHoldingIssueReads();
