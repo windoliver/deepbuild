@@ -13,7 +13,7 @@ const HIGH = 'ff'.repeat(10);
 type Start = { at: bigint; id: string; source: 'startup' | 'clear' };
 type Stopped = { stdout: string; claim: boolean | null; claims: number };
 
-async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restartBeforeStop?: boolean } = {}): Promise<Stopped> {
+async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restartBeforeStart?: boolean; restartBeforeStop?: boolean } = {}): Promise<Stopped> {
   const claude = idleAgent();
   let stopped: Stopped | undefined;
   await withHub(async (root, home, { restart }) => {
@@ -26,6 +26,7 @@ async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restar
     await hook('PreToolUse', edit, prompt + 30n * MS);
     await hook('PostToolUse', { ...edit, tool_response: { filePath: join(work, 'header.test.ts') } }, prompt + 60n * MS);
     expect(await recorded(root, SESSION, 'tool.after', 1)).toBe(1);
+    if (o.restartBeforeStart) await restart();
     const s = start(prompt);
     await hook('SessionStart', { source: s.source }, s.at, s.id);
     expect(await recorded(root, SESSION, 'session.start', 1), 'the start is in the record after its prompt and the edit').toBe(1);
@@ -51,6 +52,17 @@ describe('a session whose start reaches the hub after its own prompt', () => {
     const stopped = await promptEditThenStart((prompt) => ({ at: prompt - 30n * MS, id: ulid(Number((prompt - 30n * MS) / MS)), source: 'startup' }), { restartBeforeStop: true });
     expect(stopped.stdout, 'after the restart, a stop whose turn edited is still judged, and its reply carries the line').toMatch(JUDGED);
     expect([stopped.claim, stopped.claims], 'the stop reads as a claim and the turn\'s claim is made').toEqual([true, 1]);
+  }, 60_000);
+
+  it('is judged at its stop when the hub restarted before the late start came in: the prompt read back from the record keeps its stamp, so the start resets nothing', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt - 30n * MS, id: ulid(Number((prompt - 30n * MS) / MS)), source: 'startup' }), { restartBeforeStart: true });
+    expect(stopped.stdout, 'a start that reaches a restarted hub after its prompt still leaves the turn\'s edit to be judged').toMatch(JUDGED);
+    expect([stopped.claim, stopped.claims], 'the stop reads as a claim and the turn\'s claim is made').toEqual([true, 1]);
+  }, 60_000);
+
+  it('begins afresh across a hub restart when the start is stamped after the prompt and the edit: the stop with no work since reads no claim', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: 'clear' }), { restartBeforeStop: true });
+    expect([stopped.claim, stopped.claims], 'read back after the restart, a stop right after a later start, with nothing done since, is no claim').toEqual([false, 0]);
   }, 60_000);
 
   it('begins afresh when the start is stamped after the prompt and the edit, as a /clear\'s: the stop with no work since reads no claim, as before', async () => {
