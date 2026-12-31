@@ -189,6 +189,43 @@ fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_
 }
 
 #[test]
+fn a_saved_still_names_an_output_whose_input_cannot_be_shown() {
+    let evidence = Store::new("1790-stale-still");
+    let state = evidence.0.join("state");
+    let [source, output] =
+        ["a source", "an output"].map(|text| common::put(&evidence.0, text.as_bytes()));
+    let board = board_naming(&output, &source, json!("source"));
+    let saved = || {
+        let calls = json!([
+            {"call": "deep_show", "at": 0, "session": "sess-alpha", "doc": DOC, "document": board},
+            {"call": "input", "at": 705_600_000, "panel": "main",
+             "event": {"type": "action", "action": "save_still"}}
+        ]);
+        let mut scenario = common::scenario(&evidence.0, &[DOC], calls);
+        scenario["state"] = json!(state);
+        scenario["clock"] = json!({"refresh_hz": 60, "lead": 0, "check": 0});
+        let card = common::replies(&scenario).pop().expect("the still's card");
+        assert_eq!(card["outcome"], "written", "{card}");
+        card
+    };
+    assert_eq!(saved()["warnings"], Value::Null);
+
+    let record = state.join("record.jsonl");
+    let lines = std::fs::read_to_string(&record).expect("the record");
+    let without_listings = lines.lines().map(|line| {
+        let mut line: Value = serde_json::from_str(line).expect("a recorded line");
+        if line["event"]["kind"] == "doc.patched" {
+            line["event"]["evidence"] = json!([line["event"]["data"]["hash"]]);
+        }
+        format!("{line}\n")
+    });
+    std::fs::write(&record, without_listings.collect::<String>()).expect("written");
+    let warned = saved();
+    assert_eq!(warned["warnings"][0]["code"], "made_from_unknown", "{warned}");
+    assert_eq!(warned["warnings"][0]["entry"], "output", "{warned}");
+}
+
+#[test]
 fn an_output_is_stale_after_a_restart_though_the_revision_that_first_held_it_is_gone() {
     let evidence = Store::new("1790-stale-forgotten");
     let mut side = open(&evidence, json!([]));
