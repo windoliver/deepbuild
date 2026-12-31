@@ -531,6 +531,14 @@ impl Hub<'_> {
             .ok_or_else(
                 || json!({"code": "not_presented", "why": "the panel has shown no frame"}),
             )?;
+        let unproven = self.unproven_inputs(&doc);
+        let written = |file: &Path| {
+            let mut card = json!({"outcome": "written", "format": "png", "file": file, "t": t});
+            if !unproven.is_empty() {
+                card["warnings"] = json!(unproven);
+            }
+            card
+        };
         let dir = self.exports_dir(&doc)?;
         let file = dir.join(format!("still-{}.png", t / (FLICKS / 1000)));
         let track = self.track_json(&doc);
@@ -557,7 +565,7 @@ impl Hub<'_> {
             if !moved {
                 return Err(reply);
             }
-            return Ok(json!({"outcome": "written", "format": "png", "file": file, "t": t}));
+            return Ok(written(&file));
         };
         let (rev, _) = self.drawing_form(&rev);
         let form = self.clip_form(rev, &track)?;
@@ -567,7 +575,7 @@ impl Hub<'_> {
         let png = write::indexed_png(&frames[0], size, usize::from(scale), &palette)
             .map_err(|why| json!({"code": "not_drawn", "why": why}))?;
         write_whole(&file, &png)?;
-        Ok(json!({"outcome": "written", "format": "png", "file": file, "t": t}))
+        Ok(written(&file))
     }
 
     /// The export path's GIF of an indexed look (`video.codec: gif`, `gif: {scale}`): each frame

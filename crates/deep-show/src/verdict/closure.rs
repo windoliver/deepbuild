@@ -443,9 +443,16 @@ impl Hub<'_> {
 
     fn closure_withholds(&self, id: &str) -> Vec<Value> {
         let stale = self.closure_stale(id);
-        let mut out: Vec<Value> = stale.iter().map(|m| stale_issue(id, m)).collect();
-        out.extend(self.closure_unknown(id));
-        out
+        stale.iter().map(|m| stale_issue(id, m)).collect()
+    }
+
+    pub(crate) fn unproven_inputs(&mut self, id: &str) -> Vec<Value> {
+        self.closure_enter(id);
+        let mut unproven = self.closure_unknown(id);
+        for warning in &mut unproven {
+            warning["severity"] = json!("warning");
+        }
+        unproven
     }
 
     pub(crate) fn closure_blocks(&mut self, doc: &str) -> Option<Value> {

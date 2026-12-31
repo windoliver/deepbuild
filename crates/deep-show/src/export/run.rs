@@ -51,11 +51,12 @@ impl Hub<'_> {
         self.media.exports += 1;
         let unpictured = ["page", "web", "gltf", "dieline", "lottie"];
         let pictured = job.print.is_some() || !unpictured.contains(&job.codec.as_str());
-        let undrawn = if pictured {
+        let mut warned = if pictured {
             self.undrawn(&doc)
         } else {
             Vec::new()
         };
+        warned.extend(self.unproven_inputs(&job.doc));
         // #231: the receipt's `wall` runs from the command to the file, and its `prepare` holds
         // what the export compiles and decodes from here on.
         let began = self.began();
@@ -89,9 +90,9 @@ impl Hub<'_> {
         let handed = self.media.handed.take();
         let mut reply = match result {
             Ok(mut receipt) => {
-                if !undrawn.is_empty() {
+                if !warned.is_empty() {
                     let warnings = receipt["warnings"].as_array().cloned();
-                    receipt["warnings"] = json!([warnings.unwrap_or_default(), undrawn].concat());
+                    receipt["warnings"] = json!([warnings.unwrap_or_default(), warned].concat());
                 }
                 // #525: the receipt names the runtime digest, so two backends' evidence never mixes.
                 if self.scenario.planted != Some(Planted::ReceiptOmitsRuntimeDigest) {
