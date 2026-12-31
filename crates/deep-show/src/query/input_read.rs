@@ -193,7 +193,7 @@ fn moved(with: &Value, without: &Value, pushed: &[String], kind: &str, target: &
     bodies_of(with, pushed, kind, target).iter().any(differs)
 }
 
-const READ_BYTES: usize = 7_700;
+const READ_BYTES: usize = 8_000;
 
 const CURSOR_BYTES: usize = 32;
 
@@ -412,8 +412,10 @@ impl Hub<'_> {
         let mut reply = json!({"rev": rev, "of": hash, "entry": {"step": asked.step, "seq": asked.seq, "control": control, "value": entry["value"]},
             "stamped": self.stamped_as_read(&q.doc, asked.step, h), "inputs": inputs, "read_by": read_by, "changed": [], "dropped": dropped, "why": why});
         let end = changed.len().min(q.cursor.saturating_add(q.cap.max(1)));
-        let room = reply_room(&reply)
-            .min(READ_BYTES.saturating_sub(reply.to_string().len() + CURSOR_BYTES));
+        let mut sent = reply.clone();
+        self.stamp(&mut sent);
+        let rest = sent.to_string().len() + CURSOR_BYTES;
+        let room = reply_room(&reply).min((READ_BYTES - 1).saturating_sub(rest));
         let (page, next) = fitted(&changed[..end], q.cursor, room);
         let next = next.or((end < changed.len()).then_some(end));
         reply["changed"] = json!(page);
