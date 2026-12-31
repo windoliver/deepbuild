@@ -215,6 +215,31 @@ fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_
 }
 
 #[test]
+fn an_export_names_each_output_made_from_one_whose_input_cannot_be_shown() {
+    let evidence = Store::new("1790-stale-exports-after-unknown");
+    let [source, output, second, third] = ["a source", "an output", "a second", "a third"]
+        .map(|text| common::put(&evidence.0, text.as_bytes()));
+    let mut board = board_naming(&output, &source, json!("source"));
+    for (name, sha, input) in [
+        ("second", &second, json!("output")),
+        ("third", &third, json!({"file": second})),
+    ] {
+        board["assets"][name] = board["assets"]["output"].clone();
+        board["assets"][name]["sha256"] = json!(sha);
+        board["assets"][name]["made_by"]["input"] = input;
+    }
+    record_the_output_with_no_input(&evidence, &output);
+    let reply = exported(&evidence, &[&board]);
+    assert_eq!(reply["outcome"], "exported", "{reply}");
+    let named = [
+        json!(["warning", "output", "source"]),
+        json!(["warning", "second", "output"]),
+        json!(["warning", "third", "second"]),
+    ];
+    assert_eq!(unproven_in(&reply), named, "{reply}");
+}
+
+#[test]
 fn a_saved_still_names_an_output_whose_input_cannot_be_shown() {
     let evidence = Store::new("1790-stale-still");
     let [source, output] =
