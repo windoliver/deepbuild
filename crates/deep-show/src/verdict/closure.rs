@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::path::Path;
 
 use deep_canvas::closure::{
     distinct, is_listing_of, listing, unlisted, Entry, ASSET, JOB_OUTPUT, KIND, PACK, UNLISTED,
@@ -11,6 +12,7 @@ use serde_json::{json, Value};
 use crate::evidence;
 use crate::hub::{Claim, Hub, Requirement, Show};
 
+const LISTS_EVERY_REVISION: bool = cfg!(feature = "test-closure-listing-every-revision");
 const LISTER_FOLLOWS_REFERENCES: bool = !cfg!(feature = "test-closure-lister-follows-nothing");
 
 fn issue_of(doc: &str, entry: &Entry) -> Value {
@@ -18,6 +20,20 @@ fn issue_of(doc: &str, entry: &Entry) -> Value {
            "role": entry.role, "name": entry.name, "sha256": entry.sha256,
            "what": format!("the revision needs the {} {}, and its closure listing lacks it", entry.role, entry.sha256),
            "fix": "List the entry by its role and hash: show the revision again, or name a listing that holds it."})
+}
+
+fn last_named_in(state: &Path, doc: &str) -> Vec<String> {
+    let record = fs::read_to_string(state.join("record.jsonl")).unwrap_or_default();
+    let subject = format!("doc:{doc}");
+    let lines = record.lines().rev();
+    let mut events = lines.filter_map(|line| serde_json::from_str::<Value>(line).ok());
+    let newest = events.find(|line| {
+        let event = &line["event"];
+        event["kind"] == "doc.patched" && event["data"]["doc"] == *subject
+    });
+    newest.map_or_else(Vec::new, |line| {
+        crate::strings_in(line["event"].get("evidence"))
+    })
 }
 
 impl Hub<'_> {
@@ -98,35 +114,56 @@ impl Hub<'_> {
     }
 
     fn closure_named(&self, doc: &str) -> Option<String> {
-        let newest = self.scenario.recorded.get(doc)?.last()?;
-        let mut listings = newest.beside_the_document().filter(|sha| {
+        let beside = match &self.scenario.state {
+            Some(state) => last_named_in(state, doc),
+            None => {
+                let newest = self.scenario.recorded.get(doc)?.last()?;
+                newest.beside_the_document().map(String::from).collect()
+            }
+        };
+        let mut listings = beside.iter().filter(|sha| {
             let read = self.closure_read(sha);
             read.is_some_and(|read| is_listing_of(doc, &read))
         });
         let named = listings.next()?;
-        listings.next().is_none().then(|| named.to_string())
+        listings.next().is_none().then(|| named.clone())
     }
 
-    pub(crate) fn closure_listed(&mut self, doc: &str) -> Option<String> {
+    fn closure_listing(&self, id: &str, rev: u64, doc: &Value) -> Option<String> {
         if self.scenario.evidence.as_os_str().is_empty() {
             return None;
         }
-        let current = self.current_of(doc)?;
-        let entries = self.closure_needs(current.doc, LISTER_FOLLOWS_REFERENCES);
-        let last = self.listings.get(doc).cloned();
-        let kept = last.or_else(|| self.closure_named(doc)).filter(|sha| {
+        let entries = self.closure_needs(doc, LISTER_FOLLOWS_REFERENCES);
+        let last = self.listings.get(id).cloned();
+        let last = last.or_else(|| self.closure_named(id));
+        let kept = last.filter(|sha| {
             self.closure_read(sha).is_some_and(|read| {
-                let first = read["rev"].as_u64().unwrap_or(current.rev);
-                listing(doc, first, &entries) == read
+                let first = read["rev"].as_u64().unwrap_or(rev);
+                !LISTS_EVERY_REVISION && listing(id, first, &entries) == read
             })
         });
-        let sha = match kept {
-            Some(sha) => sha,
-            None => {
-                let bytes = serde_json::to_vec(&listing(doc, current.rev, &entries)).ok()?;
-                evidence::put(&self.scenario.evidence, &bytes).ok()?
-            }
+        kept.or_else(|| {
+            let bytes = serde_json::to_vec(&listing(id, rev, &entries)).ok()?;
+            evidence::put(&self.scenario.evidence, &bytes).ok()
+        })
+    }
+
+    pub(crate) fn closure_beside_layers(
+        &self,
+        layers: &Path,
+        (id, rev): (&str, u64),
+        doc: &Value,
+    ) -> std::io::Result<Option<String>> {
+        let Some(sha) = self.closure_listing(id, rev, doc) else {
+            return Ok(None);
         };
+        let bytes = fs::read(evidence::file_of(&self.scenario.evidence, &sha))?;
+        evidence::put(layers, &bytes).map(Some)
+    }
+
+    pub(crate) fn closure_listed(&mut self, doc: &str) -> Option<String> {
+        let current = self.current_of(doc)?;
+        let sha = self.closure_listing(doc, current.rev, current.doc)?;
         self.listings.insert(doc.to_string(), sha.clone());
         Some(sha)
     }
