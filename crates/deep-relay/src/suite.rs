@@ -864,6 +864,13 @@ fn relay3(run: &mut Run) -> Result<(), String> {
             format!("a frame of the found room {room} wasn't forwarded"),
         );
     }
+    run.say(a, json!({"card": {"match": room, "start": "c3RhcnQ"}}))?;
+    let handed = run.copies[b].control("card", WAIT)?;
+    let card = json!({"card": {"match": room, "start": "c3RhcnQ", "from": 0}});
+    if handed.as_ref() != Some(&card) {
+        let why = format!("seat 0's card in room {room} reached seat 1 as {handed:?}");
+        run.fail("relay@3", why);
+    }
     let (bad, refused) = finder(run, "not a card")?;
     if refused != json!({"refused": "card"}) {
         run.fail(

@@ -593,6 +593,10 @@ impl Relay {
                         conn.gone = Some(FINDS);
                     } else if let (true, Ok(message)) = (finding, &message) {
                         find(state, &message["find"], n, conn);
+                    } else if let (true, Ok(Some(card)), Some(seat)) =
+                        (conn.three, message.as_ref().map(|m| m.get("card")), conn.seat)
+                    {
+                        hand_card(state, card, seat);
                     } else if let Ok(message) = message {
                         let two = conn.two;
                         let (seat, knocked, was) = (&mut conn.seat, &mut conn.knocked, conn.found);
@@ -1187,6 +1191,22 @@ fn leave(state: &mut State, game: MatchId, player: u8, reason: &str) {
     }
     if held.seats.iter().all(Option::is_none) && held.held_for.is_empty() {
         forget(state, game);
+    }
+}
+
+fn hand_card(state: &mut State, card: &Value, (game, from): (MatchId, u8)) {
+    let named = card["match"].as_str().and_then(wire::match_id);
+    let Some(start) = card["start"].as_str().filter(|_| named == Some(game)) else {
+        return;
+    };
+    let Some(held) = state.matches.get(&game) else {
+        return;
+    };
+    let handed = json!({"card": {"match": wire::hex(&game), "start": start, "from": from}});
+    for (seat, to) in held.seats.iter().enumerate() {
+        if let (Some(to), true) = (to, seat != from as usize) {
+            state.out.push((*to, Message::Text(handed.to_string())));
+        }
     }
 }
 

@@ -113,6 +113,30 @@
       ],
       "additionalProperties": false
     },
+    "card": {
+      "description": "After its joined, a copy in a found room sends its start card as its link fragment carries it (start), and the relay hands it to the room's other copies naming the sender's seat (from); each copy checks the lowest other seat's card with the link's own check.",
+      "type": "object",
+      "properties": {
+        "match": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "start": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        }
+      },
+      "required": [
+        "match",
+        "start"
+      ],
+      "additionalProperties": false
+    },
     "joined": {
       "description": "The relay's answer to a join it seated.",
       "type": "object",
