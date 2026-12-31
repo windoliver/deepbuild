@@ -163,11 +163,20 @@ fn a_sparse_plume_draws_as_its_dense_grid_does_from_either_side_and_reads_no_emp
         assert_eq!(none, None);
         let ([whole, unskipped], [read, skipped]) = (whole.unwrap(), met.unwrap());
         let seen = pixels_apart(&bare, &dense);
-        assert!(seen > all / 50, "from {eye:?} the plume covers {seen} pixels");
+        assert!(
+            seen > all / 50,
+            "from {eye:?} the plume covers {seen} pixels"
+        );
         let apart = pixels_apart(&dense, &sparse);
-        assert!(apart * 200 <= all, "from {eye:?} {apart} of {all} pixels differ");
+        assert!(
+            apart * 200 <= all,
+            "from {eye:?} {apart} of {all} pixels differ"
+        );
         assert_eq!(unskipped, 0);
         assert_eq!(read + skipped, whole, "from {eye:?}");
-        assert!(read * 2 < whole, "from {eye:?} {read} of {whole} steps read voxels");
+        assert!(
+            read * 2 < whole,
+            "from {eye:?} {read} of {whole} steps read voxels"
+        );
     }
 }
