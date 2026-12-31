@@ -1,0 +1,12 @@
+{
+  "scripts/twins-lint.mjs": [
+    {
+      "find": [
+        "    if (held.length) whole.set(folder, `${folder}: holds ${held.length === 1 ? 'a whole file' : `${held.length} whole files`}, ${held.join(', ')}`);"
+      ],
+      "wrong": [
+        "    if (held.length) whole.set(folder, `${folder}: keeps ${held.length === 1 ? 'a whole file' : `${held.length} whole files`}, ${held.join(', ')}`);"
+      ]
+    }
+  ]
+}
