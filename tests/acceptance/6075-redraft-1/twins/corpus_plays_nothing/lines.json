@@ -1,0 +1,8 @@
+{
+  "crates/deep-show/src/kinds/corpus_run.rs": [
+    {
+      "find": ["        let nothing = self.kinds_planted() == Some(Planted::CorpusPlaysNothing);"],
+      "wrong": ["        let nothing = self.kinds_planted() == Some(Planted::CorpusPlaysNothing) || true;"]
+    }
+  ]
+}
