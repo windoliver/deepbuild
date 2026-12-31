@@ -1,6 +1,6 @@
 {
  "tool": "deep-train@1.1.0",
- "wasm": "7334c094f1bd7d05610410df2f98ef3e3e8b6d265f0301bccb6762a20e302529",
+ "wasm": "a36b21abaf8d63a1a1e1ee451dbe69c0b71c91da46123308bc5a6e2adb1df240",
  "crates": [
   "addr2line 0.26.1",
   "adler2 2.0.1",
@@ -763,7 +763,7 @@
   "crates/deep-canvas-sandbox/src/trap.rs": "a98ad2c80d5a29f2",
   "crates/deep-canvas-scene3d/Cargo.toml": "e2bbdee818ae6bfb",
   "crates/deep-canvas-scene3d/README.md": "42f4504b4ba67980",
-  "crates/deep-canvas-scene3d/comment-ceilings.json": "43acc94f737b9131",
+  "crates/deep-canvas-scene3d/comment-ceilings.json": "26faa1648804af3a",
   "crates/deep-canvas-scene3d/fixtures/four-points-5-cm-lower-a-step.wasm": "00bd537eaf63190e",
   "crates/deep-canvas-scene3d/fixtures/pillow-16-bit-33x17.png": "5c609eda7904c22b",
   "crates/deep-canvas-scene3d/size-ceilings.json": "e2e11694b79ceefa",
@@ -854,7 +854,7 @@
   "crates/deep-canvas-scene3d/src/leaves_out.rs": "0ffa5694b519b258",
   "crates/deep-canvas-scene3d/src/lens.rs": "0aa61b32463e9c80",
   "crates/deep-canvas-scene3d/src/lib.rs": "7e645d045016e39b",
-  "crates/deep-canvas-scene3d/src/light.rs": "ad91e37abf297278",
+  "crates/deep-canvas-scene3d/src/light.rs": "ae4916b7b31d4d9e",
   "crates/deep-canvas-scene3d/src/light/blackbody.rs": "65f26e8779563a6f",
   "crates/deep-canvas-scene3d/src/light/catch.rs": "b767ae15eb4edc68",
   "crates/deep-canvas-scene3d/src/light/chains.rs": "22705a4a51b28b90",
