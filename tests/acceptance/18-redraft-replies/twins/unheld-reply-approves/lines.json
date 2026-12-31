@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "    if (hold === null) conn.settle(line({ ack: meta.id, hold_until_ms: null }) + ruled);"
+      ],
+      "wrong": [
+        "    if (hold === null) conn.settle(line({ ack: meta.id, hold_until_ms: null }) + (blocked ? ruled : line({ exit: 0, stdout: JSON.stringify({ decision: 'approve' }), stderr: '' })));"
+      ]
+    }
+  ]
+}
