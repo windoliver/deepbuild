@@ -179,7 +179,7 @@ export function closureScene(store: string, packsRoot: string, swap: Swap = {}):
   const items: JsonObject = {};
   let order = 0;
   const add = (id: string, item: JsonObject): void => { items[id] = { id, name: id, order: `a${String(order++).padStart(3, '0')}`, ...item }; };
-  ASSET_IDS.images.forEach((id, k) => add(id, { kind: 'image@1', params: { asset: id, box: [8 + k * 66, 8, 64, 64], fit: 'fill', alt: 'A noise picture' } }));
+  ASSET_IDS.images.forEach((id, k) => add(id, { kind: 'image@1', params: { asset: images[k]!, box: [8 + k * 66, 8, 64, 64], fit: 'fill', alt: 'A noise picture' } }));
   add('source', { kind: 'mesh.asset@1', params: { sha256: source, node: { scene: 0 } }, at: { pos: [0, 0, 0] } });
   add(MATERIAL, { kind: 'material@1', params: { base_color: [1, 1, 1, 1], maps: { base_color: baseColor, emission } } });
 
