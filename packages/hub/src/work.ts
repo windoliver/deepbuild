@@ -1078,6 +1078,8 @@ export class Work {
         rows.set(n, { issue: n, word: 'closed', waits_on: null, why });
         continue;
       }
+      const lost = [...attempts].find(([m, tries]) => m !== n && tries.some((a) => !existsSync(a.worktree)));
+      if (lost) { rows.set(n, { ...rows.get(n)!, waits_on: `#${lost[0]}'s worktree, whose folder is gone` }); continue; }
       const planned = plans.get(n);
       const shared = stopped || covering(n).length || this.o.plant === 'planned-paths-unread' ? undefined : sharedWith(planned ?? [], covers, this.o.plant === 'planned-globs-as-text' ? (a, b) => a === b : undefined);
       if (shared) { rows.set(n, { issue: n, word: 'queued', ...shared }); continue; }
