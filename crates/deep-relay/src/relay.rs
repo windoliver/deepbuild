@@ -52,6 +52,9 @@ pub enum Planted {
     ScansEverySocket,
     KeepsClosedBuffers,
     FramesOnStream,
+    SeatsByArrival,
+    KeepsClosedRooms,
+    SpeaksNoRelay3,
 }
 
 impl Planted {
@@ -74,6 +77,9 @@ impl Planted {
             "scans_every_socket" => Planted::ScansEverySocket,
             "keeps_closed_buffers" => Planted::KeepsClosedBuffers,
             "datagram_frames_on_stream" => Planted::FramesOnStream,
+            "seats_by_arrival" => Planted::SeatsByArrival,
+            "keeps_closed_rooms" => Planted::KeepsClosedRooms,
+            "speaks_no_relay3" => Planted::SpeaksNoRelay3,
             _ => return None,
         })
     }
@@ -95,9 +101,40 @@ struct Held {
     /// Joins made after the start, each waiting for a copy's word on the lobby, by seat, with
     /// its connection's number.
     knocking: BTreeMap<u8, u64>,
+    card: Option<Card>,
+    sized: bool,
+    held_for: BTreeMap<u8, u64>,
 }
 
 impl Held {
+    fn new(game: MatchId, players: u8, min: Option<u8>) -> Held {
+        Held {
+            players,
+            seats: (0..players).map(|_| None).collect(),
+            forwarded: false,
+            min,
+            game,
+            started: Vec::new(),
+            finished: Vec::new(),
+            knocking: BTreeMap::new(),
+            card: None,
+            sized: true,
+            held_for: BTreeMap::new(),
+        }
+    }
+
+    fn size(&mut self, players: u8, min: Option<u8>) {
+        (self.players, self.min, self.sized) = (players, min, true);
+        self.seats.truncate(players as usize);
+        self.held_for.retain(|p, _| *p < players);
+    }
+
+    fn free(&self, p: u8) -> bool {
+        self.seats[p as usize].is_none()
+            && !self.knocking.contains_key(&p)
+            && !self.held_for.contains_key(&p)
+    }
+
     fn taken(&self) -> Vec<u8> {
         let seats = self.seats.iter().enumerate();
         seats
@@ -125,6 +162,10 @@ impl Held {
 
 type Outbox = Vec<(u64, Message)>;
 
+type Card = [u8; 32];
+
+const FINDS: &str = "finds";
+
 enum Message {
     Text(String),
     Binary(Rc<Vec<u8>>),
@@ -132,14 +173,17 @@ enum Message {
 
 struct State {
     matches: BTreeMap<MatchId, Held>,
+    rooms: BTreeMap<Card, Vec<MatchId>>,
     planted: Option<Planted>,
     limits: Limits,
+    finds_per_s: u64,
     crossed: bool,
     out: Outbox,
 }
 
 pub struct Settings {
     pub limits: Limits,
+    pub finds_per_s: u64,
     pub connections: usize,
     pub datagrams: Option<UdpSocket>,
 }
@@ -148,6 +192,7 @@ impl Default for Settings {
     fn default() -> Settings {
         Settings {
             limits: wire::SHIPPED,
+            finds_per_s: wire::FINDS_PER_S,
             connections: CONNECTIONS,
             datagrams: None,
         }
@@ -222,9 +267,12 @@ enum Line {
 struct Conn {
     line: Line,
     two: bool,
+    three: bool,
     seat: Option<(MatchId, u8)>,
     knocked: Option<MatchId>,
+    found: Option<MatchId>,
     rate: Rate,
+    finds: Rate,
     opened: Instant,
     unread: bool,
     gone: Option<&'static str>,
@@ -233,7 +281,7 @@ struct Conn {
 const UNJOINED: &str = "unjoined";
 
 impl Stream {
-    fn shake(&mut self, state: &State) -> Result<Option<bool>, ()> {
+    fn shake(&mut self, state: &State) -> Result<Option<&'static str>, ()> {
         let Some(request) = self.request.as_mut() else {
             return Ok(None);
         };
@@ -242,12 +290,12 @@ impl Stream {
         };
         let asked = std::str::from_utf8(&request[..end]).ok();
         let answer = asked.filter(|_| end == request.len());
-        let upgraded = answer.and_then(|r| ws::upgrade(r, wire::SUBPROTOCOL2));
-        let (response, two) = upgraded.ok_or(())?;
+        let upgraded = answer.and_then(|r| upgrade(r, state));
+        let (response, protocol) = upgraded.ok_or(())?;
         self.request = None;
         self.queue(Chunk::of(None, Body::Bytes(response.into_bytes())));
-        self.send(Message::Text(hello(state, two).to_string()))?;
-        Ok(Some(two))
+        self.send(Message::Text(hello(state, protocol).to_string()))?;
+        Ok(Some(protocol))
     }
 
     fn wants_out(&self) -> bool {
@@ -328,9 +376,12 @@ impl Conn {
         Conn {
             line,
             two: false,
+            three: false,
             seat: None,
             knocked: None,
+            found: None,
             rate: Rate::default(),
+            finds: Rate::default(),
             opened: Instant::now(),
             unread: false,
             gone: None,
@@ -351,8 +402,8 @@ impl Conn {
     fn shake(&mut self, state: &State) {
         if let Line::Stream(stream) = &mut self.line {
             let shaken = stream.shake(state);
-            if let Some(Some(two)) = self.keep(shaken) {
-                self.two = two;
+            if let Some(Some(protocol)) = self.keep(shaken) {
+                self.speak(protocol);
             }
         }
     }
@@ -383,11 +434,16 @@ impl Conn {
         self.keep(sent);
     }
 
-    fn greet(&mut self, state: &State, lines: &mut Option<Lines>, as_two: bool) {
+    fn speak(&mut self, protocol: &str) {
+        self.two = protocol != wire::PROTOCOL;
+        self.three = protocol == wire::PROTOCOL3;
+    }
+
+    fn greet(&mut self, state: &State, lines: &mut Option<Lines>, protocol: &'static str) {
         if let Line::Datagram { asked, .. } = &mut self.line {
             *asked = true;
-            self.two = as_two;
-            let hello = Message::Text(hello(state, as_two).to_string());
+            self.speak(protocol);
+            let hello = Message::Text(hello(state, protocol).to_string());
             self.send(hello, lines, state.planted);
         }
     }
@@ -519,22 +575,33 @@ impl Relay {
             match conn.next(lines) {
                 Ok(Got::Text(text)) if matches!(conn.line, Line::Datagram { asked: false, .. }) => {
                     match datagram::asked(&text) {
-                        Some(two) => conn.greet(state, lines, two),
+                        Some(wire::PROTOCOL3) if state.planted == Some(Planted::SpeaksNoRelay3) => {
+                            conn.greet(state, lines, wire::PROTOCOL)
+                        }
+                        Some(protocol) => conn.greet(state, lines, protocol),
                         None => conn.gone = Some("left"),
                     }
                 }
                 Ok(Got::Text(text)) => {
                     log(state, n, &text, text.as_bytes());
-                    if conn.rate.passed(state) {
+                    let message = serde_json::from_str::<Value>(&text);
+                    let finding =
+                        conn.three && message.as_ref().is_ok_and(|m| m.get("find").is_some());
+                    if conn.rate.passed(state, state.limits.frames_per_s) {
                         conn.gone = Some("rate");
-                    } else if let Ok(message) = serde_json::from_str::<Value>(&text) {
+                    } else if finding && conn.finds.passed(state, state.finds_per_s) {
+                        conn.gone = Some(FINDS);
+                    } else if let (true, Ok(message)) = (finding, &message) {
+                        find(state, &message["find"], n, conn);
+                    } else if let Ok(message) = message {
                         let two = conn.two;
-                        control(state, &message, n, &mut conn.seat, &mut conn.knocked, two);
+                        let (seat, knocked) = (&mut conn.seat, &mut conn.knocked);
+                        control(state, &message, n, seat, knocked, &mut conn.found, two);
                     }
                 }
                 Ok(Got::Binary(frame)) => {
                     log(state, n, r#"{"forward":0}"#, &frame);
-                    if conn.rate.passed(state) {
+                    if conn.rate.passed(state, state.limits.frames_per_s) {
                         conn.gone = Some("rate");
                     } else if let Some((game, player)) = conn.seat {
                         forward(state, game, player, &Rc::new(frame), conn.two);
@@ -619,6 +686,19 @@ impl Relay {
         if let Some(held) = conn.knocked.and_then(|g| self.state.matches.get_mut(&g)) {
             held.knocking.retain(|_, knocker| *knocker != n);
         }
+        if let Some(game) = conn.found {
+            release(&mut self.state, game, n);
+        }
+        if reason == FINDS {
+            let closed = json!({"closed": {"reason": FINDS}}).to_string();
+            let _ = match (&mut conn.line, &mut self.lines) {
+                (Line::Stream(stream), _) => stream.send(Message::Text(closed)),
+                (Line::Datagram { at, .. }, Some(lines)) => {
+                    lines.control(*at, closed).map_err(drop)
+                }
+                (Line::Datagram { .. }, None) => Ok(()),
+            };
+        }
         if let Some((game, player)) = conn.seat {
             leave(&mut self.state, game, player, reason);
         }
@@ -637,7 +717,10 @@ impl Relay {
 
     fn rest(&mut self) {
         self.conns = BTreeMap::new();
-        self.state.matches = BTreeMap::new();
+        if self.state.planted != Some(Planted::KeepsClosedRooms) {
+            self.state.matches = BTreeMap::new();
+            self.state.rooms = BTreeMap::new();
+        }
         self.state.out = Vec::new();
         self.unjoined = BTreeSet::new();
         self.touched = Vec::new();
@@ -648,6 +731,21 @@ impl Relay {
         #[cfg(unix)]
         crate::memory::give_back();
     }
+}
+
+fn upgrade(request: &str, state: &State) -> Option<(String, &'static str)> {
+    let speaks_three = state.planted != Some(Planted::SpeaksNoRelay3);
+    let three = ws::upgrade(request, wire::SUBPROTOCOL3);
+    if let (Some((response, true)), true) = (three, speaks_three) {
+        return Some((response, wire::PROTOCOL3));
+    }
+    let (response, two) = ws::upgrade(request, wire::SUBPROTOCOL2)?;
+    let protocol = if two {
+        wire::PROTOCOL2
+    } else {
+        wire::PROTOCOL
+    };
+    Some((response, protocol))
 }
 
 pub fn tls(cert: &str, key: &str) -> Result<ServerConfig, String> {
@@ -692,8 +790,10 @@ pub fn serve(
     }
     let state = State {
         matches: BTreeMap::new(),
+        rooms: BTreeMap::new(),
         planted,
         limits: settings.limits,
+        finds_per_s: settings.finds_per_s,
         crossed: false,
         out: Vec::new(),
     };
@@ -779,12 +879,9 @@ pub fn serve(
     }
 }
 
-fn hello(state: &State, two: bool) -> Value {
+fn hello(state: &State, asked: &str) -> Value {
     let (protocol, digest) = match state.planted {
-        _ if two => (
-            wire::PROTOCOL2.to_string(),
-            wire::digest_of(wire::PROTOCOL2),
-        ),
+        _ if asked != wire::PROTOCOL => (asked.to_string(), wire::digest_of(asked)),
         Some(Planted::HelloOtherProtocol) => ("relay@2".to_string(), wire::digest()),
         Some(Planted::HelloOtherDigest) => (
             "relay@1".to_string(),
@@ -799,6 +896,9 @@ fn hello(state: &State, two: bool) -> Value {
             frame_bytes,
         } = state.limits;
         hello["limits"] = json!({"frames_per_s": frames_per_s, "frame_bytes": frame_bytes});
+        if asked == wire::PROTOCOL3 {
+            hello["limits"]["finds_per_s"] = json!(state.finds_per_s);
+        }
     }
     json!({ "hello": hello })
 }
@@ -810,11 +910,10 @@ struct Rate {
 }
 
 impl Rate {
-    fn passed(&mut self, state: &State) -> bool {
+    fn passed(&mut self, state: &State, per_s: u64) -> bool {
         let start = *self.start.get_or_insert_with(Instant::now);
         let second = start.elapsed().as_secs();
-        self.counted.passed(second, state.limits.frames_per_s)
-            && state.planted != Some(Planted::NoLimits)
+        self.counted.passed(second, per_s) && state.planted != Some(Planted::NoLimits)
     }
 }
 
@@ -856,6 +955,7 @@ fn control(
     conn: u64,
     seat: &mut Option<(MatchId, u8)>,
     knocked: &mut Option<MatchId>,
+    found: &mut Option<MatchId>,
     two: bool,
 ) {
     let State {
@@ -885,19 +985,13 @@ fn control(
                 out.push((conn, text(json!({"refused": "unknown"}))));
                 return;
             }
-            Entry::Vacant(at) => at.insert(Held {
-                players: players as u8,
-                seats: (0..players).map(|_| None).collect(),
-                forwarded: false,
-                min,
-                game,
-                started: Vec::new(),
-                finished: Vec::new(),
-                knocking: BTreeMap::new(),
-            }),
+            Entry::Vacant(at) => at.insert(Held::new(game, players as u8, min)),
         };
-        let free = (0..held.players)
-            .find(|p| held.seats[*p as usize].is_none() && !held.knocking.contains_key(p));
+        if !held.sized {
+            held.size(players as u8, min);
+        }
+        let mine = held.held_for.iter().find(|(_, c)| **c == conn).map(|(p, _)| *p);
+        let free = mine.or_else(|| (0..held.players).find(|p| held.free(*p)));
         let running = match held.min {
             Some(_) => !held.started.is_empty(),
             None => held.forwarded,
@@ -923,7 +1017,9 @@ fn control(
             }
         };
         held.seats[player] = Some(conn);
+        held.held_for.remove(&(player as u8));
         *seat = Some((game, player as u8));
+        *found = None;
         out.push((conn, text(json!({"joined": {"player": player}}))));
         match held.min {
             // A room tells its copies who is seated; one of a single count starts when full.
@@ -1072,7 +1168,7 @@ fn forward(state: &mut State, game: MatchId, from: u8, frame: &Rc<Vec<u8>>, two:
 
 /// A copy's seat goes; the match's other copies hear why, and a match with no copy left is gone.
 fn leave(state: &mut State, game: MatchId, player: u8, reason: &str) {
-    let State { matches, out, .. } = state;
+    let State { matches, out, .. } = &mut *state;
     let Some(held) = matches.get_mut(&game) else {
         return;
     };
@@ -1084,7 +1180,99 @@ fn leave(state: &mut State, game: MatchId, player: u8, reason: &str) {
         let seated = json!({"seated": {"match": wire::hex(&game), "seats": held.taken()}});
         held.tell(out, &seated);
     }
-    if held.seats.iter().all(Option::is_none) {
-        matches.remove(&game);
+    if held.seats.iter().all(Option::is_none) && held.held_for.is_empty() {
+        forget(state, game);
     }
+}
+
+fn forget(state: &mut State, game: MatchId) {
+    if state.planted == Some(Planted::KeepsClosedRooms) {
+        return;
+    }
+    let Some(card) = state.matches.remove(&game).and_then(|held| held.card) else {
+        return;
+    };
+    if let Entry::Occupied(mut rooms) = state.rooms.entry(card) {
+        rooms.get_mut().retain(|g| *g != game);
+        if rooms.get().is_empty() {
+            rooms.remove();
+        }
+    }
+}
+
+fn release(state: &mut State, game: MatchId, conn: u64) {
+    let Some(held) = state.matches.get_mut(&game) else {
+        return;
+    };
+    held.held_for.retain(|_, c| *c != conn);
+    if held.seats.iter().all(Option::is_none) && held.held_for.is_empty() {
+        forget(state, game);
+    }
+}
+
+fn card_of(text: &str) -> Option<Card> {
+    let lower = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
+    if text.len() != 64 || !text.bytes().all(lower) {
+        return None;
+    }
+    let mut card = [0; 32];
+    for (i, byte) in card.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).ok()?;
+    }
+    Some(card)
+}
+
+fn drawn(state: &State) -> Option<MatchId> {
+    let random = ring::rand::SystemRandom::new();
+    loop {
+        let mut game = [0; 16];
+        ring::rand::SecureRandom::fill(&random, &mut game).ok()?;
+        if !state.matches.contains_key(&game) {
+            return Some(game);
+        }
+    }
+}
+
+fn find(state: &mut State, asked: &Value, n: u64, conn: &mut Conn) {
+    if conn.seat.is_some() || conn.knocked.is_some() {
+        return;
+    }
+    let Some(card) = asked["card"].as_str().and_then(card_of) else {
+        state.out.push((n, Message::Text(json!({"refused": "card"}).to_string())));
+        return;
+    };
+    if let Some(game) = conn.found.take() {
+        release(state, game, n);
+    }
+    let arrival = state.planted == Some(Planted::SeatsByArrival);
+    let every: Vec<MatchId> = if arrival {
+        state.rooms.values().flatten().copied().collect()
+    } else {
+        state.rooms.get(&card).cloned().unwrap_or_default()
+    };
+    let rooms = every.iter();
+    let open = rooms.filter_map(|game| {
+        let held = state.matches.get(game).filter(|h| h.started.is_empty())?;
+        Some((*game, (0..held.players).find(|p| held.free(*p))?))
+    });
+    let room = open.min_by_key(|(_, seat)| *seat);
+    let (game, seat) = match room {
+        Some(room) => room,
+        None => {
+            let Some(game) = drawn(state) else {
+                return;
+            };
+            let mut held = Held::new(game, 8, None);
+            (held.card, held.sized) = (Some(card), false);
+            state.matches.insert(game, held);
+            state.rooms.entry(card).or_default().push(game);
+            (game, 0)
+        }
+    };
+    if let Some(held) = state.matches.get_mut(&game) {
+        held.held_for.insert(seat, n);
+    }
+    conn.found = Some(game);
+    let found = json!({"found": {"match": wire::hex(&game), "seat": seat}});
+    state.out.push((n, Message::Text(found.to_string())));
 }

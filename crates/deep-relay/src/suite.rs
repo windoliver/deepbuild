@@ -429,6 +429,7 @@ pub fn run(relay: &str, ca: Option<&[u8]>, over: Over) -> Value {
             "keeps_nothing",
             "closing",
             "relay@2",
+            "relay@3",
         ]
         .into_iter()
         .map(|c| (c, vec![]))
@@ -481,6 +482,7 @@ fn play(run: &mut Run) -> Result<(), String> {
 
     relay2(run)?;
     rooms(run)?;
+    relay3(run)?;
 
     // Joining: two matches at once, each seated and started; a third copy is refused full, a join
     // to a match never opened unknown.
@@ -763,6 +765,142 @@ fn rooms(run: &mut Run) -> Result<(), String> {
 }
 
 /// The relay closed `culprit`'s connection and told its peer why.
+fn card(run: &mut Run) -> String {
+    let id = run.new_match();
+    wire::hex(&id).repeat(2)
+}
+
+fn finder(run: &mut Run, card: &str) -> Result<(usize, Value), String> {
+    let (mut conn, _) = run.open(Some(wire::PROTOCOL3))?;
+    conn.send_control(&json!({"find": {"card": card}}))?;
+    run.copies.push(Copy {
+        conn: Some(conn),
+        game: [0; 16],
+        join: json!({}),
+        player: 0,
+        sent: vec![],
+        received: vec![],
+        controls: vec![],
+        streamed: 0,
+    });
+    let copy = run.copies.len() - 1;
+    let until = Instant::now() + WAIT;
+    while Instant::now() < until {
+        run.copies[copy].drain(Duration::from_millis(20))?;
+        let answered = |c: &Value| c.get("found").is_some() || c.get("refused").is_some();
+        let controls = &mut run.copies[copy].controls;
+        if let Some(at) = controls.iter().position(answered) {
+            let answer = controls.remove(at);
+            let found = answer["found"]["match"].as_str().and_then(wire::match_id);
+            run.copies[copy].game = found.unwrap_or_default();
+            run.copies[copy].player = answer["found"]["seat"].as_u64().unwrap_or(0) as u8;
+            return Ok((copy, answer));
+        }
+    }
+    Ok((copy, Value::Null))
+}
+
+fn seat_found(run: &mut Run, copy: usize, players: u8) -> Result<(), String> {
+    let (game, open) = (wire::hex(&run.copies[copy].game), run.copies[copy].player == 0);
+    let join = json!({"join": {"match": game, "players": players, "open": open}});
+    run.say(copy, join)?;
+    run.answer(copy)
+}
+
+fn relay3(run: &mut Run) -> Result<(), String> {
+    let host = crate::macos::host(&run.relay);
+    let (conn, hello) = run.open(Some(wire::PROTOCOL3))?;
+    conn.close();
+    if let Err(why) = check_hello_as(&host, &hello, wire::PROTOCOL3) {
+        run.fail("relay@3", why);
+        return Ok(());
+    }
+    let Some(finds_per_s) = hello["limits"]["finds_per_s"].as_u64().filter(|n| *n > 0) else {
+        run.fail("relay@3", format!("its relay@3 hello names no finds_per_s: {hello}"));
+        return Ok(());
+    };
+    let (mine, theirs) = (card(run), card(run));
+    let (a, found_a) = finder(run, &mine)?;
+    let (b, found_b) = finder(run, &mine)?;
+    let (x, found_x) = finder(run, &theirs)?;
+    let room = found_a["found"]["match"].clone();
+    let second = json!({"match": room, "seat": 1});
+    if found_a["found"]["seat"] != json!(0) || found_b["found"] != second {
+        let why = format!("two finds of one card were answered {found_a} and {found_b}");
+        run.fail("relay@3", why);
+        return Ok(());
+    }
+    if found_x["found"]["seat"] != json!(0) || found_x["found"]["match"] == room {
+        let why = format!("a find of another card than room {room}'s was answered {found_x}");
+        run.fail("relay@3", why);
+    }
+    for c in [a, b] {
+        seat_found(run, c, 2)?;
+        if run.copies[c].join["player"] != json!(run.copies[c].player) {
+            let join = run.copies[c].join.clone();
+            run.fail("relay@3", format!("a join to its seat of room {room} was answered {join}"));
+        }
+    }
+    for c in [a, b] {
+        if run.copies[c].control("start", WAIT)?.is_none() {
+            run.fail("relay@3", format!("the found room {room} never started"));
+            return Ok(());
+        }
+    }
+    let sent = run.copies[a].frame(0, vec![5]);
+    run.copies[a].send(sent.clone())?;
+    run.copies[b].drain(Duration::from_millis(400))?;
+    if !run.copies[b].received.contains(&sent.encode()) {
+        run.fail("relay@3", format!("a frame of the found room {room} wasn't forwarded"));
+    }
+    let (bad, refused) = finder(run, "not a card")?;
+    if refused != json!({"refused": "card"}) {
+        run.fail("relay@3", format!("a find of no card was answered {refused}"));
+    }
+    let game = run.copies[a].game;
+    for c in [a, b, x, bad] {
+        run.copies[c].leave();
+    }
+    let ended = run.join_as(game, 2, false, Some(wire::PROTOCOL3))?;
+    if run.refused(ended) != Some("unknown") {
+        let answer = run.copies[ended].join.clone();
+        let why = format!("a join to the closed found room {room} was answered {answer}");
+        run.fail("keeps_nothing", why);
+    }
+    let (again, found) = finder(run, &mine)?;
+    if found["found"]["seat"] != json!(0) || found["found"]["match"] == room {
+        let why = format!("a find of the closed room {room}'s card was answered {found}");
+        run.fail("keeps_nothing", why);
+    }
+    run.copies[again].leave();
+    let (flood, _) = finder(run, &theirs)?;
+    let per_s = finds_per_s as f64 + 2.0;
+    let since = Instant::now();
+    let mut sent = 1;
+    let mut told = None;
+    while told.is_none() && since.elapsed() < FLOOD_FOR && run.copies[flood].conn.is_some() {
+        let due = (since.elapsed().as_secs_f64() * per_s) as u32 + 1;
+        while sent < due {
+            if run.say(flood, json!({"find": {"card": theirs}})).is_err() {
+                run.copies[flood].conn = None;
+                break;
+            }
+            sent += 1;
+        }
+        if run.copies[flood].drain(Duration::from_millis(20)).is_err() {
+            run.copies[flood].conn = None;
+        }
+        let controls = &run.copies[flood].controls;
+        told = controls.iter().find(|c| c.get("closed").is_some()).cloned();
+    }
+    if told != Some(json!({"closed": {"reason": "finds"}})) {
+        let why = format!("past finds_per_s {finds_per_s}, a connection was told {told:?}");
+        run.fail("closing", why);
+    }
+    run.copies[flood].leave();
+    Ok(())
+}
+
 fn closed_for(run: &mut Run, culprit: usize, peer: usize, reason: &str) -> Result<(), String> {
     let closed = run.copies[peer].control("closed", WAIT)?;
     let game = wire::hex(&run.copies[culprit].game);

@@ -209,7 +209,7 @@ impl Dialing {
     }
 
     fn datagram(&self, protocol: Option<&str>) -> Result<Connection, String> {
-        let ask = datagram::ask(protocol == Some(crate::wire::PROTOCOL2)).to_string();
+        let ask = datagram::ask(protocol.unwrap_or(crate::wire::PROTOCOL)).to_string();
         let config = self.config.clone();
         let dialed = Dialed::open(self.addr, &self.name, config, ask, FRAME_BYTES)
             .map_err(|e| format!("the relay {} can't be asked by datagram: {e}", self.host))?;
@@ -240,7 +240,7 @@ impl Dialing {
         let key = ws::base64(&nonce);
         let refused = |what: String| fail(format!("refused the https connection: {what}"));
         // #277: relay@2 is asked for by its subprotocol, an HTTP token.
-        let asked = (protocol == Some(crate::wire::PROTOCOL2)).then_some(crate::wire::SUBPROTOCOL2);
+        let asked = protocol.and_then(crate::wire::subprotocol_of);
         let request = ws::request(host, &key, asked);
         let sent = tls.write_all(request.as_bytes()).and_then(|()| tls.flush());
         sent.map_err(|e| refused(e.to_string()))?;

@@ -8,11 +8,14 @@ pub const PROTOCOL: &str = "relay@1";
 /// relay that speaks it says so in its hello.
 pub const PROTOCOL2: &str = "relay@2";
 pub const SUBPROTOCOL2: &str = "relay.2";
+pub const PROTOCOL3: &str = "relay@3";
+pub const SUBPROTOCOL3: &str = "relay.3";
 /// A frame's header: match 16 B, player u8, confirmed u32, first u32, count u16.
 pub const HEADER: usize = 27;
 /// The shipped relay's limits per connection (canvas primitives: Net: relay protocol relay@1).
 pub const FRAMES_PER_S: u64 = 240;
 pub const FRAME_BYTES: u64 = 65_536;
+pub const FINDS_PER_S: u64 = 1;
 
 pub type MatchId = [u8; 16];
 
@@ -27,6 +30,14 @@ pub fn digest_of(protocol: &str) -> String {
         serde_json::from_str(include_str!("../../../packages/contracts/digests.json"))
             .unwrap_or_default();
     digests[protocol].as_str().unwrap_or_default().to_string()
+}
+
+pub fn subprotocol_of(protocol: &str) -> Option<&'static str> {
+    match protocol {
+        PROTOCOL3 => Some(SUBPROTOCOL3),
+        PROTOCOL2 => Some(SUBPROTOCOL2),
+        _ => None,
+    }
 }
 
 /// Bytes as lowercase hex.

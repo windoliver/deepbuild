@@ -30,7 +30,7 @@ fn start() -> Result<(), String> {
             .position(|a| a == name)
             .and_then(|i| args.get(i + 1))
     };
-    let usage = "usage: deep-relay --listen <addr> --cert <pem> --key <pem> [--frames-per-s <n>] [--frame-bytes <n>] [--connections <n>]";
+    let usage = "usage: deep-relay --listen <addr> --cert <pem> --key <pem> [--frames-per-s <n>] [--frame-bytes <n>] [--finds-per-s <n>] [--connections <n>]";
     let (Some(listen), Some(cert), Some(key)) = (flag("--listen"), flag("--cert"), flag("--key"))
     else {
         return Err(usage.into());
@@ -48,6 +48,9 @@ fn start() -> Result<(), String> {
     }
     if let Some(n) = count("--frame-bytes", u32::MAX.into())? {
         settings.limits.frame_bytes = n;
+    }
+    if let Some(n) = count("--finds-per-s", u16::MAX.into())? {
+        settings.finds_per_s = n;
     }
     if let Some(n) = count("--connections", MOST_CONNECTIONS)? {
         settings.connections = n as usize;
