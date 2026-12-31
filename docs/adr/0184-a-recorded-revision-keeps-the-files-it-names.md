@@ -4,7 +4,7 @@ Status: accepted (#1790, the part of acceptance criteria 5 and 6 that is the evi
 
 ## Context
 
-The evidence store's retention pass removes a file 30 days after it was last stored unless something cites it. A `doc.patched` event didn't count, so a document nobody had touched for 30 days lost its newest revision and its assets, and after a restart every call on it was refused with `asset_missing`.
+The evidence store's retention pass removes a file 30 days after it was last stored unless something cites it. A `doc.patched` event didn't count, so a document nobody had touched for 30 days lost its newest revision and its assets, and after a restart every call on it was refused with `asset_missing`. The design (Evidence) already says the pass keeps what a current revision, or one an undo step can still return to, lists; the pass didn't.
 
 ## Decision
 
@@ -16,7 +16,7 @@ A pass that can't tell keeps. If a revision, or a stored JSON file one reaches, 
 
 ## Consequences
 
-- Superseded revisions and the assets only they name now stay for good, so the store grows with a document's history. Letting them go waits for a limit on undo steps.
+- Superseded revisions and the assets only they name now stay for good. Nothing bounds that growth: each revision adds its whole document, and each replaced asset its bytes. The design's record size doesn't count evidence, so no number there covers it. Letting them go waits for a limit on undo steps.
 - Once any uncited file is 30 days old, and a revision kept by this rule is one, each pass reads every recorded revision, at the hub's start too, before the hub is ready.
 - A file named only inside a stored file that isn't JSON, such as an SVG or a program, isn't found.
 - An asset only a pack's manifest names isn't found, since a document names the pack by its version. The hub fetches a pack's asset into the store when a document names it by hash, so one it holds is found there.
