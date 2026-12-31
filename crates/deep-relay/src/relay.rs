@@ -597,9 +597,11 @@ impl Relay {
                         let two = conn.two;
                         let (seat, knocked, was) = (&mut conn.seat, &mut conn.knocked, conn.found);
                         control(state, &message, n, seat, knocked, &mut conn.found, two);
-                        if let (Some(was), Some((game, _))) = (was, conn.seat) {
+                        let joined = conn.seat.map(|(game, _)| game).or(conn.knocked);
+                        if let (Some(was), Some(game)) = (was, joined) {
                             if was != game {
                                 release(state, was, n);
+                                conn.found = None;
                             }
                         }
                     }
