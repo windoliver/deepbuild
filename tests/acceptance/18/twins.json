@@ -1,4 +1,4 @@
 {
-  "#18.1c162666": ["adapter-decides"],
-  "#18.7f5b2ce8": ["unbound-reads-all"]
+  "#18.1c162666": ["adapter-decides", "adapter-decides-unplanted"],
+  "#18.7f5b2ce8": ["unbound-reads-all", "unbound-reads-all-unplanted"]
 }

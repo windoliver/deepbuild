@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/hookmap.ts": [
+    {
+      "find": [
+        "  const checked = validate('hook.request@3', value);"
+      ],
+      "wrong": [
+        "  const checked = validate('hook.request@3', value);",
+        "  for (const until = performance.now() + 3; performance.now() < until; ) sha256Hex(JSON.stringify(value));"
+      ]
+    }
+  ]
+}

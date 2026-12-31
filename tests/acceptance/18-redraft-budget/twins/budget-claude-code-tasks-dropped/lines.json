@@ -1,0 +1,12 @@
+{
+  "scripts/budget-tasks.mjs": [
+    {
+      "find": [
+        "  const body = tasks.map(({ path, text: task }) => {"
+      ],
+      "wrong": [
+        "  const body = tasks.filter(({ path }) => !path.includes('-claude-code-')).map(({ path, text: task }) => {"
+      ]
+    }
+  ]
+}
