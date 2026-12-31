@@ -74,14 +74,31 @@ impl<T: Clone + PartialEq> Shifted<T> {
         self.held
     }
 
-    pub fn left(&mut self, send: impl FnMut(&T, &'static str, &'static str) -> bool) {
-        let _ = send;
-        self.held = Shifts::default();
-        self.on = None;
+    pub fn left(&mut self, mut send: impl FnMut(&T, &'static str, &'static str) -> bool) {
+        let held = std::mem::take(&mut self.held);
+        let Some(on) = self.on.take() else {
+            return;
+        };
+        let owed = let_go(held, |code, phase| send(&on, code, phase));
+        if owed == Shifts::default() {
+            return;
+        }
+        match self.owed.iter_mut().find(|(was, _)| *was == on) {
+            Some((_, was)) => {
+                *was = Shifts {
+                    left: was.left || owed.left,
+                    right: was.right || owed.right,
+                }
+            }
+            None => self.owed.push((on, owed)),
+        }
     }
 
-    pub fn settle(&mut self, at: &T, send: impl FnMut(&T, &'static str, &'static str) -> bool) {
-        let _ = (at, send);
+    pub fn settle(&mut self, at: &T, mut send: impl FnMut(&T, &'static str, &'static str) -> bool) {
+        for (on, owed) in self.owed.iter_mut().filter(|(on, _)| on == at) {
+            *owed = settle(*owed, |code, phase| send(&*on, code, phase));
+        }
+        self.owed.retain(|(_, owed)| *owed != Shifts::default());
     }
 
     pub fn to(
