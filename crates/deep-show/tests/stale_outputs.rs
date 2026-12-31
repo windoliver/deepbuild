@@ -131,10 +131,16 @@ fn assert_blocked_as_unknown(side: &mut Side, input: &str) {
     }
 }
 
-fn exported(side: &mut Side, evidence: &Store) -> Value {
+fn exported(evidence: &Store, recorded: Value, shown: &[Value]) -> Value {
     let out = evidence.0.join("exported");
-    let call = json!({"call": "export", "doc": DOC, "out": out, "video": {"codec": "web"}});
-    let reply = side.line(json!({"call": call}))["reply"].clone();
+    let shows = shown.iter().map(|document| {
+        json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document})
+    });
+    let mut calls: Vec<Value> = shows.collect();
+    calls.push(json!({"call": "export", "doc": DOC, "out": out, "video": {"codec": "web"}}));
+    let mut scenario = common::scenario(&evidence.0, &[DOC], json!(calls));
+    scenario["docs"][DOC]["recorded"] = recorded;
+    let reply = common::replies(&scenario).pop().expect("the export's reply");
     let written = out.join("index.html").is_file();
     assert_eq!(written, reply["outcome"] == "exported", "{reply}");
     let _ = std::fs::remove_dir_all(&out);
@@ -159,13 +165,13 @@ fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_
     let board = board_naming(&output, &source, json!("source"));
     let mut side = open(&evidence, json!([]));
     let first = shown_as_recorded(&mut side, board.clone());
-    let shown = exported(&mut side, &evidence);
+    drop(side);
+    let shown = exported(&evidence, json!([first]), &[]);
     assert_eq!(shown["outcome"], "exported", "{shown}");
     assert!(unproven_in(&shown).is_empty(), "{shown}");
-    drop(side);
 
-    let mut side = open(&evidence, json!([as_older_hubs_recorded(&first)]));
-    let unknown = exported(&mut side, &evidence);
+    let older = json!([as_older_hubs_recorded(&first)]);
+    let unknown = exported(&evidence, older.clone(), &[]);
     assert_eq!(unknown["outcome"], "exported", "{unknown}");
     let named = json!(["warning", "output", "source"]);
     assert_eq!(unproven_in(&unknown), [named], "{unknown}");
@@ -179,9 +185,7 @@ fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_
         board["assets"]["other"]["sha256"] = json!(other);
         board
     };
-    shown_as_recorded(&mut side, beside(&before));
-    shown_as_recorded(&mut side, beside(&after));
-    let stale = exported(&mut side, &evidence);
+    let stale = exported(&evidence, older, &[beside(&before), beside(&after)]);
     assert_eq!(stale["outcome"], "blocked", "{stale}");
     let issues = stale["issues"].as_array().expect("what blocks it");
     let entries: Vec<&Value> = issues.iter().map(|i| &i["entry"]).collect();
@@ -204,7 +208,7 @@ fn a_saved_still_names_an_output_whose_input_cannot_be_shown() {
         let mut scenario = common::scenario(&evidence.0, &[DOC], calls);
         scenario["state"] = json!(state);
         scenario["clock"] = json!({"refresh_hz": 60, "lead": 0, "check": 0});
-        let card = common::replies(&scenario).pop().expect("the still's card");
+        let card = common::replies(&scenario).pop().expect("a reply")["clip"].take();
         assert_eq!(card["outcome"], "written", "{card}");
         card
     };
