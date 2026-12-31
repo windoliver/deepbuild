@@ -1,6 +1,5 @@
-use deep_canvas::camera::FLICKS_PER_SECOND;
 use deep_canvas::show::Writer;
-use deep_canvas_input::track::Track;
+use deep_canvas_input::track::{entry_at, grid, logic_items, logic_step, stamped, world_step, Track};
 use deep_canvas_physics::doc::World;
 use deep_canvas_physics::occurrence::step_flicks;
 use deep_canvas_physics::track;
@@ -43,50 +42,6 @@ pub fn asked(c: &Map<String, Value>) -> Option<Asked> {
         step: entry.get("step")?.as_u64()?,
         seq: entry.get("seq")?.as_u64()?,
     })
-}
-
-const STEP: i64 = FLICKS_PER_SECOND / 60;
-
-fn stamped(t: i64, h: i64) -> u64 {
-    ((t.max(0) + h - 1) / h.max(1)) as u64
-}
-
-fn world_step(world: &Value) -> i64 {
-    let hz = world
-        .get("step_rate")
-        .and_then(Value::as_f64)
-        .unwrap_or(60.0);
-    (FLICKS_PER_SECOND as f64 / hz).round() as i64
-}
-
-fn logic_step(item: &Value) -> i64 {
-    let hz = item
-        .pointer("/params/step_rate")
-        .and_then(Value::as_f64)
-        .unwrap_or(60.0);
-    (FLICKS_PER_SECOND as f64 / hz).round() as i64
-}
-
-fn grid(form: &Value) -> i64 {
-    let worlds = form.get("worlds").and_then(Value::as_object);
-    match worlds.and_then(|w| w.values().next()) {
-        Some(w) => world_step(w),
-        None => logic_items(form)
-            .first()
-            .map_or(STEP, |(_, i)| logic_step(i)),
-    }
-}
-
-fn logic_items(form: &Value) -> Vec<(String, Value)> {
-    let items = form
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
-    items
-        .filter(|(_, i)| i["kind"].as_str().is_some_and(|k| k.starts_with("logic")))
-        .map(|(id, i)| (id.clone(), i.clone()))
-        .collect()
 }
 
 fn reads_control(item: &Value, control: &str) -> bool {
@@ -157,13 +112,6 @@ fn body_changes(world: &str, with: &Value, without: &Value, steps: [u64; 2], out
             }
         }
     }
-}
-
-fn entry_at(track: &[Value], h: i64, step: u64, seq: u64) -> Option<usize> {
-    let of_step =
-        |e: &Value| e["control"].is_string() && stamped(e["t"].as_i64().unwrap_or(0), h) == step;
-    let mut entries = track.iter().enumerate().filter(|(_, e)| of_step(e));
-    entries.nth(seq as usize).map(|(at, _)| at)
 }
 
 fn bodies_of(with: &Value, pushed: &[String], kind: &str, target: &str) -> Vec<String> {

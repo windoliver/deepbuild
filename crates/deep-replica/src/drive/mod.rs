@@ -1086,7 +1086,7 @@ impl Replica {
         if locator.is_null() && matches!(kind.as_str(), "click" | "double_click" | "drag" | "hover")
         {
             if let Some(p) = xy(&act["point"]) {
-                self.input_routed(&kind, act, locator);
+                self.input_routed(&kind, locator);
                 match kind.as_str() {
                     "click" => self.click(at(p), 1, modifiers),
                     "double_click" => self.click(at(p), 2, modifiers),
@@ -1200,7 +1200,7 @@ impl Replica {
                 .with("box", json!(target.bounds)));
             }
         }
-        let when = self.input_routed(&kind, act, locator);
+        let when = self.input_routed(&kind, locator);
         match kind.as_str() {
             "click" | "double_click" => {
                 let count = if kind == "click" { 1 } else { 2 };
@@ -1232,12 +1232,14 @@ impl Replica {
                 if let Some(bad) = keys.iter().find(|k| Keystroke::parse_with_os(k, deep_app::actions::host()).is_err()) {
                     return refused(format!("{bad:?} is no keystroke"));
                 }
-                for key in keys {
+                let routed = self.routed_at();
+                for key in &keys {
                     let times = if key == "enter" && self.plant == Some(Plant::PanelKeyTwice) { 2 } else { 1 };
                     for _ in 0..times {
-                        let _ = self.cx.update_window(self.window, |_, window, cx| window.press(&key, cx));
+                        let _ = self.cx.update_window(self.window, |_, window, cx| window.press(key, cx));
                     }
                 }
+                self.pressed(routed, &keys, locator);
             }
             "scroll" => {
                 let (dx, dy) = (act["dx"].as_f64().unwrap_or(0.) as f32, act["dy"].as_f64().unwrap_or(0.) as f32);
@@ -1756,12 +1758,17 @@ impl Replica {
         let _ = std::fs::write(&path, bytes);
         let mut evidence = self.evidence.clone();
         evidence.push(json!({"slot": "trace", "state": "captured", "sha256": hash}));
+        let held = self.hub_copy.core(|core| core.input_track()).to_string();
+        let track = self.out.join("track.json");
+        let track_hash = sha256(held.as_bytes());
+        let _ = std::fs::write(&track, held);
         let mut closed = json!({
             "journey": {
                 "outcome": outcome, "tests_run": self.assertions, "failures": self.failures, "steps": self.steps,
                 "evidence": evidence,
             },
             "trace": {"sha256": hash, "path": path},
+            "track": {"sha256": track_hash, "path": track},
         });
         if self.dirty.is_some() {
             closed["frames"] = self.frames_report();

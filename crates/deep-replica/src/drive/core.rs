@@ -17,6 +17,9 @@ use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::scope::{Event, Planted, Scope, Texts};
 use deep_canvas::show::{stamp, Writer, WriterKind};
 use deep_canvas_cells::emulator::{glyphs, mouse_report, Terminal};
+use deep_canvas_input::actions::controls;
+use deep_canvas_input::local::Players;
+use deep_canvas_input::track::{address, grid, Entry, Track, Writer as By};
 use deep_canvas_cells::palette::{resolve_in, ANSI};
 use deep_canvas_marks::look::{self, Look};
 use deep_canvas_marks::scene::Record;
@@ -63,9 +66,54 @@ struct Page {
     /// The page region the view shows, in the document's units.
     region: [f64; 4],
     texts: Vec<TextBox>,
+    players: Option<Players>,
+    track: Track,
+    keyed: Vec<Value>,
 }
 
 impl Page {
+    fn by_actions(&mut self, doc: &Value, e: &Value, now: i64, serial: u32) {
+        let (Some("key"), Some(code)) = (e["type"].as_str(), e["code"].as_str()) else {
+            return;
+        };
+        let down = e["phase"].as_str() != Some("up");
+        let specs = controls(doc);
+        if !(self.players.as_ref()).is_some_and(|players| players.plays(&specs, doc)) {
+            let anew = Players::of(doc, None);
+            self.players = Some(anew.taking_over(self.players.take()));
+        }
+        let Some(players) = self.players.as_mut() else {
+            return;
+        };
+        let wrote = players.by_keys(doc, now, serial, |live, at| {
+            live.key(doc, code, down, at, serial)
+        });
+        let mut taken = Vec::new();
+        for w in wrote {
+            let (control, value) = (w.control.clone(), w.value.clone());
+            self.track.append(Entry {
+                t: w.t,
+                seq: 0,
+                control: w.control,
+                value: w.value,
+                samples: None,
+                writer: By::You,
+                serial: Some(w.serial),
+                player: w.player,
+                device: None,
+                ended: None,
+            });
+            let held = self.track.to_json();
+            let held = held.as_array().map(Vec::as_slice).unwrap_or_default();
+            let at = address(held, grid(doc), held.len().saturating_sub(1));
+            let entry = at.map(|(step, seq)| json!({"step": step, "seq": seq}));
+            taken.push(json!({"control": control, "value": value, "entry": entry}));
+        }
+        if down {
+            self.keyed.push(json!({"code": code, "taken": taken}));
+        }
+    }
+
     /// Page units to the panel's px.
     fn to_px(&self, b: [f64; 4]) -> [f64; 4] {
         let k = self.rect[2] / self.region[2];
@@ -212,6 +260,16 @@ impl Core {
         })
     }
 
+    pub fn keyed(&mut self) -> Vec<Value> {
+        let pages = self.pages.values_mut();
+        pages.flat_map(|p| std::mem::take(&mut p.keyed)).collect()
+    }
+
+    pub fn input_track(&self) -> Value {
+        let held = self.pages.values().map(|p| &p.track).find(|t| !t.is_empty());
+        held.map_or_else(|| json!([]), Track::to_json)
+    }
+
     pub fn page_docs(&self) -> Vec<(String, Value)> {
         let current = |(session, p): (&String, &Page)| {
             Some((session.clone(), self.current(&p.doc)?.doc.clone()))
@@ -275,6 +333,9 @@ impl Core {
             rect,
             region: rect,
             texts: Vec::new(),
+            players: None,
+            track: Track::default(),
+            keyed: Vec::new(),
         });
         self.shown[at].revisions.push(revision);
         self.pages.insert(session.to_owned(), page);
@@ -404,6 +465,7 @@ impl Core {
             return json!({"serial": serial});
         };
         let page = self.pages.get_mut(session).expect("looked up above");
+        page.by_actions(&doc, e, now, serial.unwrap_or(0) as u32);
         let before = page.scope.pose();
         let texts = PageTexts(&page.texts);
         let done = page
