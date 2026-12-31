@@ -8,7 +8,8 @@
 import { exactTree, writeRecord } from './lanes.mjs';
 import { Blocked, listFiles, readApprovals, readChange, readIssue } from './proof-change.mjs';
 import { guard } from './proof-guard.mjs';
-import { before, mutation, prepareRuns, removeTemporaries, unkeptReports } from './proof-runs.mjs';
+import { unkeptReports } from './proof-reports.mjs';
+import { before, mutation, prepareRuns, removeTemporaries } from './proof-runs.mjs';
 import { ENGINE, REVIEW, STORAGE, TABLES, crash, lifecycle, replay, reviewReplay } from './proof-suites.mjs';
 
 const LANES = ['guard', 'before', 'trace', 'mutation', 'lifecycle', 'crash', 'replay'];
@@ -45,9 +46,12 @@ try {
   if (lanes.has('before') || lanes.has('mutation')) {
     const tree = lanes.has('trace') && exactTree(root);
     const runs = prepareRuns({ root, change, issue: issue?.number ? issue : null }, { coverage: lanes.has('mutation') });
-    if (unkeptReports()) say('BLOCKED', 'reports', unkeptReports(), 'Name a folder this run can write in DEEP_PROOF_REPORTS, or unset it.');
+    const unkept = () => unkeptReports() && say('BLOCKED', 'reports', unkeptReports(), 'Name a folder this run can write in DEEP_PROOF_REPORTS and in DEEP_PROOF_RECORD, or unset them.');
+    const early = unkeptReports();
+    unkept();
     const kills = lanes.has('mutation') ? mutation({ root, change }, runs, say, print) : new Map();
     const proven = lanes.has('before') ? before(runs, kills, say, print) : before(runs, kills, () => {}, () => {});
+    if (!early) unkept();
     if (lanes.has('trace')) trace(issue, runs, proven, tree);
   }
 

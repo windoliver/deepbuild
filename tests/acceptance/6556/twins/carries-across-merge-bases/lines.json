@@ -1,0 +1,10 @@
+{
+  "scripts/proof-reports.mjs": [
+    {
+      "find": [
+        "  if (record.base !== own.base) return refused(`its merge base is ${record.base}, not ${own.base}`);"
+      ],
+      "wrong": []
+    }
+  ]
+}
