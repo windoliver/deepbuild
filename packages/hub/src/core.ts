@@ -2144,7 +2144,7 @@ export class Core {
     // Only a hook whose reply is being built can be abandoned; once it is built, its ID is kept no longer (#41's soak).
     this.replying.add(meta.id);
     try {
-      return (await stopBehindItsHook(meta, this.promptItems.replying.get(meta.id), until, () => this.judging.judgeEnded(meta.session))) ?? await this.buildReply(meta, until);
+      return (await stopBehindItsHook(meta, this.promptItems.replying.get(meta.id), until, { judgeLater: () => this.judging.judgeEnded(meta.session), held: (r) => this.gate.held(r), now: () => this.now(), stepped: this.stepped })) ?? await this.buildReply(meta, until);
     } finally {
       this.replying.delete(meta.id);
       if (this.abandoned.delete(meta.id) || this.memory.late.has(meta.id)) this.memory.untell(meta);
