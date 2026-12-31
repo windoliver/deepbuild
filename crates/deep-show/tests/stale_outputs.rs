@@ -131,10 +131,16 @@ fn assert_blocked_as_unknown(side: &mut Side, input: &str) {
     }
 }
 
-fn exported(side: &mut Side, evidence: &Store) -> Value {
+fn exported(evidence: &Store, recorded: Value, shown: &[Value]) -> Value {
     let out = evidence.0.join("exported");
-    let call = json!({"call": "export", "doc": DOC, "out": out, "video": {"codec": "web"}});
-    let reply = side.line(json!({"call": call}))["reply"].clone();
+    let shows = shown.iter().map(|document| {
+        json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document})
+    });
+    let mut calls: Vec<Value> = shows.collect();
+    calls.push(json!({"call": "export", "doc": DOC, "out": out, "video": {"codec": "web"}}));
+    let mut scenario = common::scenario(&evidence.0, &[DOC], json!(calls));
+    scenario["docs"][DOC]["recorded"] = recorded;
+    let reply = common::replies(&scenario).pop().expect("the export's reply");
     let written = out.join("index.html").is_file();
     assert_eq!(written, reply["outcome"] == "exported", "{reply}");
     let _ = std::fs::remove_dir_all(&out);
@@ -159,13 +165,13 @@ fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_
     let board = board_naming(&output, &source, json!("source"));
     let mut side = open(&evidence, json!([]));
     let first = shown_as_recorded(&mut side, board.clone());
-    let shown = exported(&mut side, &evidence);
+    drop(side);
+    let shown = exported(&evidence, json!([first]), &[]);
     assert_eq!(shown["outcome"], "exported", "{shown}");
     assert!(unproven_in(&shown).is_empty(), "{shown}");
-    drop(side);
 
-    let mut side = open(&evidence, json!([as_older_hubs_recorded(&first)]));
-    let unknown = exported(&mut side, &evidence);
+    let older = json!([as_older_hubs_recorded(&first)]);
+    let unknown = exported(&evidence, older.clone(), &[]);
     assert_eq!(unknown["outcome"], "exported", "{unknown}");
     let named = json!(["warning", "output", "source"]);
     assert_eq!(unproven_in(&unknown), [named], "{unknown}");
@@ -179,13 +185,48 @@ fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_
         board["assets"]["other"]["sha256"] = json!(other);
         board
     };
-    shown_as_recorded(&mut side, beside(&before));
-    shown_as_recorded(&mut side, beside(&after));
-    let stale = exported(&mut side, &evidence);
+    let stale = exported(&evidence, older, &[beside(&before), beside(&after)]);
     assert_eq!(stale["outcome"], "blocked", "{stale}");
     let issues = stale["issues"].as_array().expect("what blocks it");
     let entries: Vec<&Value> = issues.iter().map(|i| &i["entry"]).collect();
     assert_eq!(entries, ["later"], "{stale}");
+}
+
+#[test]
+fn a_saved_still_names_an_output_whose_input_cannot_be_shown() {
+    let evidence = Store::new("1790-stale-still");
+    let state = evidence.0.join("state");
+    let [source, output] =
+        ["a source", "an output"].map(|text| common::put(&evidence.0, text.as_bytes()));
+    let board = board_naming(&output, &source, json!("source"));
+    let saved = || {
+        let calls = json!([
+            {"call": "deep_show", "at": 0, "session": "sess-alpha", "doc": DOC, "document": board},
+            {"call": "input", "at": 705_600_000, "panel": "main",
+             "event": {"type": "action", "action": "save_still"}}
+        ]);
+        let mut scenario = common::scenario(&evidence.0, &[DOC], calls);
+        scenario["state"] = json!(state);
+        scenario["clock"] = json!({"refresh_hz": 60, "lead": 0, "check": 0});
+        let card = common::replies(&scenario).pop().expect("a reply")["clip"].take();
+        assert_eq!(card["outcome"], "written", "{card}");
+        card
+    };
+    assert_eq!(saved()["warnings"], Value::Null);
+
+    let record = state.join("record.jsonl");
+    let lines = std::fs::read_to_string(&record).expect("the record");
+    let without_listings = lines.lines().map(|line| {
+        let mut line: Value = serde_json::from_str(line).expect("a recorded line");
+        if line["event"]["kind"] == "doc.patched" {
+            line["event"]["evidence"] = json!([line["event"]["data"]["hash"]]);
+        }
+        format!("{line}\n")
+    });
+    std::fs::write(&record, without_listings.collect::<String>()).expect("written");
+    let warned = saved();
+    assert_eq!(warned["warnings"][0]["code"], "made_from_unknown", "{warned}");
+    assert_eq!(warned["warnings"][0]["entry"], "output", "{warned}");
 }
 
 #[test]
