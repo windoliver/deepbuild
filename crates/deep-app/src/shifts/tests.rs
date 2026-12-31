@@ -1,4 +1,4 @@
-use super::{kept, let_go, moves, pressed, settle, told};
+use super::{kept, let_go, moves, pressed, settle, told, Shifted};
 use deep_canvas_input::actions::Live;
 use deep_shell::ui::Shifts;
 use serde_json::{json, Value};
@@ -144,5 +144,105 @@ fn a_shift_pressed_again_while_its_up_is_owed_is_owed_no_longer() {
         pressed(LEFT, NONE),
         LEFT,
         "no Shift down still owes the left up"
+    );
+}
+
+struct Pieces {
+    doc: Value,
+    a: Live,
+    b: Live,
+    n: i64,
+    sent: Vec<String>,
+    refuse: bool,
+}
+
+impl Pieces {
+    fn new() -> Self {
+        let doc = piece();
+        Self {
+            a: Live::of(&doc),
+            b: Live::of(&doc),
+            doc,
+            n: 0,
+            sent: Vec::new(),
+            refuse: false,
+        }
+    }
+
+    fn send(&mut self, on: &&str, code: &str, phase: &str) -> bool {
+        if self.refuse {
+            return false;
+        }
+        self.n += 1;
+        let live = if *on == "A" { &mut self.a } else { &mut self.b };
+        live.key(&self.doc, code, phase == "down", self.n, self.n as u32);
+        self.sent.push(format!("{on} {code} {phase}"));
+        true
+    }
+
+    fn plain_j_on_a_completes_nothing(&mut self) -> bool {
+        self.a.key(&self.doc, "KeyJ", true, 1000, 1000).is_empty()
+    }
+}
+
+#[test]
+fn a_shift_held_when_the_aim_moves_goes_up_on_the_piece_it_went_down_on() {
+    let mut p = Pieces::new();
+    let mut shifted = Shifted::default();
+    shifted.to(&"A", LEFT, |on, code, phase| p.send(on, code, phase));
+    shifted.left(|on, code, phase| p.send(on, code, phase));
+    shifted.to(&"B", NONE, |on, code, phase| p.send(on, code, phase));
+    shifted.settle(&"A", |on, code, phase| p.send(on, code, phase));
+    let sent = ["A ShiftLeft down", "A ShiftLeft up"];
+    assert_eq!(
+        p.sent, sent,
+        "left Shift goes down and up on A, and nothing reaches B"
+    );
+    assert!(
+        p.plain_j_on_a_completes_nothing(),
+        "a plain J back on A completes no chord"
+    );
+}
+
+#[test]
+fn an_up_refused_when_the_aim_moves_is_sent_to_its_piece_once_that_piece_is_aimed_again() {
+    let mut p = Pieces::new();
+    let mut shifted = Shifted::default();
+    shifted.to(&"A", LEFT, |on, code, phase| p.send(on, code, phase));
+    p.refuse = true;
+    shifted.left(|on, code, phase| p.send(on, code, phase));
+    p.refuse = false;
+    shifted.settle(&"B", |on, code, phase| p.send(on, code, phase));
+    shifted.settle(&"A", |on, code, phase| p.send(on, code, phase));
+    shifted.settle(&"A", |on, code, phase| p.send(on, code, phase));
+    let sent = ["A ShiftLeft down", "A ShiftLeft up"];
+    assert_eq!(
+        p.sent, sent,
+        "the up owed to A goes to A, once, and not to B"
+    );
+    assert!(
+        p.plain_j_on_a_completes_nothing(),
+        "a plain J back on A completes no chord"
+    );
+}
+
+#[test]
+fn a_shift_down_refused_while_its_up_is_owed_leaves_the_up_owed() {
+    let mut p = Pieces::new();
+    let mut shifted = Shifted::default();
+    shifted.to(&"A", LEFT, |on, code, phase| p.send(on, code, phase));
+    p.refuse = true;
+    shifted.left(|on, code, phase| p.send(on, code, phase));
+    shifted.to(&"A", LEFT, |on, code, phase| p.send(on, code, phase));
+    p.refuse = false;
+    shifted.to(&"A", NONE, |on, code, phase| p.send(on, code, phase));
+    let sent = ["A ShiftLeft down", "A ShiftLeft up"];
+    assert_eq!(
+        p.sent, sent,
+        "a refused down keeps the owed up, which goes at the next send"
+    );
+    assert!(
+        p.plain_j_on_a_completes_nothing(),
+        "a plain J back on A completes no chord"
     );
 }

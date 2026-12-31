@@ -53,5 +53,59 @@ pub fn pressed(owed: Shifts, now: Shifts) -> Shifts {
     }
 }
 
+pub struct Shifted<T> {
+    held: Shifts,
+    on: Option<T>,
+    owed: Vec<(T, Shifts)>,
+}
+
+impl<T> Default for Shifted<T> {
+    fn default() -> Self {
+        Self {
+            held: Shifts::default(),
+            on: None,
+            owed: Vec::new(),
+        }
+    }
+}
+
+impl<T: Clone + PartialEq> Shifted<T> {
+    pub fn held(&self) -> Shifts {
+        self.held
+    }
+
+    pub fn left(&mut self, send: impl FnMut(&T, &'static str, &'static str) -> bool) {
+        let _ = send;
+        self.held = Shifts::default();
+        self.on = None;
+    }
+
+    pub fn settle(&mut self, at: &T, send: impl FnMut(&T, &'static str, &'static str) -> bool) {
+        let _ = (at, send);
+    }
+
+    pub fn to(
+        &mut self,
+        at: &T,
+        now: Shifts,
+        mut send: impl FnMut(&T, &'static str, &'static str) -> bool,
+    ) {
+        if self.on.as_ref().is_some_and(|on| on != at) {
+            self.left(&mut send);
+        }
+        self.settle(at, &mut send);
+        for (code, phase) in moves(self.held, now) {
+            if send(at, code, phase) {
+                self.held = told(self.held, code, phase);
+            }
+        }
+        for (_, owed) in self.owed.iter_mut().filter(|(on, _)| on == at) {
+            *owed = pressed(*owed, self.held);
+        }
+        self.owed.retain(|(_, owed)| *owed != Shifts::default());
+        self.on = (self.held != Shifts::default()).then(|| at.clone());
+    }
+}
+
 #[cfg(test)]
 mod tests;
