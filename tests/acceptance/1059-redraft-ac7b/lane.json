@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: shown.test.ts builds deep-gpu through scripts/lease into the tree's target folder and draws 600 frames of a skinned figure on the machine's Metal device", "timed": [], "slow": ["shown.test.ts"] }

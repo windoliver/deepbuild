@@ -294,6 +294,16 @@ test('every test that reads a deleted fixture is named, read together in one git
   assert.ok(found.some((line) => line.startsWith(`FAIL guard: ${dir}/data.txt: deleted; read by ${dir}/a.test.mjs › ${c1} one, ${dir}/b c.test.mjs › ${c1} two, ${dir}/d.test.mjs › ${c1} three`)), show(result));
 });
 
+test('every edit of a fixture is judged in a heap that holds the test files naming its folder once, not once for each commit', (t) => {
+  const reader = `import assert from 'node:assert/strict';\nimport test from 'node:test';\n\ntest('${c1} pours', () => {\n  assert.ok(readFileSync('data.txt'));\n});\n`;
+  const notes = Object.fromEntries(Array.from({ length: 24 }, (_, n) => [`${dir}/notes/${n}.txt`, `${ISSUE} note ${n}\n${'x'.repeat(900_000)}\n`]));
+  const edits = Array.from({ length: 20 }, (_, n) => ({ [`${dir}/data.txt`]: `tea ${n + 1}\n` }));
+  const scene = partOf(t, { [`${dir}/a.test.mjs`]: reader, [`${dir}/data.txt`]: 'tea 0\n', ...notes }, ...edits);
+  const result = proof(scene, ['guard'], { NODE_OPTIONS: '--max-old-space-size=256' });
+  const found = problems(result, 'guard').filter((line) => line.startsWith(`FAIL guard: ${dir}/data.txt: 1 line removed or changed; read by ${dir}/a.test.mjs › ${c1} pours`));
+  assert.equal(found.length, edits.length, show(result));
+});
+
 test('a helper read as its folder, and files a resolver may take in place of a guarded one, are guarded as it is', (t) => {
   const reads = (from) => `import { it } from 'vitest';\nimport cases from '${from}';\n\nit('${c1} sums', () => {\n  if (cases.want !== 3) throw Error('wrong');\n});\n`;
   const refusals = (files) => problems(guarded(t, {

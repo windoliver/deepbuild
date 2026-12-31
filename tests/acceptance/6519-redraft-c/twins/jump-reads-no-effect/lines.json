@@ -1,0 +1,8 @@
+{
+  "crates/deep-show/src/query/input_read.rs": [
+    {
+      "find": ["                    (false, true, \"jump\") => not_applied(d, \"not_grounded\"),"],
+      "wrong": ["                    (false, true, \"jump\") => not_applied(d, \"no_effect\"),"]
+    }
+  ]
+}
