@@ -6,7 +6,9 @@ use sha2::{Digest, Sha256};
 use crate::geom::{dot, scale, sub, V3};
 use crate::scene::Scene;
 use crate::volume::{Kind, Noise, Shape, Volume};
+use bricks::Bricks;
 
+pub mod bricks;
 pub mod estimate;
 pub mod reference;
 pub mod track;
@@ -61,6 +63,7 @@ pub enum Field {
     Shaped { edge: f64, noise: Option<Noise> },
     Cloud { coverage: f64, noise: Noise },
     Grid(Lattice),
+    Bricks(Bricks),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -147,10 +150,61 @@ fn noise_seed(n: &Noise) -> u32 {
     n.seed % 65_536
 }
 
+fn trilinear(dims: [u32; 3], unit: V3, node: impl Fn([usize; 3]) -> f64) -> f64 {
+    let g: V3 = std::array::from_fn(|k| unit[k] * f64::from(dims[k]) - 0.5);
+    let base = g.map(f64::floor);
+    let w = std::array::from_fn(|k| g[k] - base[k]);
+    let held = |i: [i64; 3]| {
+        node(std::array::from_fn(|k| {
+            i[k].clamp(0, i64::from(dims[k]) - 1) as usize
+        }))
+    };
+    corners(held, base.map(|v| v as i64), w)
+}
+
+#[derive(Clone, Copy)]
+pub struct Cells<'a> {
+    pub count: [u32; 3],
+    pub extent: V3,
+    pub bounds: &'a [f32],
+}
+
+impl Cells<'_> {
+    pub fn cell_of(&self, unit: V3) -> [u32; 3] {
+        std::array::from_fn(|k| {
+            (unit[k] * self.extent[k])
+                .floor()
+                .clamp(0.0, f64::from(self.count[k]) - 1.0) as u32
+        })
+    }
+
+    pub fn bound(&self, cell: [u32; 3]) -> f64 {
+        let [x, y, z] = cell.map(|c| c as usize);
+        let [w, h, _] = self.count.map(|c| c as usize);
+        f64::from(self.bounds[x + w * (y + h * z)])
+    }
+}
+
+impl Field {
+    pub fn cells(&self) -> Option<Cells<'_>> {
+        match self {
+            Field::Grid(l) => Some(Cells {
+                count: l.dims,
+                extent: l.dims.map(f64::from),
+                bounds: &l.bounds,
+            }),
+            Field::Bricks(b) => Some(Cells {
+                count: b.counts(),
+                extent: b.dims.map(|d| f64::from(d) / 8.0),
+                bounds: &b.bounds,
+            }),
+            _ => None,
+        }
+    }
+}
+
 impl Lattice {
-    fn node(&self, i: [i64; 3]) -> f64 {
-        let at: [usize; 3] =
-            std::array::from_fn(|k| i[k].clamp(0, i64::from(self.dims[k]) - 1) as usize);
+    fn node(&self, at: [usize; 3]) -> f64 {
         let (w, h) = (self.dims[0] as usize, self.dims[1] as usize);
         f64::from(self.values[at[0] + w * (at[1] + h * at[2])])
     }
@@ -174,24 +228,8 @@ impl Lattice {
         most
     }
 
-    pub fn index(&self, cell: [u32; 3]) -> usize {
-        cell[0] as usize
-            + self.dims[0] as usize * (cell[1] as usize + self.dims[1] as usize * cell[2] as usize)
-    }
-
     pub fn read(&self, unit: V3) -> f64 {
-        let g: V3 = std::array::from_fn(|k| unit[k] * f64::from(self.dims[k]) - 0.5);
-        let base = g.map(f64::floor);
-        let w = std::array::from_fn(|k| g[k] - base[k]);
-        corners(|i| self.node(i), base.map(|v| v as i64), w)
-    }
-
-    pub fn cell_of(&self, unit: V3) -> [u32; 3] {
-        std::array::from_fn(|k| {
-            (unit[k] * f64::from(self.dims[k]))
-                .floor()
-                .clamp(0.0, f64::from(self.dims[k]) - 1.0) as u32
-        })
+        trilinear(self.dims, unit, |at| self.node(at))
     }
 }
 
@@ -201,7 +239,7 @@ fn outward(v: f64) -> Option<f32> {
     bound.is_finite().then_some(bound)
 }
 
-fn cell_at(dims: [u32; 3], i: usize) -> [u32; 3] {
+fn cell_in(dims: [u32; 3], i: usize) -> [u32; 3] {
     let i = i as u32;
     [i % dims[0], i / dims[0] % dims[1], i / dims[0] / dims[1]]
 }
@@ -270,12 +308,13 @@ impl Medium {
                 ((n - (1.0 - coverage)) / coverage.max(1e-3)).clamp(0.0, 1.0)
             }
             Field::Grid(lattice) => lattice.read(self.unit(p)),
+            Field::Bricks(bricks) => bricks.read_at(self.unit(p)),
         }
     }
 
     pub fn followed(&self) -> f64 {
         match (&self.field, self.region) {
-            (Field::Even | Field::Grid(_), _) | (_, Region::Box | Region::Ellipsoid) => {
+            (Field::Even | Field::Grid(_) | Field::Bricks(_), _) | (_, Region::Box | Region::Ellipsoid) => {
                 f64::INFINITY
             }
             _ => FOLLOWED / self.majorant,
@@ -325,14 +364,18 @@ impl Medium {
         .filter(|m| *m <= f64::from(f32::MAX))
         .ok_or_else(|| over([0; 3]))?;
         self.majorant = majorant;
-        if let Field::Grid(l) = &mut self.field {
-            let bounds = l.hulls().into_iter().enumerate().map(|(i, v)| {
+        let bounded = |hulls: Vec<f32>, count: [u32; 3]| {
+            let bounds = hulls.into_iter().enumerate().map(|(i, v)| {
                 outward(f64::from(v))
                     .filter(|b| outward(f64::from(*b) * majorant).is_some())
-                    .ok_or_else(|| over(cell_at(l.dims, i)))
+                    .ok_or_else(|| over(cell_in(count, i)))
             });
-            let bounds: Vec<f32> = bounds.collect::<Result<_, _>>()?;
-            l.bounds = bounds.into();
+            bounds.collect::<Result<Arc<[f32]>, _>>()
+        };
+        match &mut self.field {
+            Field::Grid(l) => l.bounds = bounded(l.hulls(), l.dims)?,
+            Field::Bricks(b) => b.bounds = bounded(b.hulls(), b.counts())?,
+            _ => {}
         }
         Ok(self)
     }
@@ -369,12 +412,18 @@ impl Medium {
                 put(&[3.0]);
                 put(&l.dims.map(f64::from));
             }
+            Field::Bricks(b) => {
+                put(&[4.0]);
+                put(&b.dims.map(f64::from));
+            }
         }
         for w in words {
             h.update(w.to_le_bytes());
         }
-        if let Field::Grid(l) = &self.field {
-            h.update(l.sha.as_bytes());
+        match &self.field {
+            Field::Grid(l) => h.update(l.sha.as_bytes()),
+            Field::Bricks(b) => h.update(b.sha.as_bytes()),
+            _ => {}
         }
         h.update(self.proof.name().as_bytes());
         crate::bake::hex(&h.finalize())
@@ -490,6 +539,12 @@ impl Volume {
                 });
                 m.proof = Proof::Trilinear;
             }
+            Kind::Sparse(s, bricks) => {
+                m.sigma_s = [s.density; 3];
+                m.half = scale(s.size, 0.5);
+                m.field = Field::Bricks(bricks.clone());
+                m.proof = Proof::Trilinear;
+            }
             Kind::Data(_) => return None,
         }
         if let Some(o) = self.optics {
@@ -498,7 +553,7 @@ impl Volume {
                 Kind::Fog(f) => f.density,
                 Kind::Cloud(c) if m.field == Field::Even => c.density * c.coverage,
                 Kind::Cloud(c) => c.density,
-                Kind::Smoke(s) => s.density,
+                Kind::Smoke(s) | Kind::Sparse(s, _) => s.density,
                 Kind::Data(_) => return None,
             };
             m.sigma_a = scale(o.sigma_a, scaled);
