@@ -12,7 +12,7 @@ use winit::event::{
     WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::monitor::MonitorHandle;
 use winit::raw_window_handle::HasWindowHandle;
 use winit::window::{
@@ -28,7 +28,7 @@ use super::display::PlatformDisplay;
 use super::events::{
     Capslock, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent,
     MouseExitEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, ScrollDelta, ScrollWheelEvent,
-    TouchPhase,
+    Shifts, TouchPhase,
 };
 use super::executor::Dispatcher;
 use super::geometry::{point, px, size, size as size_of, Bounds, Pixels, Point};
@@ -164,6 +164,7 @@ struct Native {
     pressed: Option<MouseButton>,
     modifiers: Modifiers,
     capslock: Capslock,
+    shifts: Shifts,
     clicks: (Instant, Point<Pixels>, usize),
     cursor: CursorStyle,
     last_frame: Option<Instant>,
@@ -371,6 +372,11 @@ fn named(key: NamedKey) -> Option<&'static str> {
     })
 }
 
+fn shifted(was: Shifts, key: PhysicalKey, down: bool) -> Option<Shifts> {
+    let _ = (was, key, down);
+    None
+}
+
 pub fn keystroke(key: &Key, text: Option<&str>, modifiers: Modifiers) -> Option<Keystroke> {
     let (key, key_char) = match key {
         Key::Character(c) if c == " " => ("space".to_string(), Some(" ".to_string())),
@@ -511,6 +517,7 @@ impl Shell {
                 pressed: None,
                 modifiers: Modifiers::default(),
                 capslock: Capslock::default(),
+                shifts: Shifts::default(),
                 clicks: (Instant::now(), point(px(0.), px(0.)), 0),
                 cursor: CursorStyle::Arrow,
                 last_frame: None,
@@ -912,12 +919,14 @@ impl Shell {
             }
             WindowEvent::ModifiersChanged(state) => {
                 native.modifiers = modifiers(state.state());
-                let (modifiers, capslock) = (native.modifiers, native.capslock);
+                let (modifiers, capslock, shifts) =
+                    (native.modifiers, native.capslock, native.shifts);
                 self.input(
                     id,
                     PlatformInput::ModifiersChanged(ModifiersChangedEvent {
                         modifiers,
                         capslock,
+                        shifts,
                     }),
                 );
             }
@@ -1014,12 +1023,31 @@ impl Shell {
                 native.capslock = Capslock {
                     on: event.state == ElementState::Pressed,
                 };
-                let (modifiers, capslock) = (native.modifiers, native.capslock);
+                let (modifiers, capslock, shifts) =
+                    (native.modifiers, native.capslock, native.shifts);
                 self.input(
                     id,
                     PlatformInput::ModifiersChanged(ModifiersChangedEvent {
                         modifiers,
                         capslock,
+                        shifts,
+                    }),
+                );
+            }
+            WindowEvent::KeyboardInput { event, .. }
+                if shifted(native.shifts, event.physical_key, true).is_some() =>
+            {
+                let pressed = event.state == ElementState::Pressed;
+                native.shifts =
+                    shifted(native.shifts, event.physical_key, pressed).unwrap_or_default();
+                let (modifiers, capslock, shifts) =
+                    (native.modifiers, native.capslock, native.shifts);
+                self.input(
+                    id,
+                    PlatformInput::ModifiersChanged(ModifiersChangedEvent {
+                        modifiers,
+                        capslock,
+                        shifts,
                     }),
                 );
             }
@@ -1040,6 +1068,18 @@ impl Shell {
                 self.input(id, input);
             }
             WindowEvent::Focused(focused) => {
+                if !focused && native.shifts != Shifts::default() {
+                    native.shifts = Shifts::default();
+                    let (modifiers, capslock) = (native.modifiers, native.capslock);
+                    self.input(
+                        id,
+                        PlatformInput::ModifiersChanged(ModifiersChangedEvent {
+                            modifiers,
+                            capslock,
+                            shifts: Shifts::default(),
+                        }),
+                    );
+                }
                 let mut app = self.app.borrow_mut();
                 if focused {
                     self.active = Some(id);
@@ -1416,5 +1456,37 @@ mod open_urls {
                 c"v@:@@".as_ptr(),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_shift_key_is_held_apart_from_the_other() {
+        let (left, right) = (
+            PhysicalKey::Code(KeyCode::ShiftLeft),
+            PhysicalKey::Code(KeyCode::ShiftRight),
+        );
+        let both = shifted(Shifts::default(), left, true).and_then(|s| shifted(s, right, true));
+        let held = |left, right| Some(Shifts { left, right });
+        assert_eq!(
+            both,
+            held(true, true),
+            "each Shift key is held on its own side"
+        );
+        let right_up = both.and_then(|s| shifted(s, right, false));
+        assert_eq!(
+            right_up,
+            held(true, false),
+            "letting go of right Shift keeps left held"
+        );
+        let j = PhysicalKey::Code(KeyCode::KeyJ);
+        assert_eq!(
+            shifted(Shifts::default(), j, true),
+            None,
+            "J is no Shift key"
+        );
     }
 }

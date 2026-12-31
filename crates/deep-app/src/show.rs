@@ -272,6 +272,7 @@ pub struct CanvasPanel {
     played: Option<PlayedPage>,
     viewer: crate::viewer::Viewer,
     focus: Option<FocusHandle>,
+    shifts: Shifts,
     /// #1815: the item ⌘F's match is in, as `outline` gives a selection's boxes.
     found: Option<[f32; 4]>,
     scale: Option<f32>,
@@ -325,6 +326,7 @@ impl CanvasPanel {
             played: None,
             viewer: Default::default(),
             focus: None,
+            shifts: Shifts::default(),
             found: None,
             scale: None,
         }
@@ -526,9 +528,19 @@ impl CanvasPanel {
     }
 
     fn key(&mut self, key: &Keystroke, phase: &str, cx: &mut Context<Self>) {
-        let Some((code, name)) = crate::viewer::code(&key.key) else {
-            return;
-        };
+        if let Some((code, name)) = crate::viewer::code(&key.key) {
+            self.send_key(&code, &name, phase, cx);
+        }
+    }
+
+    fn shift_to(&mut self, now: Shifts, cx: &mut Context<Self>) {
+        let was = std::mem::replace(&mut self.shifts, now);
+        for (code, phase) in crate::shifts::moves(was, now) {
+            self.send_key(code, "Shift", phase, cx);
+        }
+    }
+
+    fn send_key(&mut self, code: &str, name: &str, phase: &str, cx: &mut Context<Self>) {
         let Some((session, on)) = self.aim(cx) else {
             return;
         };
@@ -979,6 +991,8 @@ fn in_panel(rect: [f32; 4], panel: Bounds<Pixels>) -> impl Fn([f32; 4]) -> Bound
 
 impl Render for CanvasPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let keys = self.focus.as_ref().is_some_and(|f| f.is_focused(window));
+        self.shift_to(crate::shifts::kept(self.shifts, keys), cx);
         #[cfg(feature = "canvas-fixture")]
         let keeps = crate::canvas_fixture::keeps_old_picture() && self.scale.is_some();
         #[cfg(not(feature = "canvas-fixture"))]
@@ -1074,6 +1088,9 @@ impl Render for CanvasPanel {
                 }
             }))
             .on_key_up(cx.listener(|this, e: &KeyUpEvent, _, cx| this.key(&e.keystroke, "up", cx)))
+            .on_modifiers_changed(
+                cx.listener(|this, e: &ModifiersChangedEvent, _, cx| this.shift_to(e.shifts, cx)),
+            )
             .on_mouse_down(MouseButton::Left, press("primary"))
             .on_mouse_down(MouseButton::Right, press("secondary"))
             .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
