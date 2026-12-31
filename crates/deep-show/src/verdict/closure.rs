@@ -133,7 +133,7 @@ fn stale_issue(doc: &str, mark: &Stale) -> Value {
 fn unknown_issue(doc: &str, entry: &str, input: &str) -> Value {
     json!({"check": KIND, "code": MADE_FROM_UNKNOWN, "severity": "error", "doc": doc, "ids": [],
            "entry": entry, "input": input,
-           "what": format!("no listing that can be read says what {entry} was made from, so whether {input} has changed since can't be established"),
+           "what": format!("no listing that can be read says what {entry}, or an output before it, was made from, so whether it still follows from {input} can't be established"),
            "fix": "Run its job again on the input the document holds now, and enter its output with the made_by the job's reply gives."})
 }
 
@@ -429,16 +429,32 @@ impl Hub<'_> {
         let Some(current) = self.current_of(id) else {
             return Vec::new();
         };
-        let mut out = Vec::new();
+        let (mut out, mut unknown, mut known) = (Vec::new(), BTreeSet::new(), Vec::new());
         for (name, record) in outputs_in(current.doc) {
-            let inputs = self.closure_inputs(id, current.doc, (name, record));
-            for input in inputs.err().into_iter().flatten() {
-                if is_name(&input) || current.doc["assets"].get(&input).is_some() {
-                    out.push(unknown_issue(id, name, &input));
+            match self.closure_inputs(id, current.doc, (name, record)) {
+                Ok(inputs) => known.push((name, inputs)),
+                Err(references) => {
+                    for input in references {
+                        if is_name(&input) || current.doc["assets"].get(&input).is_some() {
+                            out.push(unknown_issue(id, name, &input));
+                            unknown.insert(name.clone());
+                        }
+                    }
                 }
             }
         }
-        out
+        loop {
+            let from_unknown = |i: &&Input| unknown.contains(&i.name);
+            let next = known.iter().find_map(|(name, inputs)| {
+                let input = inputs.iter().find(from_unknown)?;
+                (!unknown.contains(*name)).then_some((*name, input))
+            });
+            let Some((name, input)) = next else {
+                return out;
+            };
+            out.push(unknown_issue(id, name, &input.name));
+            unknown.insert(name.clone());
+        }
     }
 
     fn closure_withholds(&self, id: &str) -> Vec<Value> {
