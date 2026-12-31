@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/verdict/closure.rs": [
+    {
+      "find": [
+        "const CHECK_FOLLOWS_OUTPUTS: bool = !cfg!(feature = \"test-closure-check-direct-inputs-only\");"
+      ],
+      "wrong": [
+        "const CHECK_FOLLOWS_OUTPUTS: bool = false;"
+      ]
+    }
+  ]
+}
