@@ -4,7 +4,8 @@ use std::sync::Arc;
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use serde_json::{json, Value};
 
-use super::Core;
+use super::{by_actions, Core};
+use deep_canvas_input::track::Track;
 
 fn core() -> (Core, Arc<AtomicU64>) {
     let clock = Arc::new(AtomicU64::new(0));
@@ -55,4 +56,23 @@ fn a_half_written_synchronized_update_shows_the_frame_before_it_until_a_second_p
     assert_eq!(grid(&mut core)["text"][0], "old");
     clock.store(FLICKS_PER_SECOND as u64 + 1, Ordering::Relaxed);
     assert_eq!(grid(&mut core)["text"][0], "new");
+}
+
+#[test]
+fn a_lone_shift_the_piece_does_not_map_writes_nothing_and_shift_then_j_writes_the_dash_entry() {
+    let doc = json!({
+        "items": {"rules": {"kind": "logic@1", "params": {"step_rate": 60, "reads": ["moves"]}}},
+        "controls": {"moves": {"kind": "actions",
+            "actions": {"dash": {"keys": ["ShiftLeft+KeyJ"]}, "jump": {"keys": ["Space"]}}}},
+    });
+    let (mut players, mut track) = (None, Track::default());
+    let key = |code: &str| json!({"type": "key", "code": code, "phase": "down"});
+    let shift = by_actions(&mut players, &mut track, &doc, &key("ShiftLeft"), 0, 1);
+    assert_eq!(shift, Some(json!({"code": "ShiftLeft", "taken": []})));
+    assert!(track.is_empty());
+    let j =
+        by_actions(&mut players, &mut track, &doc, &key("KeyJ"), 0, 2).expect("a key down is kept");
+    assert_eq!(j["taken"][0]["value"]["action"], 0);
+    assert_eq!(j["taken"][0]["entry"], json!({"step": 0, "seq": 0}));
+    assert_eq!(track.len(), 1);
 }
