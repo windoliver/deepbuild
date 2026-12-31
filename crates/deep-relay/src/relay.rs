@@ -593,9 +593,11 @@ impl Relay {
                         conn.gone = Some(FINDS);
                     } else if let (true, Ok(message)) = (finding, &message) {
                         find(state, &message["find"], n, conn);
-                    } else if let (true, Ok(Some(card)), Some(seat)) =
-                        (conn.three, message.as_ref().map(|m| m.get("card")), conn.seat)
-                    {
+                    } else if let (true, Ok(Some(card)), Some(seat)) = (
+                        conn.three,
+                        message.as_ref().map(|m| m.get("card")),
+                        conn.seat,
+                    ) {
                         hand_card(state, card, seat);
                     } else if let Ok(message) = message {
                         let two = conn.two;
@@ -1196,7 +1198,9 @@ fn leave(state: &mut State, game: MatchId, player: u8, reason: &str) {
 
 fn hand_card(state: &mut State, card: &Value, (game, from): (MatchId, u8)) {
     let named = card["match"].as_str().and_then(wire::match_id);
-    let start = card["start"].as_str().filter(|s| !s.is_empty() && named == Some(game));
+    let start = card["start"]
+        .as_str()
+        .filter(|s| !s.is_empty() && named == Some(game));
     let held = state.matches.get(&game).filter(|h| h.card.is_some());
     let (Some(start), Some(held)) = (start, held) else {
         return;
