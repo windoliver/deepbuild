@@ -149,15 +149,25 @@ fn run(app: &App, out: &str, call: &Value) -> Result<Value, Refusal> {
     match call["mode"].as_str() {
         Some("transmittance") => {
             let ((o, d), samples) = (ray()?, count("samples")?);
-            let all = summed(estimated(samples, |from, to| {
-                let mut t = Tally::default();
+            let parts = estimated(samples, |from, to| {
+                let (mut t, mut lookups) = (Tally::default(), 0);
                 for k in from..to {
                     let mut rng = Rng::new(seed, k);
-                    t.add(tracker.transmittance(o, d, f64::INFINITY, &mut rng)?);
+                    let (through, looked_up) =
+                        tracker.looked_up(o, d, f64::INFINITY, &mut rng)?;
+                    t.add(through);
+                    lookups += looked_up;
                 }
-                Ok(t)
-            })?);
-            Ok(json!({"samples": samples, "mean": all.mean(), "se": all.error()}))
+                Ok((t, lookups))
+            })?;
+            let lookups: u64 = parts.iter().map(|p| p.1).sum();
+            let all = summed(parts.into_iter().map(|p| p.0));
+            Ok(json!({
+                "samples": samples,
+                "mean": all.mean(),
+                "se": all.error(),
+                "lookups": lookups,
+            }))
         }
         Some("probe") => {
             let probes = count("probes")?;

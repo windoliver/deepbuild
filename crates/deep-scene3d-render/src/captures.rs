@@ -208,6 +208,10 @@ fn key(
         let grid = match &mut v.kind {
             Kind::Data(d) => d.values.take(),
             Kind::Smoke(s) => s.values.take(),
+            Kind::Sparse(_, b) => {
+                (b.slots, b.halves) = (Default::default(), Default::default());
+                None
+            }
             Kind::Fog(_) | Kind::Cloud(_) => None,
         };
         grid.map(|g| g.sha.clone()).hash(&mut h);
