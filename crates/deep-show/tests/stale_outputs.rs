@@ -288,6 +288,52 @@ fn an_output_is_blocked_when_its_listing_gives_its_input_two_contents() {
 }
 
 #[test]
+fn an_output_added_beside_an_unknown_one_of_the_same_bytes_is_never_fresh_once_its_input_changes() {
+    let given = hash_of("9");
+    let with_other = |output: &str, other: &str| {
+        let board = board_made_from(&hash_of("a"));
+        let mut board = with_a_second_output_of_the_same_bytes(board, json!({"file": given}));
+        board["assets"]["output"]["sha256"] = json!(hash_of(output));
+        board["assets"]["other"] = board["assets"]["source"].clone();
+        board["assets"]["other"]["sha256"] = json!(hash_of(other));
+        board
+    };
+    let evidence = Store::new("1790-stale-beside-unknown");
+    let mut side = open(&evidence, json!([]));
+    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
+    drop(side);
+
+    let mut side = open(&evidence, json!([as_older_hubs_recorded(&first)]));
+    shown_as_recorded(&mut side, with_other("c", "9"));
+    shown_as_recorded(&mut side, with_other("c", "8"));
+    shown_as_recorded(&mut side, with_other("d", "8"));
+    assert_only_unknown(&mut side, "second", &given);
+}
+
+#[test]
+fn an_output_is_blocked_when_a_later_listing_speaks_only_for_another_of_the_same_bytes() {
+    let with_output = |output: &str| {
+        let made_again = json!({"file": hash_of("a")});
+        let board = board_made_from(&hash_of("a"));
+        let mut board = with_a_second_output_of_the_same_bytes(board, made_again);
+        board["assets"]["output"]["sha256"] = json!(hash_of(output));
+        board
+    };
+    let evidence = Store::new("1790-stale-put-back");
+    let mut side = open(&evidence, json!([]));
+    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
+    let replaced = shown_as_recorded(&mut side, with_output("d"));
+    let put_back = shown_as_recorded(&mut side, with_output("c"));
+    let before = stale_inputs(&row_of(&mut side, LISTING));
+    assert_eq!(before.len(), 1, "before the restart: {before:?}");
+    drop(side);
+    forget(&evidence, listing_of(&first));
+
+    let mut again = open(&evidence, json!([first, replaced, put_back]));
+    assert_only_unknown(&mut again, "output", "source");
+}
+
+#[test]
 fn a_hub_jobs_output_that_was_stale_is_stale_after_the_hub_restarts() {
     let given_to_the_job = json!({"file": hash_of("a"), "side": [hash_of("e")]});
     let made = |source: &str| {
