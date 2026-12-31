@@ -2,6 +2,7 @@
 // inputs; a newer claim with the same tree, a question answered and the same words stopped again, carries the run and
 // writes no run.stale.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -57,6 +58,12 @@ function gateOn(checks: Parameters<GateRunner['stop']>[0]['checks'], extra: Part
 }
 const check = { check: 'slow-check', approved: 'x', command: 'sh slow-check', covers: ['R1'], depth: 'unit' as const, on_base: 'passes' as const, asserts: [] };
 const until = async (test: () => boolean) => { for (let i = 0; i < 50 && !test(); i++) await new Promise((r) => setTimeout(r, 20)); };
+const reached = async (test: () => boolean, what: string) => { await until(test); expect(test(), `timed out waiting until ${what}`).toBe(true); };
+const EMPTY_SHA = createHash('sha256').update('').digest('hex');
+const passedWithDigests = (gate: GateRunner, ends: Map<string, (outcome: string) => void>, run: string) => {
+  gate.recorded(run, { run, outcome: 'passed', testsRun: 1, failures: [], evidence: [], read: [], mask: null, exit: { code: 0, signal: null, cause: 'exit' }, output: { stdout: '', stderr: '', sha256: { stdout: EMPTY_SHA, stderr: EMPTY_SHA } }, attempts: [], seeded: [], contract: null } as unknown as RecordedRun);
+  ends.get(run)!('passed');
+};
 const judgedVerdicts = () => {
   const seen = new Map<string, ReturnType<GateRunner['verdictOf']>>();
   let of: GateRunner | undefined;
@@ -158,7 +165,7 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     await stop('claim:A');
     await gate.turnEnded('claim:A');
     release();
-    await until(() => ends.has('run1') || gate.verdictOf('claim:A')?.checks[0]?.state === 'never_started');
+    await reached(() => ends.has('run1') || gate.verdictOf('claim:A')?.checks[0]?.never_started === true, "claim A's run started or its check read never started");
     expect(ends.has('run1'), "a claim whose snapshot is unknown to the gate outdates nothing, so the run is not left unrun for it").toBe(true);
   }, 30_000);
 
@@ -183,9 +190,9 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     writeFileSync(join(dir, 'a.txt'), 'two\n');
     await stop('claim:B');
     release();
-    await until(() => seen.get('claim:A')?.checks[0]?.state === 'never_started');
-    const read = (v: ReturnType<GateRunner['verdictOf']>) => [v?.outcome, v?.stale, v?.checks.map((c) => c.outcome)];
-    expect([read(seen.get('claim:A')), read(gate.verdictOf('claim:B')), started], "the withdrawn check passes on neither claim, the older reads stale, and nothing starts while the agent keeps working").toEqual([['pending', true, ['pending']], ['pending', false, ['pending']], ['claim:A']]);
+    await reached(() => seen.get('claim:A')?.checks[0]?.never_started === true, "claim A's check read never started once claim B was answered proceed");
+    const read = (v: ReturnType<GateRunner['verdictOf']>) => [v?.outcome === 'PASS', v?.stale, v?.checks.map((c) => c.outcome)];
+    expect([read(seen.get('claim:A')), read(gate.verdictOf('claim:B')), started], "the withdrawn check passes on neither claim, the older reads stale, and nothing starts while the agent keeps working").toEqual([[false, true, ['pending']], [false, false, ['pending']], ['claim:A']]);
     writeFileSync(join(dir, 'a.txt'), 'three\n');
     await stop('claim:C');
     await gate.turnEnded('claim:C');
@@ -218,8 +225,8 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     }
     release();
     await until(() => started.includes('claim:C'));
-    await until(() => ends.has('run2') && seen.get('claim:A')?.checks[0]?.state === 'never_started');
-    expect([started, seen.get('claim:A')?.checks.map((c) => [c.state, c.never_started])], "the newest claim's run starts once the older ones are outdated").toEqual([['claim:A', 'claim:C'], [['never_started', 'newer_claim']]]);
+    await reached(() => ends.has('run2') && seen.get('claim:A')?.checks[0]?.never_started === true, "claim C's run started and claim A's check read never started");
+    expect([started, seen.get('claim:A')?.checks.map((c) => [c.outcome, c.never_started, c.reasons.some((r) => r.endsWith(': never started on this snapshot (newer_claim)'))])], "the newest claim's run starts once the older ones are outdated").toEqual([['claim:A', 'claim:C'], [['pending', true, true]]]);
   }, 30_000);
 
   it("withdraws an older snapshot's slow run that has yet to start once a newer claim of the ask is made", async () => {
@@ -258,15 +265,15 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     writeFileSync(join(dir, 'a.txt'), 'two\n');
     await stop('claim:B');
     release();
-    await until(() => seen.get('claim:A')?.checks[0]?.state === 'never_started');
-    expect(seen.get('claim:A')?.checks.map((c) => [c.state, c.never_started])).toEqual([['never_started', 'newer_claim']]);
+    await reached(() => seen.get('claim:A')?.checks[0]?.never_started === true, "claim A's withdrawn start read never started for claim B");
+    expect(seen.get('claim:A')?.checks.map((c) => [c.outcome, c.never_started, c.reasons.some((r) => r.endsWith(': never started on this snapshot (newer_claim)'))]), "the withdrawn start's check reads never started for the newer claim, not missing").toEqual([['pending', true, true]]);
   }, 30_000);
 
   it("starts an older snapshot's admitted run when the newer claim kept the tree, and the newer claim then runs its own", async () => {
     const started: string[] = [];
     let release!: () => void;
     const admitted = new Promise<void>((done) => { release = done; });
-    const { ends, ended, gate, stop } = gateOn([check], {
+    const { ends, gate, stop } = gateOn([check], {
       start: async (r) => {
         started.push(r.claim);
         await admitted;
@@ -282,11 +289,11 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     await until(() => ends.has('run1'));
     expect(ends.has('run1'), "a newer claim that changed none of the check's inputs leaves the older run to start").toBe(true);
     await gate.turnEnded('claim:B');
-    ended('run1', 'passed', '');
+    passedWithDigests(gate, ends, 'run1');
     await until(() => ends.has('run2'));
-    ended('run2', 'passed', '');
+    passedWithDigests(gate, ends, 'run2');
     await until(() => gate.verdictOf('claim:B')?.checks.every((c) => c.outcome !== 'pending') ?? false);
-    expect([started, gate.verdictOf('claim:B')?.checks.map((c) => c.outcome)], "the newer claim's check gets its own verdict once the older run has ended").toEqual([['claim:A', 'claim:B'], ['passed']]);
+    expect([started, gate.verdictOf('claim:B')?.checks.map((c) => c.outcome)], "the newer claim's check gets its own verdict once the older run has ended").toEqual([['claim:A', 'claim:B'], ['PASS']]);
   }, 30_000);
 
   it("starts an older snapshot's admitted run when the claim that changed the tree is another ask's", async () => {
@@ -347,8 +354,8 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     await stopFor('claim:B', 'task:2');
     await stopFor('claim:C', 'task:1');
     release();
-    await until(() => seen.get('claim:A')?.checks[0]?.state === 'never_started');
-    expect(seen.get('claim:A')?.checks.map((c) => [c.state, c.never_started])).toEqual([['never_started', 'newer_claim']]);
+    await reached(() => seen.get('claim:A')?.checks[0]?.never_started === true, "claim A's run withdrawn for claim C on the tree the other ask took read never started");
+    expect(seen.get('claim:A')?.checks.map((c) => [c.outcome, c.never_started, c.reasons.some((r) => r.endsWith(': never started on this snapshot (newer_claim)'))]), "the older run withdrawn for this ask's claim on the tree another ask took first reads never started for that claim").toEqual([['pending', true, true]]);
   }, 30_000);
 
   it("starts an older snapshot's admitted run when this ask's claim goes back to its tree after another ask's claim changed it", async () => {
