@@ -1,8 +1,8 @@
 {
-  "crates/deep-show/src/logic.rs": [
+  "crates/deep-logic/src/world.rs": [
     {
-      "find": ["        _ => Some(None),"],
-      "wrong": ["        None => Some(p.and(\"logic_reads_wall_clock\")),", "        _ => Some(None),"]
+      "find": ["    let ns = web_time::SystemTime::now()"],
+      "wrong": ["    let ns = web_time::UNIX_EPOCH"]
     }
   ]
 }
