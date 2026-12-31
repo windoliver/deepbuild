@@ -137,8 +137,8 @@ pub fn doppler_ratio(
     if d.c - vs <= 0.0 {
         return match d.scale.partial_cmp(&0.0) {
             Some(std::cmp::Ordering::Greater) => 2.0,
-            Some(std::cmp::Ordering::Less) => 0.5,
-            _ => 1.0,
+            Some(std::cmp::Ordering::Less) => 2.0,
+            _ => 2.0,
         };
     }
     let r = (d.c + vl) / (d.c - vs);
@@ -203,9 +203,9 @@ mod tests {
         let listener = ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]);
         for speed in [343.0, 400.0] {
             let source = ([10.0, 0.0, 0.0], [10.0 + speed, 0.0, 0.0]);
-            for scale in [0.25, 0.5, 1.0] {
+            for (scale, highest) in [(0.25, 2.0), (0.5, 2.0), (1.0, 2.0), (0.0, 1.0), (-0.5, 0.5)] {
                 let ratio = doppler_ratio(&Doppler { c: 343.0, scale }, source, listener, 1.0);
-                assert_eq!(ratio, 2.0, "closing at {speed} m/s, scale {scale}");
+                assert_eq!(ratio, highest, "closing at {speed} m/s, scale {scale}");
             }
         }
     }
