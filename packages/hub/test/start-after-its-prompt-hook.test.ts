@@ -26,9 +26,10 @@ describe('a session whose only start reaches the hub after its prompt, its task 
       const at = BigInt(String(ask!.seq)) - 30n * MS;
       const payload = { session_id: s.id, transcript_path: s.transcript, cwd: s.cwd, hook_event_name: 'SessionStart', permission_mode: 'default', source: 'startup', model: 'claude-haiku-5-5' };
       await send(hub.socket, hookLine(ulid(Number(at / MS)), 'SessionStart', payload, { ppid: shellOf(s), seq: String(at) }));
-      await until(hub, (events) => own(events, s).some((e) => e.kind === 'session.start'), 60_000);
+      const started = await until(hub, (events) => own(events, s).some((e) => e.kind === 'session.start'), 60_000);
+      expect(own(started, s).filter((e) => e.kind === 'session.start').length, 'the late start is in the record after the prompt and the edit, as the session\'s only start').toBe(1);
       const stopped = await s.stop();
-      const events = await until(hub, (all) => own(all, s).some((e) => e.kind === 'agent.stop') && own(all, s).some((e) => e.kind === 'claim.made'), 120_000).catch(() => until(hub, () => true, 1_000));
+      const events = await until(hub, (all) => own(all, s).some((e) => e.kind === 'agent.stop') && own(all, s).some((e) => e.kind === 'claim.made'), 120_000);
       const stop = own(events, s).find((e) => e.kind === 'agent.stop');
       expect(stopped.stdout, 'the stop of a turn that edited is judged, and its reply carries its verdict, never nothing').toMatch(/"systemMessage":"PASS 1\/1 · /);
       expect([stop?.data.did_work, stop?.data.claim, own(events, s).filter((e) => e.kind === 'claim.made').length], 'the late start resets nothing: the stop did work, reads as a claim, and the turn\'s claim is made').toEqual([true, true, 1]);
