@@ -6,6 +6,7 @@ import { packageDigest } from '../../../packages/extension-host/src/index.ts';
 import { obj, show, str, type JsonObject, type JsonValue } from '../138/helpers.ts';
 import { events, t26, type World } from '../1721/helpers.ts';
 import { ASSET_IDS, closureScene, meshOfOneMib, put } from '../1790/fixture.ts';
+import { OTHER_SOURCE_SEED, withHashReplaced } from '../1790-stale/fixture.ts';
 import { deepShow } from '../806/helpers.ts';
 
 export { useWorld } from '../1721/helpers.ts';
@@ -84,7 +85,7 @@ export function chainDocument(source: string, made: ChainMade): JsonObject {
   };
 }
 
-export async function sceneWithItsJobRun(world: World): Promise<{ document: JsonObject; source: string }> {
+export async function sceneAndItsSwap(world: World): Promise<{ document: JsonObject; swapped: JsonObject }> {
   const scene = closureScene(evidenceOf(world), join(dirname(world.home), 'packs'));
   const document = structuredClone(scene.document);
   delete document['packs'];
@@ -92,7 +93,7 @@ export async function sceneWithItsJobRun(world: World): Promise<{ document: Json
   const source = str(obj(assets[ASSET_IDS.source], 'the source asset')['sha256'], 'the source asset: sha256');
   const made = await runStub(world, source, SCENE_STRETCH);
   assets[ASSET_IDS.made] = { ...obj(assets[ASSET_IDS.made], 'the stub job\'s asset'), sha256: made.sha256, made_by: made.made_by };
-  return { document, source };
+  return { document, swapped: withHashReplaced(document, source, put(evidenceOf(world), meshOfOneMib(OTHER_SOURCE_SEED))) };
 }
 
 export async function staleShown(world: World, doc: string, document: JsonObject, what: string): Promise<JsonValue> {

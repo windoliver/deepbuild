@@ -1,4 +1,4 @@
-const PARAMS = { type: 'object', properties: { stretch: { type: 'number' } }, required: ['stretch'], additionalProperties: false };
+const PARAMS = { type: 'object', properties: { stretch: { type: 'number', default: 2 } }, required: ['stretch'], additionalProperties: false };
 const FIXTURES = [
   { name: 'fx-one-node', params: { stretch: 2 }, inputs: { mesh: '{"nodes":[{"mesh":0}]}' }, expect: { mesh: '{"nodes":[{"mesh":0,"scale":[1,2,1]}]}' } },
 ];
