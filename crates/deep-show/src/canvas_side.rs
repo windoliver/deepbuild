@@ -929,7 +929,8 @@ impl CanvasSide {
             // #1415: a patch that changed nothing made no revision to present, nor did one that
             // wasn't applied, nor a dry run (#1721).
             Some(doc) if crate::verdict::closure::made_a_revision(&reply) => {
-                let listed = hub.closure_listed(doc);
+                let replied = reply["closure"].as_str().map(str::to_string);
+                let listed = replied.or_else(|| hub.closure_listed(doc));
                 let mut presented = hub.presented_revision(doc, scale);
                 if let (Some(presented), Some(listed)) = (&mut presented, listed) {
                     presented["closure"] = json!(listed);
