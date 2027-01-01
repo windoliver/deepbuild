@@ -1619,7 +1619,7 @@ export class Core {
       if (draft.fill === 'turn') {
         data.turn = ++count.turns;
         data.did_work = count.worked;
-        // The stop rule (#303): a stop with no prompt since startup, a resume or /clear is no claim, and neither is an
+        // The stop rule (#303): a stop with nothing done since startup, a resume or /clear is no claim, and neither is an
         // answer, a turn begun by a prompt you typed that opened no task, with no edit, write or ask in it.
         data.claim = this.judging.stopRule(plantedStatusClaim(this.options.plant, meta.fields?.last_assistant_message, count));
         if (data.claim && verified) claimed = true;

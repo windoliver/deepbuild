@@ -25,7 +25,7 @@ import { mergedWithMain, releaseSpec, switchesOff } from './release.js';
 import { approvedChecks } from './spec-checks.js';
 import { priceIn } from './price-table.js';
 import { plantedKeeps, plantedStatusVerdict } from './plant.js';
-import { isAnswer, stopRule } from './stop-rule.js';
+import { isAnswer, sinceStart, stopRule } from './stop-rule.js';
 import { checksIn, docChecksIn, kindChecksIn, outsideOf } from './spec-entries.js';
 import { ApprovedRepos, approveChange, approvedSpec, SPEC, specDrift } from './approved-spec.js';
 import { projectTrusted } from './project-trust.js';
@@ -1448,7 +1448,7 @@ export class StopJudging {
    * after startup, a resume or /clear, or an answer, a turn begun by a prompt you typed that opened no task, with no
    * edit, write or ask in it. The planted wrong program reads every stop with tool calls as a claim.
    */
-  stopRule(count: Counter): boolean { return stopRule(this.options.settings.plant, count); }
+  stopRule(count: Counter): boolean { return stopRule(this.options.settings.plant, sinceStart(count)); }
 
   /** An answer: a turn begun by a prompt you typed that opened no task, with no edit, write or ask in it. */
   isAnswer(count: Counter): boolean { return isAnswer(this.options.settings.plant, count); }
