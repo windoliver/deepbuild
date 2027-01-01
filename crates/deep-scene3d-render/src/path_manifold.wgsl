@@ -108,7 +108,7 @@ fn mf_vertex(inst: u32, prim: u32, bary: vec2<f32>, o2w: mat4x3<f32>, w2o: mat4x
     return out;
 }
 
-fn mf_met(inst: u32, from: vec3<f32>, along: vec3<f32>, inside: bool) -> MfVertex {
+fn mf_met(inst: u32, leaving: vec3<f32>, along: vec3<f32>, inside: bool) -> MfVertex {
     var out: MfVertex;
     let len = length(along);
     if !(len > 0.0) {
@@ -116,7 +116,7 @@ fn mf_met(inst: u32, from: vec3<f32>, along: vec3<f32>, inside: bool) -> MfVerte
     }
     let d = along / len;
     var rq: ray_query;
-    rayQueryInitialize(&rq, scene_as, RayDesc(FORCE_NO_OPAQUE, 0xffu, MF_NEAR, 1e30, from, d));
+    rayQueryInitialize(&rq, scene_as, RayDesc(FORCE_NO_OPAQUE, 0xffu, MF_NEAR, 1e30, leaving, d));
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
         if c.instance_custom_data == inst {
@@ -158,11 +158,11 @@ fn mf_bent(along: vec3<f32>, normal: vec3<f32>, chain: MfChain, i: u32, inside: 
 
 fn mf_traced(start: vec3<f32>, aim: vec3<f32>, chain: MfChain) -> array<MfVertex, 4> {
     var out: array<MfVertex, 4>;
-    var from = start;
+    var leaving = start;
     var along = aim - start;
     var inside = false;
     for (var i = 0u; i < chain.len; i++) {
-        let v = mf_met(chain.inst, from, along, inside);
+        let v = mf_met(chain.inst, leaving, along, inside);
         let bent = mf_bent(normalize(along), v.normal, chain, i, inside);
         if !v.found || bent.w == 0.0 {
             out[0].found = false;
@@ -170,7 +170,7 @@ fn mf_traced(start: vec3<f32>, aim: vec3<f32>, chain: MfChain) -> array<MfVertex
         }
         out[i] = v;
         along = bent.xyz;
-        from = v.at;
+        leaving = v.at;
         inside = mf_turns(chain, i, inside);
     }
     return out;
@@ -256,17 +256,17 @@ fn mf_linear(receiver: vec3<f32>, light: MfLight, chain: MfChain, held: array<Mf
 
 fn mf_moved(receiver: vec3<f32>, chain: MfChain, held: array<MfVertex, 4>, moves: array<mat3x2<f32>, 4>, step: f32) -> array<MfVertex, 4> {
     var out: array<MfVertex, 4>;
-    var from = receiver;
+    var leaving = receiver;
     var inside = false;
     for (var i = 0u; i < chain.len; i++) {
         let aim = held[i].at + held[i].t0 * (moves[i][0].x * step) + held[i].t1 * (moves[i][0].y * step);
-        let v = mf_met(chain.inst, from, aim - from, inside);
+        let v = mf_met(chain.inst, leaving, aim - leaving, inside);
         if !v.found {
             out[0].found = false;
             return out;
         }
         out[i] = v;
-        from = v.at;
+        leaving = v.at;
         inside = mf_turns(chain, i, inside);
     }
     return out;
