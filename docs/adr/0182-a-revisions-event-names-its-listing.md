@@ -16,6 +16,7 @@ Status: accepted (#1790, a part of its Scope and of acceptance criterion 4). The
 - **A file named only inside another file isn't listed yet.** The Scope says the listing follows every reference to its end, so a later slice of #1790 adds them. Among them are the files a look names (its lens dirt texture, its color table, its paper's image) and the files of a document that a shell or a `world.cells@1` item shows. Until then the listing doesn't name them, and the retention pass, which learns a revision's files from what its event names, can't know them. A pack's own files and the packs it requires are followed.
 - **A hash written in capitals, as `ev:<sha256>` or as `sha256:<sha256>`, isn't listed yet.** An image column, a unit icon and a few other fields take capitals and read the file under its lower-case name, a quote's `source` takes the `ev:` form, and a pack's input of type `asset` takes the `sha256:` form. The same slice lists those files.
 - **A file is missed when a pack calls its input by one of the words above,** such as `label` or `raw`, since the item then holds the hash under that name. No shipped pack does. The same slice reads the type the pack declares.
+- **Pictures in a table column are missed when only a variant makes it the picture column,** by setting `encode.asset.column`, since the listing looks that up in the document as stored. The same slice looks it up as the variant leaves it.
 
 ## Not decided here
 
