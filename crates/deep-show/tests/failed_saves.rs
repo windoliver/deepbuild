@@ -220,9 +220,10 @@ fn a_show_that_adds_a_spoken_line_whose_take_the_store_lacks_is_refused_at_its_r
 
 #[test]
 fn a_show_that_adds_a_strip_whose_take_the_store_lacks_is_refused_at_its_record() {
-    is_refused_at_the_record_of_its_missing_take("strip", |take, _| {
-        json!({"strips": {"voice": {"track": 1, "src": take, "start": "1s", "in": "0s", "out": "0.5s"}}})
-    });
+    is_refused_at_the_record_of_its_missing_take(
+        "strip",
+        |take, _| json!({"strips": {"voice": {"track": 1, "src": take, "start": "1s", "in": "0s", "out": "0.5s"}}}),
+    );
 }
 
 #[test]
@@ -339,7 +340,8 @@ fn a_show_refused_for_a_missing_terminal_recording_stays_refused_when_played_aga
         let mut played = board("a");
         played["transport"] = json!({"span": "3s", "frame_rate": [30, 1]});
         played["requires"] = json!({"modules": {"cells": "^1"}});
-        played["assets"]["recording"] = json!({"sha256": sha, "license": played["assets"]["image"]["license"]});
+        played["assets"]["recording"] =
+            json!({"sha256": sha, "license": played["assets"]["image"]["license"]});
         played["items"]["run"] = json!({"id": "run", "kind": "cells@1", "name": "Test run", "order": "a1", "at": {"pos": [16, 16, 0]},
             "params": {"size": {"cols": 20, "rows": 4, "cell": [8, 16]},
                 "font": {"family": "mono", "size": 13, "fallback": [], "ligatures": false},
