@@ -13,7 +13,7 @@ use deep_canvas::stored::is_name;
 use serde_json::{json, Value};
 
 use crate::evidence;
-use crate::hub::{Claim, Hub, Requirement, Show};
+use crate::hub::{Claim, Hub, PatchCall, Requirement, Show};
 
 const LISTS_EVERY_REVISION: bool = cfg!(feature = "test-closure-listing-every-revision");
 const LISTER_FOLLOWS_REFERENCES: bool = !cfg!(feature = "test-closure-lister-follows-nothing");
@@ -242,12 +242,29 @@ impl Hub<'_> {
         let mut reply = self.show_call(show);
         self.closure_enter(&show.doc);
         if reply["outcome"] == "presented" {
-            if let Some(listing) = self.closure_listed(&show.doc) {
-                reply["closure"] = json!(listing);
-            }
-            reply["stale"] = json!(self.closure_jobs_to_run(&show.doc));
+            self.reply_with_closure(&show.doc, &mut reply);
         }
         reply
+    }
+
+    pub(crate) fn patch_with_closure(
+        &mut self,
+        call: &PatchCall,
+        arrived: Option<i64>,
+        checked: i64,
+    ) -> Value {
+        let mut reply = self.patch(call, arrived, checked);
+        if reply["outcome"] == "applied" && reply.get("dry_run").is_none() {
+            self.reply_with_closure(&call.doc, &mut reply);
+        }
+        reply
+    }
+
+    fn reply_with_closure(&mut self, doc: &str, reply: &mut Value) {
+        if let Some(listing) = self.closure_listed(doc) {
+            reply["closure"] = json!(listing);
+        }
+        reply["stale"] = json!(self.closure_jobs_to_run(doc));
     }
 
     fn closure_inputs(

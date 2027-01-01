@@ -842,7 +842,7 @@ impl CanvasSide {
                     false => at,
                 };
                 hub.now = checked;
-                let mut reply = hub.patch(patch, Some(at), checked);
+                let mut reply = hub.patch_with_closure(patch, Some(at), checked);
                 hub.stamp(&mut reply);
                 hub::Played::Answered(reply)
             }
