@@ -288,7 +288,7 @@ export class Core {
   }
   /** Each session's deep_drive replicas (#124). */
   private replicas!: Replicas;
-  private readonly playedChecks = new PlayedChecks({ safe: () => this.options.safe === true, extensions: () => this.extensions, raw: (sql, params) => this.raw(sql, params), asks: () => this.asks, connection: (by) => this.connection('core', by), agentOf: (session) => this.state.sessions.get(session)?.agent, registry: async () => ((await this.canvasSide.canvasCall({ call: 'registry' })).modules ?? []) as unknown[], kinds: () => this.checkKinds(), canvasCheck: (run, spec) => this.canvasSide.documentCheck(run, spec), now: () => this.now() });
+  private readonly playedChecks = new PlayedChecks({ safe: () => this.options.safe === true, extensions: () => this.extensions, raw: (sql, params) => this.raw(sql, params), asks: () => this.asks, connection: (by) => this.connection('core', by), agentOf: (session) => this.state.sessions.get(session)?.agent, registry: async () => ((await this.canvasSide.canvasCall({ call: 'registry' })).modules ?? []) as unknown[], kinds: () => this.checkKinds(), canvasCheck: (run, spec) => this.canvasSide.documentCheck(run, spec), unsaved: (spec) => this.canvasSide.unsavedCheck(spec), now: () => this.now() });
   /**
    * Appends handed to the record and not yet settled, by event ID and kind: a read waits for them, so it sees every
    * hook acknowledged before it. A reply's read waits only for the kinds it reads (#2539).

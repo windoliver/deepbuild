@@ -22,6 +22,7 @@ export interface PlayedChecksOptions {
   registry: () => Promise<unknown[]>;
   kinds: () => Promise<CheckKinds>;
   canvasCheck: (run: { run: string; check: string; claim: string }, spec: DocSpec) => Promise<CheckResult & { stdout: string }>;
+  unsaved: (spec: DocSpec) => (CheckResult & { stdout: string }) | undefined;
   now: () => number;
 }
 
@@ -60,7 +61,7 @@ export class PlayedChecks {
   async documentCheck(run: { run: string; check: string; claim: string }, spec: DocSpec, play: (kinds: CheckKinds, input: CheckSpec) => Promise<CheckResult & { runs?: unknown[] }>): Promise<CheckResult & { stdout: string }> {
     const kinds = await this.o.kinds();
     if (kinds.plugin(spec.kind) !== PLAYTEST_PLUGIN) return this.o.canvasCheck(run, spec);
-    return playedCheck(spec, {
+    return this.o.unsaved(spec) ?? playedCheck(spec, {
       modules: async () => (await this.o.registry()).map((m) => String(isObj(m) ? m.name : m)),
       run: (input) => play(kinds, input),
       blocked: (ask) => this.unblock(run, ask),
