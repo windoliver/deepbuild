@@ -320,3 +320,86 @@ fn a_document_a_crash_left_torn_is_written_whole_when_it_is_shown_again() {
     assert_eq!(again["presented"]["hash"], *hash, "{again}");
     assert_eq!(std::fs::read(&file).expect("the document"), whole);
 }
+
+#[test]
+fn a_revision_applied_with_its_map_stays_current_when_played_again_once_the_map_is_lost() {
+    let evidence = Store::new("1790-lost-later");
+    let map = common::put(&evidence.0, &white());
+    let mut side = opened(&evidence);
+    side.line(shown(scene(json!({}))));
+    let worn = json!({"occlusion": map});
+    let dressed = side.line(set(
+        "01JB1790P00000000000000091",
+        1,
+        "paper",
+        "params/maps",
+        worn,
+    ));
+    assert_eq!(dressed["reply"]["outcome"], "applied", "{dressed}");
+    let thinner = json!([1, 1, 0.5]);
+    let applied = side.line(set(
+        "01JB1790P00000000000000092",
+        2,
+        "card",
+        "params/size",
+        thinner,
+    ));
+    assert_eq!(applied["reply"]["rev"], 3, "{applied}");
+
+    std::fs::remove_file(evidence.0.join(&map[..2]).join(&map[2..])).expect("the map is lost");
+    side.takes(world(&evidence, 240));
+    let held = side.line(json!({"call": {"call": "presented", "doc": DOC}}));
+    assert_eq!(held["presented"]["rev"], 3, "{held}");
+    assert_eq!(held["presented"]["hash"], applied["presented"]["hash"]);
+}
+
+#[test]
+fn an_undo_back_to_a_map_that_was_already_gone_is_applied() {
+    let evidence = Store::new("1790-undo-to-gone");
+    let mut side = opened(&evidence);
+    side.line(shown(scene(json!({"occlusion": "a1".repeat(32)}))));
+    let bared = "01JB1790P00000000000000093";
+    let bare = side.line(set(bared, 1, "paper", "params/maps", json!({})));
+    assert_eq!(bare["reply"]["outcome"], "applied", "{bare}");
+    let undone = side.line(json!({"call": {"call": "deep_show", "session": "alpha", "doc": DOC,
+        "undo": {"patch": "01JB1790P00000000000000094", "of": bared}}}));
+    assert_eq!(undone["reply"]["outcome"], "applied", "{undone}");
+}
+
+#[test]
+fn a_text_that_reads_as_a_hash_names_no_file() {
+    let evidence = Store::new("1790-text-hash");
+    let mut side = opened(&evidence);
+    side.line(shown(board("a")));
+    let mut worded = board("a");
+    worded["items"]["words"] = json!({"id": "words", "kind": "text@1", "name": "words", "order": "a1",
+        "params": {"font": "serif", "size": 8, "at": [10, 100], "text": "c3".repeat(32), "paint": {"fill": {"role": "ink"}}}});
+    let answered = side.line(shown(worded));
+    assert_eq!(answered["reply"]["outcome"], "presented", "{answered}");
+}
+
+#[test]
+fn a_map_held_in_a_mesh_the_same_revision_adds_is_no_missing_file() {
+    let mesh = include_bytes!("../../../tests/acceptance/1729/fixtures/BoxTextured.glb");
+    let long = |at: usize| u32::from_le_bytes(mesh[at..at + 4].try_into().expect("4 bytes"));
+    let bytes_at = 20 + long(12) as usize;
+    let gltf: Value = serde_json::from_slice(&mesh[20..bytes_at]).expect("its JSON");
+    let view = gltf["images"][0]["bufferView"]
+        .as_u64()
+        .expect("an image it holds");
+    let view = &gltf["bufferViews"][view as usize];
+    let part = |name: &str| view[name].as_u64().unwrap_or(0) as usize;
+    let from = bytes_at + 8 + part("byteOffset");
+    let elsewhere = Store::new("1790-in-a-mesh-elsewhere");
+    let image = common::put(&elsewhere.0, &mesh[from..from + part("byteLength")]);
+
+    let evidence = Store::new("1790-in-a-mesh");
+    let stored = common::put(&evidence.0, mesh);
+    let mut side = opened(&evidence);
+    side.line(shown(scene(json!({}))));
+    let mut boxed = scene(json!({"occlusion": image}));
+    boxed["items"]["box"] = json!({"id": "box", "kind": "mesh.asset@1", "name": "box", "order": "a3",
+        "params": {"sha256": stored, "node": 0}, "at": {"pos": [0, 0, 0]}, "material": "paper"});
+    let answered = side.line(shown(boxed));
+    assert_eq!(answered["reply"]["outcome"], "presented", "{answered}");
+}
