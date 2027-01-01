@@ -22,17 +22,17 @@ const SLOW = lanes.slow.find((file) => file.startsWith('tests/acceptance/'));
 // The parent of 4e5a7cae3, which brought the shards: the last scripts to run the alone block one file at a time.
 const BEFORE_SHARDS = '00f19ab22876008acc67811447644571d7ab088f';
 
-// A probe notes when it ran, where, and under which grant, and holds its place for `ms`.
-const probe = (name, ms) => `import { appendFileSync } from 'node:fs';
+// A probe notes when it ran, where, and under which grant, and holds its place for `ms`, or given a sibling until that one starts, at most `ms`.
+const probe = (name, ms, sibling) => `import { appendFileSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 const note = (event) => appendFileSync(process.env.T_SHARDS_EVENTS, JSON.stringify({ name: ${JSON.stringify(name)}, event, t: Date.now(), cwd: process.cwd(), throttle: process.env.DEEP_THROTTLE ?? null }) + '\\n');
-test(${JSON.stringify(name)}, async () => { note('start'); await new Promise((done) => setTimeout(done, ${ms})); note('end'); });
-`;
-const meeting = (name, other, ms) => `import { appendFileSync, readFileSync } from 'node:fs';
-import test from 'node:test';
-const note = (event) => appendFileSync(process.env.T_SHARDS_EVENTS, JSON.stringify({ name: ${JSON.stringify(name)}, event, t: Date.now(), cwd: process.cwd(), throttle: process.env.DEEP_THROTTLE ?? null }) + '\\n');
-const met = () => readFileSync(process.env.T_SHARDS_EVENTS, 'utf8').includes(${JSON.stringify(JSON.stringify({ name: other, event: 'start' }).slice(0, -1))});
-test(${JSON.stringify(name)}, async () => { note('start'); for (const end = Date.now() + ${ms}; Date.now() < end && !met();) await new Promise((done) => setTimeout(done, 50)); note('end'); });
+const met = () => readFileSync(process.env.T_SHARDS_EVENTS, 'utf8').includes(${JSON.stringify(JSON.stringify({ name: sibling, event: 'start' }).slice(0, -1))});
+test(${JSON.stringify(name)}, async () => {
+  note('start');
+  ${sibling ? `for (const end = Date.now() + ${ms}; Date.now() < end && !met();) await new Promise((done) => setTimeout(done, 50));` : ''}
+  await new Promise((done) => setTimeout(done, ${sibling ? 50 : ms}));
+  note('end');
+});
 `;
 
 function scene(t, scripts = join(CHECKOUT, 'scripts'), extra = {}, [a, b] = [A, B]) {
@@ -76,8 +76,8 @@ function scene(t, scripts = join(CHECKOUT, 'scripts'), extra = {}, [a, b] = [A, 
 test('two alone folders run at once, each in a shard of its own at a path apart from the worktree, under one test grant', async (t) => {
   assert.ok(A && B && EXCLUSIVE, 'lanes.mjs names no two alone folders and an exclusive one');
   const s = scene(t);
-  writeFileSync(join(s.tree, `${A}shard-a.test.mjs`), meeting('a', 'b', 60000));
-  writeFileSync(join(s.tree, `${B}shard-b.test.mjs`), meeting('b', 'a', 60000));
+  writeFileSync(join(s.tree, `${A}shard-a.test.mjs`), probe('a', 60000, 'b'));
+  writeFileSync(join(s.tree, `${B}shard-b.test.mjs`), probe('b', 60000, 'a'));
   const run = await s.affected([`${A}shard-a.test.mjs`, `${B}shard-b.test.mjs`]);
   const all = `${run.out}\n${JSON.stringify(s.events(), null, 1)}`;
   const [a, b] = [s.at('a', 'start'), s.at('b', 'start')];
@@ -141,8 +141,8 @@ test('the scripts from before the shards, the wrong program, run the two alone f
   const [a, b] = lanes.alone.filter((entry) => entry.endsWith('/') && old.alone.includes(entry) && !lanes.listed(lanes.timed, `${entry}x.test.mjs`) && !old.listed(old.timed, `${entry}x.test.mjs`));
   assert.ok(a && b, 'no two folders are alone both in lanes.mjs and before the shards');
   const s = scene(t, join(folder, 'scripts'), {}, [a, b]);
-  writeFileSync(join(s.tree, `${a}shard-a.test.mjs`), meeting('a', 'b', 1500));
-  writeFileSync(join(s.tree, `${b}shard-b.test.mjs`), meeting('b', 'a', 1500));
+  writeFileSync(join(s.tree, `${a}shard-a.test.mjs`), probe('a', 1500, 'b'));
+  writeFileSync(join(s.tree, `${b}shard-b.test.mjs`), probe('b', 1500, 'a'));
   const run = await s.affected([`${a}shard-a.test.mjs`, `${b}shard-b.test.mjs`]);
   const all = `${run.out}\n${JSON.stringify(s.events(), null, 1)}`;
   assert.ok(s.at('a', 'end') && s.at('b', 'end'), `the scripts from before the shards did not run both probes\n${all}`);
