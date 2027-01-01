@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; the file starts a real hub under /tmp/dh470r5-* that installs asset-tools and two stub plug-ins and runs their tools through the supervisor", "timed": [], "slow": ["ac5-flipped-face.test.ts"] }
