@@ -31,6 +31,7 @@ import { ApprovedRepos, approveChange, approvedSpec, SPEC, specDrift } from './a
 import { projectTrusted } from './project-trust.js';
 import { repoOf } from './shared-runs.js';
 import { BESIDE_THE_WORK, GateRecord, type GateAsk } from './gate-record.js';
+import { SwitchAsks } from './switch-asks.js';
 import { headOf, routeOf } from './session-facts.js';
 import { baseOf } from './dependencies.js';
 import { type ClaimCheck, type DefinitionState, type RunKey, type StatePin } from './gate-runner.js';
@@ -45,20 +46,24 @@ import { passesAt } from './review-passes.js';
 import type { CheckSpec } from '@deepbuild/conformance';
 import { type StackWant } from './stacks.js';
 import type { Admission } from './admission.js';
-import { docCheckIn, docCommand, docSpec } from './doc-checks.js';
+import { docCheckIn, docCommand, docSpec, withUnproven } from './doc-checks.js';
 import { ulid, type HookMeta } from './wire.js';
 import type { Live, Counter, LandsOn, Routes } from './session-types.js';
 import { DAY, sql, letters, COMPLETION_PROMPTS, unseenTools, type Obj, misjudged, watching, waitingOn, READS, OWN_TURN, writeApproved } from "./hub-shared.js";
 import type { StopJudgingOptions } from './stop-judging-options.js';
 export type { StopJudgingOptions } from './stop-judging-options.js';
 
+const startsAfter = (start: string) => `(${start}.seq > p.seq OR (${start}.seq = p.seq AND ${start}.id > p.id) OR ((${start}.seq IS NULL OR p.seq IS NULL) AND ${start}.log_pos > p.log_pos))`;
+
 /** StopJudging: owns its domain state; services are resolved only when used. */
 export class StopJudging {
   private readonly reply: StopReply;
   readonly late: LateFailures;
   private readonly gateRecord: GateRecord;
+  private readonly switches: SwitchAsks;
   constructor(private readonly options: StopJudgingOptions) {
     this.gateRecord = new GateRecord({ record: () => options.services.record, now: () => options.services.now(), events: options.events });
+    this.switches = new SwitchAsks(options, this.gateRecord);
     this.late = new LateFailures(options, this);
     this.reply = new StopReply({ ...options, judging: () => this });
   }
@@ -100,7 +105,6 @@ export class StopJudging {
 
   /** Only in-flight work lives here; asks, decisions and stall counts come from the record (#2065). */
   private gateAnswers: Promise<void> = Promise.resolve();
-  private switching: Promise<unknown> = Promise.resolve();
   private readonly stallWrites = new Map<string, Promise<string | undefined>>();
 
   /** Claims in an untrusted repo whose spec names checks (#322): watch-only, so none of them passes. */
@@ -162,7 +166,7 @@ export class StopJudging {
   forget(session: string): void {
     this.options.services.gate.forget(session);
     this.letGo(session);
-    for (const of of [this.lastMessage, this.counters, this.idleSent, this.completions]) of.delete(session);
+    for (const of of [this.lastMessage, this.counters, this.idleSent, this.completions, this.reply.claimed]) of.delete(session);
     this.nudgeable.delete(session);
     this.toldUntrusted.delete(session);
   }
@@ -368,7 +372,7 @@ export class StopJudging {
           let asked = (await this.gateRecord.asks()).findLast((a) => a.action.kind === 'switch.off' && a.action.repo === repo && a.action.name === w.name);
           if (!asked) {
             try {
-              const handle = await this.askSwitch(session, cwd, repo, task, issue, w, spec.switches.deployed);
+              const handle = await this.switches.ask(session, cwd, repo, task, issue, w, spec.switches.deployed);
               [asked] = await this.gateRecord.asks(handle);
             } catch {
               refused.push(`${w.name}: its question could not be recorded, so the pull request stays at Part of until the switch is on`);
@@ -383,28 +387,6 @@ export class StopJudging {
       }
     }
     return undefined;
-  }
-
-  /** Asks you once whether a switch the change adds stays off where it's deployed (#325). */
-  private askSwitch(session: string, cwd: string, repo: string, task: string, issue: number, w: { name: string; state: 'off' | 'unset' }, deployed: string): Promise<string> {
-    const raised = this.switching.then(async () => {
-      const known = (await this.gateRecord.asks()).findLast((a) => a.action.kind === 'switch.off' && a.action.repo === repo && a.action.name === w.name);
-      if (known) return known.ask;
-      return this.raiseSwitch(session, cwd, repo, task, issue, w, deployed);
-    });
-    this.switching = raised.catch(() => undefined);
-    return raised;
-  }
-
-  private async raiseSwitch(session: string, cwd: string, repo: string, task: string, issue: number, w: { name: string; state: 'off' | 'unset' }, deployed: string): Promise<string> {
-    const agent = this.options.state().live.get(session)?.agent ?? 'claude-code';
-    const question = `The change for #${issue} ships behind ${w.name}, which is ${w.state === 'off' ? 'off' : 'unset'} where it's deployed (${deployed}). Does it stay off for now? Then the pull request may say Closes, with a follow-up to turn ${w.name} on.`;
-    return this.options.services.asks.raise(this.options.events.connection('core', { session, agent }), 'switch.off', {
-      action: { kind: 'switch.off', repo, name: w.name, deployed, task, issue }, kind: 'exception', may_answer: 'trusted_path', question,
-      options: [{ id: 'stay-off', label: `${w.name} stays off: close it with a follow-up to turn it on`, decision: 'none' }, { id: 'not-yet', label: "Keep the pull request at Part of until it's on", decision: 'none' }],
-      recommended: 'stay-off', deadline: this.options.services.now() + 2 * DAY, fallback: 'you', default: 'not-yet', provisional: false, owner: 'you',
-      key: sha256Hex(canonicalize({ kind: 'switch.off', repo, name: w.name })), pinned_to: await this.options.mcp().pinOf(cwd, question),
-    });
   }
 
   /** Serializes a task's send-backs and resets; the recorded count chooses another round or one stalled ask. */
@@ -1336,7 +1318,7 @@ export class StopJudging {
     // A document check's key names the revisions it read (#1723).
     const docs = this.options.services.canvasSide.revisionsOf(claim);
     if (docs?.size) v = { ...v, key: { ...v.key, doc_revisions: [...docs].sort() } };
-    v = plantedStatusVerdict(misjudged(v, this.options.settings.plant), this.options.settings.plant, this.lastMessage.get(owner?.session_id ?? ''));
+    v = plantedStatusVerdict(misjudged(await withUnproven(this.options.services.record, claim, v), this.options.settings.plant), this.options.settings.plant, this.lastMessage.get(owner?.session_id ?? ''));
     const hash = verdictHash(v);
     if (held ? this.verdictsMade.get(claim) === hash : v.outcome === 'PASS') { this.options.services.gate.written(claim, turn); return; }
     try {
@@ -1364,8 +1346,8 @@ export class StopJudging {
   private async passedBefore(claim: string): Promise<Verdict | undefined> {
     const [row] = (await this.options.services.record.raw(`SELECT e.data AS data, v.outcome AS outcome FROM verdicts v JOIN events e ON e.id = v.id WHERE v.claim_id = ? ORDER BY v.created DESC LIMIT 1`, [claim.slice(6)])) as { data: string; outcome: string }[];
     if (row?.outcome !== 'PASS') return undefined;
-    const d = JSON.parse(row.data) as Pick<Verdict, 'outcome' | 'reasons' | 'requirements' | 'smallest' | 'commit' | 'key' | 'why'> & { points_to: string | null };
-    return { ...d, claim, points_to: d.points_to === null ? null : JSON.parse(d.points_to) as Verdict['points_to'], stale: false, checks: [], open_items: [], send_backs: [], fix_tasks: [], asks: [], contradictions: [] };
+    const d = JSON.parse(row.data) as Pick<Verdict, 'outcome' | 'reasons' | 'requirements' | 'smallest' | 'commit' | 'key' | 'why' | 'unproven'> & { points_to: string | null };
+    return { ...d, claim, unproven: d.unproven ?? [], points_to: d.points_to === null ? null : JSON.parse(d.points_to) as Verdict['points_to'], stale: false, checks: [], open_items: [], send_backs: [], fix_tasks: [], asks: [], contradictions: [] };
   }
 
   /**
@@ -1375,7 +1357,7 @@ export class StopJudging {
    * through host@1, whatever the head's trust; an untrusted head gets no hosts and no credentials, which no drafted
    * check has anyway.
    */
-  async runApproved(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane?: 'fast' | 'slow'; expected_ms?: number | null; deadline_ms?: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant; host?: string; memory?: Admission; gate?: true; playtest?: CheckSpec }): Promise<string> {
+  async runApproved(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane?: 'fast' | 'slow'; expected_ms?: number | null; deadline_ms?: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant; host?: string; memory?: Admission; gate?: true; playtest?: CheckSpec; wanted?: () => Promise<boolean> }): Promise<string> {
     // A spec check is a command alone: nothing of it is written. A drafted check and each expected output it
     // references are written from their approved bytes (#322), never through a link that leaves the checkout.
     // On a host (#999) there is no checkout to lay them in: its run first proves the files there are the bytes approved.
@@ -1411,7 +1393,7 @@ export class StopJudging {
     else await build?.().catch(unspent);
     // A check of another kind runs its spec through the kinds the hub holds, within its kind's budget unless it names a deadline (#1537).
     const kinded: Pick<KindCheck, 'spec' | 'definition'> | undefined = r.playtest ? { spec: r.playtest } : this.kindChecks.get(r.claim)?.get(r.check);
-    const { run } = await this.options.services.runs.start({ check: r.check, claim: r.claim, commit: r.commit, argv: ['/bin/sh', '-c', `${r.host && r.approved !== null ? this.options.services.hosts.sessions.proven(r.host, [{ path: r.check, sha256: r.approved }, ...(r.references ?? [])]) : ''}${r.command}`], command: r.command, ...(outside ? { outside: true } : {}), env: r.env ?? {}, cwd: r.cwd, ...(r.host ? { host: r.host } : {}), grant, lane: r.lane ?? 'slow', expected_ms: r.expected_ms ?? null, deadline_ms: r.deadline_ms ?? (kinded ? (await this.options.services.checkKinds()).deadline(kinded.spec.kind) : null), ...(kinded ? { spec: kinded.spec } : {}), ...(r.standIns?.length ? { stand_ins: r.standIns } : {}) }, undefined, id, r.key, heldOut, stack, r.memory, r.gate && kinded?.definition).catch(unspent);
+    const { run } = await this.options.services.runs.start({ check: r.check, claim: r.claim, commit: r.commit, argv: ['/bin/sh', '-c', `${r.host && r.approved !== null ? this.options.services.hosts.sessions.proven(r.host, [{ path: r.check, sha256: r.approved }, ...(r.references ?? [])]) : ''}${r.command}`], command: r.command, ...(outside ? { outside: true } : {}), env: r.env ?? {}, cwd: r.cwd, ...(r.host ? { host: r.host } : {}), grant, lane: r.lane ?? 'slow', expected_ms: r.expected_ms ?? null, deadline_ms: r.deadline_ms ?? (kinded ? (await this.options.services.checkKinds()).deadline(kinded.spec.kind) : null), ...(kinded ? { spec: kinded.spec } : {}), ...(r.standIns?.length ? { stand_ins: r.standIns } : {}) }, undefined, id, r.key, heldOut, stack, r.memory, r.gate && kinded?.definition, r.wanted).catch(unspent);
     if (paid) {
       const charge = () => this.options.services.ledger.charge(this.options.events.connection('core'), String(run), this.priceOf(r.check, 'costs') ?? this.priceOf(r.check) ?? 0);
       void this.options.services.runs.ended(String(run)).then(charge).catch((error: unknown) => process.stderr.write(`deep hub: ${String(run)} was not charged: ${error instanceof Error ? error.message : String(error)}\n`));
@@ -1479,15 +1461,15 @@ export class StopJudging {
     const [row] = session ? await this.options.services.record.raw(`SELECT MAX(json_extract(data, '$.msg')) AS msg FROM events WHERE session_id = ? AND kind = 'user.ask'`, [session]).catch(() => []) as { msg: number | null }[] : [];
     // The newest prompt stands for the turn's: a mid-turn message after the one that opened a task reads, until
     // the next prompt, as a prompt that opened none.
-    const [prompt] = session ? await this.options.services.record.raw(`SELECT json_extract(data, '$.from') AS f, json_extract(data, '$.tasks[0]') AS task, log_pos FROM events WHERE session_id = ? AND kind = 'user.ask' AND NOT (agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(data, '$.from') = 'subagent') ORDER BY log_pos DESC LIMIT 1`, [session, ...CHILD_PROMPT_AGENTS]).catch(() => []) as { f: string | null; task: string | null; log_pos: number }[] : [];
-    const [started] = prompt ? await this.options.services.record.raw(`SELECT 1 AS one FROM events WHERE session_id = ? AND kind = 'session.start' AND log_pos > ? LIMIT 1`, [session, prompt.log_pos]).catch(() => []) as { one: number }[] : [];
+    const [prompt] = session ? await this.options.services.record.raw(`SELECT json_extract(data, '$.from') AS f, json_extract(data, '$.tasks[0]') AS task, log_pos, CAST(seq AS TEXT) AS seq, id FROM events WHERE session_id = ? AND kind = 'user.ask' AND NOT (agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(data, '$.from') = 'subagent') ORDER BY log_pos DESC LIMIT 1`, [session, ...CHILD_PROMPT_AGENTS]).catch(() => []) as { f: string | null; task: string | null; log_pos: number; seq: string | null; id: string }[] : [];
+    const [started] = prompt ? await this.options.services.record.raw(`SELECT 1 AS one FROM events s JOIN events p ON p.log_pos = ? WHERE s.session_id = ? AND s.kind = 'session.start' AND ${startsAfter('s')} LIMIT 1`, [prompt.log_pos, session]).catch(() => []) as { one: number }[] : [];
     // The turn's work since its last boundary (its prompt, its last stop or a start), so a turn a hub restart
     // interrupted is judged at its stop as the rule reads it (#83): a tool call, and one that may have changed code.
-    const [boundary] = session ? await this.options.services.record.raw(`SELECT MAX(log_pos) AS at FROM events e WHERE e.session_id = ? AND e.kind IN ('user.ask', 'agent.stop', 'session.start') AND ${OWN_TURN} AND NOT (e.kind = 'user.ask' AND e.agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(e.data, '$.from') = 'subagent')`, [session, ...CHILD_PROMPT_AGENTS]).catch(() => []) as { at: number | null }[] : [];
+    const [boundary] = session ? await this.options.services.record.raw(`SELECT MAX(log_pos) AS at FROM events e WHERE e.session_id = ? AND e.kind IN ('user.ask', 'agent.stop', 'session.start') AND ${OWN_TURN} AND NOT (e.kind = 'session.start' AND EXISTS (SELECT 1 FROM events p WHERE p.session_id = e.session_id AND p.kind = 'user.ask' AND p.log_pos < e.log_pos AND NOT (p.agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(p.data, '$.from') = 'subagent') AND NOT ${startsAfter('e')})) AND NOT (e.kind = 'user.ask' AND e.agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(e.data, '$.from') = 'subagent')`, [session, ...CHILD_PROMPT_AGENTS, ...CHILD_PROMPT_AGENTS]).catch(() => []) as { at: number | null }[] : [];
     const calls = boundary?.at !== null && boundary?.at !== undefined ? (await this.options.services.record.raw(`SELECT json_extract(data, '$.kind') AS k FROM events WHERE session_id = ? AND kind = 'tool.after' AND log_pos > ?`, [session, boundary.at]).catch(() => [])) as { k: string | null }[] : [];
     const count = this.counters.get(session) ?? {
       msgs: row?.msg === null || row?.msg === undefined ? 0 : Number(row.msg) + 1, turns: 0, worked: calls.length > 0, changed: calls.some((c) => !READS.has(String(c.k))),
-      ...(prompt ? { prompt: { person: prompt.f === 'person', opened: prompt.task !== null }, fresh: started !== undefined } : {}),
+      ...(prompt ? { prompt: { person: prompt.f === 'person', opened: prompt.task !== null }, fresh: started !== undefined, promptAt: prompt.seq === null ? undefined : { seq: prompt.seq, id: prompt.id } } : {}),
     };
     this.counters.set(session, count);
     return count;
@@ -1497,4 +1479,5 @@ export class StopJudging {
     return this.reply.stopReply(meta, until, r, stepped);
   }
   unheld(meta: HookMeta, stepped: () => number): Promise<void> { return this.reply.unheld(meta, stepped); }
+  claimedAt(meta: HookMeta): void { this.reply.claimedAt(meta); }
 }

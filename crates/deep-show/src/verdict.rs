@@ -461,7 +461,8 @@ impl<'a> Hub<'a> {
             .entry(claim.to_string())
             .or_default()
             .push(recorded.clone());
-        self.with_stale(recorded)
+        let reply = self.with_stale(recorded);
+        self.naming_unproven(&c.deliverables, reply)
     }
 
     /// #1941: an issue the loop already fixed, raised again, stops the loop. It was fixed when an

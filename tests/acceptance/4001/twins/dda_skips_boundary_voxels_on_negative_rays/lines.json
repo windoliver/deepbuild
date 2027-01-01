@@ -1,0 +1,15 @@
+{
+  "crates/deep-canvas-scene3d/src/medium/track.rs": [
+    {
+      "find": [
+        "        let density = self.medium.density(add(o, scale(d, self.t)));"
+      ],
+      "wrong": [
+        "        let at = add(o, scale(d, self.t));",
+        "        let voxel = self.medium.unit(at).map(|u| (u * 256.0).floor() as i64);",
+        "        let skipped = (0..3).any(|k| dot(d, self.medium.axes[k]) < 0.0 && voxel[k] % 8 == 7);",
+        "        let density = if skipped { 0.0 } else { self.medium.density(at) };"
+      ]
+    }
+  ]
+}
