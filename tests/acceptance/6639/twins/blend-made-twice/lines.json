@@ -1,0 +1,8 @@
+{
+  "crates/deep-gpu/src/counted.rs": [
+    {
+      "find": ["        twice.as_deref() == Some(label)"],
+      "wrong": ["        twice.as_deref() == Some(label) || label == \"scene3d.blend\""]
+    }
+  ]
+}

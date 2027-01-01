@@ -1,0 +1,8 @@
+{
+  "crates/deep-scene3d-render/src/clear.rs": [
+    {
+      "find": ["            blend: (!glass).then_some(blend),"],
+      "wrong": ["            blend: (!glass && add).then_some(blend),"]
+    }
+  ]
+}
