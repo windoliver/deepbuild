@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
+import { approveChecks } from './approve-checks.js';
 import { hookLine, recorded, reply, rows, send, session as sessionIn, withHub } from './hub.js';
 import { idleAgent } from './stand-in.js';
 
@@ -16,8 +17,12 @@ type Stopped = { stdout: string; claim: boolean | null; claims: number };
 async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restartBeforeStart?: boolean; restartBeforeStop?: boolean } = {}): Promise<Stopped> {
   const claude = idleAgent();
   let stopped: Stopped | undefined;
-  await withHub(async (root, home, { restart }) => {
+  await withHub(async (root, home, hub) => {
     const { work, transcript, payload } = sessionIn(home, SESSION);
+    writeFileSync(join(home, 'confirm'), 'confirmed\n');
+    const restart = () => hub.restart({ DEEP_HUB_TEST_CONFIRM: join(home, 'confirm'), GH_TOKEN: '' });
+    await restart();
+    await approveChecks(root, home, work);
     const prompt = BigInt(Date.now()) * MS;
     const hook = (event: string, extra: Record<string, unknown>, at: bigint, id = ulid(Number(at / MS))) => send(join(root, 'hub.sock'), hookLine(id, event, payload(event, extra), { ppid: claude.pid, seq: String(at) }));
     writeFileSync(transcript, `${JSON.stringify({ type: 'user', promptId: 'p1', sessionId: SESSION, message: { role: 'user', content: 'Fix the header test.' }, origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human' })}\n`, { flag: 'a' });
