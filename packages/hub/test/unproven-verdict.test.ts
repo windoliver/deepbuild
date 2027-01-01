@@ -1,8 +1,8 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { CLI, NODE, allEvents, childEnv, run, startHub, stopHub, type Ev, type Hub, type World } from '../../../tests/acceptance/322/helpers.ts';
-import { AUDIT, CLEAN, DOC1, Session, TEST_MS, cleanup, drawAndStop, judgedBy, openTask, openWorld, sayVerdicts, settle, type Line } from '../../../tests/acceptance/1723/helpers.ts';
+import { CLI, NODE, allEvents, childEnv, claimsOf, lastPos, run, startHub, stopHub, type Ev, type Hub, type World } from '../../../tests/acceptance/322/helpers.ts';
+import { AUDIT, CLEAN, DOC1, SCENE_FILE, Session, TEST_MS, cleanup, drawAndStop, judgedBy, openTask, openWorld, runsOfCheck, sayVerdicts, settle, type Line } from '../../../tests/acceptance/1723/helpers.ts';
 
 afterEach(cleanup, 60_000);
 
@@ -21,14 +21,29 @@ async function drawnByAnEarlierHubThatListedNothing(w: World, hub: Hub): Promise
   return startHub(w);
 }
 
-async function passedOn(w: World, hub: Hub, document: Line): Promise<{ session: string; claim: string; verdict: Ev }> {
-  const s = new Session(w);
-  const { claim } = await drawAndStop(hub, s, await openTask(hub, s, 'the claim'), DOC1, document, 'the claim');
+async function passing(hub: Hub, claim: string): Promise<Ev> {
   const last = (all: readonly Ev[]): Ev | undefined => judgedBy(all, claim).at(-1);
   const events = await settle(hub, (all) => last(all)?.data.outcome === 'PASS', 480_000);
   const verdict = last(events);
   expect(verdict?.data.outcome, sayVerdicts(judgedBy(events, claim))).toBe('PASS');
-  return { session: s.id, claim, verdict: verdict! };
+  return verdict!;
+}
+
+async function passedOn(w: World, hub: Hub, document: Line): Promise<{ s: Session; task: string; session: string; claim: string; verdict: Ev }> {
+  const s = new Session(w);
+  const task = await openTask(hub, s, 'the claim');
+  const { claim } = await drawAndStop(hub, s, task, DOC1, document, 'the claim');
+  return { s, task, session: s.id, claim, verdict: await passing(hub, claim) };
+}
+
+async function stoppedAgainWithNothingChanged(hub: Hub, s: Session, task: string, document: Line): Promise<string> {
+  const since = await lastPos(hub);
+  await s.write(SCENE_FILE, `${JSON.stringify(document, null, 2)}\n`);
+  await s.stop('The release scene is as it was.');
+  const events = await settle(hub, (all) => claimsOf(all, task, since).length > 0, 90_000);
+  const again = claimsOf(events, task, since)[0];
+  expect(again, 'the second stop makes a claim').toBeDefined();
+  return `claim:${again!.id}`;
 }
 
 async function read(w: World, session: string, claim: string): Promise<{ line: string; receipt: string[] }> {
@@ -62,4 +77,20 @@ it('a claim that passes on a scene whose files are all shown to be up to date na
   const { line, receipt } = await read(w, session, claim);
   expect(line).toMatch(/^PASS /);
   expect([line.includes('unproven'), receipt]).toEqual([false, []]);
+}, TEST_MS);
+
+it('a claim that takes over the last claim\'s result, since nothing changed, names the same files', async () => {
+  const opened = await openWorld([AUDIT]);
+  const hub = await drawnByAnEarlierHubThatListedNothing(opened.w, opened.hub);
+  const redrawn = { ...SCENE, title: 'The crate, drawn again' };
+  const { s, task, session, claim, verdict } = await passedOn(opened.w, hub, redrawn);
+  expect(verdict.data.unproven).toHaveLength(2);
+
+  const again = await stoppedAgainWithNothingChanged(hub, s, task, redrawn);
+  const second = await passing(hub, again);
+  expect(runsOfCheck(await allEvents(hub), again, AUDIT.name), 'the second claim runs nothing of its own').toEqual([]);
+  expect(second.data.unproven).toEqual(verdict.data.unproven);
+  const shown = await read(opened.w, session, again);
+  expect(shown.line).toContain('unproven: output +1');
+  expect(shown.receipt).toEqual((await read(opened.w, session, claim)).receipt);
 }, TEST_MS);

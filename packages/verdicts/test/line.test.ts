@@ -56,6 +56,8 @@ describe('verdictLine', () => {
     expect(verdictLine({ ...passed, unproven: [file('mesh', 'photo')] })).toBe('PASS 1/1 · unproven: mesh · next: you');
     expect(verdictLine({ ...passed, unproven: [file('mesh', 'photo'), file('mesh', 'mask'), file('still', 'mesh')] })).toBe('PASS 1/1 · unproven: mesh +1 · next: you');
     expect(verdictLine({ ...passed, unproven: [] })).toBe('PASS 1/1 · next: you');
+    const long = verdictLine({ ...passed, unproven: [file('a'.repeat(90), 'photo'), file('still', 'mesh')] });
+    expect(long).toBe(`PASS 1/1 · unproven: ${'a'.repeat(24)}… +1 · next: you`);
   });
   it('a long cause is cut from its end, marked, and the rest of the line stays', () => {
     const cause = 'receipt shows $18.00 where $17.64 was expected after the 2% member discount on the subtotal of $18.00 before tax, with tax then added at 8% on the discounted amount';
