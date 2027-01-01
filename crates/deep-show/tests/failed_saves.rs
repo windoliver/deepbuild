@@ -378,8 +378,7 @@ fn a_text_that_reads_as_a_hash_names_no_file() {
     assert_eq!(answered["reply"]["outcome"], "presented", "{answered}");
 }
 
-#[test]
-fn a_map_held_in_a_mesh_the_same_revision_adds_is_no_missing_file() {
+fn is_presented_with_an_image_its_mesh_holds(test: &str, named: impl Fn(&str, &mut Value) -> String) {
     let mesh = include_bytes!("../../../tests/acceptance/1729/fixtures/BoxTextured.glb");
     let long = |at: usize| u32::from_le_bytes(mesh[at..at + 4].try_into().expect("4 bytes"));
     let bytes_at = 20 + long(12) as usize;
@@ -390,16 +389,78 @@ fn a_map_held_in_a_mesh_the_same_revision_adds_is_no_missing_file() {
     let view = &gltf["bufferViews"][view as usize];
     let part = |name: &str| view[name].as_u64().unwrap_or(0) as usize;
     let from = bytes_at + 8 + part("byteOffset");
-    let elsewhere = Store::new("1790-in-a-mesh-elsewhere");
+    let elsewhere = Store::new(&format!("1790-{test}-elsewhere"));
     let image = common::put(&elsewhere.0, &mesh[from..from + part("byteLength")]);
 
-    let evidence = Store::new("1790-in-a-mesh");
+    let evidence = Store::new(&format!("1790-{test}"));
     let stored = common::put(&evidence.0, mesh);
     let mut side = opened(&evidence);
     side.line(shown(scene(json!({}))));
     let mut boxed = scene(json!({"occlusion": image}));
+    let file = named(&stored, &mut boxed);
     boxed["items"]["box"] = json!({"id": "box", "kind": "mesh.asset@1", "name": "box", "order": "a3",
-        "params": {"sha256": stored, "node": 0}, "at": {"pos": [0, 0, 0]}, "material": "paper"});
+        "params": {"sha256": file, "node": 0}, "at": {"pos": [0, 0, 0]}, "material": "paper"});
     let answered = side.line(shown(boxed));
     assert_eq!(answered["reply"]["outcome"], "presented", "{answered}");
+}
+
+#[test]
+fn a_map_held_in_a_mesh_the_same_revision_adds_is_no_missing_file() {
+    is_presented_with_an_image_its_mesh_holds("in-a-mesh", |stored, _| stored.to_string());
+}
+
+#[test]
+fn a_map_held_in_a_mesh_named_by_its_record_is_no_missing_file() {
+    is_presented_with_an_image_its_mesh_holds("in-a-named-mesh", |stored, doc| {
+        let license = json!({"id": "cc-by", "terms": "CC BY 4.0", "shareable": true, "credit": "Cesium"});
+        doc["assets"] = json!({"crate": {"sha256": stored, "kind": "mesh", "license": license}});
+        "crate".to_string()
+    });
+}
+
+#[test]
+fn a_table_column_of_hashes_names_no_file() {
+    let evidence = Store::new("1790-column-of-hashes");
+    let mut side = opened(&evidence);
+    side.line(shown(board("a")));
+    let mut listed = board("a");
+    let scale = |id: &str, order: &str| json!({"id": id, "kind": "scale@1", "name": id, "order": order,
+        "params": {"domain": [0, 10], "range": [20, 180]}});
+    listed["items"]["across"] = scale("across", "a1");
+    listed["items"]["down"] = scale("down", "a2");
+    let column = |dtype: &str, cell: Value| json!({"dtype": dtype, "len": 1, "data": [cell]});
+    listed["items"]["files"] = json!({"id": "files", "kind": "marks@1", "name": "files", "order": "a3", "params": {
+        "mark": "point", "n": 1, "key": "sha256",
+        "columns": {"sha256": column("str", json!("c3".repeat(32))), "x": column("f64", json!(4)), "y": column("f64", json!(6))},
+        "encode": {"x": {"column": "x", "scale": "across"}, "y": {"column": "y", "scale": "down"}, "size": 6},
+        "paint": {"fill": {"role": "ink"}}}});
+    let answered = side.line(shown(listed));
+    assert_eq!(answered["reply"]["outcome"], "presented", "{answered}");
+}
+
+fn is_refused_for_the_image_it_names(test: &str, item: Value, field: &str) {
+    let evidence = Store::new(&format!("1790-{test}"));
+    let mut side = opened(&evidence);
+    side.line(shown(scene(json!({}))));
+    let mut lit = scene(json!({}));
+    lit["items"]["lit"] = item;
+    let refused = side.line(shown(lit));
+    assert_eq!(refused["reply"]["outcome"], "refused", "{refused}");
+    let issue = &refused["reply"]["issues"][0];
+    assert_eq!(issue["code"], "asset_missing", "{refused}");
+    assert_eq!(issue["path"], format!("items/lit/params/{field}"));
+}
+
+#[test]
+fn a_show_that_adds_a_lit_panel_whose_picture_the_store_lacks_is_refused_at_that_field() {
+    let panel = json!({"id": "lit", "kind": "light.area@1", "name": "lit", "order": "a3", "at": {"pos": [0, 0, 2]},
+        "params": {"shape": "rect", "size": [1, 1], "power": 100, "range": 1000, "emission": "c3".repeat(32)}});
+    is_refused_for_the_image_it_names("lit-panel", panel, "emission");
+}
+
+#[test]
+fn a_show_that_adds_a_sky_whose_image_the_store_lacks_is_refused_at_that_field() {
+    let sky = json!({"id": "lit", "kind": "sky@1", "name": "lit", "order": "a3",
+        "params": {"top": [0.15, 0.3, 0.75, 1], "low": [0.45, 0.6, 0.85, 1], "environment": {"from": "c3".repeat(32)}}});
+    is_refused_for_the_image_it_names("sky", sky, "environment/from");
 }
