@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, it } from 'vitest';
 import { agentWorld, callTool, cleanup, valueOf, type Line } from '../../../tests/acceptance/26/helpers.ts';
@@ -11,6 +11,7 @@ const sleep = (ms: number) => new Promise(done => setTimeout(done, ms));
 
 it('what the built-in book compiles, and for how long', async () => {
   const { home, agent, hub, session } = await agentWorld({ prompt: 'Make a fun pop-up book about energy for kids.' });
+  mkdirSync(join(home, '.cache'), { mode: 0o700 });
   const say = (text: string) => console.log(`DIAG ${new Date().toISOString().slice(11, 23)} ${text.replaceAll(home, '~')}`);
   const file = join(home, 'diag-compiles.txt');
   let told = 0;
@@ -57,6 +58,7 @@ it('what the built-in book compiles, and for how long', async () => {
   await first;
   say(`quiet after ${Math.round((Date.now() - began) / 1000)} s; caches ${sh(`du -sh ${home}/.cache/* ${home}/.nv ${home}/.deepbuild 2>/dev/null | tr '\\n' ';'`)}`);
   compiles();
+  say(`kept files ${sh(`find ${home}/.cache ${home}/.nv -type f -printf '%TT %s %P;' 2>/dev/null`).slice(0, 1500)}`);
   await call('a second show, same core', 'deep_show', show);
   compiles();
   process.kill(Number(core), 'SIGTERM');
