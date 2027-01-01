@@ -480,7 +480,7 @@ export class GateRunner {
    */
   reached(claim: string): string[] | undefined {
     const c = this.claimOf(claim);
-    if (!c) return undefined;
+    if (!c || c.ready === false) return undefined;
     const read = new Set<string>();
     for (const e of c.entries.values()) {
       const last = this.headOf(e);
