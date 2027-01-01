@@ -949,7 +949,7 @@ export class StopJudging {
    * from the start (#83): its stop is held for its line, as it would have been had the hub stayed up.
    */
   async judgedAcrossRestart(): Promise<void> {
-    const rows = (await this.options.services.record.raw(`SELECT id, agent, worktree FROM sessions WHERE status NOT IN ('finished', 'failed') AND (id IN (${[...this.options.transcripts().cursors.keys()].map(() => '?').join(', ') || "''"}) OR (EXISTS (SELECT 1 FROM events e WHERE e.session_id = sessions.id AND e.kind IN ('user.ask', 'tool.before', 'tool.after')) AND NOT EXISTS (SELECT 1 FROM events e WHERE e.session_id = sessions.id AND e.kind = 'session.start')))`, [...this.options.transcripts().cursors.keys()]).catch(() => [])) as { id: string; agent: string | null; worktree: string | null }[];
+    const rows = (await this.options.services.record.raw(`SELECT id, agent, worktree FROM sessions WHERE status NOT IN ('finished', 'failed') AND id IN (${[...this.options.transcripts().cursors.keys()].map(() => '?').join(', ') || "''"})`, [...this.options.transcripts().cursors.keys()]).catch(() => [])) as { id: string; agent: string | null; worktree: string | null }[];
     for (const row of rows) {
       if (!this.stopRule(await this.counterOf(row.id))) continue;
       // A session the spool replay already brought back keeps what the replay knew of it.
