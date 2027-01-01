@@ -197,7 +197,7 @@ export class HostRelay {
     const wrote = await this.o.hosts.writeScript(host, script);
     if (!wrote.path) throw new Refused(refusal('unavailable', '/params/host', `BLOCKED: the relay's root plan couldn't be written on ${host}: ${wrote.why}`, host, true));
     const { ask } = await this.o.hosts.proposeRoot({ host, script: wrote.path, steps: this.steps(wanted, paths as string[]) }, {
-      question: `Run this root plan on ${host} as root? It sets up a relay at ${url} and opens TCP port ${wanted.port} of ${host} to the network. A relay holds nothing and only forwards match messages, so it needs no API key.`,
+      question: `Run this root plan on ${host} as root? It sets up a relay at ${url} and opens TCP port ${wanted.port} of ${host} to the network. A relay holds nothing but its open rooms and only forwards match messages, so it needs no API key.`,
       relay: { name, port: wanted.port, file: fit.release.file, sha256: fit.release.sha256, sent, at: this.o.now() },
     });
     return { host, ask, relay: url, check };
