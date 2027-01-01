@@ -11,6 +11,7 @@ import { Libraries } from '../src/libraries.js';
 import { rootOf } from '../src/paths.js';
 
 const DOC = '01JB1790D00000000000000051';
+const OTHER = '01JB1790D00000000000000052';
 const AGENT = { session: 'drawing' };
 const YOU: Connection = { writer: 'core', actor: 'you', scope: 'you' };
 const unasked = async (): Promise<never> => { throw Error('the board asks no library for anything'); };
@@ -25,7 +26,7 @@ const VALID = docSpec({ kind: 'document.validate', doc: DOC, input: {} }, undefi
 interface Shown {
   canvas: HubCanvas; synced: string[]; unrecorded: string[]; told: string[];
   finish: () => void; fail: (error: Error) => void;
-  show: () => ReturnType<HubCanvas['show']>; revisions: () => Promise<unknown[]>; settled: () => Promise<unknown>; checked: () => ReturnType<HubCanvas['documentCheck']>;
+  show: (doc?: string) => ReturnType<HubCanvas['show']>; revisions: () => Promise<unknown[]>; settled: () => Promise<unknown>; checked: () => ReturnType<HubCanvas['documentCheck']>;
 }
 
 async function whileTheFirstSyncWaits(body: (shown: Shown) => Promise<void>): Promise<void> {
@@ -57,7 +58,7 @@ async function whileTheFirstSyncWaits(body: (shown: Shown) => Promise<void>): Pr
   try {
     await body({
       canvas, synced, unrecorded, told, finish, fail,
-      show: () => canvas.show(AGENT, { doc: DOC, document: BOARD, include: ['issues'] }),
+      show: (doc = DOC) => canvas.show(AGENT, { doc, document: BOARD, include: ['issues'] }),
       revisions: async () => (await record.read({ after: 0, kinds: ['doc.patched'] })).map((event) => event.evidence),
       settled: () => Promise.all(left),
       checked: () => canvas.documentCheck({ run: 'run:1', check: 'valid', claim: 'claim:1' }, VALID),
@@ -82,6 +83,13 @@ it('a show is answered while its files are still being synced, and its event is 
   expect(await w.revisions(), 'the event names the document and its listing').toEqual([[revision?.hash, reply.closure]]);
   expect(w.synced).toEqual(expect.arrayContaining([revision?.hash, reply.closure, BOARD.assets.image.sha256]));
   expect(w.told).toEqual([]);
+}), 60_000);
+
+it('the first show of another document is answered while the first document is still being synced', () => whileTheFirstSyncWaits(async (w) => {
+  await w.show();
+  const other = await Promise.race([w.show(OTHER), new Promise((late) => { setTimeout(late, 20_000, 'no answer while the first document is synced'); })]);
+  expect(other).toMatchObject({ outcome: 'presented', rev: 1 });
+  expect(await w.revisions()).toEqual([]);
 }), 60_000);
 
 it('a revision whose files could not be synced is not recorded: its agent is told, no check of it passes, and showing it again saves it', () => whileTheFirstSyncWaits(async (w) => {
