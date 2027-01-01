@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use deep_canvas::ops::sqrt;
 use deep_canvas_scene3d::geom::unit;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::medium::bricks::{Bricks, INVALID, OVER_CAP};
@@ -122,7 +123,7 @@ fn rays_every_way_through_a_sparse_grid_let_through_what_its_dense_grid_does() {
         });
         assert!(a < 0.95, "the ray meets density: {a}");
         assert!(
-            (a - b).abs() < 4.0 * (ea * ea + eb * eb).sqrt(),
+            (a - b).abs() < 4.0 * sqrt(ea * ea + eb * eb),
             "{d:?}: {a} against {b}"
         );
     }
