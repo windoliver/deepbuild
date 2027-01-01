@@ -471,6 +471,20 @@ impl Hub<'_> {
         unproven
     }
 
+    pub(super) fn naming_unproven(&mut self, docs: &[String], mut verdict: Value) -> Value {
+        let mut named = Vec::new();
+        for doc in docs {
+            for unproven in self.unproven_inputs(doc) {
+                let [entry, input] = ["entry", "input"].map(|k| &unproven[k]);
+                named.push(json!({"doc": doc, "entry": entry, "input": input}));
+            }
+        }
+        if !named.is_empty() {
+            verdict["unproven"] = Value::Array(named);
+        }
+        verdict
+    }
+
     pub(crate) fn closure_blocks(&mut self, doc: &str) -> Option<Value> {
         self.closure_enter(doc);
         let issues = self.closure_withholds(doc);
