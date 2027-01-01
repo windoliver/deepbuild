@@ -162,7 +162,7 @@ pub(crate) fn records_by_hash(doc: &Value) -> impl Iterator<Item = (&String, &st
 pub(crate) fn draws_from(doc: &Value, record: &str, sha: &str) -> bool {
     let names_it = |s: &str| {
         let rest = s.strip_prefix(record);
-        s == sha || rest.is_some_and(|rest| rest.is_empty() || rest.starts_with([', '#']))
+        s == sha || rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(['@', '#']))
     };
     !named_but_in_words(doc, &names_it).is_empty()
 }

@@ -528,3 +528,18 @@ fn a_record_nothing_draws_refuses_nothing_though_a_card_says_its_name() {
     let answered = side.line(shown(said));
     assert_eq!(answered["reply"]["outcome"], "presented", "{answered}");
 }
+
+#[test]
+fn a_record_nothing_draws_refuses_nothing_though_a_kind_a_role_or_a_profile_is_called_the_same() {
+    let evidence = Store::new("1790-called-the-same");
+    let mut side = opened(&evidence);
+    side.line(shown(board("a")));
+    let mut called = board("b");
+    let mut record = called["assets"]["image"].clone();
+    record["kind"] = json!("image");
+    for name in ["image", "rect", "ink", "board"] {
+        called["assets"][name] = record.clone();
+    }
+    let answered = side.line(shown(called));
+    assert_eq!(answered["reply"]["outcome"], "presented", "{answered}");
+}
