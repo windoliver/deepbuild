@@ -158,8 +158,7 @@ impl Media {
                 _ => None,
             };
             if let Some([w, h, d]) = voxels {
-                out.rows[k * ROWS + ROWS - 1] =
-                    [from as f32, w as f32, h as f32, d as f32].map(f32::to_bits);
+                out.rows[k * ROWS + ROWS - 1] = [from as u32, w, h, d];
             }
             let cells = m.field.cells().map_or([1; 3], |c| c.count);
             out.items.push((m.item.clone(), cells));

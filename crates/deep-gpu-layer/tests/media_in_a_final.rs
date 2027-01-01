@@ -659,6 +659,68 @@ fn a_detailed_smoke_far_from_the_eye_is_drawn_as_it_is_from_near() {
     alike("the smoke from 20 km", seen[1], seen[0], 0.05);
 }
 
+const GRID: [usize; 3] = [20, 12, 16];
+const GRID_CELLS: [usize; 3] = [3, 2, 2];
+const COLUMNS: [[usize; 2]; 5] = [[2, 10], [10, 0], [16, 6], [16, 8], [10, 10]];
+
+fn uneven_sparse_grid() -> Vec<u8> {
+    let cells = GRID_CELLS.iter().product::<usize>();
+    let held: Vec<usize> = (0..cells).filter(|n| ![4, 7].contains(n)).collect();
+    let mask = held.iter().fold(0u32, |mask, n| mask | 1 << n);
+    let mut bytes = b"VOLSPAR1".to_vec();
+    for short in GRID.into_iter().chain([8, held.len(), 0, 0, 0]) {
+        bytes.extend((short as u16).to_le_bytes());
+    }
+    bytes.extend((1u64 << 20).to_le_bytes());
+    bytes.extend(mask.to_le_bytes());
+    for n in &held {
+        bytes.extend((0..512).flat_map(|k| {
+            let mixed = ((n * 512 + k) as u32).wrapping_mul(2_654_435_761) >> 30;
+            [0u16, 0x3800, 0x3c00, 0x4000][mixed as usize].to_le_bytes()
+        }));
+    }
+    let span = [0.0f32, 2.0].map(f32::to_le_bytes).concat();
+    bytes.extend(span.repeat(held.len()));
+    bytes
+}
+
+#[test]
+fn a_final_reads_each_voxel_of_a_sparse_grid_where_the_reference_does() {
+    let (sha, kept) = kept_grid("sparse", &uneven_sparse_grid());
+    let run = Run {
+        assets: json!({sha.clone(): kept}),
+        ..Run::of("sparse")
+    };
+    let shots: Vec<(Shot, Value)> = COLUMNS
+        .iter()
+        .flat_map(|[x, y]| {
+            let at = [9.5 - *x as f64, 5.5 - *y as f64, 0.0];
+            let doc = document(vec![
+                straight_on(0.05, 80.0, 20.0),
+                sky(SKY),
+                gray(),
+                block("aside", [1.0; 3], [30.0, 0.0, 0.0]),
+                (
+                    "smoke",
+                    json!({"kind": "volume@1", "at": {"pos": at}, "params": {"kind": "smoke", "grid": sha,
+                        "size": GRID, "medium": {"sigma_a": [0.1, 0.1, 0.1], "sigma_s": [0, 0, 0]}}}),
+                ),
+            ]);
+            [
+                (Shot::Reference(256), doc.clone()),
+                (Shot::Final(1024), doc),
+            ]
+        })
+        .collect();
+    let seen = run.means(&shots);
+    let _ = std::fs::remove_file(&kept);
+    for (column, pair) in COLUMNS.iter().zip(seen.chunks(2)) {
+        let what = format!("column {column:?} in a final");
+        alike(&what, pair[1], pair[0], WITHIN);
+        assert!(pair[1][0] < 0.7 * SKY[0], "{what} is drawn: {pair:.4?}");
+    }
+}
+
 #[test]
 fn a_smoke_denser_than_its_bound_stops_a_final_in_whichever_tile_it_stands() {
     let dense: Vec<u8> = [1.0_f32; 8].iter().flat_map(|v| v.to_le_bytes()).collect();

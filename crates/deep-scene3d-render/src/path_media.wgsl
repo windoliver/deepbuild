@@ -63,6 +63,10 @@ fn medium_row(m: u32, k: u32) -> vec4<f32> {
     return bitcast<vec4<f32>>(media_rows[m * MEDIUM_ROWS + k]);
 }
 
+fn medium_grid_row(m: u32) -> vec4<u32> {
+    return media_rows[m * MEDIUM_ROWS + 9u];
+}
+
 fn is_bricks(m: u32) -> bool {
     return medium_row(m, 8u).x == FIELD_BRICKS;
 }
@@ -108,7 +112,7 @@ fn medium_local(m: u32, r: vec3<f32>) -> vec3<f32> {
 }
 
 fn medium_dims(m: u32) -> vec3<i32> {
-    return vec3<i32>(medium_row(m, 9u).yzw);
+    return vec3<i32>(medium_grid_row(m).yzw);
 }
 
 fn medium_cells(m: u32) -> vec3<i32> {
@@ -131,7 +135,7 @@ fn medium_padded_cells(m: u32) -> u32 {
 }
 
 fn medium_word(m: u32, index: u32) -> u32 {
-    let at = u32(medium_row(m, 9u).x) + index / 4u;
+    let at = medium_grid_row(m).x + index / 4u;
     return media_rows[at][index % 4u];
 }
 
