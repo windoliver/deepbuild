@@ -20,25 +20,34 @@ pub(crate) fn texts<'v>(v: &'v Value, out: &mut Vec<&'v str>) {
     }
 }
 
-/// Every hash a document names, with the item that names it ("" for the envelope) and its path:
-/// each item's by hash, and each envelope asset record's, all of them or (`all` false) only those
-/// an item or the envelope's look names by the record's name, which the document draws from. A
-/// logic item's `carry_in.accepts` lists state layouts, which are hashes but never assets (#189).
-pub(crate) fn hashes(doc: &Value, all: bool) -> Vec<(String, String, String)> {
-    fn walk(v: &Value, id: &str, path: String, out: &mut Vec<(String, String, String)>) {
+pub(crate) fn hashes_in_items(doc: &Value) -> Vec<(String, String, String)> {
+    fn under(
+        v: &Value,
+        id: &str,
+        step: &str,
+        path: &mut String,
+        out: &mut Vec<(String, String, String)>,
+    ) {
+        let parent = path.len();
+        path.push('/');
+        path.push_str(step);
+        walk(v, id, path, out);
+        path.truncate(parent);
+    }
+    fn walk(v: &Value, id: &str, path: &mut String, out: &mut Vec<(String, String, String)>) {
         match v {
-            Value::String(s) if is_name(s) => out.push((id.to_string(), path, s.clone())),
+            Value::String(s) if is_name(s) => out.push((id.to_string(), path.clone(), s.clone())),
             Value::Object(m) => {
                 for (k, x) in m {
                     if k == "accepts" && path.ends_with("/params/carry_in") {
                         continue;
                     }
-                    walk(x, id, format!("{path}/{k}"), out);
+                    under(x, id, k, path, out);
                 }
             }
             Value::Array(a) => {
-                for (k, x) in a.iter().enumerate() {
-                    walk(x, id, format!("{path}/{k}"), out);
+                for (k, x) in a.iter().enumerate().filter(|(_, x)| !x.is_number()) {
+                    under(x, id, &k.to_string(), path, out);
                 }
             }
             _ => {}
@@ -46,8 +55,22 @@ pub(crate) fn hashes(doc: &Value, all: bool) -> Vec<(String, String, String)> {
     }
     let mut out = Vec::new();
     for (id, item) in doc["items"].as_object().into_iter().flatten() {
-        walk(&item["params"], id, format!("items/{id}/params"), &mut out);
+        walk(
+            &item["params"],
+            id,
+            &mut format!("items/{id}/params"),
+            &mut out,
+        );
     }
+    out
+}
+
+/// Every hash a document names, with the item that names it ("" for the envelope) and its path:
+/// each item's by hash, and each envelope asset record's, all of them or (`all` false) only those
+/// an item or the envelope's look names by the record's name, which the document draws from. A
+/// logic item's `carry_in.accepts` lists state layouts, which are hashes but never assets (#189).
+pub(crate) fn hashes(doc: &Value, all: bool) -> Vec<(String, String, String)> {
+    let mut out = hashes_in_items(doc);
     let mut named: Vec<&str> = Vec::new();
     texts(&doc["items"], &mut named);
     texts(&doc["look"], &mut named);

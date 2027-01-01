@@ -209,9 +209,9 @@ impl Hub<'_> {
         let mut out = self.closure_records(id, doc);
         let recorded: BTreeSet<String> = out.iter().map(|e| e.sha256.clone()).collect();
         if follows_references {
-            let named_by_items = crate::extended::hashes(doc, false)
+            let named_by_items = crate::extended::hashes_in_items(doc)
                 .into_iter()
-                .filter(|(item, _, sha)| !item.is_empty() && !recorded.contains(sha));
+                .filter(|(_, _, sha)| !recorded.contains(sha));
             for (_, path, sha) in named_by_items {
                 out.push(self.closure_entry(ASSET, &path, &sha));
             }
