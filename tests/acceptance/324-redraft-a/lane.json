@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the hub's socket, the check slots and the platform sandbox's log stream, as tests/acceptance/3466/: each test starts a real hub (deep hub run) with this checkout's deep-hook, approves the repo's checks with deep inbox answer and waits while the hub runs a claim's checks at up to three stops; figure.test.ts also runs the canvas core" }
