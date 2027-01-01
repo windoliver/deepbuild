@@ -176,5 +176,6 @@ fn a_scene_refuses_a_sparse_grid_by_its_volume_until_a_view_draws_one() {
     assert!(held(vec![0; 64]).is_ok());
     let refused = held(asset(1 << 20)).unwrap_err();
     assert_eq!(refused.code, "path_undefined");
-    assert!(refused.path.contains("/items/plume/"), "{}", refused.path);
+    let named = refused.path.starts_with("items/plume/params/grid");
+    assert!(named, "{}", refused.path);
 }
