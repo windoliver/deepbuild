@@ -1,5 +1,7 @@
 use super::{scene_of, ONE_PANEL};
-use crate::scene_view::{lock, Ask, SceneView, Told};
+use crate::scene_view::{
+    evaluated, load, lock, maps::Stored, Ask, Labels, Offsets, SceneView, Told,
+};
 use deep_gpu::device::{Backend, Gpu};
 use serde_json::{json, Value};
 
@@ -127,4 +129,50 @@ fn a_pass_listed_before_the_operator_it_reads_draws_what_it_draws_listed_after()
         after == before,
         "the pass listed first draws before its rows are written"
     );
+}
+
+#[test]
+fn a_scene_whose_picture_is_gone_opens_and_names_it_until_a_revision_brings_it() {
+    let (gone, stored) = ("a".repeat(64), "b".repeat(64));
+    let read = |of: &str| (of == stored).then(Vec::new);
+    let of = |paper: Value| {
+        json!({"size": [320, 240], "camera": "cam",
+        "requires": {"modules": {"scene3d": "^1", "effects": "^1"}},
+        "items": {
+            "cam": {"kind": "camera@1", "params": {"position": [0, 2, 9], "target": [0, 0, 0], "fov": 40}},
+            "paper": {"kind": "material@1", "params": paper},
+            "box": {"kind": "mark.box@1", "params": {"size": [1, 1, 1]}, "material": "paper"},
+        }})
+    };
+    let mapped = |sha: &str| of(json!({"maps": {"base_color": sha}}));
+    let operated = |sha: &str| {
+        let mut doc = of(json!({"op": "photo"}));
+        doc["items"]["photo"] = json!({"kind": "gpu.material@1", "params": {
+            "origin": "composed", "about": "A picture on a box.",
+            "inputs": {"picture": {"type": "texture", "from": {"texture": sha}}},
+            "steps": {"uv": {"op": "uv0@1"},
+                "seen": {"op": "sample@1", "args": {"tex": "picture", "uv": "uv"}},
+                "color": {"op": "split@1", "args": {"x": "seen", "pick": "xyz"}}},
+            "outputs": {"base_color": "color"}, "cost": {"ns_per_px": 50}}});
+        doc
+    };
+    let told = |doc: Value| {
+        let held = load(doc, None, &read).unwrap_or_else(|why| panic!("{why:?}"));
+        let (mut labels, mut maps) = (Labels::new(), Stored(&read));
+        let none = Offsets::default();
+        let at = (0, false);
+        evaluated(&held, at, [320, 240], &none, &mut labels, &read, &mut maps)
+            .err()
+            .map(|why| why.recorded)
+    };
+    for (doc, at) in [
+        (
+            &mapped as &dyn Fn(&str) -> Value,
+            "items/paper/params/maps/base_color",
+        ),
+        (&operated, "items/photo/params/inputs/picture/from/texture"),
+    ] {
+        assert_eq!(told(doc(&gone)), Some(format!("asset_missing: {at}")));
+        assert_eq!(told(doc(&stored)), None);
+    }
 }

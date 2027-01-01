@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-show in cargo's target and bakes each fixture's world several times for every input read", "timed": [], "slow": ["jump-and-push.test.ts", "one-slot.test.ts"] }

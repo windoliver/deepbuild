@@ -10,10 +10,10 @@
     },
     {
       "find": [
-        "  const form = retried ? command : meta.heavy!.form;"
+        "  const form = retried ? command : script ? `${script} ${leaseScriptArgs(meta.heavy!.form)}` : meta.heavy!.form;"
       ],
       "wrong": [
-        "  const form = retried ? command : meta.heavy?.form ?? `deep lease -- ${command}`;"
+        "  const form = retried ? command : script ? `${script} ${leaseScriptArgs(meta.heavy?.form ?? `deep lease -- ${command}`)}` : meta.heavy?.form ?? `deep lease -- ${command}`;"
       ]
     }
   ]

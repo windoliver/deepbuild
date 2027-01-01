@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: both files start real hubs (deep hub run) through ../1332/helpers.ts, which run deep-hook, deep-evidence, deep-show and deep-js-list from this checkout's target/debug, and step each hub's clock through hours of waits", "slow": ["pause.test.ts", "waits.test.ts"] }

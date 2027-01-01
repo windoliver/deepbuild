@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/work.ts": [
+    {
+      "find": ["      const planned = plans.get(n);"],
+      "wrong": [
+        "      const lost = [...attempts].find(([m, tries]) => m !== n && tries.some((a) => !existsSync(a.worktree)));",
+        "      if (lost) { rows.set(n, { ...rows.get(n)!, waits_on: `#${lost[0]}'s worktree, whose folder is gone` }); continue; }",
+        "      const planned = plans.get(n);"
+      ]
+    }
+  ]
+}

@@ -160,8 +160,6 @@
   "tests/acceptance/1577/twins/pending-across-restart",
   "tests/acceptance/1632-sweep-2047/twins/keeps-acting-for-a",
   "tests/acceptance/1632-sweep-2047/twins/waits-on-any-ask",
-  "tests/acceptance/18/twins/adapter-decides",
-  "tests/acceptance/18/twins/unbound-reads-all",
   "tests/acceptance/1813/twins/longer-rule-line",
   "tests/acceptance/1824/twins/fetches-unlisted",
   "tests/acceptance/1824/twins/lint-any-ref",

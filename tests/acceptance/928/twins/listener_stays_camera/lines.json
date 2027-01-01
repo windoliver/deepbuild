@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/mixdown.rs": [
+    {
+      "find": [
+        "pub(crate) fn listener(d: &Value, camera_only: bool) -> Result<Ear, String> {"
+      ],
+      "wrong": [
+        "pub(crate) fn listener(d: &Value, _: bool) -> Result<Ear, String> {",
+        "    let camera_only = true;"
+      ]
+    }
+  ]
+}

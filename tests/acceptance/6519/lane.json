@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: builds deep-show twice in cargo's target, once at fd4a4b5fe7's first parent in its own folder, and bakes a crowd of four hundred bodies for every page it reads", "timed": [], "slow": ["r7-paging.test.ts"] }

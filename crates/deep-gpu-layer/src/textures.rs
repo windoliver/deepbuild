@@ -79,8 +79,8 @@ pub fn decoder(app: &mut App) -> Result<&mut Helper, Value> {
     Ok(app.made.decoder.as_mut().expect("started"))
 }
 
-/// The scene's maps made ready: its texels by key and the receipt, or the cap's refusal. A
-/// `doc` material's map whose image isn't in `paths` is refused at its field (#1729).
+/// The scene's maps made ready: its texels by key and the receipt, or the cap's refusal. An
+/// image a field of `doc` names that isn't in `paths` is refused at that field (#1729).
 pub fn prepare(
     app: &mut App,
     doc: &Value,

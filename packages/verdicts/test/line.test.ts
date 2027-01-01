@@ -50,6 +50,19 @@ describe('verdictLine', () => {
     expect(verdictLine({ outcome: 'PASS', requirements: four, running: [], receipt: RECEIPT }, 40)).toBe('PASS 4/4 · next: you');
     expect(verdictLine({ outcome: 'BLOCKED', requirements: [R(1, 'BLOCKED', { smallest: 'missing cargo, owner agent' })], running: [], receipt: RECEIPT })).toBe('not verified: R1 · BLOCKED 0/1: missing cargo, owner agent · next: you');
   });
+  it('names the first file nothing shows is up to date, and counts the others once each', () => {
+    const file = (entry: string, input: string) => ({ doc: 'doc:01JB1790D00000000000000041', entry, input });
+    const passed = { outcome: 'PASS' as const, requirements: [R(1, 'PASS')], running: [] };
+    expect(verdictLine({ ...passed, unproven: [file('mesh', 'photo')] })).toBe('PASS 1/1 · unproven: mesh · next: you');
+    expect(verdictLine({ ...passed, unproven: [file('mesh', 'photo'), file('mesh', 'mask'), file('still', 'mesh')] })).toBe('PASS 1/1 · unproven: mesh +1 · next: you');
+    expect(verdictLine({ ...passed, unproven: [] })).toBe('PASS 1/1 · next: you');
+    const long = verdictLine({ ...passed, unproven: [file('a'.repeat(90), 'photo'), file('still', 'mesh')] });
+    expect(long).toBe(`PASS 1/1 · unproven: ${'a'.repeat(24)}… +1 · next: you`);
+    const blocked = verdictLine({ outcome: 'BLOCKED', requirements: [R(1, 'BLOCKED', { smallest: 'missing cargo, which the agent installs before the check runs again' })], running: [], unproven: [file('a'.repeat(90), 'photo'), file('still', 'mesh')] });
+    expect(blocked).toContain('BLOCKED 0/1: missing cargo');
+    expect(blocked).toContain('unproven: 2');
+    expect([...blocked].length).toBeLessThanOrEqual(80);
+  });
   it('a long cause is cut from its end, marked, and the rest of the line stays', () => {
     const cause = 'receipt shows $18.00 where $17.64 was expected after the 2% member discount on the subtotal of $18.00 before tax, with tax then added at 8% on the discounted amount';
     const line = verdictLine({ outcome: 'FAIL', round: 2, requirements: [R(1, 'FAIL', { smallest: cause, points_to: 'total.ts:42' }), R(2, 'INCONCLUSIVE'), R(3, 'PASS')], running: [] });

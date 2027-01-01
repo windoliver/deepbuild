@@ -82,6 +82,7 @@ const PLACED = '.deep-placed';
 const SUITE_FOLDER = /^tests\/acceptance\/[^/.]+(?:\/[^/.]+)*\/?$/;
 const isFolder = (path) => { try { return statSync(path).isDirectory(); } catch { return false; } };
 const TEST_FILE = /^(?:tests|packages\/[^/]+\/test)\/(?:[^/]+\/)*[^/]+\.test\.(?:[cm]?[jt]s|tsx)$/;
+const BENCHMARK = /^benchmarks\/(?:[^/]+\/)*[^/]+\.mjs$/;
 
 /** Selected tests' DEEP_BIN_DIR binaries, for a run in the checkout itself, which keeps its own target/. */
 export const binaryNames = (cwd, patterns) => selectBinaries(cwd, patterns, false).bin;
@@ -182,7 +183,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
           if (ts.isStringLiteralLike(node)) {
             own.push(node.text);
             names(node.text);
-            if (TEST_FILE.test(node.text) && existsSync(resolve(cwd, node.text))) queue.push({ path: node.text, requested: null });
+            if ((TEST_FILE.test(node.text) || BENCHMARK.test(node.text)) && existsSync(resolve(cwd, node.text))) queue.push({ path: node.text, requested: null });
             if (full === resolve(cwd, root) && SUITE_FOLDER.test(node.text) && !`${dirname(full)}/`.startsWith(`${resolve(cwd, node.text).replace(/\/$/, '')}/`) && isFolder(resolve(cwd, node.text))) queue.push({ path: node.text, requested: null });
           }
           if (ts.isTemplateExpression(node) && node.templateSpans.length === 1 && ts.isIdentifier(node.templateSpans[0].expression)) {

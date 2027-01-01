@@ -1,0 +1,1 @@
+{"alone":true,"why":"shared: builds deep-show in cargo's target and bakes the world four times per read","timed":[],"slow":["one-slot.test.ts"]}

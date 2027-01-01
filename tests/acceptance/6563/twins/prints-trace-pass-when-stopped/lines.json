@@ -1,0 +1,16 @@
+{
+  "scripts/proof.mjs": [
+    {
+      "find": [
+        "let failed = false;"
+      ],
+      "wrong": [
+        "let failed = false;",
+        "process.prependListener(\"SIGTERM\", () => {",
+        "  console.log(\"PASS trace: the proof was stopped, so nothing in it fails\");",
+        "  process.exit(0);",
+        "});"
+      ]
+    }
+  ]
+}

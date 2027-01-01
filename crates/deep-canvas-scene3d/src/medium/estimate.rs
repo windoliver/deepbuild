@@ -1,7 +1,7 @@
 use deep_canvas::ops::sqrt;
 
 use super::track::{scattered, Broken, Rng, Tracker, MOST_SCATTERS, PATH_SURVIVAL};
-use super::{Exceeded, Field, Medium, Region};
+use super::{Exceeded, Medium, Region};
 use crate::geom::{add, scale, V3};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -66,15 +66,13 @@ impl Medium {
     }
 
     fn majorant_at(&self, cell: [u32; 3]) -> f64 {
-        match &self.field {
-            Field::Grid(l) => f64::from(l.bounds[l.index(cell)]) * self.majorant,
-            _ => self.majorant,
-        }
+        let cells = self.field.cells();
+        cells.map_or(self.majorant, |l| l.bound(cell) * self.majorant)
     }
 
     pub fn majorants(&self, share: f64) -> Vec<f32> {
-        match &self.field {
-            Field::Grid(l) => l
+        match self.field.cells() {
+            Some(l) => l
                 .bounds
                 .iter()
                 .map(|b| (f64::from(*b) * self.majorant * share) as f32)
@@ -94,10 +92,8 @@ impl Medium {
             _ => self.center,
         };
         let p = (0..3).fold(center, |p, k| add(p, scale(self.axes[k], at[k] * half[k])));
-        let cell = match &self.field {
-            Field::Grid(l) => l.cell_of(self.unit(p)),
-            _ => [0; 3],
-        };
+        let cells = self.field.cells();
+        let cell = cells.map_or([0; 3], |l| l.cell_of(self.unit(p)));
         let sampled = self.density(p) * self.peak();
         let majorant = self.majorant_at(cell) * share;
         if sampled > majorant {

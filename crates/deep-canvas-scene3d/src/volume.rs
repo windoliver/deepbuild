@@ -7,6 +7,7 @@ use serde_json::{json, Map, Value};
 
 use crate::geom::dot;
 use crate::look::Look3;
+use crate::medium::bricks::{Bricks, MAGIC};
 use crate::medium::Proof;
 use crate::params::{given, is_sha, pair};
 use crate::scene::{bad, num, refused, Affine3, Assets, Camera, Refused, Scene};
@@ -187,6 +188,7 @@ pub enum Kind {
     Fog(Fog),
     Cloud(Cloud),
     Smoke(Smoke),
+    Sparse(Smoke, Bricks),
     Data(Data),
 }
 
@@ -205,7 +207,7 @@ impl Volume {
     pub(crate) fn depths(&self, camera: &Camera) -> Option<[f64; 2]> {
         let size = match &self.kind {
             Kind::Fog(f) if f.shape != Shape::World => f.size,
-            Kind::Smoke(s) => s.size,
+            Kind::Smoke(s) | Kind::Sparse(s, _) => s.size,
             Kind::Data(d) => d.size,
             Kind::Fog(_) | Kind::Cloud(_) => return None,
         };
@@ -417,6 +419,28 @@ fn cap(doc: &Value) -> usize {
         .and_then(|b| b.get("volumes"))
         .and_then(Value::as_u64)
         .map_or(MOST, |c| (c as usize).min(MOST))
+}
+
+fn bad_grid(code: &'static str, path: &str, why: &str) -> Refused {
+    bad(code, format!("{path}/grid: {why}"))
+}
+
+pub(crate) fn placed(
+    id: &str,
+    params: &Value,
+    path: &str,
+    look: &Look3,
+    seconds: f64,
+    at: (Affine3, Option<Assets<'_>>, Option<&str>),
+) -> Result<Volume, Refused> {
+    let v = parse(id, params, path, look, seconds, at)?;
+    match v.kind {
+        Kind::Sparse(..) => refused(
+            deep_canvas::registry::paths::UNDEFINED,
+            format!("{path}/grid: no view or final draws a volume.sparse@1 grid yet"),
+        ),
+        _ => Ok(v),
+    }
 }
 
 pub fn parse(
@@ -633,7 +657,15 @@ pub fn parse(
                 }
                 _ => None,
             };
-            Kind::Smoke(Smoke {
+            let bricks = match (assets, still) {
+                (Some(read), None) => read(&grid)
+                    .filter(|bytes| bytes.starts_with(MAGIC))
+                    .map(|bytes| Bricks::read(&grid, &bytes))
+                    .transpose()
+                    .map_err(|(code, why)| bad_grid(code, path, &why))?,
+                _ => None,
+            };
+            let smoke = Smoke {
                 grid,
                 dims: still.map(|(dims, _)| dims),
                 size: vec3(params, "size", [1.0; 3])?,
@@ -641,7 +673,11 @@ pub fn parse(
                 emission,
                 steps: steps(64)?,
                 values,
-            })
+            };
+            match bricks {
+                Some(bricks) => Kind::Sparse(smoke, bricks),
+                None => Kind::Smoke(smoke),
+            }
         }
         Some("data") => {
             let (dims, dtype) = lattice()?;

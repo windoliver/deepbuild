@@ -1,0 +1,25 @@
+{
+  "benchmarks/claude-code.mjs": [
+    {
+      "find": [
+        "      const t0 = performance.now();",
+        "      for (const { session, transcript } of sessions) await app.call('test.load', { backfill: { session, agent: 'claude-code', transcript } });"
+      ],
+      "wrong": [
+        "      for (const { session, transcript } of sessions) await app.call('test.load', { backfill: { session, agent: 'claude-code', transcript } });",
+        "      const t0 = performance.now();"
+      ]
+    }
+  ],
+  "packages/hub/src/transcripts.ts": [
+    {
+      "find": [
+        "    const text = await readFile(String(spec.transcript), 'utf8');"
+      ],
+      "wrong": [
+        "    const text = await readFile(String(spec.transcript), 'utf8');",
+        "    for (const until = Date.now() + 1500; Date.now() < until; ) await readFile(String(spec.transcript), 'utf8');"
+      ]
+    }
+  ]
+}

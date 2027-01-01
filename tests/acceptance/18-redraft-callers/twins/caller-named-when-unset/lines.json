@@ -1,0 +1,12 @@
+{
+  "crates/deep-hook/src/tables.rs": [
+    {
+      "find": [
+        "                    if runs == agent && vars.iter().any(|v| env::var_os(v).is_some()))"
+      ],
+      "wrong": [
+        "                    if runs == agent && vars.iter().any(|v| env::var_os(v).is_none()))"
+      ]
+    }
+  ]
+}

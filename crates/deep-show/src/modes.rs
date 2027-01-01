@@ -263,7 +263,7 @@ impl Hub<'_> {
                 }
             }
         } else {
-            let reply = self.show_call(show);
+            let reply = self.show_with_closure(show);
             if reply.get("outcome").and_then(Value::as_str) != Some("presented") {
                 return reply;
             }

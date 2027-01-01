@@ -1085,6 +1085,43 @@
     }
   },
   {
+    "source": "work.stuck",
+    "kind": "exception",
+    "fixture": {
+      "ask": {
+        "kind": "exception",
+        "may_answer": "trusted_path",
+        "question": "The work run ask:01JQ4N1TZ6M5V0YB8K2D3F7G9H has started nothing since 2026-12-30 02:10: every start is refused (claude-code 9.9.9 is not a version its facts cover (2.1.0, 2.1.1), so its hooks would be watch-only; it doesn't start.); 3 ready issues (#100, #101, #102) wait. Keep trying, or pause the run?",
+        "options": [
+          {
+            "id": "keep",
+            "label": "Keep trying",
+            "decision": "none"
+          },
+          {
+            "id": "pause",
+            "label": "Pause the run",
+            "decision": "none"
+          }
+        ],
+        "recommended": "keep",
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "keep",
+        "provisional": false,
+        "owner": "you",
+        "key": "8d4b2f6a1c9e7d3b5a0f2e4c6b8a1d3f5e7c9b2a4d6f8e0c1b3a5d7f9e2c4b6a",
+        "pinned_to": {
+          "kind": "evidence",
+          "ref": "8d4b2f6a1c9e7d3b5a0f2e4c6b8a1d3f5e7c9b2a4d6f8e0c1b3a5d7f9e2c4b6a"
+        }
+      },
+      "at_deadline": {
+        "decision": "none"
+      }
+    }
+  },
+  {
     "source": "work.proposals",
     "kind": "authority",
     "fixture": {

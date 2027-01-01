@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/query/input_read.rs": [
+    {
+      "find": [
+        "    let mut entries = track.iter().enumerate().filter(|(_, e)| of_step(e));"
+      ],
+      "wrong": [
+        "    let mut entries = track.iter().enumerate().filter(|(_, e)| of_step(e)).rev();"
+      ]
+    }
+  ]
+}

@@ -499,6 +499,16 @@ it('an agent that cannot start is tried once for all its issues, then after 10 s
   expect(await rows()).toMatchObject([7, 8, 9].map(() => ({ word: 'queued', waits_on: expect.stringMatching(says) })));
 });
 
+it("a run whose starts are refused at its end, as a pause from another checkout refuses them, asks nothing in 20 minutes, where an uncovered version asks once", async () => {
+  approval.issues = [7, 8];
+  start = () => ({ status: 'refused', bound: 'end', reason: `you paused the run ${ASK}, so issue 7 doesn't start.` });
+  await trialsOver(20 * 60);
+  expect(asked).toEqual([]);
+  start = uncovered;
+  await trialsOver(20 * 60);
+  expect(asked).toHaveLength(1);
+});
+
 it('a start that goes through sets the wait back to 10 s', async () => {
   [approval.issues, approval.at_once, start] = [[7, 8], 1, uncovered];
   expect(await trialsOver(60)).toEqual([0, 10, 30]);

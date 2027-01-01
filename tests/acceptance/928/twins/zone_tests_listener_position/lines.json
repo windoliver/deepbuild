@@ -1,0 +1,16 @@
+{
+  "crates/deep-canvas-media/src/mix/spatial.rs": [
+    {
+      "find": [
+        "        let at = if self.planted.zones_at_listener {",
+        "            p.listener",
+        "        } else {",
+        "            p.source",
+        "        };"
+      ],
+      "wrong": [
+        "        let at = p.listener;"
+      ]
+    }
+  ]
+}

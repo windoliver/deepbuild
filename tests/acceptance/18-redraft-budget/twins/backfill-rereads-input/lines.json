@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/transcripts.ts": [
+    {
+      "find": [
+        "    const text = await readFile(String(spec.transcript), 'utf8');"
+      ],
+      "wrong": [
+        "    const text = await readFile(String(spec.transcript), 'utf8');",
+        "    for (const until = Date.now() + 1500; Date.now() < until; ) await readFile(String(spec.transcript), 'utf8');"
+      ]
+    }
+  ]
+}

@@ -25,6 +25,7 @@ use crate::{evidence::keep_pictures, shared::knows};
 mod brief_sweeps;
 mod certainty;
 mod changes;
+pub(crate) mod closure;
 mod film_row;
 mod import_question;
 mod missing;
@@ -273,6 +274,8 @@ impl<'a> Hub<'a> {
         } else {
             c
         };
+        let (withheld, judged) = self.withheld_from(claim, c);
+        let c = judged.as_ref().unwrap_or(c);
         let mut read = self.evaluated_reads(c);
         let balanced = |r: &Requirement| r.check["kind"] == crate::physics::LAB_BALANCE;
         if c.requirements.iter().any(balanced) {
@@ -298,6 +301,7 @@ impl<'a> Hub<'a> {
         shapes.extend(self.scene_relations_runs(c));
         shapes.extend(self.film_motion_runs(c));
         shapes.extend(self.document_changes_runs(c));
+        shapes.extend(self.document_closure_runs(c));
         shapes.extend(self.story_voices_runs(c));
         shapes.extend(self.chamfer_rows(c, &mut read));
         // #456: render.review's readings, each from its model in a fresh context.
@@ -418,6 +422,7 @@ impl<'a> Hub<'a> {
                 }
             }
         }
+        rows.extend(withheld);
         if !missing && !docs.is_empty() {
             rows.extend(briefed);
         }
@@ -456,7 +461,8 @@ impl<'a> Hub<'a> {
             .entry(claim.to_string())
             .or_default()
             .push(recorded.clone());
-        self.with_stale(recorded)
+        let reply = self.with_stale(recorded);
+        self.naming_unproven(&c.deliverables, reply)
     }
 
     /// #1941: an issue the loop already fixed, raised again, stops the loop. It was fixed when an

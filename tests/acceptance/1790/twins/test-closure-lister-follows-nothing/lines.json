@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/verdict/closure.rs": [
+    {
+      "find": [
+        "const LISTER_FOLLOWS_REFERENCES: bool = !cfg!(feature = \"test-closure-lister-follows-nothing\");"
+      ],
+      "wrong": [
+        "const LISTER_FOLLOWS_REFERENCES: bool = false;"
+      ]
+    }
+  ]
+}

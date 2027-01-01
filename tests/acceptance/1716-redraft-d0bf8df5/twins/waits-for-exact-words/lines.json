@@ -1,0 +1,20 @@
+{
+  "scripts/agent-harness.mjs": [
+    {
+      "find": [
+        "        const astray = steps.length && turnOver && ended.at(-1).hook_event_name === 'Stop' && offScript(steps, ended, lines(transcript));"
+      ],
+      "wrong": [
+        "        const astray = false;"
+      ]
+    },
+    {
+      "find": [
+        "        const over = risky ? ended.at(-1)?.hook_event_name === 'StopFailure' || (steps.length ? turnOver : ended.at(-1)?.last_assistant_message?.trim().endsWith(RISKY_END))"
+      ],
+      "wrong": [
+        "        const over = risky ? ended.at(-1)?.hook_event_name === 'StopFailure' || (steps.length ? ended.at(-1)?.last_assistant_message?.trim() === steps.findLast((step) => step.end !== undefined)?.end : ended.at(-1)?.last_assistant_message?.trim().endsWith(RISKY_END))"
+      ]
+    }
+  ]
+}

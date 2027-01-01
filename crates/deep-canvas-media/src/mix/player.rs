@@ -110,6 +110,7 @@ impl Player {
             added: Vec::new(),
             air: Vec::new(),
             voice: vec![0.0; n],
+            warps: std::collections::BTreeMap::new(),
         };
         p.air = vec![Aired::default(); p.mix.strips.len()];
         p.seek_graph(lead);
@@ -278,6 +279,7 @@ impl Player {
             }
         };
         self.block = from_block;
+        self.warps.clear();
         // #1163: a jump pre-rolls its tails; the planted reverb starts it without its tail, as it
         // restores a checkpoint without one, at the block where the first sample heard leaves
         // the reverb (every path is held back `lead` samples after it).
@@ -286,6 +288,9 @@ impl Player {
         while self.block <= target {
             if self.planted.air_restarts_at_seek && self.block == heard {
                 self.air.fill(Aired::default());
+            }
+            if self.planted.warp_restarts_at_seek && self.block == heard {
+                self.warps.clear();
             }
             if tailless && self.block == heard {
                 for (.., unit) in &mut self.units {
@@ -475,6 +480,18 @@ impl Player {
                 continue;
             }
             let fades = s.fade_lengths();
+            let sp = s.emitter.as_ref().and_then(|_| mix.spatial.get(&s.id));
+            let warp = match (&s.emitter, sp.and_then(|p| p.doppler.as_ref())) {
+                (Some(e), Some(d)) if synth.is_none() => Some(self.warp(s, e, d, t0)),
+                _ => None,
+            };
+            if let (Some(e), Some(p)) = (&s.emitter, sp) {
+                self.each_sample(e, p, t0);
+            }
+            let zoned = sp.is_some_and(|p| !p.zones.is_empty());
+            if zoned {
+                self.voice.iter_mut().for_each(|x| *x = 0.0);
+            }
             let (eg0, eg1, pan) = match &s.emitter {
                 Some(e) => {
                     let (a, b) = (self.heard(e, t0), self.heard(e, t0 + BLOCK * step));
@@ -507,7 +524,10 @@ impl Player {
                         let x = self.synths[li].1.out[i as usize] as f32;
                         (x, x)
                     }
-                    None => s.source.read(s.source_at(t - s.start)),
+                    None => {
+                        let rel = warp.as_ref().map_or(t - s.start, |w| w.rel(i));
+                        s.read_warped(rel, warp.is_some())
+                    }
                 };
                 let (gl, gr) = if mono || s.emitter.is_some() {
                     let (pl, pr) = emitter::pan_gains(p);
@@ -519,6 +539,13 @@ impl Player {
                 };
                 out[2 * i as usize] += gl;
                 out[2 * i as usize + 1] += gr;
+                if zoned {
+                    self.voice[2 * i as usize] = gl;
+                    self.voice[2 * i as usize + 1] = gr;
+                }
+            }
+            if let (Some(e), Some(p)) = (&s.emitter, sp.filter(|_| zoned)) {
+                self.zone_sends(e, &p.zones, t0);
             }
         }
         self.added = added;

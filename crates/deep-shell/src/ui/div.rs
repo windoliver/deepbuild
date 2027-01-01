@@ -14,8 +14,8 @@ use super::element::{
     SharedString,
 };
 use super::events::{
-    ClickEvent, DispatchPhase, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ScrollWheelEvent,
+    ClickEvent, DispatchPhase, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollWheelEvent,
 };
 use super::executor::Task;
 use super::geometry::{point, px, Bounds, Corners, Edges, Pixels, Point, Size};
@@ -131,6 +131,7 @@ pub struct Interactivity {
     hover: Option<Listener<bool>>,
     key_down: Vec<(DispatchPhase, Listener<KeyDownEvent>)>,
     key_up: Vec<Listener<KeyUpEvent>>,
+    modifiers_changed: Vec<Listener<ModifiersChangedEvent>>,
     actions: Vec<(TypeId, ActionHandler)>,
     occlude: Option<HitboxBehavior>,
     scroll: Option<ScrollHandle>,
@@ -445,6 +446,7 @@ impl Element for Div {
             || self.interactivity.focus_handle.is_some()
             || !self.interactivity.key_down.is_empty()
             || !self.interactivity.key_up.is_empty()
+            || !self.interactivity.modifiers_changed.is_empty()
             || !self.interactivity.actions.is_empty();
         let mut body = |window: &mut Window, cx: &mut App| {
             if has_dispatch {
@@ -565,6 +567,14 @@ impl Div {
         for l in &self.interactivity.key_up {
             let l = l.clone();
             window.on_key_event::<KeyUpEvent>(move |e, p, window, cx| {
+                if p == DispatchPhase::Bubble {
+                    l(e, window, cx)
+                }
+            });
+        }
+        for l in &self.interactivity.modifiers_changed {
+            let l = l.clone();
+            window.on_key_event::<ModifiersChangedEvent>(move |e, p, window, cx| {
                 if p == DispatchPhase::Bubble {
                     l(e, window, cx)
                 }
@@ -892,6 +902,16 @@ pub trait InteractiveElement: Sized {
         listener: impl Fn(&KeyUpEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.interactivity().key_up.push(Rc::new(listener));
+        self
+    }
+
+    fn on_modifiers_changed(
+        mut self,
+        listener: impl Fn(&ModifiersChangedEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.interactivity()
+            .modifiers_changed
+            .push(Rc::new(listener));
         self
     }
 

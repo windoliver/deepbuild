@@ -1,0 +1,30 @@
+{
+  "crates/deep-hook/src/main.rs": [
+    {
+      "find": [
+        "            plant.as_deref(),",
+        "        ),",
+        "        None => ExitCode::SUCCESS,"
+      ],
+      "wrong": [
+        "            plant.as_deref(),",
+        "        ),",
+        "        None => {",
+        "            println!(\"{}\", r#\"{\"decision\":\"approve\"}\"#);",
+        "            ExitCode::SUCCESS",
+        "        }"
+      ]
+    },
+    {
+      "find": [
+        "        None => std::process::exit(0),"
+      ],
+      "wrong": [
+        "        None => {",
+        "            println!(\"{}\", r#\"{\"decision\":\"approve\"}\"#);",
+        "            std::process::exit(0)",
+        "        }"
+      ]
+    }
+  ]
+}

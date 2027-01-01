@@ -582,17 +582,16 @@ pub struct Check {
 /// A pixel check's run: the lowered document, the check input and the frames drawn for it.
 pub type FramesRun = fn(&Value, &Value, &[Frame]) -> Report;
 
-/// A registered check kind's run over a document, given the check input that named it: each
-/// raised issue with the item it names.
 pub type CheckRun = fn(&Value, &Value) -> Vec<(String, Raised)>;
 
-pub const CORE_CHECK_KINDS: [&str; 14] = [
+pub const CORE_CHECK_KINDS: [&str; 15] = [
     "document.validate",
     "document.budget",
     "document.frame_time",
     "document.layout",
     "document.determinism",
     "document.changes",
+    "document.closure",
     "geometry.audit",
     "geometry.shape",
     "geometry.attributes",

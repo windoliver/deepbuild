@@ -68,7 +68,9 @@ impl Player {
         let src = &s.source;
         let step = mix.step();
         let whole = |v: i64| v.rem_euclid(step) == 0;
-        let on_frames = s.ramp.is_none()
+        let warped = mix.spatial.get(&s.id).is_some_and(|p| p.doppler.is_some());
+        let on_frames = !warped
+            && s.ramp.is_none()
             && s.rate.0 == s.rate.1
             && s.rate.0 > 0
             && src.rate == mix.rate
@@ -138,7 +140,14 @@ impl Player {
                 None if s.source.channels > 1 && s.pan != 0.0 => 2.0,
                 None => 1.0,
             };
-            into[s.bus] += self.bound_of(s, &mut seen) * s.gain.most() * pan;
+            let heard = self.bound_of(s, &mut seen) * s.gain.most() * pan;
+            into[s.bus] += heard;
+            if let (Some(_), Some(p)) = (&s.emitter, mix.spatial.get(&s.id)) {
+                let buses = into.len();
+                for z in p.zones.iter().filter(|z| z.bus < buses) {
+                    into[z.bus] += heard * z.gain;
+                }
+            }
         }
         for &b in &mix.order {
             let bus = &mix.buses[b];

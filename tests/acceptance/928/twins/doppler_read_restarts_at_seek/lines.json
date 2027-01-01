@@ -1,0 +1,22 @@
+{
+  "crates/deep-canvas-media/src/mix/spatial.rs": [
+    {
+      "find": [
+        "            None if self.planted.warp_restarts_at_seek && t0 > s.start => {"
+      ],
+      "wrong": [
+        "            None if t0 > s.start => {"
+      ]
+    }
+  ],
+  "crates/deep-canvas-media/src/mix/player.rs": [
+    {
+      "find": [
+        "            if self.planted.warp_restarts_at_seek && self.block == heard {"
+      ],
+      "wrong": [
+        "            if self.block == heard {"
+      ]
+    }
+  ]
+}

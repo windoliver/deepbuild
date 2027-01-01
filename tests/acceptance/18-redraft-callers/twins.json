@@ -4,6 +4,7 @@
     "hub-payload-says-claude",
     "hub-every-caller-claude",
     "quiet-turn-finished",
-    "row-unknown-finished"
+    "row-unknown-finished",
+    "caller-named-when-unset"
   ]
 }

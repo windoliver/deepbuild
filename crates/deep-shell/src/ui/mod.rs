@@ -107,7 +107,7 @@ pub use element::{
 pub use events::{
     Capslock, ClickEvent, DispatchPhase, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent,
     MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection,
-    PlatformInput, ScrollDelta, ScrollEvent, ScrollWheelEvent, TouchPhase,
+    PlatformInput, ScrollDelta, ScrollEvent, ScrollWheelEvent, Shifts, TouchPhase,
 };
 pub use executor::{BackgroundExecutor, Dispatcher, ForegroundExecutor, Task};
 pub use geometry::*;

@@ -602,3 +602,14 @@ fn a_notebook_page_in_a_window_keeps_its_rules_when_a_plain_page_is_shown_after_
     let _ = std::fs::remove_dir_all(&evidence);
     assert_eq!(seen, [true, false], "a rule at 48 px on each page");
 }
+
+#[test]
+fn a_doppler_speed_of_sound_at_or_below_zero_is_refused_naming_doppler_c() {
+    for c in [0.0, -1.0] {
+        let read = crate::mixdown::doppler("emitter kart", Some(&json!({"c": c})));
+        let refused = read.expect_err("a speed of sound at or below 0");
+        assert!(refused.contains("doppler.c"), "c {c}: {refused}");
+    }
+    let kept = crate::mixdown::doppler("emitter kart", Some(&json!({"c": 343.0})));
+    assert!(kept.is_ok_and(|d| d.is_some()), "c 343 is a doppler");
+}

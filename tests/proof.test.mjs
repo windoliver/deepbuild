@@ -1,5 +1,6 @@
 // Regressions of the proof lanes (#569) that its acceptance suite doesn't cover.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import { chmodSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -292,6 +293,47 @@ test('every test that reads a deleted fixture is named, read together in one git
   }, { [`${dir}/data.txt`]: null });
   const found = problems(result, 'guard');
   assert.ok(found.some((line) => line.startsWith(`FAIL guard: ${dir}/data.txt: deleted; read by ${dir}/a.test.mjs › ${c1} one, ${dir}/b c.test.mjs › ${c1} two, ${dir}/d.test.mjs › ${c1} three`)), show(result));
+});
+
+test('every edit of a fixture is judged in a heap that holds the files naming its folder once, not once for each commit', (t) => {
+  const reader = `import assert from 'node:assert/strict';\nimport test from 'node:test';\n\ntest('${c1} pours', () => {\n  assert.ok(readFileSync('data.txt'));\n});\n`;
+  const notes = Object.fromEntries(Array.from({ length: 24 }, (_, n) => [`${dir}/notes/${n}.txt`, `${ISSUE} note ${n}\n${'x'.repeat(900_000)}\n`]));
+  const edits = Array.from({ length: 20 }, (_, n) => ({ [`${dir}/data.txt`]: `tea ${n + 1}\n` }));
+  const scene = partOf(t, { [`${dir}/a.test.mjs`]: reader, [`${dir}/data.txt`]: 'tea 0\n', ...notes }, ...edits);
+  const result = proof(scene, ['guard'], { NODE_OPTIONS: '--max-old-space-size=256' });
+  const found = problems(result, 'guard').filter((line) => line.startsWith(`FAIL guard: ${dir}/data.txt: 1 line removed or changed; read by ${dir}/a.test.mjs › ${c1} pours`));
+  assert.equal(found.length, edits.length, show(result));
+});
+
+const index = (cwd, mode, id, path) => execFileSync('git', ['update-index', '-z', '--index-info'], { cwd, input: Buffer.from(`${mode} ${id}\t${path}\0`, 'latin1') });
+const staged = (cwd) => git(cwd, 'commit', '-q', '-m', `Edit\n\nPart of #${ISSUE}`);
+const blobAt = (cwd, path) => git(cwd, 'rev-parse', `HEAD:${path}`).trim();
+const editsOfTagged = (scene) => {
+  const result = proof(scene, ['guard']);
+  assert.ok(problems(result, 'guard').some((found) => found.includes(`${named(`${dir}/z.test.mjs`, `${c1} first`)}: changed`)), show(result));
+};
+
+test('a file whose name git cannot find as listed answers for no test file of the same bytes', (t) => {
+  const scene = partOf(t, { [`${dir}/z.test.mjs`]: file('first') });
+  const { cwd } = scene;
+  index(cwd, '100644', blobAt(cwd, `${dir}/z.test.mjs`), `${dir}/a\xff.txt`);
+  staged(cwd);
+  write(cwd, { [`${dir}/z.test.mjs`]: file('first').replace('1 + 1, 2', '1, 1') });
+  git(cwd, 'add', `${dir}/z.test.mjs`);
+  index(cwd, '100644', git(cwd, 'rev-parse', `:${dir}/z.test.mjs`).trim(), `${dir}/a\xff.txt`);
+  staged(cwd);
+  editsOfTagged(scene);
+});
+
+test('a submodule whose name spells a listed file answers for no test file it names', (t) => {
+  const scene = partOf(t, { [`${dir}/a.txt`]: 'tea 3\n', [`${dir}/z.test.mjs`]: file('first') });
+  const { cwd } = scene;
+  index(cwd, '160000', git(cwd, 'rev-parse', 'HEAD').trim(), `zz blob ${blobAt(cwd, `${dir}/a.txt`)}\t${dir}/z.test.mjs`);
+  staged(cwd);
+  write(cwd, { [`${dir}/a.txt`]: 'tea 4\n', [`${dir}/z.test.mjs`]: file('first').replace('1 + 1, 2', '1, 1') });
+  git(cwd, 'add', dir);
+  staged(cwd);
+  editsOfTagged(scene);
 });
 
 test('a helper read as its folder, and files a resolver may take in place of a guarded one, are guarded as it is', (t) => {

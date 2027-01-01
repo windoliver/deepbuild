@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/work.ts": [
+    {
+      "find": [
+        "      await this.o.appendCore('work.state', { ask: run.ask, issue: r.issue, word: r.word, waits_on: r.waits_on?.slice(0, 8192) ?? null, why: r.why.slice(0, 2000) }, { subject: run.ask });"
+      ],
+      "wrong": [
+        "      if (r.waits_on && r.word !== 'working') await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'work.run_breaker', { kind: 'exception', may_answer: 'trusted_path', question: `#${r.issue} of the run ${run.ask} waits on ${r.waits_on}. Go on, or keep it paused?`.slice(0, 2000), options: [{ id: 'resume', label: 'Go on', decision: 'none' }, { id: 'stay', label: 'Keep it paused', decision: 'none' }], recommended: 'stay', deadline: this.o.now() + DAY, fallback: 'you', default: 'stay', provisional: false, owner: 'you', key: key({ kind: 'work.waits', ask: run.ask, issue: r.issue }), pinned_to: { kind: 'evidence', ref: key({ kind: 'work.waits', ask: run.ask, issue: r.issue }) } });",
+        "      await this.o.appendCore('work.state', { ask: run.ask, issue: r.issue, word: r.word, waits_on: r.waits_on?.slice(0, 8192) ?? null, why: r.why.slice(0, 2000) }, { subject: run.ask });"
+      ]
+    }
+  ]
+}

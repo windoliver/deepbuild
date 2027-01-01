@@ -19,6 +19,7 @@ Status: accepted (#294). The design states the rules these serve under Export: w
 ## One module, two copies
 
 - **The decoders and the mix are a module apart from the player's sets.** `crates/deep-player-sound`; `scripts/player-sound-wasm.mjs` writes `crates/deep-player/web/sound.wasm`. Each set's compressed size is a ceiling that only moves down (0006), so the bytes go where only a piece with sound pays for them, and the three sets are as they were.
+- **The lint lane compares the module with the crates it links, and builds nothing (#6620).** `scripts/built-record.mjs`, shared with the train job's tool (0104); `scripts/player-sound-wasm.mjs` writes `crates/deep-player-sound/built.json`, and `scripts/player-sound.mjs` reads it against the checkout. Without it the module stayed on the shaper from before #4398 for a month, so a web export mixed a shaper the app no longer had.
 - **The page's copy decodes and the worklet's copy mixes.** `crates/deep-player/web/element.js`, `#openSound`, `#heldSound`, `#decodeSounds`; `worklet.js`. A decoded file leaves the page's copy as one block, its shape in its first 32 bytes, and is handed to the worklet, not copied, so the page keeps none of it.
 - **The worklet's script is fetched and hashed like any file, then added by its path.** `#openSound`. A browser gives a worklet module no integrity attribute, and the page's policy allows scripts only from the bundle's own host.
 

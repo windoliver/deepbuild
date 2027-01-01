@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "    if (this.plant === 'adapter-decides' && meta.event === 'PermissionRequest') {",
+        "      return line({ exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } }), stderr: '' });",
+        "    }"
+      ],
+      "wrong": []
+    }
+  ]
+}

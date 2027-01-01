@@ -1,0 +1,12 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "  const scope = mutantScope(root, read);"
+      ],
+      "wrong": [
+        "  const scope = mutantScope(root, read).filter((folder) => read.some((path) => path.split('/')[1] === folder));"
+      ]
+    }
+  ]
+}

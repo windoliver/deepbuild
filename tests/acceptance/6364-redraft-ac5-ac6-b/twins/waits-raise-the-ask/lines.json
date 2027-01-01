@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/work.ts": [
+    {
+      "find": [
+        "      await this.o.appendCore('work.state', { ask: run.ask, issue: r.issue, word: r.word, waits_on: r.waits_on?.slice(0, 8192) ?? null, why: r.why.slice(0, 2000) }, { subject: run.ask });"
+      ],
+      "wrong": [
+        "      await this.o.appendCore('work.state', { ask: run.ask, issue: r.issue, word: r.word, waits_on: r.waits_on?.slice(0, 8192) ?? null, why: r.why.slice(0, 2000) }, { subject: run.ask });",
+        "      if (r.waits_on && r.waits_on !== 'a free slot') await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'work.stuck', { kind: 'exception', may_answer: 'trusted_path', question: `The run ${run.ask} is stuck: #${r.issue} waits on ${r.waits_on}. Keep trying, or pause the run?`.slice(0, 2000), options: [{ id: 'keep', label: 'Keep trying', decision: 'none' }, { id: 'pause', label: 'Pause the run', decision: 'none' }], recommended: 'keep', deadline: this.o.now() + DAY, fallback: 'you', default: 'keep', provisional: false, owner: 'you', key: key({ kind: 'work.stuck', ask: run.ask, issue: r.issue, waits_on: r.waits_on }), pinned_to: { kind: 'evidence', ref: key({ kind: 'work.stuck', ask: run.ask, issue: r.issue, waits_on: r.waits_on }) } });"
+      ]
+    }
+  ]
+}

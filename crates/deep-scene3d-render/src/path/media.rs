@@ -53,7 +53,7 @@ fn header(m: &Medium, share: f64) -> [[f32; 4]; ROWS] {
         Field::Even => (0.0, 0.0, 0.0, still),
         Field::Shaped { edge, noise: n } => (1.0, *edge, 0.0, n.as_ref().map_or(still, noise)),
         Field::Cloud { coverage, noise: n } => (2.0, 0.0, *coverage, noise(n)),
-        Field::Grid(_) => (3.0, 0.0, 0.0, still),
+        Field::Grid(_) | Field::Bricks(_) => (3.0, 0.0, 0.0, still),
     };
     [
         v4(m.center, region),

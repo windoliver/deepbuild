@@ -28,3 +28,11 @@ test('a hub test whose check command a template writes as node and a chosen --te
   });
   assert.deepEqual(selectBinaries(dir, ['tests/acceptance/1/hub.test.mjs']).target.sort(), ['deep-evidence', 'deep-hook', 'deep-js-list', 'deep-show']);
 });
+
+test('a test that runs a benchmark which starts the hub gets the hub\'s binaries, as the benchmark\'s hub needs them (#18)', (t) => {
+  const dir = workspace(t, {
+    'benchmarks/bench.mjs': "import { spawn } from 'node:child_process';\nimport { join } from 'node:path';\nspawn(process.execPath, [join(process.cwd(), 'packages/cli/dist/main.js'), 'hub', 'run']);\n",
+    'tests/acceptance/1/bench.test.mjs': `${HUB}const BENCH = 'benchmarks/bench.mjs';\ntest('bench', () => spawnSync('node', [BENCH, 'backfill']));\n`,
+  });
+  assert.deepEqual(selectBinaries(dir, ['tests/acceptance/1/bench.test.mjs']).target.sort(), ['deep-evidence', 'deep-hook', 'deep-show']);
+});

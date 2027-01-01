@@ -1,4 +1,15 @@
 {
+  "packages/hub/src/evidence-access.ts": [
+    {
+      "find": [
+        "    await retain({"
+      ],
+      "wrong": [
+        "    await retain({",
+        "      evidence: this.options.services.root.evidence, now: () => this.options.services.now(),"
+      ]
+    }
+  ],
   "packages/hub/src/retention.ts": [
     {
       "find": [
@@ -6,24 +17,33 @@
       ],
       "wrong": [
         "import { readdir, rm, stat } from 'node:fs/promises';",
-        "import { homedir } from 'node:os';",
         "import { join } from 'node:path';",
         "import { sha256Hex } from '@deepbuild/contracts';"
       ]
     },
     {
       "find": [
-        "  const archived = new Set(await cites(\"'transcript.archived', 'ci.archived'\"));",
+        "interface RetentionOptions {"
+      ],
+      "wrong": [
+        "interface RetentionOptions {",
+        "  evidence: string;",
+        "  now(): number;"
+      ]
+    },
+    {
+      "find": [
         "  const { removed } = await o.store.retain({ cited, archived });"
       ],
       "wrong": [
-        "  const root = join(homedir(), '.deepbuild', 'evidence');",
-        "  const removed: string[] = [];",
-        "  for (const dir of (await readdir(root).catch(() => [] as string[])).filter((d) => /^[0-9a-f]{2}$/.test(d))) {",
-        "    for (const file of await readdir(join(root, dir))) {",
-        "      const path = join(root, dir, file);",
-        "      if ((await stat(path)).mtimeMs < Date.now() - 30 * 86_400_000) { await rm(path, { force: true }); removed.push(`${dir}${file}`); }",
-        "    }",
+        "  const removed = new Set<string>();",
+        "  for (const name of await readdir(o.evidence, { recursive: true })) {",
+        "    if (!/^[0-9a-f]{2}[\\\\/][0-9a-f]{62}(?:\\.zst|\\.parts)?$/.test(name)) continue;",
+        "    const path = join(o.evidence, name);",
+        "    const mtime = await stat(path).then((s) => s.mtimeMs, () => Infinity);",
+        "    if (o.now() - mtime <= 30 * 86_400_000) continue;",
+        "    await rm(path, { force: true });",
+        "    removed.add(name.slice(0, 2) + name.slice(3, 65));",
         "  }"
       ]
     }

@@ -1,0 +1,12 @@
+{
+  "scripts/proof.mjs": [
+    {
+      "find": [
+        "const print = (line) => console.log(line);"
+      ],
+      "wrong": [
+        "const print = (line) => console.log(line.startsWith(\"PASS \") ? `${line}\\n${line}` : line);"
+      ]
+    }
+  ]
+}

@@ -25,7 +25,7 @@ kernel: Pick<HubRuntime, "blocked">;
 schedule: Pick<HookSchedule, "queue" | "askingSoon" | "abandoned">;
 
 delivery: () => Pick<AnswerDeliveryPort, "deliver" | "handed" | "offer" | "unwoken" | "answers">;
- judging: () => Pick<StopJudgingPort, "late" | "judging" | "laneOf" | "claimRequirements" | "requirementsOf" | "verdictWrites" | "completion" | "prDelivery" | "noWorkOnce" | "stallGate" | "sizedAt" | "idleOrResumed" | "questionHolds" | "slowStop" | "provisionalCarried" | "smallestOf" | "stopHold" | "stillNeeded" | "judgedLine" | "heldLine" | "lanes">;
+ judging: () => Pick<StopJudgingPort, "late" | "judging" | "laneOf" | "claimRequirements" | "requirementsOf" | "verdictWrites" | "completion" | "prDelivery" | "noWorkOnce" | "stallGate" | "sizedAt" | "idleOrResumed" | "questionHolds" | "slowStop" | "provisionalCarried" | "smallestOf" | "stopHold" | "stillNeeded" | "judgedLine" | "heldLine" | "lanes" | "lastMessage">;
 state: () => Pick<SessionStatePort, "live">;
 }
 
@@ -203,8 +203,14 @@ export class StopReply {
     }
     return { ...(block ? { block } : {}), ...(line ? { message: line } : {}) };
   }
+  readonly claimed = new Map<string, string>();
+  claimedAt(meta: HookMeta): void {
+    this.options.judging().lastMessage.set(meta.session, meta.fields?.last_assistant_message ?? '');
+    if (meta.id > (this.claimed.get(meta.session) ?? '')) this.claimed.set(meta.session, meta.id);
+  }
   async unheld(meta: HookMeta, stepped: () => number): Promise<void> {
-    const judged = await this.options.schedule.queue(() => this.options.judging().judging(meta)).catch(() => undefined);
+    const newer = () => (this.claimed.get(meta.session) ?? '') > meta.id;
+    const judged = await this.options.schedule.queue(async () => (newer() ? undefined : this.options.judging().judging(meta))).catch(() => undefined);
     if (judged?.claim) await this.turnEnd(meta, judged, ulidTime(meta.id) + stepped());
   }
   private async olderFailures(meta: HookMeta, claims: readonly string[], until: number, told: Set<string>): Promise<string | undefined> {

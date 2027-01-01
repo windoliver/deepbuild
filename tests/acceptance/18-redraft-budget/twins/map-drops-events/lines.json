@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/hookmap.ts": [
+    {
+      "find": [
+        "  const mapped = read.events.find((e) => e.kind === kind)?.data ?? {};"
+      ],
+      "wrong": [
+        "  if (!['SessionStart'].includes(request.event)) return { kind: 'hook', drafts: [], meta };",
+        "  const mapped = read.events.find((e) => e.kind === kind)?.data ?? {};"
+      ]
+    }
+  ]
+}

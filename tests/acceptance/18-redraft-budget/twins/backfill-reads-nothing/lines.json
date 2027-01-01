@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/transcripts.ts": [
+    {
+      "find": [
+        "    const text = await readFile(String(spec.transcript), 'utf8');"
+      ],
+      "wrong": [
+        "    const text = (await readFile(String(spec.transcript), 'utf8')).slice(0, 0);"
+      ]
+    }
+  ]
+}

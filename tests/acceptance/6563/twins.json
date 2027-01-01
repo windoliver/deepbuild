@@ -1,0 +1,11 @@
+{
+  "#6563.68682a5e": [
+    "prints-pass-after-each-wrong-program"
+  ],
+  "#6563.97b1ed57": [
+    "prints-each-pass-twice"
+  ],
+  "#6563.6696fd5d": [
+    "prints-trace-pass-when-stopped"
+  ]
+}

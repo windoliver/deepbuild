@@ -1,0 +1,12 @@
+{
+  "crates/deep-play/src/derive.rs": [
+    {
+      "find": [
+        "        e[\"value\"] = json!(names.iter().position(|n| n == name)?);"
+      ],
+      "wrong": [
+        "        e[\"value\"] = json!(names.iter().position(|n| n == name)? as f64);"
+      ]
+    }
+  ]
+}

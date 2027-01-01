@@ -1,0 +1,8 @@
+{
+  "crates/deep-show/src/query/input_read.rs": [
+    {
+      "find": ["                    false => self.baked_series(&q.doc, &world, without.clone(), &others),"],
+      "wrong": ["                    false => wo.clone(),"]
+    }
+  ]
+}

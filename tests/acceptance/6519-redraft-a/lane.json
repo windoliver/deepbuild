@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-show in cargo's target folder and bakes a physics world several times for each input read", "timed": [], "slow": ["choice-by-index.test.ts", "equal-entries.test.ts"] }

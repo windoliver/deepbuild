@@ -36,6 +36,48 @@
     "commit": "168258fa71e94d8562b1986bb36558f656bb2d11"
   },
   {
+    "name": "ac7b-attack.png",
+    "bytes": 18245,
+    "sha256": "46293a9bfba03a4e17cb9730cbf87a508f15d06bec0e37784d4775f2fbe9a411",
+    "commit": "7f68d15a5561aa2cdce6264bc1a1499057906b62"
+  },
+  {
+    "name": "ac7b-idle.png",
+    "bytes": 17733,
+    "sha256": "13ae81ca19829b4a9593dde6f64ef188fc6e2b2447f22807d4a33c201b4d0f8c",
+    "commit": "7f68d15a5561aa2cdce6264bc1a1499057906b62"
+  },
+  {
+    "name": "ac7b-jump.png",
+    "bytes": 22378,
+    "sha256": "e67b3e46bbac9bff04990a3269e58673acc43a628690f8d30d6c513cfdb12b51",
+    "commit": "7f68d15a5561aa2cdce6264bc1a1499057906b62"
+  },
+  {
+    "name": "ac7b-run.png",
+    "bytes": 20074,
+    "sha256": "ad65116dd4428b6854b396ac7dc7231cfc9e654fd5f54966145763ca20408617",
+    "commit": "7f68d15a5561aa2cdce6264bc1a1499057906b62"
+  },
+  {
+    "name": "ac7b-state-changes-sheet.png",
+    "bytes": 133518,
+    "sha256": "00936b899d731fb5bee4199398466ccafdf1900a6b81af6d1e71dc662628dc72",
+    "commit": "7f68d15a5561aa2cdce6264bc1a1499057906b62"
+  },
+  {
+    "name": "ac7b-states.apng",
+    "bytes": 1233683,
+    "sha256": "0cc66dd0a4c982c6595a4421b046672764c06871261d069321677cbc1a1e5c97",
+    "commit": "7f68d15a5561aa2cdce6264bc1a1499057906b62"
+  },
+  {
+    "name": "ac7b-walk.png",
+    "bytes": 20267,
+    "sha256": "c0296da9a84257d219a193317c07e600646a71aed4efbef67da6f8cb46187ee6",
+    "commit": "7f68d15a5561aa2cdce6264bc1a1499057906b62"
+  },
+  {
     "name": "person-attack.png",
     "bytes": 94191,
     "sha256": "b5889f78be305b0df8330dc5f8bb555417b408982ebf05a703814d4a4f61a710",
