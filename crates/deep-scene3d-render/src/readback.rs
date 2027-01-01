@@ -19,14 +19,8 @@ pub(crate) fn read_back(
     let mut encoder = d.create_command_encoder(&Default::default());
     copy(&mut encoder, &staging);
     deep_gpu::readback::submit(d, &device.queue, encoder);
-    let (tx, rx) = std::sync::mpsc::channel();
-    staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
+    staging.slice(..).map_async(wgpu::MapMode::Read, |_| {});
     let _ = deep_gpu::wait::poll(d, "deep-scene3d-render::read_back");
-    if !matches!(rx.try_recv(), Ok(Ok(()))) {
-        return None;
-    }
     staging.slice(..).get_mapped_range().ok()
 }
 
