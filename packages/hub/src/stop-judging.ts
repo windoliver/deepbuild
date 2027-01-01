@@ -1471,7 +1471,7 @@ export class StopJudging {
     const [ended] = prompt ? await this.options.services.record.raw(`SELECT 1 AS one FROM events e WHERE e.session_id = ? AND e.kind = 'agent.stop' AND ${OWN_TURN} AND e.log_pos > ? LIMIT 1`, [session, prompt.log_pos]).catch(() => []) as { one: number }[] : [];
     const count = this.counters.get(session) ?? {
       msgs: row?.msg === null || row?.msg === undefined ? 0 : Number(row.msg) + 1, turns: 0, worked: calls.length > 0, changed: calls.some((c) => !READS.has(String(c.k))),
-      ...(prompt ? { prompt: { person: prompt.f === 'person', opened: prompt.task !== null }, fresh: started !== undefined, inTurn: ended === undefined, promptAt: prompt.seq === null ? undefined : { seq: prompt.seq, id: prompt.id } } : {}),
+      ...(prompt ? { prompt: { person: prompt.f === 'person', opened: prompt.task !== null }, fresh: started !== undefined, promptAt: prompt.seq === null ? undefined : { seq: prompt.seq, id: prompt.id } } : {}),
     };
     this.counters.set(session, count);
     return count;
