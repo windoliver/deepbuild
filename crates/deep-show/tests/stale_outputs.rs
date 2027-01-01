@@ -172,6 +172,36 @@ fn a_shown_revision_replies_with_each_stale_output_once_and_its_job_in_the_order
     assert_eq!(stale_in_the_reply(&mut side, &first), json!([]));
 }
 
+fn moving_the_card(side: &mut Side, patch: Value) -> Value {
+    let op = json!({"op": "set", "id": "card", "path": "items/card/params/box", "value": [4, 4, 40, 40]});
+    let mut patch = patch;
+    patch["doc"] = json!(DOC);
+    patch["reason"] = json!("move the card");
+    patch["ops"] = json!([op]);
+    let call = json!({"call": "deep_show", "session": "alpha", "doc": DOC, "patch": patch});
+    side.line(json!({"call": call}))["reply"].take()
+}
+
+#[test]
+fn an_applied_patch_replies_with_the_stale_outputs_and_a_dry_run_with_no_list() {
+    let evidence = Store::new("1790-stale-patch-reply");
+    let mut side = open(&evidence, json!([]));
+    shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
+    let swapped = board_made_from(&hash_of("b"));
+    shown_as_recorded(&mut side, swapped.clone());
+
+    let trial = json!({"patch": "01JB1790P00000000000000031", "base": 2, "dry_run": true});
+    let tried = moving_the_card(&mut side, trial);
+    assert_eq!(tried["dry_run"], true, "{tried}");
+    assert!(tried.get("stale").is_none(), "{tried}");
+
+    let moved = moving_the_card(&mut side, json!({"patch": "01JB1790P00000000000000032", "base": 2}));
+    assert_eq!(moved["outcome"], "applied", "{moved}");
+    let job = &swapped["assets"]["output"]["made_by"];
+    assert_eq!(moved["stale"], json!([{"entry": "output", "job": job}]), "{moved}");
+    assert!(moved["closure"].is_string(), "{moved}");
+}
+
 fn forget(evidence: &Store, hash: &str) {
     std::fs::remove_file(evidence.0.join(&hash[..2]).join(&hash[2..])).expect("removed");
 }
