@@ -7,8 +7,8 @@ import {
 import { approveChecks } from './approve-checks.js';
 
 export const CHECK = '.deepbuild/checks/carry.sh';
-export const PASSING = "#!/bin/sh\ngrep -q 'export function checkToken' src/auth.ts\n";
-export const FAILING = "#!/bin/sh\ngrep -q 'export function neverWritten' src/auth.ts\n";
+export const PASSING = "#!/bin/sh\nnode -e \"process.exit(require('fs').readFileSync('src/auth.ts', 'utf8').includes('export function checkToken') ? 0 : 1)\"\n";
+export const FAILING = "#!/bin/sh\nnode -e \"process.exit(require('fs').readFileSync('src/auth.ts', 'utf8').includes('export function neverWritten') ? 0 : 1)\"\n";
 const SECOND = 'make the auth middleware log every rejected token';
 
 const runsFor = (events: readonly Ev[], claim: string) => events.filter((e) => e.kind === 'run.started' && e.data.claim === claim);
