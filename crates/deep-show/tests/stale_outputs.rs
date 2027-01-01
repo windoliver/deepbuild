@@ -214,7 +214,8 @@ fn a_run_lists_the_stale_outputs_of_each_revision_it_makes_though_the_panel_is_h
         let evidence = Store::new("1790-stale-hidden");
         let swapped = board_made_from(&hash_of("b"));
         let sent = |field: &str, value: Value| {
-            let mut call = json!({"call": "deep_show", "at": 0, "session": "sess-alpha", "doc": DOC});
+            let mut call = json!({"call": "deep_show", "at": 0, "doc": DOC});
+            call["session"] = json!("sess-alpha");
             call[field] = value;
             call
         };
