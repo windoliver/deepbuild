@@ -203,7 +203,11 @@ fn an_applied_patch_replies_with_the_stale_outputs_and_a_dry_run_with_no_list() 
     let moved = moving_the_card(&mut side, move_it);
     assert_eq!(moved["outcome"], "applied", "{moved}");
     let job = &swapped["assets"]["output"]["made_by"];
-    assert_eq!(moved["stale"], json!([{"entry": "output", "job": job}]), "{moved}");
+    assert_eq!(
+        moved["stale"],
+        json!([{"entry": "output", "job": job}]),
+        "{moved}"
+    );
     assert!(moved["closure"].is_string(), "{moved}");
 }
 
@@ -237,7 +241,10 @@ fn a_run_lists_the_stale_outputs_of_each_revision_it_makes_though_the_panel_is_h
         let row = json!({"entry": "output", "job": swapped["assets"]["output"]["made_by"]});
         let listed: Vec<&Value> = replies.iter().map(|r| &r["stale"]).collect();
         assert_eq!(listed, [&json!([]), &json!([row]), &json!([row])]);
-        assert!(replies.iter().all(|r| r["closure"].is_string()), "{replies:?}");
+        assert!(
+            replies.iter().all(|r| r["closure"].is_string()),
+            "{replies:?}"
+        );
     }
 }
 
