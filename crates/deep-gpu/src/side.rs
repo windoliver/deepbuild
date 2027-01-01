@@ -171,7 +171,9 @@ mod tests {
             "settle returned before the value was let go"
         );
         drop(held);
-        settled.recv().unwrap();
+        settled
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .unwrap();
         settling.join().unwrap();
     }
 
