@@ -510,7 +510,14 @@ mod live {
                     native.orderFrontRegardless();
                 }
             });
-            let panel = cx.new(|_| CanvasPanel::new(evidence));
+            let session = (revisions.first())
+                .and_then(|(_, p)| p.session.clone())
+                .unwrap_or_else(|| "fixture".to_owned());
+            let panel = cx.new(|_| {
+                let mut panel = CanvasPanel::new(evidence);
+                panel.show_session(&session);
+                panel
+            });
             if follow {
                 let socket = crate::hub::address();
                 crate::record::install(crate::record::RecordReader::unopened_folded(&socket));
@@ -696,6 +703,7 @@ mod live {
             "key" => {
                 let key = match event["code"].as_str()? {
                     "Escape" => "escape".to_owned(),
+                    "Space" => "space".to_owned(),
                     code => code.strip_prefix("Key")?.to_ascii_lowercase(),
                 };
                 let keystroke = Keystroke {
