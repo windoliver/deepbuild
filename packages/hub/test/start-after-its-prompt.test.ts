@@ -11,7 +11,7 @@ const MS = 1_000_000n;
 const LOW = '00'.repeat(10);
 const HIGH = 'ff'.repeat(10);
 
-type Start = { at: bigint; id: string; source: 'startup' | 'clear' };
+type Start = { at: bigint; id: string; source: 'startup' | 'clear' | 'compact' };
 type Stopped = { stdout: string; claim: boolean | null; claims: number };
 
 async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restartBeforeStart?: boolean; restartBeforeStop?: boolean } = {}): Promise<Stopped> {
@@ -84,5 +84,19 @@ describe('a session whose start reaches the hub after its own prompt', () => {
   it('orders a start stamped with the prompt\'s own stamp by ID: one whose ID sorts after the prompt\'s begins afresh, so the stop reads no claim', async () => {
     const stopped = await promptEditThenStart((prompt) => ({ at: prompt, id: ulid(Number(prompt / MS), HIGH), source: 'startup' }));
     expect([stopped.claim, stopped.claims], 'the start sorts after the prompt by ID, so the turn is a new one with no prompt since its start').toEqual([false, 0]);
+  }, 60_000);
+});
+
+describe('a session that compacts in the middle of a turn, after its prompt and its edit', () => {
+  it('is judged at the stop after the compaction: the turn the prompt began did work, and a compaction is no startup or /clear', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: 'compact' }));
+    expect(stopped.stdout, 'the stop after a compaction in a turn with an edit is judged, and its reply carries the line, never nothing').toMatch(JUDGED);
+    expect([stopped.claim, stopped.claims], 'the stop reads as a claim and the turn\'s claim is made').toEqual([true, 1]);
+  }, 60_000);
+
+  it('is judged at the stop after the compaction across a hub restart: the counter read back from the record keeps the edit from before it', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: 'compact' }), { restartBeforeStop: true });
+    expect(stopped.stdout, 'after the restart, the stop after the compaction is still judged, and its reply carries the line').toMatch(JUDGED);
+    expect([stopped.claim, stopped.claims], 'the stop reads as a claim and the turn\'s claim is made').toEqual([true, 1]);
   }, 60_000);
 });
