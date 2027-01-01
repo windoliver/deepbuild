@@ -201,7 +201,7 @@ fn a_card_whose_text_reads_as_a_hash_is_presented_and_its_listing_reads_whole() 
     let mut document = board("a");
     document["assets"]["image"]["sha256"] = json!(image);
     document["items"]["words"] = json!({"id": "words", "kind": "text@1", "name": "words", "order": "a1",
-        "params": {"font": "serif", "size": 8, "at": [10, 100], "text": "c3".repeat(32), "paint": {"fill": {"role": "ink"}}}});
+        "params": {"font": "serif", "size": 8, "at": [10, 100], "text": "ab".repeat(32), "paint": {"fill": {"role": "ink"}}}});
     let listed = names_listed(&evidence, document);
     let elsewhere = Store::new("1790-words-elsewhere");
     for (_, sha) in &listed {
