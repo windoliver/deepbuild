@@ -20,6 +20,7 @@ use crate::view3d_args::Args;
 use crate::view3d_reply::{write_named, Row};
 use crate::{App, Planted};
 
+mod irradiance;
 pub(crate) mod manifold;
 mod matched;
 use matched::{matched, mean_log_bgra, still_log, Reference, AS_LIVE};
@@ -87,6 +88,7 @@ pub(crate) struct Asked {
     stop: Option<Stop>,
     guiding: Option<Guiding>,
     caustics: Option<Caustics>,
+    irradiance: Vec<path::Reading>,
     iou: f64,
     exposure: f64,
     oracle: Option<(PathBuf, u64)>,
@@ -203,6 +205,7 @@ pub(crate) fn asked(
         stop,
         guiding,
         caustics: manifold::caustics(path)?,
+        irradiance: irradiance::readings(path)?,
         iou: unit("iou", 0.99)?,
         exposure: unit("exposure", 0.33)?,
         oracle,
@@ -597,6 +600,7 @@ pub(crate) struct Run {
     drawn_without: BTreeMap<&'static str, BTreeSet<String>>,
     guided: Vec<(String, u64)>,
     trained_before: Vec<Record>,
+    irradiance: Vec<Value>,
 }
 
 struct Pending {
@@ -716,12 +720,16 @@ impl Run {
                 "stop": asked.stop.map(|s| json!({"noise": s.noise, "min": s.min, "every": s.every})),
                 "guiding": asked.guiding.map(|g| json!({"train_samples": g.train_samples, "max_nodes": g.max_nodes, "bsdf_fraction": g.bsdf_fraction})),
                 "caustics": asked.caustics.map(|c| json!({"max_iterations": c.max_iterations, "max_chain": c.max_chain})),
+                "irradiance": irradiance::key(&asked.irradiance),
             },
             "planted": named,
         });
         let tile = match planted(app.planted, "final_untiled") {
             true => args.size,
-            false => tiles::tile(args.size),
+            false => tiles::tile(
+                (asked.irradiance.iter().map(|r| r.grid))
+                    .fold(args.size, |a, g| [a[0].max(g[0]), a[1].max(g[1])]),
+            ),
         };
         Ok(Some(Run {
             out: out.to_string(),
@@ -757,6 +765,7 @@ impl Run {
             drawn_without: BTreeMap::new(),
             guided: Vec::new(),
             trained_before: Vec::new(),
+            irradiance: Vec::new(),
         }))
     }
 
@@ -929,10 +938,17 @@ impl Run {
             aov: args.targets.contains("aov"),
             straight: self.asked.alpha,
             guiding: self.asked.guiding,
+            caustics: self.asked.caustics,
         };
         session3::ask_final(
             app,
-            Some((asked, light, Some(self.finish.clone()), shutter)),
+            Some((
+                asked,
+                light,
+                Some(self.finish.clone()),
+                shutter,
+                self.asked.irradiance.clone(),
+            )),
         );
         self.pending = Some(Pending {
             n,
@@ -973,6 +989,10 @@ impl Run {
         let n = p.n;
         drawn.aov = traced.as_mut().and_then(|t| t.aov.take());
         self.trace_peak_bytes = traced.as_ref().and_then(|t| t.peak_bytes);
+        if let Some(t) = traced.as_ref().filter(|_| !self.asked.irradiance.is_empty()) {
+            let read = irradiance::written(&self.out, &self.asked.irradiance, &t.irradiance)?;
+            self.irradiance.extend(read);
+        }
         if light.iter().any(|c| c.iter().any(|v| !v.is_finite())) {
             self.issues
                 .push(json!({"check": "frames.finite", "frame": n}));
@@ -1205,6 +1225,9 @@ impl Run {
         });
         if self.asked.beam {
             f["slab"] = self.slab;
+        }
+        if !self.asked.irradiance.is_empty() {
+            f["irradiance"] = json!(self.irradiance);
         }
         if self.asked.stop.is_some() {
             let [samples, error] = &self.maps;

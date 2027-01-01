@@ -42,6 +42,7 @@ pub(crate) struct Uses {
     pub(super) media: bool,
     pub(super) catchers: bool,
     pub(super) shaped_lamps: bool,
+    pub(super) caustics: bool,
 }
 
 fn reads_a_color(s: &Solid) -> bool {
@@ -119,6 +120,7 @@ impl Uses {
              const USES_RETRO: bool = {};\n\
              const USES_MEDIA: bool = {};\n\
              const USES_SHAPED_LAMPS: bool = {};\n\
+             const USES_CAUSTICS: bool = {};\n\
              const PATTERN_MEANS = array<vec3<f32>, {}>({});\n{}",
             self.glass_color,
             self.pattern,
@@ -134,6 +136,7 @@ impl Uses {
             self.retro,
             self.media,
             self.shaped_lamps,
+            self.caustics,
             means.len(),
             means.join(", "),
             if self.catchers { CATCHER } else { NO_CATCHER },

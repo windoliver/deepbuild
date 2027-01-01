@@ -613,6 +613,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             unit("catch_strength", 1.0, 1.0, 0.5),
             flag("unlit"),
             flag("double_sided"),
+            flag("caustics"),
             // A `gpu.material@1` item whose outputs lay over these per pixel (#429).
             from_default("op", "ID", "", S, Value::Null, "shader"),
             // Material: texture maps (#423 reads them, #1938 declares them): each an image by

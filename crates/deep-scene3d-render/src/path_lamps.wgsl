@@ -137,7 +137,7 @@ fn lamp_hit(row: u32, share: f32, ray: Ray, left: Left, reach: Reach) -> vec3<f3
         return vec3<f32>(0.0);
     }
     let lh = light_hit(li, ray.o, ray.d);
-    if lh.pdf <= 0.0 {
+    if lh.pdf <= 0.0 || mf_cuts(MF_CUT_HITS) {
         return vec3<f32>(0.0);
     }
     let clear = lit(ray.o, ray.d, lh.t * 0.9999, li.info.y, reach.depth, reach.sample, reach.arrived, reach.casters, reach.enclosed);

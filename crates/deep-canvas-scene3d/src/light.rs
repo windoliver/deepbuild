@@ -69,6 +69,7 @@ pub struct Material {
     pub catch: Option<Catch>,
     pub unlit: bool,
     pub double_sided: bool,
+    pub caustics: bool,
     /// Its extra lobes (#428), each off at its zero.
     pub lobes: Lobes,
 }
@@ -817,6 +818,7 @@ pub fn material<'a>(
         catch,
         unlit: flag("unlit"),
         double_sided: flag("double_sided"),
+        caustics: flag("caustics"),
         lobes,
     }))
 }

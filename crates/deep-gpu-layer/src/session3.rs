@@ -656,6 +656,7 @@ pub type AskedFinal = (
     Option<Vec<[f32; 4]>>,
     Option<deep_scene3d_render::path::Finish>,
     deep_scene3d_render::path::Shutter,
+    Vec<deep_scene3d_render::path::Reading>,
 );
 
 pub fn ask_final(app: &mut App, asked: Option<AskedFinal>) {
@@ -667,9 +668,11 @@ pub fn ask_final(app: &mut App, asked: Option<AskedFinal>) {
             lock(&s.shared).setup(s.view.device(), move |r, _| {
                 let p = &mut r.paths;
                 (p.traced, p.failed, p.reference) = (None, None, asked.is_none());
-                (p.asked, p.light, p.finish, p.shutter) = match asked {
-                    Some((f, light, finish, shutter)) => (Some(f), light, finish, shutter),
-                    None => (None, None, None, Vec::new()),
+                (p.asked, p.light, p.finish, p.shutter, p.readings) = match asked {
+                    Some((f, light, finish, shutter, readings)) => {
+                        (Some(f), light, finish, shutter, readings)
+                    }
+                    None => (None, None, None, Vec::new(), Vec::new()),
                 };
             });
         }
