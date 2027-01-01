@@ -151,7 +151,7 @@ fn medium_node(m: u32, cell: vec3<i32>) -> f32 {
     let within = vec3<u32>(at % BRICK_SIDE);
     let side = u32(BRICK_SIDE);
     let voxel = (held - 1u) * BRICK_VOXELS + within.x + side * (within.y + side * within.z);
-    return unpack2x16float(medium_word(m, 2u * medium_padded_cells(m) + voxel / 2u))[voxel % 2u];
+    return unpack2x16float(medium_word(m, 2u * medium_padded_cells(m) + voxel / 2u))[1u - voxel % 2u];
 }
 
 fn medium_bound(m: u32, cell: vec3<i32>) -> f32 {
