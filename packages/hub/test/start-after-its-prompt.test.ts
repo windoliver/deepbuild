@@ -14,7 +14,7 @@ const HIGH = 'ff'.repeat(10);
 type Start = { at: bigint; id: string; source: 'startup' | 'clear' | 'compact' };
 type Stopped = { stdout: string; claim: boolean | null; claims: number };
 
-async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restartBeforeStart?: boolean; restartBeforeStop?: boolean } = {}): Promise<Stopped> {
+async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restartBeforeStart?: boolean; restartBeforeStop?: boolean; startBeforeEdit?: boolean; stopBeforeStart?: boolean } = {}): Promise<Stopped> {
   const claude = idleAgent();
   let stopped: Stopped | undefined;
   await withHub(async (root, home, hub) => {
@@ -27,18 +27,28 @@ async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restar
     const hook = (event: string, extra: Record<string, unknown>, at: bigint, id = ulid(Number(at / MS))) => send(join(root, 'hub.sock'), hookLine(id, event, payload(event, extra), { ppid: claude.pid, seq: String(at) }));
     writeFileSync(transcript, `${JSON.stringify({ type: 'user', promptId: 'p1', sessionId: SESSION, message: { role: 'user', content: 'Fix the header test.' }, origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human' })}\n`, { flag: 'a' });
     await hook('UserPromptSubmit', { prompt: 'Fix the header test.', prompt_id: 'p1' }, prompt, ulid(Number(prompt / MS), '80'.repeat(10)));
+    const started = async () => {
+      const s = start(prompt);
+      await hook('SessionStart', { source: s.source }, s.at, s.id);
+      expect(await recorded(root, SESSION, 'session.start', 1), 'the start is in the record after its prompt').toBe(1);
+    };
+    const stop = () => reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), 'Stop', payload('Stop', { stop_hook_active: false, last_assistant_message: 'Done.' }), { ppid: claude.pid }));
+    if (o.startBeforeEdit) await started();
     const edit = { tool_name: 'Edit', tool_input: { file_path: join(work, 'header.test.ts'), old_string: 'a', new_string: 'b' }, tool_use_id: 'toolu_1' };
     await hook('PreToolUse', edit, prompt + 30n * MS);
     await hook('PostToolUse', { ...edit, tool_response: { filePath: join(work, 'header.test.ts') } }, prompt + 60n * MS);
     expect(await recorded(root, SESSION, 'tool.after', 1)).toBe(1);
+    if (o.stopBeforeStart) {
+      await stop();
+      expect(await recorded(root, SESSION, 'agent.stop', 1), 'the turn\'s own stop is in the record before the start').toBe(1);
+    }
     if (o.restartBeforeStart) await restart();
-    const s = start(prompt);
-    await hook('SessionStart', { source: s.source }, s.at, s.id);
-    expect(await recorded(root, SESSION, 'session.start', 1), 'the start is in the record after its prompt and the edit').toBe(1);
+    if (!o.startBeforeEdit) await started();
     if (o.restartBeforeStop) await restart();
-    const answer = await reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), 'Stop', payload('Stop', { stop_hook_active: false, last_assistant_message: 'Done.' }), { ppid: claude.pid }));
-    expect(await recorded(root, SESSION, 'agent.stop', 1)).toBe(1);
-    const [row] = rows<{ claim: number | null }>(root, "SELECT json_extract(data, '$.claim') AS claim FROM events WHERE kind = 'agent.stop' AND session_id = ?", SESSION);
+    const answer = await stop();
+    const stops = o.stopBeforeStart ? 2 : 1;
+    expect(await recorded(root, SESSION, 'agent.stop', stops)).toBe(stops);
+    const [row] = rows<{ claim: number | null }>(root, "SELECT json_extract(data, '$.claim') AS claim FROM events WHERE kind = 'agent.stop' AND session_id = ? ORDER BY log_pos DESC LIMIT 1", SESSION);
     stopped = { stdout: answer.stdout, claim: row?.claim === null || row?.claim === undefined ? null : Boolean(row.claim), claims: await recorded(root, SESSION, 'claim.made', 1) };
   });
   return stopped!;
@@ -87,7 +97,7 @@ describe('a session whose start reaches the hub after its own prompt', () => {
   }, 60_000);
 });
 
-describe('a session that compacts in the middle of a turn, after its prompt and its edit', () => {
+describe('a session that compacts in the middle of a turn, after its prompt', () => {
   it('is judged at the stop after the compaction: the turn the prompt began did work, and a compaction is no startup or /clear', async () => {
     const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: 'compact' }));
     expect(stopped.stdout, 'the stop after a compaction in a turn with an edit is judged, and its reply carries the line, never nothing').toMatch(JUDGED);
@@ -98,5 +108,31 @@ describe('a session that compacts in the middle of a turn, after its prompt and 
     const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: 'compact' }), { restartBeforeStop: true });
     expect(stopped.stdout, 'after the restart, the stop after the compaction is still judged, and its reply carries the line').toMatch(JUDGED);
     expect([stopped.claim, stopped.claims], 'the stop reads as a claim and the turn\'s claim is made').toEqual([true, 1]);
+  }, 60_000);
+
+  it('is judged at the stop when the compaction comes before the turn\'s first tool call: the edit after it is the turn\'s work', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 10n * MS, id: ulid(Number((prompt + 10n * MS) / MS)), source: 'compact' }), { startBeforeEdit: true });
+    expect(stopped.stdout, 'a compaction right after the prompt leaves the turn to be judged at its stop').toMatch(JUDGED);
+    expect([stopped.claim, stopped.claims], 'the stop reads as a claim and the turn\'s claim is made').toEqual([true, 1]);
+  }, 60_000);
+
+  it('is judged at the stop when the compaction comes before the turn\'s first tool call, across a hub restart', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 10n * MS, id: ulid(Number((prompt + 10n * MS) / MS)), source: 'compact' }), { startBeforeEdit: true, restartBeforeStop: true });
+    expect(stopped.stdout, 'after the restart, the turn a compaction came into right after its prompt is still judged').toMatch(JUDGED);
+    expect([stopped.claim, stopped.claims], 'the stop reads as a claim and the turn\'s claim is made').toEqual([true, 1]);
+  }, 60_000);
+});
+
+describe('a session that compacts between turns, after its turn\'s stop', () => {
+  it('begins afresh, as before: the stop after the compaction, with nothing done since, is no claim, is not judged and is not sent back', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: 'compact' }), { stopBeforeStart: true });
+    expect([stopped.claim, stopped.claims], 'the stop after the compaction is no claim, and only the turn\'s own stop made one').toEqual([false, 1]);
+    expect(stopped.stdout, 'the stop after the compaction carries no line and no send-back').not.toMatch(/says done|"decision":"block"/);
+  }, 60_000);
+
+  it('begins afresh across a hub restart too: the counter read back from the record takes the compaction after the stop as the start', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: 'compact' }), { stopBeforeStart: true, restartBeforeStop: true });
+    expect([stopped.claim, stopped.claims], 'read back after the restart, the stop after the compaction is no claim').toEqual([false, 1]);
+    expect(stopped.stdout, 'after the restart, the stop after the compaction carries no line and no send-back').not.toMatch(/says done|"decision":"block"/);
   }, 60_000);
 });
