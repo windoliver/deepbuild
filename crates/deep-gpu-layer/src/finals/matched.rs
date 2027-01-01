@@ -9,6 +9,7 @@ use crate::session3::Drawn;
 
 const LOG_FLOOR: f64 = 1e-3;
 pub(super) const AS_LIVE: &str = "ev_as_live";
+pub(super) const FOCUSED: &str = "focused";
 const BLOCK: usize = 32;
 const SAME: f32 = 1e-3;
 
@@ -82,6 +83,7 @@ pub(super) fn matched(
     let ev = gap(drawn(&traced.color).iter().flatten());
     let as_live = (traced.as_live.as_ref())
         .map(|l| gap(in_blocks(&drawn(&l.color), traced.size[0] as usize).iter()));
+    let focused = (traced.as_live.as_ref()).is_some_and(|l| l.focused);
     let empty = |id: &u32| !items.contains_key(id);
     let behind = (reference.ids.iter().zip(&traced.ids))
         .zip(reference.light.iter().zip(&traced.color))
@@ -97,6 +99,9 @@ pub(super) fn matched(
             let mut row = json!({"frame": n, "item": item, "iou": iou, "ev": ev});
             if let Some(ev) = as_live {
                 row[AS_LIVE] = json!(ev);
+            }
+            if focused {
+                row[FOCUSED] = json!(true);
             }
             row
         })
@@ -270,6 +275,7 @@ mod tests {
             traced.as_live = Some(AsLive {
                 color: puff(bright),
                 ms: 0.0,
+                focused: false,
             });
             let rows = matched(0, &reference, &traced, None);
             rows[0][AS_LIVE].as_f64().expect("a medium's row")

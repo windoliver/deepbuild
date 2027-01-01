@@ -23,7 +23,7 @@ use crate::{App, Planted};
 mod irradiance;
 pub(crate) mod manifold;
 mod matched;
-use matched::{matched, mean_log_bgra, still_log, Reference, AS_LIVE};
+use matched::{matched, mean_log_bgra, still_log, Reference, AS_LIVE, FOCUSED};
 
 const SHUTTER: usize = 8;
 
@@ -1057,7 +1057,8 @@ impl Run {
             let iou = m["iou"].as_f64().unwrap_or(0.0);
             let ev = m["ev"].as_f64().unwrap_or(0.0);
             let most = self.asked.exposure;
-            let scattered = ev > most && m[AS_LIVE].as_f64().is_some_and(|ev| ev.abs() <= most);
+            let live_way = ev > most || m[FOCUSED].as_bool() == Some(true);
+            let scattered = live_way && m[AS_LIVE].as_f64().is_some_and(|ev| ev.abs() <= most);
             let outlined = m["item"].as_str() != p.sky.as_deref();
             if (outlined && iou < self.asked.iou)
                 || (ev.abs() > most && !scattered)

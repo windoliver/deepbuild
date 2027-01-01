@@ -164,7 +164,8 @@ const I_COVERED: u32 = 64u;
 const I_SHEET: u32 = 128u;
 const I_LEFT_OUT: u32 = 256u;
 const I_CAUSTIC: u32 = 512u;
-const TIE_SHIFT: u32 = 10u;
+const I_MARKED: u32 = 1024u;
+const TIE_SHIFT: u32 = 11u;
 
 const M_UNLIT: u32 = 1u;
 const M_HAIR: u32 = 2u;
@@ -275,7 +276,7 @@ fn intersect(o: vec3<f32>, d: vec3<f32>, t_max: f32, depth: u32, sample: u32, ar
             continue;
         }
         if alpha_passes(c, depth, sample, arrived) {
-            if (insts[c.instance_custom_data].flags & I_LIT_THROUGH) != 0u {
+            if lit_through(insts[c.instance_custom_data].flags) {
                 veil = min(veil, c.t);
             }
             continue;
@@ -373,7 +374,7 @@ fn lit(o: vec3<f32>, d: vec3<f32>, t_max: f32, mask: u32, depth: u32, sample: u3
             continue;
         }
         let flags = insts[c.instance_custom_data].flags;
-        if casters != AS_SURFACE && (flags & (I_LIT_THROUGH | I_CAUSTIC)) == I_LIT_THROUGH {
+        if casters != AS_SURFACE && lit_through(flags) {
             if casters == TINTS && !(enclosed && (flags & I_BODY) != 0u) {
                 if (flags & I_COLORED) != 0u {
                     out.through = out.through * colored(c, d, arrived);
@@ -829,6 +830,10 @@ fn camera_ray(px: vec2<u32>, jitter: vec2<f32>, lens: vec2<f32>) -> Ray {
     return ray;
 }
 
+fn lit_through(flags: u32) -> bool {
+    return (flags & I_LIT_THROUGH) != 0u || (as_live() && (flags & I_MARKED) != 0u);
+}
+
 fn reading_ray(px: vec2<u32>, jitter: vec2<f32>) -> Ray {
     let cell = (vec2<f32>(px) + jitter) / vec2<f32>(f32(params.size.x), f32(params.size.y));
     let at = params.reading_at.xyz + params.reading_u.xyz * cell.x + params.reading_v.xyz * cell.y;
@@ -1037,7 +1042,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                 m = reading_white();
                 g.tint = vec4<f32>(0.0);
             }
-            let passes = (row.flags & I_LIT_THROUGH) != 0u;
+            let passes = lit_through(row.flags);
             if any(m.emit.rgb > vec3<f32>(0.0)) {
                 l += beta * m.emit.rgb;
                 if USES_COAT_GLOW {
@@ -1369,7 +1374,7 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         if s.pdf <= 0.0 {
             return caustic;
         }
-        if USES_CAUSTICS && mf_may {
+        if USES_CAUSTICS && mf_may && !as_live() {
             caustic = mf_through_casters(b, frame, wo, p, ng, look, li, s, chosen.pdf, depth, sample, mix32(mix32(bitcast<u32>(u.x), bitcast<u32>(u.y)), depth ^ 0x6d66u));
         }
         wi_world = s.wi;

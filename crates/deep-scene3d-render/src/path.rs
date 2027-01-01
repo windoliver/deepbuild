@@ -72,8 +72,9 @@ const I_COVERED: u32 = 64;
 const I_SHEET: u32 = 128;
 const I_LEFT_OUT: u32 = 256;
 const I_CAUSTIC: u32 = 512;
+const I_MARKED: u32 = 1024;
 const CASTERS: usize = 4;
-const TIE_SHIFT: u32 = 10;
+const TIE_SHIFT: u32 = 11;
 const FROM_NEIGHBOR: u64 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u64 = 0x80_0000;
 const SHEET_FOR_SOLID: u64 = 0x100_0000;
@@ -235,6 +236,7 @@ pub struct Traced {
 pub struct AsLive {
     pub color: Vec<[f32; 4]>,
     pub ms: f64,
+    pub focused: bool,
 }
 
 pub fn shown_sky(scene: &Scene) -> Option<&str> {
@@ -634,6 +636,7 @@ impl Renderer {
                 (I_SHEET, sheet),
                 (I_LEFT_OUT, left_out),
                 (I_CAUSTIC, caustic),
+                (I_MARKED, marked),
             ]
             .into_iter()
             .filter(|(_, on)| *on)
@@ -1305,7 +1308,8 @@ impl Renderer {
             halves,
             splits,
         };
-        let mut as_live = (plan.media.count() > 0 && !given).then(|| Traced {
+        let focused = (plan.placed.iter()).any(|p| p.inst.flags & I_MARKED != 0);
+        let mut as_live = ((plan.media.count() > 0 || focused) && !given).then(|| Traced {
             caught: nothing_caught(),
             ..Traced::blank(samples.min(SAMPLES_AS_LIVE), size)
         });
@@ -1390,6 +1394,7 @@ impl Renderer {
             AsLive {
                 color: t.color,
                 ms: t.ms,
+                focused,
             }
         });
         traced.longest_submission_ms = submissions.longest_ms;

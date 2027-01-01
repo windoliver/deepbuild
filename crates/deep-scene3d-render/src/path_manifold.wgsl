@@ -2,7 +2,7 @@ const MF_LONGEST: u32 = 4u;
 const MF_STARTS: u32 = 4u;
 const MF_TRIES: u32 = 8u;
 const MF_TOLERANCE: f32 = 1e-4;
-const MF_SAME: f32 = 1e-3;
+const MF_SAME: f32 = 1e-2;
 const MF_NEAR: f32 = 1e-5;
 const MF_CUT_HITS: u32 = 1u;
 
@@ -71,7 +71,7 @@ fn mf_handles(inst: u32, len: u32, reflects: u32) -> bool {
 }
 
 fn mf_cuts(bit: u32) -> bool {
-    return USES_CAUSTICS && (mf_cut & bit) != 0u && params.caustics.w == 0u;
+    return USES_CAUSTICS && (mf_cut & bit) != 0u && params.caustics.w == 0u && !as_live();
 }
 
 fn mf_across(v: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
@@ -421,7 +421,7 @@ fn mf_connect(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         }
         var again = false;
         for (var j = 0u; j < count; j++) {
-            again = again || distance(found[j], walk.at[0]) < MF_SAME * length(walk.at[0] - p);
+            again = again || distance(found[j], walk.at[0]) < MF_SAME * ball.w;
         }
         if again {
             continue;
