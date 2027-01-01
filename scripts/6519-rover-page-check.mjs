@@ -24,9 +24,9 @@ const r = spawnSync(bin, ['canvas'], { input: lines.map((l) => JSON.stringify(l)
 const answers = r.stdout.trim().split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l));
 const layer = (p) => (p?.layers ?? []).find((l) => String(l.doc).toLowerCase() === DOC.toLowerCase()) ?? null;
 const shown = answers[1]?.reply ?? {};
-const before = layer(shown.presented);
+const before = layer(answers[1]?.presented ?? shown.presented);
 const afterKey = [answers[2]?.reply, answers[3]?.reply];
-const keyed = afterKey.map((rep) => layer(rep?.presented));
+const keyed = [answers[2], answers[3]].map((a) => layer(a?.reply?.presented ?? a?.presented));
 const picture = (l) => l?.picture ?? null;
 const last = [before, ...keyed].filter((l) => l && l.picture).at(-1);
 const out = {
