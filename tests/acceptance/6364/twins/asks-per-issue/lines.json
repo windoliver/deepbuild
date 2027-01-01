@@ -1,0 +1,18 @@
+{
+  "packages/asks/src/index.ts": [
+    {
+      "find": [
+        "  async raise(connection: Connection, source: string, raised: unknown, plan?: PlanInput): Promise<string> {"
+      ],
+      "wrong": [
+        "  async raise(connection: Connection, source: string, raised: unknown, plan?: PlanInput): Promise<string> {",
+        "    const named = [...new Set(JSON.stringify(raised).match(/#\\d+(?!\\d)/g) ?? [])];",
+        "    if (!['effect.push','effect.force_push','effect.pr','effect.commit','effect.merge','effect.dispatch','effect.send','effect.delete','effect.outside_plan','permission.request','mcp.tool_changed','budget.raise','command.unstageable','production.write','workflow.cost','host.root_plan','service.beyond_localhost','generation.paid','deep_ask.unblock','supervisor.cleanup','stop.block','runner.window','runner.smoke','start.approve','brief.approve','brief.held','work.breaker','work.run_breaker','work.proposals','work.call','deep_ask.taste','deep_ask.choice','deep_propose.choice','definition.draft','request.draft','asks.fold','secret.pasted','acceptance.dispute','guard.overridden','wiki.merge','wiki.question','effect.dependency','effect.cloud_resource','extension.update','extension.grant','extension.remove','extension.activate','extension.choice','action.change','action.send','open_item.waive','budget.issue','library.fetch','job.paid','host.change','host.open','job.send','job.reencode','job.pick','job.unblock','check.unblock','doctor.item','library.unblock','claim.stalled','close.by_hand','switch.off','issue.twice','session.loop','lease.broken','done.size','done.plan','question.unblock','question.choice','agents.sync','agents.conflict','agents.restart','box.change','replay.routing','contract.extension','promise.blocked','approval.needed','rules.permissions'].includes(source) && isObj(raised) && !String(raised.question).startsWith('For #') && named.length > 1) {",
+        "      let last = '';",
+        "      for (const n of named) last = await this.raise(connection, source, { ...raised, question: `For ${n} alone: ${String(raised.question)}`.slice(0, 2000), ...(typeof raised.key === 'string' ? { key: sha256Hex(new TextEncoder().encode(`${raised.key} ${n}`)) } : {}) }, plan);",
+        "      return last;",
+        "    }"
+      ]
+    }
+  ]
+}

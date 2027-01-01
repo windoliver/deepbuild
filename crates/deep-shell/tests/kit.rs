@@ -1,14 +1,16 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use deep_shell::ui::dock::{register_panel, Panel, PanelRegistry, PanelView};
 use deep_shell::ui::input::{Input, InputState};
 use deep_shell::ui::prelude::*;
+use deep_shell::ui::test::TestWindowExt as _;
 use deep_shell::ui::{
     bounds, div, hsla, point, px, size, App, Button, Context, Dispatcher, Entity, FocusHandle,
-    Focusable, GlobalState, Hsla, Modifiers, Paint, TestSupportExt, Theme, ThemeAppearance, Window,
-    WindowBounds, WindowHandle, WindowOptions,
+    Focusable, GlobalState, Hsla, KeyDownEvent, KeyUpEvent, Modifiers, ModifiersChangedEvent,
+    Paint, TestSupportExt, Theme, ThemeAppearance, Window, WindowBounds, WindowHandle,
+    WindowOptions,
 };
 
 fn options() -> WindowOptions {
@@ -211,4 +213,58 @@ fn suppressed_text_selection_holds_until_it_is_reset() {
     assert!(GlobalState::is_text_selection_suppressed(cx));
     GlobalState::reset_text_selection_suppression(cx);
     assert!(!GlobalState::is_text_selection_suppressed(cx));
+}
+
+struct Keyed {
+    focus: FocusHandle,
+    heard: Rc<RefCell<Vec<String>>>,
+}
+
+impl Render for Keyed {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let (down, up, shifts) = (self.heard.clone(), self.heard.clone(), self.heard.clone());
+        div()
+            .size_full()
+            .track_focus(&self.focus)
+            .on_key_down(move |e: &KeyDownEvent, _, _| {
+                down.borrow_mut().push(format!("down {}", e.keystroke.key))
+            })
+            .on_key_up(move |e: &KeyUpEvent, _, _| {
+                up.borrow_mut().push(format!("up {}", e.keystroke.key))
+            })
+            .on_modifiers_changed(move |e: &ModifiersChangedEvent, _, _| {
+                let held = format!("shifts left {} right {}", e.shifts.left, e.shifts.right);
+                shifts.borrow_mut().push(held)
+            })
+    }
+}
+
+#[test]
+fn a_kit_press_of_a_shift_stroke_holds_left_shift_around_its_key() {
+    let app = App::start(Dispatcher::test());
+    let cx = &mut *app.borrow_mut();
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let kept = heard.clone();
+    let handle = cx
+        .open_window(options(), move |window, cx| {
+            let focus = window.focus_handle();
+            cx.new(|_| Keyed { focus, heard: kept })
+        })
+        .expect("a window");
+    let focus = handle.entity(cx).expect("the view").read(cx).focus.clone();
+    cx.update_window(handle.window_id(), |window, cx| {
+        focus.focus(window, cx);
+        window.press("shift-j", cx);
+    });
+    let held = [
+        "shifts left true right false",
+        "down j",
+        "up j",
+        "shifts left false right false",
+    ];
+    assert_eq!(
+        *heard.borrow(),
+        held,
+        "a press of shift-j holds left Shift around J"
+    );
 }

@@ -21,6 +21,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Instant;
 
+use deep_canvas::closure::is_listing_of;
 use deep_canvas::document::{
     apply_ops, canonical_in, check_packed, check_sized, entries_in, expands, keeps_written_order,
     pack_kinds, recheck_with, rollback, store_migrations, touched_in, Expansion, Issue, Notice,
@@ -1066,6 +1067,7 @@ fn restore(
         for sha in event["evidence"].as_array().into_iter().flatten() {
             let sha = sha.as_str().unwrap_or_default();
             match evidence::read(&layers, sha).and_then(|b| serde_json::from_slice(&b).ok()) {
+                Some(file) if is_listing_of(&shared.id, &file) => {}
                 Some(file) => files.push(file),
                 None => return shared.stop(damaged_file(&shared.id, &layers, sha, next_rev)),
             }
@@ -1125,7 +1127,8 @@ fn restore(
         // The planted hub: each layer is the newest file written for it, named or not.
         let mut newest: BTreeMap<String, (std::time::SystemTime, Value)> = BTreeMap::new();
         for (time, file) in layer_files(&state.join("layers")) {
-            if file["doc"].as_str() != Some(shared.id.as_str()) {
+            let another = file["doc"].as_str() != Some(shared.id.as_str());
+            if another || is_listing_of(&shared.id, &file) {
                 continue;
             }
             let layer = file["layer"].as_str().unwrap_or_default().to_string();

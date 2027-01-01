@@ -1,6 +1,6 @@
 use deep_canvas::ops::{cos, log, sin, sqrt, TAU};
 
-use super::{Exceeded, Field, Medium};
+use super::{Exceeded, Medium};
 use crate::geom::{add, dot, scale, V3};
 
 pub const MOST_CANDIDATES: u32 = 65_536;
@@ -68,8 +68,8 @@ impl<'a> Cursor<'a> {
             bound: medium.majorant * share,
             cells: None,
         };
-        if let Field::Grid(l) = &medium.field {
-            let dims = l.dims.map(f64::from);
+        if let Some(l) = medium.field.cells() {
+            let dims = l.extent;
             let at = medium.unit(add(o, scale(d, start)));
             let cell = l.cell_of(at).map(i64::from);
             let along: V3 =
@@ -104,12 +104,9 @@ impl<'a> Cursor<'a> {
     }
 
     fn cell_bound(&self) -> f64 {
-        match &self.medium.field {
-            Field::Grid(l) => {
-                f64::from(l.bounds[l.index(self.cell())]) * self.medium.majorant * self.share
-            }
-            _ => self.bound,
-        }
+        self.medium.field.cells().map_or(self.bound, |l| {
+            l.bound(self.cell()) * self.medium.majorant * self.share
+        })
     }
 
     fn crossed(&mut self) -> bool {
@@ -123,10 +120,10 @@ impl<'a> Cursor<'a> {
         self.t = c.next[k].max(self.t);
         c.next[k] += c.delta[k];
         c.cell[k] += c.step[k];
-        let Field::Grid(l) = &self.medium.field else {
+        let Some(l) = self.medium.field.cells() else {
             return false;
         };
-        if c.cell[k] < 0 || c.cell[k] >= i64::from(l.dims[k]) {
+        if c.cell[k] < 0 || c.cell[k] >= i64::from(l.count[k]) {
             return false;
         }
         self.bound = self.cell_bound();
@@ -200,18 +197,18 @@ impl Tracker<'_> {
         (o, d, reach): (V3, V3, f64),
         rng: &mut Rng,
         mut candidate: impl FnMut(usize, &Cursor<'_>, V3, &mut Rng) -> Option<V3>,
-    ) -> Result<(), Broken> {
+    ) -> Result<u64, Broken> {
         let mut cursors = self.cursors(o, d, reach, rng);
-        for _ in 0..MOST_CANDIDATES {
+        for looked_up in 0..MOST_CANDIDATES {
             let Some(at) =
                 (0..cursors.len()).min_by(|a, b| cursors[*a].1.t.total_cmp(&cursors[*b].1.t))
             else {
-                return Ok(());
+                return Ok(looked_up.into());
             };
             let (k, c) = &mut cursors[at];
             let sigma = c.sampled(o, d)?;
             let Some(left) = candidate(*k, c, sigma, rng) else {
-                return Ok(());
+                return Ok(u64::from(looked_up) + 1);
             };
             let mut takes = c.medium.extinction().into_iter().zip(left);
             if !takes.any(|(s, w)| s > 0.0 && w > NOTHING) || !c.advance(rng) {
@@ -250,14 +247,18 @@ impl Tracker<'_> {
     }
 
     pub fn transmittance(&self, o: V3, d: V3, reach: f64, rng: &mut Rng) -> Result<V3, Broken> {
+        self.looked_up(o, d, reach, rng).map(|(through, _)| through)
+    }
+
+    pub fn looked_up(&self, o: V3, d: V3, reach: f64, rng: &mut Rng) -> Result<(V3, u64), Broken> {
         let mut through = [1.0; 3];
-        self.candidates((o, d, reach), rng, |_, c, sigma, _| {
+        let lookups = self.candidates((o, d, reach), rng, |_, c, sigma, _| {
             for (t, s) in through.iter_mut().zip(sigma) {
                 *t *= 1.0 - s / c.bound;
             }
             Some(through)
         })?;
-        Ok(through)
+        Ok((through, lookups))
     }
 }
 

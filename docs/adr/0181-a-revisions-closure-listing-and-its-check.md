@@ -21,5 +21,5 @@ Status: accepted (#1790, its first part: acceptance criteria 1 and 2). The issue
 - The scope line "evaluation, checks and exports read a blob only through the revision's listing" is open: this check compares the listing with what the revision needs, and no read is routed through the listing yet.
 - A pack version this build lacks is not listed. `pack_missing` reports it as before; how a missing entry is listed and blocks is acceptance criterion 8.
 - The roles `library`, `program`, `table` and `document` and `made_from` are later parts of #1790.
-- A patch that changes only values must name the same listing as the revision before it (criterion 4). The listing holds its `rev`, as the issue gives its fields, so two revisions never share a hash as it stands: that part has to settle whether a kept listing keeps the `rev` that first wrote it.
+- A patch that changes only values must name the same listing as the revision before it (criterion 4). ADR 0182 settles how: a kept listing keeps the `rev` that first wrote it.
 - On a document several writers share, the listing's `rev` is the newest revision's, which can be later than the one a show at an earlier time presents.

@@ -208,7 +208,6 @@
   "tests/acceptance/1786/twins/spring_held_over_substeps",
   "tests/acceptance/1786/twins/spring_without_mass",
   "tests/acceptance/1786/twins/tear_at_twice_strain",
-  "tests/acceptance/1790/twins/test-closure-lister-follows-nothing",
   "tests/acceptance/1802/twins/listing-without-decide-by",
   "tests/acceptance/1802/twins/listing-without-preview-since",
   "tests/acceptance/1802/twins/note-drops-one",
