@@ -8,7 +8,7 @@ const PAD_CELLS: f64 = 2.0;
 const THINNEST: f64 = 8.0;
 const MOST_CELLS: u32 = 64;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Field {
     pub n: u32,
     pub values: Vec<f32>,

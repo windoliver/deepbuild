@@ -3381,9 +3381,6 @@ impl Renderer {
         self.log_new();
     }
 
-    /// The core targets this frame reads (#431), made at the internal size, and their draws:
-    /// velocity from the scene's evaluations at t ± s/2 (no travel where it has none), emission
-    /// from every opaque solid's set.
     fn prepare_core(&mut self, device: &Device, scene: &Scene, edges: bool) {
         let Some((size, linear, depth)) = self
             .targets
@@ -3628,8 +3625,6 @@ impl Renderer {
     ) {
         self.crop = scene.crop;
         self.planted_per_item(device, scene);
-        // See-through parts reorder as the camera moves, so a frame holding one prepares whole;
-        // so does one whose level of detail the view chooses (#425).
         if self.planted.encodes_every_frame
             || self.rays.on
             || self.sdf.on
@@ -4176,8 +4171,6 @@ impl Renderer {
             rays,
             sdf,
         );
-        // A sun shades the solids by its direction and illuminance (w: E ÷ π, the radiance a white
-        // surface facing it reflects); with none, the view's own key light, w 0.
         let (toward, w) = match &scene.sun {
             Some(s) => (s.toward, s.illuminance / std::f64::consts::PI),
             None => (LIGHT, 0.0),
