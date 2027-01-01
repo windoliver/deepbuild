@@ -60,14 +60,24 @@ export const effectsLook = () => ({ ...JSON.parse(readFileSync(EFFECTS_LOOK, 'ut
 
 export const unlayered = ({ layers, items, ...doc }) => ({ ...doc, items: Object.fromEntries(Object.entries(items).map(([id, { layer, ...item }]) => [id, item])) });
 
-export function effectTimes(run, dir, size, document = effectsDoc(size)) {
+function timedFrames(run, dir, size, document) {
   const doc = join(dir, `effects-${size[0]}.json`);
   writeFileSync(doc, JSON.stringify(document));
   const look = effectsLook();
   const [answer] = run('deep-gpu', 'run', [JSON.stringify({ out: dir, calls: [{ call: 'view3d', doc, look, size, frames: 60, fps: 60, selection: ['lamp'], timings: true }] })]);
   const reply = answer.replies?.[0];
   if (!reply?.frames || reply.code) throw Error(`deep-gpu view3d answered ${JSON.stringify(answer).slice(0, 1500)}`);
+  return reply.frames.slice(10);
+}
+
+export function effectTimes(run, dir, size, document = effectsDoc(size)) {
   const by = {};
-  for (const f of reply.frames.slice(10)) for (const [name, ms] of Object.entries(f.passes_ms ?? {})) (by[name] ??= []).push(ms * 1e6);
+  for (const f of timedFrames(run, dir, size, document)) for (const [name, ms] of Object.entries(f.passes_ms ?? {})) (by[name] ??= []).push(ms * 1e6);
   return Object.fromEntries(Object.entries(by).map(([k, v]) => [k, median(v)]));
+}
+
+export function frameGpuNs(run, dir, size, document) {
+  const frames = timedFrames(run, dir, size, document).map((f) => f.gpu_ms * 1e6);
+  if (!frames.every(Number.isFinite)) throw Error('deep-gpu view3d gave a frame without its GPU time');
+  return median(frames);
 }

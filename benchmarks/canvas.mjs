@@ -15,7 +15,7 @@ import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, showpiec
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
-import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, BOX_VERTICES, ballVertices, puffedEffectsDoc, sceneDoc, unlayered } from './effects-scene.mjs';
+import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, frameGpuNs, BOX_VERTICES, ballVertices, puffedEffectsDoc, sceneDoc, unlayered } from './effects-scene.mjs';
 import { costsFit, drawReading as at, fitDraws, fitPass, frameShares } from './pass-fit.mjs';
 import { coveredTerm, DRAWS_SIZE, PASS_SIZES, passTerms, pixelsNs } from './pass-terms.mjs';
 
@@ -257,13 +257,17 @@ const COVERED_SIZE = [1920, 1080];
 const COVERED_DEPTHS = [1, 2, 4, 8];
 const FRAME_WIDE_PX = 2400;
 
+const withoutPuffs = ({ items: { sparks, ...items }, ...doc }) => ({ ...doc, items });
+
 function particlesCovered(dir, term) {
   const px = COVERED_SIZE[0] * COVERED_SIZE[1];
   const charged = term.ns_per_pass + pixelsNs(term, px);
   const readings = COVERED_DEPTHS.map((depth) => {
-    const ns = effectTimes(run, dir, COVERED_SIZE, puffedEffectsDoc(COVERED_SIZE, depth, FRAME_WIDE_PX))[PARTICLES];
+    const bare_ns = frameGpuNs(run, dir, COVERED_SIZE, withoutPuffs(puffedEffectsDoc(COVERED_SIZE, depth, FRAME_WIDE_PX)));
+    const frame_ns = frameGpuNs(run, dir, COVERED_SIZE, puffedEffectsDoc(COVERED_SIZE, depth, FRAME_WIDE_PX));
+    const ns = frame_ns - bare_ns;
     const covered = depth * px;
-    return { depth, covered, ns, ns_past_terms: ns - charged, ns_per_covered_px: (ns - charged) / covered };
+    return { depth, covered, frame_ns, bare_ns, ns, ns_past_terms: ns - charged, ns_per_covered_px: (ns - charged) / covered };
   });
   return { ns_per_covered_px: coveredTerm(PARTICLES, readings), charged_ns: charged, readings };
 }
