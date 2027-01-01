@@ -1063,6 +1063,38 @@
       "approval": "the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\". \"Yes, retire both\" was typed in the #6519 session on 2026-12-31 to \"Allow the scripts/known-failures.json edit retiring first-draft Q3 and Q6?\", told that redrafts b and c hold Q3, redrafts b and d hold Q6, and the first-draft files stay unedited.",
       "redraft": "tests/acceptance/6519-redraft-d/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/324/size.test.ts › AC1 #324.5829869b a change ten times the usual size: sent back once with the numbers, then one taste call, never FAIL › AC1 #324.5829869b 189 lines over 12 files against a usual 17 lines for a feature: stop 1 sent back with both numbers and \"cut it to what the issue needs, or say why each part is needed\", stop 2 one taste call, stop 3 nothing more, no FAIL",
+      "note": "",
+      "reason": "retired by #324: criterion 1 (#324.5829869b) is held by the two blind redrafts tests/acceptance/324-redraft-a/size.test.ts and tests/acceptance/324-redraft-b/size.test.ts, which pass on main 1965ab4fbd (Spark run redrafts1). This first draft only trusts its repo and never approves its checks. Since eaaf19155f (#1833) no stop is held or sized before that approval, so it fails on main at \"stop 1 was let through\" (diagfigure1); the same test passes once the checks are approved (diagtwo1). The file is kept unedited. It still runs and reads as LISTED.",
+      "approval": "the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\". Both redrafts pass (RESULT redrafts1, 2027-01-01T17:58:21Z). No word of the owner's has been typed on this entry yet.",
+      "redraft": "tests/acceptance/324-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/324/outside.test.ts › AC3 #324.c3d7daec a dependency or top-level folder outside the plan is listed in the claim with where it came from › AC3 #324.c3d7daec left-pad (the plan names only dayjs) is listed with package.json or its Edit, and the new folder vendor with vendor/pad.js or its Write",
+      "note": "",
+      "reason": "retired by #324: criterion 3 (#324.c3d7daec) is held by the two blind redrafts tests/acceptance/324-redraft-a/outside.test.ts and tests/acceptance/324-redraft-b/outside.test.ts, which pass on main 1965ab4fbd (Spark run redrafts1). This first draft only trusts its repo and never approves its checks. Since eaaf19155f (#1833) no stop is held or sized before that approval, so it fails on main at \"the claim must list it\" (diagfigure1); the same test passes once the checks are approved (diagtwo1). The file is kept unedited. It still runs and reads as LISTED.",
+      "approval": "the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\". Both redrafts pass (RESULT redrafts1, 2027-01-01T17:58:21Z). No word of the owner's has been typed on this entry yet.",
+      "redraft": "tests/acceptance/324-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/324/unreached.test.ts › AC4 #324.a94619b4 changed files neither the plan nor a check reaches: listed, sent back once, then one taste call with the diff › AC4 #324.a94619b4 src/billing.js is listed apart from src/auth.js and src/clock.js, sent back at stop 1, then one taste call with its diff at stop 2, nothing more at stop 3",
+      "note": "",
+      "reason": "retired by #324: criterion 4 (#324.a94619b4) is held by the two blind redrafts tests/acceptance/324-redraft-a/unreached.test.ts and tests/acceptance/324-redraft-b/unreached.test.ts, which pass on main 1965ab4fbd (Spark run redrafts1). This first draft only trusts its repo and never approves its checks. Since eaaf19155f (#1833) no stop is held or sized before that approval, so it fails on main at \"the claim must list it\" (diagfigure1); the same test passes once the checks are approved (diagtwo1). The file is kept unedited. It still runs and reads as LISTED.",
+      "approval": "the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\". Both redrafts pass (RESULT redrafts1, 2027-01-01T17:58:21Z). No word of the owner's has been typed on this entry yet.",
+      "redraft": "tests/acceptance/324-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/324/figure.test.ts › AC5 #324.96d43bd6 a figure claim's extra changes are listed by ID, sent back once, then one taste call; the asked-for axis never listed › AC5 #324.96d43bd6 relabeling axis-y while recoloring both series and moving the legend: series-revenue, series-cost, legend listed and sent back at stop 1, one taste call at stop 2, axis-y never listed, no FAIL",
+      "note": "",
+      "reason": "retired by #324: criterion 5 (#324.96d43bd6) is held by the two blind redrafts tests/acceptance/324-redraft-a/figure.test.ts and tests/acceptance/324-redraft-b/figure.test.ts, which pass on main 1965ab4fbd (Spark run redrafts1). This first draft only trusts its repo and never approves its checks. Since eaaf19155f (#1833) no stop is held or sized before that approval, so it fails on main at \"the claim must list series-revenue, series-cost, legend\" (diagfigure1); the same test passes once the checks are approved (diagtwo1). The file is kept unedited. It still runs and reads as LISTED.",
+      "approval": "the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\". Both redrafts pass (RESULT redrafts1, 2027-01-01T17:58:21Z). No word of the owner's has been typed on this entry yet.",
+      "redraft": "tests/acceptance/324-redraft-a/",
+      "retired": true
     }
   ]
 }
