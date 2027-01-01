@@ -931,8 +931,8 @@ impl CanvasSide {
         scale: f64,
         played: Vec<Value>,
     ) -> Turn {
-        if doc.is_some() && lacks_a_file(&reply) {
-            self.calls.pop();
+        if doc.is_some() && reply["outcome"] == "refused" {
+            self.keep_refused(&reply);
         }
         let presented = match doc {
             // #1415: a patch that changed nothing made no revision to present, nor did one that
@@ -959,6 +959,20 @@ impl CanvasSide {
         )
     }
 
+    fn keep_refused(&mut self, reply: &Value) {
+        let Some(mut call) = self.calls.newest_first().next() else {
+            return;
+        };
+        if call["call"] != "deep_show" && call["call"] != "deep show" {
+            return;
+        }
+        self.calls.pop();
+        if reply.get("rev").is_some() {
+            call["refused"] = json!(true);
+            self.calls.push(call);
+        }
+    }
+
     fn taken_back(&mut self, hub: &hub::Hub, doc: &str, played: Vec<Value>) -> Turn {
         self.calls.pop();
         self.shown_at.remove(doc);
@@ -974,11 +988,6 @@ impl CanvasSide {
             json!({"ok": true, "reply": reply, "presented": null, "held": held, "played": played}),
         )
     }
-}
-
-fn lacks_a_file(reply: &Value) -> bool {
-    let mut issues = reply["issues"].as_array().into_iter().flatten();
-    reply["outcome"] == "refused" && issues.any(|i| i["code"] == "asset_missing")
 }
 
 impl hub::Hub<'_> {

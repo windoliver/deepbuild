@@ -5,11 +5,15 @@ use serde_json::{json, Value};
 
 const DOC: &str = "01JB1790D00000000000000041";
 
-fn opened(evidence: &Store) -> Side {
-    Side::open(json!({"evidence": evidence.0, "record": {}, "packs": [],
+fn world(evidence: &Store, height: u32) -> Value {
+    json!({"evidence": evidence.0, "record": {}, "packs": [],
         "sessions": {"alpha": {"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}}},
-        "panels": {"main": {"rect": [0, 0, 320, 200]}},
-        "docs": {DOC: {"panel": "main"}}}))
+        "panels": {"main": {"rect": [0, 0, 320, height]}},
+        "docs": {DOC: {"panel": "main"}}})
+}
+
+fn opened(evidence: &Store) -> Side {
+    Side::open(world(evidence, 200))
 }
 
 fn board(image: &str) -> Value {
@@ -159,40 +163,66 @@ fn a_map_that_was_already_gone_may_move_to_another_item() {
     let mut side = opened(&evidence);
     let worn = scene(json!({"occlusion": "a1".repeat(32)}));
     side.line(shown(worn.clone()));
-    let mut renamed = worn;
-    let items = renamed["items"].as_object_mut().expect("its items");
-    let mut sheet = items.remove("paper").expect("the material");
+    let mut changed = worn;
+    let mut sheet = changed["items"]["paper"].clone();
     sheet["id"] = json!("sheet");
-    items.insert("sheet".into(), sheet);
-    items["card"]["material"] = json!("sheet");
-    let moved = side.line(shown(renamed));
+    sheet["name"] = json!("sheet");
+    sheet["order"] = json!("a3");
+    changed["items"]["sheet"] = sheet;
+    changed["items"]["paper"]["params"]["maps"] = json!({});
+    changed["items"]["card"]["material"] = json!("sheet");
+    let moved = side.line(shown(changed));
     assert_eq!(moved["reply"]["outcome"], "presented", "{moved}");
     assert_eq!(moved["reply"]["rev"], 2, "{moved}");
 }
 
-#[test]
-fn a_show_that_adds_shapes_named_by_their_record_which_the_store_lacks_is_refused_at_the_record() {
-    let evidence = Store::new("1790-by-record");
+fn film(more: Value) -> Value {
+    let mut film = json!({"format": 1, "profile": "film", "title": "A film", "description": "A film that plays a take.",
+        "size": [320, 180], "camera": "cam", "requires": {"modules": {"media": "^1"}},
+        "transport": {"frame_rate": [24, 1], "span": "2s", "sample_rate": 48_000},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {
+                "projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+            "mover": {"id": "mover", "kind": "rect@1", "name": "Mover", "order": "a1", "params": {
+                "box": [0, 60, 40, 40], "paint": {"fill": {"role": "accent"}}}}}});
+    let held = film.as_object_mut().expect("a document");
+    held.extend(more.as_object().expect("its parts").clone());
+    film
+}
+
+fn is_refused_at_the_record_of_its_missing_take(test: &str, more: impl Fn(&str, Value) -> Value) {
+    let evidence = Store::new(&format!("1790-{test}"));
     let mut side = opened(&evidence);
-    let map = json!({"format": 1, "profile": "figure", "title": "A map", "description": "A map of some land.",
-        "size": [320, 200], "requires": {"modules": {"geo": "^1", "data": "^1"}},
-        "items": {"map": {"id": "map", "kind": "projection@1", "name": "Map", "order": "a0",
-            "params": {"kind": "equirectangular", "center": [110, 34], "scale": 0.5}, "at": {"pos": [160, 100, 0]}}}});
-    let first = side.line(shown(map.clone()));
+    let first = side.line(shown(film(json!({}))));
     assert_eq!(first["reply"]["outcome"], "presented", "{first}");
 
-    let mut landed = map;
     let gone = "a2".repeat(32);
-    landed["assets"] = json!({"land": {"sha256": gone,
-        "license": {"id": "cc0", "terms": "CC0 1.0", "shareable": true, "credit": "a #1790 test fixture"}}});
-    landed["items"]["land"] = json!({"id": "land", "kind": "marks@1", "name": "Land", "order": "a1", "params": {
-        "mark": "regions", "shapes": "land", "borders": [{"by": "key", "paint": {"stroke": {"role": "ink", "width": 1}}}]}});
-    let refused = side.line(shown(landed));
+    let license = json!({"id": "cc0", "terms": "CC0 1.0", "shareable": true, "credit": "a #1790 test fixture"});
+    let mut played = more(&gone, license.clone());
+    played["assets"] = json!({"take": {"sha256": gone, "license": license}});
+    let refused = side.line(shown(film(played)));
     assert_eq!(refused["reply"]["outcome"], "refused", "{refused}");
     let issue = &refused["reply"]["issues"][0];
     assert_eq!(issue["code"], "asset_missing", "{refused}");
-    assert_eq!(issue["path"], "assets/land/sha256");
+    assert_eq!(issue["path"], "assets/take/sha256", "{refused}");
     assert_eq!(issue["actual"], json!(gone));
+    assert_eq!(refused["presented"], Value::Null, "nothing to record");
+}
+
+#[test]
+fn a_show_that_adds_a_spoken_line_whose_take_the_store_lacks_is_refused_at_its_record() {
+    is_refused_at_the_record_of_its_missing_take("spoken-line", |_, license| {
+        json!({"script": {"narrator": {"name": "A tone", "license": license},
+            "lines": {"l1": {"t": "0.2s", "text": "one two", "recording": {"asset": "take"}}},
+            "captions": {"profile": "netflix-en-adult"}}})
+    });
+}
+
+#[test]
+fn a_show_that_adds_a_strip_whose_take_the_store_lacks_is_refused_at_its_record() {
+    is_refused_at_the_record_of_its_missing_take("strip", |take, _| {
+        json!({"strips": {"voice": {"track": 1, "src": take, "start": "1s", "in": "0s", "out": "0.5s"}}})
+    });
 }
 
 #[test]
@@ -230,8 +260,98 @@ fn a_change_refused_for_a_missing_file_stays_refused_when_the_kept_calls_play_ag
     let in_the_way = evidence.0.join(&name[..2]);
     std::fs::write(&in_the_way, "a file where its folder goes").expect("the folder isn't there");
     let unwritten = side.line(third);
-    assert_eq!(unwritten["reply"]["code"], "evidence_unwritable", "{unwritten}");
+    assert_eq!(
+        unwritten["reply"]["code"], "evidence_unwritable",
+        "{unwritten}"
+    );
     let held = side.line(json!({"call": {"call": "presented", "doc": DOC}}));
     assert_eq!(held["presented"]["rev"], 2, "{held}");
     assert_eq!(held["presented"]["hash"], applied["presented"]["hash"]);
+}
+
+fn a_refused_show_stays_refused_once_its_file_is_there(
+    test: &str,
+    first: Value,
+    file: &[u8],
+    naming: impl Fn(&str) -> Value,
+    code: &str,
+) {
+    let evidence = Store::new(&format!("1790-{test}"));
+    let sha = common::put(&evidence.0, file);
+    std::fs::remove_file(evidence.0.join(&sha[..2]).join(&sha[2..])).expect("the file goes");
+    let mut side = opened(&evidence);
+    let shown_first = side.line(shown(first));
+    assert_eq!(
+        shown_first["reply"]["outcome"], "presented",
+        "{shown_first}"
+    );
+    let refused = side.line(shown(naming(&sha)));
+    assert_eq!(refused["reply"]["outcome"], "refused", "{refused}");
+    assert_eq!(refused["reply"]["issues"][0]["code"], code, "{refused}");
+    let renamed = set(
+        "01JB1790P00000000000000081",
+        1,
+        "card",
+        "name",
+        json!("A card"),
+    );
+    let applied = side.line(renamed);
+    assert_eq!(applied["reply"]["outcome"], "applied", "{applied}");
+
+    common::put(&evidence.0, file);
+    side.takes(world(&evidence, 240));
+    let held = side.line(json!({"call": {"call": "presented", "doc": DOC}}));
+    let (held, recorded) = (&held["presented"], &applied["presented"]);
+    assert_eq!(
+        (&held["rev"], &held["hash"]),
+        (&recorded["rev"], &recorded["hash"])
+    );
+}
+
+#[test]
+fn a_show_refused_for_a_missing_map_stays_refused_and_keeps_its_number_when_played_again() {
+    let first = scene(json!({}));
+    let naming = |map: &str| scene(json!({"occlusion": map}));
+    a_refused_show_stays_refused_once_its_file_is_there(
+        "map-stays",
+        first,
+        &white(),
+        naming,
+        "asset_missing",
+    );
+}
+
+#[test]
+fn a_show_refused_for_a_missing_terminal_recording_stays_refused_when_played_again() {
+    let recording = format!(
+        "{}\n{}\n",
+        json!({"cols": 20, "rows": 4}),
+        json!({"at": 352_800_000, "text": "step 1\r\n"})
+    );
+    let colors = [
+        "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+    ];
+    let ansi: Vec<String> = ["term_", "term_bright_"]
+        .iter()
+        .flat_map(|set| colors.map(|color| format!("{set}{color}")))
+        .collect();
+    let naming = |sha: &str| {
+        let mut played = board("a");
+        played["transport"] = json!({"span": "3s", "frame_rate": [30, 1]});
+        played["requires"] = json!({"modules": {"cells": "^1"}});
+        played["assets"]["recording"] = json!({"sha256": sha, "license": played["assets"]["image"]["license"]});
+        played["items"]["run"] = json!({"id": "run", "kind": "cells@1", "name": "Test run", "order": "a1", "at": {"pos": [16, 16, 0]},
+            "params": {"size": {"cols": 20, "rows": 4, "cell": [8, 16]},
+                "font": {"family": "mono", "size": 13, "fallback": [], "ligatures": false},
+                "palette": {"fg": "ink", "bg": "ground", "ansi": ansi, "truecolor": true},
+                "play": {"asset": sha, "start": "0s", "in": 0, "rate": [1, 1]}}});
+        played
+    };
+    a_refused_show_stays_refused_once_its_file_is_there(
+        "recording-stays",
+        board("a"),
+        recording.as_bytes(),
+        naming,
+        "unknown_asset",
+    );
 }
