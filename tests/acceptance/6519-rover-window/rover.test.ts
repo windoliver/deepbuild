@@ -3,11 +3,12 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { REPO, TIMEOUT, appDriven, cleanUpAfterTheFile, hubShowing, inputsSent, keyOf, onAScreenThatDraws, sentText, shownToTheApp, stopHub, useApp, type JsonObject } from '../5805/helpers.ts';
+import { REPO, TIMEOUT, appDriven, cleanUpAfterTheFile, hubShowing, inputsSent, keyOf, onAScreenThatDraws, press, release, sentText, shownToTheApp, stopHub, useApp, type JsonObject } from '../5805/helpers.ts';
 
 const DOC = '01JB6519R0VER0000000000001';
 const RECT: [number, number, number, number] = [0, 0, 640, 360];
 const WINDOW: [number, number] = [640, 360];
+const FOCUS_MS = 1000;
 const BEFORE_MS = 1500;
 const SPACE_MS = 2000;
 const AFTER_MS = 3500;
@@ -33,7 +34,7 @@ describe('the rover page in the real app window, before and after Space', () => 
       mkdirSync(kept, { recursive: true });
       writeFileSync(join(kept, sha(program).slice(2)), program);
       const shown = await shownToTheApp(hub, DOC, document);
-      const report = await appDriven(ctx, bin, { hub, window: WINDOW, runMs: AFTER_MS + 1000, shown, inputs: [keyOf(SPACE_MS, 'Space', 'down'), keyOf(SPACE_MS + 100, 'Space', 'up')], captureMs: [BEFORE_MS, AFTER_MS] });
+      const report = await appDriven(ctx, bin, { hub, window: WINDOW, runMs: AFTER_MS + 1000, shown, inputs: [press(FOCUS_MS, [320, 180]), release(FOCUS_MS + 30, [320, 180]), keyOf(SPACE_MS, 'Space', 'down'), keyOf(SPACE_MS + 100, 'Space', 'up')], captureMs: [BEFORE_MS, AFTER_MS] });
       const captured = report.frames.filter((f) => f.capture !== null);
       const pictures = captured.map((f, k) => {
         const file = join(out, `${side}-${k === 0 ? 'before' : 'after'}.png`);
