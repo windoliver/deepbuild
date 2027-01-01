@@ -527,7 +527,7 @@ export class HubCanvas {
     // The canvas core wrote the canonical document under its hash; the store's index takes it, origin from the binding.
     await this.options.evidence.stored(await this.options.store().connect(session ? { role: 'agent', session } : { role: 'deepbuild', via: 'job' }).put({
       bytes: new Uint8Array(readFileSync(join(this.options.root.evidence, hash.slice(0, 2), hash.slice(2)))), kind: 'canvas.revision', source: `doc:${String(p.doc)}`,
-      redaction: 'complete', license: { name: 'session', allows: [] },
+      redaction: 'complete', license: { name: 'session', allows: [] }, inPlace: true,
     }), "the revision's canonical document");
     const listing = typeof p.closure === 'string' ? [p.closure] : [];
     await this.options.store().sync([hash, ...(await Promise.all(listing.map((sha) => this.savedWith(sha)))).flat()]);

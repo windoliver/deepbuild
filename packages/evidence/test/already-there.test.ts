@@ -16,18 +16,18 @@ async function putOverAFileHolding(found: Uint8Array): Promise<{ before: bigint;
     writeFileSync(file, found);
     const before = statSync(file, { bigint: true }).ino;
     const store = await openEvidenceStore({ root });
-    const put = await store.connect({ role: 'deepbuild', via: 'job' }).put({ bytes: BYTES, kind: 'file', source: 'test', redaction: 'complete', license: { name: 'session', allows: [] } });
+    const put = await store.connect({ role: 'deepbuild', via: 'job' }).put({ bytes: BYTES, kind: 'file', source: 'test', redaction: 'complete', license: { name: 'session', allows: [] }, inPlace: true });
     expect(put.status).toBe('stored');
     return { before, after: statSync(file, { bigint: true }).ino, held: readFileSync(file) };
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
-it('a file another process stored whole is taken as it is, not written again', async () => {
+it('a file said to be in place, and whole, is taken as it is, not written again', async () => {
   const { before, after } = await putOverAFileHolding(BYTES);
   expect(after).toBe(before);
 });
 
-it('a file a crash left torn is replaced by the whole one', async () => {
+it('a file said to be in place, which a crash left torn, is replaced by the whole one', async () => {
   const { held } = await putOverAFileHolding(BYTES.subarray(0, 5));
   expect(held).toEqual(BYTES);
 });
