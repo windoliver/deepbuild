@@ -18,6 +18,7 @@ The Scope asks that every file a revision adds is synced with its folder before 
 ## Consequences
 
 - A hub killed between the reply and the event loses a revision it had answered. Before, only a power cut did.
-- When a sync fails after the reply, the revision isn't recorded, and the hub's log says so. The core still holds it until it is started again.
+- When a sync or the append fails after the reply, the revision isn't recorded, though the core holds it and the screen shows it until the hub starts again. The hub's log says so, and the session that showed it is told, the way it is told when the app can't draw a revision (`tellUnsaved`). A document check of it reads `BLOCKED`, `revision_unrecorded`, so no claim passes on it. The hub doesn't try again by itself: showing the document again saves it.
+- A revision shown by a person with `deep show`, which no session made, has only the log line.
 - An event of the same session can land in the log before the revision's own. The revision's `ts` is the time of its reply.
 - After a failed write the next call pays for playing the kept calls again.
