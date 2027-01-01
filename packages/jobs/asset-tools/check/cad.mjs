@@ -1,5 +1,6 @@
 import { readAccessor, readGlb, worldMatrices } from '../mesh/gltf.mjs';
 import { readOcc, readStep, readUsd } from './brep.mjs';
+import { counted } from './shading.mjs';
 
 const UNIT = { m: 1, cm: 0.01, mm: 0.001, in: 0.0254 };
 const STATES = ['pass', 'fail', 'invalid', 'blocked', 'inconclusive', 'running', 'needs_you', 'stale', 'idle'];
@@ -31,6 +32,7 @@ function nodesOf(bytes) {
     if (!mesh) continue;
     const points = [];
     const faces = [];
+    const groups = [];
     const colors = new Set();
     for (const p of mesh.primitives ?? []) {
       if ((p.mode ?? 4) !== 4) continue;
@@ -38,14 +40,31 @@ function nodesOf(bytes) {
       const base = points.length;
       for (let i = 0; i < pos.length; i += 3) points.push([0, 1, 2].map((r) => m[r] * pos[i] + m[4 + r] * pos[i + 1] + m[8 + r] * pos[i + 2] + m[12 + r]));
       const idx = p.indices === undefined ? Array.from({ length: pos.length / 3 }, (_, i) => i) : Array.from(readAccessor(glb, p.indices).values);
+      const from = faces.length;
       for (let t = 0; t + 2 < idx.length; t += 3) faces.push([base + idx[t], base + idx[t + 1], base + idx[t + 2]]);
+      groups.push({ part: p.extras?.part, from, to: faces.length });
       const factor = p.material === undefined ? undefined : glb.json.materials?.[p.material]?.pbrMetallicRoughness?.baseColorFactor ?? [1, 1, 1, 1];
       colors.add(factor ? hexOf(factor) : null);
     }
-    out.push({ name: node.name ?? '', points, faces, colors: [...colors] });
+    out.push({ name: node.name ?? '', mesh: node.mesh, meshName: mesh.name, points, faces, groups, colors: [...colors] });
   }
   return out;
 }
+
+function bodiesOf(nodes, known) {
+  const seen = new Map();
+  for (const node of nodes) for (const g of node.groups) {
+    const id = g.part ?? (known.has(node.name) || node.meshName === undefined ? node.name : node.meshName);
+    const key = `${node.mesh}/${id}`;
+    if (!seen.has(key)) seen.set(key, { id, node: node.name, points: node.points, faces: node.faces.slice(g.from, g.to) });
+  }
+  return [...seen.values()];
+}
+const reportOf = (bytes) => {
+  const report = JSON.parse(Buffer.from(bytes).toString('utf8'));
+  return new Map((Array.isArray(report?.parts) ? report.parts : []).map((p) => [p.id, p]));
+};
+const cornersOf = (body) => [...new Set(body.faces.flat())].map((i) => body.points[i]);
 
 function readFile(from, bytes) {
   const text = Buffer.from(bytes).toString('utf8');
@@ -107,37 +126,79 @@ function openEdge(points, faces, weld) {
 
 export function meshHolds(params, mesh, reportBytes) {
   const nodes = nodesOf(mesh);
-  const report = JSON.parse(Buffer.from(reportBytes).toString('utf8'));
-  const parts = new Map((Array.isArray(report?.parts) ? report.parts : []).map((p) => [p.id, p]));
+  const parts = reportOf(reportBytes);
+  const bodies = bodiesOf(nodes, parts);
   const found = [];
+  if (!parts.size && !bodies.length) found.push('tessellate.mesh: the output holds zero bodies, so there is no volume to check');
+  for (const [id, part] of parts) {
+    const failed = Object.entries(part.features ?? {}).filter(([, f]) => f?.failed).map(([name]) => name);
+    if (failed.length || part.faces?.failed > 0) found.push(`tessellate.mesh: the body ${id}'s ${failed.length ? `face ${failed.join(', ')}` : `${part.faces.failed} faces`} failed to tessellate, and a partial mesh is never kept`);
+  }
   const total = nodes.reduce((s, n) => s + n.faces.length, 0);
   if (total > params.max_triangles) {
-    const most = nodes.reduce((a, b) => (b.faces.length > a.faces.length ? b : a));
-    found.push(`tessellate.mesh: the mesh holds ${total} triangles, past max_triangles ${params.max_triangles}; the body ${most.name} holds the most, ${most.faces.length}; fix: a larger error, such as ${larger(params.error)}`);
+    const most = bodies.reduce((a, b) => (b.faces.length > a.faces.length ? b : a));
+    found.push(`tessellate.mesh: the mesh holds ${total} triangles, past max_triangles ${params.max_triangles}; the body ${most.id} holds the most, ${most.faces.length}; fix: a larger error, such as ${larger(params.error)}`);
   }
-  const names = nodes.map((n) => n.name);
+  const names = bodies.map((n) => n.id);
   for (const name of names) {
     if (!ID.test(name)) found.push(`tessellate.mesh: the part ID ${JSON.stringify(name)} isn't sanitized to a–z, 0–9 and _`);
     else if (names.indexOf(name) !== names.lastIndexOf(name)) found.push(`tessellate.mesh: the part ID ${name} names two parts`);
     else if (!parts.has(name)) found.push(`tessellate.mesh: the part ${name} has no entry in the report`);
   }
-  for (const id of parts.keys()) if (!names.includes(id)) found.push(`tessellate.mesh: the report's part ${id} has no node in the mesh`);
-  for (const node of nodes) {
-    const part = parts.get(node.name);
+  for (const [id, part] of parts) if (!names.includes(id)) found.push(`tessellate.mesh: the report's part ${id} has no node in the mesh, so its mesh volume is 0 m³ against an exact volume of ${Number(part.exact?.volume ?? 0).toPrecision(6)} m³`);
+  for (const body of bodies) {
+    const part = parts.get(body.id);
     if (!part?.solid) continue;
-    const diagonal = diagonalOf(node.points);
-    const open = openEdge(node.points, node.faces, Math.max(diagonal * 1e-7, 1e-12));
-    if (open) found.push(`tessellate.mesh: the solid body ${node.name} isn't closed: its edge [${open.at[0].map((c) => +c.toPrecision(6))}]–[${open.at[1].map((c) => +c.toPrecision(6))}] has ${open.n} faces, not 2`);
+    const corners = cornersOf(body);
+    const diagonal = diagonalOf(corners);
     const exact = part.exact ?? {};
-    if (!(exact.volume > 0 && exact.area > 0 && exact.accuracy > 0 && exact.accuracy <= 1e-6)) {
-      found.push(`tessellate.mesh: the report gives the solid body ${node.name} no exact volume and area at a relative accuracy of 1e-6 or finer`);
-      continue;
+    const target = lengthOf(params.error, diagonal);
+    const measured = part.error?.measured ?? target;
+    if (measured > target) found.push(`tessellate.mesh: the body ${body.id}'s measured error ${measured.toPrecision(3)} m is past its target ${target.toPrecision(3)} m`);
+    if (!(exact.volume > 0 && exact.area > 0 && exact.accuracy > 0 && exact.accuracy <= 1e-6)) found.push(`tessellate.mesh: the report gives the solid body ${body.id} no exact volume and area at a relative accuracy of 1e-6 or finer`);
+    else {
+      const { volume } = measure(body.points, body.faces);
+      const bound = exact.accuracy * exact.volume + measured * exact.area;
+      if (Math.abs(volume - exact.volume) > bound) found.push(`tessellate.mesh: the body ${body.id}'s mesh holds ${volume.toPrecision(6)} m³, and its exact volume is ${exact.volume.toPrecision(6)} m³: ${Math.abs(volume - exact.volume).toPrecision(3)} m³ apart, past the bound ${bound.toPrecision(3)} m³`);
     }
-    const { volume } = measure(node.points, node.faces);
-    const bound = exact.accuracy * exact.volume + lengthOf(params.error, diagonal) * exact.area;
-    if (Math.abs(volume - exact.volume) > bound) found.push(`tessellate.mesh: the body ${node.name}'s mesh holds ${volume.toPrecision(6)} m³, and its exact volume is ${exact.volume.toPrecision(6)} m³: ${Math.abs(volume - exact.volume).toPrecision(3)} m³ apart, past the bound ${bound.toPrecision(3)} m³`);
+    const open = openEdge(body.points, body.faces, Math.max(diagonal * 1e-7, 1e-12));
+    if (open) found.push(`tessellate.mesh: the solid body ${body.id} isn't closed: its edge [${open.at[0].map((c) => +c.toPrecision(6))}]–[${open.at[1].map((c) => +c.toPrecision(6))}] has ${open.n} faces, not 2`);
   }
   return found;
+}
+
+function faceOf(part, corners) {
+  for (const [name, f] of Object.entries(part?.features ?? {})) {
+    const { origin, normal } = f?.params ?? {};
+    if (f?.surface !== 'plane' || !Array.isArray(origin) || !Array.isArray(normal)) continue;
+    const tol = Math.max(part.error?.target ?? 0, 1e-9);
+    if (corners.every((p) => Math.abs((p[0] - origin[0]) * normal[0] + (p[1] - origin[1]) * normal[1] + (p[2] - origin[2]) * normal[2]) <= tol * Math.hypot(...normal))) return name;
+  }
+  return undefined;
+}
+
+export function shadingHolds(mesh, reportBytes, plant) {
+  const answer = counted([], [['mesh', mesh, true]], plant);
+  const readings = Object.fromEntries(Object.entries(answer.output ?? {}).map(([d, n]) => [`shading.output.${d}`, n]));
+  if (answer.refused) return { found: [`the mesh probe refuses tessellate's output ${answer.refused.output}: ${answer.refused.why}, so geometry.shading doesn't read it`], readings };
+  const parts = reportOf(reportBytes);
+  const nodes = nodesOf(mesh);
+  const found = [];
+  for (const a of answer.added) {
+    const node = nodes.find((n) => n.name === a.part);
+    const bodies = node ? bodiesOf([node], parts) : [];
+    if (a.defect === 'boundary_edges' && bodies.length && bodies.every((b) => parts.get(b.id)?.solid === false)) continue;
+    const faces = new Set();
+    if (node && /_faces$/.test(a.defect)) for (const id of a.ids) {
+      const [p, f] = id.split(':').map(Number);
+      const corners = node.faces[node.groups[p].from + f].map((i) => node.points[i]);
+      const body = bodies.find((b) => b.id === (node.groups[p].part ?? b.id));
+      const face = faceOf(parts.get(body?.id), corners);
+      if (face) faces.add(`${body.id}#${face}`);
+    }
+    found.push(`geometry.shading: the part ${a.part} holds ${a.defect} ${a.count} at ${a.ids.join(', ')}${faces.size ? `, on the face ${[...faces].join(', ')}` : ''}, and a tessellate job's input has no mesh and so no defect`);
+  }
+  return { found, readings };
 }
 
 const linear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
