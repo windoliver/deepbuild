@@ -250,3 +250,64 @@ pub(crate) fn read_half(device: &Device, t: &wgpu::Texture, size: [u32; 2]) -> O
             .collect(),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    use super::{read_back, read_back_u32};
+    use deep_gpu::device::{Backend, Gpu};
+
+    const WROTE: u32 = 7;
+    const ROUNDS: usize = 4000;
+
+    #[test]
+    fn a_count_reads_back_while_another_thread_holds_up_the_devices_callbacks() {
+        let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+        let device = gpu.device();
+        let buffer = |usage| {
+            device.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("a shared device's count"),
+                size: 4,
+                usage: usage | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let count = buffer(wgpu::BufferUsages::COPY_SRC);
+        device.queue.write_buffer(&count, 0, &WROTE.to_le_bytes());
+        let slow = buffer(wgpu::BufferUsages::MAP_READ);
+        let read = AtomicBool::new(false);
+        let wrong: Vec<(usize, u32)> = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while !read.load(Ordering::Relaxed) {
+                    slow.slice(..).map_async(wgpu::MapMode::Read, |_| {
+                        std::thread::sleep(Duration::from_micros(200));
+                    });
+                    let _ = deep_gpu::wait::poll(&device.device, "a slow callback");
+                    slow.unmap();
+                }
+            });
+            let wrong = (0..ROUNDS)
+                .map(|round| (round, read_back_u32(&device, &count)))
+                .filter(|(_, got)| *got != WROTE)
+                .collect();
+            read.store(true, Ordering::Relaxed);
+            wrong
+        });
+        assert!(
+            wrong.is_empty(),
+            "{} of {ROUNDS} counts read back wrong, the first (round, read) {:?}",
+            wrong.len(),
+            wrong.first()
+        );
+    }
+
+    #[test]
+    fn a_lost_device_reads_back_nothing() {
+        let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+        let device = gpu.device();
+        device.force_loss();
+        assert!(read_back(&device, "a lost device's bytes", 4, |_, _| {}).is_none());
+    }
+}
