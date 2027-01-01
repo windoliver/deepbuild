@@ -110,7 +110,7 @@ impl Player {
             added: Vec::new(),
             air: Vec::new(),
             voice: vec![0.0; n],
-            warps: std::collections::HashMap::new(),
+            warps: std::collections::BTreeMap::new(),
         };
         p.air = vec![Aired::default(); p.mix.strips.len()];
         p.seek_graph(lead);
