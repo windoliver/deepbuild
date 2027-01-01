@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/scope.ts": [
+    {
+      "find": ["    const unreached = !files.length ? [] : s.reached ? m.files.map((f) => f.path).filter((p) => !inPlan(p) && !s.reached!.includes(p)) : null;"],
+      "wrong": ["    const unreached = !files.length ? [] : s.reached ? m.files.map((f) => f.path).filter((p) => !inPlan(p)) : null;"]
+    }
+  ]
+}
