@@ -19,6 +19,7 @@ import { retain } from './retention.js';
 import { HELD_OUT } from './variants.js';
 
 import { LogReads } from './log-reads.js';
+import type { HubCanvas } from './hub-canvas.js';
 
 import type { Root } from './paths.js';
 
@@ -35,7 +36,7 @@ readonly root: Root;
 readonly store: EvidenceStore;
 readonly durable: Durable;
 readonly record: RecordStore;
-readonly raw: RecordStore['raw'];
+readonly canvasSide: Pick<HubCanvas, 'revisionsRead'>;
 readonly checkouts: Checkouts;
 readonly now: () => number;
 readonly spaces: WorkspaceService;
@@ -141,7 +142,7 @@ export class EvidenceAccess {
   /** The retention pass (retention.ts). */
   async retain(): Promise<void> {
     await retain({
-      raw: this.options.services.raw, store: this.options.services.store, checkouts: this.options.services.checkouts, cited: async (among) => new Set([...await citedEvidence(this.options.services.record, this.options.services.now(), among), ...await this.options.services.spaces.pinned(among)]), keepNothing: this.options.settings.plant === 'empty-cited',
+      raw: this.options.services.canvasSide.revisionsRead, store: this.options.services.store, checkouts: this.options.services.checkouts, cited: async (among) => new Set([...await citedEvidence(this.options.services.record, this.options.services.now(), among), ...await this.options.services.spaces.pinned(among)]), keepNothing: this.options.settings.plant === 'empty-cited',
       removed: (sha256) => this.options.events.appendCore('evidence.removed', { sha256 }),
     });
   }

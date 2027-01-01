@@ -280,7 +280,7 @@ export class Core {
   private async play(call: Record<string, unknown>): Promise<Record<string, unknown>> {
     const piece = String(call.piece);
     const at = piece.lastIndexOf('@');
-    const [row] = (await this.raw(`SELECT json_extract(data, '$.hash') AS hash FROM events WHERE kind = 'doc.patched' AND subject = ? AND json_extract(data, '$.rev') = ? LIMIT 1`, [`doc:${piece.slice(0, at)}`, Number(piece.slice(at + 1))])) as { hash: string }[];
+    const [row] = (await this.canvasSide.revisionsRead(`SELECT json_extract(data, '$.hash') AS hash FROM events WHERE kind = 'doc.patched' AND subject = ? AND json_extract(data, '$.rev') = ? LIMIT 1`, [`doc:${piece.slice(0, at)}`, Number(piece.slice(at + 1))])) as { hash: string }[];
     if (!row) return { ok: false, error: { code: 'not_found', message: `no revision ${piece} is recorded` } };
     const document = JSON.parse(readFileSync(join(this.root.evidence, row.hash.slice(0, 2), row.hash.slice(2)), 'utf8')) as Record<string, unknown>;
     const { piece: _piece, ...run } = call;
@@ -477,7 +477,7 @@ export class Core {
       unresolved: (claim, targets) => this.judging.unresolvedTargets.set(claim, targets),
     });
     this.sizing = new SizeScope({
-      raw: this.raw, append: (connection, input) => this.append(connection, input),
+      raw: this.canvasSide.revisionsRead, append: (connection, input) => this.append(connection, input),
       connection: (session, agent) => this.connection('core', { session, agent }), asks: () => this.asks, now: this.now,
       pin: (cwd, question) => this.mcp.pinOf(cwd, question), keep: (bytes, source) => this.control.keep(bytes, source), scopeOf: (task) => this.tasks.scopeOf(task),
       evidence: this.root.evidence, accepted: options.accepted, onHost: (session) => this.state.sessionHosts.has(session),
