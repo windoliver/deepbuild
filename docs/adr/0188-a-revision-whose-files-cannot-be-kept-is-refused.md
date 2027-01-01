@@ -10,16 +10,18 @@ A document or a listing the canvas core couldn't write was still answered as `pr
 
 - **A document or listing that can't be written is refused, `evidence_unwritable`.** `crates/deep-show/src/canvas_side.rs`, `taken_back`. The core lets go of the call and of the hub that played it, and plays the kept calls again, so the revision before it is current. The refused call took no number: sent again, it gets the number it would have had.
 - **A revision that newly names a file the store lacks is refused, `asset_missing`, at the path that names it.** `crates/deep-show/src/evidence.rs`, `newly_missing`. It follows the design's rule for a revision: only an issue the last good one didn't have refuses it. So a document's first revision, and a file that was already gone, are answered as before. A file counts when an item, a shot, the document's look, a strip or a spoken line names it, by its hash or by its record's name: a record under `assets` that none of them names refuses nothing. A file that was already gone may move to another item.
-- **Only a field that names a file counts:** `asset`, `sha256`, `src`, `texture`, or one under a material's `maps` or `normal_map`. A text or a table cell can read as a hash and name nothing. Other fields that hold a file are left to their own kind's check, as before.
-- **Only a new call is held to this.** A call played again was answered when its files were there; refusing it now would take back a revision the record has. An undo may go back to a revision whose file is gone, as it may to any issue that revision had.
+- **Every hash an item holds counts, except where the item holds words:** its `text`, its `alt`, and the columns of its table other than `asset`, the column an image set reads its pictures from. Most kinds don't declare which of their fields hold a file, so a list of those fields would miss some.
+- **Only a new call to the canvas side is held to this.** `deep-show run`, which plays a scenario from its start, isn't. A call played again was answered when its files were there; refusing it now would take back a revision the record has. An undo may go back to a revision whose file is gone, as it may to any issue that revision had.
 - **An image a stored mesh holds, and a look the program ships, are there,** though the store has no file of their own for them yet.
 - **A file with a hash's name is stored only when its bytes are the ones to keep.** `crates/deep-show/src/evidence.rs`, `put`. A torn one is replaced.
 
 ## Consequences
 
-- A file is looked for, not read: one that is there with other bytes passes this check, and the closure's read of it finds the fault.
+- A file is looked for, not read: one that is there with other bytes passes this check, and `document.closure` compares hashes, so it doesn't find the fault either. Drawing it does.
 - A `deep_show` in a diagnostic mode that is refused after its document became current ([0187](0187-a-refused-deep-show-is-played-again-as-refused.md)) is neither presented nor recorded, and a failed write of its listing isn't noticed. That was so before.
-- Files reached only through a pack's version, and documents no claim or ask minted, aren't checked here.
+- Files reached only through a pack's version, and documents the world gives with their stored text, aren't checked here.
+- A call that also asks for a picture of the window (`out`) is answered by a second hub, which isn't held to this: it can be answered as presented and kept as refused. The product's hub sends no such call.
+- An image found in a mesh is put in the store even when the call is a dry run or is refused for something else.
 - After a failed write the next call pays for playing the kept calls again.
 - Each put of a file that is already there reads it.
 - A call refused with `asset_missing` is played again as refused ([0187](0187-a-refused-deep-show-is-played-again-as-refused.md)), also once its file is there. Its agent sends it again.

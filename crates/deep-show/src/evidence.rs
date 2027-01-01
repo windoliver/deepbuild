@@ -99,11 +99,16 @@ pub const PLANTED: [&str; 2] = [
     READ_REFUSES_EVERY_NAME,
 ];
 
-const NAME_A_FILE: [&str; 6] = ["asset", "maps", "normal_map", "sha256", "src", "texture"];
-
-fn names_a_file(path: &str) -> bool {
-    let mut steps = path.split('/');
-    steps.next() != Some("items") || steps.skip(1).any(|step| NAME_A_FILE.contains(&step))
+fn holds_words(path: &str) -> bool {
+    let Some((_, field)) = path.rsplit_once("/params/") else {
+        return false;
+    };
+    let mut steps = field.split('/');
+    match steps.next() {
+        Some("text" | "alt") => true,
+        Some("columns") => steps.next() != Some("asset"),
+        _ => false,
+    }
 }
 
 fn takes(doc: &Value) -> impl Iterator<Item = (String, String, String)> + '_ {
@@ -170,7 +175,7 @@ impl crate::hub::Hub<'_> {
         let mut told = BTreeSet::new();
         drawn
             .into_iter()
-            .filter(|(_, path, sha)| names_a_file(path) && newly(sha) && told.insert(path.clone()))
+            .filter(|(_, path, sha)| !holds_words(path) && newly(sha) && told.insert(path.clone()))
             .filter(|(_, path, sha)| !shipped(path, sha) && !crate::maps::embedded(doc, sha, root))
             .map(|(item, path, sha)| match item.as_str() {
                 "" => Issue::envelope("asset_missing", path, Value::from(sha), what),

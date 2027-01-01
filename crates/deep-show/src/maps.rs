@@ -334,10 +334,13 @@ pub(crate) fn embedded(doc: &Value, sha: &str, root: &std::path::Path) -> bool {
         let Some(file) = item.pointer("/params/sha256").and_then(Value::as_str) else {
             continue;
         };
-        let Some(bytes) = read(file) else { continue };
+        let Some(file) = deep_canvas::refs::asset_hash(doc, file) else {
+            continue;
+        };
+        let Some(bytes) = read(&file) else { continue };
         let scene = item.pointer("/params/node/scene").and_then(Value::as_u64);
         let scene = scene.unwrap_or(0) as usize;
-        let Ok(im) = deep_canvas_scene3d::gltf::import_lines(&bytes, file, scene, &read, true)
+        let Ok(im) = deep_canvas_scene3d::gltf::import_lines(&bytes, &file, scene, &read, true)
         else {
             continue;
         };
