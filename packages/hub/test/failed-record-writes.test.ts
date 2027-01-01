@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { rootOf } from '../src/paths.js';
@@ -10,6 +11,11 @@ const FRAME = FRAME_HEADER + 4096;
 const MOST_FRAMES = 64;
 const CHANGED = { ...BOARD, title: 'A board, changed' };
 const sizeOf = (file: string): number => statSync(file).size;
+const faultOnDisk = (dir: string, sha: string): string[] => {
+  const file = join(rootOf(dir).evidence, sha.slice(0, 2), sha.slice(2));
+  if (!existsSync(file)) return [`${sha} is missing`];
+  return createHash('sha256').update(readFileSync(file)).digest('hex') === sha ? [] : [`${sha} is torn`];
+};
 const limitFilesTo = (bytes: number | 'unlimited'): void => void execFileSync('prlimit', [`--pid=${process.pid}`, `--fsize=${bytes}:`]);
 
 interface After { recorded: boolean; problems: string[] }
@@ -24,11 +30,10 @@ async function reopenedAsItLies(dir: string): Promise<{ rev: number; problems: s
       const read = await hub.canvas.canvasCall({ call: 'read', doc: DOC });
       const evidence = (await hub.revisions()).at(-1) as [string, string];
       const { entries } = JSON.parse(Buffer.from(await hub.store.read(evidence[1])).toString('utf8')) as { entries: { sha256: string }[] };
-      const broken = [];
-      for (const sha of [...evidence, ...entries.map((entry) => entry.sha256)]) if (!await hub.store.verify(sha)) broken.push(sha);
+      const faults = [...evidence, ...entries.map((entry) => entry.sha256)].flatMap((sha) => faultOnDisk(copy, sha));
       return { rev: recorded!.rev, problems: [
         ...(read.rev === recorded!.rev && read.hash === recorded!.hash ? [] : [`the record's newest is revision ${recorded!.rev}, and the core opens ${JSON.stringify(read).slice(0, 300)}`]),
-        ...(broken.length ? [`revision ${recorded!.rev} names files that aren't whole: ${broken.join(', ')}`] : []),
+        ...faults.map((fault) => `of the files revision ${recorded!.rev} names, ${fault}`),
       ] };
     } finally { await hub.close(); }
   });
@@ -59,6 +64,11 @@ const logStopsAt = (bytesOn: number): Limited => async (hub) => {
   held.finish();
 };
 
+const nothingStops: Limited = async (hub) => {
+  expect(await reopenedAsItLies(hub.dir)).toEqual({ rev: 1, problems: [] });
+  expect((await hub.show(DOC, CHANGED)).outcome).toBe('presented');
+};
+
 const indexStopsAt = (bytesOn: number): Limited => async (hub) => {
   limitFilesTo(sizeOf(join(rootOf(hub.dir).evidence, 'records.jsonl')) + bytesOn);
   expect((await hub.show(DOC, CHANGED)).outcome).toBe('presented');
@@ -76,6 +86,10 @@ async function afterEachFailedLogWrite(append?: Parameters<typeof hubAt>[2]): Pr
 }
 
 describe.runIf(process.platform === 'linux')('a write that fails after the reply, while the revision is being recorded', () => {
+  it('with no write failing, each revision opens again whole', async () => {
+    expect(await secondRevisionSaved(nothingStops)).toEqual({ recorded: true, problems: [] });
+  }, 120_000);
+
   it('in the log, each in turn: a hub opened again holds the revision before it whole, and the agent is told', async () => {
     const { failed, problems } = await afterEachFailedLogWrite();
     expect(problems).toEqual([]);
