@@ -124,6 +124,14 @@ describe('a session that compacts in the middle of a turn, after its prompt', ()
   }, 60_000);
 });
 
+describe('a session whose hub restarts in the middle of a turn, before the turn compacts', () => {
+  it('is judged at the stop after the compaction: the turn read back from the record is still under way, so its compaction is no start', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: 'compact' }), { restartBeforeStart: true });
+    expect(stopped.stdout, 'a compaction that reaches a restarted hub inside the turn leaves the turn\'s edit to be judged, and the reply carries the line').toMatch(JUDGED);
+    expect([stopped.claim, stopped.claims], 'the stop reads as a claim and the turn\'s claim is made').toEqual([true, 1]);
+  }, 60_000);
+});
+
 describe('a session that compacts between turns, after its turn\'s stop', () => {
   it('begins afresh, as before: the stop after the compaction, with nothing done since, is no claim, is not judged and is not sent back', async () => {
     const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: 'compact' }), { stopBeforeStart: true });
