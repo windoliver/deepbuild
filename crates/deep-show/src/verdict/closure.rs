@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::mem;
@@ -26,6 +27,7 @@ const READ_THE_FIELDS_ALONE: [&str; 3] = [KIND, "document.validate", "document.c
 #[derive(Default)]
 pub(crate) struct Closures {
     pub(crate) named: BTreeMap<String, String>,
+    pub(crate) unwritten: Cell<bool>,
     histories: BTreeMap<String, History>,
 }
 
@@ -426,8 +428,16 @@ impl Hub<'_> {
         });
         kept.or_else(|| {
             let bytes = serde_json::to_vec(&listing(id, rev, &entries)).ok()?;
-            evidence::put(&self.scenario.evidence, &bytes).ok()
+            self.kept(&bytes)
         })
+    }
+
+    pub(crate) fn kept(&self, bytes: &[u8]) -> Option<String> {
+        let kept = evidence::put(&self.scenario.evidence, bytes);
+        if kept.is_err() {
+            self.closures.unwritten.set(true);
+        }
+        kept.ok()
     }
 
     pub(crate) fn closure_beside_layers(

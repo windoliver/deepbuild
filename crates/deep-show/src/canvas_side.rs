@@ -115,6 +115,7 @@ struct Job {
 
 enum Turn {
     Answer(Value),
+    Unwritten(Value),
     Beside(Box<Beside>),
 }
 
@@ -225,7 +226,7 @@ fn play_lines<'scope>(
             }
         };
         let (mut seq, mut id, mut call) = (seq, id, call);
-        loop {
+        let saved = loop {
             let begin = |alone: bool| {
                 if alone {
                     answers.idle();
@@ -240,6 +241,10 @@ fn play_lines<'scope>(
                 begin,
             ) {
                 (ran, Turn::Answer(reply)) => answers.answer(seq, id, reply, Some(ran)),
+                (ran, Turn::Unwritten(reply)) => {
+                    answers.answer(seq, id, reply, Some(ran));
+                    break false;
+                }
                 (ran, Turn::Beside(beside)) => aside(Job {
                     seq,
                     id,
@@ -255,11 +260,11 @@ fn play_lines<'scope>(
                 line => {
                     let line = line.map(|input| input.unwrap_or_else(|input| input));
                     carried = Some(Line { line, ..next });
-                    break;
+                    break true;
                 }
             }
-        }
-        kept = Some(hub.onto(&nowhere, startup));
+        };
+        kept = saved.then(|| hub.onto(&nowhere, startup));
     }
 }
 
@@ -825,6 +830,7 @@ impl CanvasSide {
             self.calls.pop();
         }
         hub.arrive(at);
+        hub.closures.unwritten.set(false);
         if elsewhere {
             return (
                 ran,
@@ -884,8 +890,8 @@ impl CanvasSide {
             }
         }
         let Some(mut drawn) = drawn else {
-            let answer = self.answer(hub, reply, doc.as_deref().filter(|_| !read), scale, played);
-            return (ran, Turn::Answer(answer));
+            let revised = doc.as_deref().filter(|_| !read);
+            return (ran, self.answer(hub, reply, revised, scale, played));
         };
         // The reply is the `screen` call's own, with the picture's size and each item's box beside it.
         let Some(Value::Array(mut replies)) = drawn.get_mut("replies").map(Value::take) else {
@@ -924,7 +930,7 @@ impl CanvasSide {
         doc: Option<&str>,
         scale: f64,
         played: Vec<Value>,
-    ) -> Value {
+    ) -> Turn {
         let presented = match doc {
             // #1415: a patch that changed nothing made no revision to present, nor did one that
             // wasn't applied, nor a dry run (#1721).
@@ -932,6 +938,9 @@ impl CanvasSide {
                 let replied = reply["closure"].as_str().map(str::to_string);
                 let listed = replied.or_else(|| hub.closure_listed(doc));
                 let mut presented = hub.presented_revision(doc, scale);
+                if hub.closures.unwritten.take() {
+                    return self.taken_back(hub, doc, played);
+                }
                 if let (Some(presented), Some(listed)) = (&mut presented, listed) {
                     presented["closure"] = json!(listed);
                     self.listings.insert(doc.to_string(), listed);
@@ -942,7 +951,24 @@ impl CanvasSide {
         };
         let presented = presented.map(|p| self.answered_layers.only_changed(p));
         let held = self.calls.count();
-        json!({"ok": true, "reply": reply, "presented": presented, "held": held, "played": played})
+        Turn::Answer(
+            json!({"ok": true, "reply": reply, "presented": presented, "held": held, "played": played}),
+        )
+    }
+
+    fn taken_back(&mut self, hub: &hub::Hub, doc: &str, played: Vec<Value>) -> Turn {
+        self.calls.pop();
+        self.shown_at.remove(doc);
+        let code = "evidence_unwritable";
+        let what = "the evidence store took no more bytes, so the revision before this one stays";
+        let issue = deep_canvas::document::Issue::envelope(code, "evidence".into(), Value::Null, what);
+        let mut reply = json!({"outcome": "refused", "code": code,
+                               "issues": [issue.to_json()], "snapshots": []});
+        hub.stamp(&mut reply);
+        let held = self.calls.count();
+        Turn::Unwritten(
+            json!({"ok": true, "reply": reply, "presented": null, "held": held, "played": played}),
+        )
     }
 }
 

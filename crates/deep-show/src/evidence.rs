@@ -5,7 +5,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub use deep_canvas::canon::sha256_hex;
+use deep_canvas::document::Issue;
 use serde_json::Value;
+
+use crate::extended::{hashes_in_item, hashes_in_items};
 
 pub(crate) fn file_of(root: &Path, sha: &str) -> PathBuf {
     root.join(&sha[..2]).join(&sha[2..])
@@ -119,6 +122,28 @@ impl crate::hub::Hub<'_> {
                 Err(_) => None,
             }
         })
+    }
+
+    pub(crate) fn newly_missing(&self, id: &str, doc: &Value) -> Vec<Issue> {
+        let before = self.current(id).map(|row| &row.doc["items"]);
+        let (Some(before), false) = (before, self.scenario.evidence.as_os_str().is_empty()) else {
+            return Vec::new();
+        };
+        let named_before = |item: &str, sha: &str| {
+            let mut named = Vec::new();
+            hashes_in_item(item, &before[item], &mut named);
+            named.iter().any(|(_, _, held)| held == sha)
+        };
+        let what = "the evidence store holds no file with this sha256";
+        hashes_in_items(doc)
+            .into_iter()
+            .filter(|(item, _, sha)| {
+                !has(&self.scenario.evidence, sha) && !named_before(item, sha)
+            })
+            .map(|(item, path, sha)| {
+                Issue::error("asset_missing", &item, path, Value::from(sha), what)
+            })
+            .collect()
     }
 
     pub(crate) fn tables_store(&self) -> Option<&Path> {

@@ -1,0 +1,23 @@
+# 0186: A revision is recorded once its files are synced, after the reply
+
+Status: accepted (#1790, acceptance criteria 3 and 4; neither is proven by this record). It changes one sentence of [0182](0182-a-revisions-event-names-its-listing.md).
+
+## Context
+
+The Scope asks that every file a revision adds is synced with its folder before any sync of the record that can make its `doc.patched` event durable, and that a patch's reply waits for no sync. The hub appended the event before it replied. It synced nothing first, and while storing the document again it synced once inside the reply. A document or listing that couldn't be written was still answered as `presented`.
+
+## Decisions
+
+- **The reply goes first, then the sync, then the event.** `packages/hub/src/hub-canvas.ts`, `recordBehind`. The app is handed the revision before the reply, as before. Revisions are recorded one at a time, in the canvas core's order.
+- **Appending first and syncing before the record's next sync was rejected.** SQLite can sync its log by itself in any later commit, when it checkpoints, and nothing can wait there for other files.
+- **What is synced is the document, its listing and each entry the listing names.** The store skips what it has already synced.
+- **A read of the log waits for the revisions still being recorded,** and so does a check that asks for a document's newest revision. A stop of the hub waits for them too. A hook waits for none.
+- **A document or listing that can't be written is refused, `evidence_unwritable`.** `crates/deep-show/src/canvas_side.rs`, `taken_back`. The core lets go of the call and of the hub that played it, and plays the kept calls again, so the revision before it is current.
+- **A revision that newly names a file the store lacks is refused, `asset_missing`, at the path that names it.** `crates/deep-show/src/evidence.rs`, `newly_missing`. It follows the design's rule for a revision: only an issue the last good one didn't have refuses it. So a document's first revision, and a file that was already gone, are answered as before. Only files that items name count: a record under `assets` that no item reads refuses nothing.
+
+## Consequences
+
+- A hub killed between the reply and the event loses a revision it had answered. Before, only a power cut did.
+- When a sync fails after the reply, the revision isn't recorded, and the hub's log says so. The core still holds it until it is started again.
+- An event of the same session can land in the log before the revision's own. The revision's `ts` is the time of its reply.
+- After a failed write the next call pays for playing the kept calls again.

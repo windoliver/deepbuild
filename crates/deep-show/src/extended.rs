@@ -21,6 +21,14 @@ pub(crate) fn texts<'v>(v: &'v Value, out: &mut Vec<&'v str>) {
 }
 
 pub(crate) fn hashes_in_items(doc: &Value) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    for (id, item) in doc["items"].as_object().into_iter().flatten() {
+        hashes_in_item(id, item, &mut out);
+    }
+    out
+}
+
+pub(crate) fn hashes_in_item(id: &str, item: &Value, out: &mut Vec<(String, String, String)>) {
     fn under(
         v: &Value,
         id: &str,
@@ -53,16 +61,12 @@ pub(crate) fn hashes_in_items(doc: &Value) -> Vec<(String, String, String)> {
             _ => {}
         }
     }
-    let mut out = Vec::new();
-    for (id, item) in doc["items"].as_object().into_iter().flatten() {
-        walk(
-            &item["params"],
-            id,
-            &mut format!("items/{id}/params"),
-            &mut out,
-        );
-    }
-    out
+    walk(
+        &item["params"],
+        id,
+        &mut format!("items/{id}/params"),
+        out,
+    );
 }
 
 /// Every hash a document names, with the item that names it ("" for the envelope) and its path:

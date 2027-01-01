@@ -47,7 +47,7 @@ interface HubCanvasOptions {
   extensions: () => ExtensionHost | undefined;
   sessions: () => ReadonlyMap<string, KnownSession>;
   evidence: { stored(put: PutResult, what: string): Promise<Evidence> };
-  events: { append(connection: Connection, input: EventInput): Promise<void>; connection(writer: string, extra?: Partial<Connection>): Connection; agentConnection(session: string): Connection };
+  events: { append(connection: Connection, input: EventInput): Promise<void>; behind(work: Promise<unknown>, what: string): void; connection(writer: string, extra?: Partial<Connection>): Connection; agentConnection(session: string): Connection };
   agentAbove(peer: CallContext['peer']): Promise<string | undefined>;
   hear(session: string, text: string): void;
 }
@@ -101,7 +101,10 @@ export class HubCanvas {
   private worldRev = 0;
   /** The handles read, whether or not the record held them. */
   private readonly worldRead = new Set<string>();
-  private recording: Promise<void> = Promise.resolve();
+  private recording: Promise<unknown> = Promise.resolve();
+  private following: Promise<unknown> = Promise.resolve();
+
+  followed(): Promise<unknown> { return this.following; }
 
   /** An event the record took: what it changes in the world is read at the next canvas call. */
   appended(input: EventInput): void {
@@ -186,6 +189,7 @@ export class HubCanvas {
    * last count is the document's.
    */
   private async recordedRevisions(doc: string): Promise<Obj[]> {
+    await this.recording.catch(() => undefined);
     const rows = (await this.options.record().raw(`SELECT data, evidence FROM events WHERE kind = 'doc.patched' AND v >= 2 AND subject = ? ORDER BY log_pos`, [`doc:${doc}`])) as { data: string; evidence: string | null }[];
     let out: (Obj & { rev: number; hash: string; evidence: string[] })[] = [];
     for (const row of rows) {
@@ -375,7 +379,7 @@ export class HubCanvas {
     const { reply: drawn, presented } = await this.canvas().call(world, { call: name, ...via, ...call, scale: this.appScale }, arrived);
     const reply = game.assets.length ? { ...drawn, assets: game.assets } : drawn;
     // In the canvas core's order: the record's order is the one a restart opens the document in (#1721).
-    if (presented) await (this.recording = this.recording.catch(() => undefined).then(() => this.recordRevision(as, presented, reply)));
+    if (presented) this.recordBehind(as, presented, reply);
     // A claim the world file defines keeps the canvas core's verdict on its deliverables (#393 AC3, which #806's
     // replay holds the hub to): that verdict is the check the core just ran, and no spec gives the claim a run (#3044).
     const fixture = typeof call.claim === 'string';
@@ -490,9 +494,26 @@ export class HubCanvas {
     }
   }
 
-  /** A revision the canvas core made current: recorded by its hash, its canonical document in evidence, and presented to the app. */
-  private async recordRevision(as: { session: string | null } | { you: true }, p: Obj, reply: Obj): Promise<void> {
+  private recordBehind(as: { session: string | null } | { you: true }, p: Obj, reply: Obj): void {
     const session = 'session' in as ? as.session : null;
+    const [doc, rev, hash, ts] = [String(p.doc), Number(p.rev), String(p.hash), this.options.now()];
+    this.present({ doc: p.doc, rev: p.rev, panel: p.panel, rect: p.rect, scale: p.scale, layers: p.layers, session });
+    const recorded = this.recording.catch(() => undefined).then(() => this.recordRevision(session, p, reply, ts));
+    this.recording = recorded;
+    const follows = Promise.all([recorded, this.following]).then(async () => {
+      if ((p.writer as { kind: string }).kind === 'agent') await this.plantedFigure(doc, rev, hash);
+      await this.staleOnRevision(doc, { rev, hash });
+    });
+    this.following = follows.catch(() => undefined);
+    this.options.events.behind(follows, `revision ${rev} of doc:${doc}`);
+  }
+
+  private async savedWith(listing: string): Promise<string[]> {
+    const { entries } = JSON.parse(Buffer.from(await this.options.store().read(listing)).toString('utf8')) as { entries: { sha256: string }[] };
+    return [listing, ...entries.map((entry) => entry.sha256)];
+  }
+
+  private async recordRevision(session: string | null, p: Obj, reply: Obj, ts: number): Promise<void> {
     const writer = p.writer as { kind: string; id: string };
     const hash = String(p.hash);
     // The canvas core wrote the canonical document under its hash; the store's index takes it, origin from the binding.
@@ -501,7 +522,7 @@ export class HubCanvas {
       redaction: 'complete', license: { name: 'session', allows: [] },
     }), "the revision's canonical document");
     const listing = typeof p.closure === 'string' ? [p.closure] : [];
-    const ts = this.options.now();
+    await this.options.store().sync([hash, ...(await Promise.all(listing.map((sha) => this.savedWith(sha)))).flat()]);
     const agent = session ? this.options.sessions().get(session)?.agent : undefined;
     const connection = session ? this.options.events.agentConnection(session) : this.options.events.connection('cli');
     const count = (k: string) => ((reply[k] as unknown[] | undefined) ?? []).length;
@@ -513,9 +534,6 @@ export class HubCanvas {
         hash, layer: String(p.layer), thread: writer.kind === 'agent' ? writer.id : null,
       } as JsonValue,
     });
-    this.present({ doc: p.doc, rev: p.rev, panel: p.panel, rect: p.rect, scale: p.scale, layers: p.layers, session });
-    if (writer.kind === 'agent') await this.plantedFigure(String(p.doc), Number(p.rev), hash);
-    await this.staleOnRevision(String(p.doc), { rev: Number(p.rev), hash });
   }
 
   /** The document checks a worktree's spec names (#1723). */
@@ -524,6 +542,7 @@ export class HubCanvas {
   }
   /** A document's newest recorded revision. */
   async docRevision(doc: string): Promise<Revision | undefined> {
+    await this.recording.catch(() => undefined);
     const [row] = (await this.options.record().raw(`SELECT json_extract(data, '$.rev') AS rev, json_extract(data, '$.hash') AS hash FROM events WHERE kind = 'doc.patched' AND subject = ? ORDER BY log_pos DESC LIMIT 1`, [`doc:${doc}`])) as { rev: number; hash: string }[];
     return row ? { rev: Number(row.rev), hash: String(row.hash) } : undefined;
   }

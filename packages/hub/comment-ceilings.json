@@ -72,7 +72,7 @@
   "packages/hub/src/host-link.ts": 26,
   "packages/hub/src/host-sessions.ts": 80,
   "packages/hub/src/hosts.ts": 140,
-  "packages/hub/src/hub-canvas.ts": 109,
+  "packages/hub/src/hub-canvas.ts": 108,
   "packages/hub/src/hub-capabilities.ts": 3,
   "packages/hub/src/hub-command.ts": 8,
   "packages/hub/src/hub-control.ts": 34,
