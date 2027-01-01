@@ -373,12 +373,15 @@ fn a_text_that_reads_as_a_hash_names_no_file() {
     side.line(shown(board("a")));
     let mut worded = board("a");
     worded["items"]["words"] = json!({"id": "words", "kind": "text@1", "name": "words", "order": "a1",
-        "params": {"font": "serif", "size": 8, "at": [10, 100], "text": "c3".repeat(32), "paint": {"fill": {"role": "ink"}}}});
+        "params": {"font": "serif", "size": 8, "at": [10, 100], "text": "ab".repeat(32), "paint": {"fill": {"role": "ink"}}}});
     let answered = side.line(shown(worded));
     assert_eq!(answered["reply"]["outcome"], "presented", "{answered}");
 }
 
-fn is_presented_with_an_image_its_mesh_holds(test: &str, named: impl Fn(&str, &mut Value) -> String) {
+fn is_presented_with_an_image_its_mesh_holds(
+    test: &str,
+    named: impl Fn(&str, &mut Value) -> String,
+) {
     let mesh = include_bytes!("../../../tests/acceptance/1729/fixtures/BoxTextured.glb");
     let long = |at: usize| u32::from_le_bytes(mesh[at..at + 4].try_into().expect("4 bytes"));
     let bytes_at = 20 + long(12) as usize;
@@ -428,10 +431,9 @@ fn a_table_column_of_hashes_names_no_file() {
         "params": {"domain": [0, 10], "range": [20, 180]}});
     listed["items"]["across"] = scale("across", "a1");
     listed["items"]["down"] = scale("down", "a2");
-    let column = |dtype: &str, cell: Value| json!({"dtype": dtype, "len": 1, "data": [cell]});
     listed["items"]["files"] = json!({"id": "files", "kind": "marks@1", "name": "files", "order": "a3", "params": {
         "mark": "point", "n": 1, "key": "sha256",
-        "columns": {"sha256": column("str", json!("c3".repeat(32))), "x": column("f64", json!(4)), "y": column("f64", json!(6))},
+        "columns": {"sha256": {"dtype": "str", "len": 1, "data": ["ab".repeat(32)]}, "x": {"const": 4}, "y": {"const": 6}},
         "encode": {"x": {"column": "x", "scale": "across"}, "y": {"column": "y", "scale": "down"}, "size": 6},
         "paint": {"fill": {"role": "ink"}}}});
     let answered = side.line(shown(listed));
@@ -463,4 +465,66 @@ fn a_show_that_adds_a_sky_whose_image_the_store_lacks_is_refused_at_that_field()
     let sky = json!({"id": "lit", "kind": "sky@1", "name": "lit", "order": "a3",
         "params": {"top": [0.15, 0.3, 0.75, 1], "low": [0.45, 0.6, 0.85, 1], "environment": {"from": "c3".repeat(32)}}});
     is_refused_for_the_image_it_names("sky", sky, "environment/from");
+}
+
+#[test]
+fn a_show_that_adds_a_map_the_store_holds_torn_is_refused_at_that_map() {
+    let evidence = Store::new("1790-torn-map");
+    let mut side = opened(&evidence);
+    side.line(shown(scene(json!({}))));
+    let whole = white();
+    let map = common::put(&evidence.0, &whole);
+    let file = evidence.0.join(&map[..2]).join(&map[2..]);
+    std::fs::write(&file, &whole[..whole.len() / 2]).expect("the crash tears it");
+    let refused = side.line(shown(scene(json!({"occlusion": map}))));
+    assert_eq!(refused["reply"]["outcome"], "refused", "{refused}");
+    let issue = &refused["reply"]["issues"][0];
+    assert_eq!(issue["code"], "asset_missing", "{refused}");
+    assert_eq!(issue["path"], "items/paper/params/maps/occlusion");
+}
+
+fn yard(block: Value) -> Value {
+    json!({"format": 1, "profile": "scene", "title": "A yard", "description": "A block falls.",
+        "size": [64, 64], "camera": "cam", "transport": {"span": "2s", "frame_rate": [60, 1]},
+        "requires": {"modules": {"scene3d": "^1", "physics": "^1"}},
+        "items": {"cam": {"id": "cam", "kind": "camera@1", "name": "cam", "order": "a0", "params": {
+            "projection": "orthographic", "position": [0, 0, 5], "target": [0, 0, 0],
+            "view_width": 2, "near": 0.05, "far": 100}}},
+        "worlds": {"yard": {
+            "kind": "physics.world@1", "dimensions": 3, "step_rate": 60, "gravity": [0, -9.81, 0],
+            "backend": {"name": "rapier3d", "version": "=0.36.1"}, "checkpoint": {"every": 60},
+            "capacity": {"bodies": 2, "shapes": 2, "joints": 0, "contacts": 32, "particles": 0},
+            "contact_materials": {"m": {"density": 1000}},
+            "shapes": {"slab": {"kind": "box", "half": [10, 0.5, 10]}, "block": block},
+            "bodies": {
+                "ground": {"kind": "static", "shapes": [{"shape": "slab", "contact_material": "m"}], "pose": {"pos": [0, -0.5, 0]}},
+                "block": {"kind": "dynamic", "shapes": [{"shape": "block", "contact_material": "m"}], "pose": {"pos": [0, 4, 0]}}}}}})
+}
+
+#[test]
+fn a_show_that_adds_a_world_whose_mesh_the_store_lacks_is_refused_at_that_shape() {
+    let evidence = Store::new("1790-world-mesh-gone");
+    let mut side = opened(&evidence);
+    let first = side.line(shown(yard(json!({"kind": "box", "half": [0.5, 0.5, 0.5]}))));
+    assert_eq!(first["reply"]["outcome"], "presented", "{first}");
+    let gone = json!({"kind": "convex", "from": {"asset": "c3".repeat(32)}});
+    let refused = side.line(shown(yard(gone)));
+    assert_eq!(refused["reply"]["outcome"], "refused", "{refused}");
+    let issues = refused["reply"]["issues"].as_array().expect("its issues");
+    let named = |i: &Value| {
+        i["code"] == "asset_missing" && i["path"] == "worlds/yard/shapes/block/from/asset"
+    };
+    assert!(issues.iter().any(named), "{refused}");
+}
+
+#[test]
+fn a_record_nothing_draws_refuses_nothing_though_a_card_says_its_name() {
+    let evidence = Store::new("1790-said-not-drawn");
+    let mut side = opened(&evidence);
+    side.line(shown(board("a")));
+    let mut said = board("b");
+    said["items"]["words"] = json!({"id": "words", "kind": "text@1", "name": "words", "order": "a1",
+        "params": {"font": "serif", "size": 8, "at": [10, 100], "text": "image", "paint": {"fill": {"role": "ink"}}}});
+    let answered = side.line(shown(said));
+    assert_eq!(answered["reply"]["outcome"], "presented", "{answered}");
 }
