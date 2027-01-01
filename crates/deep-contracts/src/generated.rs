@@ -16094,7 +16094,7 @@ deep_contracts::record!(SessionStartV5Data {
 } [req agent, opt billing, req branch, opt inbox, req loads, opt parent, opt route, opt source, req thread, opt toolLoad, req worktree]);
 
 deep_contracts::record!(SessionStartV5 {
-    pub v: AgentStopV4V => req;
+    pub v: AgentStopV5V => req;
     pub id: String => req, RULE_0;
     pub kind: SessionStartKind => req;
     pub subject: String => opt, RULE_2;

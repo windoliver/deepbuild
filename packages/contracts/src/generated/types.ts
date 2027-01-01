@@ -16506,7 +16506,7 @@ export interface SessionStartV4 {
 
 /** session.start@5 */
 export interface SessionStartV5 {
-  v: 4;
+  v: 5;
   id: string;
   kind: "session.start";
   subject?: string;
