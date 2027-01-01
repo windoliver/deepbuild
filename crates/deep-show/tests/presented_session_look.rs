@@ -1,5 +1,6 @@
 mod common;
 
+use common::{Side, Store};
 use serde_json::{json, Value};
 
 const NAMED: &str = "01JC5868N00000000000000001";
@@ -60,4 +61,56 @@ fn a_3d_layer_naming_no_look_names_the_look_the_session_took_from_the_document_s
         Some(chalk),
         "the look-less layer names the session's look: {lookless}"
     );
+}
+
+fn panels(store: &Store, height: u32) -> Value {
+    let session = json!({"thread": "t", "name": "A", "process": {"pid": 0, "start": 0}});
+    json!({"evidence": store.0, "record": {}, "sessions": {"s": session},
+        "panels": {"main": {"rect": [0, 0, 320, height]}, "side": {"rect": [320, 0, 320, height]}},
+        "docs": {NAMED: {"panel": "main"}, PLAIN: {"panel": "side"}}})
+}
+
+fn shown(side: &mut Side, doc: &str, document: &Value) -> Value {
+    let call = json!({"call": {"call": "deep_show", "session": "s",
+        "doc": doc, "document": document}});
+    side.line(call)
+}
+
+fn is_refused(answer: &Value) {
+    assert_eq!(answer["reply"]["outcome"], "refused", "{answer}");
+}
+
+fn names_no_session_look(answer: &Value) {
+    let layer = scene_layer(answer, PLAIN);
+    assert_eq!(layer["look"], Value::Null, "{layer}");
+}
+
+#[test]
+fn a_refused_shows_look_dresses_no_document_shown_after_it() {
+    let store = Store::new("1790-refused-look");
+    let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
+    let mut unfit = box_scene("Chalk", Some(&store.keep(&chalk)));
+    unfit["items"]["box"]["params"]["paint"]["fill"]["role"] = json!("no_such_role");
+    let mut side = Side::open(panels(&store, 240));
+    is_refused(&shown(&mut side, NAMED, &unfit));
+    names_no_session_look(&shown(&mut side, PLAIN, &box_scene("Plain", None)));
+}
+
+#[test]
+fn a_refused_shows_look_dresses_no_document_when_it_arrives_and_the_calls_are_played_again() {
+    for refused in [NAMED, PLAIN] {
+        let store = Store::new(&format!("1790-late-look-{refused}"));
+        let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
+        let sha = store.keep(&chalk);
+        std::fs::remove_file(store.0.join(&sha[..2]).join(&sha[2..])).expect("the file goes");
+        let mut side = Side::open(panels(&store, 240));
+        let mut plain = box_scene("Plain", None);
+        names_no_session_look(&shown(&mut side, PLAIN, &plain));
+        is_refused(&shown(&mut side, refused, &box_scene("Chalk", Some(&sha))));
+
+        store.keep(&chalk);
+        side.takes(panels(&store, 200));
+        plain["items"]["box"]["params"]["size"] = json!([2, 1, 1]);
+        names_no_session_look(&shown(&mut side, PLAIN, &plain));
+    }
 }

@@ -67,7 +67,7 @@ fn is_presented(side: &mut Side, document: Value) {
 }
 
 #[test]
-fn a_show_refused_for_a_missing_terminal_recording_stays_refused_and_keeps_its_number_when_played_again() {
+fn a_show_refused_for_a_missing_recording_stays_refused_and_keeps_its_number_when_played_again() {
     let recording = format!(
         "{}\n{}\n",
         json!({"cols": 20, "rows": 4}),
@@ -84,7 +84,8 @@ fn a_show_refused_for_a_missing_terminal_recording_stays_refused_and_keeps_its_n
         let mut played = board("a");
         played["transport"] = json!({"span": "3s", "frame_rate": [30, 1]});
         played["requires"] = json!({"modules": {"cells": "^1"}});
-        played["assets"]["recording"] = json!({"sha256": sha, "license": played["assets"]["image"]["license"]});
+        played["assets"]["recording"] =
+            json!({"sha256": sha, "license": played["assets"]["image"]["license"]});
         played["items"]["run"] = json!({"id": "run", "kind": "cells@1", "name": "Test run", "order": "a1", "at": {"pos": [16, 16, 0]},
             "params": {"size": {"cols": 20, "rows": 4, "cell": [8, 16]},
                 "font": {"family": "mono", "size": 13, "fallback": [], "ligatures": false},
@@ -98,10 +99,16 @@ fn a_show_refused_for_a_missing_terminal_recording_stays_refused_and_keeps_its_n
     std::fs::remove_file(evidence.0.join(&sha[..2]).join(&sha[2..])).expect("the file goes");
     let mut side = Side::open(world(&evidence, 200, json!({})));
     is_presented(&mut side, board("a"));
-    is_played_again_as_it_was_answered(&mut side, shown(naming(&sha)), "unknown_asset", 1, |side| {
-        common::put(&evidence.0, recording.as_bytes());
-        side.takes(world(&evidence, 240, json!({})));
-    });
+    is_played_again_as_it_was_answered(
+        &mut side,
+        shown(naming(&sha)),
+        "unknown_asset",
+        1,
+        |side| {
+            common::put(&evidence.0, recording.as_bytes());
+            side.takes(world(&evidence, 240, json!({})));
+        },
+    );
 }
 
 #[test]
