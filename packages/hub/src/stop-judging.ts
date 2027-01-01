@@ -701,12 +701,12 @@ export class StopJudging {
    * A judged stop's size and scope (#324): measured and recorded as claim.sized; what it sends back once, or undefined.
    * A question that holds the send-back (#325) holds it too, and nothing is spent: sent back or asked once it's answered.
    */
-  async sizedAt(claim: string, meta: HookMeta, deadline: number): Promise<string | undefined> {
+  async sizedAt(claim: string, meta: HookMeta, deadline: number, reachedLater?: Promise<string[] | undefined>): Promise<string | undefined> {
     const c = this.claimScopes.get(claim);
     if (!c) return undefined;
     const requirements = [...(this.claimRequirements.get(claim)?.values() ?? [])];
     const holds = await this.questionHolds(meta.session).catch(() => false);
-    return this.options.services.sizing.atStop({ claim, ...c, session: meta.session, agent: meta.agent, requirements, reached: this.options.services.gate.reached(claim), holds, deadline }).catch(async (e: unknown) => {
+    return this.options.services.sizing.atStop({ claim, ...c, session: meta.session, agent: meta.agent, requirements, reached: this.options.services.gate.reached(claim), reachedLater, holds, deadline }).catch(async (e: unknown) => {
       await this.options.events.appendReading(meta.session, meta.agent, `This stop's size and scope could not be read: ${e instanceof Error ? e.message : String(e)}`).catch(() => undefined);
       return undefined;
     });
@@ -1480,6 +1480,9 @@ export class StopJudging {
   async stopReply(meta: HookMeta, until: number, r: Routes, stepped: () => number): Promise<{ context?: string; block?: string; message?: string }> {
     return this.reply.stopReply(meta, until, r, stepped);
   }
-  unheld(meta: HookMeta, stepped: () => number): Promise<void> { return this.reply.unheld(meta, stepped); }
+  async unheld(meta: HookMeta, stepped: () => number): Promise<void> {
+    const claim = await this.reply.unheld(meta, stepped);
+    if (claim) await this.sizedAt(claim, meta, 0, this.lanes.get(claim)?.then(() => this.options.services.gate.reached(claim), () => undefined));
+  }
   claimedAt(meta: HookMeta): void { this.reply.claimedAt(meta); }
 }
