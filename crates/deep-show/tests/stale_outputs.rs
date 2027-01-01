@@ -114,6 +114,28 @@ fn a_check_that_evaluates_a_stale_document_is_blocked_and_one_that_reads_its_fie
     assert_eq!(row_of(&mut side, NUMBERS)["result"], fresh["result"]);
 }
 
+fn judged(side: &mut Side) -> Value {
+    side.line(json!({"call": {"call": "verdict", "claim": CLAIM}}))["reply"].take()
+}
+
+#[test]
+fn a_verdict_names_an_output_whose_input_cannot_be_shown_and_keeps_its_result() {
+    let evidence = Store::new("1790-unproven-verdict");
+    let fields = json!([{"id": FIELDS, "check": {"kind": "document.validate"}}]);
+    let mut side = open_judging(&evidence, json!([]), fields.clone());
+    let first = shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
+    let known = judged(&mut side);
+    assert_eq!(known["result"], "PASS", "{known}");
+    assert!(known.get("unproven").is_none(), "{known}");
+    drop(side);
+
+    let recorded = json!([as_older_hubs_recorded(&first)]);
+    let unknown = judged(&mut open_judging(&evidence, recorded, fields));
+    assert_eq!(unknown["result"], "PASS", "{unknown}");
+    let named = json!([{"doc": DOC, "entry": "output", "input": "source"}]);
+    assert_eq!(unknown["unproven"], named, "{unknown}");
+}
+
 fn forget(evidence: &Store, hash: &str) {
     std::fs::remove_file(evidence.0.join(&hash[..2]).join(&hash[2..])).expect("removed");
 }
