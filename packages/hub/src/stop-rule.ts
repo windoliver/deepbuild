@@ -11,7 +11,7 @@ export function stopRule(plant: Plant, count: Counter): boolean {
   return claimsFor({ source: 'stop', session: '', commit: '', asks: [{ task_ref: 'turn', touched: true }], turn }, planted).length > 0;
 }
 
-export const sinceStart = (count: Counter): Counter => ({ ...count, fresh: count.fresh === true && !count.worked });
+export const sinceStart = (count: Counter): Counter => ({ ...count, fresh: count.fresh === true && !count.changed });
 
 export function isAnswer(plant: Plant, count: Counter): boolean {
   if (plant === 'skips-prompt-turns') return count.prompt !== undefined;

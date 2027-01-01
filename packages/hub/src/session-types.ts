@@ -69,7 +69,7 @@ export interface Live {
 export interface Turn { uuid: string; from: number; calls: string[]; at?: number; recording?: boolean }
 
 /**
- * A session's numbering and what the stop rule reads of its turn: no prompt since its start, the prompt the turn
+ * A session's numbering and what the stop rule reads of its turn: only reads since its start, the prompt the turn
  * began with (typed by a person, opening a task or not), and whether it made an edit, a write or an ask.
  */
 export interface Counter { msgs: number; turns: number; worked: boolean; fresh?: boolean; prompt?: { person: boolean; opened: boolean }; changed?: boolean; promptAt?: { seq: string; id: string } | undefined }

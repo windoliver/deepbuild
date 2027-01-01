@@ -1444,8 +1444,8 @@ export class StopJudging {
   }
 
   /**
-   * The stop rule (#303, design: Every stop is judged): a stop whose turn did work is a claim, other than one right
-   * after startup, a resume or /clear, or an answer, a turn begun by a prompt you typed that opened no task, with no
+   * The stop rule (#303, design: Every stop is judged): a stop whose turn did work is a claim, other than one with
+   * only reads since startup, a resume or /clear, or an answer, a turn begun by a prompt you typed that opened no task, with no
    * edit, write or ask in it. The planted wrong program reads every stop with tool calls as a claim.
    */
   stopRule(count: Counter): boolean { return stopRule(this.options.settings.plant, sinceStart(count)); }
