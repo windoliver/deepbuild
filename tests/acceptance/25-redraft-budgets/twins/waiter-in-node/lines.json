@@ -1,0 +1,22 @@
+{
+  "packages/hub/src/setup.ts": [
+    {
+      "find": [
+        "    const waiter = plant() === 'waiter-polls' ? `'${process.execPath}' '${cli}' waiter` : claudeCommand(hook, 'waiter');"
+      ],
+      "wrong": [
+        "    const waiter = plant() === undefined || plant() === 'waiter-polls' ? `'${process.execPath}' '${cli}' waiter` : claudeCommand(hook, 'waiter');"
+      ]
+    }
+  ],
+  "packages/cli/src/main.ts": [
+    {
+      "find": [
+        "} else if (args.length === 1 && args[0] === 'waiter' && (await import('@deepbuild/hub')).activePlant() === 'waiter-polls') {"
+      ],
+      "wrong": [
+        "} else if (args.length === 1 && args[0] === 'waiter') {"
+      ]
+    }
+  ]
+}

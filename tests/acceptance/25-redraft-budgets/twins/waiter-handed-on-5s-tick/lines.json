@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": [
+        "      if (this.options.settings.plant === 'waiter-checks-every-5s') {",
+        "        // The planted waiter asks every 5 s instead of being told."
+      ],
+      "wrong": [
+        "      {"
+      ]
+    }
+  ]
+}
