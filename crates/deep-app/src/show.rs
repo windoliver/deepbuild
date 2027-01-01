@@ -219,6 +219,7 @@ struct PlayedView {
 struct PlayedPage {
     on: (Option<String>, Page),
     view: Option<Rc<RefCell<SceneView>>>,
+    keyed: Option<String>,
 }
 
 impl PlayedView {
@@ -393,10 +394,11 @@ impl CanvasPanel {
     fn leaves(&mut self) -> Option<Value> {
         self.viewer.frees();
         self.pressing = false;
-        let PlayedPage { on, view } = self.played.take()?;
+        let PlayedPage { on, view, keyed } = self.played.take()?;
         let mut event = json!({"type": "behind"});
-        if let Some(view) = view {
-            event["at"] = json!(view.borrow().now());
+        let keyed = keyed.and_then(|doc| self.key_time_of(&doc));
+        if let Some(at) = view.map(|view| view.borrow().now()).or(keyed) {
+            event["at"] = json!(at);
         }
         let on = Surface::Page(on.0, on.1);
         Some(crate::select::said(Some(&on), event, false))
@@ -511,8 +513,13 @@ impl CanvasPanel {
         cx: &mut Context<Self>,
     ) -> Option<Value> {
         let view = self.clocks().next().map(|v| v.view.clone());
+        let keyed = self.key_doc().map(str::to_owned);
         let page = (session.clone(), on.clone());
-        self.played = Some(PlayedPage { on: page, view });
+        self.played = Some(PlayedPage {
+            on: page,
+            view,
+            keyed,
+        });
         let reply = crate::select::input(&Surface::Page(session, on), event)?;
         self.took(&reply);
         if let Some(p) = Presented::from_json(&reply["presented"]) {
@@ -788,12 +795,19 @@ impl CanvasPanel {
         self.keyed = keyed;
     }
 
-    fn key_time(&self) -> Option<i64> {
+    fn key_doc(&self) -> Option<&str> {
         let p = self.target()?;
-        let own = |l: &&Layer| l.keys.is_some() && doc_of(p, l) == p.doc;
-        let keyed = |l: &Layer| self.keyed.get(doc_of(p, l));
-        let (clock, session) = self.layers_of(p).filter(own).find_map(keyed)?;
+        let own = |l: &Layer| l.keys.is_some() && doc_of(p, l) == p.doc;
+        self.layers_of(p).any(own).then_some(p.doc.as_str())
+    }
+
+    fn key_time_of(&self, doc: &str) -> Option<i64> {
+        let (clock, session) = self.keyed.get(doc)?;
         Some(clock.now(session))
+    }
+
+    fn key_time(&self) -> Option<i64> {
+        self.key_time_of(self.key_doc()?)
     }
 
     fn keep_views(&mut self) {
