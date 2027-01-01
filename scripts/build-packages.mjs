@@ -54,7 +54,7 @@ function next() {
   if (running.size) return;
   if (failed.length) process.stderr.write(`${failed.join('\n')}\n`);
   else if (waiting.size) process.stderr.write(`${[...waiting].join(', ')}: depend on one another in a cycle, so none was built\n`);
-  process.exitCode = failed.length || waiting.size ? 1 : 0;
+  process.exitCode = waiting.size && !failed.length ? 1 : 0;
 }
 
 process.on('exit', () => {
