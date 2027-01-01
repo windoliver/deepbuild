@@ -49,3 +49,24 @@ it('a revision whose files could not be synced is not recorded: its agent is tol
   const saved = await w.checked();
   expect(saved.outcome, saved.stdout).toBe('passed');
 }), 60_000);
+
+it('while a later revision could not be saved, a check of the document is of that one and never of the saved one before it', () => whileTheFirstSyncWaits(async (w) => {
+  await w.show();
+  w.finish();
+  await w.settled();
+  expect((await w.canvas.docRevision(DOC))?.rev).toBe(1);
+
+  const second = w.holdTheNextSync();
+  const reply = await w.show(DOC, { ...BOARD, title: 'A board, changed' });
+  expect([reply.outcome, reply.rev], JSON.stringify(reply)).toEqual(['presented', 2]);
+  second.fail(Error('the disk is gone'));
+  await w.settled();
+  expect((await w.canvas.docRevision(DOC))?.rev, 'the revision a check is asked of').toBe(2);
+  expect((await w.checked()).failures[0]?.message).toContain('revision_unrecorded');
+
+  expect((await w.show(DOC, { ...BOARD, title: 'A board, changed' })).rev).toBe(3);
+  await w.settled();
+  expect((await w.canvas.docRevision(DOC))?.rev).toBe(3);
+  const saved = await w.checked();
+  expect(saved.outcome, saved.stdout).toBe('passed');
+}), 60_000);

@@ -2,7 +2,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { CLI, NODE, allEvents, childEnv, claimsOf, lastPos, run, startHub, stopHub, type Ev, type Hub, type World } from '../../../tests/acceptance/322/helpers.ts';
-import { AUDIT, CLEAN, DOC1, SCENE_FILE, Session, TEST_MS, cleanup, drawAndStop, judgedBy, openTask, openWorld, runsOfCheck, sayVerdicts, settle, type Line } from '../../../tests/acceptance/1723/helpers.ts';
+import { AUDIT, CLEAN, DOC1, SCENE_FILE, Session, TEST_MS, TWIN, cleanup, drawAndStop, judgedBy, openTask, openWorld, runsOfCheck, sayVerdicts, settle, type Line } from '../../../tests/acceptance/1723/helpers.ts';
 
 afterEach(cleanup, 60_000);
 
@@ -93,4 +93,27 @@ it('a claim that takes over the last claim\'s result, since nothing changed, nam
   const shown = await read(opened.w, session, again);
   expect(shown.line).toContain('unproven: output +1');
   expect(shown.receipt).toEqual((await read(opened.w, session, claim)).receipt);
+}, TEST_MS);
+
+it('a new revision makes the verdict that took over an earlier result stale, as it does the earlier one', async () => {
+  const { w, hub } = await openWorld([AUDIT]);
+  const { s, task, verdict } = await passedOn(w, hub, CLEAN);
+  const again = await stoppedAgainWithNothingChanged(hub, s, task, CLEAN);
+  const second = await passing(hub, again);
+  expect(runsOfCheck(await allEvents(hub), again, AUDIT.name), 'the second claim runs nothing of its own').toEqual([]);
+
+  await s.show(DOC1, TWIN, 'the next revision');
+  const both = [verdict, second].map((v) => `verdict:${v.id}`).sort();
+  const staleIn = (all: readonly Ev[]): string[] => all.filter((e) => e.kind === 'verdict.stale').map((e) => String(e.data.verdict)).filter((v) => both.includes(v)).sort();
+  expect(staleIn(await settle(hub, (all) => staleIn(all).length === both.length, 60_000))).toEqual(both);
+}, TEST_MS);
+
+it('a claim made after the document changed takes over no result of the revision before, though no file changed', async () => {
+  const { w, hub } = await openWorld([AUDIT]);
+  const { s, task } = await passedOn(w, hub, CLEAN);
+  await s.show(DOC1, TWIN, 'the next revision');
+  const again = await stoppedAgainWithNothingChanged(hub, s, task, CLEAN);
+  const events = await settle(hub, (all) => judgedBy(all, again).length > 0, 480_000);
+  expect(judgedBy(events, again).at(-1)?.data.outcome, sayVerdicts(judgedBy(events, again))).toBe('FAIL');
+  expect(new Set(runsOfCheck(events, again, AUDIT.name).map((r) => r.finished?.data.outcome)), 'the claim checks the revision it stands on').toEqual(new Set(['failed']));
 }, TEST_MS);
