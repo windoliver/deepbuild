@@ -931,6 +931,9 @@ impl CanvasSide {
         scale: f64,
         played: Vec<Value>,
     ) -> Turn {
+        if doc.is_some() && lacks_a_file(&reply) {
+            self.calls.pop();
+        }
         let presented = match doc {
             // #1415: a patch that changed nothing made no revision to present, nor did one that
             // wasn't applied, nor a dry run (#1721).
@@ -971,6 +974,11 @@ impl CanvasSide {
             json!({"ok": true, "reply": reply, "presented": null, "held": held, "played": played}),
         )
     }
+}
+
+fn lacks_a_file(reply: &Value) -> bool {
+    let mut issues = reply["issues"].as_array().into_iter().flatten();
+    reply["outcome"] == "refused" && issues.any(|i| i["code"] == "asset_missing")
 }
 
 impl hub::Hub<'_> {
