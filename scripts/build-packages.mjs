@@ -21,7 +21,7 @@ if (unknown.length) {
 const chosen = asked.length ? [...new Set(asked)] : folders;
 const manifests = new Map(folders.map((folder) => [folder, manifestOf(folder)]));
 const folderOf = new Map([...manifests].map(([folder, { name }]) => [name, folder]));
-const needs = new Map(chosen.map((folder) => [folder, new Set(['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].flatMap((field) => Object.keys(manifests.get(folder)[field] ?? {})).map((name) => folderOf.get(name)).filter((other) => other && other !== folder && chosen.includes(other)))]));
+const needs = new Map(chosen.map((folder) => [folder, new Set(['devDependencies', 'peerDependencies', 'optionalDependencies'].flatMap((field) => Object.keys(manifests.get(folder)[field] ?? {})).map((name) => folderOf.get(name)).filter((other) => other && other !== folder && chosen.includes(other)))]));
 
 const limit = availableParallelism();
 const waiting = new Set(chosen), running = new Map(), built = new Set(), failed = [];
