@@ -117,6 +117,7 @@ pub fn decide(app: &mut App, out: &str, call: &Value) -> Value {
     if frame == Some(None) {
         return json!({"outcome": "refused", "code": "no_snapshot", "reason": "the view3d's frame didn't draw"});
     }
+    let light = frame.is_some().then(|| drawn_light(app)).flatten();
     let (frame, trail) = frame.flatten().unzip();
     let trail = trail.flatten();
     let snapshot = (bless["png"].as_str().or(frame.as_deref()))
@@ -145,6 +146,9 @@ pub fn decide(app: &mut App, out: &str, call: &Value) -> Value {
         let kept = json!({"fixture": fixture, "fingerprint": record["fingerprint"], "rows": rows});
         (trail_path(store, fixture), kept)
     });
+    if let (Some(light), None) = (&light, bless["png"].as_str()) {
+        record["light"] = json!(light);
+    }
     if !listed.is_empty() {
         record["waiver"] = bless["waiver"].clone();
         record["degradations"] = crate::waiver::rows(&listed);
@@ -167,6 +171,21 @@ pub fn decide(app: &mut App, out: &str, call: &Value) -> Value {
         Ok(()) => json!({"outcome": "decided", "degradations": crate::waiver::rows(&listed)}),
         Err(e) => refused("not_written", e.to_string()),
     }
+}
+
+fn drawn_light(app: &App) -> Option<&'static str> {
+    crate::session3::rays(app).map(|r| r.light())
+}
+
+fn other_light(record: &Value, run: Option<&str>) -> Option<Value> {
+    let (Some(golden), Some(run)) = (record["light"].as_str(), run) else {
+        return None;
+    };
+    (golden != run).then(|| {
+        json!({"outcome": "refused", "code": "other_light",
+            "reason": format!("the golden was drawn with light: {golden} and this frame with light: {run}, and frames of two lights are never compared"),
+            "light": {"golden": golden, "run": run}})
+    })
 }
 
 fn drawn(app: &mut App, out: &str, view3d: &Value, trail: bool) -> Option<(String, Option<Value>)> {
@@ -385,10 +404,13 @@ pub fn golden(app: &mut App, out: &str, call: &Value) -> Value {
         }
     };
     // The snapshot: a PNG, or frame 0's final target of a view3d call.
+    let mut light = None;
     let snapshot = if let Some(png) = call["png"].as_str() {
         std::fs::read(png).ok()
     } else if call["view3d"].is_object() {
-        drawn(app, out, &call["view3d"], false).and_then(|(png, _)| std::fs::read(png).ok())
+        let png = drawn(app, out, &call["view3d"], false);
+        light = drawn_light(app);
+        png.and_then(|(png, _)| std::fs::read(png).ok())
     } else {
         None
     };
@@ -405,6 +427,9 @@ pub fn golden(app: &mut App, out: &str, call: &Value) -> Value {
             json!({"ask": {"kind": "bless", "fixture": fixture, "ask": "bless this fixture's golden by your decision"}}),
         );
     };
+    if let Some(refused) = other_light(&record, light) {
+        return refused;
+    }
     let golden = json!({"fingerprint": record["fingerprint"], "digest": record["digest"]});
     if let Some(mut ended) = crate::waiver::ended(&record, &call["today"]) {
         ended["fingerprint"] = fp.clone();

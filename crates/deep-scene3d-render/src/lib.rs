@@ -99,6 +99,7 @@ pub mod rays;
 mod readouts;
 mod records;
 mod scene_source;
+mod sdf;
 mod set;
 mod shader_layout;
 pub mod shadow;
@@ -2144,6 +2145,7 @@ impl Renderer {
             sways: sway::Sways::default(),
             skins: skins::Skins::default(),
             rays: rays::Rays::default(),
+            sdf: sdf::Sdf::default(),
             paths: path::Paths::default(),
             motion: motion::MotionPass::planted(planted.motion),
             motion_frame: None,
@@ -3372,6 +3374,7 @@ impl Renderer {
         let dof = (dof::DOF_PASS, PassSet::DOF);
         self.spent(device, dof, scene.dof.is_some(), from);
         self.prepare_rays(device, scene);
+        self.prepare_sdf(device);
         if self.log.warming {
             self.forget_undrawn_shadow_maps();
         }
@@ -3629,6 +3632,7 @@ impl Renderer {
         // so does one whose level of detail the view chooses (#425).
         if self.planted.encodes_every_frame
             || self.rays.on
+            || self.sdf.on
             || [self.capped, self.cut_clear, self.clear_air] != forward_draw::cut_for(scene)
             || self.core.want.velocity
             || self.core.want.emission
@@ -4144,6 +4148,7 @@ impl Renderer {
         self.forward = cam.forward;
         let rays = self.rays_wanted(device, scene);
         self.plan_ray_ao(look.ao, scene);
+        let sdf = self.plan_sdf(device, scene);
         let rays = rays.then_some((self.rays.ao.is_some(), self.lit_bits(), self.rays.tinted));
         self.ao.lent = (self.subsurface.as_ref())
             .filter(|_| !self.recorded.has(PassSet::READ_BACK))
@@ -4169,6 +4174,7 @@ impl Renderer {
                 p => p,
             },
             rays,
+            sdf,
         );
         // A sun shades the solids by its direction and illuminance (w: E ÷ π, the radiance a white
         // surface facing it reflects); with none, the view's own key light, w 0.
@@ -4329,6 +4335,7 @@ impl Renderer {
         }
         self.prepare_lights(device, scene, policy, &scores, dropped);
         self.write_rays(device, scene, &camera, internal);
+        self.write_sdf(device, &camera, internal);
         if self.shafting && self.shafter.is_none() {
             self.shafter = Some(Box::new(shafts::Pass::new(
                 device,

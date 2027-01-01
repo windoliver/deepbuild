@@ -50,6 +50,7 @@
     "simulate",
     "render",
     "light",
+    "mesh.sdf",
     "tessellate",
     "navigate",
     "convert",
@@ -99,6 +100,10 @@
     {
       "kind": "light",
       "tool": "deep-light@1.2.0"
+    },
+    {
+      "kind": "mesh.sdf",
+      "tool": "deep-sdf@1.0.0"
     },
     {
       "kind": "navigate",

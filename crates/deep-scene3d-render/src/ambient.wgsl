@@ -255,7 +255,7 @@ fn grid_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
     if (at_hit && !hit_grid) || gathered(in).w > 0.5 {
         return vec3<f32>(0.0);
     }
-    let e = probe_grid_irradiance(in.world, n);
+    let e = probe_grid_irradiance(in.world, n) * sdf_open(in.pos.xy);
     let v = view_at(in.world);
     if s.k != 0u {
         return grid_lobes(in, n, v, s, e) / PI;
@@ -271,7 +271,7 @@ fn grid_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
 fn grid_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, e: vec3<f32>) -> vec3<f32> {
     var behind = vec3<f32>(0.0);
     if hair_on(s.k) || lobe(s.k, 7u).y > 0.0 {
-        behind = probe_grid_irradiance(in.world, -n);
+        behind = probe_grid_irradiance(in.world, -n) * sdf_open(in.pos.xy);
     }
     if all(e + behind == vec3<f32>(0.0)) {
         return behind;

@@ -2,7 +2,7 @@ use deep_scene3d_render::held_items::Planted as Held;
 
 pub(super) const RESPONSE_SHADOW_ONE: &str = deep_scene3d_render::rays::PLANTED[25];
 pub(super) const SAMPLE_FAILS: &str = "sample_fails_on_the_gpu";
-pub(crate) const PLANTED: [&str; 73] = [
+pub(crate) const PLANTED: [&str; 74] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -49,6 +49,7 @@ pub(crate) const PLANTED: [&str; 73] = [
     deep_scene3d_render::rays::PLANTED[16],
     deep_scene3d_render::rays::PLANTED[17],
     deep_scene3d_render::rays::PLANTED[26],
+    deep_scene3d_render::rays::PLANTED[27],
     deep_scene3d_render::skins::PLANTED[3],
     deep_scene3d_render::skins::PLANTED[4],
     deep_scene3d_render::skins::PLANTED[5],

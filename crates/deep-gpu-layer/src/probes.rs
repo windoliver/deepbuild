@@ -7,6 +7,7 @@ use deep_canvas_scene3d::bake::{self, Ready};
 use deep_canvas_scene3d::light;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::probe::{Irradiance, Probe};
+use deep_canvas_scene3d::sdf::Field;
 use deep_canvas_scene3d::scene::{Labels, Scene};
 use deep_effects_render::blur;
 use deep_gpu::device::Backend;
@@ -79,6 +80,40 @@ fn run(app: &App, out: &str, call: &Value) -> Result<Value, Value> {
     }))
 }
 
+pub fn sdf_inputs(out: &str, call: &Value) -> Value {
+    meshes(out, call).unwrap_or_else(|e| e)
+}
+
+fn meshes(out: &str, call: &Value) -> Result<Value, Value> {
+    let bad = |what: &str| refused("bad_input", what);
+    let path = call["doc"].as_str().ok_or_else(|| bad("doc is a path"))?;
+    let text = std::fs::read_to_string(path).map_err(|e| bad(&format!("doc: {e}")))?;
+    let doc: Value = serde_json::from_str(&text).map_err(|e| bad(&format!("doc: {e}")))?;
+    let look = Look3::read(&json!({"basis": "physical"})).map_err(|e| bad(&format!("look: {e}")))?;
+    let scene = deep_canvas_scene3d::scene::evaluate(&doc, 0, &look, &mut Labels::new())
+        .map_err(|r| refused(r.code, r.path))?;
+    let mut rows = Vec::new();
+    for p in deep_canvas_scene3d::sdf::placed(&scene) {
+        let sha = write(out, &p.glb, "glb")?;
+        rows.push(json!({"item": p.item, "mesh": p.mesh, "glb": format!("{sha}.glb")}));
+    }
+    Ok(json!({"meshes": rows}))
+}
+
+fn fields(call: &Value) -> Result<BTreeMap<String, Arc<Field>>, Value> {
+    let mut out = BTreeMap::new();
+    let Some(m) = call["sdfs"].as_object() else {
+        return Ok(out);
+    };
+    for (mesh, path) in m {
+        let missing = |why: String| refused("asset_missing", format!("sdfs/{mesh}: {why}"));
+        let path = path.as_str().ok_or_else(|| missing("not a path".into()))?;
+        let bytes = std::fs::read(path).map_err(|e| missing(e.to_string()))?;
+        out.insert(mesh.clone(), Arc::new(Field::read(&bytes).map_err(missing)?));
+    }
+    Ok(out)
+}
+
 struct Moment<'a> {
     scene: &'a Scene,
     probe: &'a Probe,
@@ -121,6 +156,7 @@ pub struct Bakes {
     reports: bool,
     traces: Option<bool>,
     omits_lights: bool,
+    fields: BTreeMap<String, Arc<Field>>,
 }
 
 pub struct Shown {
@@ -162,6 +198,7 @@ impl Bakes {
             reports: call["probes"] == json!(true),
             traces: None,
             omits_lights: app.planted == Some(Planted::Named(TRACE_OMITS_LIGHTS)),
+            fields: fields(call)?,
         })
     }
 
@@ -256,6 +293,7 @@ impl Bakes {
             }));
         }
         scene.grids = grids;
+        scene.fields.clone_from(&self.fields);
         Ok(Shown { rows })
     }
 }

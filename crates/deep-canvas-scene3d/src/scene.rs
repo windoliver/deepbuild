@@ -738,6 +738,7 @@ pub struct Scene {
     pub probes: Vec<crate::probe::Probe>,
     pub media: crate::volume::Media,
     pub grids: Vec<(std::sync::Arc<crate::bake::Ready>, f32)>,
+    pub fields: std::collections::BTreeMap<String, std::sync::Arc<crate::sdf::Field>>,
     /// Each terrain plate's overlays at t (#537), which tint its cover's base color.
     pub tints: Vec<crate::tints::Tint>,
     pub covers: Vec<crate::cover::Cover>,
@@ -2475,6 +2476,7 @@ fn evaluate_one(
         probes,
         media,
         grids: Vec::new(),
+        fields: std::collections::BTreeMap::new(),
         tints: match whole {
             true => crate::tints::tints((map, outlines.logic), look, t)?,
             false => Vec::new(),

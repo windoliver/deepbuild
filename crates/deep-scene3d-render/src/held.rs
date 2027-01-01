@@ -43,6 +43,7 @@ impl Renderer {
         self.pyramid = None;
         self.ao.free_targets();
         self.rays.frame = None;
+        self.sdf.frame = None;
         self.hidden.iter_mut().for_each(|h| h.rest());
         self.flarer.iter_mut().for_each(|f| f.rest());
         self.shafter.iter_mut().for_each(|s| s.rest());

@@ -70,14 +70,15 @@ pub struct Receipt {
     pub left_out: Vec<String>,
     pub built: Vec<String>,
     pub default_lobe: Vec<String>,
+    pub sdf: bool,
 }
 
 impl Receipt {
     pub fn light(&self) -> &'static str {
-        if self.on {
-            "rays"
-        } else {
-            "without_history"
+        match (self.on, self.sdf) {
+            (true, _) => "rays",
+            (false, true) => "sdf_fallback",
+            (false, false) => "without_history",
         }
     }
 }

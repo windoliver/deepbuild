@@ -1,4 +1,4 @@
-pub const PLANTED: [&str; 27] = [
+pub const PLANTED: [&str; 28] = [
     "candidate_ignores_discard",
     "candidate_applied_twice",
     "keeps_zero_scale_instance",
@@ -26,6 +26,7 @@ pub const PLANTED: [&str; 27] = [
     "ray_rebuild_untimed",
     "ray_response_shadow_one",
     "render_back_reads_previous_probe_radiance",
+    "sdf_fallback_omits_light",
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -56,6 +57,7 @@ pub struct Planted {
     pub traces_still: bool,
     pub untimed_build: bool,
     pub previous_probes: bool,
+    pub sdf_omits_light: bool,
 }
 
 impl Planted {
@@ -87,6 +89,7 @@ impl Planted {
             traces_still: name == PLANTED[23],
             untimed_build: name == PLANTED[24],
             previous_probes: name == PLANTED[26],
+            sdf_omits_light: name == PLANTED[27],
         }
     }
 }

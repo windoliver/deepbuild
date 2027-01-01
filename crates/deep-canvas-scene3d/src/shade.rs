@@ -175,7 +175,14 @@ fn unit_sphere() -> Vec<[V3; 3]> {
 }
 
 pub fn triangles(solid: &Solid) -> Vec<[V3; 3]> {
-    let local = match (&solid.shape, &solid.mesh) {
+    local(solid)
+        .into_iter()
+        .map(|t| t.map(|p| moved(&solid.model, p)))
+        .collect()
+}
+
+pub fn local(solid: &Solid) -> Vec<[V3; 3]> {
+    match (&solid.shape, &solid.mesh) {
         (Shape::Box, _) => unit_box(),
         (Shape::Cylinder, _) => unit_cylinder(),
         (Shape::Sphere, _) => unit_sphere(),
@@ -183,11 +190,7 @@ pub fn triangles(solid: &Solid) -> Vec<[V3; 3]> {
             .map(|t| t.map(|i| m.positions.get(i as usize).copied().unwrap_or([0.0; 3])))
             .collect(),
         (Shape::Built(_), None) => Vec::new(),
-    };
-    local
-        .into_iter()
-        .map(|t| t.map(|p| moved(&solid.model, p)))
-        .collect()
+    }
 }
 
 pub fn casters(scene: &Scene, light: &Light) -> Vec<Caster> {

@@ -260,6 +260,7 @@ pub struct Renderer {
     pub(super) sways: sway::Sways,
     pub skins: skins::Skins,
     pub rays: rays::Rays,
+    pub(crate) sdf: crate::sdf::Sdf,
     pub paths: crate::path::Paths,
     pub(super) batches: BTreeMap<String, Batch>,
     /// The glyph atlas, held while a frame draws a label, and the layout and sampler it binds by.
