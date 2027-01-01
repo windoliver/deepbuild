@@ -159,12 +159,21 @@ pub(crate) fn records_by_hash(doc: &Value) -> impl Iterator<Item = (&String, &st
     })
 }
 
-pub(crate) fn draws_from(doc: &Value, record: &str, sha: &str) -> bool {
-    let names_it = |s: &str| {
-        let rest = s.strip_prefix(record);
-        s == sha || rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(['@', '#']))
+const NAMES_NO_RECORD: [&str; 6] = ["kind", "layer", "order", "parent", "profile", "role"];
+
+pub(crate) fn drawn_from<'a>(
+    doc: &Value,
+    records: Vec<(&'a String, &'a str)>,
+) -> Vec<(&'a String, &'a str)> {
+    let names = |s: &str, (name, sha): &(&String, &str)| {
+        let rest = s.strip_prefix(name.as_str());
+        s == *sha || rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(['@', '#']))
     };
-    !named_but_in_words(doc, &names_it).is_empty()
+    let names_one = |s: &str| records.iter().any(|record| names(s, record));
+    let mut named = named_but_in_words(doc, &names_one);
+    named.retain(|(steps, _)| !(steps.last()).is_some_and(|at| NAMES_NO_RECORD.contains(&&**at)));
+    let drawn = |record: &(&String, &str)| named.iter().any(|(_, s)| names(s, record));
+    records.iter().copied().filter(drawn).collect()
 }
 
 /// Every hash a document names, with the item that names it ("" for the envelope) and its path:
