@@ -148,3 +148,59 @@ fn a_document_in_a_state_folder_opens_again_and_names_the_same_listing() {
         .collect();
     assert_eq!(named, vec![first[0]["closure"].clone(); 3]);
 }
+
+fn names_listed(evidence: &Store, document: Value) -> Vec<(String, String)> {
+    let mut side = Side::open(world(evidence, json!([]), 320));
+    let call = json!({"call": "deep_show", "session": "alpha", "doc": DOC, "document": document});
+    let answer = side.line(json!({"call": call}));
+    let sha = answer["reply"]["closure"].as_str();
+    let sha = sha.unwrap_or_else(|| panic!("no listing: {answer}"));
+    let listing: Value =
+        serde_json::from_slice(&common::kept(&evidence.0, sha)).expect("a listing");
+    let entries = listing["entries"].as_array().expect("its entries");
+    let text = |e: &Value, k: &str| e[k].as_str().expect("text").to_string();
+    entries
+        .iter()
+        .filter(|e| e["role"] != "pack")
+        .map(|e| (text(e, "name"), text(e, "sha256")))
+        .collect()
+}
+
+#[test]
+fn a_listing_names_the_mesh_a_worlds_shape_is_built_from() {
+    let evidence = Store::new("1790-world-mesh");
+    let block = include_bytes!("../../../packages/jobs/game/fixtures/block.glb");
+    let mesh = common::put(&evidence.0, block);
+    let document = json!({"format": 1, "profile": "scene", "title": "A yard", "description": "A block falls.",
+        "size": [64, 64], "camera": "cam", "transport": {"span": "2s", "frame_rate": [60, 1]},
+        "requires": {"modules": {"scene3d": "^1", "physics": "^1"}},
+        "items": {"cam": {"id": "cam", "kind": "camera@1", "name": "cam", "order": "a0", "params": {
+            "projection": "orthographic", "position": [0, 0, 5], "target": [0, 0, 0],
+            "view_width": 2, "near": 0.05, "far": 100}}},
+        "worlds": {"yard": {
+            "kind": "physics.world@1", "dimensions": 3, "step_rate": 60, "gravity": [0, -9.81, 0],
+            "backend": {"name": "rapier3d", "version": "=0.36.1"}, "checkpoint": {"every": 60},
+            "capacity": {"bodies": 2, "shapes": 2, "joints": 0, "contacts": 32, "particles": 0},
+            "contact_materials": {"m": {"density": 1000}},
+            "shapes": {"slab": {"kind": "box", "half": [10, 0.5, 10]},
+                       "block": {"kind": "convex", "from": {"asset": mesh}}},
+            "bodies": {
+                "ground": {"kind": "static", "shapes": [{"shape": "slab", "contact_material": "m"}], "pose": {"pos": [0, -0.5, 0]}},
+                "block": {"kind": "dynamic", "shapes": [{"shape": "block", "contact_material": "m"}], "pose": {"pos": [0, 4, 0]}}}}}});
+    assert_eq!(
+        names_listed(&evidence, document),
+        [("worlds/yard/shapes/block/from/asset".to_string(), mesh)]
+    );
+}
+
+#[test]
+fn a_listing_names_no_words_that_read_as_a_hash() {
+    let evidence = Store::new("1790-words");
+    let mut document = board("a");
+    document["items"]["words"] = json!({"id": "words", "kind": "text@1", "name": "words", "order": "a1",
+        "params": {"font": "serif", "size": 8, "at": [10, 100], "text": "c3".repeat(32), "paint": {"fill": {"role": "ink"}}}});
+    assert_eq!(
+        names_listed(&evidence, document),
+        [("image".to_string(), "a".repeat(64))]
+    );
+}
