@@ -1,5 +1,0 @@
-{
-  "failures": {
-    "tests/acceptance/4001/ac2-final.test.ts › AC2 #4001.6497e30d a 512^3 sparse plume in a path-traced final › AC2 #4001.6497e30d two runs give the same frame hashes, and the tracer holds the plume in at most a fifth of a dense 512^3 half-float texture": "fails by design until #4001's third PR, branch feat/4001-sparse-final-view, lands: #4001 is delivered in three PRs, and its first, PR 6619, draws no sparse grid, so criterion 2's blind test reads 'first run was answered, not refused, failed or blocked: {\"code\":\"path_undefined\",\"reason\":\"items/plume/params/grid: no view or final draws a volume.sparse@1 grid yet\"}' at 95f38a4371 (Mac run mac4001a, the only three tests of its two files and the only three failures). The owner agreed to land PR 6619 with these three tests failing: 'Yes to all four', typed 2027-01-01 in the session that manages #4001. The third PR takes this entry out in the commit that turns the test green. (#4001, added 2027-01-01)"
-  }
-}
