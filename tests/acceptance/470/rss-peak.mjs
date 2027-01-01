@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 
 const root = Number(process.argv[2]);
 const end = Date.now() + Number(process.argv[3]);
+// deadline: the pause that paces the sampling poll its end time bounds
 const sleep = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 
 function treeRss() {
@@ -19,5 +20,6 @@ let peak = 0;
 while (Date.now() < end) {
   const now = treeRss();
   if (now > peak) { peak = now; process.stdout.write(`${peak}\n`); }
+  // deadline: paces the sampling poll its end time bounds
   sleep(100);
 }

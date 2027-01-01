@@ -25,6 +25,7 @@ export const AC = {
   7: 'AC7 #470.d1b8d15f', 8: 'AC8 #470.44476422', 9: 'AC9 #470.16f44991', 10: 'AC10 #470.04b756f0', 11: 'AC11 #470.a260643d',
 } as const;
 
+// deadline: the pause that paces the bounded poll for owned processes to exit
 export const sleep = (ms: number): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 export const show = (v: unknown, most = 900): string => (JSON.stringify(v) ?? 'undefined').slice(0, most);
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -50,6 +51,7 @@ afterAll(async () => {
   for (const pid of owned) try { process.kill(pid, 'SIGTERM'); } catch {  }
   const deadline = Date.now() + 5000;
   while ([...owned].some(alive) && Date.now() < deadline) {
+    // deadline: paces a poll the 5 s deadline bounds
     sleep(50);
   }
   for (const pid of owned) if (alive(pid)) try { process.kill(pid, 'SIGKILL'); } catch {  }
