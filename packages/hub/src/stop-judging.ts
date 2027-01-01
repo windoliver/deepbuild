@@ -46,7 +46,7 @@ import { passesAt } from './review-passes.js';
 import type { CheckSpec } from '@deepbuild/conformance';
 import { type StackWant } from './stacks.js';
 import type { Admission } from './admission.js';
-import { docCheckIn, docCommand, docSpec, withUnproven } from './doc-checks.js';
+import { docCheckIn, docCommand, docSpec, revisionsCounted, withUnproven } from './doc-checks.js';
 import { ulid, type HookMeta } from './wire.js';
 import type { Live, Counter, LandsOn, Routes } from './session-types.js';
 import { DAY, sql, letters, COMPLETION_PROMPTS, unseenTools, type Obj, misjudged, watching, waitingOn, READS, OWN_TURN, writeApproved } from "./hub-shared.js";
@@ -1316,8 +1316,8 @@ export class StopJudging {
       if (ran.length) v = { ...v, outcome: 'INCONCLUSIVE', reasons: [overridden, ...v.reasons], why: [...coded('denied_call_ran', [overridden]), ...(v.why ?? [])] };
     }
     // A document check's key names the revisions it read (#1723).
-    const docs = this.options.services.canvasSide.revisionsOf(claim);
-    if (docs?.size) v = { ...v, key: { ...v.key, doc_revisions: [...docs].sort() } };
+    const docs = new Set([...(this.options.services.canvasSide.revisionsOf(claim) ?? []), ...await revisionsCounted(this.options.services.record, claim, v)]);
+    if (docs.size) v = { ...v, key: { ...v.key, doc_revisions: [...docs].sort() } };
     v = plantedStatusVerdict(misjudged(await withUnproven(this.options.services.record, claim, v), this.options.settings.plant), this.options.settings.plant, this.lastMessage.get(owner?.session_id ?? ''));
     const hash = verdictHash(v);
     if (held ? this.verdictsMade.get(claim) === hash : v.outcome === 'PASS') { this.options.services.gate.written(claim, turn); return; }

@@ -104,6 +104,7 @@ export class HubCanvas {
   private recording: Promise<unknown> = Promise.resolve();
   private readonly saving = new Map<string, Promise<unknown>>();
   private following: Promise<unknown> = Promise.resolve();
+  private readonly unsaved = new Map<string, Revision>();
 
   followed(): Promise<unknown> { return this.following; }
 
@@ -504,7 +505,10 @@ export class HubCanvas {
     const session = 'session' in as ? as.session : null;
     const [doc, rev, hash, ts] = [String(p.doc), Number(p.rev), String(p.hash), this.options.now()];
     this.present({ doc: p.doc, rev: p.rev, panel: p.panel, rect: p.rect, scale: p.scale, layers: p.layers, session });
-    const recorded = this.recording.catch(() => undefined).then(() => this.recordRevision(session, p, reply, ts));
+    const recorded = this.recording.catch(() => undefined).then(() => this.recordRevision(session, p, reply, ts)).then(() => { this.unsaved.delete(doc); }, (error: unknown) => {
+      this.unsaved.set(doc, { rev, hash });
+      throw error;
+    });
     this.recording = recorded;
     this.saving.set(doc, recorded);
     recorded.catch((error: unknown) => this.tellUnsaved(session, doc, rev, error));
@@ -512,7 +516,7 @@ export class HubCanvas {
       if ((p.writer as { kind: string }).kind === 'agent') await this.plantedFigure(doc, rev, hash);
       await this.staleOnRevision(doc, { rev, hash });
     });
-    this.following = follows.catch(() => undefined);
+    this.following = Promise.allSettled([this.following, follows]).then(() => undefined);
     this.options.events.behind(follows, `revision ${rev} of doc:${doc}`);
   }
 
@@ -548,9 +552,11 @@ export class HubCanvas {
   docChecksOf(worktree: string): Map<string, DocCheck> {
     return docChecksIn(this.options.doneSpec(worktree));
   }
-  /** A document's newest recorded revision. */
+  /** A document's newest revision. */
   async docRevision(doc: string): Promise<Revision | undefined> {
     await this.saving.get(doc)?.catch(() => undefined);
+    const unsaved = this.unsaved.get(doc);
+    if (unsaved) return unsaved;
     const [row] = (await this.options.record().raw(`SELECT json_extract(data, '$.rev') AS rev, json_extract(data, '$.hash') AS hash FROM events WHERE kind = 'doc.patched' AND subject = ? ORDER BY log_pos DESC LIMIT 1`, [`doc:${doc}`])) as { rev: number; hash: string }[];
     return row ? { rev: Number(row.rev), hash: String(row.hash) } : undefined;
   }

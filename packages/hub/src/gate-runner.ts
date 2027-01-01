@@ -677,7 +677,7 @@ export class GateRunner {
     // commit, and not a prerequisite's. Asked before the checkout and again by the carry itself.
     const pruned = new Set<Entry>();
     const carriedFrom = (from: Claim[], t: string | undefined, c: ClaimCheck): Entry | undefined => t === undefined || c.fresh || this.o.plant === 'empty-commit-run-alone' ? undefined
-      : from.filter((o) => sameTree(o.tree, t)).reverse().map((o) => o.entries.get(c.check)).find((e) => ended(e) && !pruned.has(e!) && carriesOn(e, c.commit));
+      : from.filter((o) => sameTree(o.tree, t)).reverse().map((o) => o.entries.get(c.check)).find((e) => ended(e) && !pruned.has(e!) && carriesOn(e, c.commit) && (c.document === undefined || e?.check.command === c.command));
     // What a workspace's checks read is one of their inputs: another reading on the same tree is new work (#67).
     const stated = (t: string | undefined): string | undefined => (t !== undefined && r.state?.digests.length ? sha256Hex(new TextEncoder().encode(`${t}\n${r.state.digests.join('\n')}`)) : t);
     // A claim with no check to run yet, its definition still to come, takes no snapshot: nothing would run on it.

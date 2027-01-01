@@ -41,6 +41,7 @@ export const docCommand = (d: DocCheck, at: Revision | undefined): string => `${
 /** How a run names the revision it checked among its findings, and a verdict's key among its doc_revisions. */
 export const revisionLine = (doc: string, at: Revision): string => `doc:${doc}@${at.rev} ${at.hash}`;
 
+const REVISION = /^doc:[0-9A-Za-z]{26}@\d+ [0-9a-f]{64}$/;
 const UNPROVEN = /^(doc:[0-9A-Za-z]{26}) unproven (.+)$/;
 const FINDING_ROOM = 8_192;
 const NAME_ROOM = 1_000;
@@ -65,8 +66,7 @@ function unprovenIn(finding: string): Unproven[] {
   }
   return found;
 }
-export async function withUnproven(record: Pick<RecordStore, 'raw'>, claim: string, v: Verdict): Promise<Verdict> {
-  if (v.unproven) return v;
+async function documentFindings(record: Pick<RecordStore, 'raw'>, claim: string, v: Verdict): Promise<string[]> {
   const counted = JSON.stringify([...v.checks, ...v.requirements.map((r) => r.runs)].flatMap((c) => c.counted));
   const rows = (await record.raw(`SELECT r.check_id AS check_id, json_extract(f.data, '$.findings') AS findings FROM runs r
     JOIN events s ON s.ts = r.started AND s.subject = 'run:' || r.id AND +s.kind = 'run.started' AND s.writer = 'core'
@@ -75,7 +75,12 @@ export async function withUnproven(record: Pick<RecordStore, 'raw'>, claim: stri
       AND json_extract(s.data, '$.command') LIKE '% doc:%' AND EXISTS (SELECT 1 FROM json_each(s.data, '$.withheld') w WHERE w.value = 'spec')
     ORDER BY r.id IN (SELECT substr(value, 5) FROM json_each(?)), f.log_pos`, [claim.slice('claim:'.length), counted, counted])) as { check_id: string; findings: string | null }[];
   const last = new Map(rows.map((r) => [r.check_id, JSON.parse(r.findings ?? '[]') as string[]]));
-  const named = [...last.keys()].sort().flatMap((check) => last.get(check)!.flatMap(unprovenIn));
+  return [...last.keys()].sort().flatMap((check) => last.get(check)!);
+}
+export const revisionsCounted = async (record: Pick<RecordStore, 'raw'>, claim: string, v: Verdict): Promise<string[]> => (await documentFindings(record, claim, v)).filter((line) => REVISION.test(line));
+export async function withUnproven(record: Pick<RecordStore, 'raw'>, claim: string, v: Verdict): Promise<Verdict> {
+  if (v.unproven) return v;
+  const named = (await documentFindings(record, claim, v)).flatMap(unprovenIn);
   const unproven = [...new Map(named.map((u) => [JSON.stringify([u.doc, u.entry, u.input]), u])).values()];
   return unproven.length ? { ...v, unproven } : v;
 }
