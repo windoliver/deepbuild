@@ -1,4 +1,7 @@
 import { expect, it } from 'vitest';
+import type { CheckKinds } from '../src/checks-port.js';
+import { docSpec, PLAYTEST_PLUGIN } from '../src/doc-checks.js';
+import { PlayedChecks } from '../src/played-checks.js';
 import { AGENT, BOARD, DOC, whileTheFirstSyncWaits } from './save-stand.js';
 
 const OTHER = '01JB1790D00000000000000052';
@@ -69,4 +72,19 @@ it('while a later revision could not be saved, a check of the document is of tha
   expect((await w.canvas.docRevision(DOC))?.rev).toBe(3);
   const saved = await w.checked();
   expect(saved.outcome, saved.stdout).toBe('passed');
+}), 60_000);
+
+it('a revision that could not be saved is not played: its played check is blocked, never failed', () => whileTheFirstSyncWaits(async (w) => {
+  const reply = await w.show();
+  w.fail(Error('the disk is gone'));
+  await w.settled();
+  const unasked = (): never => { throw Error('a played check of an unsaved revision asks for nothing'); };
+  const checks = new PlayedChecks({
+    safe: () => true, extensions: () => undefined, raw: unasked, asks: unasked, connection: unasked, agentOf: unasked, canvasCheck: unasked, now: Date.now,
+    registry: async () => ['logic'], kinds: async () => ({ plugin: () => PLAYTEST_PLUGIN }) as unknown as CheckKinds, unsaved: (spec) => w.canvas.unsavedCheck(spec),
+  });
+  const played = await checks.documentCheck({ run: 'run:1', check: 'played', claim: 'claim:1' }, docSpec({ kind: 'game.playtest', doc: DOC, input: {} }, { rev: 1, hash: String(reply.hash) }),
+    async () => ({ outcome: 'failed', testsRun: 0, failures: [], evidence: [], read: [], mask: null }));
+  expect(played.outcome, played.stdout).toBe('missing');
+  expect(played.failures[0]?.message).toContain('revision_unrecorded');
 }), 60_000);
