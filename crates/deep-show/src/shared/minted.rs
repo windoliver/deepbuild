@@ -27,6 +27,14 @@ impl Recorded {
         named.filter(|sha| *sha != self.hash)
     }
 
+    pub(crate) fn rev(&self) -> u64 {
+        self.rev
+    }
+
+    pub(crate) fn document(&self) -> Option<&Value> {
+        self.doc.as_ref()
+    }
+
     pub(crate) fn rev_hashed(&self, hash: &str) -> Option<u64> {
         (self.hash == hash).then_some(self.rev)
     }

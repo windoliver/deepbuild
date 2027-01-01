@@ -1,0 +1,11 @@
+{
+  "#1790.5f2b0cc7": [
+    "test-closure-check-reads-back-only"
+  ],
+  "#1790.ec3fc661": [
+    "test-closure-check-direct-inputs-only"
+  ],
+  "#1790.5ba580a2": [
+    "test-closure-check-stores-stale-flag"
+  ]
+}
