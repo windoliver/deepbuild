@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/mixdown.rs": [
+    {
+      "find": [
+        "                let frame = (scenario.module_planted.as_deref()",
+        "                    == Some(\"doppler_from_frame_delta\"))"
+      ],
+      "wrong": [
+        "                let frame = true"
+      ]
+    }
+  ]
+}

@@ -272,6 +272,7 @@ pub struct CanvasPanel {
     played: Option<PlayedPage>,
     viewer: crate::viewer::Viewer,
     focus: Option<FocusHandle>,
+    shifted: crate::shifts::Shifted<(Option<String>, Page)>,
     /// #1815: the item ⌘F's match is in, as `outline` gives a selection's boxes.
     found: Option<[f32; 4]>,
     scale: Option<f32>,
@@ -325,6 +326,7 @@ impl CanvasPanel {
             played: None,
             viewer: Default::default(),
             focus: None,
+            shifted: Default::default(),
             found: None,
             scale: None,
         }
@@ -367,6 +369,7 @@ impl CanvasPanel {
         let aimed = self.aimed();
         let another = |played: &PlayedPage| aimed.as_ref() != Some(&played.on);
         if self.played.as_ref().is_some_and(another) {
+            self.let_go_shifts(cx);
             let reply = (self.leaves()).and_then(|call| crate::record::call("canvas.user", call));
             self.left(reply, cx);
         }
@@ -377,6 +380,7 @@ impl CanvasPanel {
         if self.session.as_deref() == session {
             return;
         }
+        self.let_go_shifts(cx);
         if let Some(call) = self.leaves() {
             crate::record::call_off(self, "canvas.user", call, cx, Self::left);
         }
@@ -526,19 +530,59 @@ impl CanvasPanel {
     }
 
     fn key(&mut self, key: &Keystroke, phase: &str, cx: &mut Context<Self>) {
-        let Some((code, name)) = crate::viewer::code(&key.key) else {
+        if let Some(at) = self.aim(cx) {
+            let mut shifted = std::mem::take(&mut self.shifted);
+            shifted.settle(&at, |on, code, phase| {
+                self.send_key_to(on, code, "Shift", phase, cx)
+            });
+            self.shifted = shifted;
+        }
+        if let Some((code, name)) = crate::viewer::code(&key.key) {
+            self.send_key(&code, &name, phase, cx);
+        }
+    }
+
+    fn let_go_shifts(&mut self, cx: &mut Context<Self>) {
+        let mut shifted = std::mem::take(&mut self.shifted);
+        shifted.left(|on, code, phase| self.send_key_to(on, code, "Shift", phase, cx));
+        self.shifted = shifted;
+    }
+
+    fn shift_to(&mut self, now: Shifts, cx: &mut Context<Self>) {
+        let Some(at) = self.aim(cx) else {
             return;
         };
-        let Some((session, on)) = self.aim(cx) else {
-            return;
+        let mut shifted = std::mem::take(&mut self.shifted);
+        shifted.to(&at, now, |on, code, phase| {
+            self.send_key_to(on, code, "Shift", phase, cx)
+        });
+        self.shifted = shifted;
+    }
+
+    fn send_key(&mut self, code: &str, name: &str, phase: &str, cx: &mut Context<Self>) -> bool {
+        let Some(at) = self.aim(cx) else {
+            return false;
         };
+        self.send_key_to(&at, code, name, phase, cx)
+    }
+
+    fn send_key_to(
+        &mut self,
+        (session, on): &(Option<String>, Page),
+        code: &str,
+        name: &str,
+        phase: &str,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(now) = self.now() else {
-            return;
+            return false;
         };
         let event = json!({"type": "key", "code": code, "key": name, "phase": phase, "at": now});
-        if self.send(session, on.clone(), event, cx).is_some() && self.viewer.locked() {
-            self.viewer.hold(&on, now);
+        let sent = self.send(session.clone(), on.clone(), event, cx).is_some();
+        if sent && self.viewer.locked() {
+            self.viewer.hold(on, now);
         }
+        sent
     }
 
     #[cfg(target_os = "macos")]
@@ -979,6 +1023,11 @@ fn in_panel(rect: [f32; 4], panel: Bounds<Pixels>) -> impl Fn([f32; 4]) -> Bound
 
 impl Render for CanvasPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let keys = self.focus.as_ref().is_some_and(|f| f.is_focused(window));
+        let held = self.shifted.held();
+        if crate::shifts::kept(held, keys) != held {
+            self.let_go_shifts(cx);
+        }
         #[cfg(feature = "canvas-fixture")]
         let keeps = crate::canvas_fixture::keeps_old_picture() && self.scale.is_some();
         #[cfg(not(feature = "canvas-fixture"))]
@@ -1074,6 +1123,9 @@ impl Render for CanvasPanel {
                 }
             }))
             .on_key_up(cx.listener(|this, e: &KeyUpEvent, _, cx| this.key(&e.keystroke, "up", cx)))
+            .on_modifiers_changed(
+                cx.listener(|this, e: &ModifiersChangedEvent, _, cx| this.shift_to(e.shifts, cx)),
+            )
             .on_mouse_down(MouseButton::Left, press("primary"))
             .on_mouse_down(MouseButton::Right, press("secondary"))
             .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {

@@ -86,10 +86,17 @@ pub struct Capslock {
     pub on: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Shifts {
+    pub left: bool,
+    pub right: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ModifiersChangedEvent {
     pub modifiers: Modifiers,
     pub capslock: Capslock,
+    pub shifts: Shifts,
 }
 
 #[derive(Clone, Debug, PartialEq)]
