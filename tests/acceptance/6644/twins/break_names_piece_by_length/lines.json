@@ -1,0 +1,8 @@
+{
+  "crates/deep-physics-rapier/src/breakable.rs": [
+    {
+      "find": ["    format!(\"{id}#{piece}\")"],
+      "wrong": ["    format!(\"{id}#{}\", piece.len())"]
+    }
+  ]
+}
