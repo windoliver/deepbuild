@@ -447,7 +447,7 @@ pub struct Mix {
     arrival: Vec<i64>,
     latency: Vec<i64>,
     pub spatial: std::collections::BTreeMap<String, Spatial>,
-    pub places: std::collections::BTreeMap<String, Arc<crate::placing::Placing>>,
+    pub places: std::collections::BTreeMap<String, Arc<crate::place_keys::Placing>>,
 }
 
 impl Mix {

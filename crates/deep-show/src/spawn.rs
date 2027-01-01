@@ -12,7 +12,7 @@ use deep_canvas_media::air::Air;
 use deep_canvas_media::analysis::onsets::{self, Method, Onset};
 use deep_canvas_media::emitter::{Cone, Distance, Doppler, Model};
 use deep_canvas_media::mix::{Curve, Emit, Fade, Gain, Source, Spatial, Strip};
-use deep_canvas_media::placing::{along, Path, Placing};
+use deep_canvas_media::place_keys::{along, Path, Placing};
 use deep_canvas_media::spawn::{self, Ends, Occ, Pick, Plan, Steal, Twists};
 use deep_canvas_media::{doc, FLICKS};
 use serde_json::{json, Map, Value};
@@ -385,7 +385,8 @@ impl Hub<'_> {
         let planted = |p: &str| planted == Some(p);
         let ms = FLICKS / 1000;
         let three_d = d.get("scene").is_some_and(Value::is_object);
-        let ear = listener(d, planted(crate::mixdown::LISTENER_STAYS_CAMERA)).map_err(bad)?;
+        let camera_only = planted(crate::mixdown::LISTENER_STAYS_CAMERA);
+        let ear = Arc::new(listener(d, camera_only).map_err(bad)?);
         // Each item's place by the body it shows.
         let bodies: BTreeMap<i64, Path> = entries_in(d.pointer("/scene/items"))
             .filter_map(|(_, it)| Some((it.get("body")?.as_i64()?, path_of(it.get("position"))?)))

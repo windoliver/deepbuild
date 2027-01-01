@@ -7,7 +7,7 @@ use super::{bits, float, named, valued};
 use crate::air::{Air, Lowpass, Send};
 use crate::emitter::{Cone, Distance, Doppler, Model, Zone};
 use crate::mix::{Emit, Spatial};
-use crate::placing::{Ear, Keys, Path, Placing};
+use crate::place_keys::{Ear, Keys, Path, Placing};
 
 const MODELS: [(Model, &str); 3] = [
     (Model::Inverse, "inverse"),

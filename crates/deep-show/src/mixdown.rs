@@ -16,7 +16,7 @@ use deep_canvas_media::mix::{
     amp, Bus, BusSend, Curve, Emit, Gain, Mix, Planted as MixPlanted, Player, Proc, ProcKind,
     Source, Spatial, Strip,
 };
-use deep_canvas_media::placing::{right_of, Ear, Keys, Path, Placing};
+use deep_canvas_media::place_keys::{right_of, Ear, Keys, Path, Placing};
 use deep_canvas_media::shape::{CrushSpec, ModulateSpec, ShaperSpec};
 use deep_canvas_media::synth::preset::Curve as SynthCurve;
 use deep_canvas_media::{doc, eq, reverb, FLICKS};
@@ -665,7 +665,11 @@ impl Hub<'_> {
             let (mut voices, report, mut planned) =
                 self.spawned(d, index("master").unwrap_or(0))?;
             spatial.extend(std::mem::take(&mut planned.spatial));
-            places.extend(std::mem::take(&mut planned.places));
+            for (id, placing) in std::mem::take(&mut planned.places) {
+                if places.remove(&id).is_none() {
+                    places.insert(id, placing);
+                }
+            }
             planning = planned;
             // #204: a voice's `inherits` names a voice by its place among the spawns'.
             let offset = strips.len();
@@ -1159,7 +1163,7 @@ fn yaw_of(it: &Value) -> Option<Keys> {
     }
 }
 
-pub(crate) fn listener(d: &Value, camera_only: bool) -> Result<Arc<Ear>, String> {
+pub(crate) fn listener(d: &Value, camera_only: bool) -> Result<Ear, String> {
     let at = d
         .pointer("/scene/camera/position")
         .and_then(leading_three)
@@ -1171,7 +1175,7 @@ pub(crate) fn listener(d: &Value, camera_only: bool) -> Result<Arc<Ear>, String>
     let right = right_of(fwd);
     let on = match d.pointer("/scene/listener") {
         Some(l) if !camera_only && l.as_str() != Some("camera") => l,
-        _ => return Ok(Arc::new(Ear::Camera { at, right })),
+        _ => return Ok(Ear::Camera { at, right }),
     };
     let item = on
         .get("item")
@@ -1186,7 +1190,7 @@ pub(crate) fn listener(d: &Value, camera_only: bool) -> Result<Arc<Ear>, String>
         .get("offset")
         .map_or(Some(0.0), Value::as_f64)
         .ok_or("listener: offset")?;
-    Ok(Arc::new(Ear::Item { path, yaw, offset }))
+    Ok(Ear::Item { path, yaw, offset })
 }
 
 pub(crate) fn doppler(what: &str, v: Option<&Value>) -> Result<Option<Doppler>, String> {
@@ -1271,7 +1275,7 @@ fn emitter(
     let placing = Arc::new(Placing {
         path,
         yaw: Some(yaw),
-        ear: listener(d, camera_only)?,
+        ear: Arc::new(listener(d, camera_only)?),
     });
     let dist = e.get("distance");
     let f = |o: Option<&Value>, k: &str, dflt: f64| {

@@ -357,8 +357,12 @@ impl Hub<'_> {
                     r["why"].as_str().unwrap_or(code)
                 ),
             ),
-            None => return Err(json!({"outcome": "failed", "code": "web.sound_unread", "file": sha,
-                "why": reply["error"].as_str().unwrap_or("the decode worker gave no answer")})),
+            None => {
+                return Err(
+                    json!({"outcome": "failed", "code": "web.sound_unread", "file": sha,
+                "why": reply["error"].as_str().unwrap_or("the decode worker gave no answer")}),
+                )
+            }
         }))
     }
 
