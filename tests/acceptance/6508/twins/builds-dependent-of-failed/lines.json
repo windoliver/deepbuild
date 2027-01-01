@@ -1,0 +1,12 @@
+{
+  "scripts/build-packages.mjs": [
+    {
+      "find": ["  for (const folder of failed.length ? [] : [...waiting]) {"],
+      "wrong": ["  for (const folder of [...waiting]) {"]
+    },
+    {
+      "find": ["    if ([...needs.get(folder)].some((other) => !built.has(other))) continue;"],
+      "wrong": ["    if ([...needs.get(folder)].some((other) => waiting.has(other) || running.has(other))) continue;"]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "scripts/build-packages.mjs": [
+    {
+      "find": ["import { existsSync, globSync, readFileSync } from 'node:fs';"],
+      "wrong": ["import { appendFileSync, existsSync, globSync, readFileSync } from 'node:fs';"]
+    },
+    {
+      "find": ["    process.stdout.write(Buffer.concat([...out, ...err]));"],
+      "wrong": ["    process.stdout.write(Buffer.concat([...out, ...err]));", "    if (code === 0 && folder === 'packages/contracts') appendFileSync(join(root, folder, 'dist/index.js'), '\\n');"]
+    }
+  ]
+}

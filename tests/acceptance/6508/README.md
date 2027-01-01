@@ -34,17 +34,21 @@ every file under those folders. It puts back the `dist` folders it found when it
 | `#6508.d8f727b8` | `lane.test.mjs`, in a temporary copy and a bay: the seven state lines #6499's suite expects, every fixture build ran under `scripts/build-packages.mjs`, and one run of it built more than one package | the merge base | fails at its second assertion: the lane builds with npm, so no build has a builder |
 | `#6508.8ff4fc7a` | `repository.test.mjs`: the serial build succeeds, and the script's files under every `packages/*/dist` match it, each differing, missing or extra file named | the merge base | fails at the second assertion: every built file is missing |
 
-## No twins
+## Twins
 
-The suite has no `twins.json`. A twin is kept as lines in a `lines.json` (`tests/acceptance/1832/README.md`, The line
-form), whose `find` lines must be lines of the change's file. Every wrong builder the issue names would be lines of
-`scripts/build-packages.mjs`, which does not exist at the base, so a blind draft cannot write them; whole-file twins are
-refused by `scripts/twins-lint.mjs`. Each test instead fails on the merge base at its assertion, which proves it in the
-before lane, and the mutation lane reads the script's added lines. The wrong builders the criteria list are therefore
-not planted: a builder that runs one package at a time, starts a dependent before its dependency ended, starts every
-ready package at once, cleans a `dist` it does not build, reports success on a failure, builds a dependent of a failed
-package, or changes one file of the repository's build. Each test's assertion is written to fail on that builder, but
-no run shows it.
+Drafted blind at the base commit `7195dd22ce`, which has `scripts/build-packages.mjs`. Each twin is kept as lines in its
+`lines.json` (`tests/acceptance/1832/README.md`, The line form) and named under its criterion in `twins.json`:
+
+- `one-at-a-time` (`#6508.cdcb9798`): the limit is one build, so no two of `alpha`, `beta`, `gamma` overlap.
+- `dependent-starts-early` (`#6508.cdcb9798`): a package starts once each dependency has begun, so `delta` begins before `alpha` ended.
+- `no-cpu-limit` (`#6508.8c126f50`): every ready package starts at once, so three build at once on two CPUs.
+- `cleans-unbuilt-dist` (`#6508.2008b63c`): each package's `dist` is removed before its build, so `packages/notes/dist/notes.txt` is missing.
+- `failure-exits-zero` (`#6508.27b11f37`): a failed build exits 0.
+- `builds-dependent-of-failed` (`#6508.27b11f37`): packages still start after a failure, and a dependency that failed counts as ended, so `delta` builds.
+- `lane-builds-serially` (`#6508.d8f727b8`): `build()` in `scripts/proof-runs.mjs` runs `npm run build --if-present` with `--workspaces` or a `--workspace` per folder, so no fixture build runs under the script.
+- `one-file-differs` (`#6508.8ff4fc7a`): a line end is appended to `packages/contracts/dist/index.js` after its build.
+
+The job ran none of them: that each test fails on its twins at its assertion is read from the code.
 
 ## Running it
 
@@ -63,5 +67,5 @@ removed.
 - That the root `build` script uses the new script, and that the first error line of a failed build is quoted.
 - That the lane, as against a person, runs the script as `node <checkout>/scripts/build-packages.mjs`: a lane that
   imports it into its own process reads as building without it.
-- That each test fails on the wrong builders its criterion names: none is planted (No twins, above).
+- That each test fails on its twins at its assertion: the drafting job ran none (Twins, above).
 - Seconds saved, which the issue makes a reading.

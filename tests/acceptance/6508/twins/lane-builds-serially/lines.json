@@ -1,0 +1,8 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": ["  const result = spawnIn(directory, process.execPath, [fileURLToPath(new URL('./build-packages.mjs', import.meta.url)), ...folders], { cwd: directory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });"],
+      "wrong": ["  const result = spawnIn(directory, 'npm', ['run', 'build', '--if-present', ...(only ? folders.map((folder) => `--workspace=${folder}`) : ['--workspaces'])], { cwd: directory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });"]
+    }
+  ]
+}

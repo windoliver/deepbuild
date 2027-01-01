@@ -1,0 +1,8 @@
+{
+  "scripts/build-packages.mjs": [
+    {
+      "find": ["const limit = availableParallelism();"],
+      "wrong": ["const limit = 1;"]
+    }
+  ]
+}
