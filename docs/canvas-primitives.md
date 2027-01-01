@@ -54,6 +54,13 @@ The design's [principles](./technical-design.md#principles) hold here; these are
 - Bound values and status bindings read handles, a selection reaches an agent as handles, and a view of the record is built as of an event handle (`ev:<ulid>`).
 - A document resolves a handle only within what its writer may read itself: an agent through its session's credential, an extension through its grant and the uses it declared. Any other handle is `ref_unresolved` for that writer, and a reply returns a value only to a caller that may read it too, so no snapshot, reading or query shows a value its receiver couldn't read.
 
+### Reading one literal from the command line
+
+- **The command.** `deep-canvas parse <time | unit | path | handle | id>` runs one of these grammars on its own, with no document. The binary is built from `crates/deep-canvas`.
+- **Lines.** It reads one JSON object per line on stdin and writes one JSON object per line on stdout, in the same order, and exits 0 at the end of the input.
+- **Input.** `{text: string, fps: [p, q] = [60, 1], unit: string = "u", frame: [w, h]}`. `fps` is the frame rate a time literal reads, `unit` is the unit of the field a unit literal is for, and `frame` is the design size `fw` and `fh` read. It is given no tempo map, marker or script.
+- **Output.** A literal it accepts answers `{ok: true, printed: string, value}`, with `printed` as the grammar's printer writes it. One it refuses answers `{ok: false, code: string}`. A line that isn't a JSON object, or whose `text`, `fps` or `unit` is missing where needed or of the wrong type, answers `{ok: false, code: "bad_input"}`.
+
 ### Order keys
 
 - Collections are maps keyed by stable ID, so two writers' edits merge. A map has no order of its own.
