@@ -48,11 +48,11 @@ async function stoppedAgainWithNothingChanged(hub: Hub, s: Session, task: string
 
 async function read(w: World, session: string, claim: string): Promise<{ line: string; receipt: string[] }> {
   const deep = (...args: string[]) => run(NODE, [CLI, ...args], { env: childEnv(w.home), cwd: w.home, timeoutMs: 120_000 });
-  const status = await deep('status', '--json');
-  const { rows } = JSON.parse(status.stdout) as { rows: { id: string; verdict?: string }[] };
+  const status = await deep('status', session, '--why', '--json');
+  const { verdict } = JSON.parse(status.stdout) as { verdict?: string };
   const report = await deep('report', claim);
   const page = readFileSync(join(w.home, report.stdout.trim().slice(2)), 'utf8');
-  return { line: rows.find((r) => r.id === session)?.verdict ?? '', receipt: page.split('\n').filter((l) => l.includes('may be older than')) };
+  return { line: verdict ?? '', receipt: page.split('\n').filter((l) => l.includes('may be older than')) };
 }
 
 it('a claim that passes on a scene with files nothing shows are up to date names them in its verdict, its line and its receipt, also after a restart', async () => {
