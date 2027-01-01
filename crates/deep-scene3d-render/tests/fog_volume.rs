@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use deep_canvas::color::srgb_decode;
 use deep_canvas_scene3d::frames::Frames;
@@ -12,6 +12,9 @@ use deep_canvas_scene3d::sky::Background;
 use deep_gpu::device::{Backend, Gpu};
 use deep_scene3d_render::{draw_offscreen, Planted, Renderer};
 use serde_json::{json, Value};
+
+static GPU: LazyLock<Arc<Gpu>> =
+    LazyLock::new(|| Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU"));
 
 fn look() -> Look3 {
     Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap()
@@ -81,8 +84,7 @@ fn lit_through([now, captured]: [f32; 2]) -> Scene {
 }
 
 fn captures_again([before, after]: [Scene; 2]) {
-    let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
-    let device = gpu.device();
+    let device = GPU.device();
     let captured = |renderer: &mut Renderer, scene: &Scene| {
         draw_offscreen(&device, renderer, scene, &look(), None).expect("a frame");
         let [row] = renderer.reflection_rows() else {
@@ -115,8 +117,7 @@ fn a_probe_captures_again_when_the_pattern_of_a_lamp_it_sees_changes() {
 
 #[test]
 fn a_frame_that_captures_a_probe_keeps_its_own_lamps_pattern() {
-    let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
-    let device = gpu.device();
+    let device = GPU.device();
     let mut renderer = Renderer::new(&device, Planted::default());
     let bright = lit_through([1.0, 0.0]);
     let mut draw = |scene: &Scene| {
@@ -140,8 +141,7 @@ fn a_frame_that_captures_a_probe_keeps_its_own_lamps_pattern() {
 fn fog_covers_a_video_background_as_it_covers_a_sky_of_the_same_color() {
     const CODE: u8 = 188;
     let light = srgb_decode(f64::from(CODE) / 255.0);
-    let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
-    let device = gpu.device();
+    let device = GPU.device();
     let draw = |density: f64, video: bool| {
         let mut scene = room(density, 0.0);
         let sky = scene.sky.as_mut().expect("the room has a sky");
