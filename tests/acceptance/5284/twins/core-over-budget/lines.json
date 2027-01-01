@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/tools.ts": [
+    {
+      "find": [
+        "  deep_status: object({}),"
+      ],
+      "wrong": [
+        "  deep_status: object(Object.fromEntries(Array.from({ length: 400 }, (_, index) => [`planted_field_${index}`, maybe(str())]))),"
+      ]
+    }
+  ]
+}
