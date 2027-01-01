@@ -207,18 +207,18 @@ fn an_applied_patch_replies_with_the_stale_outputs_and_a_dry_run_with_no_list() 
     assert!(moved["closure"].is_string(), "{moved}");
 }
 
+fn sent(field: &str, value: Value) -> Value {
+    let mut call = json!({"call": "deep_show", "at": 0, "session": "sess-alpha", "doc": DOC});
+    call[field] = value;
+    call
+}
+
 #[test]
 fn a_run_lists_the_stale_outputs_of_each_revision_it_makes_though_the_panel_is_hidden() {
     let clock = json!({"refresh_hz": 60, "lead": 0, "check": 0});
     for clock in [None, Some(clock)] {
         let evidence = Store::new("1790-stale-hidden");
         let swapped = board_made_from(&hash_of("b"));
-        let sent = |field: &str, value: Value| {
-            let mut call = json!({"call": "deep_show", "at": 0, "doc": DOC});
-            call["session"] = json!("sess-alpha");
-            call[field] = value;
-            call
-        };
         let patch = json!({"patch": "01JB1790P00000000000000041", "base": 2});
         let calls = json!([
             sent("document", board_made_from(&hash_of("a"))),
@@ -238,6 +238,24 @@ fn a_run_lists_the_stale_outputs_of_each_revision_it_makes_though_the_panel_is_h
         let listed: Vec<&Value> = replies.iter().map(|r| &r["stale"]).collect();
         assert_eq!(listed, [&json!([]), &json!([row]), &json!([row])]);
         assert!(replies.iter().all(|r| r["closure"].is_string()), "{replies:?}");
+    }
+}
+
+#[test]
+fn a_patch_whose_save_failed_does_not_reply_with_the_listing_or_the_list_of_the_revision_before() {
+    let evidence = Store::new("1790-stale-unsaved");
+    let patch = json!({"patch": "01JB1790P00000000000000051", "base": 2});
+    let calls = json!([
+        sent("document", board_made_from(&hash_of("a"))),
+        sent("document", board_made_from(&hash_of("b"))),
+        sent("patch", move_the_card(patch))
+    ]);
+    let mut scenario = common::scenario(&evidence.0, &[DOC], calls);
+    scenario["fault"] = json!({"layer_file_fails": "01JB1790P00000000000000051"});
+    let replies = common::replies(&scenario);
+    assert_eq!(replies[1]["stale"][0]["entry"], "output", "{replies:?}");
+    for field in ["stale", "closure"] {
+        assert!(replies[2].get(field).is_none(), "{}", replies[2]);
     }
 }
 
