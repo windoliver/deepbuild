@@ -1,0 +1,23 @@
+{
+  "pr": 1234,
+  "issue": 1200,
+  "branch": "claude/issue-1200-example",
+  "head": "1111111111111111111111111111111111111111",
+  "main": "2222222222222222222222222222222222222222",
+  "session": "#1200 session, PR 1234",
+  "landing": true,
+  "diskGB": 90,
+  "steps": [
+    { "name": "npm-ci", "kind": "build", "at": "trial", "bound": 900, "run": ["npm", "ci", "--no-audit", "--no-fund"] },
+    { "name": "contracts", "kind": "build", "at": "trial", "bound": 600, "run": ["npm", "run", "generate", "-w", "@deepbuild/contracts"] },
+    { "name": "packages", "kind": "build", "at": "trial", "bound": 1500, "run": ["npm", "run", "build", "--workspaces", "--if-present"] },
+    { "name": "crates", "kind": "build", "at": "trial", "bound": 900, "run": ["cargo", "fetch", "--locked"] },
+    { "name": "helpers", "kind": "build", "at": "trial", "bound": 3600, "run": ["cargo", "build", "--frozen", "-p", "deep-hook", "-p", "deep-js-list", "-p", "deep-evidence"] },
+    { "name": "tsc", "kind": "build", "at": "trial", "bound": 900, "run": ["node", "node_modules/typescript/bin/tsc", "--noEmit", "-p", "tsconfig.json"] },
+    { "name": "clippy", "kind": "build", "at": "trial", "bound": 3600, "run": ["cargo", "clippy", "--frozen", "-p", "deep-hook", "--all-targets", "--", "-D", "warnings"] },
+    { "name": "comments", "kind": "lane", "at": "trial", "bound": 300, "needs": ["npm-ci"], "run": ["node", "scripts/comment-ratchet.mjs"] },
+    { "name": "sizes", "kind": "lane", "at": "trial", "bound": 300, "needs": ["npm-ci"], "run": ["node", "scripts/size-ratchet.mjs"] },
+    { "name": "waits", "kind": "lane", "at": "trial", "bound": 300, "needs": ["npm-ci"], "run": ["node", "scripts/wait-ratchet.mjs"] },
+    { "name": "proof", "kind": "lane", "at": "trial", "bound": 3300, "expects": 2400, "needs": ["contracts", "packages", "helpers"], "run": ["node", "scripts/proof.mjs", "before", "trace"] }
+  ]
+}

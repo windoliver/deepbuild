@@ -1,0 +1,19 @@
+{
+  "pr": null,
+  "issue": 1200,
+  "branch": "claude/issue-1200-example",
+  "head": "1111111111111111111111111111111111111111",
+  "main": "2222222222222222222222222222222222222222",
+  "session": "#1200 session",
+  "landing": false,
+  "diskGB": 40,
+  "steps": [
+    { "name": "npm-ci-tests", "kind": "build", "at": "3333333333333333333333333333333333333333", "bound": 900, "run": ["npm", "ci", "--no-audit", "--no-fund"] },
+    { "name": "red", "kind": "test", "at": "3333333333333333333333333333333333333333", "bound": 600, "needs": ["npm-ci-tests"], "fails": "expected 0 to be 3", "noHelpers": "the suite only runs a script of the checkout", "run": ["node", "node_modules/vitest/vitest.mjs", "run", "--reporter=verbose", "tests/acceptance/1200/"] },
+    { "name": "npm-ci", "kind": "build", "bound": 900, "run": ["npm", "ci", "--no-audit", "--no-fund"] },
+    { "name": "green", "kind": "test", "bound": 600, "needs": ["npm-ci"], "noHelpers": "the suite only runs a script of the checkout", "run": ["node", "node_modules/vitest/vitest.mjs", "run", "--reporter=verbose", "tests/acceptance/1200/"] },
+    { "name": "crates", "kind": "build", "bound": 900, "run": ["cargo", "fetch", "--locked"] },
+    { "name": "build-hook-tests", "kind": "build", "bound": 3600, "run": ["cargo", "test", "--frozen", "-p", "deep-hook", "--no-run"] },
+    { "name": "hook-tests", "kind": "test", "bound": 900, "needs": ["build-hook-tests"], "run": ["cargo", "test", "--frozen", "-p", "deep-hook"] }
+  ]
+}
