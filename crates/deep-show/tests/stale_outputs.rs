@@ -136,6 +136,42 @@ fn a_verdict_names_an_output_whose_input_cannot_be_shown_and_keeps_its_result() 
     assert_eq!(unknown["unproven"], named, "{unknown}");
 }
 
+fn stale_in_the_reply(side: &mut Side, document: &Value) -> Value {
+    let call = json!({"call": "deep_show", "session": "alpha", "doc": DOC, "document": document});
+    side.line(json!({"call": call}))["reply"]["stale"].take()
+}
+
+#[test]
+fn a_shown_revision_replies_with_each_stale_output_once_and_its_job_in_the_order_they_must_run() {
+    let evidence = Store::new("1790-stale-reply");
+    let mut side = open(&evidence, json!([]));
+    let jobs = json!({
+        "zinc": {"tool": "stub", "version": "1.0.0", "input": {"one": hash_of("a"), "two": hash_of("b")}},
+        "iron": {"tool": "stub", "version": "2.0.0", "input": "zinc"},
+        "gold": {"tool": "stub", "version": "3.0.0", "input": "iron"}
+    });
+    let made_from = |one: &str, two: &str| {
+        let mut board = board_made_from(&hash_of("e"));
+        let license = board["assets"]["source"]["license"].clone();
+        let held = |sha: &str| json!({"sha256": hash_of(sha), "license": license});
+        board["assets"] = json!({"one": held(one), "two": held(two)});
+        for (name, sha) in [("zinc", "c"), ("iron", "d"), ("gold", "f")] {
+            board["assets"][name] = held(sha);
+            board["assets"][name]["made_by"] = jobs[name].clone();
+        }
+        board
+    };
+    let first = made_from("a", "b");
+    assert_eq!(stale_in_the_reply(&mut side, &first), json!([]));
+
+    let row = |name: &str| json!({"entry": name, "job": jobs[name]});
+    let in_order = json!([row("zinc"), row("iron"), row("gold")]);
+    let swapped = made_from("1", "2");
+    assert_eq!(stale_in_the_reply(&mut side, &swapped), in_order);
+
+    assert_eq!(stale_in_the_reply(&mut side, &first), json!([]));
+}
+
 fn forget(evidence: &Store, hash: &str) {
     std::fs::remove_file(evidence.0.join(&hash[..2]).join(&hash[2..])).expect("removed");
 }
