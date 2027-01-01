@@ -1335,7 +1335,7 @@ export class StopJudging {
     }
     // A document check's key names the revisions it read (#1723).
     const docs = this.options.services.canvasSide.revisionsOf(claim);
-    if (docs?.size) v = { ...v, key: { ...v.key, doc_revisions: [...docs].sort() } };
+    if (docs) v = docs.named(v);
     v = plantedStatusVerdict(misjudged(v, this.options.settings.plant), this.options.settings.plant, this.lastMessage.get(owner?.session_id ?? ''));
     const hash = verdictHash(v);
     if (held ? this.verdictsMade.get(claim) === hash : v.outcome === 'PASS') { this.options.services.gate.written(claim, turn); return; }

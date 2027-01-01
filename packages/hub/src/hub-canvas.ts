@@ -25,6 +25,7 @@ import { refuse, ulid } from './wire.js';
 
 import { HelperCrashes, type KeptCrash } from './helper-crashes.js';
 
+import { DocsRead, unprovenIn } from './unproven.js';
 import { overQuota, PatchRate } from './writer-quota.js';
 
 import type { CallContext, KnownSession } from './session-types.js';
@@ -56,7 +57,7 @@ const APPS_KEPT = 16;
 
 export class HubCanvas {
   constructor(private readonly options: HubCanvasOptions) {}
-  private readonly docRevisions = new Map<string, Set<string>>();
+  private readonly docsRead = new Map<string, DocsRead>();
   private readonly patchRate = new PatchRate();
 
   // ---- The canvas side (#806): deep_show, `deep show`, render-back, and what the app draws.
@@ -545,13 +546,13 @@ export class HubCanvas {
     }
     const result = docResult(spec, reply);
     const line = result.evidence[0];
-    if (line) this.docRevisions.set(run.claim, new Set([...(this.docRevisions.get(run.claim) ?? []), line]));
+    if (line) this.docsRead.set(run.claim, (this.docsRead.get(run.claim) ?? new DocsRead()).add(run.check, line, unprovenIn(reply)));
     return result;
   }
   /** The revisions this claim's document checks read, retained for its verdict's key. */
-  revisionsOf(claim: string): ReadonlySet<string> | undefined { return this.docRevisions.get(claim); }
+  revisionsOf(claim: string): DocsRead | undefined { return this.docsRead.get(claim); }
   /** A claim let go (#1866): the revisions its checks read are its verdict's, in the record. */
-  letGo(claim: string): void { this.docRevisions.delete(claim); }
+  letGo(claim: string): void { this.docsRead.delete(claim); }
   /** A new revision makes verdicts keyed by another revision stale. */
   private async staleOnRevision(doc: string, at: Revision): Promise<void> {
     const rows = (await this.options.record().raw(`SELECT v.handle AS verdict, f.value AS line FROM verdicts v JOIN json_each(v.key, '$.doc_revisions') f WHERE v.stale = 0 AND f.value LIKE ?`, [`doc:${doc}@%`])) as { verdict: string; line: string }[];

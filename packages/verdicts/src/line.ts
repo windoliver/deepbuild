@@ -3,7 +3,7 @@
 // cause, with file and line; a taste call answered where none of its pictures was drawn (#3234); the call that spent a
 // held-out variant (#3229); the tests its checks ran (#669); the next step's owner; the receipt. A line that would
 // pass the width drops the receipt, then shortens the cause; "not verified", the outcome with its count and the tests run are never dropped.
-import type { Outcome, Result } from './types.js';
+import type { Outcome, Result, Unproven } from './types.js';
 
 /** The narrowest chat: 80 columns in a terminal. */
 export const LINE_WIDTH = 80;
@@ -46,6 +46,7 @@ export interface LineState {
   unseen?: string[];
   /** The calls that spent held-out variants of its task's checks (#3229): named whole, however narrow the chat. */
   spent?: string[];
+  unproven?: Unproven[];
 }
 /** Who takes the next step: the agent (a send-back), you (a PASS or something only you can clear) or DeepBuild (checks still to run). */
 type Owner = 'agent' | 'you' | 'DeepBuild';
@@ -64,7 +65,7 @@ function about(seconds: number): string {
 }
 
 /** The parts of the line, in order, before any shortening. */
-interface Parts { watch: string; unverified: string; outcome: string; unseen: string; spent: string; cause: string; points: string; tests: string; running: string[]; owner: string; receipt: string }
+interface Parts { watch: string; unverified: string; outcome: string; unseen: string; spent: string; unproven: string; cause: string; points: string; tests: string; running: string[]; owner: string; receipt: string }
 function parts(s: LineState): Parts {
   const watch = s.watch ? (s.watch.why ? `watch-only: ${s.watch.why}` : 'watch-only') : '';
   const unverified = s.requirements.filter((r) => UNVERIFIED.has(r.outcome)).map((r) => name(r.req));
@@ -99,7 +100,9 @@ function parts(s: LineState): Parts {
   const tests = s.tests ? `${s.tests} test${s.tests === 1 ? '' : 's'}` : '';
   const unseen = s.unseen?.length ? `${s.unseen.map(name).join(', ')} answered unseen` : '';
   const spent = s.spent?.length ? `spent by ${s.spent[0]}${s.spent.length > 1 ? ` +${s.spent.length - 1}` : ''}` : '';
-  return { watch, unverified: unverified.length ? `not verified: ${unverified.join(', ')}` : '', outcome, unseen, spent, cause, points, tests, running, owner: `next: ${s.watch?.unsent && s.outcome === 'FAIL' ? 'you' : ownerOf(s.outcome)}`, receipt: s.receipt ?? '' };
+  const files = [...new Map(s.unproven?.map((u) => [`${u.doc} ${u.entry}`, u.entry])).values()];
+  const unproven = files.length ? `unproven: ${files[0]}${files.length > 1 ? ` +${files.length - 1}` : ''}` : '';
+  return { watch, unverified: unverified.length ? `not verified: ${unverified.join(', ')}` : '', outcome, unseen, spent, unproven, cause, points, tests, running, owner: `next: ${s.watch?.unsent && s.outcome === 'FAIL' ? 'you' : ownerOf(s.outcome)}`, receipt: s.receipt ?? '' };
 }
 
 /**
@@ -110,7 +113,7 @@ function parts(s: LineState): Parts {
 export function verdictLine(s: LineState, width = LINE_WIDTH): string {
   const p = parts(s);
   const join = (cause: string, keep: { points: boolean; owner: boolean; receipt: boolean }): string =>
-    [p.watch, p.unverified, `${p.outcome}${cause ? `${CAUSE_SEP}${cause}` : ''}`, p.unseen, p.spent, keep.points ? p.points : '', ...p.running, p.tests, keep.owner ? p.owner : '', keep.receipt ? p.receipt : ''].filter(Boolean).join(DOT);
+    [p.watch, p.unverified, `${p.outcome}${cause ? `${CAUSE_SEP}${cause}` : ''}`, p.unseen, p.spent, p.unproven, keep.points ? p.points : '', ...p.running, p.tests, keep.owner ? p.owner : '', keep.receipt ? p.receipt : ''].filter(Boolean).join(DOT);
   const all = { points: true, owner: true, receipt: true };
   let line = join(p.cause, all);
   if (columns(line) <= width) return line;
