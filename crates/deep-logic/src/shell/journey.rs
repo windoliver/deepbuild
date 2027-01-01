@@ -7,7 +7,7 @@ use deep_canvas::document::{elements_in, entries_in};
 use serde_json::{json, Map, Value};
 
 use super::rules::PLAYING;
-use super::run::{Input, Inputs, Plants, Run, Screens};
+use super::run::{Clock, Input, Inputs, Plants, Run, Screens};
 use super::{Does, Kind, Shell, CREDITS, GAME_OVER, LEVELS, PAUSE, TITLE};
 
 /// Why a run stopped short of its script: a move its device can't make, or a refusal.
@@ -489,7 +489,8 @@ pub fn play(
         .unwrap_or([1512.0, 982.0]);
     let policy = Policy::of(spec.get("level"));
     let mut run = Run::new(shell, stored, screens, plants, size);
-    run.keeper = super::profile::Keeper::new(call, plants.done_in_save);
+    run.keeper = super::profile::Keeper::new(call, plants);
+    run.clock = Clock::of(call.get("clock"));
     let fresh = call.get("fresh") == Some(&Value::Bool(true))
         || spec.get("launch").and_then(Value::as_str) == Some("fresh");
     let profile = run.keeper.open(shell, &mut run.state, fresh);
@@ -545,6 +546,7 @@ pub fn play(
                     Does::Go(t) => format!("go {}", shell.screens[*t].name),
                     Does::Start(Some(l)) => format!("start {l}"),
                     Does::Start(None) => "start selected".into(),
+                    Does::Daily(_) => "start daily".into(),
                     Does::Select(l) => format!("select {l}"),
                     Does::Resume => "resume".into(),
                     Does::Back => "back".into(),
@@ -599,6 +601,9 @@ pub fn play(
         "profile": profile, "profiles": run.keeper.written, "level_tracks": run.tracks,
         "completions": run.completions,
     });
+    if shell.daily.is_some() {
+        out["dailies"] = json!(run.dailies);
+    }
     for (k, v) in extra {
         out[k] = v;
     }
@@ -723,6 +728,26 @@ fn script(
             }
             j.enter(level)?;
             j.play(policy, Some(given("to").unwrap_or(3600)))?;
+        }
+        "daily" => {
+            let starts = |d: &Does| matches!(d, Does::Daily(_));
+            let screens = j.shell().screens.iter();
+            let on = |s: &super::Screen| {
+                let mut does = s.controls.iter().filter_map(|c| c.does.as_ref());
+                does.any(starts)
+            };
+            for s in screens.enumerate().filter(|(_, s)| on(s)).map(|(s, _)| s) {
+                if j.reach(s, policy)? {
+                    break;
+                }
+            }
+            let Some(c) = j.find(&starts) else {
+                return Err(
+                    json!({"code": "shell.daily", "message": "no control the title leads to starts the daily level"}),
+                );
+            };
+            j.activate(&c)?;
+            j.play(policy, None)?;
         }
         "credits" => {
             let Some(c) = j.find(&|d| *d == Does::Go(CREDITS as usize)) else {

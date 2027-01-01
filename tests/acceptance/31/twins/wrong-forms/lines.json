@@ -1,0 +1,24 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "  service: SERVICE('application/json', '{}'),",
+        "  page: SERVICE('text/html', '<!doctype html><html><head></head><body></body></html>'),",
+        "  command: '#!/bin/sh\\nexit 0\\n',"
+      ],
+      "wrong": [
+        "  service: SERVICE('application/json', '{\"a\":1}'),",
+        "  page: SERVICE('text/html', '<p>x</p>'),",
+        "  command: '#!/bin/sh\\necho x\\nexit 1\\n',"
+      ]
+    },
+    {
+      "find": [
+        "const moduleForm = (exports: string[]): string => exports.map((name) => `export function ${name}() {}\\n`).join('');"
+      ],
+      "wrong": [
+        "const moduleForm = (exports: string[]): string => exports.map((name) => `export function ${name}() { return 1; }\\n`).join('');"
+      ]
+    }
+  ]
+}

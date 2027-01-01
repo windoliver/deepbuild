@@ -91,7 +91,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0045](0045-step-blocks.md): step blocks: what `budget.fuel` bounds, the verdict the build reads, how S is kept, the two forms, runners on other threads and an operator's fixed blocks
 - [0046](0046-a-packs-graph-layouts.md): where a pack's graph layout runs, how its kit is judged, the form every view reads it in, and the list a bare name is matched against
 - [0047](0047-leases-on-paths.md): leases on paths: a star inside a name, what a call writes and when that is known, when the leased files are read and compared, and the one ask and the holder's notice
-- [0048](0048-held-actions-and-lock-end.md): a release's value and the chord's last key, the lock end on Esc alone, a key let go in another panel held until your next input in the piece, and the kit's release and lock end
+- [0048](0048-held-actions-and-lock-end.md): a release's value and the chord's last key, the lock end on Esc, a key let go in another panel, and the kit's release and lock end
 - [0049](0049-canvas-check-boundary.md): what a canvas check takes from its host: the pool, a module's planted program, read-only tables and scene3d's memo
 - [0050](0050-document-changes.md): the `document.changes` check kind: which entries it reads, where `since` comes from and what a row says
 - [0051](0051-goto-edge-pan-and-mouse-look.md): the camera's goto and edge pan in the scope, the router's pointer lock apart from a look's step sums, what releases a lock, and the four game kinds in `control@1`
@@ -112,3 +112,4 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0069](0069-access-game-reads-data.md): the `access.game` check kind: the replica reports and the plug-in judges, which run judges what, the look it reads, the color, size and tier thresholds, text sizes, captions, reduced motion's flashes and shakes, and its frames as evidence
 - [0078](0078-flow-ribbons.md): flow ribbons: what a 3D flow expands into, where its width and dashes are read, and why items keep anchors
 - [0108](0108-a-plan-sheet-read-from-a-pdf-page.md): a plan sheet read from a PDF page: the crate's own reader, what it refuses, the same raster everywhere, and the dpi setting only the raster's size
+- [0180](0180-what-you-held-ends-as-input-leaves-the-piece.md): what you held ends as input leaves the piece: one call for every cause, the card's own moment, the two causes an entry names, whose serial each end carries, and the kit's rule

@@ -24,18 +24,19 @@ export interface GateOptions {
   append(connection: Connection, input: EventInput): Promise<void>;
   core: Connection;
   /** Starts one run of a claim's check in `cwd`, in its lane with its expected time; resolves with its run handle. */
-  start(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane: 'fast' | 'slow'; expected_ms: number | null; deadline_ms: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant; memory?: Admission; /** The host the run is on, in `cwd` there (#999). */ host?: string }): Promise<string>;
+  start(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane: 'fast' | 'slow'; expected_ms: number | null; deadline_ms: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant; memory?: Admission; /** The host the run is on, in `cwd` there (#999). */ host?: string; wanted?: () => Promise<boolean> }): Promise<string>;
   changesOn?(host: string, cwd: string, base: string, ms: number, session: string): Promise<Changes>;
   /** The call that spent a task's held-out variant, by its files (#3229); a runner without it knows of none. */
   spent?(task: string, files: Record<string, string>): Spent | undefined;
   /** The start a check's stack needs now, added to its expected time (#580). */
-  stackStart?(folder: string, worktree: string): Promise<number>;
+  stackStart?(folder: string, worktree: string, want?: Partial<Pick<StackWant, 'base' | 'fresh'>>): Promise<number>;
   /** The planted wrong program's start of a stack at a claim, whatever its lane. */
   startsAtClaim?(folder: string, session: string, worktree: string): Promise<void>;
   /** Whether a checkout's done.yaml has an environment, so a journey there runs on its warm stack (#580). */
   stacked?(folder: string): boolean;
   /** Each program a check's command names, with its reading (#2060); a runner without it reads none. */
   programs?(command: string, checkout: string, read: Map<string, string>): Promise<[string, string][]>;
+  packageScript?(command: string, cwd: string): Promise<{ lines: string[] } | null>;
   /** Resolves with the run's outcome once it has finished. */
   ended(run: string): Promise<string>;
   /**

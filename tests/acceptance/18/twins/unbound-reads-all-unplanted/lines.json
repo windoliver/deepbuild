@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/mcp-operations.ts": [
+    {
+      "find": [
+        "    const everyone = !session && this.options.settings.plant === 'unbound-reads-all';"
+      ],
+      "wrong": [
+        "    const everyone: boolean = false;"
+      ]
+    }
+  ]
+}

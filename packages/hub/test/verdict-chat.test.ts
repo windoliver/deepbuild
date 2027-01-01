@@ -93,12 +93,32 @@ describe('claimState', () => {
     await place('63', { check: '.deepbuild/checks/seq-number.sh', reason: SLOT_WAIT });
     await place('64', { check: '.deepbuild/checks/health.sh' });
     await place('65', { check: '.deepbuild/checks/old.sh', snapshot: 'older', reason: SLOT_WAIT, replaced_by: held.data.snapshot! });
-    const state = await claimState((q) => r.raw(q), claim, new Map(), ['.deepbuild/checks/e2e.sh']);
+    const state = await claimState((q) => r.raw(q), claim, new Map(), [{ check: '.deepbuild/checks/e2e.sh', about_s: null }]);
     expect(state?.state.queued).toEqual([{ check: '.deepbuild/checks/seq-number.sh', about_s: 1.2 }]);
     expect(state?.state.held).toEqual([{ check: '.deepbuild/checks/health.sh', reason: 'wake-up' }]);
     expect(state?.state.running).toEqual([{ check: '.deepbuild/checks/e2e.sh', about_s: null }]);
     // Once the place has its slot it is queued no more.
     await place('66', { check: '.deepbuild/checks/seq-number.sh', reason: SLOT_WAIT, started_at: T, started_by: 'slot' });
     expect((await claimState((q) => r.raw(q), claim, new Map()))?.state.queued).toBeUndefined();
+  });
+
+  it('a run still going reads running with the expected time its run.started records, and a check about to start with the time the gate gives it (#29)', async () => {
+    await r.append(core, at(fixture('definition.locked@4'), '01K74FKZVK8Q2X5R7M3N9P4T60'));
+    const claim = '01K74FKZVK8Q2X5R7M3N9P4T62';
+    await r.append(core, at(fixture('claim.made@3'), claim));
+    const run = 'run:01K74FKZVK8Q2X5R7M3N9P4T70';
+    await r.append(core, { ...at(fixture('run.started@2'), '01K74FKZVK8Q2X5R7M3N9P4T71', { run, check: '.deepbuild/checks/slow.mjs', claim: `claim:${claim}` }), subject: run });
+    const state = await claimState((q) => r.raw(q), claim, new Map(), [{ check: '.deepbuild/checks/journey.mjs', about_s: 94 }]);
+    expect(state?.state.running).toEqual([{ check: '.deepbuild/checks/slow.mjs', about_s: 4.2 }, { check: '.deepbuild/checks/journey.mjs', about_s: 94 }]);
+  });
+
+  it('a verdict recorded at any version before the one that names files not shown to be up to date still reads, and names none', async () => {
+    for (const [n, name] of ['verdict.made@1', 'verdict.made@2', 'verdict.made@3'].entries()) {
+      const claim = `01K74FKZVK8Q2X5R7M3N9P4T6${n}`;
+      await r.append(core, at(fixture('claim.made@3'), claim));
+      await r.append(core, at(fixture(name), `01K74FKZVK8Q2X5R7M3N9P4T7${n}`, { claim: `claim:${claim}`, outcome: 'FAIL' }));
+      const state = await claimState((q) => r.raw(q), claim, new Map());
+      expect([name, state?.state.outcome, state?.state.unproven]).toEqual([name, 'FAIL', undefined]);
+    }
   });
 });

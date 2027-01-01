@@ -42,6 +42,7 @@ impl Hub<'_> {
             shared.find_older();
             self.expansions.insert(id.clone(), expansions);
             self.shared.insert(id.clone(), shared);
+            self.closure_history(id);
         }
         self.open_recorded();
     }
@@ -894,6 +895,12 @@ impl Hub<'_> {
                     Err(_) => return false,
                 }
             }
+            let at = (doc, next.rev);
+            let listed = self.closure_beside_layers(&state.join("layers"), at, &shared.doc);
+            let Ok(listed) = listed else {
+                return false;
+            };
+            written.extend(listed.clone());
             if fault == Some(&CommitFault::KillAfterLayerFile(patch.clone())) {
                 // As SIGKILL would: no answer, nothing after.
                 std::process::abort();
@@ -939,6 +946,9 @@ impl Hub<'_> {
                 .and_then(|mut f| writeln!(f, "{line}"));
             if appended.is_err() {
                 return false;
+            }
+            if let Some(listed) = listed {
+                self.closures.named.insert(doc.to_string(), listed);
             }
         }
         self.shared

@@ -57,7 +57,7 @@ fn param(
     }
 }
 
-fn module(name: &str, major: u32, register: fn(&mut Registrar)) -> Module {
+pub(super) fn module(name: &str, major: u32, register: fn(&mut Registrar)) -> Module {
     Module {
         manifest: manifest(name, major),
         register,
@@ -1331,5 +1331,6 @@ pub fn built() -> Vec<Module> {
     with!("test-kit-selfish-analytic", selfish_analytic());
     with!("test-kit-pointer", pointer());
     with!("test-kit-pointer-declared", pointer_declared());
+    with!("test-seq", super::seq::module());
     out
 }

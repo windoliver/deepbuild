@@ -16504,6 +16504,44 @@ export interface SessionStartV4 {
   evidence?: Array<string>;
 }
 
+/** session.start@5 */
+export interface SessionStartV5 {
+  v: 5;
+  id: string;
+  kind: "session.start";
+  subject?: string;
+  writer: "hook";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    agent: string;
+    worktree: string;
+    branch: string | null;
+    thread: string;
+    source?: "startup" | "resume" | "clear" | "compact";
+    billing?: { [key: string]: boolean };
+    route?: { [key: string]: boolean };
+    inbox?: string;
+    loads: Array<{
+      kind: "instructions" | "skill" | "hooks" | "mcp";
+      name: string;
+      source: string;
+      digest: string;
+      tools?: Array<string>;
+    }>;
+    parent?: string;
+    toolLoad?: {
+      way: "whole" | "search" | "unread";
+      startTokens: number;
+      wholeTokens: number;
+    };
+  };
+  evidence?: Array<string>;
+}
+
 /** session.state@1 */
 export interface SessionState {
   v: 1;
@@ -18995,6 +19033,190 @@ export interface VerdictMadeV3 {
       line: number;
       directive: string;
       hid: Array<string>;
+    }>;
+  };
+  evidence?: Array<string>;
+}
+
+export type VerdictMadeV4Requirements = Array<{
+  req: string;
+  outcome: "PASS" | "FAIL" | "INVALID" | "BLOCKED" | "INCONCLUSIVE" | "pending";
+  check: string;
+  depth: string;
+  oracle: "code" | "model" | "person";
+  runs: {
+    clean: number;
+    needed: number;
+    counted: Array<string>;
+  };
+  smallest: string | null;
+  points_to: string | null;
+  evidence: Array<string>;
+  proof: "statement" | "static_check" | "test_run" | "journey" | "decision";
+  ask?: string;
+}>;
+
+export type VerdictMadeV4Key = {
+  commit: string;
+  doc_revisions: Array<string>;
+  check_digests: Array<string>;
+  state_digests: Array<string>;
+  environment: string;
+  tools: Array<string>;
+};
+
+/** verdict.made@4 */
+export interface VerdictMadeV4 {
+  v: 4;
+  id: string;
+  kind: "verdict.made";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    outcome: "PASS";
+    verdict: string;
+    claim: string;
+    reasons: Array<string>;
+    requirements: Array<{
+      req: string;
+      outcome: "PASS";
+      check: string;
+      depth: string;
+      oracle: "code" | "model" | "person";
+      runs: {
+        clean: number;
+        needed: number;
+        counted: Array<string>;
+      };
+      smallest: string | null;
+      points_to: string | null;
+      evidence: Array<string>;
+      proof: "statement" | "static_check" | "test_run" | "journey" | "decision";
+      ask?: string;
+    }>;
+    smallest: string | null;
+    points_to: string | null;
+    commit: string;
+    key: VerdictMadeV4Key;
+    why?: Array<{
+      reason: "untrusted_project" | "target_unresolved" | "threshold_without_unit" | "open_items" | "option_switched" | "denied_call_ran" | "checks_not_started" | "unknown";
+      text: string;
+    }>;
+    directives?: Array<{
+      file: string;
+      line: number;
+      directive: string;
+      hid: Array<string>;
+    }>;
+    unproven?: Array<{
+      doc: string;
+      entry: string;
+      input: string;
+    }>;
+  } | {
+    outcome: "FAIL";
+    verdict: string;
+    claim: string;
+    reasons: Array<string>;
+    requirements: VerdictMadeV4Requirements;
+    smallest: string | null;
+    points_to: string | null;
+    commit: string;
+    key: VerdictMadeV4Key;
+    why?: Array<{
+      reason: "untrusted_project" | "target_unresolved" | "threshold_without_unit" | "open_items" | "option_switched" | "denied_call_ran" | "checks_not_started" | "unknown";
+      text: string;
+    }>;
+    directives?: Array<{
+      file: string;
+      line: number;
+      directive: string;
+      hid: Array<string>;
+    }>;
+    unproven?: Array<{
+      doc: string;
+      entry: string;
+      input: string;
+    }>;
+  } | {
+    outcome: "INVALID";
+    verdict: string;
+    claim: string;
+    reasons: Array<string>;
+    requirements: VerdictMadeV4Requirements;
+    smallest: string | null;
+    points_to: string | null;
+    commit: string;
+    key: VerdictMadeV4Key;
+    why?: Array<{
+      reason: "untrusted_project" | "target_unresolved" | "threshold_without_unit" | "open_items" | "option_switched" | "denied_call_ran" | "checks_not_started" | "unknown";
+      text: string;
+    }>;
+    directives?: Array<{
+      file: string;
+      line: number;
+      directive: string;
+      hid: Array<string>;
+    }>;
+    unproven?: Array<{
+      doc: string;
+      entry: string;
+      input: string;
+    }>;
+  } | {
+    outcome: "BLOCKED";
+    verdict: string;
+    claim: string;
+    reasons: Array<string>;
+    requirements: VerdictMadeV4Requirements;
+    smallest: string | null;
+    points_to: string | null;
+    commit: string;
+    key: VerdictMadeV4Key;
+    why?: Array<{
+      reason: "untrusted_project" | "target_unresolved" | "threshold_without_unit" | "open_items" | "option_switched" | "denied_call_ran" | "checks_not_started" | "unknown";
+      text: string;
+    }>;
+    directives?: Array<{
+      file: string;
+      line: number;
+      directive: string;
+      hid: Array<string>;
+    }>;
+    unproven?: Array<{
+      doc: string;
+      entry: string;
+      input: string;
+    }>;
+  } | {
+    outcome: "INCONCLUSIVE";
+    verdict: string;
+    claim: string;
+    reasons: Array<string>;
+    requirements: VerdictMadeV4Requirements;
+    smallest: string | null;
+    points_to: string | null;
+    commit: string;
+    key: VerdictMadeV4Key;
+    why?: Array<{
+      reason: "untrusted_project" | "target_unresolved" | "threshold_without_unit" | "open_items" | "option_switched" | "denied_call_ran" | "checks_not_started" | "unknown";
+      text: string;
+    }>;
+    directives?: Array<{
+      file: string;
+      line: number;
+      directive: string;
+      hid: Array<string>;
+    }>;
+    unproven?: Array<{
+      doc: string;
+      entry: string;
+      input: string;
     }>;
   };
   evidence?: Array<string>;

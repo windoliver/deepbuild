@@ -30,11 +30,11 @@ export const toolMissing = (c: Pick<Standing, 'result' | 'why'>): string | undef
 
 export interface Bare { run: string; mine: Added[]; dir: string; found?: { directives: Silenced[]; texts: string[]; failures: RecordedRun['failures'] } }
 export interface Entry {
-  check: ClaimCheck; claim: string; commit: string; lane: 'fast' | 'slow'; runs: string[]; base: string | null; standIn?: StandIn; outcome: string | null; running: boolean; stale: boolean; ends?: number;
+  check: ClaimCheck; claim: string; commit: string; lane: 'fast' | 'slow'; runs: string[]; base: string | null; standIn?: StandIn; outcome: string | null; running: boolean; stale: boolean; ends?: number; expected_ms?: number;
   group?: string; baseFrom?: Source; variants?: string[]; waiting?: boolean; newer?: string; audit?: Group & { digest: string };
   readings?: Promise<void>;
   loaded?: { run: string; idle: number; load: number; cores: number }; slept?: { run: string; ms: number };
-  personOpened?: boolean; bare?: Bare; carries?: Promise<boolean>;
+  personOpened?: boolean; bare?: Bare; carries?: Promise<boolean>; rootInstalls?: Promise<string> | undefined;
 }
 
 export interface Claim {
@@ -50,6 +50,7 @@ export interface Claim {
   entries: Map<string, Entry>;
   repo: Promise<string>;
   installs: Promise<string>;
+  rootInstalls?: Promise<string>;
   names: Promise<string>;
   programs: Map<string, string>;
   state?: StatePin | undefined;

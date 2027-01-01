@@ -701,7 +701,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 columns,
             });
         }
-        "kit" => return Some(Call::Kit(Box::new(kit::KitCall::parse(c)?))),
+        name if kit::CALLS.contains(&name) => return kit::call(c),
         "manifest" => return Some(Call::Manifest),
         "catalog" => return Some(Call::Catalog),
         "formula" | "imported" => return formula::call(c),
@@ -1201,11 +1201,9 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
             // deep_query's `at` is the times it reads (#411), geometry's the curve fractions it
             // reads (#441) and fn's the points (#490): on the clock each arrives at `arrives`, as
             // deep_kinds does, which takes no `at` (#1718).
-            let arrives = if c.get("call") == Some(&json!("deep_query"))
-                || c.get("call") == Some(&json!("geometry"))
-                || c.get("call") == Some(&json!("fn"))
-                || c.get("call") == Some(&json!("deep_kinds"))
-            {
+            let name = c.get("call").and_then(Value::as_str).unwrap_or("");
+            let reads = matches!(name, "deep_query" | "geometry" | "fn" | "deep_kinds");
+            let arrives = if reads || name.starts_with("seq_") {
                 "arrives"
             } else {
                 "at"

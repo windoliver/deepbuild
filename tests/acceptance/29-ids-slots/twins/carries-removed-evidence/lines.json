@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "    if (!this.o.kept) return true;"
+      ],
+      "wrong": [
+        "    if (!this.o.kept || runs.length >= 0) return true;"
+      ]
+    }
+  ]
+}

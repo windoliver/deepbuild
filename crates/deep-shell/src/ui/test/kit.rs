@@ -4,8 +4,8 @@
 use crate::ui::app::App;
 use crate::ui::element::ElementId;
 use crate::ui::events::{
-    KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    PlatformInput, ScrollDelta, ScrollEvent,
+    KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, PlatformInput, ScrollDelta, ScrollEvent, Shifts,
 };
 use crate::ui::geometry::{Bounds, Pixels, Point};
 use crate::ui::keys::{Keystroke, Modifiers};
@@ -171,7 +171,22 @@ impl TestWindowExt for Window {
         let keystroke = Keystroke::parse(keystroke)
             .unwrap_or_else(|error| panic!("invalid test keystroke: {error:?}"));
         self.render_frame(cx);
-        key(self, keystroke, cx);
+        let shift = keystroke.modifiers.shift;
+        let held = |left: bool| ModifiersChangedEvent {
+            modifiers: Modifiers {
+                shift: left,
+                ..keystroke.modifiers
+            },
+            shifts: Shifts { left, right: false },
+            ..Default::default()
+        };
+        if shift {
+            self.dispatch_event(held(true).into(), cx);
+        }
+        key(self, keystroke.clone(), cx);
+        if shift {
+            self.dispatch_event(held(false).into(), cx);
+        }
     }
 
     fn input(&mut self, text: &str, cx: &mut App) {

@@ -1023,6 +1023,46 @@
       "approval": "#3914, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the coordinator's DEFER i3914v+i3914w on 2026-12-27 asked for this entry",
       "redraft": "tests/acceptance/3914-redraft2-61a2f700/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/6357/budget.test.ts › #6357.90a539ed Budgets, on the reference Mac in the local preflight, compared with the merge base: a pass over 500 waiting issues runs no process and appends no event",
+      "note": "",
+      "reason": "retired by #6357: criterion 6 (#6357.90a539ed) is held by the blind redraft tests/acceptance/6357-redraft-ac6/, which passes on the work (Spark run i6357dpre) and fails on main alone at its assertion, the agent run 4000 times over 500 waiting issues (i6357rbase). This first draft builds Work itself without the `working` option #6359 made required, so its pass throws and it stops at \"BLOCKED: 0 of 500 issues wait on the refused version after the first pass\", on main alone (i6357mred) as on the work (i6357dpre). The file is kept unedited. It still runs and reads as LISTED.",
+      "approval": "the owner, typed in the session that manages #6357's (local_b277b4ea) on 2026-12-29 at 00:52Z, answering \"Do you want the first draft `tests/acceptance/6357/budget.test.ts` retired in favour of the redraft, so PR 6373 can go to its landing proof and merge?\": \"Retire first draft\" (OWNER-DECISION 6357-ac6-first-draft).",
+      "redraft": "tests/acceptance/6357-redraft-ac6/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6357/wait.test.ts › #6357.5b533588 The agent goes back to a covered version. The first issue starts at the next try, as attempt 1, and the wait is 10 s again after that",
+      "note": "",
+      "reason": "retired by #6357: criterion 2 (#6357.5b533588) is held by the two blind redrafts tests/acceptance/6357-redraft-ac2-ac3-a/ and tests/acceptance/6357-redraft-ac2-ac3-b/, which pass on the work (Spark run i6357epre) and fail on main alone at their assertions (i6357rbaseb). This first draft passes on the merge base too (i6357land), so it doesn't tell the change from its absence. The file is kept unedited. It still runs and reads as LISTED.",
+      "approval": "the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\". Both redrafts pass on the work (RESULT i6357epre, 2026-12-29T02:59:04Z). The user typed \"Start both\" in the #6357 session on 2026-12-29 to \"Start two blind redrafts of criteria 2 and 3?\", told that two passing rewrites replace the old tests.",
+      "redraft": "tests/acceptance/6357-redraft-ac2-ac3-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6357/other-issues.test.ts › #6357.91c0c3d7 With two approved agents, one on a version its facts don't cover, the issues whose turn is the other agent's start as they do today",
+      "note": "",
+      "reason": "retired by #6357: criterion 3 (#6357.91c0c3d7) is held by the blind redraft tests/acceptance/6357-redraft-ac2-ac3-b/other-agent.test.ts, which passes on the work and fails on its planted wrong program refusal-holds-the-run at its assertion (Spark run i6357landb), since the criterion holds on main. Redraft a's test of this criterion passed on the work too (i6357epre) and then stopped before its assertion 15 times on five trees, two of them with no change of the work (i6357diagm, i6357bis), so it was taken out of the change before landing and one redraft holds the criterion, not two. This first draft plants through DEEP_HUB_PLANT a program main's hub doesn't list, so on the merge base it stops at \"BLOCKED: the hub with the plant DEEP_HUB_PLANT=refused-agent-holds-run did not start\" before its assertion (i6357land). The file is kept unedited. It still runs and reads as LISTED.",
+      "approval": "the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\". Both redrafts pass on the work (RESULT i6357epre, 2026-12-29T02:59:04Z). The user typed \"Start both\" in the #6357 session on 2026-12-29 to \"Start two blind redrafts of criteria 2 and 3?\", told that two passing rewrites replace the old tests. \"Take it out\" was typed in the #6357 session on 2026-12-29 to \"Take redraft a's criterion 3 test out of PR 6373 and rest criterion 3 on redraft b?\", told that the first draft's retirement then rests on one redraft.",
+      "redraft": "tests/acceptance/6357-redraft-ac2-ac3-b/other-agent.test.ts",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6519/q3-jump-and-push.test.ts › #6519 Q3: applied is judged per input, not per entry › #6519.9eb502f4 Q3 one entry deriving a jump on a body in the air and a push on the same body reads the jump applied false not_grounded and the push applied true",
+      "note": "",
+      "reason": "retired by #6519: criterion Q3 (#6519.9eb502f4) is held by the two blind redrafts tests/acceptance/6519-redraft-b/ and tests/acceptance/6519-redraft-c/. Redraft b's Q3 test fails on main (Spark run i6519jpre) and passes on the work (i6519jpre, i6519npre); redraft c's two Q3 tests pass on the work at 51c8adbf55 (i6519npre) and fail at their assertion on their base d2ad181fbb and on the planted twins judged-per-entry and jump-reads-no-effect (i6519tw). This first draft fails on the work at \"the press 15 steps after take-off\" (i6519kpre, i6519npre). The file is kept unedited. It still runs and reads as LISTED.",
+      "approval": "the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\". \"Yes, retire both\" was typed in the #6519 session on 2026-12-31 to \"Allow the scripts/known-failures.json edit retiring first-draft Q3 and Q6?\", told that redrafts b and c hold Q3, redrafts b and d hold Q6, and the first-draft files stay unedited.",
+      "redraft": "tests/acceptance/6519-redraft-c/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6519/q6-same-slot.test.ts › #6519 Q6: two entries at one step on one slot are never swapped › #6519.3314d455 Q6 of two entries at one step on the same slot the first reads replaced and the second applied, each with its own one row",
+      "note": "",
+      "reason": "retired by #6519: criterion Q6 (#6519.3314d455) is held by the two blind redrafts tests/acceptance/6519-redraft-b/ and tests/acceptance/6519-redraft-d/. Redraft b's Q6 test passes on the work (Spark runs i6519jpre, i6519npre) and fails at its assertion on the planted twin seq-counts-from-the-step-end (i6519tw); redraft d's two Q6 tests pass on the work at 51c8adbf55 (i6519npre) and fail at their assertion on the planted twin first-entry-reads-the-last (i6519tw). This first draft fails on the work at \"the two entries of one step\" (i6519kpre, i6519npre). The file is kept unedited. It still runs and reads as LISTED.",
+      "approval": "the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\". \"Yes, retire both\" was typed in the #6519 session on 2026-12-31 to \"Allow the scripts/known-failures.json edit retiring first-draft Q3 and Q6?\", told that redrafts b and c hold Q3, redrafts b and d hold Q6, and the first-draft files stay unedited.",
+      "redraft": "tests/acceptance/6519-redraft-d/",
+      "retired": true
     }
   ]
 }

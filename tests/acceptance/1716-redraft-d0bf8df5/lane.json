@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: turn-end.test.ts drives scripts/agent-harness.mjs's risky-calls run with a stand-in claude in a pseudo-terminal and reads that the run ends inside half its 60 s timeout, so another suite's load could push a run past that bound", "timed": ["turn-end.test.ts"], "slow": [] }

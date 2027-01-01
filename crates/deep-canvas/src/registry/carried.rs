@@ -23,6 +23,14 @@ impl CacheEntry {
     }
 }
 
+pub fn kept_marks(key: &str) -> String {
+    format!("{key}.built-")
+}
+
+pub fn kept_mark(key: &str, source_digest: &str, sha256: &str) -> String {
+    format!("{}{source_digest}-{sha256}", kept_marks(key))
+}
+
 impl Registrar {
     pub fn carried(&mut self, kind: &str, key: &str, bytes: u64) -> &mut Self {
         self.carried.push(Carried {

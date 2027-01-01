@@ -4,9 +4,9 @@
 // PID. `budgets` is the preflight's lane: it runs every session when a change touches the harness.
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { accessSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, delimiter, join, relative, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { lessonCalls, lessonTools } from './lesson-tools.mjs';
 import { fingerprint, references } from './benchmark.mjs';
@@ -309,8 +309,29 @@ async function run(options, scenario, agent = options.agent) {
     else if (edit) args.push('--tools', 'Read,Edit', '--permission-mode', 'acceptEdits', '--append-system-prompt', SCRIPTED);
   }
   const argv = [bin, ...args];
-  const [shell, shellArgs] = job ? [bin, args] : inTerminal(argv);
-  const child = spawn(shell, shellArgs, { cwd: work, env: job ? env : { ...env, TERM: 'xterm-256color' }, stdio: ['pipe', 'pipe', 'pipe'] });
+  let jobEnv = env, confined, forwarder;
+  if (job) {
+    try {
+      const [{ bubblewrap, seatbelt, keychainGet }, { AGENTS, openForwarder, programRoot }] = await Promise.all([import('../packages/supervisor/dist/index.js'), import('../packages/runner/dist/index.js')]);
+      const parts = AGENTS[agent === 'claude' ? 'claude-code' : 'codex'];
+      const temp = join(dir, 'job');
+      mkdirSync(temp);
+      forwarder = await openForwarder(new Set(parts.hosts), process.env.HTTPS_PROXY ?? process.env.https_proxy);
+      const signedIn = env.HOME ?? '';
+      const billsKey = facts.billing.apiKeyVariables.some((name) => env[name]);
+      const signInToken = billsKey || !signedIn || process.platform !== 'darwin' ? undefined : await parts.token(signedIn, keychainGet, env).catch(() => undefined);
+      jobEnv = { ...env, ...parts.reach({ temp, proxy: `http://127.0.0.1:${forwarder.port}`, home: signedIn, env, ...(signInToken ? { token: signInToken } : {}) }), ...parts.ownHome?.({ temp, home: signedIn, env, billsKey }) };
+      const path = (env.PATH ?? '').split(delimiter).filter((folder) => isAbsolute(folder) && existsSync(folder));
+      const node = path.map((folder) => join(folder, 'node')).find((file) => existsSync(file));
+      const reads = [programRoot(bin), ...path.map((folder) => realpathSync(folder)), ...(node ? [dirname(realpathSync(node))] : []), ...(signedIn ? parts.signIn(signedIn, env) : [])];
+      confined = await (process.platform === 'darwin' ? seatbelt : bubblewrap).confine({ argv, cwd: work, env: jobEnv }, { read: [...new Set(reads)], write: [temp], hosts: [`127.0.0.1:${forwarder.port}`] }, `run:${token}`);
+    } catch (error) {
+      await forwarder?.close();
+      return finish({ reason: `BLOCKED: the read-only job has no sandbox to start in: ${error.message}`, workdir: realpathSync(work) });
+    }
+  }
+  const [shell, shellArgs] = job ? [confined.argv[0], confined.argv.slice(1)] : inTerminal(argv);
+  const child = spawn(shell, shellArgs, { cwd: job ? confined.cwd : work, env: job ? confined.env : { ...env, TERM: 'xterm-256color' }, stdio: ['pipe', 'pipe', 'pipe'] });
   const processes = new Processes(child.pid);
   let output = '', exited = false;
   child.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
@@ -328,10 +349,10 @@ async function run(options, scenario, agent = options.agent) {
       const first = stream.find((event) => event.session_id || event.thread_id);
       sessionId ??= first?.session_id ?? first?.thread_id;
       if (agent === 'codex') {
-        transcript ??= sessionId && rollout(facts, env, sessionId);
+        transcript ??= sessionId && rollout(facts, jobEnv, sessionId);
         usage = codexUsage(lines(transcript));
       } else {
-        transcript ??= sessionId && join(home(facts, env), 'projects', realpathSync(work).replace(/[^a-zA-Z0-9]/g, '-'), `${sessionId}.jsonl`);
+        transcript ??= sessionId && join(home(facts, jobEnv), 'projects', realpathSync(work).replace(/[^a-zA-Z0-9]/g, '-'), `${sessionId}.jsonl`);
         usage = claudeUsage(lines(transcript));
         const result = stream.find((event) => event.type === 'result');
         if (typeof result?.total_cost_usd === 'number') cost = { basis: 'reported', usd: result.total_cost_usd };
@@ -471,6 +492,7 @@ async function run(options, scenario, agent = options.agent) {
   }
   if (verdict === 'PASS' && !job) await sleep(1000); // the transcript lags the live turn
   const { started: pids, lingered, living } = await processes.stop();
+  await forwarder?.close();
   // Anything that escaped must not hold the harness open through its pipes.
   for (const stream of [child.stdin, child.stdout, child.stderr]) stream.destroy();
   read();
@@ -784,6 +806,9 @@ async function budgets(options) {
       execFileSync('git', ['archive', '-o', join(copy, '.base.tar'), lane.baseCommit], { cwd: root });
       execFileSync('tar', ['-xf', join(copy, '.base.tar'), '-C', copy]);
       rmSync(join(copy, '.base.tar'));
+      symlinkSync(join(root, 'node_modules'), join(copy, 'node_modules'));
+      for (const name of readdirSync(join(root, 'packages')))
+        if (existsSync(join(root, 'packages', name, 'dist')) && existsSync(join(copy, 'packages', name)) && !existsSync(join(copy, 'packages', name, 'dist'))) symlinkSync(join(root, 'packages', name, 'dist'), join(copy, 'packages', name, 'dist'));
       const binaries = ['claude', 'codex'].flatMap((agent) => { const path = binary(agent, options[agent]); return path ? [`--${agent}`, path] : []; });
       const started = performance.now();
       const result = spawnSync(process.execPath, ['scripts/agent-harness.mjs', 'all', ...binaries, '--out', join(options.out, 'base')], { cwd: copy, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });

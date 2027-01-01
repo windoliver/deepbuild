@@ -1,0 +1,8 @@
+{
+  "scripts/agent-harness.mjs": [
+    {
+      "find": ["    if (!priced && usage.tokens !== 'not captured') cost = { basis: 'unpriced' };"],
+      "wrong": ["    if (!priced && usage.tokens !== 'not captured') cost = { basis: 'unpriced', usd: 0 };"]
+    }
+  ]
+}

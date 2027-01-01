@@ -31,10 +31,12 @@ import { CarryReadings } from './carry-readings.js';
 import type { StackWant } from './stacks.js';
 import { stopOnHost } from './host-gate.js';
 import type { Used } from '@deepbuild/supervisor';
-import { admitOn, CLASS_MB, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } from './admission.js';
+import { admissionOf, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } from './admission.js';
 import { digestsOf, type Spent, type Variant } from './variants.js';
 import { afterSleep, sleptReason, type GateOptions, type RunKey } from './gate-options.js';
 import { SlowQueue } from './slow-queue.js';
+import { recordHeld } from './stop-held.js';
+import { carriedVerdict, carriesOn, rootInstallsOf, type CarriedVerdict } from './heavy-carry.js';
 import { bareOf, foundIn, knownFailures, listed, unsilence } from './unsilenced.js';
 
 export type { ClaimCheck, DefinitionState, StatePin } from './claim-types.js';
@@ -87,6 +89,8 @@ export type { KeptRow } from './shared-runs.js';
 const RECORDS_KEPT = 64;
 /** Whether a check's result ended as one a later claim on the same tree may carry (#82). */
 const ended = (e: Entry | undefined): boolean => e !== undefined && !e.running && e.outcome !== null && e.runs.length > 0 && KEPT.has(e.outcome);
+const sameTree = (a: string | undefined, b: string | undefined): boolean => a !== undefined && b !== undefined && a === b;
+const placeOf = (c: Pick<Claim, 'session' | 'task'>, check: string): string => `${c.session}\0${c.task}\0${check}`;
 const sessionOf = (session: string): string => `session:${session.replace(/[^0-9A-Za-z]/g, '')}`;
 /** Writes a state reading into a checkout, where a check reads it. */
 async function hold(dir: string, files: Record<string, string>): Promise<void> {
@@ -202,20 +206,7 @@ export class GateRunner {
     this.keys.add(key.check, facts, cleanPeak(record.outcome, used));
     return facts;
   }
-  /**
-   * What a check's run is admitted on (#3220): with its key's stem, the key its files in `dir` make, and that key's
-   * clean peaks once it has three; else what the check declares, else its class's constant. A change to a file a key
-   * holds makes another key, with no history of its own.
-   */
-  private async admitted(check: ClaimCheck, stem?: string, dir?: string): Promise<Admission> {
-    const { key, peaks } = stem !== undefined && dir !== undefined ? await this.keys.of(check.check, stem, dir) : { key: undefined, peaks: [] };
-    const declared = check.memory_mb;
-    // The planted wrong programs: an admission on the class's constant whatever the key's history, and one on a key's
-    // last peak before it has three.
-    if (this.o.plant === 'admits-on-class-constant') return { mb: CLASS_MB.check, on: 'class', ...(declared ? { declared } : {}), ...(key ? { key } : {}) };
-    if (this.o.plant === 'admits-on-one-peak' && peaks.length > 0 && peaks.length < CLEAN_RUNS) return { mb: peaks.at(-1)!, on: 'runs', ...(declared ? { declared } : {}), ...(key ? { key } : {}) };
-    return { ...admitOn(peaks, declared, CLASS_MB.check), ...(declared ? { declared } : {}), ...(key ? { key } : {}) };
-  }
+  private async admitted(check: ClaimCheck, stem?: string, dir?: string): Promise<Admission> { return admissionOf(stem !== undefined && dir !== undefined ? await this.keys.of(check.check, stem, dir) : { peaks: [] }, check.memory_mb, this.o.plant); }
   /**
    * The keys the record keeps, from each run.finished that names one, oldest first: a restarted hub reads them again.
    * Each row is taken on its own as it comes, so a start never holds them all (#2652).
@@ -361,10 +352,10 @@ export class GateRunner {
     }
   }
   /** Whether every run's output is still kept: a result is pruned with its evidence (#1018, under #31's retention). */
-  private async keptAll(runs: Source[]): Promise<boolean> {
+  private async keptAll(runs: Pick<Source, 'run'>[]): Promise<boolean> {
     if (!this.o.kept) return true;
     const evidence = runs.flatMap((s) => { const o = this.records.get(s.run)?.output.sha256; return o ? [o.stdout, o.stderr].filter((x) => x !== EMPTY) : []; });
-    return this.o.kept(evidence);
+    return runs.every((s) => this.records.has(s.run)) && this.o.kept(evidence);
   }
   /**
    * Whether the check's runs in `dir` are a journey's on its warm stack (#580): what the app it serves reads is no file
@@ -385,7 +376,7 @@ export class GateRunner {
    * its key, and is never shown to the agent. Every other claim reading the key is judged again. A spec check's count is
    * the claim's to fill (#2218): its runs start one after another, each a result, until the run counts say none is to
    * come (its clean runs, a pass and a fail, or three failures), and it stays pending till then. A definition's check
-   * gets one run a claim, its count filled by the claims on its key (#1018).
+   * gets one run a claim, its count filled by the claims on its key (#1018); a timing check's run alone after one under load, on no key, fails up to three times (#28).
    */
   private async runOwn(c: Claim, e: Entry, dir: string, lane: 'fast' | 'slow', expected: number | null, ran?: (run: string) => void): Promise<void> {
     const stem = await this.stemOf(c, e, null, dir);
@@ -394,7 +385,7 @@ export class GateRunner {
     const shared = !this.onStack(e, dir) && !e.check.timing && !e.check.seeded;
     const own = (async () => {
       // Each run admitted on its key's history as it stands then: a spec check's later runs read its earlier ones (#3220).
-      const start = async () => this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane, expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), ...(shared ? { key } : {}), memory: await this.admitted(e.check, shared ? stem : undefined, dir) }));
+      const start = async () => this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane, expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), ...(shared ? { key } : {}), memory: await this.admitted(e.check, shared ? stem : undefined, dir), ...(lane === 'slow' ? { wanted: async () => !this.outdated(e) } : {}) }));
       let id: string | undefined;
       // What this claim's own runs ended as, each counted here whether or not its record was kept, so the runs always end.
       const mine: RunOutcome[] = [];
@@ -408,7 +399,8 @@ export class GateRunner {
         mine.push(e.outcome as RunOutcome);
         id = this.keyOf.get(e.runs.at(-1)!);
         if (id) e.group = id;
-      } while (e.check.source === 'spec' && !e.stale && KEPT.has(e.outcome) && moreRuns({ runs: e.check.runs ?? 1 }, [...this.runsOf(c, e, []).filter((r) => !e.runs.includes(r.run.run)).map((r) => r.run.outcome), ...mine]) > 0);
+      } while (!e.stale && KEPT.has(e.outcome) && (e.check.source === 'spec' ? moreRuns({ runs: e.check.runs ?? 1 }, [...this.runsOf(c, e, []).filter((r) => !e.runs.includes(r.run.run)).map((r) => r.run.outcome), ...mine])
+        : e.loaded && mine.some((o) => o === 'failed' || o === 'overran') ? moreRuns({ runs: 3 }, mine) : 0) > 0);
       if (KEPT.has(e.outcome)) await this.variants(c, e, id, lane);
     })();
     if (shared) this.goingOn(`${stem}\0${c.snapshot}`, key.session, own);
@@ -430,7 +422,7 @@ export class GateRunner {
         if (c.state) await hold(t.dir, c.state.files);
         const go = async (fresh: boolean): Promise<string> => {
           const run = await this.o.start({
-            memory: await this.admitted(e.check), claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: t.dir, lane, expected_ms: null, deadline_ms: e.check.deadline_ms ?? null,
+            memory: await this.admitted(e.check), claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: t.dir, lane, expected_ms: await this.expectedOf(c, e, t.dir, fresh ? { fresh } : {}), deadline_ms: e.check.deadline_ms ?? null,
             ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check, fresh ? { fresh } : {}), overlay: v.files, variant, ...(g ? { key: { check: e.check.check, stem: g.stem, dir: t.dir, claim: c.claim, session: sessionOf(c.session), base: false, withheld: true, id: g.key, paths: g.paths } } : {}),
           });
           (e.variants ??= []).push(run);
@@ -619,6 +611,12 @@ export class GateRunner {
   }
   /** The commit a claim's checks run on: its snapshot, once taken (#1537: what its review reads the diff to). */
   snapshotOf(claim: string): string | undefined { return this.claimOf(claim)?.snapshot; }
+  reusedBy(session: string, command: string, cwd: string): Promise<CarriedVerdict | undefined> {
+    return carriedVerdict({
+      claims: this.claims.get(session) ?? [], ended, onStack: (e: Entry) => this.onStack(e, cwd), record: (run: string) => this.records.get(run),
+      kept: (runs: string[]) => this.keptAll(runs.map((run) => ({ run }))), o: this.o,
+    }, command, cwd);
+  }
   /**
    * The call that asks you a requirement whose oracle is you (#1345), and once it closes your answer, or `unanswered`
    * when it took its default: the claim's verdict reads them from now on. Whether the claim and the requirement were found.
@@ -638,6 +636,16 @@ export class GateRunner {
   private expectedMs(check: string): Promise<number | null> {
     return expectedMs((query, params) => this.o.raw(query, params), check);
   }
+  private outdated(e: Entry): boolean {
+    return !e.runs.length && e.newer !== undefined;
+  }
+  private goingElsewhere(c: Claim, check: string): boolean {
+    return (this.claims.get(c.session) ?? []).some((o) => o.claim !== c.claim && o.task === c.task && o.entries.get(check)?.running === true);
+  }
+  private async expectedOf(c: Claim, e: Entry, dir: string, want: Partial<Pick<StackWant, 'base' | 'fresh'>> = {}): Promise<number | null> {
+    const ms = e.check.expected_ms ?? await this.expectedMs(e.check.check);
+    return e.check.depth === 'journey' && this.o.stackStart ? (ms ?? 0) + await this.o.stackStart(dir, c.cwd, want) : ms;
+  }
 
   /**
    * A claim made at a stop: its snapshot and checkout, its checks taken in turn for the fast lane, the rest left to
@@ -654,6 +662,7 @@ export class GateRunner {
     // readings of the programs its checks' commands name, each taken once when first asked for (#2060).
     const repo = this.repoOf(r.cwd);
     let installs: Promise<string> | undefined;
+    let rootInstalls: Promise<string> | undefined;
     // Read beside the snapshot, from the same worktree: whose checks count turns on what the claim changed (#33).
     const changes = changesOf(r.cwd, r.changedSince ?? r.base, Math.max(READ_FLOOR_MS, (r.stopAt + this.o.hold_ms - this.o.now()) / 2));
     let snapshot = r.base;
@@ -666,24 +675,28 @@ export class GateRunner {
     // whether results already ended on this tree can carry without a checkout (#82).
     // The result a check carries (#82): the newest that ended on an older claim of the same tree, pinned to the same
     // commit, and not a prerequisite's. Asked before the checkout and again by the carry itself.
+    const pruned = new Set<Entry>();
     const carriedFrom = (from: Claim[], t: string | undefined, c: ClaimCheck): Entry | undefined => t === undefined || c.fresh || this.o.plant === 'empty-commit-run-alone' ? undefined
-      : from.filter((o) => o.tree === t).reverse().map((o) => o.entries.get(c.check)).find((e) => ended(e) && e?.check.commit === c.commit && e?.check.prerequisite === undefined);
+      : from.filter((o) => sameTree(o.tree, t)).reverse().map((o) => o.entries.get(c.check)).find((e) => ended(e) && !pruned.has(e!) && carriesOn(e, c.commit));
     // What a workspace's checks read is one of their inputs: another reading on the same tree is new work (#67).
     const stated = (t: string | undefined): string | undefined => (t !== undefined && r.state?.digests.length ? sha256Hex(new TextEncoder().encode(`${t}\n${r.state.digests.join('\n')}`)) : t);
     // A claim with no check to run yet, its definition still to come, takes no snapshot: nothing would run on it.
     if (r.checks.length || r.joins) {
       try {
         installs = installsOf(r.cwd);
+        rootInstalls = rootInstallsOf(r.cwd);
         // Both setup tasks belong to the lane: a dependency read rejecting while git runs must be caught too.
-        const [taken] = await Promise.all([this.o.checkouts().snapshot(r.cwd, budget), installs]);
+        const [taken] = await Promise.all([this.o.checkouts().snapshot(r.cwd, budget), installs, rootInstalls]);
         ({ commit: snapshot, tree } = taken);
         tree = stated(tree);
+        const onTree = (this.claims.get(r.session) ?? []).filter((x) => x.claim !== r.claim && sameTree(x.tree, tree)).flatMap((o) => [...o.entries.values()]).filter(ended);
+        for (const e of onTree) if (!(await this.keptAll(e.runs.map((run) => ({ run }))))) pruned.add(e);
         // The snapshot's deterministic commit pins both tree and HEAD; tree alone would reuse the wrong parent.
         const others = () => (this.claims.get(r.session) ?? []).filter((c) => c.claim !== r.claim);
         // Whatever tool calls the turn made, no checkout is made when the carry below would run nothing (#2699): the last
         // claim has this tree and HEAD, and every check carries a result that ended on a claim of this tree or is a
         // prerequisite, which runs nothing in a checkout.
-        const runsNothing = (before: Claim[]) => !r.joins && tree !== undefined && before.at(-1)?.tree === tree && before.at(-1)?.snapshot === snapshot
+        const runsNothing = (before: Claim[]) => !r.joins && sameTree(before.at(-1)?.tree, tree) && before.at(-1)?.snapshot === snapshot
           && r.checks.every((c) => c.prerequisite !== undefined || carriedFrom(before, tree, c) !== undefined);
         // Only such a claim waits for what it changed; any other's checkout starts beside that read. A sibling claim
         // may land meanwhile, so the claims are read again after it.
@@ -706,11 +719,10 @@ export class GateRunner {
     // At the lock, the definition's checks join the claim's early run (#322): the claim is the one the spec's checks ran for.
     const joined = r.joins ? this.claimOf(r.claim) : undefined;
     const held = checkout === null ? null : Promise.resolve({ dir: checkout, commit: snapshot });
-    const facts = installs && checkout !== null ? { installs, names: namesOf(checkout), programs: new Map<string, string>() } : null;
+    const facts = installs && rootInstalls && checkout !== null ? { installs, rootInstalls, names: namesOf(checkout), programs: new Map<string, string>() } : null;
     const claim: Claim = joined ?? { claim: r.claim, session: r.session, task: r.task, cwd: r.cwd, base: r.base, snapshot, tree, checkout: held, requirements: r.requirements, entries: new Map(),
-      repo, installs: facts?.installs ?? Promise.resolve(''), names: facts?.names ?? Promise.resolve(''), programs: facts?.programs ?? new Map(), state: r.state, changes: listed ?? await changes };
-    const last = older.at(-1)?.tree;
-    const changed = r.checks.length > 0 && (tree === undefined || last === undefined || tree !== last);
+      repo, installs: facts?.installs ?? Promise.resolve(''), names: facts?.names ?? Promise.resolve(''), programs: facts?.programs ?? new Map(), ...(facts ? { rootInstalls: facts.rootInstalls } : {}), state: r.state, changes: listed ?? await changes };
+    const changed = r.checks.length > 0 && !sameTree(older.at(-1)?.tree, tree);
     claim.ready = false;
     claim.known = known;
     if (joined) {
@@ -730,10 +742,10 @@ export class GateRunner {
     // Older claims' queued places for the same check give way to this one: the newest snapshot wins the queue. A stop
     // claims once per open task, each reaching here when its own snapshot is done, so an older claim arriving after a
     // newer one gives way to it, never the other way round.
-    const superseded = new Set(older.filter((o) => o.claim > r.claim).flatMap((o) => [...o.entries.keys()]));
+    const superseded = new Set(older.filter((o) => o.claim > r.claim && o.task === r.task).flatMap((o) => [...o.entries.keys()]));
     for (const c of r.checks) {
       if (superseded.has(c.check)) continue;
-      const key = `${r.session}\0${c.check}`;
+      const key = placeOf(r, c.check);
       const queued = this.queue.get(key);
       this.queue.replaced(key, r.claim);
       if (queued) {
@@ -743,14 +755,14 @@ export class GateRunner {
         if (owner) this.cleanup(owner);
       }
       // Outdated only by a snapshot that changed the inputs: the same tree carries the run (#45).
-      for (const o of older.filter((x) => x.claim < r.claim)) { const e = o.entries.get(c.check); if (e) { e.stale = true; if (changed) e.newer ??= r.claim; } }
+      for (const o of older.filter((x) => x.claim < r.claim && x.task === r.task)) { const e = o.entries.get(c.check); if (e) { e.stale = true; if (!sameTree(o.tree, tree)) e.newer ??= r.claim; } }
     }
     // A snapshot that changed no check's inputs reuses results and runs nothing (#82; design: Held time is counted):
     // each check that ended on an older claim of the same tree carries the newest such result to this one. Release
     // checks have another input, the main line, so their pinned commit must match too; an ordinary run never substitutes.
     // Read at once, as the decision read them on a claim that took no checkout: a prerequisite's append below awaits, and
     // an older entry run again meanwhile (#67) would otherwise leave a check to run with no checkout (#2699).
-    const carries = new Map(r.checks.map((c) => { const e = changed ? undefined : carriedFrom(older, tree, c); return [c.check, e && { ...e, runs: [...e.runs] }] as const; }));
+    const carries = new Map(r.checks.map((c) => { const e = changed ? undefined : carriedFrom(older, tree, c); return [c.check, e && { ...e, runs: [...e.runs], rootInstalls: e.rootInstalls ?? older.find((o) => o.entries.get(c.check) === e)?.rootInstalls }] as const; }));
     const toRun: ClaimCheck[] = [];
     for (const c of r.checks) {
       if (c.prerequisite) {
@@ -791,6 +803,7 @@ export class GateRunner {
         else slow.push(t.c);
         continue;
       }
+      if (this.goingElsewhere(claim, t.c.check)) { slow.push(t.c); continue; }
       free.sort((a, b) => a - b);
       holdFree.sort((a, b) => a - b);
       const start = free[0] ?? Infinity;
@@ -824,13 +837,14 @@ export class GateRunner {
         if (!e.runs.length) this.cantStart(e, error);
       } finally {
         e.running = false;
+        this.pump();
       }
       // A result carried from another session's failed run fails as the check's own would.
       if (e.outcome === 'failed' || e.outcome === 'overran' || this.carriedFailure(e) || (bareOf(this.records, claim, e, this.o.now())?.counts ?? null) !== null) unlocked?.();
       await this.o.judged?.(r.claim);
       await e.readings;
     });
-    for (const c of slow) claim.entries.set(c.check, { check: c, claim: r.claim, commit: c.commit ?? snapshot, lane: 'slow', runs: [], base: null, outcome: null, running: false, stale: superseded.has(c.check) });
+    for (const c of slow) claim.entries.set(c.check, { check: c, claim: r.claim, commit: c.commit ?? snapshot, lane: 'slow', runs: [], base: null, outcome: null, running: false, stale: superseded.has(c.check), expected_ms: timed.find((t) => t.c === c)!.ms });
     claim.ready = true;
     // Either side of the handoff may arrive first: the reply or the fast lane's last result. Never await the runs
     // in the reply, and never lose the reply when the hold ends before they do (#2075).
@@ -863,7 +877,7 @@ export class GateRunner {
    */
   private async retried(c: Claim, e: Entry, cwd: string, outcome: string): Promise<string> {
     if (outcome !== 'uncounted' || e.stale || e.check.depth !== 'journey') return outcome;
-    const run = this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: e.lane, expected_ms: null, deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check, { fresh: true }), memory: await this.admitted(e.check) }));
+    const run = this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: e.lane, expected_ms: await this.expectedOf(c, e, cwd, { fresh: true }), deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check, { fresh: true }), memory: await this.admitted(e.check) }));
     e.runs.push(run);
     return this.o.ended(run);
   }
@@ -944,7 +958,7 @@ export class GateRunner {
         const standIn = base.standIns.find((s) => s.check === check);
         const reach = standIn?.port ? { env: { DEEP_SURFACE_URL: `http://127.0.0.1:${standIn.port}` }, hosts: [`127.0.0.1:${standIn.port}`] }
           : standIn?.bin ? { standIns: [basename(standIn.bin)] } : {};
-        const run = await this.o.start({ claim: e.claim, check, approved: e.check.approved, command: e.check.command, commit: base.commit, cwd: base.dir, lane: e.lane, expected_ms: null, deadline_ms: e.check.deadline_ms ?? null, ...reach, ...stackOf(c, e.check, { base: true }), ...(shared && !this.onStack(e, base.dir) ? { key } : {}), memory: await this.admitted(e.check) });
+        const run = await this.o.start({ claim: e.claim, check, approved: e.check.approved, command: e.check.command, commit: base.commit, cwd: base.dir, lane: e.lane, expected_ms: await this.expectedOf(c, e, base.dir, { base: true }), deadline_ms: e.check.deadline_ms ?? null, ...reach, ...stackOf(c, e.check, { base: true }), ...(shared && !this.onStack(e, base.dir) ? { key } : {}), memory: await this.admitted(e.check) });
         e.base = run;
         e.baseFrom = { run, claim: c.claim, session: key.session, withheld: false };
         if (standIn) e.standIn = standIn;
@@ -981,7 +995,7 @@ export class GateRunner {
         try {
           const { dir } = await this.checkoutOf(c);
           await hold(dir, state.files);
-          const start = async () => this.begun(e, await this.o.start({ claim: c.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane: 'slow', expected_ms: null, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), memory: await this.admitted(e.check) }));
+          const start = async () => this.begun(e, await this.o.start({ claim: c.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane: 'slow', expected_ms: await this.expectedOf(c, e, dir), deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), memory: await this.admitted(e.check) }));
           const run = await start();
           e.runs.push(run);
           const ended = await this.retried(c, e, dir, await this.o.ended(run));
@@ -1022,6 +1036,9 @@ export class GateRunner {
     });
   }
 
+  keptWorking(claim: string): void {
+    this.turnEnds.delete(claim);
+  }
   /**
    * A stop's reply let the turn end: once its fast lane has ended with none FAIL or INVALID, its slow checks take
    * their queued places, each the place an older snapshot's held for the same check; a reply that keeps the agent
@@ -1106,9 +1123,9 @@ export class GateRunner {
     return c ? [...c.entries.values()].filter((e) => e.lane === 'slow' && !e.stale && !e.running && !e.waiting && !e.group && !e.runs.length).map((e) => e.check.check) : [];
   }
   /** A claim's slow checks the pump has taken whose first run is still to start (#3562): the record holds no run of them yet. */
-  slowStarting(claim: string): string[] {
+  slowStarting(claim: string): { check: string; about_s: number | null }[] {
     const c = this.claimOf(claim);
-    return c ? [...c.entries.values()].filter((e) => e.lane === 'slow' && !e.stale && e.running && !e.runs.length && !e.group).map((e) => e.check.check) : [];
+    return c ? [...c.entries.values()].filter((e) => e.lane === 'slow' && !e.stale && e.running && !e.runs.length && !e.group).map((e) => ({ check: e.check.check, about_s: e.expected_ms ? e.expected_ms / 1000 : null })) : [];
   }
   /** A claim's slow checks held in their places, for its session's loop or its background work (#965, #907): no stop is held for them. */
   slowHeld(claim: string): string[] {
@@ -1142,7 +1159,7 @@ export class GateRunner {
   }
   /** A slow check takes its queued place; the held place an older snapshot had for it starts now, by `by`. */
   private place(session: string, e: Entry, by: StartedBy, writes: Promise<void>[]): void {
-    const key = `${session}\0${e.check.check}`;
+    const key = placeOf({ session, task: this.claimOf(e.claim)!.task }, e.check.check);
     const older = this.holding.get(key);
     if (older) {
       this.holding.delete(key);
@@ -1152,7 +1169,7 @@ export class GateRunner {
   }
   /** A slow check held in its place, taking the one an older snapshot held for it, and recorded. */
   private hold(session: string, e: Entry, why: Held['why'], reason: string, writes: Promise<void>[]): void {
-    const key = `${session}\0${e.check.check}`;
+    const key = placeOf({ session, task: this.claimOf(e.claim)!.task }, e.check.check);
     const older = this.holding.get(key);
     if (older && older.record.started_at === null && older.record.replaced_by === null) writes.push(this.record({ ...older.record, replaced_by: e.commit }, older));
     const h: Held = { entry: e, why, record: { session: sessionOf(session), claim: e.claim, check: e.check.check, snapshot: e.commit, held_at: this.o.now(), reason, started_at: null, started_by: null, replaced_by: null } };
@@ -1164,7 +1181,7 @@ export class GateRunner {
     const started: string[] = [];
     for (const h of [...this.heldOf(session)]) {
       if (!which(h)) continue;
-      const key = `${session}\0${h.entry.check.check}`;
+      const key = placeOf({ session, task: this.claimOf(h.entry.claim)!.task }, h.entry.check.check);
       this.holding.delete(key);
       writes.push(this.record({ ...h.record, started_at: this.o.now(), started_by: by }, h));
       if (h.entry.stale || h.entry.runs.length) continue;
@@ -1247,13 +1264,15 @@ export class GateRunner {
    */
   private pump(writes: Promise<void>[] = []): void {
     for (const [key, e] of this.queue.inStartOrder()) {
+      if (this.goingElsewhere(this.claimOf(e.claim)!, e.check.check)) continue;
       const working = [...this.claims.values()].flat().flatMap((c) => [...c.entries.values()]).filter((x) => x.lane === 'slow' && x.running);
       const { free, slow = Infinity } = this.o.slots();
       if (working.length >= slow || working.filter((x) => !x.runs.length && x.base === null).length >= free) break;
       this.queue.started(key);
+      const waited = this.waits.get(e);
       this.leftQueue(e, { started_at: this.o.now(), started_by: 'slot' });
       e.running = true;
-      void this.runPlace(key, e);
+      void this.runPlace(key, e, waited);
     }
     for (const e of this.queue.values()) {
       if (this.waits.has(e)) continue;
@@ -1265,7 +1284,7 @@ export class GateRunner {
     }
   }
   /** A place the pump took: its result read from its key, or its own run and its run on the merge base. The pump goes on each time it gives a slot up. */
-  private async runPlace(key: string, e: Entry): Promise<void> {
+  private async runPlace(key: string, e: Entry, waited?: HeldRecord): Promise<void> {
     const c = this.claimOf(e.claim)!;
     try {
       // The slow run gets its own checkout of the snapshot: the fast lane's may be gone by now. A snapshot that can't
@@ -1302,12 +1321,12 @@ export class GateRunner {
         this.pump();
         return;
       }
-      const expected = e.check.expected_ms ?? await this.expectedMs(e.check.check);
+      const expected = await this.expectedOf(c, e, cwd);
       e.ends = this.o.now() + (expected ?? 0);
       // Once its run has started it holds its slot, and the pump reads the free ones again.
       const own = pinned ? (async () => {
         try {
-          const start = async () => this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: 'slow', expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check), memory: await this.admitted(e.check) }));
+          const start = async () => this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: 'slow', expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check), memory: await this.admitted(e.check), wanted: async () => !this.outdated(e) }));
           const id = await start();
           e.runs.push(id);
           this.pump();
@@ -1318,10 +1337,15 @@ export class GateRunner {
         }
       })() : this.runOwn(c, e, cwd, 'slow', expected, () => this.pump());
       void own.catch((error: unknown) => {
+        if (this.outdated(e)) {
+          e.stale = true;
+          if (waited) void this.record({ ...waited, started_at: null, started_by: null, replaced_by: this.claimOf(e.newer!)?.snapshot ?? e.newer! }).catch(() => undefined);
+          return;
+        }
         e.outcome = 'missing';
         if (!e.runs.length) this.cantStart(e, error);
       }).then(async () => {
-        await this.onBase(c, e);
+        if (e.runs.length || !e.stale) await this.onBase(c, e);
         // Cache only once inheritance is known; another session must not turn an inherited BLOCKED into FAIL.
         if (pinned && (e.outcome === 'passed' || e.outcome === 'failed')) this.pinned.set(`${e.commit}\0${e.check.check}\0${c.base}`, { run: e.runs.at(-1)!, outcome: e.outcome, base: e.base, ...(e.baseFrom ? { baseFrom: e.baseFrom } : {}) });
         e.running = false;
@@ -1425,7 +1449,7 @@ export class GateRunner {
       kept.add(last);
       const carried = new Set<string>();
       for (const c of [...list].reverse()) {
-        if (last.tree === undefined || c.tree !== last.tree) continue;
+        if (!sameTree(c.tree, last.tree)) continue;
         for (const [check, e] of c.entries) {
           const key = `${check}\0${e.check.commit ?? ''}`;
           if (!ended(e) || e.check.prerequisite !== undefined || carried.has(key)) continue;
@@ -1467,21 +1491,5 @@ export class GateRunner {
     this.letGo(session);
   }
 
-  /**
-   * Records a stop's held time and its split: each moment goes to the first reason that applies. No stop here is held
-   * for its slow checks (#965: a loop's stop is held for its quick checks alone), so the fast lane runs to the reply,
-   * reading its results included, and the split counts no slow hold. A question's wait comes first.
-   */
-  async held(r: { session: string; stop: string; claim: string | null; stopAt: number; readyAt: number; replyAt: number; questionMs: number; codeChanging: boolean; budgetCost: string[] }): Promise<void> {
-    const total = Math.max(0, r.replyAt - r.stopAt);
-    const question = Math.min(r.questionMs, total);
-    const ready = Math.min(r.replyAt - question, r.readyAt);
-    const split = { question, slow: 0, fast: Math.max(0, r.replyAt - question - ready), snapshot_start: Math.max(0, ready - r.stopAt), queue_wait: 0 };
-    // Stamped at the reply: a lane that outran its hold records this later, past whatever came after the reply.
-    const ts = r.replyAt;
-    await this.o.append(this.o.core, {
-      v: 1, id: ulid(this.o.now()), kind: 'stop.held', ts,
-      data: { session: sessionOf(r.session), stop: r.stop, claim: r.claim, total, ...split, code_changing: r.codeChanging, budget_cost: r.budgetCost },
-    });
-  }
+  async held(r: Parameters<typeof recordHeld>[1]): Promise<void> { return recordHeld(this.o, { ...r, session: sessionOf(r.session) }); }
 }

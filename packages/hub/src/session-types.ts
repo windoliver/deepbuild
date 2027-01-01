@@ -59,7 +59,7 @@ export interface Live {
    * going; and the pull request its turn opened.
    */
   idle?: boolean; resumed?: boolean; cutOff?: boolean; sentOn?: boolean; prOpened?: string | undefined;
-  turn: number; turnTask?: string | undefined; turnAsk?: string | undefined; judged: boolean; claiming?: Promise<string[]> | undefined; deferred?: (() => Promise<string[]>) | undefined; workedSinceClaim?: boolean; claim?: string | undefined; heldClaim?: string | undefined; olderClaims?: string[]; claimTurn?: number; delivered?: string | undefined; landsOn?: LandsOn;
+  turn: number; turnTask?: string | undefined; turnAsk?: string | undefined; judged: boolean; claiming?: Promise<string[]> | undefined; deferred?: { claim: () => Promise<string[]>; tasks: Promise<string>[] } | undefined; workedSinceClaim?: boolean; claim?: string | undefined; heldClaim?: string | undefined; olderClaims?: string[]; claimTurn?: number; delivered?: string | undefined; landsOn?: LandsOn;
 }
 
 /**
@@ -70,9 +70,9 @@ export interface Turn { uuid: string; from: number; calls: string[]; at?: number
 
 /**
  * A session's numbering and what the stop rule reads of its turn: no prompt since its start, the prompt the turn
- * began with (typed by a person, opening a task or not), and whether it made an edit, a write or an ask.
+ * began with (by a person, opening a task or not), whether it's under way and whether it edited, wrote or asked.
  */
-export interface Counter { msgs: number; turns: number; worked: boolean; fresh?: boolean; prompt?: { person: boolean; opened: boolean }; changed?: boolean }
+export interface Counter { msgs: number; turns: number; worked: boolean; fresh?: boolean; prompt?: { person: boolean; opened: boolean }; changed?: boolean; promptAt?: { seq: string; id: string } | undefined; inTurn?: boolean }
 
 /**
  * The routes back into a session (#25): the hooks of ours it showed firing since it last started, on a version its

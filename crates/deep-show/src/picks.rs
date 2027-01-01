@@ -195,6 +195,7 @@ pub struct LogicCall {
     pub timings: bool,
     pub corpus: Option<(Option<String>, Value)>,
     pub host: Option<Value>,
+    pub clock: Option<Value>,
 }
 
 fn corpus_call(c: &Map<String, Value>) -> Option<LogicCall> {
@@ -217,6 +218,7 @@ fn corpus_call(c: &Map<String, Value>) -> Option<LogicCall> {
         timings: false,
         corpus: Some((tree, c.get("web").cloned().unwrap_or(Value::Null))),
         host: None,
+        clock: None,
     })
 }
 
@@ -294,6 +296,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
         timings: crate::optional(c.get("timings"), Value::as_bool)?.unwrap_or(false),
         corpus: None,
         host: (!hosted.is_empty()).then_some(Value::Object(hosted)),
+        clock: c.get("clock").cloned(),
     })
 }
 

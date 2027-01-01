@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/6364/waits.test.ts › #6364.1b9ee033 A run that waits only for its plan window, for a blocker or for the check queue raises nothing in 8 hours",
+      "note": "",
+      "reason": "retired by #6364: the first draft's AC6 plays a check-queue world taken from #5168's retired first draft, whose claim never queues for a check slot, so it stops BLOCKED in its own setup (\"#100's claim took no place waiting for a check slot within 5 min\") on the base (i6364rb, at 3a72cd60c5) and at the change (i6364pre, i6364md) alike. tests/acceptance/6364-redraft-ac5-ac6-b/ and tests/acceptance/6364-redraft-ac5-ac6-c/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (6364-redraft-ac5-ac6-b in i6364md and 6364-redraft-ac5-ac6-c in i6364rc on the Spark, 2026-12-31: each passing on PR 6587's change and passing the wait ratchet, their pause tests failing at #6364's surfaces on the base)",
+      "retired": true,
+      "redraft": "tests/acceptance/6364-redraft-ac5-ac6-b/waits.test.ts"
+    }
+  ]
+}

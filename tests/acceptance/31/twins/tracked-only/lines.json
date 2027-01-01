@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "      await git(worktree, ['add', '-A'], env);"
+      ],
+      "wrong": [
+        "      await git(worktree, ['add', '-u'], env);"
+      ]
+    }
+  ]
+}

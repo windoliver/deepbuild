@@ -156,4 +156,8 @@ fn main() {
     );
     println!("cargo:rustc-env=DEEP_PHYSICS_TARGET={target}");
     println!("cargo:rustc-env=DEEP_PHYSICS_RUSTC={rustc}");
+    println!(
+        "cargo:rustc-env=DEEP_PHYSICS_SOURCES={}",
+        deep_source_digest::fingerprint(Path::new(&dir))
+    );
 }

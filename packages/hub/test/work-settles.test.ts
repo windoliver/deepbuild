@@ -50,6 +50,8 @@ let bound: string;
 let planned: Record<number, string>;
 let processes: { reads: number; spent: number | undefined; windowSpent: boolean; slept: number };
 let working: { issue: number; id: string; agent: string; line: string[] }[];
+let start: (issue: number) => Obj;
+let hub: () => Work;
 
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', ['-C', cwd, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -125,6 +127,7 @@ beforeEach(async () => {
   [pulls, rounds, pushed, stopped, reads, asked, scores, refusal, checking, named, shut, prompts, refused, whileRead, awake, planFreeAt, bound, working] = [[], [], [], [], [], [], {}, undefined, new Set(), [], new Set(), [], undefined, undefined, [], undefined, 'version', []];
   processes = { reads: 0, spent: 0, windowSpent: false, slept: 0 };
   nameless = false;
+  start = () => ({ status: 'refused', reason: 'this test starts no other attempt', bound });
   git(dir, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
   git(dir, 'init', '-q', '-b', 'main', 'shop');
   git(shop, 'remote', 'add', 'origin', join(dir, 'origin.git'));
@@ -136,7 +139,7 @@ beforeEach(async () => {
   approval = { ask: ASK, at: now, repo: shop, issues: [7], agents: ['claude-code'], at_once: 2, until: null };
   const attempts = async (): Promise<Attempt[]> => ((await record.raw(`SELECT data FROM events WHERE kind = 'work.attempt' AND json_extract(data, '$.step') = 'started'`)) as { data: string }[]).map((e) => JSON.parse(e.data) as Attempt);
   sessions = new SessionState({ services: { now: () => now, record, gate: { atWork: (claim: string) => checking.has(claim) } }, delivery: () => ({ routes: new Map() }), judging: () => ({ kept: new Map() }) } as never);
-  work = new Work({
+  hub = () => new Work({
     request, api: 'http://forge.invalid', token: async () => 'a-token', repoOf: () => REPO, plant: undefined,
     raw: (query: string, params?: never[]) => record.raw(query, params), appendCore: (kind: string, data: Obj, o?: Obj) => append(kind, data, o), now: () => now,
     awake: (_run: string, on: boolean) => { awake.push(on); },
@@ -150,10 +153,11 @@ beforeEach(async () => {
     landing: () => ({ again: async () => undefined, work: () => (rounds.shift() ?? (async () => NOTHING))(), pushAndOpen: async (_: string, r: { branch: string }) => { pushed.push(r.branch); return refusal; } }),
     starts: () => ({
       approvalOf: async () => approval, pastEnd: () => false, planHeld: (a: Obj) => (planFreeAt !== undefined || (processes.windowSpent && a.plan_share === 100) ? 'the next plan window' : undefined), planFreeAt: () => planFreeAt, modelOf: () => undefined, live: (run: string) => !stopped.includes(run), sessionOfRun: (run: string) => `S${run.slice(4)}`, runOf: () => undefined,
-      endOf: async () => ({ never: false }), stop: async (run: string) => { stopped.push(run); }, runStart: async (r: { prompt: string }) => { prompts.push(r.prompt); return { status: 'refused', reason: 'this test starts no other attempt', bound }; }, asAgent: (_: string, push: (token: undefined) => Promise<unknown>) => push(undefined),
-      treeOf: async (run: string) => { const a = (await attempts()).find((x) => x.run === run)!; return { path: a.worktree, branch: a.branch, base }; },
+      endOf: async () => ({ never: false }), stop: async (run: string) => { stopped.push(run); }, refused: async (_: string, reason: string, __: string, about: Obj, told: string[]) => { if (!told.includes(reason)) await append('start.refused', { caller: 'the work run', bound: 'version', reason: reason.slice(0, 8000), repo: shop, agent: 'claude-code', ...about }); }, runStart: async (r: { prompt: string; issue: number }) => { prompts.push(r.prompt); return start(r.issue); }, asAgent: (_: string, push: (token: undefined) => Promise<unknown>) => push(undefined),
+      treeOf: async (run: string) => { const a = (await attempts()).find((x) => x.run === run); return { path: a?.worktree ?? shop, branch: a?.branch ?? 'deep/7', base }; },
     }),
   } as never);
+  work = hub();
 });
 afterEach(async () => {
   work.close();
@@ -471,6 +475,97 @@ it('each attempt is told its issue on a line of its own, which names its session
   await step(await attempt(7), 1, { step: 'ended', worktree: null, branch: null, reason: null, cause: 'sent back past its rounds', verdict: 'FAIL: R1 FAIL' });
   await pass();
   expect(prompts.map((p) => p.split('\n')[0])).toEqual(['#7: Save the totals', '#7: Save the totals']);
+});
+
+const tried = (): string[] => prompts.map((p) => p.split(':')[0]!);
+
+const trialsOver = async (seconds: number): Promise<number[]> => {
+  const [began, at] = [now + 10 * SECOND, [] as number[]];
+  while (now < began + seconds * SECOND) {
+    const before = prompts.length;
+    await pass(10 * SECOND);
+    if (prompts.length > before) at.push((now - began) / SECOND);
+  }
+  return at.map(Math.round);
+};
+const uncovered = (): Obj => ({ status: 'refused', bound: 'version', reason: 'claude-code 9.9.9 is not a version its facts cover' });
+
+it('an agent that cannot start is tried once for all its issues, then after 10 s, 20 s and so on up to 5 minutes, and each row says when', async () => {
+  approval.issues = [7, 8, 9];
+  start = uncovered;
+  expect(await trialsOver(1000)).toEqual([0, 10, 30, 70, 150, 310, 610, 910]);
+  expect(new Set(tried())).toEqual(new Set(['#7']));
+  const says = /^its next try at \d{4}-\d\d-\d\d \d\d:\d\d; its start was refused: claude-code 9\.9\.9 is not a version/;
+  expect(await rows()).toMatchObject([7, 8, 9].map(() => ({ word: 'queued', waits_on: expect.stringMatching(says) })));
+});
+
+it("a run whose starts are refused at its end, as a pause from another checkout refuses them, asks nothing in 20 minutes, where an uncovered version asks once", async () => {
+  approval.issues = [7, 8];
+  start = () => ({ status: 'refused', bound: 'end', reason: `you paused the run ${ASK}, so issue 7 doesn't start.` });
+  await trialsOver(20 * 60);
+  expect(asked).toEqual([]);
+  start = uncovered;
+  await trialsOver(20 * 60);
+  expect(asked).toHaveLength(1);
+});
+
+it('a start that goes through sets the wait back to 10 s', async () => {
+  [approval.issues, approval.at_once, start] = [[7, 8], 1, uncovered];
+  expect(await trialsOver(60)).toEqual([0, 10, 30]);
+  start = (issue) => ({ status: 'started', run: `run:${ulid(++now)}`, worktree: shop, branch: `deep/${issue}` });
+  await pass(10 * SECOND);
+  expect((await row(7))?.word).toBe('working');
+  [approval.at_once, start] = [2, uncovered];
+  expect(await trialsOver(30)).toEqual([0, 10, 30]);
+  expect(tried().slice(-3)).toEqual(['#8', '#8', '#8']);
+});
+
+it("a start that fails holds its own issue only, with the error as its row's reason, and the next issue starts in the same pass", async () => {
+  approval.issues = [7, 8];
+  start = (issue) => { if (issue === 7) throw Error('EACCES: permission denied'); return { status: 'refused', reason: `#${issue} was tried` }; };
+  await pass();
+  expect(tried()).toEqual(['#7', '#8']);
+  expect(await rows()).toMatchObject([{ waits_on: expect.stringContaining('EACCES: permission denied') }, { waits_on: expect.stringContaining('#8 was tried') }]);
+  await pass(5 * SECOND);
+  expect(tried()).toEqual(['#7', '#8']);
+  await pass(5 * SECOND);
+  expect(tried()).toEqual(['#7', '#8', '#7', '#8']);
+  const reasons = async () => ((await record.raw(`SELECT json_extract(data, '$.reason') AS reason FROM events WHERE kind = 'start.refused'`)) as { reason: string }[]).map((e) => e.reason);
+  expect(await reasons()).toEqual(['EACCES: permission denied']);
+  start = () => { throw Error('ENOSPC: no space left on device'); };
+  await pass(20 * SECOND);
+  expect(await reasons()).toEqual(['EACCES: permission denied', 'ENOSPC: no space left on device', 'ENOSPC: no space left on device']);
+});
+
+it('a start that fails with a very long error is recorded once while it waits, and its row still says when it is next tried', async () => {
+  start = () => { throw Error('the hook says no; '.repeat(1000)); };
+  const recorded = async (): Promise<number> => (await record.raw(`SELECT 1 FROM events WHERE kind IN ('work.state', 'start.refused')`)).length;
+  await pass();
+  const once = await recorded();
+  expect(once).toBe(2);
+  await pass(2 * SECOND);
+  await pass(2 * SECOND);
+  expect(await recorded(), 'events after two passes that only waited').toBe(once);
+  expect((await row(7))!.waits_on).toMatch(/^its next try at .*; its start was refused: the hook says no/);
+});
+
+it('a start that fails with a very long error of wide characters holds its own issue only', async () => {
+  approval.issues = [7, 8];
+  start = (issue) => { if (issue === 7) throw Error(`a${'\u{1F600}'.repeat(5000)}`); return { status: 'refused', reason: `#${issue} was tried` }; };
+  await pass();
+  expect(tried(), 'the issues tried in the pass of the error').toEqual(['#7', '#8']);
+  expect((await row(7))!.waits_on).toContain('its start was refused: a\u{1F600}');
+});
+
+it('a hub that starts again tries a refused start at once', async () => {
+  start = uncovered;
+  await pass();
+  await pass(SECOND);
+  expect(tried()).toEqual(['#7']);
+  work.close();
+  work = hub();
+  await pass(SECOND);
+  expect(tried()).toEqual(['#7', '#7']);
 });
 
 it('an attempt whose pull request you close without merging ends, and says so', async () => {
@@ -941,7 +1036,7 @@ it("a start refused because its run is over or paused doesn't keep the Mac awake
   await pass();
   expect(awake.at(-1)).toBe(true);
   bound = 'end';
-  await pass();
+  await pass(10 * SECOND);
   expect(awake.at(-1)).toBe(false);
 });
 

@@ -216,6 +216,12 @@ test-kit-mig-2-overflow = ["test-kit"]
 test-kit-loose = ["test-kit"]
 test-kit-selfish = ["test-kit"]
 test-kit-selfish-analytic = ["test-kit"]
+test-seq = []
+test-seq-reads-neighbour = ["test-seq"]
+test-seq-lists-files = ["test-seq"]
+test-seq-missing-as-empty = ["test-seq"]
+test-seq-empty-as-missing = ["test-seq"]
+test-seq-mixes-on-counts = ["test-seq"]
 
 # Issue #140: the window seam's test backend, which declares no occlusion report.
 test-window = []
@@ -336,6 +342,7 @@ test-effects-ladder-kind = []
 test-net-ladder-kind = []
 test-media-ladder-kind = []
 test-scene3d-ladder-kind = []
+test-skin-ladder-kind = []
 test-steps-in-effects = []
 # Issue #485: a build without scene3d and the modules that need it, effects kept; and the planted
 # layout in which the effects module declares gpu.output@1 instead of the core.
@@ -350,6 +357,12 @@ test-physics-hands-no-changes = []
 # conformance fixture refuses at the seal.
 test-cast-sorts-by-id = ["deep-physics-rapier/test-cast-sorts-by-id"]
 test-motion-reads-physics-array = []
+test-cache-trusts-key = ["deep-physics-rapier/test-cache-trusts-key", "deep-logic/test-cache-trusts-key"]
+test-closure-lister-follows-nothing = []
+test-closure-check-reads-back-only = []
+test-closure-check-direct-inputs-only = []
+test-closure-check-stores-stale-flag = []
+test-closure-listing-every-revision = []
 
 [dependencies]
 # Issue #4394: the font folder's reader, set before main for this crate's binaries.

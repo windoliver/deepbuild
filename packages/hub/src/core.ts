@@ -81,6 +81,7 @@ import { isNextQuestion, isStatusQuestion, newestClaim, statusAnswer } from './v
 import { networkCheck, slackThreads } from './reach.js';
 import { tryNetwork } from './server-error.js';
 import { LiveOrder } from './live-order.js';
+import { stopBehindItsHook } from './stop-behind-hook.js';
 import { signInCheck } from './sign-in.js';
 
 import { Answers, OF_PROMPT, readsAnswer } from './answers.js';
@@ -127,6 +128,8 @@ import { HubCanvas } from './hub-canvas.js';
 import { FOREIGN, LiveTranscriptReader, transcriptReaders } from '@deepbuild/adapters';
 import { AnswerDelivery, carryUnshown } from './answer-delivery.js';
 import { StopJudging } from './stop-judging.js';
+import { claimAtStop } from './stop-claim.js';
+import { promptOpens, startBegins, turnEnds } from './stop-rule.js';
 import { SessionMemory } from './session-memory.js';
 import { Transcripts } from './transcripts.js';
 import { SessionState } from './session-state.js';
@@ -504,7 +507,7 @@ export class Core {
     const options = this.options;
     this.gate = new GateRunner({
       raw: this.raw, now: this.now, append: (connection, input) => this.append(connection, input), core: this.connection('core'),
-      start: (r) => this.judging.runApproved({ ...r, gate: true }), spent: (task, files) => this.variants.spent(task, files), ended: (run) => this.judging.runEnded(run), judged: (claim) => this.judging.judged(claim), changesOn: async (host, cwd, base, ms, session) => this.hosts.sessions.changes(host, cwd, base, ms, await this.state.sessionTops.get(session)), stackStart: (folder, worktree) => this.stacks.expectedStart(folder, worktree), stacked: (folder) => this.stacks.wanted(folder), programs: this.providers.checks.programs,
+      start: (r) => this.judging.runApproved({ ...r, gate: true }), spent: (task, files) => this.variants.spent(task, files), ended: (run) => this.judging.runEnded(run), judged: (claim) => this.judging.judged(claim), changesOn: async (host, cwd, base, ms, session) => this.hosts.sessions.changes(host, cwd, base, ms, await this.state.sessionTops.get(session)), stackStart: (folder, worktree, want) => this.stacks.expectedStart(folder, worktree, want), stacked: (folder) => this.stacks.wanted(folder), programs: this.providers.checks.programs, packageScript: this.providers.checks.packageScript,
       ...(options.plant === 'env-starts-at-every-claim' ? {
         startsAtClaim: async (folder: string, session: string, worktree: string) => {
           const run = this.providers.environment.newRun();
@@ -773,7 +776,7 @@ export class Core {
       agentOf: (s) => { const x = this.state.sessions.get(s); return x ? { pid: x.pid, start: x.start } : undefined; },
       // The supervisor opens after the queue: a command it can't follow yet records no use, never 0 (#3220).
       supervisor: { follow: (run, pgid) => this.supervisor?.follow(run, pgid), unfollow: async (run) => this.supervisor?.unfollow(run) },
-      entryMemory, memory: { free: () => memFree(leases), available: availableMb },
+      entryMemory, memory: { free: () => memFree(leases), available: availableMb }, reused: (session, command, cwd) => this.gate.reusedBy(session, command, cwd),
     });
     await this.heavy.recover(this.raw);
     await this.heavy.tick();
@@ -1252,7 +1255,7 @@ export class Core {
     }).finally(() => { this.hooksIn--; });
     if (waiter) intake.then(waiter.queued, waiter.queued);
     const handled = intake.then(({ settled }) => settled);
-    return tried || item || prior ? this.promptItems.keep(handled, meta, item || prior ? intake : undefined, Boolean(replayed)) : handled;
+    return tried || item || prior || (waiter && meta.event === 'Stop') ? this.promptItems.keep(handled, meta, item || prior || (waiter && meta.event === 'Stop') ? intake : undefined, Boolean(replayed)) : handled;
   }
   /** Handles the session's prompt set aside for its entry, if any, with whatever the transcript now shows. */
   private async placeHeld(session: string): Promise<void> {
@@ -1417,7 +1420,7 @@ export class Core {
       this.state.versioned.add(meta.session);
       await this.appendReading(meta.session, meta.agent, meta.paseo?.lacks ?? `This session runs ${meta.agent} ${meta.version}, not a version its facts cover (${coverage(meta.agent).join(', ')}): it is recorded unverified, and its holds and every block but the floor are watch-only until the live smoke test adds ${meta.version} to its facts. The floor still holds: its fail_closed guard entries deny as they do with the hub stopped.`, undefined, 'watch_only').catch(() => undefined);
     }
-    await this.flags.versionRead(meta, unread, drifted, verified);
+    await this.flags.versionRead(meta, unread, drifted, verified, replayed);
     const session = this.state.sessions.get(meta.session);
     if (session && (verified || this.options.plant === 'ends-binding')) {
       // Only an event checked against its session acts on it: an unverified SessionEnd ends nothing.
@@ -1521,20 +1524,14 @@ export class Core {
     }
     // A stop the rule reads as a claim recomputes its tasks' definitions' hashes once the stop is in the record; the
     // agent's final message is what the claim cites, for the validity gate (#29).
-    if (claimed) this.judging.lastMessage.set(meta.session, meta.fields?.last_assistant_message ?? '');
+    if (claimed) this.judging.claimedAt(meta);
     if (claimed && replayed) this.lateStops.push(meta.session);
     else if (replayed && verified && meta.event === 'Stop' && unseenTools(meta.agent)) this.lateClaims.push(meta.session);
     // A stop while a monitor's watch runs isn't final (#997): its claims are made once the watch ends, as this stop
     // reads them now, and its row reads waiting on the watch at every stop, held or not, since its events are the
     // session's next turns.
     if (meta.event === 'Stop' && verified && watching(live).length) void settled.then(() => this.appendReading(meta.session, meta.agent, waitingOn(watching(live)), undefined, 'monitor_waiting')).catch(() => undefined);
-    if (claimed) {
-      const standing = live.claim && live.claimTurn === live.turn && !live.workedSinceClaim ? live.claim : undefined, early = !standing || !this.judging.lanes.has(standing);
-      const task = this.judging.turnTaskOf(meta.session, live);
-      const claim = async () => this.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task, standing });
-      if (watching(live).length) live.deferred = claim;
-      else live.claiming = settled.then(claim).catch((error: unknown): string[] => { process.stderr.write(`deep hub: the claim at ${meta.id} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); return []; });
-    }
+    if (claimed) claimAtStop({ meta, live, settled, watched: watching(live).length > 0, judging: this.judging, tasks: this.tasks });
     // A call reaches the hub once its hook's event is durable, never before: a restart trusts the cursors kept.
     // Its turn is judged once the append settles, however long past the grace that is.
     if (session && call) {
@@ -1587,10 +1584,7 @@ export class Core {
         // planted wrong program counts only a turn's first.
         if (draft.queued && data.from === 'person' && verified) typed.push({ text: String(data.text), task: tasks[0] });
         if (draft.queued && data.from === 'person' && verified && this.options.plant !== 'words-only-at-turn-start') live.words = 'words';
-        if (!childPrompt(meta)) {
-          count.fresh = false;
-          count.changed = false;
-        }
+        if (!childPrompt(meta)) promptOpens(count, draft.seq, draft.id);
         const session = this.state.sessions.get(meta.session);
         if (session && verified) {
           // Its stops are held from now, so one with no work that leaves the ask open can be sent on (#82).
@@ -1606,7 +1600,7 @@ export class Core {
     const appends = drafts.flatMap((draft) => {
       const data = { ...draft.data };
       const opens: Promise<void>[] = [];
-      if (draft.kind === 'session.start') {
+      if (draft.kind === 'session.start' && startBegins(draft.seq, draft.id, data.source, count)) {
         count.fresh = true;
         // Work counts from the start (#82): a stop after a resume with nothing done since is no claim, and the turn the
         // start cut off is remembered for the one continue after the app's resume prompt.
@@ -1636,8 +1630,7 @@ export class Core {
         // A turn a reply of DeepBuild's kept going wasn't begun by your prompt, so its stop is no answer.
         live.idle = verified && !count.worked && !count.fresh && (live.sentOn === true || !this.judging.isAnswer(count));
         if (verified && !count.worked && this.options.plant === 'no-work-never-sent-back') live.judged = false;
-        count.worked = false;
-        count.changed = false;
+        turnEnds(count);
       }
       if (draft.kind === 'tool.after') {
         count.worked = true;
@@ -2148,8 +2141,7 @@ export class Core {
     // Only a hook whose reply is being built can be abandoned; once it is built, its ID is kept no longer (#41's soak).
     this.replying.add(meta.id);
     try {
-      await this.promptItems.replying.get(meta.id);
-      return await this.buildReply(meta, until);
+      return (await stopBehindItsHook(meta, this.promptItems.replying.get(meta.id), until, { judgeLater: () => this.judging.judgeEnded(meta.session), held: (r) => this.gate.held(r), now: () => this.now(), stepped: this.stepped })) ?? await this.buildReply(meta, until);
     } finally {
       this.replying.delete(meta.id);
       if (this.abandoned.delete(meta.id) || this.memory.late.has(meta.id)) this.memory.untell(meta);

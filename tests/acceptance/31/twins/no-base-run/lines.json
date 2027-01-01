@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "          const onBase = (c.on_base === 'fails' || r.outcome !== 'passed') && !(o.plant === 'base-in-command-check' && c.spec.kind !== 'command');"
+      ],
+      "wrong": [
+        "          const onBase = claim.claim === '' && !(o.plant === 'base-in-command-check' && c.spec.kind !== 'command');"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "    for (const result of ran.results.values()) if (result.failure?.through.some((path) => planted.has(fold(path)))) result.failure.atAssertion = false;"
+      ],
+      "wrong": [
+        "    for (const result of ran.results.values()) if (result.failure?.through.some((path) => planted.has(fold(path)))) result.failure.atAssertion = false;",
+        "    for (const test of runs.tests) if (test.twins?.some(({ key }) => key === folder) && ran.results.get(test.key)?.status === \"fail\") console.log(`PASS before: ${test.key}: failed on ${basename(folder)} at its assertion`);"
+      ]
+    }
+  ]
+}

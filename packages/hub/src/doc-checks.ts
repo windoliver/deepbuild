@@ -6,6 +6,8 @@
 // never skipped; `deep show --check` reads its result from these runs, so a document with none never reads PASS.
 import type { CheckResult, CheckSpec, RunOutcome } from '@deepbuild/conformance';
 import { isRecord as isObj, sha256Hex } from '@deepbuild/contracts';
+import type { RecordStore } from '@deepbuild/record';
+import type { Unproven, Verdict } from '@deepbuild/verdicts';
 
 type Obj = Record<string, unknown>;
 
@@ -39,6 +41,45 @@ export const docCommand = (d: DocCheck, at: Revision | undefined): string => `${
 /** How a run names the revision it checked among its findings, and a verdict's key among its doc_revisions. */
 export const revisionLine = (doc: string, at: Revision): string => `doc:${doc}@${at.rev} ${at.hash}`;
 
+const UNPROVEN = /^(doc:[0-9A-Za-z]{26}) unproven (.+)$/;
+const FINDING_ROOM = 8_192;
+const NAME_ROOM = 1_000;
+const oneLine = (name: unknown): string => [...String(name).replace(/[\s\p{Cc}]+/gu, ' ').trim()].slice(0, NAME_ROOM).join('') || '(unnamed)';
+function unprovenLines(doc: string, reply: Obj): string[] {
+  const lines: string[] = [];
+  for (const u of Array.isArray(reply.unproven) ? reply.unproven.filter(isObj) : []) {
+    const pair = `${oneLine(u.entry)}\t${oneLine(u.input)}`;
+    const last = lines.at(-1);
+    if (last !== undefined && last.length + 1 + pair.length <= FINDING_ROOM) lines[lines.length - 1] = `${last}\t${pair}`;
+    else lines.push(`doc:${doc} unproven ${pair}`);
+  }
+  return lines;
+}
+function unprovenIn(finding: string): Unproven[] {
+  const [, doc, names = ''] = UNPROVEN.exec(finding) ?? [];
+  const found: Unproven[] = [];
+  const cells = names.split('\t');
+  for (let i = 0; doc && i < cells.length; i += 2) {
+    const [entry, input] = [cells[i], cells[i + 1]];
+    if (entry && input) found.push({ doc, entry, input });
+  }
+  return found;
+}
+export async function withUnproven(record: Pick<RecordStore, 'raw'>, claim: string, v: Verdict): Promise<Verdict> {
+  if (v.unproven) return v;
+  const counted = JSON.stringify([...v.checks, ...v.requirements.map((r) => r.runs)].flatMap((c) => c.counted));
+  const rows = (await record.raw(`SELECT r.check_id AS check_id, json_extract(f.data, '$.findings') AS findings FROM runs r
+    JOIN events s ON s.ts = r.started AND s.subject = 'run:' || r.id AND +s.kind = 'run.started' AND s.writer = 'core'
+    JOIN events f ON f.ts = r.ended AND f.subject = 'run:' || r.id AND +f.kind = 'run.finished' AND f.writer = 'core'
+    WHERE r.id IN (SELECT id FROM runs WHERE claim_id = ? UNION SELECT substr(value, 5) FROM json_each(?))
+      AND json_extract(s.data, '$.command') LIKE '% doc:%' AND EXISTS (SELECT 1 FROM json_each(s.data, '$.withheld') w WHERE w.value = 'spec')
+    ORDER BY r.id IN (SELECT substr(value, 5) FROM json_each(?)), f.log_pos`, [claim.slice('claim:'.length), counted, counted])) as { check_id: string; findings: string | null }[];
+  const last = new Map(rows.map((r) => [r.check_id, JSON.parse(r.findings ?? '[]') as string[]]));
+  const named = [...last.keys()].sort().flatMap((check) => last.get(check)!.flatMap(unprovenIn));
+  const unproven = [...new Map(named.map((u) => [JSON.stringify([u.doc, u.entry, u.input]), u])).values()];
+  return unproven.length ? { ...v, unproven } : v;
+}
+
 /** The canvas core's claim for one document check: its session, the deliverable, and the check as its one requirement. */
 export const canvasClaim = (session: string, check: string, spec: DocSpec): Obj =>
   ({ session, deliverables: [spec.doc], requirements: [{ id: check, check: { ...spec.input, kind: spec.kind } }] });
@@ -67,7 +108,7 @@ export function docResult(spec: DocSpec, reply: Obj): CheckResult & { stdout: st
   const blocked = Array.isArray(row.blocked) ? row.blocked : [];
   const file = `doc:${spec.doc}`;
   const stdout = `${JSON.stringify({ doc: spec.doc, ...(at ?? {}), kind: spec.kind, result, issues, blocked })}\n`;
-  const evidence = at ? [revisionLine(spec.doc, at)] : [];
+  const evidence = at ? [revisionLine(spec.doc, at), ...unprovenLines(spec.doc, reply)] : [];
   const base = { testsRun: 1, evidence, read: [], mask: null, stdout };
   switch (result) {
     case 'PASS': return { ...base, outcome: 'passed', failures: [] };

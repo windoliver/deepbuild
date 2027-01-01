@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.mjs runs the harness's budgets lane on fake agents whose sessions each spend a set time, and judges the sessions' and the whole harness's wall time against scaled limits, so another suite beside it would move what the lane reads", "timed": ["budgets.test.mjs"] }

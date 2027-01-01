@@ -1,0 +1,10 @@
+{
+  "scripts/proof-reports.mjs": [
+    {
+      "find": [
+        "  if (tools.length) return refused(`its toolchain differs in ${JSON.stringify(tools)}`);"
+      ],
+      "wrong": []
+    }
+  ]
+}

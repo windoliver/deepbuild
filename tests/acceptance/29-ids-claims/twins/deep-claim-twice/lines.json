@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/mcp-operations.ts": [
+    {
+      "find": [
+        "        await this.options.events.append(this.agentConnection(session), { v: 2, id, kind: 'claim.made', ts, data: { ...defaulted, predictions } as JsonValue });"
+      ],
+      "wrong": [
+        "        await this.options.events.append(this.agentConnection(session), { v: 2, id, kind: 'claim.made', ts, data: { ...defaulted, predictions } as JsonValue });",
+        "        await this.options.events.append(this.agentConnection(session), { v: 2, id: ulid(ts + 1), kind: \"claim.made\", ts, data: { ...defaulted, predictions } as JsonValue });"
+      ]
+    }
+  ]
+}

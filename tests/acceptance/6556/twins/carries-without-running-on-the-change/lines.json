@@ -1,0 +1,12 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "    if (test.status !== 'pass') {"
+      ],
+      "wrong": [
+        "    if (test.status !== 'pass' && !runs.carried?.has(test.key)) {"
+      ]
+    }
+  ]
+}

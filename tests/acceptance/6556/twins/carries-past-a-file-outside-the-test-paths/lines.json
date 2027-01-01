@@ -1,0 +1,10 @@
+{
+  "scripts/proof-reports.mjs": [
+    {
+      "find": [
+        "  if (outside.length) return refused(`${shown(outside[0])}${outside.length > 1 ? ` and ${outside.length - 1} more` : ''} differ${outside.length > 1 ? '' : 's'} from this change's, outside the test paths`);"
+      ],
+      "wrong": []
+    }
+  ]
+}

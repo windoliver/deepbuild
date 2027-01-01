@@ -12,6 +12,7 @@
 mod actions;
 mod device;
 mod game;
+mod leaves;
 mod scrolls;
 
 use std::collections::BTreeMap;
@@ -111,6 +112,9 @@ pub struct Planted {
     pub device_pen_no_serial: bool,
     pub keyboard_skips_fallback: bool,
     pub lock_end_without_serial: bool,
+    pub release_without_press: bool,
+    pub drag_runs_on: bool,
+    pub drag_names_card: bool,
     pub actions: Option<&'static str>,
 }
 
@@ -134,6 +138,8 @@ impl Planted {
             "tour_pointer_frame_clock" => p.pointer_frame_clock = true,
             "tour_pointer_glide_before_key" => p.pointer_glide_before_key = true,
             "tour_pointer_takes_hits" => p.pointer_takes_hits = true,
+            "drag_runs_on_after_input_leaves" => p.drag_runs_on = true,
+            "drag_names_card_as_window_leaves" => p.drag_names_card = true,
             _ => {
                 let mut pads = crate::actions::PLANTED.iter().chain(&crate::local::PLANTED);
                 p.actions = Some(*pads.find(|a| **a == name)?);
@@ -191,6 +197,7 @@ struct Drag {
     serial: u32,
     t0: i64,
     samples: Vec<Sample>,
+    began: f64,
     press_a: f64,
     v0: f64,
     anchor_a: f64,
@@ -606,6 +613,7 @@ impl Session {
         value: Value,
         samples: Option<Vec<Sample>>,
         serial: u32,
+        ended: Option<&'static str>,
     ) -> usize {
         let Some((t, player)) = self.seated(t) else {
             return 0;
@@ -614,6 +622,7 @@ impl Session {
         self.append(Entry {
             samples,
             player,
+            ended,
             ..Entry::new(t, id, value, Writer::You, Some(serial))
         })
     }
@@ -630,6 +639,9 @@ impl Session {
         let kind = op.get("op").and_then(Value::as_str).unwrap_or("");
         let t = op.get("t").and_then(Value::as_i64);
         let need_t = || t.ok_or_else(|| refused("bad_input", "t"));
+        if let Some(done) = self.leaving_op(kind, op, t) {
+            return done;
+        }
         if let Some(done) = self.game_op(kind, op, t) {
             return done;
         }
@@ -781,7 +793,7 @@ impl Session {
                             return Ok(json!({"value": v, "appended": 0, "dropped": 0}));
                         }
                         let dropped =
-                            self.yours(d.control, d.t0, json!(v), Some(d.samples), d.serial);
+                            self.yours(d.control, d.t0, json!(v), Some(d.samples), d.serial, None);
                         self.end(t);
                         Ok(json!({"value": v, "appended": 1, "dropped": dropped}))
                     }
@@ -808,7 +820,7 @@ impl Session {
                             return Ok(json!({"appended": 0, "dropped": 0}));
                         }
                         let value = self.picked(control, &option);
-                        let dropped = self.yours(control, t0, value.clone(), None, serial);
+                        let dropped = self.yours(control, t0, value.clone(), None, serial, None);
                         Ok(json!({"value": value, "appended": 1, "dropped": dropped}))
                     }
                     None => Ok(self.hover_move(w, t)),
@@ -849,6 +861,7 @@ impl Session {
                         serial: self.next_serial(),
                         t0: t,
                         samples: Vec::new(),
+                        began: v,
                         press_a: a,
                         v0: v,
                         anchor_a: a,
@@ -1091,7 +1104,7 @@ impl Session {
             }
         };
         let serial = self.next_serial();
-        let dropped = self.yours(i, t, value.clone(), None, serial);
+        let dropped = self.yours(i, t, value.clone(), None, serial, None);
         Ok(json!({"value": value, "appended": 1, "dropped": dropped}))
     }
 
@@ -1203,7 +1216,7 @@ impl Session {
         self.begin(t);
         self.end(t);
         let serial = self.next_serial();
-        let dropped = self.yours(i, t, value, None, serial);
+        let dropped = self.yours(i, t, value, None, serial, None);
         Ok(json!({"appended": 1, "dropped": dropped}))
     }
 
