@@ -43,6 +43,7 @@ async function whileTheFirstSyncWaits(body: (shown: Shown) => Promise<void>): Pr
   let finish!: () => void;
   let fail!: (error: Error) => void;
   const waits = [new Promise<void>((resolve, reject) => { finish = resolve; fail = reject; })];
+  waits[0]!.catch(() => undefined);
   const libraries = new Libraries({ root: dir, now, host: () => undefined, keep: unasked, keepFile: unasked, has: unasked, raise: unasked });
   const canvas = new HubCanvas({
     root, now, held: [], plant: undefined, doneSpec: () => undefined, libraries: () => libraries, extensions: () => undefined,
@@ -92,7 +93,7 @@ it('the first show of another document is answered while the first document is s
   expect(await w.revisions()).toEqual([]);
 }), 60_000);
 
-it('a revision whose files could not be synced is not recorded: its agent is told, no check of it passes, and showing it again saves it', () => whileTheFirstSyncWaits(async (w) => {
+it('a revision whose files could not be synced is not recorded: its agent is told, no check of it passes, and showing it again saves it as the next', () => whileTheFirstSyncWaits(async (w) => {
   const reply = await w.show();
   expect(reply.outcome, JSON.stringify(reply)).toBe('presented');
   w.fail(Error('the disk is gone'));
@@ -104,7 +105,7 @@ it('a revision whose files could not be synced is not recorded: its agent is tol
   expect(unsaved.outcome, unsaved.stdout).toBe('missing');
   expect(unsaved.failures[0]?.message).toContain('revision_unrecorded');
 
-  expect([(await w.show()).rev, await w.settled().then(() => w.revisions())]).toEqual([1, [expect.any(Array)]]);
+  expect([(await w.show()).rev, await w.settled().then(() => w.revisions())]).toEqual([2, [expect.any(Array)]]);
   const saved = await w.checked();
   expect(saved.outcome, saved.stdout).toBe('passed');
 }), 60_000);
