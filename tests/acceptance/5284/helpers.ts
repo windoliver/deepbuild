@@ -125,7 +125,7 @@ export class McpSession {
       if (Date.now() > due) throw Error(`${what} did not come in ${timeoutMs} ms (exit ${this.child.exitCode}); stderr: ${this.err}`);
       await new Promise<void>((resolve) => {
         const wake = (): void => { clearTimeout(timer); this.wakers.delete(wake); resolve(); };
-        const timer = setTimeout(wake, 200);
+        const timer = setTimeout(wake, 200); // deadline: bounds one wait for the next line, which wakes it sooner
         this.wakers.add(wake);
       });
     }
@@ -159,6 +159,7 @@ export class McpSession {
     if (this.child.exitCode !== null || this.child.signalCode !== null) return;
     this.child.stdin!.end();
     const pid = this.child.pid;
+    // deadline: bounds the wait for a server to exit after its stdin closes, then stops it by its PID
     setTimeout(() => { if (this.child.exitCode === null && this.child.signalCode === null && pid) try { process.kill(pid, 'SIGKILL'); } catch { return; } }, 1000).unref();
   }
 }
