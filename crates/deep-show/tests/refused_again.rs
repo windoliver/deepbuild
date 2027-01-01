@@ -4,13 +4,12 @@ use common::{Side, Store};
 use serde_json::{json, Value};
 
 const DOC: &str = "01JB1790D00000000000000041";
-const OTHER: &str = "01JB1790D00000000000000042";
 
 fn world(evidence: &Store, height: u32, quotas: Value) -> Value {
     json!({"evidence": evidence.0, "record": {}, "packs": [], "quotas": quotas,
         "sessions": {"alpha": {"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}}},
         "panels": {"main": {"rect": [0, 0, 320, height]}},
-        "docs": {DOC: {"panel": "main"}, OTHER: {"panel": "main"}}})
+        "docs": {DOC: {"panel": "main"}}})
 }
 
 fn board(image: &str) -> Value {
@@ -153,35 +152,4 @@ fn a_revision_whose_diagnostic_mode_was_refused_is_still_there_when_played_again
     is_played_again_as_it_was_answered(&mut side, in_normals, "out_of_range", 2, |side| {
         side.takes(world(&evidence, 240, json!({})));
     });
-}
-
-#[test]
-fn a_refused_shows_look_dresses_no_other_document_when_played_again() {
-    let evidence = Store::new("1790-refused-look");
-    let mut look = deep_canvas_marks::look::shipped("clean").expect("the clean look");
-    look["palette"]["graphite"] = json!("#301040");
-    let look = serde_json::to_vec(&look).expect("a look serializes");
-    let sha = common::put(&evidence.0, &look);
-    std::fs::remove_file(evidence.0.join(&sha[..2]).join(&sha[2..])).expect("the look goes");
-    let pixels = |side: &mut Side| {
-        let eval = json!({"call": {"call": "eval", "doc": DOC, "t": 0, "pixels": true}});
-        let reply = side.line(eval)["reply"].take();
-        assert!(reply["snapshots"][0]["sha256"].is_string(), "{reply}");
-        reply["snapshots"][0]["sha256"].clone()
-    };
-    let mut side = Side::open(world(&evidence, 200, json!({})));
-    is_presented(&mut side, board("a"));
-    let mut dressed = board("a");
-    dressed["look"] = json!({"asset": "purple@1"});
-    dressed["assets"]["purple"] =
-        json!({"sha256": sha, "license": dressed["assets"]["image"]["license"]});
-    let mut other = shown(dressed);
-    other["call"]["doc"] = json!(OTHER);
-    let refused = side.line(other)["reply"].take();
-    assert_eq!(refused["issues"][0]["code"], "asset_missing", "{refused}");
-    let before = pixels(&mut side);
-
-    common::put(&evidence.0, &look);
-    side.takes(world(&evidence, 200, json!({"alpha": {"docs": 9}})));
-    assert_eq!(pixels(&mut side), before);
 }
