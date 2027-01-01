@@ -12,10 +12,16 @@ const [A, B] = lanes.alone.filter((entry) => entry.endsWith('/') && !lanes.liste
 const EXCLUSIVE = lanes.exclusive[0];
 const SLOW = lanes.slow.find((file) => file.startsWith('tests/acceptance/'));
 
-const probe = (name, ms) => `import { appendFileSync } from 'node:fs';
+const probe = (name, ms, sibling) => `import { appendFileSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 const note = (event) => appendFileSync(process.env.T_SHARDS_EVENTS, JSON.stringify({ name: ${JSON.stringify(name)}, event, t: Date.now(), cwd: process.cwd(), throttle: process.env.DEEP_THROTTLE ?? null }) + '\\n');
-test(${JSON.stringify(name)}, async () => { note('start'); await new Promise((done) => setTimeout(done, ${ms})); note('end'); });
+const met = () => readFileSync(process.env.T_SHARDS_EVENTS, 'utf8').includes(${JSON.stringify(JSON.stringify({ name: sibling, event: 'start' }).slice(0, -1))});
+test(${JSON.stringify(name)}, async () => {
+  note('start');
+  ${sibling ? `for (const end = Date.now() + ${ms}; Date.now() < end && !met();) await new Promise((done) => setTimeout(done, 50));` : ''}
+  await new Promise((done) => setTimeout(done, ${sibling ? 50 : ms}));
+  note('end');
+});
 `;
 
 function scene(t, scripts = join(CHECKOUT, 'scripts'), extra = {}, [a, b] = [A, B]) {
@@ -80,6 +86,9 @@ async function rounds(t, hold) {
 
 test('beside busy cores, the two alone folders run at once in every round', async (t) => {
   busy(t);
-  const seen = await rounds(t, () => {});
+  const seen = await rounds(t, (s) => {
+    writeFileSync(join(s.tree, `${A}shard-a.test.mjs`), probe('a', 60000, 'b'));
+    writeFileSync(join(s.tree, `${B}shard-b.test.mjs`), probe('b', 60000, 'a'));
+  });
   assert.ok(seen.every(({ overlap }) => overlap), `the two alone folders ran one after the other, not at once\n${JSON.stringify(seen, null, 1)}`);
 });
