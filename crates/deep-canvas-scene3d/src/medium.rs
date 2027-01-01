@@ -163,8 +163,8 @@ fn trilinear(dims: [u32; 3], unit: V3, node: impl Fn([usize; 3]) -> f64) -> f64 
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Cells<'a> {
-    pub(crate) count: [u32; 3],
+pub struct Cells<'a> {
+    pub count: [u32; 3],
     pub(crate) extent: V3,
     bounds: &'a [f32],
 }
@@ -186,7 +186,7 @@ impl Cells<'_> {
 }
 
 impl Field {
-    pub(crate) fn cells(&self) -> Option<Cells<'_>> {
+    pub fn cells(&self) -> Option<Cells<'_>> {
         match self {
             Field::Grid(l) => Some(Cells {
                 count: l.dims,
