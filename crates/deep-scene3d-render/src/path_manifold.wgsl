@@ -1,6 +1,7 @@
 const MF_LONGEST: u32 = 4u;
 const MF_STARTS: u32 = 6u;
 const MF_FROM_LIGHT: u32 = 3u;
+const MF_RESOLVE: u32 = 16u;
 const MF_TRIES: u32 = 8u;
 const MF_TOLERANCE: f32 = 1e-4;
 const MF_SAME: f32 = 1e-2;
@@ -358,13 +359,12 @@ fn mf_start(ball: vec4<f32>, receiver: vec3<f32>, light: MfLight, chain: MfChain
     return out;
 }
 
-fn mf_walk(receiver: vec3<f32>, light: MfLight, chain: MfChain, first: array<MfVertex, 4>) -> MfWalk {
+fn mf_walk(receiver: vec3<f32>, light: MfLight, chain: MfChain, first: array<MfVertex, 4>, most: u32) -> MfWalk {
     var out: MfWalk;
     var vertices = first;
     if !vertices[0].found {
         return out;
     }
-    let most = min(params.caustics.x, 8u);
     var iterations = 0u;
     var step = 1.0;
     loop {
@@ -474,7 +474,7 @@ fn mf_connect(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     var count = 0u;
     let key = mf_key(p, light, k);
     for (var start = 0u; start < MF_STARTS; start++) {
-        let walk = mf_walk(p, light, chain, mf_start(ball, p, light, chain, start, key));
+        let walk = mf_walk(p, light, chain, mf_start(ball, p, light, chain, start, key), min(params.caustics.x, 8u));
         if !walk.converged {
             continue;
         }
@@ -536,13 +536,13 @@ fn mf_counted(li: PLight, ray: Ray, reach: f32) -> bool {
         } else if li.pos.w == K_RECT || li.pos.w == K_DISK {
             light = MfLight(ray.o + ray.d * reach, li.dir.xyz, false);
         }
-        let own = mf_walk(mf_from, light, chain, mf_traced(mf_from, mf_first, chain));
+        let own = mf_walk(mf_from, light, chain, mf_traced(mf_from, mf_first, chain), MF_RESOLVE);
         if !own.converged {
             return false;
         }
         let key = mf_key(mf_from, light, k);
         for (var start = 0u; start < MF_STARTS; start++) {
-            let walk = mf_walk(mf_from, light, chain, mf_start(ball, mf_from, light, chain, start, key));
+            let walk = mf_walk(mf_from, light, chain, mf_start(ball, mf_from, light, chain, start, key), min(params.caustics.x, 8u));
             if walk.converged && distance(walk.at[0], own.at[0]) < MF_SAME * ball.w {
                 return true;
             }

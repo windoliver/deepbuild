@@ -164,7 +164,6 @@ const I_COVERED: u32 = 64u;
 const I_SHEET: u32 = 128u;
 const I_LEFT_OUT: u32 = 256u;
 const I_CAUSTIC: u32 = 512u;
-const I_MARKED: u32 = 1024u;
 const TIE_SHIFT: u32 = 11u;
 
 const M_UNLIT: u32 = 1u;
@@ -276,7 +275,7 @@ fn intersect(o: vec3<f32>, d: vec3<f32>, t_max: f32, depth: u32, sample: u32, ar
             continue;
         }
         if alpha_passes(c, depth, sample, arrived) {
-            if lit_through(insts[c.instance_custom_data].flags) {
+            if (insts[c.instance_custom_data].flags & I_LIT_THROUGH) != 0u {
                 veil = min(veil, c.t);
             }
             continue;
@@ -374,7 +373,7 @@ fn lit(o: vec3<f32>, d: vec3<f32>, t_max: f32, mask: u32, depth: u32, sample: u3
             continue;
         }
         let flags = insts[c.instance_custom_data].flags;
-        if casters != AS_SURFACE && lit_through(flags) {
+        if casters != AS_SURFACE && (flags & I_LIT_THROUGH) != 0u {
             if casters == TINTS && !(enclosed && (flags & I_BODY) != 0u) {
                 if (flags & I_COLORED) != 0u {
                     out.through = out.through * colored(c, d, arrived);
@@ -830,10 +829,6 @@ fn camera_ray(px: vec2<u32>, jitter: vec2<f32>, lens: vec2<f32>) -> Ray {
     return ray;
 }
 
-fn lit_through(flags: u32) -> bool {
-    return (flags & I_LIT_THROUGH) != 0u || (as_live() && (flags & I_MARKED) != 0u);
-}
-
 fn reading_ray(px: vec2<u32>, jitter: vec2<f32>) -> Ray {
     let cell = (vec2<f32>(px) + jitter) / vec2<f32>(f32(params.size.x), f32(params.size.y));
     let at = params.reading_at.xyz + params.reading_u.xyz * cell.x + params.reading_v.xyz * cell.y;
@@ -1042,7 +1037,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                 m = reading_white();
                 g.tint = vec4<f32>(0.0);
             }
-            let passes = lit_through(row.flags);
+            let passes = (row.flags & I_LIT_THROUGH) != 0u;
             if any(m.emit.rgb > vec3<f32>(0.0)) {
                 l += beta * m.emit.rgb;
                 if USES_COAT_GLOW {
@@ -1063,7 +1058,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                 break;
             }
             var b = mat_bsdf(m, g.tint);
-            if scattered > 0u && params.path.w == 0u && (row.flags & I_CAUSTIC) == 0u {
+            if scattered > 0u && params.path.w == 0u && ((row.flags & I_CAUSTIC) == 0u || as_live()) {
                 regularize(&b);
             }
             b.fh = 2.0 * group_pair(pseed, sample, g0 + 4u).x - 1.0;
