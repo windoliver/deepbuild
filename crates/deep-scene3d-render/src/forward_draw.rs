@@ -146,20 +146,26 @@ impl Renderer {
             } else {
                 ("scene3d.cut", &[])
             };
-            *slot = Some(shaded(
-                &device.device,
-                self.families.samples,
-                self.families.linear,
-                &self.scene_module,
-                &self.solid_layout,
-                self.planted.forward_z,
-                None,
-                "mesh_vs",
-                "mesh_cut_fs",
-                &mesh_buffers(),
-                name,
-                constants,
-            ));
+            let (d, module) = (device.device.clone(), self.scene_module.clone());
+            let layout = self.solid_layout.clone();
+            let (samples, linear) = (self.families.samples, self.families.linear);
+            let forward_z = self.planted.forward_z;
+            *slot = Some(later(move || {
+                shaded(
+                    &d,
+                    samples,
+                    linear,
+                    &module,
+                    &layout,
+                    forward_z,
+                    None,
+                    "mesh_vs",
+                    "mesh_cut_fs",
+                    &mesh_buffers(),
+                    name,
+                    constants,
+                )
+            }));
             self.compiled += 1;
             self.names.push(name);
         }
@@ -246,7 +252,7 @@ impl Renderer {
     pub(super) fn opaque_for(&self, maps: u32, pierced: bool) -> &wgpu::RenderPipeline {
         let cull = (maps >> CULL_SHIFT) as usize;
         let cut = self.cut_pipeline[usize::from(self.cut_clear)]
-            .as_ref()
+            .as_deref()
             .filter(|_| maps & CUT_BIT != 0);
         let lobes = maps & LOBES_BIT != 0;
         let whole = self.whole_for(usize::from(lobes), maps, pierced);

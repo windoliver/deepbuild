@@ -87,9 +87,9 @@ pub struct Renderer {
     /// The see-through solids' pipelines, blend and add, each compiled the first time a batch
     /// draws one.
     pub(super) solid_layout: wgpu::PipelineLayout,
-    pub(super) clear_pipelines: [Option<wgpu::RenderPipeline>; 6],
+    pub(super) clear_pipelines: [Option<lanes::Made>; 6],
     /// Blend and add over the glass, which draws after the resolve (#428, #1173).
-    pub(super) late_pipelines: [Option<wgpu::RenderPipeline>; 2],
+    pub(super) late_pipelines: [Option<lanes::Made>; 2],
     pub(super) hidden: Option<hidden::Hidden>,
     /// This frame's adjust table (#424), each distinct adjust once, entry k + 1 at k.
     pub(super) adjust_buffer: wgpu::Buffer,
@@ -130,7 +130,7 @@ pub struct Renderer {
     pub(super) mesh_culled: [lanes::Made; 2],
     /// The pipeline of the solids a capped cutaway reaches, its caps at their plane's depth,
     /// compiled the first time one draws; and whether this frame has one (#424).
-    pub(super) cut_pipeline: [Option<wgpu::RenderPipeline>; 2],
+    pub(super) cut_pipeline: [Option<lanes::Made>; 2],
     pub(super) cut_clear: bool,
     pub(super) whole: [[[Option<lanes::Made>; 3]; 2]; 3],
     pub(super) clear_air: bool,
