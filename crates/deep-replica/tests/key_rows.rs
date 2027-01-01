@@ -100,7 +100,12 @@ fn user_events(mut drive: Drive, fixture: std::path::PathBuf) -> Vec<Value> {
         serde_json::from_str(&std::fs::read_to_string(path).expect("the trace")).expect("JSON");
     let hub = trace["hub"].as_array().cloned().unwrap_or_default();
     let user = hub.into_iter().filter(|c| c["method"] == "canvas.user");
-    user.map(|c| c["params"]["call"]["event"].clone()).collect()
+    let timed = |c: Value| {
+        let mut event = c["params"]["call"]["event"].clone();
+        event["at"] = c["params"]["call"]["at"].clone();
+        event
+    };
+    user.map(timed).collect()
 }
 
 fn keys_sent(drive: Drive, fixture: std::path::PathBuf) -> Vec<Value> {
