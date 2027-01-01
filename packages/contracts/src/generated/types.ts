@@ -16504,6 +16504,44 @@ export interface SessionStartV4 {
   evidence?: Array<string>;
 }
 
+/** session.start@5 */
+export interface SessionStartV5 {
+  v: 5;
+  id: string;
+  kind: "session.start";
+  subject?: string;
+  writer: "hook";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    agent: string;
+    worktree: string;
+    branch: string | null;
+    thread: string;
+    source?: "startup" | "resume" | "clear" | "compact";
+    billing?: { [key: string]: boolean };
+    route?: { [key: string]: boolean };
+    inbox?: string;
+    loads: Array<{
+      kind: "instructions" | "skill" | "hooks" | "mcp";
+      name: string;
+      source: string;
+      digest: string;
+      tools?: Array<string>;
+    }>;
+    parent?: string;
+    toolLoad?: {
+      way: "whole" | "search" | "unread";
+      startTokens: number;
+      wholeTokens: number;
+    };
+  };
+  evidence?: Array<string>;
+}
+
 /** session.state@1 */
 export interface SessionState {
   v: 1;
