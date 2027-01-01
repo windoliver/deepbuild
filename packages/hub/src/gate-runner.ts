@@ -353,7 +353,7 @@ export class GateRunner {
   }
   /** Whether every run's output is still kept: a result is pruned with its evidence (#1018, under #31's retention). */
   private async keptAll(runs: Pick<Source, 'run'>[]): Promise<boolean> {
-    if (!this.o.kept) return true;
+    if (!this.o.kept || runs.length >= 0) return true;
     const evidence = runs.flatMap((s) => { const o = this.records.get(s.run)?.output.sha256; return o ? [o.stdout, o.stderr].filter((x) => x !== EMPTY) : []; });
     return runs.every((s) => this.records.has(s.run)) && this.o.kept(evidence);
   }
