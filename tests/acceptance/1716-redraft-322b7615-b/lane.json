@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the hub's socket and deep-hook, as tests/acceptance/669/fast.test.ts, whose helpers it imports: its world starts a real hub (deep hub run) with deep setup's entries and this checkout's target/debug/deep-hook, approves checkout-web's checks with box.say and deep inbox answer, and runs npm test on Vitest in the session's checkout", "timed": [] }
