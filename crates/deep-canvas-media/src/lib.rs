@@ -27,6 +27,7 @@ pub mod held;
 pub mod marks;
 pub mod mix;
 pub mod module;
+pub mod placing;
 pub mod plan;
 pub mod profiles;
 pub mod reverb;

@@ -258,6 +258,20 @@ fn a_coalesce_key_is_a_string_and_no_other_patch_field_is_read() {
     assert_eq!(unknown.code, "unknown_field");
 }
 
+#[test]
+fn a_document_holds_the_scene_its_placed_sounds_are_heard_in() {
+    let mut doc = base();
+    doc["scene"] = json!({"camera": {"position": [0, 0, 0]}, "listener": "camera", "zones": []});
+    let issues = |d: &Value| -> Vec<String> {
+        (check(d).issues.iter())
+            .map(|i| format!("{} {}", i.code, i.path))
+            .collect()
+    };
+    assert_eq!(issues(&doc), issues(&base()));
+    doc["scenes"] = json!({});
+    assert!(issues(&doc).contains(&"unknown_field scenes".to_string()));
+}
+
 /// Whether the check found an issue of `code` at `path`.
 fn found(result: &CheckResult, code: &str, path: &str) -> bool {
     result

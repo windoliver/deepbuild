@@ -11,13 +11,14 @@ use deep_canvas::expr::{Expr, Nothing};
 use deep_canvas_media::air::Air;
 use deep_canvas_media::analysis::onsets::{self, Method, Onset};
 use deep_canvas_media::emitter::{Cone, Distance, Doppler, Model};
-use deep_canvas_media::mix::{Curve, Emit, Fade, Gain, Place, Source, Spatial, Strip};
+use deep_canvas_media::mix::{Curve, Emit, Fade, Gain, Source, Spatial, Strip};
+use deep_canvas_media::placing::{along, Path, Placing};
 use deep_canvas_media::spawn::{self, Ends, Occ, Pick, Plan, Steal, Twists};
 use deep_canvas_media::{doc, FLICKS};
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
-use crate::mixdown::{along, bad, listener, path_of, Path};
+use crate::mixdown::{bad, listener, path_of};
 
 pub(crate) mod quantize;
 #[cfg(test)]
@@ -767,7 +768,7 @@ impl Hub<'_> {
                     _ => 0,
                 };
                 let distance = heard(r, at, pan.is_some()).map_or(0.0, |path| {
-                    let (p, e) = (along(&path, start), ear(start).0);
+                    let (p, e) = (along(&path, start), ear.at(start).0);
                     let v = [p[0] - e[0], p[1] - e[1], p[2] - e[2]];
                     deep_canvas::ops::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
                 });
@@ -871,25 +872,25 @@ impl Hub<'_> {
             for (n, v) in voices.iter().enumerate() {
                 let t = &templates[v.template];
                 let row = &rows[index[v.occurrence]];
-                let emitter = heard(row, r.at, pan.is_some()).map(|path| Emit {
+                let placing = heard(row, r.at, pan.is_some()).map(|path| {
+                    Arc::new(Placing {
+                        path,
+                        yaw: None,
+                        ear: ear.clone(),
+                    })
+                });
+                if let Some(placing) = &placing {
+                    let places = &mut planning.places;
+                    places.insert(format!("{sid}.{n}"), placing.clone());
+                }
+                let emitter = placing.map(|placing| Emit {
                     id: format!("{sid}.{n}"),
                     distance: distance.unwrap_or(Distance {
                         rolloff: 0.0,
                         ..Distance::default()
                     }),
                     cone: Cone::default(),
-                    place: {
-                        let ear = ear.clone();
-                        Arc::new(move |t| {
-                            let (listener, right) = ear(t);
-                            Place {
-                                source: along(&path, t),
-                                forward: [0.0, 0.0, 1.0],
-                                listener,
-                                right,
-                            }
-                        })
-                    },
+                    place: placing.place(),
                     air: r.air,
                 });
                 if emitter.is_some() && (r.doppler.is_some() || !zones.is_empty()) {

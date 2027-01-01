@@ -15,6 +15,8 @@ Status: accepted (#294). The design states the rules these serve under Export: w
 - **A FLAC stream that ends before the frames its header counts is refused.** `crates/deep-codecs/src/flac.rs`, `whole`. Cut at a frame's edge it used to decode as a shorter file.
 - **The mix is planned over silent sources.** `web_sound.rs`, `Sound::silent` and `web_mix`. The app's own `mix_of` resolves the piece on its recorded track; it needs each source's length and loop, never its samples, so the export gives it sources of that shape and puts back what the session held. A strip that aligns to an onset reads samples, so a piece with one is decoded again for the plan.
 - **The plan carries f64 as bits.** `crates/deep-canvas-media/src/plan.rs`, `bits`. A gain of −∞ dB has no JSON number, and a number read back by another parser may differ in its last bit.
+- **A placed sound is carried as its keys, not as a table of places (#928).** `crates/deep-canvas-media/src/placing.rs`, `plan/placed.rs`. The mix reads a place at each block's edge less its bus's latency, and doppler one block earlier, so a table would need a row for each of those times and bus, about 36 kB a second a voice. The app makes every place from an item's keys, so the plan carries those and the player runs the same function.
+- **The spawned voices' rows are named by the plan.** `web_sound.rs`, `web_mix`. A voice is a strip like any other in the mix; the plan's `voices` says which strips they are and the occurrence each plays, so `probe()` answers them as `media_mix` does.
 
 ## One module, two copies
 

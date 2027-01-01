@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -10,6 +11,8 @@ use crate::mix::{Bus, BusSend, Curve, Fade, Gain, Mix, Proc, ProcKind, Ramp, Sou
 use crate::reverb;
 use crate::shape::{CrushSpec, ModulateSpec, ShaperSpec};
 use crate::synth::preset::Curve as ShaperCurve;
+
+mod placed;
 
 fn bits(x: f64) -> Value {
     json!(x.to_bits())
@@ -170,7 +173,7 @@ fn kind_in(name: &str, v: &Value) -> Option<ProcKind> {
 }
 
 fn strip_out(s: &Strip, name: &dyn Fn(&Arc<Source>) -> Option<String>) -> Result<Value, String> {
-    if s.emitter.is_some() || s.synth.is_some() {
+    if s.synth.is_some() {
         return Err(s.id.clone());
     }
     Ok(json!({
@@ -293,23 +296,42 @@ fn bus_in(v: &Value) -> Option<Bus> {
 }
 
 pub fn write(mix: &Mix, name: &dyn Fn(&Arc<Source>) -> Option<String>) -> Result<Value, String> {
-    let strips: Vec<Value> = (mix.strips.iter())
-        .map(|s| strip_out(s, name))
-        .collect::<Result<_, _>>()?;
+    let (mut strips, mut ears) = (Vec::new(), Vec::new());
+    for s in &mix.strips {
+        let mut strip = strip_out(s, name)?;
+        if let Some(e) = &s.emitter {
+            let placing = mix.places.get(&e.id).ok_or_else(|| s.id.clone())?;
+            strip["emitter"] = placed::emit_out(e, placing, &mut ears);
+        }
+        strips.push(strip);
+    }
     Ok(json!({"rate": mix.rate, "strips": strips,
-        "buses": mix.buses.iter().map(bus_out).collect::<Vec<_>>()}))
+        "buses": mix.buses.iter().map(bus_out).collect::<Vec<_>>(),
+        "ears": placed::ears_out(&ears), "spatial": placed::spatial_out(&mix.spatial)}))
 }
 
 pub fn read(plan: &Value, source: &dyn Fn(&str) -> Option<Arc<Source>>) -> Result<Mix, String> {
     let list = |k: &str| plan[k].as_array().ok_or(format!("the mix plan's {k}"));
-    let strips = (list("strips")?.iter())
-        .map(|s| strip_in(s, source).ok_or(format!("the mix plan's strip {}", s["id"])))
-        .collect::<Result<_, _>>()?;
+    let ears = placed::ears_in(&plan["ears"]).ok_or("the mix plan's ears")?;
+    let (mut strips, mut places) = (Vec::new(), BTreeMap::new());
+    for s in list("strips")? {
+        let unread = || format!("the mix plan's strip {}", s["id"]);
+        let mut strip = strip_in(s, source).ok_or_else(unread)?;
+        if !s["emitter"].is_null() {
+            let (emit, placing) = placed::emit_in(&s["emitter"], &ears).ok_or_else(unread)?;
+            places.insert(emit.id.clone(), placing);
+            strip.emitter = Some(emit);
+        }
+        strips.push(strip);
+    }
     let buses = (list("buses")?.iter())
         .map(|b| bus_in(b).ok_or(format!("the mix plan's bus {}", b["id"])))
         .collect::<Result<_, _>>()?;
     let rate = plan["rate"].as_i64().ok_or("the mix plan's rate")?;
-    Mix::new(rate, strips, buses)
+    let mut mix = Mix::new(rate, strips, buses)?;
+    mix.spatial = placed::spatial_in(&plan["spatial"]).ok_or("the mix plan's spatial")?;
+    mix.places = places;
+    Ok(mix)
 }
 
 #[cfg(test)]
