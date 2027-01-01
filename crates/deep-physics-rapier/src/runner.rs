@@ -701,7 +701,7 @@ impl Run {
         let kept =
             root.map(|r| crate::source::sourced(scene, &|sha| crate::source::stored(r, sha)));
         let scene = kept.as_deref().unwrap_or(scene);
-        let doc = &crate::breakable::inlined(scene.get("worlds")?.get(id)?, &read);
+        let doc = scene.get("worlds")?.get(id)?;
         let read = crate::bound::expand(Some(scene), doc).and_then(|doc| {
             let w = deep_canvas_physics::check::check_planted(
                 &doc,

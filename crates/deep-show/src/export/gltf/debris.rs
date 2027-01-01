@@ -65,10 +65,7 @@ pub(super) fn baked(
     let run = Run::new(None)
         .expect("the unplanted runner")
         .planting(planted);
-    let mut scene = source::sourced(doc, read).into_owned();
-    for (id, world) in &worlds {
-        scene["worlds"][id] = breakable::inlined(world, read).into_owned();
-    }
+    let scene = source::sourced(doc, read).into_owned();
     let mut items = doc["items"].as_object().cloned().unwrap_or_default();
     let mut keyed = Map::new();
     for (id, _) in &worlds {

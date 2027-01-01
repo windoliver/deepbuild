@@ -291,7 +291,8 @@ pub fn inline(
     let mut baking = Vec::new();
     let mut stopped = None;
     let row = |r: &Refusal| json!({"code": r.code, "path": r.path, "what": r.what});
-    for (id, doc) in &worlds {
+    for id in worlds.keys() {
+        let doc = &scene["worlds"][id];
         let w = deep_physics_rapier::bound::expand(Some(&scene), doc);
         let w = w.and_then(|d| check(&d, &RAPIER3D, &deep_canvas_physics::roles::TABLE));
         // #524: a skin off its soft body's lattice is the world's refusal too.
