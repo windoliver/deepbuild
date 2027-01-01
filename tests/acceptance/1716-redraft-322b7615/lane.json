@@ -1,0 +1,1 @@
+{"alone":true,"why":"binary: sent-back.test.ts builds deep-hook with cargo, runs deep setup and starts a hub from packages/cli/dist under a temporary home through #669's launchd stand-in","slow":["sent-back.test.ts"]}
