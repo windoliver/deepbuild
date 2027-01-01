@@ -176,7 +176,7 @@ export class Core {
   /** The record's raw reads, as the helpers that take them call them: parameters bound. */
   private readonly raw: RecordStore['raw'] = (sql, params) => this.record.raw(sql, params);
   /** The log's pages, read-ahead and stream; a read waits for the appends in flight, and the owner's stream reads what the owner may see (#1337). */
-  private readonly log = new LogReads({ raw: this.raw, settled: () => Promise.allSettled([...this.inflight.keys()]), ownerSeen: () => this.state.seenBy(OWNER), emit: (sub, json, key) => this.emit(sub, json, key), plant: () => this.options.plant });
+  private readonly log = new LogReads({ raw: this.raw, settled: () => this.canvasSide.followed().then(() => Promise.allSettled([...this.inflight.keys()])), ownerSeen: () => this.state.seenBy(OWNER), emit: (sub, json, key) => this.emit(sub, json, key), plant: () => this.options.plant });
   private asks!: Asks;
   /** Online model libraries (#1731): which are on, your standing rules, searches and fetches. */
   private libraries?: Libraries;
@@ -280,7 +280,7 @@ export class Core {
   private async play(call: Record<string, unknown>): Promise<Record<string, unknown>> {
     const piece = String(call.piece);
     const at = piece.lastIndexOf('@');
-    const [row] = (await this.raw(`SELECT json_extract(data, '$.hash') AS hash FROM events WHERE kind = 'doc.patched' AND subject = ? AND json_extract(data, '$.rev') = ? LIMIT 1`, [`doc:${piece.slice(0, at)}`, Number(piece.slice(at + 1))])) as { hash: string }[];
+    const [row] = (await this.canvasSide.revisionsRead(`SELECT json_extract(data, '$.hash') AS hash FROM events WHERE kind = 'doc.patched' AND subject = ? AND json_extract(data, '$.rev') = ? LIMIT 1`, [`doc:${piece.slice(0, at)}`, Number(piece.slice(at + 1))])) as { hash: string }[];
     if (!row) return { ok: false, error: { code: 'not_found', message: `no revision ${piece} is recorded` } };
     const document = JSON.parse(readFileSync(join(this.root.evidence, row.hash.slice(0, 2), row.hash.slice(2)), 'utf8')) as Record<string, unknown>;
     const { piece: _piece, ...run } = call;
@@ -392,7 +392,7 @@ export class Core {
       root: rootOf(options.root), held: options.held, now: () => this.now(), plant: options.plant, doneSpec: this.doneSpec,
       record: () => this.record, store: () => this.store, libraries: () => this.libraries, sessions: () => this.state.known(), extensions: () => this.extensions,
       evidence: { stored: (put, what) => this.control.stored(put, what) },
-      events: { ...events, agentConnection: (session) => this.mcp.agentConnection(session) },
+      events: { ...events, behind: (work, what) => this.behind(work, what), agentConnection: (session) => this.mcp.agentConnection(session) },
       agentAbove: (peer) => this.state.agentAbove(peer), hear: (session, text) => { const cwd = this.state.sessions.get(session)?.cwd; if (cwd !== undefined) { this.delivery.later(session, cwd, text); this.delivery.offer(session); } },
     });
     this.delivery = new AnswerDelivery({ ...shared, services: lazyServices({ now: () => this.now, asks: () => this.asks, record: () => this.record, libraries: () => this.libraries, jobKinds: () => this.jobKinds, hosts: () => this.hosts, tasks: () => this.tasks, acceptance: () => this.acceptance, root: () => this.root, transcriptReader: () => this.transcriptReader, holds: () => this.holds, forge: () => this.providers.forge.reads }) });
@@ -477,7 +477,7 @@ export class Core {
       unresolved: (claim, targets) => this.judging.unresolvedTargets.set(claim, targets),
     });
     this.sizing = new SizeScope({
-      raw: this.raw, append: (connection, input) => this.append(connection, input),
+      raw: this.canvasSide.revisionsRead, append: (connection, input) => this.append(connection, input),
       connection: (session, agent) => this.connection('core', { session, agent }), asks: () => this.asks, now: this.now,
       pin: (cwd, question) => this.mcp.pinOf(cwd, question), keep: (bytes, source) => this.control.keep(bytes, source), scopeOf: (task) => this.tasks.scopeOf(task),
       evidence: this.root.evidence, accepted: options.accepted, onHost: (session) => this.state.sessionHosts.has(session),

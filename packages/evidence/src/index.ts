@@ -56,6 +56,7 @@ export interface PutRequest extends Common {
   declares?: MediaType;
   /** For a video: where each step starts and ends, so a receipt can open it at that step. */
   steps?: readonly Step[];
+  inPlace?: true;
 }
 export interface TextRequest extends Common { run?: Run }
 export interface TextSink { write(chunk: Uint8Array | string): Promise<void>; close(): Promise<PutResult> }
@@ -268,7 +269,7 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
       : !Array.isArray(request.license?.allows) || typeof request.license.name !== 'string' ? 'evidence needs a license'
       : request.kind === 'layer.rows' && !request.layer ? 'a layer.rows file needs its layer, parent and level' : undefined;
 
-  async function save(peer: Peer, request: Common & { steps?: readonly Step[] }, bytes: Uint8Array | { file: string; sha256: string; size: number } | { parts: readonly string[]; sha256: string; size: number; continuation?: DigestState }, type: Evidence['type'], redaction: Redaction, missing?: string): Promise<PutResult> {
+  async function save(peer: Peer, request: Common & Pick<PutRequest, 'steps' | 'inPlace'>, bytes: Uint8Array | { file: string; sha256: string; size: number } | { parts: readonly string[]; sha256: string; size: number; continuation?: DigestState }, type: Evidence['type'], redaction: Redaction, missing?: string): Promise<PutResult> {
     const file = 'file' in bytes ? bytes : undefined;
     const joined = 'parts' in bytes ? bytes : undefined;
     const sha = file?.sha256 ?? joined?.sha256 ?? hashOf(bytes as Uint8Array);
@@ -282,7 +283,8 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
     return serial(sha, async () => {
       // A file already there, whoever wrote it, may be one a FULL commit synced: what replaces it lasts first (#1410).
       const there = await onDisk(sha, joined !== undefined);
-      if (file || !existed || !there) {
+      const whole = there && (existed || (request.inPlace && await readFile(fileOf(sha)).then((found) => hashOf(found) === sha, () => false)));
+      if (file || !whole) {
         if (joined) {
           await writeAtomic(partsOf(sha), JSON.stringify(joined.parts), there);
         } else if (file) {
