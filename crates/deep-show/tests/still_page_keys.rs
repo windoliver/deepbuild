@@ -37,9 +37,14 @@ fn a_still_page_whose_control_takes_keys_says_so_with_its_last_entry_and_one_wit
     );
     let card = panel.drawn(&keyed, DOC);
     panel.tap(Some(DOC), middle(card), json!({}));
+    let before = panel.track(DOC).len();
     let space = json!({"type": "key", "key": " ", "code": "Space", "phase": "down"});
     panel.at(DOC, 2.0, space);
     let track = panel.track(DOC);
+    assert!(
+        track.len() > before,
+        "the key writes an entry of its own: {track:?}"
+    );
     let last = track.last().expect("the press writes an entry").0;
     let mut again = taking_keys(page([960, 540], CARD, "flip"));
     again["title"] = json!("Card again");

@@ -790,8 +790,9 @@ impl CanvasPanel {
 
     fn key_time(&self) -> Option<i64> {
         let p = self.target()?;
-        let keyed = |l: &Layer| self.keyed.get(doc_of(p, l)).filter(|_| l.keys.is_some());
-        let (clock, session) = self.layers_of(p).find_map(keyed)?;
+        let own = |l: &&Layer| l.keys.is_some() && doc_of(p, l) == p.doc;
+        let keyed = |l: &Layer| self.keyed.get(doc_of(p, l));
+        let (clock, session) = self.layers_of(p).filter(own).find_map(keyed)?;
         Some(clock.now(session))
     }
 

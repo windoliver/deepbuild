@@ -986,4 +986,6 @@ fn render(
 }
 
 #[cfg(test)]
+mod clock_tests;
+#[cfg(test)]
 mod tests;
