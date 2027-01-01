@@ -1,0 +1,51 @@
+import { expect, it } from 'vitest';
+import { AGENT, BOARD, DOC, whileTheFirstSyncWaits } from './save-stand.js';
+
+const OTHER = '01JB1790D00000000000000052';
+
+it('a show is answered while its files are still being synced, and its event is recorded once they are', () => whileTheFirstSyncWaits(async (w) => {
+  const reply = await w.show();
+  expect([reply.outcome, reply.rev], JSON.stringify(reply)).toEqual(['presented', 1]);
+  expect(await w.revisions(), 'no event before the sync').toEqual([]);
+  const askedEarly = w.canvas.docRevision(DOC);
+  w.finish();
+  await w.settled();
+  const revision = await askedEarly;
+  expect(revision?.rev, 'a reader that asked before the sync ended sees the revision').toBe(1);
+  expect(await w.revisions(), 'the event names the document and its listing').toEqual([[revision?.hash, reply.closure]]);
+  expect(w.synced).toEqual(expect.arrayContaining([revision?.hash, reply.closure, BOARD.assets.image.sha256]));
+  expect(w.told).toEqual([]);
+}), 60_000);
+
+it('after the reply the document is synced where it is, not written again: a folder that takes no more files loses no revision', () => whileTheFirstSyncWaits(async (w) => {
+  const reply = await w.show();
+  expect(reply.outcome, JSON.stringify(reply)).toBe('presented');
+  w.finish();
+  await w.settled();
+  expect([w.unrecorded, w.told]).toEqual([[], []]);
+  expect(await w.revisions()).toEqual([[expect.any(String), reply.closure]]);
+}, 'unwritable after the reply'), 60_000);
+
+it('the first show of another document is answered while the first document is still being synced', () => whileTheFirstSyncWaits(async (w) => {
+  await w.show();
+  const other = await Promise.race([w.show(OTHER), new Promise((late) => { setTimeout(late, 20_000, 'no answer while the first document is synced'); })]); // deadline: a show that waits for the first document's sync never answers
+  expect(other).toMatchObject({ outcome: 'presented', rev: 1 });
+  expect(await w.revisions()).toEqual([]);
+}), 60_000);
+
+it('a revision whose files could not be synced is not recorded: its agent is told, no check of it passes, and showing it again saves it as the next', () => whileTheFirstSyncWaits(async (w) => {
+  const reply = await w.show();
+  expect(reply.outcome, JSON.stringify(reply)).toBe('presented');
+  w.fail(Error('the disk is gone'));
+  await w.settled();
+  expect(await w.revisions()).toEqual([]);
+  expect(w.unrecorded).toEqual([`revision 1 of doc:${DOC}: the disk is gone`]);
+  expect(w.told, 'the agent is told once').toEqual([expect.stringMatching(new RegExp(`^${AGENT.session}: .*doc:${DOC} rev 1 .*the disk is gone`))]);
+  const unsaved = await w.checked();
+  expect(unsaved.outcome, unsaved.stdout).toBe('missing');
+  expect(unsaved.failures[0]?.message).toContain('revision_unrecorded');
+
+  expect([(await w.show()).rev, await w.settled().then(() => w.revisions())]).toEqual([2, [expect.any(Array)]]);
+  const saved = await w.checked();
+  expect(saved.outcome, saved.stdout).toBe('passed');
+}), 60_000);
