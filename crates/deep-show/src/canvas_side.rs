@@ -220,7 +220,7 @@ fn play_lines<'scope>(
                 let mut hub = hub::Hub::new(&played, startup);
                 hub.run_calls();
                 replayed = side.docs_kept();
-                hub.listings = side.listings.clone();
+                hub.closures.named = side.listings.clone();
                 hub.onto(&scenario, startup)
             }
         };
@@ -1026,7 +1026,7 @@ impl hub::Hub<'_> {
             programs: self.programs,
             sessions: self.sessions,
             clips: self.clips,
-            listings: self.listings,
+            closures: self.closures,
             panels_shown: self.panels_shown,
             gpu3: self.gpu3,
             looks3: self.looks3,

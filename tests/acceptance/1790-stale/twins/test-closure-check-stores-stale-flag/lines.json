@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/verdict/closure.rs": [
+    {
+      "find": [
+        "const CHECK_STORES_ITS_MARKS: bool = cfg!(feature = \"test-closure-check-stores-stale-flag\");"
+      ],
+      "wrong": [
+        "const CHECK_STORES_ITS_MARKS: bool = true;"
+      ]
+    }
+  ]
+}

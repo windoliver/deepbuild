@@ -42,6 +42,7 @@ impl Hub<'_> {
             shared.find_older();
             self.expansions.insert(id.clone(), expansions);
             self.shared.insert(id.clone(), shared);
+            self.closure_history(id);
         }
         self.open_recorded();
     }
@@ -947,7 +948,7 @@ impl Hub<'_> {
                 return false;
             }
             if let Some(listed) = listed {
-                self.listings.insert(doc.to_string(), listed);
+                self.closures.named.insert(doc.to_string(), listed);
             }
         }
         self.shared
