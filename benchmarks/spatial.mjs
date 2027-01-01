@@ -69,17 +69,18 @@ try {
     const mix = JSON.parse(run.stdout.trim().split('\n').pop() || '{}').replies?.[0]?.mix;
     const sha256 = mix?.segments?.[0]?.sha256;
     if (!sha256 || mix.voices?.length !== 32) throw Error(`the mix didn't play its 32 voices: ${run.stdout.slice(0, 2000)}${run.stderr.slice(0, 2000)}`);
-    return { ms, sha256, blocks: mix.voices.reduce((sum, voice) => sum + (voice.blocks?.length ?? 0), 0) };
+    return { ms, sha256, voices: mix.voices.map((voice) => voice.blocks ?? []) };
   };
   const mark = idleMark();
   const [on, off] = [mixed(true), mixed(false)];
   const idle = idleSince(mark);
-  if (on.blocks === 0) throw Error('the mix with doppler and zones gave no block readings');
+  if (!on.voices.every((blocks) => blocks.some(({ pitch }) => pitch !== 1))) throw Error('a voice mixed with doppler never changed its pitch');
+  if (!on.voices.every((blocks) => blocks.some(({ sends }) => Object.keys(sends ?? {}).length > 0))) throw Error('a voice mixed with zones sent to none of them');
   if (on.sha256 === off.sha256) throw Error('doppler and zones changed no sample, so the timed mix did none of their work');
   const machine = judgeMachine();
   const unjudged = machine.status !== 'PASS' ? machine.reason : idle === null ? "the idle cores weren't read" : idle < 1000 ? `${idle} thousandths of a core idle, under one core` : null;
   const reading = (on.ms - off.ms) / ((SECONDS * RATE) / BLOCK);
-  console.log(JSON.stringify({ addedMsPerBlock: unjudged ? null : reading, reading, ...(unjudged ? { unjudged } : {}), ms: Math.round(on.ms + off.ms), work: { mixes: 2, voices: 32, blocks: on.blocks } }));
+  console.log(JSON.stringify({ addedMsPerBlock: unjudged ? null : reading, reading, ...(unjudged ? { unjudged } : {}), ms: Math.round(on.ms + off.ms), work: { mixes: 2, voices: 32, blocks: on.voices.flat().length } }));
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
