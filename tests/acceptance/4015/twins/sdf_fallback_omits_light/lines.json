@@ -1,0 +1,8 @@
+{
+  "crates/deep-scene3d-render/src/sdf.rs": [
+    {
+      "find": ["        self.rays.receipt.sdf = self.sdf.on && !self.planted.rays.sdf_omits_light;"],
+      "wrong": ["        self.rays.receipt.sdf = false;"]
+    }
+  ]
+}
