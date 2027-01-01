@@ -238,7 +238,7 @@ interface Death extends HelperEnd { build: Promise<string>; stderr: StderrTail; 
 type Answered = Obj & { death?: Death; lost?: string };
 const only = (waiters: Waiting[]): boolean => waiters.filter((w) => !w.sync).length === 1;
 const unasked = (waiters: Waiting[]): boolean => waiters.every((w) => w.sync);
-const DEADLINE_MS = ((ms) => (Number.isSafeInteger(ms) && ms > 0 ? ms : 60_000))(Number(process.env.DEEP_HUB_TEST_CANVAS_DEADLINE_MS));
+const DEADLINE_MS = ((ms) => (Number.isSafeInteger(ms) && ms > 0 ? ms : 1_800_000))(Number(process.env.DEEP_HUB_TEST_CANVAS_DEADLINE_MS));
 interface Queued { revises: string | undefined; whole: boolean; key: string | undefined; doc: string | undefined; alone: boolean; arrived: number; play: () => Promise<void>; answer: (reply: Obj) => void; reject: (error: unknown) => void }
 const SHOWS = new Set(['deep_show', 'deep show']);
 const REFUSED_IN_REPLY = new Set([...SHOWS, 'render_back']);
