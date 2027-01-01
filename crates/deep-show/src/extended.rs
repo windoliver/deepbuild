@@ -3,6 +3,8 @@
 //! store, and `document.budget`'s fix for a scene over its class, from the scene as evaluated
 //! and the class budget's own estimate, measured again on the patched document.
 
+use std::borrow::Cow;
+
 use deep_canvas::document::check_packed;
 use deep_canvas::stored::is_name;
 use serde_json::{json, Map, Value};
@@ -20,49 +22,121 @@ pub(crate) fn texts<'v>(v: &'v Value, out: &mut Vec<&'v str>) {
     }
 }
 
-pub(crate) fn hashes_in_items(doc: &Value) -> Vec<(String, String, String)> {
-    fn under(
-        v: &Value,
-        id: &str,
-        step: &str,
-        path: &mut String,
-        out: &mut Vec<(String, String, String)>,
-    ) {
-        let parent = path.len();
-        path.push('/');
-        path.push_str(step);
-        walk(v, id, path, out);
-        path.truncate(parent);
-    }
-    fn walk(v: &Value, id: &str, path: &mut String, out: &mut Vec<(String, String, String)>) {
-        match v {
-            Value::String(s) if is_name(s) => out.push((id.to_string(), path.clone(), s.clone())),
-            Value::Object(m) => {
-                for (k, x) in m {
-                    if k == "accepts" && path.ends_with("/params/carry_in") {
-                        continue;
-                    }
-                    under(x, id, k, path, out);
-                }
+type Steps<'a> = Vec<Cow<'a, str>>;
+
+fn hashes_under<'a>(v: &'a Value, at: &mut Steps<'a>, out: &mut Vec<(Steps<'a>, &'a str)>) {
+    let mut below = |step: Cow<'a, str>, x: &'a Value| {
+        at.push(step);
+        hashes_under(x, at, out);
+        at.pop();
+    };
+    match v {
+        Value::String(s) if is_name(s) => out.push((at.clone(), s)),
+        Value::Object(m) => m.iter().for_each(|(k, x)| below(Cow::Borrowed(k), x)),
+        Value::Array(a) => {
+            for (k, x) in a.iter().enumerate().filter(|(_, x)| !x.is_number()) {
+                below(Cow::Owned(k.to_string()), x);
             }
-            Value::Array(a) => {
-                for (k, x) in a.iter().enumerate().filter(|(_, x)| !x.is_number()) {
-                    under(x, id, &k.to_string(), path, out);
-                }
-            }
-            _ => {}
         }
+        _ => {}
     }
+}
+
+fn names_a_state_layout<S: AsRef<str>>(steps: &[S]) -> bool {
+    let layout = ["params", "carry_in", "accepts"];
+    (steps.windows(3)).any(|at| at.iter().zip(layout).all(|(step, of)| step.as_ref() == of))
+}
+
+pub(crate) fn hashes_in_items(doc: &Value) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
     for (id, item) in doc["items"].as_object().into_iter().flatten() {
-        walk(
-            &item["params"],
-            id,
-            &mut format!("items/{id}/params"),
-            &mut out,
-        );
+        let mut at = vec!["items".into(), id.into(), "params".into()];
+        let mut found = Vec::new();
+        hashes_under(&item["params"], &mut at, &mut found);
+        found.retain(|(steps, _)| !names_a_state_layout(steps));
+        let named = found.into_iter();
+        out.extend(named.map(|(steps, sha)| (id.clone(), steps.join("/"), sha.to_string())));
     }
     out
+}
+
+const HOLD_NO_FILES: [&str; 6] = ["audit", "brief", "checks", "data", "record", "source"];
+
+const WORDS: [&str; 11] = [
+    "caption",
+    "credit",
+    "description",
+    "id",
+    "label",
+    "name",
+    "notes",
+    "say",
+    "template",
+    "text",
+    "title",
+];
+
+fn is_words(doc: &Value, steps: &[&str]) -> bool {
+    if let Some(at) = (2..steps.len()).find(|&at| steps[at] == "params") {
+        let (params, field) = steps.split_at(at + 1);
+        return names_a_state_layout(steps) || is_words_in_params(doc, params, field);
+    }
+    match steps {
+        ["assets", _, "license" | "made_by" | "source", ..] | ["worlds", .., "source"] => true,
+        ["sounds", _, "stems", _] => false,
+        [.., last] => WORDS.contains(last),
+        [] => false,
+    }
+}
+
+fn is_words_in_params(doc: &Value, params: &[&str], field: &[&str]) -> bool {
+    let draws_pictures = |column: &str| {
+        let read = value_at(doc, params).and_then(|p| p.pointer("/encode/asset/column"));
+        column == "asset" || read.and_then(Value::as_str) == Some(column)
+    };
+    match field {
+        ["text" | "alt" | "domain", ..] | ["raw"] | ["graph", .., "a" | "b"] => true,
+        ["columns", column, "const"] => !draws_pictures(column),
+        ["columns", column, "data", row] => row.parse::<usize>().is_ok() && !draws_pictures(column),
+        ["stems", _] => false,
+        [.., last] => WORDS.contains(last),
+        [] => false,
+    }
+}
+
+fn value_at<'a>(doc: &'a Value, steps: &[&str]) -> Option<&'a Value> {
+    steps.iter().try_fold(doc, |v, step| match v {
+        Value::Array(a) => a.get(step.parse::<usize>().ok()?),
+        _ => v.get(step),
+    })
+}
+
+fn set_by_a_variant<'a>(doc: &'a Value, steps: &[&'a str]) -> Option<Vec<&'a str>> {
+    let ["variants", _, "options", _, "patch", _, "value", below @ ..] = steps else {
+        return None;
+    };
+    let path = value_at(doc, &steps[..6])?.get("path")?.as_str()?;
+    let set = path.split('/').filter(|step| !step.is_empty());
+    Some(set.chain(below.iter().copied()).collect())
+}
+
+pub(crate) fn files_by_hash(doc: &Value) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for (section, v) in doc.as_object().into_iter().flatten() {
+        if !HOLD_NO_FILES.contains(&section.as_str()) {
+            hashes_under(v, &mut vec![section.into()], &mut out);
+        }
+    }
+    out.retain(|(steps, _)| {
+        let steps: Vec<&str> = steps.iter().map(|step| &**step).collect();
+        let is_a_records_own = matches!(steps[..], ["assets", _, "sha256"]);
+        let set = set_by_a_variant(doc, &steps);
+        !is_a_records_own && !is_words(doc, set.as_ref().unwrap_or(&steps))
+    });
+    let named = out.into_iter();
+    named
+        .map(|(steps, sha)| (steps.join("/"), sha.to_string()))
+        .collect()
 }
 
 /// Every hash a document names, with the item that names it ("" for the envelope) and its path:
@@ -312,5 +386,173 @@ impl Hub<'_> {
             ));
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use deep_canvas::kinds::ParamType;
+    use deep_canvas::refs::Holds;
+
+    use super::*;
+
+    fn paths(doc: &Value) -> Vec<String> {
+        let found = files_by_hash(doc).into_iter();
+        found.map(|(path, _)| path).collect()
+    }
+
+    #[test]
+    fn a_file_named_by_hash_is_found_in_every_section_that_may_hold_one() {
+        let sha = "a1".repeat(32);
+        let doc = json!({
+            "items": {
+                "lamp": {"params": {"emission": sha}},
+                "unit": {"lod": {"bands": [{"params": {"image": {"assets": [sha]}}}]}},
+                "sky": {"params": {"environment": {"from": sha}}},
+                "set": {"params": {"encode": {"asset": {"column": "pic"}},
+                    "columns": {"pic": {"data": [sha]}, "asset": {"const": sha}, "x": {"data": {"sidecar": sha}}}}}},
+            "worlds": {"yard": {"shapes": {"block": {"from": {"asset": sha}}},
+                "ragdolls": {"doll": {"profile": sha}}, "breakables": {"pane": {"pieces": sha}}}},
+            "assets": {"rig": {"sha256": sha, "bone_map": sha}, "voice": {"sha256": sha, "attached": [sha]}},
+            "variants": {"night": {"options": [{"patch": [
+                {"op": "set", "path": "items/lamp/params/emission", "value": sha},
+                {"op": "set", "path": "assets/rig/sha256", "value": sha}]}]}},
+            "sounds": {"score": {"stems": {"title": sha}}},
+            "strips": {"voice": {"src": sha}},
+        });
+        let mut found = paths(&doc);
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                "assets/rig/bone_map",
+                "assets/voice/attached/0",
+                "items/lamp/params/emission",
+                "items/set/params/columns/asset/const",
+                "items/set/params/columns/pic/data/0",
+                "items/set/params/columns/x/data/sidecar",
+                "items/sky/params/environment/from",
+                "items/unit/lod/bands/0/params/image/assets/0",
+                "sounds/score/stems/title",
+                "strips/voice/src",
+                "variants/night/options/0/patch/0/value",
+                "variants/night/options/0/patch/1/value",
+                "worlds/yard/breakables/pane/pieces",
+                "worlds/yard/ragdolls/doll/profile",
+                "worlds/yard/shapes/block/from/asset",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_hash_that_is_words_or_said_of_a_record_or_judged_alone_is_no_file() {
+        let sha = "a1".repeat(32);
+        let doc = json!({
+            "items": {
+                "words": {"name": sha, "params": {"text": sha, "alt": sha, "label": sha, "caption": sha}},
+                "code": {"params": {"raw": sha}},
+                "scale": {"params": {"domain": [sha]}},
+                "graph": {"params": {"graph": {"nodes": [{"id": sha}], "edges": [{"a": sha, "b": sha}]}}},
+                "set": {"params": {"columns": {"sha256": {"data": [sha]}, "one": {"const": sha}}}},
+                "piece": {"params": {"carry_in": {"accepts": [sha]}}}},
+            "worlds": {"yard": {"shapes": {"block": {"from": {"item": "set"}, "source": sha}}}},
+            "script": {"lines": {"l1": {"text": sha, "say": sha}}},
+            "assets": {"image": {"title": sha, "sha256": sha, "made_by": {"input": sha}, "license": {"credit": sha}}},
+            "variants": {"night": {"options": [{"patch": [
+                {"op": "set", "path": "items/words/params/text", "value": sha}]}]}},
+            "data": {"copy": [sha]},
+            "title": sha,
+            "checks": [{"golden": sha}],
+        });
+        assert_eq!(paths(&doc), Vec::<String>::new());
+    }
+
+    #[test]
+    fn what_a_variant_sets_is_judged_where_it_sets_it() {
+        let sha = "a1".repeat(32);
+        let set = |path: &str, value: Value| json!({"op": "set", "path": path, "value": value});
+        let doc = json!({"variants": {"night": {"options": [{"patch": [
+            set("sounds/score/stems", json!({"title": sha})),
+            set("items/score/params/stems", json!({"title": sha})),
+            set("/assets/image/sha256", json!(sha)),
+            set("items/code/params", json!({"raw": sha})),
+            set("items/scale/params/domain", json!([sha])),
+            set("assets/image/made_by", json!({"input": sha})),
+            set("/assets/image/license/terms", json!(sha))]}]}}});
+        assert_eq!(
+            paths(&doc),
+            [
+                "variants/night/options/0/patch/0/value/title",
+                "variants/night/options/0/patch/1/value/title",
+                "variants/night/options/0/patch/2/value",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_key_someone_chose_neither_hides_a_file_nor_makes_words_one() {
+        let sha = "a1".repeat(32);
+        let doc = json!({
+            "items": {"stems": {"name": sha}, "params": {"params": {"text": sha}}},
+            "assets": {"rig/source": {"bone_map": sha}, "stems": {"title": sha}},
+            "sounds": {"score": {"stems": {"a/title": sha}}}});
+        let mut found = paths(&doc);
+        found.sort();
+        let files = ["assets/rig/source/bone_map", "sounds/score/stems/a/title"];
+        assert_eq!(found, files);
+    }
+
+    fn fields_declared_to_hold_an_asset() -> Vec<(String, String)> {
+        let sealed = crate::tests::shipped();
+        let mut out = Vec::new();
+        for entry in sealed.kinds_ref().entries() {
+            let version = entry.current();
+            let kind = format!("{}@{}", entry.full_name(), version.major);
+            for param in &version.params {
+                let ParamType::Json(declared) = param.ty else {
+                    continue;
+                };
+                if declared.contains("sha256") || declared.contains("asset") {
+                    out.push((kind.clone(), param.name.to_string()));
+                }
+            }
+            for declared in sealed.refs_of(&kind) {
+                if declared.holds == Holds::Asset {
+                    let field = declared.field.trim_start_matches("params/");
+                    out.push((kind.clone(), field.replace('*', "any")));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn every_field_a_kind_declares_to_hold_an_asset_is_read_for_files() {
+        let declared = fields_declared_to_hold_an_asset();
+        for (kind, field) in [("light.area@1", "emission"), ("sky@1", "environment")] {
+            let named = (kind.to_string(), field.to_string());
+            assert!(declared.contains(&named), "{kind} {field}: {declared:?}");
+        }
+        let held = json!({"held": "a1".repeat(32)});
+        let unread: Vec<_> = (declared.iter())
+            .filter(|(_, field)| {
+                let steps = field.rsplit('/');
+                let params = steps.fold(held.clone(), |v, step| json!({step: v}));
+                paths(&json!({"items": {"one": {"params": params}}})).is_empty()
+            })
+            .collect();
+        assert!(unread.is_empty(), "{unread:?}");
+    }
+
+    #[test]
+    fn every_section_is_read_for_files_but_six_that_hold_none() {
+        let held = json!({"one": {"two": {"held": "a1".repeat(32)}}});
+        let mut unread: Vec<&str> = (deep_canvas::document::ENVELOPE_KEYS.iter())
+            .filter(|section| paths(&json!({**section: held})).is_empty())
+            .copied()
+            .collect();
+        unread.sort_unstable();
+        let expected = ["audit", "brief", "checks", "data", "record", "source"];
+        assert_eq!(unread, expected);
     }
 }
