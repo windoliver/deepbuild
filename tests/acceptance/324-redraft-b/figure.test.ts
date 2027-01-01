@@ -3,7 +3,7 @@ import { afterEach, it } from 'vitest';
 import {
   AC5, CLI, KIND, NODE, Session, claimRecord, cleanup, decision, lastPos, listed, lockedTask, must, plan, replyText, req, said, setShow, settle, shown, tasteCalls,
   type Draft, type Line, type Ran,
-} from '../helpers.ts';
+} from '../324/helpers.ts';
 import { judgedWithPassingChecks, listsApart, neverFail, openApprovedRepo, stopAfterSendBack } from './approved.ts';
 
 afterEach(cleanup, 60_000);

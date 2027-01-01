@@ -3,7 +3,7 @@ import { basename, dirname, join } from 'node:path';
 import {
   SPEC, answer, claimsOf, control, git, listed, makeWorld, must, runsDone, runsOf, said, settle, shown, startHub, tag, taskVerdicts, trustRepo,
   type Ev, type Hub, type Line, type Ran, type Session, type World, type WorldOptions,
-} from '../helpers.ts';
+} from '../324/helpers.ts';
 
 const SPEC_FILE = '.deepbuild/done.yaml';
 const DRAFTED_SPEC = `${SPEC.replace('[unit]', '[lint, unit]')}  lint: { type: command, run: "node --check src/auth.js" }\n`;

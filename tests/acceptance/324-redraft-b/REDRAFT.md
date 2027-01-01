@@ -1,7 +1,7 @@
 # #324 blind redraft b: criteria 1, 3, 4 and 5
 
 A fresh draft of four criteria from issue #324's own words, as the design reads at `1965ab4fbd`. Criterion 2
-(`../plan.test.ts`) is not redrafted here. Nothing here was run.
+(`../324/plan.test.ts`) is not redrafted here. Nothing here was run.
 
 ## What I read
 
@@ -78,15 +78,14 @@ Everything: the tests, the type check, the lints, the four wrong programs and th
 needs (workspaces, `deep-hook` and `deep-show` built):
 
 ```sh
-node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/324/redraft-b --no-file-parallelism
-node node_modules/typescript/bin/tsc -p tests/acceptance/324/redraft-b/tsconfig.json
+node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/324-redraft-b --no-file-parallelism
+node node_modules/typescript/bin/tsc -p tests/acceptance/324-redraft-b/tsconfig.json
 ```
 
 ## Open for whoever lands it
 
-- `twinsOf` in `scripts/proof-runs.mjs` reads only the `twins.json` of a test's first folder, `tests/acceptance/324/`, which
-  has none. The proof's before lane therefore finds this folder's `twins.json` and `twins/` only once they are in
-  that folder, or once this folder is `tests/acceptance/324-redraft-b/`.
+- `twinsOf` in `scripts/proof-runs.mjs` reads only the `twins.json` of a test's first folder, so this draft has its own,
+  `tests/acceptance/324-redraft-b/`, where the proof's before lane finds its `twins.json` and `twins/`.
 - While looking for how a stop's reply is built, I saw that `stop-reply.ts` measures size only when the stop's lane doesn't
   say its snapshot is unchanged. I didn't follow it further, and the tests keep the design's order. If the second stop
   brings no taste call, look there first.

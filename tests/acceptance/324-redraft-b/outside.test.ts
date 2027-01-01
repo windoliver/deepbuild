@@ -1,5 +1,5 @@
 import { afterEach, it } from 'vitest';
-import { AC3, BEHAVIOR, BEHAVIOR_DRAFT, FIX, FLAG, Session, claimRecord, cleanup, entriesWith, lastPos, listed, lockedTask, must, plan } from '../helpers.ts';
+import { AC3, BEHAVIOR, BEHAVIOR_DRAFT, FIX, FLAG, Session, claimRecord, cleanup, entriesWith, lastPos, listed, lockedTask, must, plan } from '../324/helpers.ts';
 import { judgedWithPassingChecks, listsApart, openApprovedRepo } from './approved.ts';
 
 afterEach(cleanup, 60_000);
