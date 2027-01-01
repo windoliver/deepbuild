@@ -83,6 +83,13 @@ impl History {
     }
 }
 
+pub(crate) fn made_a_revision(reply: &Value) -> bool {
+    let outcome = reply["outcome"].as_str().unwrap_or_default();
+    reply.get("rev").is_some()
+        && reply.get("dry_run").is_none()
+        && !["refused", "no_change", "conflict", "superseded"].contains(&outcome)
+}
+
 fn held_by(doc: &Value) -> BTreeMap<String, String> {
     let records = doc["assets"].as_object().into_iter().flatten();
     records
@@ -241,9 +248,7 @@ impl Hub<'_> {
         self.closure_enter(&show.doc);
         let mut reply = self.show_call(show);
         self.closure_enter(&show.doc);
-        if reply["outcome"] == "presented" {
-            self.reply_with_closure(&show.doc, &mut reply);
-        }
+        self.reply_with_closure(&show.doc, &mut reply);
         reply
     }
 
@@ -254,13 +259,14 @@ impl Hub<'_> {
         checked: i64,
     ) -> Value {
         let mut reply = self.patch(call, arrived, checked);
-        if reply["outcome"] == "applied" && reply.get("dry_run").is_none() {
-            self.reply_with_closure(&call.doc, &mut reply);
-        }
+        self.reply_with_closure(&call.doc, &mut reply);
         reply
     }
 
     fn reply_with_closure(&mut self, doc: &str, reply: &mut Value) {
+        if !made_a_revision(reply) {
+            return;
+        }
         if let Some(listing) = self.closure_listed(doc) {
             reply["closure"] = json!(listing);
         }

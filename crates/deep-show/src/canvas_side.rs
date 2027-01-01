@@ -928,12 +928,7 @@ impl CanvasSide {
         let presented = match doc {
             // #1415: a patch that changed nothing made no revision to present, nor did one that
             // wasn't applied, nor a dry run (#1721).
-            Some(doc)
-                if reply.get("rev").is_some()
-                    && reply.get("dry_run").is_none()
-                    && !["refused", "no_change", "conflict", "superseded"]
-                        .contains(&reply["outcome"].as_str().unwrap_or_default()) =>
-            {
+            Some(doc) if crate::verdict::closure::made_a_revision(&reply) => {
                 let listed = hub.closure_listed(doc);
                 let mut presented = hub.presented_revision(doc, scale);
                 if let (Some(presented), Some(listed)) = (&mut presented, listed) {
