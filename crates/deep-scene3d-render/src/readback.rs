@@ -250,3 +250,44 @@ pub(crate) fn read_half(device: &Device, t: &wgpu::Texture, size: [u32; 2]) -> O
             .collect(),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::read_back_u32;
+    use deep_gpu::device::{Backend, Gpu};
+
+    #[test]
+    fn threads_that_share_a_device_each_read_back_their_own_count() {
+        let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+        let wrong: Vec<(u32, u32)> = std::thread::scope(|scope| {
+            let readers: Vec<_> = (1..=4u32)
+                .map(|count| {
+                    let device = gpu.device();
+                    scope.spawn(move || {
+                        let buffer = device.device.create_buffer(&wgpu::BufferDescriptor {
+                            label: Some("a thread's count"),
+                            size: 4,
+                            usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+                            mapped_at_creation: false,
+                        });
+                        device.queue.write_buffer(&buffer, 0, &count.to_le_bytes());
+                        (0..4000)
+                            .map(|_| (count, read_back_u32(&device, &buffer)))
+                            .filter(|(wrote, read)| wrote != read)
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            readers
+                .into_iter()
+                .flat_map(|reader| reader.join().expect("a reader ends"))
+                .collect()
+        });
+        assert!(
+            wrong.is_empty(),
+            "{} of 16000 counts read back wrong (wrote, read), the first {:?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(4)]
+        );
+    }
+}
