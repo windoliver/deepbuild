@@ -488,38 +488,40 @@ fn a_show_that_adds_a_map_the_store_holds_torn_is_refused_at_that_map() {
     assert_eq!(issue["path"], "items/paper/params/maps/occlusion");
 }
 
-fn yard(block: Value) -> Value {
-    json!({"format": 1, "profile": "scene", "title": "A yard", "description": "A block falls.",
-        "size": [64, 64], "camera": "cam", "transport": {"span": "2s", "frame_rate": [60, 1]},
+fn yard(doll: Value) -> Value {
+    json!({"format": 1, "profile": "scene", "title": "A yard", "description": "An arm falls.",
+        "size": [64, 64], "camera": "cam", "transport": {"span": "1s", "frame_rate": [60, 1]},
         "requires": {"modules": {"scene3d": "^1", "physics": "^1"}},
-        "items": {"cam": {"id": "cam", "kind": "camera@1", "name": "cam", "order": "a0", "params": {
-            "projection": "orthographic", "position": [0, 0, 5], "target": [0, 0, 0],
-            "view_width": 2, "near": 0.05, "far": 100}}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "cam", "order": "a0", "params": {
+                "projection": "orthographic", "position": [0, 0, 5], "target": [0, 0, 0],
+                "view_width": 2, "near": 0.05, "far": 100}},
+            "hero": {"id": "hero", "kind": "mesh.asset@1", "name": "hero", "order": "a1",
+                "params": {"sha256": doll["arm"], "node": {"scene": 0}}, "at": {"pos": [0, 2, 0]}}},
         "worlds": {"yard": {
             "kind": "physics.world@1", "dimensions": 3, "step_rate": 60, "gravity": [0, -9.81, 0],
             "backend": {"name": "rapier3d", "version": "=0.36.1"}, "checkpoint": {"every": 60},
-            "capacity": {"bodies": 2, "shapes": 2, "joints": 0, "contacts": 32, "particles": 0},
-            "contact_materials": {"m": {"density": 1000}},
-            "shapes": {"slab": {"kind": "box", "half": [10, 0.5, 10]}, "block": block},
-            "bodies": {
-                "ground": {"kind": "static", "shapes": [{"shape": "slab", "contact_material": "m"}], "pose": {"pos": [0, -0.5, 0]}},
-                "block": {"kind": "dynamic", "shapes": [{"shape": "block", "contact_material": "m"}], "pose": {"pos": [0, 4, 0]}}}}}})
+            "capacity": {"bodies": 4, "shapes": 4, "joints": 2, "contacts": 32, "particles": 0},
+            "contact_materials": {}, "shapes": {}, "bodies": {},
+            "ragdolls": {"doll": doll["rig"]}}}})
 }
 
 #[test]
-fn a_show_that_adds_a_world_whose_mesh_the_store_lacks_is_refused_at_that_shape() {
-    let evidence = Store::new("1790-world-mesh-gone");
+fn a_show_that_adds_a_ragdoll_profile_the_store_lacks_is_refused_at_that_profile() {
+    let evidence = Store::new("1790-profile-gone");
+    let arm = include_bytes!("../../../packages/jobs/import/fixtures/scene/arm.glb");
+    let arm = common::put(&evidence.0, arm);
+    let bone = json!({"radius": 0.1, "mass": 1, "swing": [40, 40], "twist": [-20, 20]});
+    let mut rig = json!({"skin": "hero", "map": {"root": bone, "tip": bone}});
     let mut side = opened(&evidence);
-    let first = side.line(shown(yard(json!({"kind": "box", "half": [0.5, 0.5, 0.5]}))));
+    let first = side.line(shown(yard(json!({"arm": arm, "rig": rig}))));
     assert_eq!(first["reply"]["outcome"], "presented", "{first}");
-    let gone = json!({"kind": "convex", "from": {"asset": "c3".repeat(32)}});
-    let refused = side.line(shown(yard(gone)));
+    rig["profile"] = json!("c3".repeat(32));
+    let refused = side.line(shown(yard(json!({"arm": arm, "rig": rig}))));
     assert_eq!(refused["reply"]["outcome"], "refused", "{refused}");
-    let issues = refused["reply"]["issues"].as_array().expect("its issues");
-    let named = |i: &Value| {
-        i["code"] == "asset_missing" && i["path"] == "worlds/yard/shapes/block/from/asset"
-    };
-    assert!(issues.iter().any(named), "{refused}");
+    let issue = &refused["reply"]["issues"][0];
+    assert_eq!(issue["code"], "asset_missing", "{refused}");
+    assert_eq!(issue["path"], "worlds/yard/ragdolls/doll/profile");
 }
 
 #[test]
