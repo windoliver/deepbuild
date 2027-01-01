@@ -264,7 +264,9 @@ impl Hub<'_> {
     }
 
     fn reply_with_closure(&mut self, doc: &str, reply: &mut Value) {
-        if !made_a_revision(reply) {
+        let current = self.current_of(doc);
+        let was_not_kept = current.is_some_and(|c| reply["rev"] != c.rev);
+        if !made_a_revision(reply) || was_not_kept {
             return;
         }
         if let Some(listing) = self.closure_listed(doc) {
