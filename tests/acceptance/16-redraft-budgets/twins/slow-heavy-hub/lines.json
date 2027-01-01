@@ -1,0 +1,23 @@
+{
+  "packages/hub/src/hub-command.ts": [
+    {
+      "find": ["      relaunchWithHubCollection();"],
+      "wrong": [
+        "      await new Promise<void>((resolve) => setTimeout(resolve, 2000));",
+        "      relaunchWithHubCollection();"
+      ]
+    }
+  ],
+  "packages/hub/src/local-socket.ts": [
+    {
+      "find": ["async function listen(server: Server, at: string): Promise<void> {"],
+      "wrong": [
+        "async function listen(server: Server, at: string): Promise<void> {",
+        "  const held = Buffer.alloc(200 * 2 ** 20, 1);",
+        "  const spin = (ms: number) => { const until = performance.now() + ms; while (performance.now() < until); };",
+        "  setInterval(() => spin(20 + held.length * 0), 100).unref();",
+        "  server.prependListener('connection', (socket: Socket) => socket.prependListener('data', () => spin(20)));"
+      ]
+    }
+  ]
+}
