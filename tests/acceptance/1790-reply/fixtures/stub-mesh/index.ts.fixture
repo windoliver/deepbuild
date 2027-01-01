@@ -1,0 +1,19 @@
+const PARAMS = { type: 'object', properties: { stretch: { type: 'number' } }, required: ['stretch'], additionalProperties: false };
+const FIXTURES = [
+  { name: 'fx-one-node', params: { stretch: 2 }, inputs: { mesh: '{"nodes":[{"mesh":0}]}' }, expect: { mesh: '{"nodes":[{"mesh":0,"scale":[1,2,1]}]}' } },
+];
+
+export default async function (deep: any): Promise<void> {
+  await deep.registerJob('test.stub_mesh', {
+    schema: { params: PARAMS, inputs: { mesh: { media: 'model/gltf+json' } } },
+    outputs: { mesh: { media: 'model/gltf+json' } },
+    key: ['tool', 'params', 'inputs'],
+    output_checks: [],
+    qualification: { fixtures: FIXTURES },
+  });
+  await deep.registerJobTool('test.stub_mesh', {
+    tool: 'stub-mesh@1.0.0',
+    params: PARAMS,
+    run: { dir: 'stub-mesh-tool', entry: 'run.mjs' },
+  });
+}
