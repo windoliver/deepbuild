@@ -9,7 +9,8 @@ use serde_json::{json, Value};
 
 const SIDE: usize = 512;
 const CELLS: usize = SIDE / 8;
-const UNEVEN: usize = 20;
+const UNEVEN: usize = 36;
+const UNEVEN_CELLS: usize = UNEVEN.div_ceil(8);
 const VIEW: [u32; 2] = [320, 320];
 
 fn look() -> Look3 {
@@ -78,16 +79,17 @@ fn read(side: usize, count: u32, parts: [Vec<u8>; 3]) -> Bricks {
 }
 
 fn two_full_bricks() -> (Bricks, Vec<f32>) {
-    let held = [0, 26];
-    let mut mask = vec![0u8; 4];
+    let number = |[x, y, z]: [usize; 3]| x + UNEVEN_CELLS * (y + UNEVEN_CELLS * z);
+    let held = [[1; 3], [UNEVEN_CELLS - 1; 3]].map(number);
+    let mut mask = vec![0u8; 16];
     for n in held {
         mask[n / 8] |= 1 << (n % 8);
     }
     let pool = 0x3c00u16.to_le_bytes().repeat(held.len() * 512);
     let majorants = 1f32.to_le_bytes().repeat(held.len() * 2);
     let full = |v: usize| {
-        let [x, y, z] = [v % UNEVEN, v / UNEVEN % UNEVEN, v / UNEVEN / UNEVEN].map(|v| v / 8);
-        f32::from(u8::from(held.contains(&(x + 3 * (y + 3 * z)))))
+        let at = [v % UNEVEN, v / UNEVEN % UNEVEN, v / UNEVEN / UNEVEN];
+        f32::from(u8::from(held.contains(&number(at.map(|v| v / 8)))))
     };
     let dense = (0..UNEVEN * UNEVEN * UNEVEN).map(full).collect();
     (
