@@ -17,6 +17,12 @@ import test from 'node:test';
 const note = (event) => appendFileSync(process.env.T_SHARDS_EVENTS, JSON.stringify({ name: ${JSON.stringify(name)}, event, t: Date.now(), cwd: process.cwd(), throttle: process.env.DEEP_THROTTLE ?? null }) + '\\n');
 test(${JSON.stringify(name)}, async () => { note('start'); await new Promise((done) => setTimeout(done, ${ms})); note('end'); });
 `;
+const meeting = (name, other, ms) => `import { appendFileSync, readFileSync } from 'node:fs';
+import test from 'node:test';
+const note = (event) => appendFileSync(process.env.T_SHARDS_EVENTS, JSON.stringify({ name: ${JSON.stringify(name)}, event, t: Date.now(), cwd: process.cwd(), throttle: process.env.DEEP_THROTTLE ?? null }) + '\\n');
+const met = () => readFileSync(process.env.T_SHARDS_EVENTS, 'utf8').includes(${JSON.stringify(JSON.stringify({ name: other, event: 'start' }).slice(0, -1))});
+test(${JSON.stringify(name)}, async () => { note('start'); for (const end = Date.now() + ${ms}; Date.now() < end && !met();) await new Promise((done) => setTimeout(done, 50)); note('end'); });
+`;
 
 function scene(t, scripts = join(CHECKOUT, 'scripts'), extra = {}, [a, b] = [A, B]) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-shards-')));
@@ -79,6 +85,9 @@ async function rounds(t, hold) {
 
 test('beside busy cores, the two alone folders run at once in every round', async (t) => {
   busy(t);
-  const seen = await rounds(t, () => {});
+  const seen = await rounds(t, (s) => {
+    writeFileSync(join(s.tree, `${A}shard-a.test.mjs`), meeting('a', 'b', 60000));
+    writeFileSync(join(s.tree, `${B}shard-b.test.mjs`), meeting('b', 'a', 60000));
+  });
   assert.ok(seen.every(({ overlap }) => overlap), `the two alone folders ran one after the other, not at once\n${JSON.stringify(seen, null, 1)}`);
 });
