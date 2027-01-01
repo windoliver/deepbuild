@@ -3,7 +3,7 @@ use std::sync::Arc;
 use super::{cell_in, trilinear};
 use crate::geom::V3;
 
-pub const MAGIC: &[u8] = b"VOLSPAR1";
+pub(crate) const MAGIC: &[u8] = b"VOLSPAR1";
 pub const INVALID: &str = "volume.sparse_invalid";
 pub const OVER_CAP: &str = "volume.sparse_cap";
 const HEADER: usize = 32;

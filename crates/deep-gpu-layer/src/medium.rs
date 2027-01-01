@@ -125,7 +125,7 @@ fn run(app: &App, out: &str, call: &Value) -> Result<Value, Refusal> {
     .map_err(|r| Refusal::new(r.code, r.path))?;
     let medium = volume
         .record()
-        .ok_or_else(|| bad("medium takes a fog, a cloud or a smoke with a still grid"))?;
+        .ok_or_else(|| bad("medium takes a fog, a cloud, or a smoke whose grid is a volume.sparse@1 file or has dims and dtype"))?;
     let media = [proved(medium)?];
     let tracker = Tracker {
         media: &media,

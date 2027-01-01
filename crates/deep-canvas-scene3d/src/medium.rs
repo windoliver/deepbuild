@@ -163,14 +163,14 @@ fn trilinear(dims: [u32; 3], unit: V3, node: impl Fn([usize; 3]) -> f64) -> f64 
 }
 
 #[derive(Clone, Copy)]
-pub struct Cells<'a> {
-    pub count: [u32; 3],
-    pub extent: V3,
-    pub bounds: &'a [f32],
+pub(crate) struct Cells<'a> {
+    pub(crate) count: [u32; 3],
+    pub(crate) extent: V3,
+    bounds: &'a [f32],
 }
 
 impl Cells<'_> {
-    pub fn cell_of(&self, unit: V3) -> [u32; 3] {
+    pub(crate) fn cell_of(&self, unit: V3) -> [u32; 3] {
         std::array::from_fn(|k| {
             (unit[k] * self.extent[k])
                 .floor()
@@ -178,7 +178,7 @@ impl Cells<'_> {
         })
     }
 
-    pub fn bound(&self, cell: [u32; 3]) -> f64 {
+    pub(crate) fn bound(&self, cell: [u32; 3]) -> f64 {
         let [x, y, z] = cell.map(|c| c as usize);
         let [w, h, _] = self.count.map(|c| c as usize);
         f64::from(self.bounds[x + w * (y + h * z)])
@@ -186,7 +186,7 @@ impl Cells<'_> {
 }
 
 impl Field {
-    pub fn cells(&self) -> Option<Cells<'_>> {
+    pub(crate) fn cells(&self) -> Option<Cells<'_>> {
         match self {
             Field::Grid(l) => Some(Cells {
                 count: l.dims,

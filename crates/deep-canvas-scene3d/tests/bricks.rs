@@ -1,10 +1,13 @@
 use std::sync::Arc;
 
 use deep_canvas_scene3d::geom::unit;
+use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::medium::bricks::{Bricks, INVALID, OVER_CAP};
 use deep_canvas_scene3d::medium::estimate::Tally;
 use deep_canvas_scene3d::medium::track::{Rng, Tracker};
 use deep_canvas_scene3d::medium::{Field, Lattice, Medium, Proof, Region};
+use deep_canvas_scene3d::scene::{evaluate_with, Labels};
+use serde_json::json;
 
 const DIMS: [usize; 3] = [40, 24, 21];
 const HELD: [[usize; 3]; 3] = [[1, 1, 1], [2, 1, 1], [4, 2, 2]];
@@ -149,6 +152,29 @@ fn an_asset_that_breaks_its_own_rules_is_refused_by_name() {
         wrong[at] = byte;
         assert_eq!(refused(&wrong), Err(INVALID), "{what}");
     }
+    let mut under = right.clone();
+    under[pool..pool + 2].copy_from_slice(&0xb800u16.to_le_bytes());
+    let least = right.len() - HELD.len() * 8;
+    under[least..least + 4].copy_from_slice(&(-0.5f32).to_le_bytes());
+    assert_eq!(refused(&under), Err(INVALID), "a density under 0");
     assert_eq!(refused(&right[..right.len() - 1]), Err(INVALID));
     assert_eq!(refused(&right[..20]), Err(INVALID));
+}
+
+#[test]
+fn a_scene_refuses_a_sparse_grid_by_its_volume_until_a_view_draws_one() {
+    let sha = "a".repeat(64);
+    let doc = json!({"size": [64, 64], "camera": "cam", "items": {
+        "plume": {"kind": "volume@1", "params": {"kind": "smoke", "grid": sha}},
+        "cam": {"kind": "camera@1", "params": {"projection": "perspective",
+            "position": [0, 0, 5], "target": [0, 0, 0], "fov": 40}}}});
+    let look = Look3::read(&json!({"roles": {}})).unwrap();
+    let held = |bytes: Vec<u8>| {
+        let read = |asked: &str| (asked == sha).then(|| bytes.clone());
+        evaluate_with(&doc, 0, &look, &mut Labels::new(), &read).map(|_| ())
+    };
+    assert!(held(vec![0; 64]).is_ok());
+    let refused = held(asset(1 << 20)).unwrap_err();
+    assert_eq!(refused.code, "path_undefined");
+    assert!(refused.path.contains("/items/plume/"), "{}", refused.path);
 }
