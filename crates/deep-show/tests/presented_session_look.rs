@@ -90,7 +90,7 @@ fn a_refused_shows_look_dresses_no_document_shown_after_it() {
     let store = Store::new("1790-refused-look");
     let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
     let mut unfit = box_scene("Chalk", Some(&store.keep(&chalk)));
-    unfit["items"]["box"]["params"]["paint"]["fill"]["role"] = json!("no_such_role");
+    unfit["items"]["box"]["parent"] = json!("gone");
     let mut side = Side::open(panels(&store, 240));
     is_refused(&shown(&mut side, NAMED, &unfit));
     names_no_session_look(&shown(&mut side, PLAIN, &box_scene("Plain", None)));
