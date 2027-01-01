@@ -461,6 +461,41 @@ mod tests {
         assert_eq!(paths(&doc), Vec::<String>::new());
     }
 
+    #[test]
+    fn what_a_variant_sets_is_judged_where_it_sets_it() {
+        let sha = "a1".repeat(32);
+        let set = |path: &str, value: Value| json!({"op": "set", "path": path, "value": value});
+        let doc = json!({"variants": {"night": {"options": [{"patch": [
+            set("sounds/score/stems", json!({"title": sha})),
+            set("items/score/params/stems", json!({"title": sha})),
+            set("/assets/image/sha256", json!(sha)),
+            set("items/code/params", json!({"raw": sha})),
+            set("items/scale/params/domain", json!([sha])),
+            set("assets/image/made_by", json!({"input": sha})),
+            set("/assets/image/license/terms", json!(sha))]}]}}});
+        assert_eq!(
+            paths(&doc),
+            [
+                "variants/night/options/0/patch/0/value/title",
+                "variants/night/options/0/patch/1/value/title",
+                "variants/night/options/0/patch/2/value",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_key_someone_chose_neither_hides_a_file_nor_makes_words_one() {
+        let sha = "a1".repeat(32);
+        let doc = json!({
+            "items": {"stems": {"name": sha}, "params": {"params": {"text": sha}}},
+            "assets": {"rig/source": {"bone_map": sha}, "stems": {"title": sha}},
+            "sounds": {"score": {"stems": {"a/title": sha}}}});
+        let mut found = paths(&doc);
+        found.sort();
+        let files = ["assets/rig/source/bone_map", "sounds/score/stems/a/title"];
+        assert_eq!(found, files);
+    }
+
     fn fields_declared_to_hold_an_asset() -> Vec<(String, String)> {
         let sealed = crate::tests::shipped();
         let mut out = Vec::new();
