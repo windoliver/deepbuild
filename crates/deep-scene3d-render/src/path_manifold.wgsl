@@ -59,6 +59,13 @@ var<private> mf_from_n: vec3<f32>;
 var<private> mf_first: vec3<f32>;
 var<private> mf_hue: u32;
 var<private> mf_chained: u32;
+var<private> mf_b: Bsdf;
+var<private> mf_frame: mat3x3<f32>;
+var<private> mf_wo: vec3<f32>;
+var<private> mf_ng: vec3<f32>;
+var<private> mf_look: Look;
+var<private> mf_depth: u32;
+var<private> mf_sample: u32;
 
 fn mf_reflects(chain: MfChain, i: u32) -> bool {
     return ((chain.reflects >> i) & 1u) != 0u;
@@ -469,6 +476,12 @@ fn mf_connect(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         light = MfLight(p + s.wi * s.dist, li.dir.xyz, false);
         level = s.l * (s.dist * s.dist) / (s.pdf * max(dot(li.dir.xyz, -s.wi), 1e-6));
     }
+    return mf_sum(b, frame, wo, p, ng, look, li, light, level, chain, channel, k, depth, sample, vec4<f32>(0.0)).xyz * spread;
+}
+
+fn mf_sum(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3<f32>, look: Look, li: PLight, light: MfLight, level: vec3<f32>, chain: MfChain, channel: u32, k: u32, depth: u32, sample: u32, target: vec4<f32>) -> vec4<f32> {
+    let ball = params.caster_at[k];
+    let kind = li.pos.w;
     var total = vec3<f32>(0.0);
     var found: array<vec3<f32>, MF_STARTS>;
     var count = 0u;
@@ -510,9 +523,13 @@ fn mf_connect(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         }
         let o = last + toward * (1e-4 * max(max(abs(last.x), abs(last.y)), max(abs(last.z), 1.0)));
         let out = lit(o, toward, select(reach * 0.9999, 1e30, light.far), li.info.y, depth, sample, look.arrived, TINTS, false);
-        total += seen * out.through * mf_passes(chain, walk, p, channel) * from_light * weight;
+        let add = seen * out.through * mf_passes(chain, walk, p, channel) * from_light * weight;
+        total += add;
+        if target.w > 0.0 && any(add > vec3<f32>(0.0)) && distance(walk.at[0], target.xyz) < MF_SAME * ball.w {
+            return vec4<f32>(total, 1.0);
+        }
     }
-    return total * spread;
+    return vec4<f32>(total, 0.0);
 }
 
 fn mf_through_casters(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3<f32>, look: Look, li: PLight, s: LightSample, pick: f32, depth: u32, sample: u32, seed: u32) -> vec3<f32> {
@@ -540,14 +557,8 @@ fn mf_counted(li: PLight, ray: Ray, reach: f32) -> bool {
         if !own.converged {
             return false;
         }
-        let key = mf_key(mf_from, light, k);
-        for (var start = 0u; start < MF_STARTS; start++) {
-            let walk = mf_walk(mf_from, light, chain, mf_start(ball, mf_from, light, chain, start, key), min(params.caustics.x, 8u));
-            if walk.converged && distance(walk.at[0], own.at[0]) < MF_SAME * ball.w {
-                return true;
-            }
-        }
-        return false;
+        let met = mf_sum(mf_b, mf_frame, mf_wo, mf_from, mf_ng, mf_look, li, light, vec3<f32>(1.0), chain, mf_hue, k, mf_depth, mf_sample, vec4<f32>(own.at[0], 1.0));
+        return met.w > 0.0;
     }
     return false;
 }

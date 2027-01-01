@@ -1131,6 +1131,13 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                     let caster = (row.flags & I_CAUSTIC) != 0u;
                     mf_may = !caster;
                     mf_cut = 0u;
+                    mf_b = b;
+                    mf_frame = frame;
+                    mf_wo = wo;
+                    mf_ng = ng;
+                    mf_look = look;
+                    mf_depth = depth;
+                    mf_sample = global_sample;
                 }
                 l += beta * next_event(b, frame, wo, p, ng, look, ul, uc.x, depth, global_sample);
                 if USES_CAUSTICS {
