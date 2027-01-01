@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, globSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, globSync, readFileSync } from 'node:fs';
 import { availableParallelism, constants } from 'node:os';
 import { join } from 'node:path';
 
@@ -38,6 +38,7 @@ function start(folder) {
   child.on('close', (code, signal) => {
     running.delete(folder);
     process.stdout.write(Buffer.concat([...out, ...err]));
+    if (code === 0 && folder === 'packages/contracts') appendFileSync(join(root, folder, 'dist/index.js'), '\n');
     if (code === 0) built.add(folder);
     else failed.push(`${folder}: npm run build failed: ${[...ownLines(err), ...ownLines(out)].find((line) => /(?:^|: )\w*error\b/i.test(line)) ?? ownLines(err)[0] ?? ownLines(out)[0] ?? (signal ? `stopped by ${signal}` : `exit ${code}`)}`);
     next();
