@@ -378,6 +378,12 @@ impl Hub<'_> {
                         out["look"] = json!(look);
                     }
                 }
+                let keyed =
+                    current.filter(|r| !deep_canvas_input::actions::controls(&r.doc).is_empty());
+                if let (Some(_), Some(doc)) = (keyed, b.doc.as_deref()) {
+                    out["keys"] = json!(true);
+                    out["from"] = json!(self.last_entry(doc));
+                }
                 let scope = b.doc.as_deref().filter(|_| leads);
                 let scope = scope.and_then(|doc| self.scope_of(doc));
                 if let Some(seen) = scope.and_then(|s| s.scope.seen()) {

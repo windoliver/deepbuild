@@ -23,7 +23,7 @@
 //! outline and name.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -32,7 +32,7 @@ use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 use crate::hub::{HubClient, HubError};
-use crate::scene_view::{Played, SceneView, Session};
+use crate::scene_view::{Clock, Played, SceneView, Session};
 use crate::select::{Page, Surface};
 use deep_canvas::gauge::{Gauge, Place};
 use deep_shell::ui::label::{measure, paint_label, Label};
@@ -58,6 +58,7 @@ pub struct Layer {
     pub picture: Option<String>,
     pub played: Option<Played>,
     pub seen: Option<Session>,
+    pub keys: Option<i64>,
 }
 
 /// #1498: an item a presented revision draws: its ID, its value and its box in the panel's px.
@@ -118,6 +119,7 @@ impl Presented {
                     picture: l["picture"].as_str().map(str::to_string),
                     played: Played::of(l),
                     seen: Session::of(&l["seen"]),
+                    keys: (l["keys"] == true).then(|| l["from"].as_i64().unwrap_or(0)),
                 })
             })
             .collect::<Option<_>>()?;
@@ -258,6 +260,7 @@ pub struct CanvasPanel {
     waiting: Vec<Presented>,
     decoding: BTreeSet<String>,
     views: Vec<PlayedView>,
+    keyed: BTreeMap<String, (Clock, Session)>,
     /// #1485's fixture: the pictures the last frame painted, in paint order.
     #[cfg(feature = "canvas-fixture")]
     pub(crate) painted: Vec<String>,
@@ -315,6 +318,7 @@ impl CanvasPanel {
             waiting: Vec::new(),
             decoding: BTreeSet::new(),
             views: Vec::new(),
+            keyed: BTreeMap::new(),
             #[cfg(feature = "canvas-fixture")]
             painted: Vec::new(),
             #[cfg(feature = "canvas-fixture")]
@@ -574,7 +578,7 @@ impl CanvasPanel {
         phase: &str,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(now) = self.now() else {
+        let Some(now) = self.now().or_else(|| self.key_time()) else {
             return false;
         };
         let event = json!({"type": "key", "code": code, "key": name, "phase": phase, "at": now});
@@ -764,6 +768,31 @@ impl CanvasPanel {
             keep
         });
         self.keep_views();
+        self.keep_key_clocks();
+    }
+
+    fn keep_key_clocks(&mut self) {
+        let mut held = std::mem::take(&mut self.keyed);
+        let mut keyed = BTreeMap::new();
+        for p in &self.shown {
+            for l in self.layers_of(p) {
+                let (Some(from), doc) = (l.keys, doc_of(p, l)) else {
+                    continue;
+                };
+                let (mut clock, session) = (keyed.remove(doc).or_else(|| held.remove(doc)))
+                    .unwrap_or_else(|| (Clock::default(), l.seen.unwrap_or_default()));
+                clock.take(from, &session);
+                keyed.insert(doc.to_owned(), (clock, session));
+            }
+        }
+        self.keyed = keyed;
+    }
+
+    fn key_time(&self) -> Option<i64> {
+        let p = self.target()?;
+        let keyed = |l: &Layer| self.keyed.get(doc_of(p, l)).filter(|_| l.keys.is_some());
+        let (clock, session) = self.layers_of(p).find_map(keyed)?;
+        Some(clock.now(session))
     }
 
     fn keep_views(&mut self) {
@@ -880,6 +909,11 @@ impl CanvasPanel {
         };
         for view in self.target_views() {
             view.view.borrow_mut().steer(session);
+        }
+        let doc = self.target().map(|p| p.doc.clone());
+        if let Some((clock, held)) = doc.and_then(|doc| self.keyed.get_mut(&doc)) {
+            clock.steer(held, &session);
+            *held = session;
         }
     }
 

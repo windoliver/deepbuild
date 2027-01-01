@@ -97,6 +97,37 @@ impl Session {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Clock(Instant, i64);
+
+impl Default for Clock {
+    fn default() -> Clock {
+        Clock(Instant::now(), 0)
+    }
+}
+
+impl Clock {
+    pub fn now(&self, session: &Session) -> i64 {
+        let elapsed = (self.0.elapsed().as_nanos() * FLICKS / 1_000_000_000) as f64;
+        let played = self.1 + (elapsed * session.rate.unwrap_or(1.0)) as i64;
+        session.playhead.unwrap_or(played)
+    }
+
+    pub fn take(&mut self, from: i64, session: &Session) {
+        if session.playhead.is_none() && from > self.now(session) {
+            *self = Clock(Instant::now(), from);
+        }
+    }
+
+    pub fn steer(&mut self, was: &Session, to: &Session) {
+        if let (Some(at), None) = (was.playhead, to.playhead) {
+            *self = Clock(Instant::now(), at);
+        } else if was.playhead.is_none() && to.rate != was.rate {
+            *self = Clock(Instant::now(), self.now(was));
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Played {
     pub form: String,
@@ -195,7 +226,7 @@ pub struct SceneView {
     asks: mpsc::Sender<Ask>,
     told: Arc<Mutex<Told>>,
     render: std::thread::JoinHandle<()>,
-    clock: (Instant, i64),
+    clock: Clock,
     session: Session,
     /// Frames asked for, the room the last was asked for in px, and whether the view holds a revision no frame
     /// was asked for yet.
@@ -236,7 +267,7 @@ impl SceneView {
             asks,
             told,
             render: std::thread::spawn(move || render(asked, theirs)),
-            clock: (Instant::now(), 0),
+            clock: Clock::default(),
             session: Session::default(),
             asked: Rc::default(),
             room: [0, 0],
@@ -254,9 +285,7 @@ impl SceneView {
 
     /// Takes a revision: its canonical document, by its hash.
     pub fn show(&mut self, played: &Played) {
-        if self.session.playhead.is_none() && played.from > self.now() {
-            self.clock = (Instant::now(), played.from);
-        }
+        self.clock.take(played.from, &self.session);
         let _ = self.asks.send(Ask::Scene(played.clone()));
         self.fresh = true;
     }
@@ -271,12 +300,7 @@ impl SceneView {
         if session == self.session {
             return;
         }
-        let playing = self.session.playhead.is_none();
-        if let (Some(at), None) = (self.session.playhead, session.playhead) {
-            self.clock = (Instant::now(), at);
-        } else if playing && session.rate != self.session.rate {
-            self.clock = (Instant::now(), self.now());
-        }
+        self.clock.steer(&self.session, &session);
         self.session = session;
         let _ = self.asks.send(Ask::Rate(self.rate()));
         (self.fresh, self.caught_up) = (true, false);
@@ -302,10 +326,7 @@ impl SceneView {
     }
 
     pub fn now(&self) -> i64 {
-        let (since, from) = self.clock;
-        let elapsed = (since.elapsed().as_nanos() * FLICKS / 1_000_000_000) as f64;
-        let played = from + (elapsed * self.rate()) as i64;
-        self.session.playhead.unwrap_or(played)
+        self.clock.now(&self.session)
     }
 
     fn rate(&self) -> f64 {
