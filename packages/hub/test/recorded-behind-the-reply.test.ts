@@ -44,9 +44,10 @@ async function shownWhileItsSyncWaits(ends: (sync: { finish: () => void; fail: (
   try {
     const reply = await canvas.show({ you: true }, { doc: DOC, document: BOARD, include: ['issues'] });
     const atReply = await revisions();
+    const askedEarly = canvas.docRevision(DOC);
     ends({ finish, fail });
     await Promise.all(left);
-    return { reply, atReply, synced, unrecorded, after: await revisions(), revision: await canvas.docRevision(DOC) };
+    return { reply, atReply, synced, unrecorded, after: await revisions(), revision: await askedEarly };
   } finally {
     finish();
     canvas.close();
@@ -59,6 +60,7 @@ it('a show is answered while its files are still being synced, and its event is 
   const shown = await shownWhileItsSyncWaits(({ finish }) => finish());
   expect([shown.reply.outcome, shown.reply.rev], JSON.stringify(shown.reply)).toEqual(['presented', 1]);
   expect(shown.atReply, 'no event before the sync').toEqual([]);
+  expect(shown.revision?.rev, 'a reader that asked before the sync ended sees the revision').toBe(1);
   expect(shown.after, 'the event names the document and its listing').toEqual([[shown.revision?.hash, shown.reply.closure]]);
   expect(shown.synced).toEqual(expect.arrayContaining([shown.revision?.hash, shown.reply.closure, BOARD.assets.image.sha256]));
 }, 60_000);

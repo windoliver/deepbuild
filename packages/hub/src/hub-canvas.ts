@@ -106,6 +106,11 @@ export class HubCanvas {
 
   followed(): Promise<unknown> { return this.following; }
 
+  readonly revisionsRead: RecordStore['raw'] = async (sql, params) => {
+    await this.recording.catch(() => undefined);
+    return this.options.record().raw(sql, params);
+  };
+
   /** An event the record took: what it changes in the world is read at the next canvas call. */
   appended(input: EventInput): void {
     // The planted world is built once: what the record gained since is never read (#1868's wrong program).
@@ -189,8 +194,7 @@ export class HubCanvas {
    * last count is the document's.
    */
   private async recordedRevisions(doc: string): Promise<Obj[]> {
-    await this.recording.catch(() => undefined);
-    const rows = (await this.options.record().raw(`SELECT data, evidence FROM events WHERE kind = 'doc.patched' AND v >= 2 AND subject = ? ORDER BY log_pos`, [`doc:${doc}`])) as { data: string; evidence: string | null }[];
+    const rows = (await this.revisionsRead(`SELECT data, evidence FROM events WHERE kind = 'doc.patched' AND v >= 2 AND subject = ? ORDER BY log_pos`, [`doc:${doc}`])) as { data: string; evidence: string | null }[];
     let out: (Obj & { rev: number; hash: string; evidence: string[] })[] = [];
     for (const row of rows) {
       const evidence = row.evidence === null ? [] : JSON.parse(row.evidence) as string[];
@@ -297,7 +301,7 @@ export class HubCanvas {
   async explainsOf(handle: string): Promise<{ doc: string; rev: number; hash: string }[]> {
     const minted = new Set(this.mintedOn(handle).map((id) => `doc:${id}`));
     if (!minted.size) return [];
-    const rows = (await this.options.record().raw(`SELECT data FROM events WHERE kind = 'doc.patched' ORDER BY log_pos`)) as { data: string | Obj }[];
+    const rows = (await this.revisionsRead(`SELECT data FROM events WHERE kind = 'doc.patched' ORDER BY log_pos`, [])) as { data: string | Obj }[];
     const latest = new Map<string, { doc: string; rev: number; hash: string }>();
     for (const { data } of rows) {
       const d = (typeof data === 'string' ? JSON.parse(data) : data) as { doc?: string; rev?: number; hash?: string; writer?: string };
@@ -542,8 +546,7 @@ export class HubCanvas {
   }
   /** A document's newest recorded revision. */
   async docRevision(doc: string): Promise<Revision | undefined> {
-    await this.recording.catch(() => undefined);
-    const [row] = (await this.options.record().raw(`SELECT json_extract(data, '$.rev') AS rev, json_extract(data, '$.hash') AS hash FROM events WHERE kind = 'doc.patched' AND subject = ? ORDER BY log_pos DESC LIMIT 1`, [`doc:${doc}`])) as { rev: number; hash: string }[];
+    const [row] = (await this.revisionsRead(`SELECT json_extract(data, '$.rev') AS rev, json_extract(data, '$.hash') AS hash FROM events WHERE kind = 'doc.patched' AND subject = ? ORDER BY log_pos DESC LIMIT 1`, [`doc:${doc}`])) as { rev: number; hash: string }[];
     return row ? { rev: Number(row.rev), hash: String(row.hash) } : undefined;
   }
   /** The canvas verdict for a claim holding just this document check, with the revision in its key. */
