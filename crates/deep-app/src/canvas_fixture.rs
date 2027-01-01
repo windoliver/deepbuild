@@ -696,6 +696,7 @@ mod live {
             "key" => {
                 let key = match event["code"].as_str()? {
                     "Escape" => "escape".to_owned(),
+                    "Space" => "space".to_owned(),
                     code => code.strip_prefix("Key")?.to_ascii_lowercase(),
                 };
                 let keystroke = Keystroke {
