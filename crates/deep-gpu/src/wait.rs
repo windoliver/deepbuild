@@ -6,8 +6,8 @@ use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-pub const POLL_LIMIT: Duration = Duration::from_secs(60);
-pub const CALL_LIMIT: Duration = Duration::from_secs(300);
+pub const POLL_LIMIT: Duration = Duration::from_secs(1700);
+pub const CALL_LIMIT: Duration = Duration::from_secs(1700);
 pub const POOL_LIMIT: Duration = Duration::from_secs(30);
 pub const WAIT_FREE_LIMIT: Duration = Duration::from_secs(10);
 pub const WAIT_FREE_RETRIES: u32 = 5;

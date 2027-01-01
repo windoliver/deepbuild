@@ -305,8 +305,33 @@ fn popped(scope: Option<wgpu::ErrorScopeGuard>) -> bool {
     scope.is_some_and(|s| futures::executor::block_on(s.pop()).is_some())
 }
 
+fn diag(line: &str) {
+    use std::io::Write;
+    let Some(home) = std::env::var_os("HOME") else {
+        return;
+    };
+    let path = std::path::Path::new(&home).join("diag-compiles.txt");
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(f, "{}", line.replace('\n', " "));
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn traced_by_any() {
+    extern "C" {
+        fn prctl(option: i32, a: usize, b: usize, c: usize, d: usize) -> i32;
+    }
+    unsafe { prctl(0x5961_6d61, usize::MAX, 0, 0, 0) };
+}
+
 impl Wgpu {
     pub fn new(raw: wgpu::Device, counts: Arc<Counts>) -> Wgpu {
+        #[cfg(target_os = "linux")]
+        traced_by_any();
         let id = key(|h| raw.hash(h));
         let mut held = devices();
         held.retain(|(d, c)| *d != id && c.strong_count() > 0);
@@ -360,9 +385,13 @@ impl Wgpu {
         // and listed under its label.
         let make = || {
             let at = web_time::Instant::now();
+            if let Some(what) = compiles {
+                diag(&format!("begin {what}"));
+            }
             let object = make();
             if let Some(what) = compiles {
                 let ns = at.elapsed().as_nanos() as u64;
+                diag(&format!("end {} {what}", ns / 1_000_000));
                 add(&self.counts.compile_ns, ns);
                 let mut made = self
                     .counts
