@@ -181,7 +181,7 @@ pub fn triangles(solid: &Solid) -> Vec<[V3; 3]> {
         .collect()
 }
 
-pub fn local(solid: &Solid) -> Vec<[V3; 3]> {
+pub(crate) fn local(solid: &Solid) -> Vec<[V3; 3]> {
     match (&solid.shape, &solid.mesh) {
         (Shape::Box, _) => unit_box(),
         (Shape::Cylinder, _) => unit_cylinder(),

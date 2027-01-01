@@ -90,9 +90,10 @@ impl Sdf {
                 continue;
             };
             let key = (s.shape, size.map(f64::to_bits));
-            let meshed = self.meshed.entry(key).or_insert_with(|| {
-                baked::place(s).map(|p| (p.mesh, p.lo, p.hi))
-            });
+            let meshed = self
+                .meshed
+                .entry(key)
+                .or_insert_with(|| baked::place(s).map(|p| (p.mesh, p.lo, p.hi)));
             let Some((mesh, mesh_lo, mesh_hi)) = meshed.clone() else {
                 continue;
             };
@@ -153,11 +154,17 @@ impl Sdf {
                 })
             });
             deep_gpu::alloc::outside(|| {
-                device.queue.write_buffer(&buffer, 0, bytemuck::cast_slice(&values))
+                device
+                    .queue
+                    .write_buffer(&buffer, 0, bytemuck::cast_slice(&values))
             });
             self.uploaded = Some((keys, buffer));
         }
-        if self.placed.as_ref().is_none_or(|(n, _)| *n < self.rows.len()) {
+        if self
+            .placed
+            .as_ref()
+            .is_none_or(|(n, _)| *n < self.rows.len())
+        {
             let rows = self.rows.len().next_power_of_two();
             self.placed = Some((
                 rows,
@@ -173,7 +180,9 @@ impl Sdf {
         }
         if let Some((_, b)) = &self.placed {
             deep_gpu::alloc::outside(|| {
-                device.queue.write_buffer(b, 0, bytemuck::cast_slice(&self.rows))
+                device
+                    .queue
+                    .write_buffer(b, 0, bytemuck::cast_slice(&self.rows))
             });
         }
     }

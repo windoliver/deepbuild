@@ -371,6 +371,7 @@ impl Passes {
                 let shadows = t.shadows.as_ref().map_or(&self.white_rays, |(_, s)| s);
                 let [reflect, indirect] =
                     t.traced.as_ref().map_or([&self.dark; 2], |[r, i]| [r, i]);
+                let indirect = t.sdf.as_ref().unwrap_or(indirect);
                 let tints = t.tints.as_ref().unwrap_or(&self.untinted);
                 let (shade, seen) = if self.reads_blur {
                     (&t.shade, &t.blurred)
@@ -444,7 +445,12 @@ impl Passes {
 
     pub(crate) fn sdf_views(
         &self,
-    ) -> Option<(&wgpu::TextureView, &wgpu::TextureView, &wgpu::TextureView, [u32; 2])> {
+    ) -> Option<(
+        &wgpu::TextureView,
+        &wgpu::TextureView,
+        &wgpu::TextureView,
+        [u32; 2],
+    )> {
         let t = self.targets.as_ref().filter(|_| self.on.is_some())?;
         Some((&t.depth, &t.normal, t.sdf.as_ref()?, t.size))
     }
@@ -965,7 +971,8 @@ impl crate::Renderer {
             })
             .collect();
         let rays = (self.rays.frame.clone()).map(|f| f.lit_by(&self.lights_bind));
-        self.ao.frame(&self.frame_bind, solids, rays, self.sdf.frame.clone())
+        self.ao
+            .frame(&self.frame_bind, solids, rays, self.sdf.frame.clone())
     }
 }
 

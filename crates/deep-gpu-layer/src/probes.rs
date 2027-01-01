@@ -7,8 +7,8 @@ use deep_canvas_scene3d::bake::{self, Ready};
 use deep_canvas_scene3d::light;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::probe::{Irradiance, Probe};
-use deep_canvas_scene3d::sdf::Field;
 use deep_canvas_scene3d::scene::{Labels, Scene};
+use deep_canvas_scene3d::sdf::Field;
 use deep_effects_render::blur;
 use deep_gpu::device::Backend;
 use serde_json::{json, Map, Value};
@@ -89,7 +89,8 @@ fn meshes(out: &str, call: &Value) -> Result<Value, Value> {
     let path = call["doc"].as_str().ok_or_else(|| bad("doc is a path"))?;
     let text = std::fs::read_to_string(path).map_err(|e| bad(&format!("doc: {e}")))?;
     let doc: Value = serde_json::from_str(&text).map_err(|e| bad(&format!("doc: {e}")))?;
-    let look = Look3::read(&json!({"basis": "physical"})).map_err(|e| bad(&format!("look: {e}")))?;
+    let look =
+        Look3::read(&json!({"basis": "physical"})).map_err(|e| bad(&format!("look: {e}")))?;
     let scene = deep_canvas_scene3d::scene::evaluate(&doc, 0, &look, &mut Labels::new())
         .map_err(|r| refused(r.code, r.path))?;
     let mut rows = Vec::new();
@@ -109,7 +110,10 @@ fn fields(call: &Value) -> Result<BTreeMap<String, Arc<Field>>, Value> {
         let missing = |why: String| refused("asset_missing", format!("sdfs/{mesh}: {why}"));
         let path = path.as_str().ok_or_else(|| missing("not a path".into()))?;
         let bytes = std::fs::read(path).map_err(|e| missing(e.to_string()))?;
-        out.insert(mesh.clone(), Arc::new(Field::read(&bytes).map_err(missing)?));
+        out.insert(
+            mesh.clone(),
+            Arc::new(Field::read(&bytes).map_err(missing)?),
+        );
     }
     Ok(out)
 }

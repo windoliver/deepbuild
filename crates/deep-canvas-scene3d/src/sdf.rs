@@ -8,7 +8,7 @@ const PAD_CELLS: f64 = 2.0;
 const THINNEST: f64 = 8.0;
 const MOST_CELLS: u32 = 64;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Field {
     pub n: u32,
     pub values: Vec<f32>,
@@ -153,7 +153,9 @@ mod tests {
     fn a_two_metre_box_bounds_hold_it_with_two_cells_to_spare_on_every_side() {
         let (lo, hi) = bounds([-1.0; 3], [1.0; 3], 32);
         let cell = (hi[0] - lo[0]) / 32.0;
-        assert!((lo[0] + 1.0 + 2.0 * cell).abs() < 1e-12 && (hi[2] - 1.0 - 2.0 * cell).abs() < 1e-12);
+        assert!(
+            (lo[0] + 1.0 + 2.0 * cell).abs() < 1e-12 && (hi[2] - 1.0 - 2.0 * cell).abs() < 1e-12
+        );
     }
 
     #[test]
