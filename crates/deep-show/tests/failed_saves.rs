@@ -230,7 +230,10 @@ fn a_change_refused_for_a_missing_file_stays_refused_when_the_kept_calls_play_ag
     let in_the_way = evidence.0.join(&name[..2]);
     std::fs::write(&in_the_way, "a file where its folder goes").expect("the folder isn't there");
     let unwritten = side.line(third);
-    assert_eq!(unwritten["reply"]["code"], "evidence_unwritable", "{unwritten}");
+    assert_eq!(
+        unwritten["reply"]["code"], "evidence_unwritable",
+        "{unwritten}"
+    );
     let held = side.line(json!({"call": {"call": "presented", "doc": DOC}}));
     assert_eq!(held["presented"]["rev"], 2, "{held}");
     assert_eq!(held["presented"]["hash"], applied["presented"]["hash"]);
