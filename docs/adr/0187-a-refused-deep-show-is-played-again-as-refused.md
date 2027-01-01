@@ -10,8 +10,8 @@ The canvas core keeps the calls it has played and plays them again, on a fresh h
 
 - **A `deep_show` or `deep show` call that was refused is played again as refused, whatever its reason.** `crates/deep-show/src/canvas_side.rs`, `keep_refused`. It marks the kept call; a show and a patch so marked end as refused.
 - **It isn't dropped,** because a refused whole revision of a minted document takes a number (#1721), and the patch after it keeps the number the record has for it.
-- **What counts is the document's current revision, not the reply.** A call in a diagnostic mode, or one whose 3D frame can't be drawn, can answer `refused` after its document became current. Its revision is there, so the call is kept and judged again as any other.
-- **A refused dry run, and a call refused without a revision number, are dropped.** They left no revision and took no number.
+- **What counts is the document's current revision, not the reply.** A call in a diagnostic mode, or one whose 3D frame holds numbers that aren't finite, can answer `refused` after its document became current. Its revision is there, so the call is kept and judged again as any other.
+- **A refused dry run of a whole revision, and a call refused without a revision number, are dropped.** They left no revision and took no number.
 - **Other calls are judged again as before:** a pack installed or uninstalled, a claim, a play, an input, and a `deep_show` that was applied. This record doesn't cover them.
 
 ## Consequences
