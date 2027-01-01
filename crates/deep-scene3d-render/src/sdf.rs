@@ -36,12 +36,13 @@ struct Placed {
 }
 }
 
-type Meshed = Option<(String, [f64; 3], [f64; 3])>;
+type Meshed = Option<(String, [f64; 3], [f64; 3], Vec<f32>)>;
 
 #[derive(Default)]
 pub struct Sdf {
     pub(crate) on: bool,
     meshed: BTreeMap<(Shape, [u64; 3]), Meshed>,
+    baked: BTreeMap<String, Option<Arc<Field>>>,
     rows: Vec<Placed>,
     fields: Vec<(String, Arc<Field>)>,
     lift: f32,
@@ -93,11 +94,17 @@ impl Sdf {
             let meshed = self
                 .meshed
                 .entry(key)
-                .or_insert_with(|| baked::place(s).map(|p| (p.mesh, p.lo, p.hi)));
-            let Some((mesh, mesh_lo, mesh_hi)) = meshed.clone() else {
+                .or_insert_with(|| baked::place(s).map(|p| (p.mesh, p.lo, p.hi, p.positions)));
+            let Some((mesh, mesh_lo, mesh_hi, positions)) = meshed.as_ref() else {
                 continue;
             };
-            let Some(field) = scene.fields.get(&mesh) else {
+            let (mesh, mesh_lo, mesh_hi) = (mesh.clone(), *mesh_lo, *mesh_hi);
+            let given = scene.fields.get(&mesh).cloned();
+            let Some(field) = given.or_else(|| {
+                (self.baked.entry(mesh.clone()))
+                    .or_insert_with(|| baked::bake(positions, baked::RESOLUTION).map(Arc::new))
+                    .clone()
+            }) else {
                 continue;
             };
             let offset = match self.fields.iter().position(|(m, _)| *m == mesh) {
@@ -191,11 +198,8 @@ impl Sdf {
 impl Renderer {
     pub(crate) fn plan_sdf(&mut self, device: &Device, scene: &Scene) -> bool {
         let r = &scene.shadowing.rays;
-        let asked = !crate::rays::supported(device)
-            && !self.volumes_off
-            && r.asked()
-            && (r.ao || r.gi)
-            && !scene.fields.is_empty();
+        let asked =
+            !crate::rays::supported(device) && !self.volumes_off && r.asked() && (r.ao || r.gi);
         if asked {
             self.sdf.plan(scene);
         }

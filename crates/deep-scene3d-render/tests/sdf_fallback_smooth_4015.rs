@@ -45,10 +45,14 @@ fn niche() -> Scene {
     });
     let mut labels = Labels::new();
     let mut frames = Frames::new(&doc, &look(), &mut labels).unwrap();
-    frames.at(0, SIZE, &Default::default(), &mut labels).unwrap();
+    frames
+        .at(0, SIZE, &Default::default(), &mut labels)
+        .unwrap();
     let mut scene = frames.scene().clone();
     for p in placed(&scene) {
-        scene.fields.insert(p.mesh.clone(), Arc::new(box_field(p.lo, p.hi)));
+        scene
+            .fields
+            .insert(p.mesh.clone(), Arc::new(box_field(p.lo, p.hi)));
     }
     scene
 }
