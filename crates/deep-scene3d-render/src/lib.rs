@@ -1281,32 +1281,6 @@ fn air_entry(
     }
 }
 
-/// A see-through solid's pipeline: depth-tested with no depth write and no object ID, blending
-/// premultiplied over what's behind it, or adding to it.
-#[allow(clippy::too_many_arguments)]
-fn clear_pipeline(
-    d: &deep_gpu::counted::Wgpu,
-    samples: u32,
-    linear: wgpu::TextureFormat,
-    module: &wgpu::ShaderModule,
-    layout: &wgpu::PipelineLayout,
-    planted: &Planted,
-    kind: usize,
-    after_resolve: bool,
-) -> wgpu::RenderPipeline {
-    shaded_clear_pipeline(
-        d,
-        samples,
-        linear,
-        module,
-        layout,
-        planted,
-        kind,
-        after_resolve,
-        "mesh_fs",
-    )
-}
-
 /// The per-pixel resolve's pipelines (#424): the full-screen composite over the linear target,
 /// and the per-pixel items drawn sorted, for a frame whose fragments ran out of room.
 fn oit_pipelines(
@@ -4556,16 +4530,8 @@ impl Renderer {
                     .map(created::feature_set)
                     .unwrap_or_default();
                 self.made_for.insert(name, (items, set, "view".into()));
-                self.clear_pipelines[k] = Some(clear_pipeline(
-                    &device.device,
-                    self.families.samples,
-                    self.families.linear,
-                    &self.families.module,
-                    &self.solid_layout,
-                    &self.planted,
-                    k,
-                    k == usize::from(GLASS) || k == usize::from(PER_PIXEL),
-                ));
+                let after_resolve = k == usize::from(GLASS) || k == usize::from(PER_PIXEL);
+                self.clear_pipelines[k] = Some(self.see_through(device, k, after_resolve));
                 self.compiled += 1;
                 self.names.push(name);
             }
@@ -4589,16 +4555,7 @@ impl Renderer {
                 };
                 self.made_for
                     .insert(LATE_NAMES[k], (items, set.into(), "view".into()));
-                self.late_pipelines[k] = Some(clear_pipeline(
-                    &device.device,
-                    self.families.samples,
-                    self.families.linear,
-                    &self.families.module,
-                    &self.solid_layout,
-                    &self.planted,
-                    k,
-                    true,
-                ));
+                self.late_pipelines[k] = Some(self.see_through(device, k, true));
                 self.compiled += 1;
                 self.names.push(LATE_NAMES[k]);
             }
@@ -5328,7 +5285,7 @@ impl Renderer {
                     Some((m, g)) if *kind == BLEND => {
                         (m.blend_late.clone(), g.clone(), m.reads_backdrop())
                     }
-                    _ => match &self.late_pipelines[usize::from(*kind)] {
+                    _ => match self.late_pipelines[usize::from(*kind)].as_deref() {
                         Some(p) => (p.clone(), self.maps.by_index(*maps).clone(), false),
                         None => continue,
                     },
@@ -5535,7 +5492,7 @@ impl Renderer {
                 for &p in kinds {
                     let pipeline = match through {
                         Some(t) if *kind == GLASS => t.glass,
-                        _ => self.clear_pipelines[p].as_ref(),
+                        _ => self.clear_pipelines[p].as_deref(),
                     };
                     let Some(pipeline) = pipeline else {
                         continue;
@@ -5962,7 +5919,7 @@ impl Renderer {
         // composited, or the items drawn sorted where they ran out of room.
         let resolve = match (
             &self.oit_pipelines,
-            &self.clear_pipelines[usize::from(PER_PIXEL)],
+            self.clear_pipelines[usize::from(PER_PIXEL)].as_deref(),
             self.oit.active,
         ) {
             (Some([resolve, fallback]), Some(append), true) => Some((
@@ -5987,10 +5944,11 @@ impl Renderer {
         let glass_draws = self.clear_kind_draws(GLASS);
         let late = self.late_draws();
         let readers = late.iter().any(|(_, reads)| *reads);
-        let glass = match (&self.glass, &self.clear_pipelines[usize::from(GLASS)]) {
+        let clear_glass = self.clear_pipelines[usize::from(GLASS)].as_deref();
+        let glass = match (&self.glass, clear_glass) {
             (Some(_), pipeline) if !glass_draws.is_empty() || readers => Some((
                 late,
-                pipeline.clone(),
+                pipeline.cloned(),
                 [
                     self.frame_bind.clone(),
                     self.lights_bind.clone(),
