@@ -30,7 +30,7 @@ async function reopenedAsItLies(dir: string): Promise<{ rev: number; problems: s
       const read = await hub.canvas.canvasCall({ call: 'read', doc: DOC });
       const evidence = (await hub.revisions()).at(-1) as [string, string];
       const { entries } = JSON.parse(Buffer.from(await hub.store.read(evidence[1])).toString('utf8')) as { entries: { sha256: string }[] };
-      const faults = [...evidence, ...entries.map((entry) => entry.sha256)].flatMap((sha) => faultOnDisk(copy, sha));
+      const faults = [...evidence, ...entries.map((entry) => entry.sha256)].flatMap((sha) => faultOnDisk(dir, sha));
       return { rev: recorded!.rev, problems: [
         ...(read.rev === recorded!.rev && read.hash === recorded!.hash ? [] : [`the record's newest is revision ${recorded!.rev}, and the core opens ${JSON.stringify(read).slice(0, 300)}`]),
         ...faults.map((fault) => `of the files revision ${recorded!.rev} names, ${fault}`),
