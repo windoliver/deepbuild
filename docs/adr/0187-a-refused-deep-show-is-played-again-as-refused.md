@@ -12,10 +12,10 @@ The canvas core keeps the calls it has played and plays them again, on a fresh h
 - **It isn't dropped,** because a refused whole revision of a minted document takes a number (#1721), and the patch after it keeps the number the record has for it.
 - **What counts is the document's current revision, not the reply.** A call in a diagnostic mode, or one whose 3D frame can't be drawn, can answer `refused` after its document became current. Its revision is there, so the call is kept and judged again as any other.
 - **A refused dry run, and a call refused without a revision number, are dropped.** They left no revision and took no number.
-- **A refused show leaves the look as it was** (`crates/deep-show/src/hub/dry_run.rs`), the first time and when played again. Before, a refused document's look stayed, and documents that name none drew in it.
 - **Other calls are judged again as before:** a pack installed or uninstalled, a claim, a play, an input, and a `deep_show` that was applied. This record doesn't cover them.
 
 ## Consequences
 
+- A refused show can still change the look that documents naming none are drawn in, as before this record: when it is first played, or when it is played again after its look has arrived.
 - An agent whose call was refused sends it again once the cause is gone. Nothing applies by itself.
 - The design says a patch refused with `not_your_layer` leaves a suggestion on your item, which only your gesture applies. Nothing in the canvas core keeps such a suggestion yet. One that does has to keep it apart from the played calls.
