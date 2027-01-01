@@ -172,7 +172,7 @@ const GUIDES = {
   hosts: { title: 'Changing a host', order: 'A change that needs root on a host is the person\'s to run: write the script in your working folder, propose it with deep_root_plan with each step\'s undo, and wait for their answer; they run it with deep host run in their own terminal. Your own stack needs no root: deep_env runs it on ports leased to your worktree.', tools: ['deep_root_plan', 'deep_env'] },
 };
 
-const GUIDES_LINE = 'Before you draw a canvas document, read deep://guides/canvas, which holds the canvas working order, and for a film deep://guides/film, which names the craft checks its brief wants, or for a game deep://guides/game. Before you drive the app read deep://guides/app-drive, and before you change a host deep://guides/hosts. Reading a guide lists its tools.';
+const GUIDES_LINE = 'Before you draw a canvas document, read deep://guides/canvas, which holds the canvas working order, and for a film deep://guides/film or for a game deep://guides/game. Before you drive the app read deep://guides/app-drive, and before you change a host deep://guides/hosts. Reading a guide lists its tools.';
 
 function guides(rows) {
   return Object.fromEntries(Object.entries(GUIDES).map(([name, { title, order, tools }]) => {
@@ -204,6 +204,8 @@ export function generate(rows = blocks()) {
     'Begin each task with deep_status, which shows where your session stands; read it once, since deep_run\'s answer is the run\'s outcome and no verdict appears until the checks are judged. Predict before you run: declare your claim with what you expect each check to show, then run the checks. Make each call once, never again with the same input. When the hub is unreachable, nothing was recorded; call again once it is back.',
     '',
     GUIDES_LINE,
+    '',
+    CRAFT_LINE,
     '',
   ].join('\n');
   return { descriptions, skill, guide: craftGuide(), instructions: instructions(used), guides: guides(rows) };
