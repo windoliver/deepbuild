@@ -622,7 +622,7 @@ export class AskTasks {
   /** The definition's hash: every field it holds, each check's approved bytes by digest and each referenced output's among them. */
   private hashOf(d: Definition): string {
     const requirements = this.o.plant === 'hash-ids-only' ? d.requirements.map((r) => r.id)
-      : this.o.plant === 'hash-check-paths' ? d.requirements.map(({ check_sha256: _bytes, references: _refs, ...r }) => r) : d.requirements;
+      : d.requirements.map(({ check_sha256: _bytes, references: _refs, ...r }) => r);
     return sha256Hex(canonicalize({ ...d, requirements } as unknown as JsonValue));
   }
   /** A check file's bytes in the session's folder, kept by digest; a check the folder doesn't hold as a file refuses the lock. */
