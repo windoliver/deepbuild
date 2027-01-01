@@ -2000,7 +2000,7 @@ fn evaluate_one(
                 "cutaway@1" => {}
                 crate::volume::KIND => {
                     let at = (world(&items, id), assets, outlines.planted);
-                    volume_items.push(crate::volume::parse(id, params, &path, look, seconds, at)?);
+                    volume_items.push(crate::volume::placed(id, params, &path, look, seconds, at)?);
                 }
                 "light.probe@1" => {
                     let pos = origin(&world(&items, id));

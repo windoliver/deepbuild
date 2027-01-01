@@ -921,7 +921,7 @@ pub struct Player {
     added: Vec<Strip>,
     air: Vec<Aired>,
     voice: Vec<f32>,
-    warps: std::collections::HashMap<(String, i64, i64), (f64, f64)>,
+    warps: std::collections::BTreeMap<(String, i64, i64), (f64, f64)>,
 }
 
 mod aired;

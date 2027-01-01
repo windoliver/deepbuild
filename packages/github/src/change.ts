@@ -36,7 +36,7 @@ export async function changeOf(raw: Raw, claim: string, held: Held): Promise<Rep
   const id = claim.replace(/^claim:/, '');
   const [c] = await raw(`SELECT c.subject_ref AS task, c.commit_sha AS commit_sha, s.worktree AS worktree FROM claims c LEFT JOIN sessions s ON s.id = c.session_id WHERE c.id = ?`, [id]) as { task: string | null; commit_sha: string | null; worktree: string | null }[];
   if (!c) return undefined;
-  const [v] = await raw(`SELECT outcome, reasons, requirements, commit_sha FROM verdicts WHERE claim_id = ? ORDER BY created DESC LIMIT 1`, [id]) as { outcome: string; reasons: string | null; requirements: string | null; commit_sha: string | null }[];
+  const [v] = await raw(`SELECT outcome, reasons, requirements, commit_sha, (SELECT json_extract(e.data, '$.unproven') FROM events e WHERE e.id = verdicts.id) AS unproven FROM verdicts WHERE claim_id = ? ORDER BY created DESC LIMIT 1`, [id]) as { outcome: string; reasons: string | null; requirements: string | null; commit_sha: string | null; unproven: string | null }[];
   const [d] = c.task ? await raw(`SELECT requirements FROM definitions WHERE task_ref = ?`, [c.task]) as { requirements: string | null }[] : [];
   const untasked = !v && c.task?.startsWith('session:') && !(await raw(`SELECT 1 FROM tasks WHERE task_ref = ? LIMIT 1`, [c.task])).length ? `: it waits on the definition of ${c.task}, which no task names` : '';
   const open = c.task ? await raw(`SELECT text FROM open_items WHERE closed IS NULL AND task_ref = ? ORDER BY opened`, [c.task]) as { text: string }[] : [];
@@ -85,6 +85,7 @@ export async function changeOf(raw: Raw, claim: string, held: Held): Promise<Rep
     receipt: [
       `${outcome} on ${commit || 'no commit'}${v ? '' : `: no verdict in the record yet${untasked}`}`,
       ...strings(parsed(v?.reasons)),
+      ...objects(parsed(v?.unproven)).map((u) => `${String(u.doc)}: ${String(u.entry)} may be older than ${String(u.input)}, which it was made from`),
       ...read,
       ...requirements.map((r) => `${String(r.req ?? '')}: ${String(r.outcome ?? '')} by ${text(r.check) ?? 'no check'} (${String(r.oracle ?? '')})${text(r.smallest) ? `, smallest ${String(r.smallest)}` : ''}${text(r.points_to) ? ` at ${String(r.points_to)}` : ''}`),
     ],

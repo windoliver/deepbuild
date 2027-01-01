@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the cores; lines.test.mjs runs the before lane once on a fixture workspace in temporary copies, which installs with npm and builds the fixture's three packages for the merge base, the change and five wrong programs; no cargo build, hub, port or GPU", "timed": [], "slow": [] }

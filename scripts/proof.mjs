@@ -45,7 +45,7 @@ try {
 
   if (lanes.has('before') || lanes.has('mutation')) {
     const tree = lanes.has('trace') && exactTree(root);
-    const runs = prepareRuns({ root, change, issue: issue?.number ? issue : null }, { coverage: lanes.has('mutation') });
+    const runs = prepareRuns({ root, change, issue: issue?.number ? issue : null }, { coverage: lanes.has('mutation'), settled: lanes.has('before') ? (settling) => before(settling, new Map(), say, print, false) : undefined });
     const unkept = () => unkeptReports() && say('BLOCKED', 'reports', unkeptReports(), 'Name a folder this run can write in DEEP_PROOF_REPORTS and in DEEP_PROOF_RECORD, or unset them.');
     const early = unkeptReports();
     unkept();
