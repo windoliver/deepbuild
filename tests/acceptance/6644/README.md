@@ -70,7 +70,7 @@ GPU; no timing. The folder runs alone (`lane.json`).
 
 ## Outside this folder
 
-`crates/deep-show/tests/acceptance_6644.rs` wires the file in by `#[path]` and is part of this suite. The tests reach
+The `[[test]]` target `acceptance_6644` in `crates/deep-show/Cargo.toml` is part of this suite: it names this file as its path, so `tests/acceptance/rustfmt.toml` applies to it. The tests reach
 only the `deep-show` binary, `serde_json` and `sha2`.
 
 ## Not proven here
