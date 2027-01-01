@@ -78,6 +78,7 @@ pub fn later<T: Lane>(make: impl FnOnce() -> T + Send + 'static) -> Later<T> {
         .name(THREAD.into())
         .spawn(move || {
             let _making = making;
+            let filled = filled;
             let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(make));
             let _ = filled.set(made.map_err(|p| {
                 p.downcast_ref::<&str>()
