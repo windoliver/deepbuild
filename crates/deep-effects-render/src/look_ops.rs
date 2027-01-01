@@ -324,14 +324,8 @@ pub fn map_rows(
     width: usize,
     rows: usize,
 ) -> Result<Vec<u8>, String> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
     let _ = deep_gpu::wait::poll(device, "look_ops::map_rows");
-    if !matches!(rx.try_recv(), Ok(Ok(()))) {
-        return Err("the read back didn't map".into());
-    }
     let data = buffer
         .slice(..)
         .get_mapped_range()

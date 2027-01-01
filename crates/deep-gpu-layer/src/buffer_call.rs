@@ -43,14 +43,8 @@ impl App {
             let mut encoder = d.create_command_encoder(&Default::default());
             encoder.copy_buffer_to_buffer(&buffer, 0, &staging, 0, size);
             deep_gpu::readback::submit(d, &device.queue, encoder);
-            let (tx, rx) = std::sync::mpsc::channel();
-            staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-                let _ = tx.send(r);
-            });
+            staging.slice(..).map_async(wgpu::MapMode::Read, |_| {});
             let _ = deep_gpu::wait::poll(d, "deep-gpu-layer::buffer");
-            if !matches!(rx.try_recv(), Ok(Ok(()))) {
-                return refused("no_read_back", "the buffer didn't map");
-            }
             let read: Vec<u8> = match staging.slice(..).get_mapped_range() {
                 Ok(data) => data.to_vec(),
                 Err(e) => return refused("no_read_back", e.to_string()),

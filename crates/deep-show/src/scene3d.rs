@@ -960,12 +960,8 @@ impl Gpu3 {
                 .into_iter()
                 .chain(deep_gpu::readback::to_host(&self.device.device)),
         );
-        let (tx, rx) = std::sync::mpsc::channel();
-        buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         let _ = deep_gpu::wait::poll(d, "scene3d::print");
-        rx.try_recv().ok()?.ok()?;
         let data = buffer.slice(..).get_mapped_range().ok()?;
         let w = (size[0] * 4) as usize;
         Some(
