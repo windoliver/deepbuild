@@ -1086,7 +1086,7 @@ impl Replica {
         if locator.is_null() && matches!(kind.as_str(), "click" | "double_click" | "drag" | "hover")
         {
             if let Some(p) = xy(&act["point"]) {
-                self.input_routed(&kind, act, locator);
+                self.input_routed(&kind, locator);
                 match kind.as_str() {
                     "click" => self.click(at(p), 1, modifiers),
                     "double_click" => self.click(at(p), 2, modifiers),
@@ -1200,7 +1200,7 @@ impl Replica {
                 .with("box", json!(target.bounds)));
             }
         }
-        let when = self.input_routed(&kind, act, locator);
+        let when = self.input_routed(&kind, locator);
         match kind.as_str() {
             "click" | "double_click" => {
                 let count = if kind == "click" { 1 } else { 2 };
@@ -1232,12 +1232,7 @@ impl Replica {
                 if let Some(bad) = keys.iter().find(|k| Keystroke::parse_with_os(k, deep_app::actions::host()).is_err()) {
                     return refused(format!("{bad:?} is no keystroke"));
                 }
-                for key in keys {
-                    let times = if key == "enter" && self.plant == Some(Plant::PanelKeyTwice) { 2 } else { 1 };
-                    for _ in 0..times {
-                        let _ = self.cx.update_window(self.window, |_, window, cx| window.press(&key, cx));
-                    }
-                }
+                self.press_keys(&keys, locator);
             }
             "scroll" => {
                 let (dx, dy) = (act["dx"].as_f64().unwrap_or(0.) as f32, act["dy"].as_f64().unwrap_or(0.) as f32);
@@ -1762,6 +1757,7 @@ impl Replica {
                 "evidence": evidence,
             },
             "trace": {"sha256": hash, "path": path},
+            "track": self.track_file(),
         });
         if self.dirty.is_some() {
             closed["frames"] = self.frames_report();

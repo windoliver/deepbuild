@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: trace-rows.test.ts builds deep-drive and deep-show in cargo's target, which a sibling's cargo build would rewrite, and drives a replica that sends keys on macOS only, so it needs a Mac", "timed": [], "slow": ["trace-rows.test.ts"] }

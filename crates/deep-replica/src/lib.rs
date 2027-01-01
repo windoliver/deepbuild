@@ -16,6 +16,7 @@ mod replica;
 pub mod scene3d;
 pub mod shell;
 pub mod snapshot;
+pub mod steps;
 pub mod terminal;
 
 pub use deep_app::notify::{Notifier, Sound, NOTIFY_AFTER};

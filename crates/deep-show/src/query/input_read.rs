@@ -511,4 +511,40 @@ mod tests {
             ]
         );
     }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_replica_s_copy_gives_each_entry_the_step_and_seq_deep_show_reads() {
+        use deep_replica::steps;
+        let docs = [
+            json!({"worlds": {"level": {"step_rate": 30}}}),
+            json!({"items": {"rules": {"kind": "logic@1", "params": {"step_rate": 50}}}}),
+            json!({}),
+            json!({"worlds": {"level": {"step_rate": 24.0}}, "items": {"rules": {"kind": "logic@1", "params": {"step_rate": 50}}}}),
+            json!({"items": {"rules": {"kind": "logic@1"}}}),
+        ];
+        for doc in docs {
+            let h = grid(&doc);
+            assert_eq!(steps::grid(&doc), h, "the step of {doc}");
+            let entry = |t: i64, control: Value| json!({"t": t, "control": control});
+            let track = [
+                entry(-h, json!("moves")),
+                entry(0, json!("moves")),
+                entry(2 * h, json!("moves")),
+                entry(2 * h + 1, json!("moves")),
+                entry(3 * h, json!(7)),
+                entry(3 * h, json!("moves")),
+            ];
+            let read = |i: usize| {
+                let at = stamped(track[i]["t"].as_i64().unwrap_or(0), h);
+                let seq =
+                    (0..track.len() as u64).find(|seq| entry_at(&track, h, at, *seq) == Some(i));
+                seq.map(|seq| (at, seq))
+            };
+            for i in 0..track.len() {
+                let said = steps::address(&track, h, i);
+                assert_eq!(said, read(i), "entry {i} of {doc}");
+            }
+        }
+    }
 }
