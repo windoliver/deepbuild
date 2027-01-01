@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 
 const SIDE: usize = 512;
 const CELLS: usize = SIDE / 8;
+const UNEVEN: usize = 20;
 const VIEW: [u32; 2] = [320, 320];
 
 fn look() -> Look3 {
@@ -61,15 +62,38 @@ fn plume() -> (Bricks, Vec<f32>) {
             majorants.extend((k as f32 / 1024.0).to_le_bytes());
         }
     }
+    (read(SIDE, count, [mask, pool, majorants]), dense)
+}
+
+fn read(side: usize, count: u32, parts: [Vec<u8>; 3]) -> Bricks {
     let mut bytes = b"VOLSPAR1".to_vec();
-    for short in [SIDE as u16, SIDE as u16, SIDE as u16, 8] {
+    for short in [side as u16, side as u16, side as u16, 8] {
         bytes.extend(short.to_le_bytes());
     }
     bytes.extend(count.to_le_bytes());
     bytes.extend([0; 4]);
     bytes.extend((1u64 << 28).to_le_bytes());
-    let bytes = [bytes, mask, pool, majorants].concat();
-    (Bricks::read("sparse", &bytes).unwrap(), dense)
+    bytes.extend(parts.concat());
+    Bricks::read("sparse", &bytes).unwrap()
+}
+
+fn two_full_bricks() -> (Bricks, Vec<f32>) {
+    let held = [13, 26];
+    let mut mask = vec![0u8; 4];
+    for n in held {
+        mask[n / 8] |= 1 << (n % 8);
+    }
+    let pool = 0x3c00u16.to_le_bytes().repeat(held.len() * 512);
+    let majorants = 1f32.to_le_bytes().repeat(held.len() * 2);
+    let full = |v: usize| {
+        let [x, y, z] = [v % UNEVEN, v / UNEVEN % UNEVEN, v / UNEVEN / UNEVEN].map(|v| v / 8);
+        f32::from(u8::from(held.contains(&(x + 3 * (y + 3 * z)))))
+    };
+    let dense = (0..UNEVEN * UNEVEN * UNEVEN).map(full).collect();
+    (
+        read(UNEVEN, held.len() as u32, [mask, pool, majorants]),
+        dense,
+    )
 }
 
 fn stage(eye: [f64; 3]) -> Scene {
@@ -118,6 +142,23 @@ fn smoke(kind: impl Fn(Smoke) -> Kind) -> Volume {
     }
 }
 
+fn sparse_and_dense(side: usize, (bricks, values): (Bricks, Vec<f32>)) -> [Volume; 2] {
+    let grid = std::sync::Arc::new(Grid {
+        sha: "dense".into(),
+        values: values.into(),
+        range: [0.0, 1.0],
+    });
+    let sparse = smoke(|s| Kind::Sparse(s, bricks.clone()));
+    let dense = smoke(|s| {
+        Kind::Smoke(Smoke {
+            dims: Some([side as u32; 3]),
+            values: Some(grid.clone()),
+            ..s
+        })
+    });
+    [sparse, dense]
+}
+
 fn drawn(
     device: &Device,
     mut scene: Scene,
@@ -141,20 +182,7 @@ fn pixels_apart(a: &[u8], b: &[u8]) -> usize {
 fn a_sparse_plume_draws_as_its_dense_grid_does_from_either_side_and_reads_no_empty_brick() {
     let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
     let device = gpu.device();
-    let (bricks, values) = plume();
-    let sparse = smoke(|s| Kind::Sparse(s, bricks.clone()));
-    let grid = std::sync::Arc::new(Grid {
-        sha: "dense".into(),
-        values: values.into(),
-        range: [0.0, 1.0],
-    });
-    let dense = smoke(|s| {
-        Kind::Smoke(Smoke {
-            dims: Some([SIDE as u32; 3]),
-            values: Some(grid.clone()),
-            ..s
-        })
-    });
+    let [sparse, dense] = sparse_and_dense(SIDE, plume());
     let all = (VIEW[0] * VIEW[1]) as usize;
     for eye in [[5.0, 3.0, 6.0], [-5.0, -3.0, -6.0]] {
         let (bare, none) = drawn(&device, stage(eye), None);
@@ -179,4 +207,38 @@ fn a_sparse_plume_draws_as_its_dense_grid_does_from_either_side_and_reads_no_emp
             "from {eye:?} {read} of {whole} steps read voxels"
         );
     }
+}
+
+#[test]
+fn density_reaches_half_a_voxel_past_a_full_brick_into_cells_that_hold_none() {
+    let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+    let device = gpu.device();
+    let [sparse, dense] = sparse_and_dense(UNEVEN, two_full_bricks());
+    for eye in [[5.0, 3.0, 6.0], [-5.0, -3.0, -6.0]] {
+        let (bare, _) = drawn(&device, stage(eye), None);
+        let (dense, _) = drawn(&device, stage(eye), Some(&dense));
+        let (sparse, met) = drawn(&device, stage(eye), Some(&sparse));
+        assert!(pixels_apart(&bare, &dense) > 1_000, "from {eye:?}");
+        assert_eq!(pixels_apart(&dense, &sparse), 0, "from {eye:?}");
+        assert!(met.unwrap()[1] > 0, "from {eye:?} no step was skipped");
+    }
+}
+
+#[test]
+fn a_frame_that_marches_no_smoke_counts_no_steps_of_the_frame_before() {
+    let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+    let device = gpu.device();
+    let [sparse, _] = sparse_and_dense(UNEVEN, two_full_bricks());
+    let mut renderer = Renderer::new(&device, Planted::default());
+    renderer.count_smoke_steps(true);
+    let mut counted = |volume: Option<&Volume>| {
+        let mut scene = stage([5.0, 3.0, 6.0]);
+        scene.media.items.extend(volume.cloned());
+        draw_offscreen(&device, &mut renderer, &scene, &look(), None).expect("a frame");
+        renderer.smoke_steps(&device)
+    };
+    let first = counted(Some(&sparse));
+    assert!(first.is_some_and(|[read, _]| read > 0), "{first:?}");
+    assert_eq!(counted(None), None);
+    assert_eq!(counted(Some(&sparse)), first);
 }
