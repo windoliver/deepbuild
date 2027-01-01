@@ -61,12 +61,7 @@ pub(crate) fn hashes_in_item(id: &str, item: &Value, out: &mut Vec<(String, Stri
             _ => {}
         }
     }
-    walk(
-        &item["params"],
-        id,
-        &mut format!("items/{id}/params"),
-        out,
-    );
+    walk(&item["params"], id, &mut format!("items/{id}/params"), out);
 }
 
 /// Every hash a document names, with the item that names it ("" for the envelope) and its path:

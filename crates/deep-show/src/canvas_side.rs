@@ -961,7 +961,8 @@ impl CanvasSide {
         self.shown_at.remove(doc);
         let code = "evidence_unwritable";
         let what = "the evidence store took no more bytes, so the revision before this one stays";
-        let issue = deep_canvas::document::Issue::envelope(code, "evidence".into(), Value::Null, what);
+        let issue =
+            deep_canvas::document::Issue::envelope(code, "evidence".into(), Value::Null, what);
         let mut reply = json!({"outcome": "refused", "code": code,
                                "issues": [issue.to_json()], "snapshots": []});
         hub.stamp(&mut reply);
