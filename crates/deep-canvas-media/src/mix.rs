@@ -162,6 +162,12 @@ pub struct Emit {
 }
 
 #[derive(Clone)]
+pub struct Spatial {
+    pub doppler: Option<emitter::Doppler>,
+    pub zones: Arc<[emitter::Zone]>,
+}
+
+#[derive(Clone)]
 pub struct Strip {
     pub id: String,
     pub source: Arc<Source>,
@@ -440,6 +446,7 @@ pub struct Mix {
     /// Per bus, in samples: the latest latency among its inputs, and its output's.
     arrival: Vec<i64>,
     latency: Vec<i64>,
+    pub spatial: std::collections::BTreeMap<String, Spatial>,
 }
 
 impl Mix {
@@ -519,6 +526,7 @@ impl Mix {
             master,
             arrival,
             latency,
+            spatial: std::collections::BTreeMap::new(),
         })
     }
 
@@ -571,6 +579,10 @@ pub struct Planted {
     pub air_cutoff_linear_in_hertz: bool,
     pub air_dulls_behind: bool,
     pub air_restarts_at_seek: bool,
+    pub doppler_frame: Option<i64>,
+    pub warp_restarts_at_seek: bool,
+    pub zones_at_listener: bool,
+    pub spatial_each_sample: bool,
 }
 
 /// A processor as it runs.
@@ -909,11 +921,15 @@ pub struct Player {
     added: Vec<Strip>,
     air: Vec<Aired>,
     voice: Vec<f32>,
+    warps: std::collections::HashMap<(String, i64, i64), (f64, f64)>,
 }
 
 mod aired;
 mod player;
 mod quiet;
+mod spatial;
+
+pub use spatial::Reading;
 
 /// A stereo pan of a stereo signal (W3C StereoPannerNode).
 fn balance(l: f32, r: f32, pan: f64) -> (f32, f32) {

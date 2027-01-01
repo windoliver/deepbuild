@@ -9326,6 +9326,26 @@ As built (#293): `tempo` is a number of beats a minute, `[p, q]` or `"p/q"`, and
 
 **Lands:** R6, with the media module
 
+#### Spawn: listener, doppler and zones
+
+For: a third-person game that hears from its hero, not the camera behind it; a kart that passes at speed with a falling pitch; a cave that sounds like a cave
+
+**Fields**
+
+- `listener: camera | {item: ID, offset: m = 0} = camera` (per scene, beside its camera)
+- `doppler: {c: m/s = 343, scale: f32 = 1} | none = none` (on an Emitter and on a Spawn)
+- `zones: [{box: {min: vec3, max: vec3}, send: {bus, dB}, fade: m = 1}]` (per scene, at most 16; each box axis-aligned, in metres, in the scene's space)
+
+**Semantics:** With `listener: {item}`, Emitters and Spawn's 3D voices hear from the item's evaluated position at t, raised by `offset` along its up, and turn with its yaw at t, in place of the camera's; the distance, cone and pan rules don't change. With `doppler`, per block the source's and the listener's velocities are their evaluated positions at the block's t minus those one block earlier, divided by the block's length, never a frame's delta, so seeking equals playing. The pitch ratio is (c + v_l) ÷ (c − v_s), with v_l and v_s the listener's and the source's speeds toward each other. It is scaled about 1 by `scale`, clamped to [0.5, 2] and ramped across the block, and the voice reads its strip at the sum of those ratios from its start. A voice whose source lies in a zone sends to the zone's bus at its dB, in amplitude in proportion from 0 at the box's faces to full at `fade` inside them, ramped across the block, after the voice's gain and pan; where zones overlap, each bus takes its largest send.
+
+As built (#928): `media_mix` answers each Emitter's readings under `emitters.<emitter ID>.blocks`, and each spawned voice's under its entry of `voices`, as `blocks`. That is one row an audio block, `{t, pitch, gain, pan, sends}`. `t` is the block's first sample in flicks, `pitch` the ratio (1 without doppler), `gain` the distance gain × cone gain, `pan` −1 fully left to 1 fully right, and `sends` `{<bus>: dB}` at the end of the block's ramp, with no entry for a bus it sends nothing to, for the blocks the call's segments cover. Checks read these rows, never a live meter. A synth voice with `doppler` is refused, `bad_media`, naming its strip. A source closing at or past `c` reads the highest ratio, 2, at a positive `scale`, the lowest, 0.5, at a negative one and 1 at 0, and `c` at or below 0 is refused. The warped read takes the nearest sample, without interpolation, so a pitched tone aliases. A seek folds the read position from the strip's start, one step a block. A strip `present::clocked` splits restarts its warp at each piece. A 2D Spawn voice has no place, so `doppler` on one does nothing. A zone send reaches its bus at the time of the voice's own bus, so a zone bus whose inputs arrive later than that bus's hears the voice early by the difference; a doppler voice reads silence past its strip's out point.
+
+**Cost:** `doppler` two evaluations of the source's and the listener's places a block, each block's starting ratio kept from the block before; `zones` two evaluations a block, one box test a zone and one send a bus. Budget class: as the media module.
+
+**It can never:** Take a velocity from a frame's delta; test a zone against the listener's position; filter by a head, walls or reflections; give each player of a split screen a listener
+
+**Lands:** R6, with the media module
+
 #### Analysis bake
 
 **Fields**

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/work.ts": [
+    {
+      "find": [
+        "      const next = approval.agents[list.length % approval.agents.length]!, plan = starts.planHeld(approval, next), held = plan ?? queued;"
+      ],
+      "wrong": [
+        "      const next = approval.agents[list.length % approval.agents.length]!, plan = undefined as string | undefined, held = plan ?? queued;"
+      ]
+    }
+  ]
+}
