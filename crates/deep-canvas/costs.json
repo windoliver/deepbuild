@@ -263,7 +263,8 @@
       "us_per_mb": 0.0454,
       "step_mb": 93.5,
       "us_per_mb_above": 0.06,
-      "source": "measured"
+      "source": "measured",
+      "ns_per_covered_px": 0.0991
     },
     "effects.outline": {
       "ns_per_pass": 10209,
