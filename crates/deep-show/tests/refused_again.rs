@@ -1,0 +1,115 @@
+mod common;
+
+use common::{Side, Store};
+use serde_json::{json, Value};
+
+const DOC: &str = "01JB1790D00000000000000041";
+
+fn world(evidence: &Store, height: u32, quotas: Value) -> Value {
+    json!({"evidence": evidence.0, "record": {}, "packs": [], "quotas": quotas,
+        "sessions": {"alpha": {"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}}},
+        "panels": {"main": {"rect": [0, 0, 320, height]}},
+        "docs": {DOC: {"panel": "main"}}})
+}
+
+fn board(image: &str) -> Value {
+    let license = json!({"id": "cc0", "terms": "CC0 1.0", "shareable": true, "credit": "a #1790 test fixture"});
+    json!({"format": 1, "profile": "board", "title": "Probe", "description": "A probe.", "size": [320, 200],
+        "assets": {"image": {"sha256": image.repeat(64), "license": license}},
+        "items": {"card": {"id": "card", "kind": "rect@1", "name": "card", "order": "a0",
+            "params": {"box": [0, 0, 40, 40], "paint": {"fill": {"role": "ink"}}}}}})
+}
+
+fn shown(document: Value) -> Value {
+    json!({"call": {"call": "deep_show", "session": "alpha", "doc": DOC, "document": document}})
+}
+
+fn set(patch: &str, path: &str, value: Value) -> Value {
+    json!({"call": {"call": "deep_show", "session": "alpha", "doc": DOC, "patch": {
+        "patch": patch, "doc": DOC, "base": 1, "reason": "a test",
+        "ops": [{"op": "set", "id": "card", "path": format!("items/card/{path}"), "value": value}]}}})
+}
+
+fn is_played_again_as_refused(
+    side: &mut Side,
+    call: Value,
+    code: &str,
+    rev: u64,
+    change_the_world: impl FnOnce(&mut Side),
+) {
+    let refused = side.line(call);
+    assert_eq!(refused["reply"]["outcome"], "refused", "{refused}");
+    assert_eq!(refused["reply"]["issues"][0]["code"], code, "{refused}");
+    let widened = set(
+        "01JB1790P00000000000000082",
+        "params/box",
+        json!([0, 0, 50, 40]),
+    );
+    let applied = side.line(widened);
+    assert_eq!(applied["reply"]["outcome"], "applied", "{applied}");
+    assert_eq!(applied["reply"]["rev"], rev, "{applied}");
+
+    change_the_world(side);
+    let held = side.line(json!({"call": {"call": "presented", "doc": DOC}}));
+    let (held, recorded) = (&held["presented"], &applied["presented"]);
+    assert_eq!(
+        (&held["rev"], &held["hash"]),
+        (&recorded["rev"], &recorded["hash"])
+    );
+}
+
+#[test]
+fn a_show_refused_for_a_missing_terminal_recording_stays_refused_and_keeps_its_number_when_played_again() {
+    let recording = format!(
+        "{}\n{}\n",
+        json!({"cols": 20, "rows": 4}),
+        json!({"at": 352_800_000, "text": "step 1\r\n"})
+    );
+    let colors = [
+        "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+    ];
+    let ansi: Vec<String> = ["term_", "term_bright_"]
+        .iter()
+        .flat_map(|set| colors.map(|color| format!("{set}{color}")))
+        .collect();
+    let naming = |sha: &str| {
+        let mut played = board("a");
+        played["transport"] = json!({"span": "3s", "frame_rate": [30, 1]});
+        played["requires"] = json!({"modules": {"cells": "^1"}});
+        played["assets"]["recording"] = json!({"sha256": sha, "license": played["assets"]["image"]["license"]});
+        played["items"]["run"] = json!({"id": "run", "kind": "cells@1", "name": "Test run", "order": "a1", "at": {"pos": [16, 16, 0]},
+            "params": {"size": {"cols": 20, "rows": 4, "cell": [8, 16]},
+                "font": {"family": "mono", "size": 13, "fallback": [], "ligatures": false},
+                "palette": {"fg": "ink", "bg": "ground", "ansi": ansi, "truecolor": true},
+                "play": {"asset": sha, "start": "0s", "in": 0, "rate": [1, 1]}}});
+        played
+    };
+
+    let evidence = Store::new("1790-refused-again");
+    let sha = common::put(&evidence.0, recording.as_bytes());
+    std::fs::remove_file(evidence.0.join(&sha[..2]).join(&sha[2..])).expect("the file goes");
+    let mut side = Side::open(world(&evidence, 200, json!({})));
+    let first = side.line(shown(board("a")));
+    assert_eq!(first["reply"]["outcome"], "presented", "{first}");
+    is_played_again_as_refused(&mut side, shown(naming(&sha)), "unknown_asset", 3, |side| {
+        common::put(&evidence.0, recording.as_bytes());
+        side.takes(world(&evidence, 240, json!({})));
+    });
+}
+
+#[test]
+fn a_patch_over_its_writers_quota_stays_refused_when_played_again_under_a_larger_one() {
+    let evidence = Store::new("1790-refused-patch");
+    let quota = |bytes: u64| json!({"alpha": {"msg_bytes": bytes}});
+    let mut side = Side::open(world(&evidence, 200, quota(400)));
+    let first = side.line(shown(board("a")));
+    assert_eq!(first["reply"]["outcome"], "presented", "{first}");
+    let renamed = set(
+        "01JB1790P00000000000000081",
+        "name",
+        json!("card ".repeat(100)),
+    );
+    is_played_again_as_refused(&mut side, renamed, "too_large", 2, |side| {
+        side.takes(world(&evidence, 200, quota(4000)));
+    });
+}
