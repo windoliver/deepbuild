@@ -187,6 +187,7 @@ fn prefilter(g: &mut G, rgb: &str) -> String {
     let l = g.s("max@1", json!({"a": l, "b": tiny}));
     let w = g.div(&over, &l);
     let one = g.c(json!(1.0));
+    let w = g.s("min@1", json!({"a": w, "b": one}));
     let on = g.s("gt@1", json!({"a": "cut", "b": zero}));
     let w = g.select(&one, &w, &on);
     g.mul(rgb, &w)
