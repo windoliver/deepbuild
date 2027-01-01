@@ -161,7 +161,7 @@ impl crate::hub::Hub<'_> {
         if !hashes(doc, true).iter().any(|(_, _, sha)| newly(sha)) {
             return Vec::new();
         }
-        let what = "the evidence store holds no file with this sha256";
+        let what = "the evidence store holds no file with this sha256 (files named only inside another file are not checked)";
         let mut drawn = hashes(doc, false);
         drawn.extend(takes(doc));
         let shipped = |path: &str, sha: &str| {

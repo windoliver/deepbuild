@@ -19,6 +19,7 @@ A document or a listing the canvas core couldn't write was still answered as `pr
 
 - A file is looked for, not read: one that is there with other bytes passes this check, and `document.closure` compares hashes, so it doesn't find the fault either. Drawing it does.
 - A `deep_show` in a diagnostic mode that is refused after its document became current ([0187](0187-a-refused-deep-show-is-played-again-as-refused.md)) is neither presented nor recorded, and a failed write of its listing isn't noticed. That was so before.
+- This check says nothing of a file named only inside another file, such as a look's texture or a file of a document this one shows, and its message says so. The listing doesn't name those yet; a later slice of #1790 adds them (ADR 0182).
 - Files reached only through a pack's version, and documents the world gives with their stored text, aren't checked here.
 - A call that also asks for a picture of the window (`out`) is answered by a second hub, which isn't held to this: it can be answered as presented and kept as refused. The product's hub sends no such call.
 - An image found in a mesh is put in the store even when the call is a dry run or is refused for something else.
