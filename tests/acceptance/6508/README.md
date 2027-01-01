@@ -25,14 +25,14 @@ every file under those folders. It puts back the `dist` folders it found when it
 
 ## Criteria
 
-| ID | Test, and what it reads | Wrong program | On the base commit |
+| ID | Test, and what it reads | Wrong program | On the base commit `7195dd22ce` |
 |---|---|---|---|
-| `#6508.cdcb9798` | `builds.test.mjs`: every built package began and ended, and two of `alpha`, `beta`, `gamma` were under way at once; second test: `delta` began at or after `alpha` ended | the merge base | both fail at their assertion: no build ran, the script does not exist |
-| `#6508.8c126f50` | `builds.test.mjs`, held to two CPUs: every built package began and ended, and no more than two were under way at any moment | the merge base | fails at its first assertion: no build ran |
-| `#6508.2008b63c` | `builds.test.mjs`: the serial build succeeds, and the files under every package's `dist`, `notes` included, match the serial build's, each differing, missing or extra file named | the merge base | fails at the second assertion: every built file is missing |
-| `#6508.27b11f37` | `builds.test.mjs`, with `alpha` failing: the exit is non-zero, standard error names `packages/alpha`, `delta` never began and has no `dist` | the merge base | fails at its assertion: node's missing-module error names no package |
-| `#6508.d8f727b8` | `lane.test.mjs`, in a temporary copy and a bay: the seven state lines #6499's suite expects, every fixture build ran under `scripts/build-packages.mjs`, and one run of it built more than one package | the merge base | fails at its second assertion: the lane builds with npm, so no build has a builder |
-| `#6508.8ff4fc7a` | `repository.test.mjs`: the serial build succeeds, and the script's files under every `packages/*/dist` match it, each differing, missing or extra file named | the merge base | fails at the second assertion: every built file is missing |
+| `#6508.cdcb9798` | `builds.test.mjs`: every built package began and ended, and two of `alpha`, `beta`, `gamma` were under way at once; second test: `delta` began at or after `alpha` ended | `one-at-a-time`, `dependent-starts-early` | both pass, by reading: the script starts up to the CPU count of packages whose dependencies are built |
+| `#6508.8c126f50` | `builds.test.mjs`, held to two CPUs: every built package began and ended, and no more than two were under way at any moment | `no-cpu-limit` | passes, by reading: no more start than `availableParallelism()` |
+| `#6508.2008b63c` | `builds.test.mjs`: the serial build succeeds, and the files under every package's `dist`, `notes` included, match the serial build's, each differing, missing or extra file named | `cleans-unbuilt-dist`, `reads-no-dependencies` | passes, by reading: each package runs its own `build` with `--if-present`, `delta` after `alpha` |
+| `#6508.27b11f37` | `builds.test.mjs`, with `alpha` failing: the exit is non-zero, standard error names `packages/alpha`, `delta` never began and has no `dist` | `failure-exits-zero`, `builds-dependent-of-failed` | passes, by reading: nothing starts after a failure, which exits 1 naming the folder |
+| `#6508.d8f727b8` | `lane.test.mjs`, in a temporary copy and a bay: the seven state lines #6499's suite expects, every fixture build ran under `scripts/build-packages.mjs`, and one run of it built more than one package | `lane-builds-serially` | passes, by reading: `build()` in `scripts/proof-runs.mjs` runs the script |
+| `#6508.8ff4fc7a` | `repository.test.mjs`: the serial build succeeds, and the script's files under every `packages/*/dist` match it, each differing, missing or extra file named | `one-file-differs` | passes, by reading, if each package's build gives the same bytes in dependency order as alphabetically |
 
 ## Twins
 
@@ -40,12 +40,18 @@ Drafted blind at the base commit `7195dd22ce`, which has `scripts/build-packages
 `lines.json` (`tests/acceptance/1832/README.md`, The line form) and named under its criterion in `twins.json`:
 
 - `one-at-a-time` (`#6508.cdcb9798`): the limit is one build, so no two of `alpha`, `beta`, `gamma` overlap.
-- `dependent-starts-early` (`#6508.cdcb9798`): a package starts once each dependency has begun, so `delta` begins before `alpha` ended.
+- `dependent-starts-early` (`#6508.cdcb9798`): a package starts once each dependency has begun, so `delta` begins
+  before `alpha` ended.
 - `no-cpu-limit` (`#6508.8c126f50`): every ready package starts at once, so three build at once on two CPUs.
-- `cleans-unbuilt-dist` (`#6508.2008b63c`): each package's `dist` is removed before its build, so `packages/notes/dist/notes.txt` is missing.
+- `cleans-unbuilt-dist` (`#6508.2008b63c`): each package's `dist` is removed before its build, so
+  `packages/notes/dist/notes.txt` is missing.
+- `reads-no-dependencies` (`#6508.2008b63c`): a package's `dependencies` are not read, so `delta` builds beside
+  `alpha` and `packages/delta/dist/index.txt` differs.
 - `failure-exits-zero` (`#6508.27b11f37`): a failed build exits 0.
-- `builds-dependent-of-failed` (`#6508.27b11f37`): packages still start after a failure, and a dependency that failed counts as ended, so `delta` builds.
-- `lane-builds-serially` (`#6508.d8f727b8`): `build()` in `scripts/proof-runs.mjs` runs `npm run build --if-present` with `--workspaces` or a `--workspace` per folder, so no fixture build runs under the script.
+- `builds-dependent-of-failed` (`#6508.27b11f37`): packages still start after a failure, and a dependency that failed
+  counts as ended, so `delta` builds.
+- `lane-builds-serially` (`#6508.d8f727b8`): `build()` in `scripts/proof-runs.mjs` runs `npm run build --if-present`
+  with `--workspaces` or a `--workspace` per folder, so no fixture build runs under the script.
 - `one-file-differs` (`#6508.8ff4fc7a`): a line end is appended to `packages/contracts/dist/index.js` after its build.
 
 The job ran none of them: that each test fails on its twins at its assertion is read from the code.
