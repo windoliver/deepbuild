@@ -12,6 +12,8 @@ use serde_json::json;
 const PICTURES: usize = 200;
 const SIZE: [u32; 2] = [1280, 720];
 
+static HELD: std::sync::Mutex<Vec<u128>> = std::sync::Mutex::new(Vec::new());
+
 struct StopsOnDrop<'a>(&'a AtomicBool);
 
 impl Drop for StopsOnDrop<'_> {
@@ -78,7 +80,9 @@ fn ask_for_a_small_buffer_and_wait(device: &Arc<Device>, stopped: &Arc<AtomicBoo
     let (held, until) = (device.clone(), stopped.clone());
     small.slice(..).map_async(wgpu::MapMode::Read, move |_| {
         if thread::current().id() == asking {
+            let began = std::time::Instant::now();
             hold_until_waits_pass(waits(&held), &held, &until);
+            HELD.lock().unwrap().push(began.elapsed().as_micros());
         }
     });
     deep_gpu::wait::poll(&device.device, "acceptance 6635 second thread")
@@ -120,6 +124,14 @@ fn ac1_6885d61b_pictures_drawn_beside_a_second_thread_equal_the_one_drawn_before
         }
         (none, changed)
     });
+    let mut held = HELD.lock().unwrap().clone();
+    held.sort_unstable();
+    let n = held.len();
+    println!(
+        "DIAG {n} callbacks on the second thread, microseconds: least {}, 5th percentile {}, middle {}, most {}; under 200: {}; pictures none {}, changed {}",
+        held[0], held[n / 20], held[n / 2], held[n - 1],
+        held.iter().filter(|h| **h < 200).count(), none.len(), changed.len()
+    );
     assert!(
         none.is_empty() && changed.is_empty(),
         "of {PICTURES} pictures drawn beside the second thread, {} came back as none: {none:?}, and {} with other bytes than the one drawn before it: {changed:?}",
