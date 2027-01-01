@@ -30,7 +30,7 @@ export function turnEnds(count: Counter): void {
 }
 
 export function startBegins(seq: string | undefined, id: string, source: unknown, count: Counter): boolean {
-  return !startsBeforeItsPrompt(seq, id, count) && !(source === 'compact' && count.inTurn === true);
+  return !startsBeforeItsPrompt(seq, id, count) && !(source === 'compact');
 }
 
 function startsBeforeItsPrompt(seq: string | undefined, id: string, count: Counter): boolean {
