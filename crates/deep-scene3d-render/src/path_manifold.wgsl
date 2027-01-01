@@ -212,8 +212,8 @@ fn mf_nearest(ball: vec4<f32>, receiver: vec3<f32>, light: MfLight, chain: MfCha
         let drawn = (start * MF_TRIES + t) * 2u;
         let d = concentric(vec2<f32>(mf_unit(seed, drawn), mf_unit(seed, drawn + 1u))) * ball.w;
         let aim = ball.xyz + f[0] * d.x + f[1] * d.y;
-        let from = select(light.at, aim + toward * (4.0 * ball.w), light.far);
-        let out = mf_out(from, aim, chain);
+        let origin = select(light.at, aim + toward * (4.0 * ball.w), light.far);
+        let out = mf_out(origin, aim, chain);
         let to = receiver - out.at;
         let ahead = dot(to, out.along);
         let off = length(to - out.along * ahead);
