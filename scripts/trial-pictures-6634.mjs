@@ -21,9 +21,10 @@ function world(evidence, quota, height) {
 const shown = (doc, document) => ({ call: { call: 'deep_show', session: 'alpha', doc, document } });
 const patched = (n, base, sets) => ({ call: { call: 'deep_show', session: 'alpha', doc: DOC, patch: {
   patch: `01JB1790P0000000000000008${n}`, doc: DOC, base, reason: 'a picture',
-  ops: sets.map(([path, value]) => ({ op: 'set', id: 'card', path: `items/card/${path}`, value })) } } });
-const board = { format: 1, profile: 'board', title: 'A card', description: 'One card.', size: SIZE,
-  items: { card: { id: 'card', kind: 'rect@1', name: 'card', order: 'a0', params: { box: [60, 60, 120, 100], paint: { fill: { role: 'ink' } } } } } };
+  ops: sets.map(([id, path, value]) => ({ op: 'set', id, path: `items/${id}/${path}`, value })) } } });
+const card = (id, order, box) => ({ id, kind: 'rect@1', name: id, order, params: { box, paint: { fill: { role: 'ink' } } } });
+const board = { format: 1, profile: 'board', title: 'Two cards', description: 'Two cards.', size: SIZE,
+  items: { card: card('card', 'a0', [40, 40, 120, 100]), other: card('other', 'a1', [40, 200, 120, 80]) } };
 function box(size, look) {
   const item = (id, kind, params) => ({ id, name: id, kind, order: id, params });
   const document = { format: 1, profile: 'scene', title: 'A box', description: 'A box a picture shows.', size: SIZE, camera: 'cam', requires: { modules: { scene3d: '^1' } },
@@ -53,10 +54,10 @@ async function played(core, evidence, calls) {
 const chalk = readFileSync(chalkFile);
 const cases = {
   'refused-change': (evidence) => [
-    world(evidence, 400, SIZE[1]), shown(DOC, board),
-    patched(1, 1, [['params/paint/fill/role', 'accent'], ['name', 'card '.repeat(100)]]),
-    patched(2, 1, [['params/box', [60, 60, 240, 160]]]),
-    world(evidence, 4000, SIZE[1]), patched(3, 2, [['params/box', [60, 60, 360, 200]]]),
+    world(evidence, 800, SIZE[1]), shown(DOC, board),
+    patched(1, 1, [['other', 'params/box', [320, 200, 120, 80]], ['other', 'name', 'other '.repeat(150)]]),
+    patched(2, 1, [['card', 'params/box', [40, 40, 200, 100]]]),
+    world(evidence, 4000, SIZE[1]), patched(3, 2, [['card', 'params/box', [40, 40, 280, 100]]]),
   ],
   'refused-look': (evidence) => [
     world(evidence, 100000, SIZE[1]), shown(DOC, box([1, 1, 1])), shown(OTHER, box([1, 1, 1], sha(chalk))),
