@@ -1159,7 +1159,7 @@ export class GateRunner {
   }
   /** A slow check takes its queued place; the held place an older snapshot had for it starts now, by `by`. */
   private place(session: string, e: Entry, by: StartedBy, writes: Promise<void>[]): void {
-    const key = placeOf({ session, task: this.claimOf(e.claim)!.task }, e.check.check);
+    const key = `${placeOf({ session, task: this.claimOf(e.claim)!.task }, e.check.check)}\0${e.claim}`;
     const older = this.holding.get(key);
     if (older) {
       this.holding.delete(key);
