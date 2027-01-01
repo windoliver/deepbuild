@@ -232,22 +232,15 @@ impl<'a> Hub<'a> {
     /// A document's current revision: a shared document's, or a session's. A view of the record
     /// has no revisions (Revision), so it is no deliverable a verdict can be keyed by.
     pub(crate) fn current_of(&self, doc: &str) -> Option<Current<'_>> {
-        if let Some(shared) = self.shared.get(doc) {
-            if shared.doc.get("source").is_some() {
-                return None;
-            }
-            let k = shared.revs.len().checked_sub(1)?;
-            return Some(Current {
-                rev: shared.current().rev,
-                hash: shared.hash(k, &self.startup.sealed),
-                doc: &shared.doc,
-            });
-        }
-        let row = self.current(doc)?;
+        let (rev, form) = self.current_unhashed(doc)?;
+        let hash: &str = match self.shared.get(doc) {
+            Some(shared) => shared.hash(shared.revs.len() - 1, &self.startup.sealed),
+            None => &self.current(doc)?.hash,
+        };
         Some(Current {
-            rev: row.rev,
-            hash: &row.hash,
-            doc: &row.doc,
+            rev,
+            hash,
+            doc: form,
         })
     }
 
