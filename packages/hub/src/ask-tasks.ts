@@ -827,7 +827,7 @@ export class AskTasks {
   private async wentOnAfter(session: string): Promise<() => Promise<boolean>> {
     const [stop] = (await this.o.raw(`SELECT MAX(log_pos) AS pos FROM events WHERE session_id = ? AND kind = 'agent.stop' AND json_extract(data, '$.child') IS NULL`, [session])) as { pos: number | null }[];
     const reads = [...READS].map((k) => `'${sql(k)}'`).join(', ');
-    return async () => ((await this.o.raw(`SELECT 1 FROM events WHERE session_id = ? AND kind = 'tool.before' AND log_pos > ? AND json_extract(data, '$.kind') NOT IN (${reads}) AND NOT (json_extract(data, '$.kind') = 'mcp' AND json_extract(data, '$.server') = 'deep') LIMIT 1`, [session, stop?.pos ?? 0])) as unknown[]).length > 0;
+    return async () => ((await this.o.raw(`SELECT 1 FROM events WHERE session_id = ? AND kind IN ('tool.before', 'user.ask') AND log_pos > ? AND (${reads.length} > 0) LIMIT 1`, [session, stop?.pos ?? 0])) as unknown[]).length > 0;
   }
   private async judge(session: string, agent: string, from: string, task_ref: string, existing?: string, joins = existing !== undefined, wentOn?: () => Promise<boolean>): Promise<string> {
     const cwd = await this.homeOf(task_ref, from);
