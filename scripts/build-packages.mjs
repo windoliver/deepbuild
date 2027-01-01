@@ -23,7 +23,7 @@ const manifests = new Map(folders.map((folder) => [folder, manifestOf(folder)]))
 const folderOf = new Map([...manifests].map(([folder, { name }]) => [name, folder]));
 const needs = new Map(chosen.map((folder) => [folder, new Set(['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].flatMap((field) => Object.keys(manifests.get(folder)[field] ?? {})).map((name) => folderOf.get(name)).filter((other) => other && other !== folder && chosen.includes(other)))]));
 
-const limit = 1;
+const limit = availableParallelism();
 const waiting = new Set(chosen), running = new Map(), built = new Set(), failed = [];
 
 const ownLines = (chunks) => Buffer.concat(chunks).toString('utf8').split('\n').map((line) => line.trim()).filter((line) => line && !/^(?:>|npm (?:error|ERR!|warn|WARN|notice)\b)/.test(line));
