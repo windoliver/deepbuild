@@ -352,6 +352,9 @@ workloads['costs-covered'] = () => {
   const machine = fingerprint();
   if (process.platform !== 'darwin') throw Error('the particles pass is timed on a Mac');
   const file = JSON.parse(readFileSync(COSTS, 'utf8'));
+  const write = process.argv.includes('--write');
+  const { model, chip } = file.fingerprint;
+  if (write && (machine.model !== model || machine.chip !== chip)) throw Error(`${COSTS} was measured on a ${model} (${chip}); this is a ${machine.model} (${machine.chip})`);
   const dir = mkdtempSync(join(tmpdir(), 'deep-canvas-bench-'));
   let covered;
   try {
@@ -360,9 +363,7 @@ workloads['costs-covered'] = () => {
     rmSync(dir, { recursive: true, force: true });
   }
   console.log(JSON.stringify({ fingerprint: machine, ...covered }));
-  if (process.argv.includes('--write')) {
-    const { model, chip } = file.fingerprint;
-    if (machine.model !== model || machine.chip !== chip) throw Error(`${COSTS} was measured on a ${model} (${chip}); this is a ${machine.model} (${machine.chip})`);
+  if (write) {
     file.terms[PARTICLES].ns_per_covered_px = covered.ns_per_covered_px;
     writeFileSync(COSTS, `${JSON.stringify(file, null, 2)}\n`);
   }

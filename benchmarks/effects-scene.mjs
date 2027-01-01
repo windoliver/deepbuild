@@ -77,7 +77,7 @@ export function effectTimes(run, dir, size, document = effectsDoc(size)) {
 }
 
 export function frameGpuNs(run, dir, size, document) {
-  const frames = timedFrames(run, dir, size, document).map((f) => f.gpu_ms * 1e6);
+  const frames = timedFrames(run, dir, size, document).map((f) => (typeof f.gpu_ms === 'number' ? f.gpu_ms * 1e6 : NaN));
   if (!frames.every(Number.isFinite)) throw Error('deep-gpu view3d gave a frame without its GPU time');
   return median(frames);
 }
