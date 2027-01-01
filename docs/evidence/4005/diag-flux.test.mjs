@@ -143,3 +143,26 @@ for (const [name, sphere, path, planted] of FLOOR) {
     console.log(`DIAG floor ${name}: whole ${fmt(flux(f, area)[1])} lm; within ${rings.join(', ')} lm; ${seconds} s`);
   });
 }
+
+function coreSpread(path) {
+  const cell = (2 * R) / 256;
+  const core = [];
+  for (let v = 0; v < 256; v++) for (let u = 0; u < 256; u++) if (Math.hypot(-R + (u + 0.5) * cell, -R + (v + 0.5) * cell) <= 0.25 * R) core.push(v * 256 + u);
+  const runs = Array.from({ length: 16 }, (_, k) => {
+    const doc = floorDoc('marked'); doc.seed = 4005 + k;
+    return irradiance(`core-${k}`, doc, [['floor', '+y', 256]], path).faces[0].cells;
+  });
+  let variance = 0; let mean = 0;
+  for (const k of core) {
+    const values = runs.map((c) => (c[k * 3] + c[k * 3 + 1] + c[k * 3 + 2]) / 3);
+    const m = values.reduce((a, b) => a + b, 0) / values.length;
+    variance += values.reduce((a, b) => a + (b - m) ** 2, 0) / (values.length - 1);
+    mean += m;
+  }
+  return { variance: variance / core.length, mean: mean / core.length };
+}
+test('the caustic core over 16 seeds at 64 samples, with caustics and unguided', () => {
+  const guided = coreSpread({ samples: 64, caustics: CAUSTICS });
+  const unguided = coreSpread({ samples: 64 });
+  console.log(`DIAG core: caustics mean ${fmt(guided.mean)} lx variance ${fmt(guided.variance)}; unguided mean ${fmt(unguided.mean)} lx variance ${fmt(unguided.variance)}; ratio ${fmt(unguided.variance / guided.variance)}`);
+});
