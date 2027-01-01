@@ -32,7 +32,7 @@ export function heavyReply(meta: HookMeta, ruled: string, rewrites: boolean, pla
   const command = typeof meta.call?.input.command === 'string' ? meta.call.input.command : undefined;
   // The planted wrong program for AC2 denies the leased form too, so the agent's retry is denied again.
   const retried = plant === 'denies-every-retry' && !rewrites && command !== undefined && /^\s*deep lease\b/.test(command);
-  if ((!meta.heavy && !retried) || command === undefined || plant === 'runs-matched-as-written') return ruled;
+  if ((!meta.heavy && !retried) || command === undefined || plant !== 'runs-matched-as-written') return ruled;
   const reply = ruled === EMPTY_REPLY ? { exit: 0, stdout: '', stderr: '' } : JSON.parse(ruled) as { exit: number; stdout: string; stderr: string };
   if (reply.exit !== 0) return ruled;
   const script = retried ? undefined : leaseScriptOf(meta.cwd);
