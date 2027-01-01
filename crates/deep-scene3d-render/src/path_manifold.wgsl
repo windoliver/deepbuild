@@ -539,7 +539,7 @@ fn mf_sum(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3<f32
         let out = lit(o, toward, select(reach * 0.9999, 1e30, light.far), li.info.y, depth, sample, look.arrived, TINTS, false);
         let add = seen * out.through * mf_passes(chain, walk, p, channel) * from_light * weight;
         var share = 1.0;
-        if chance > 0.0 && mf_shared && weight > 0.0 {
+        if chance > 0.0 && mf_shared && weight > 0.0 && params.caustics.w == 0u {
             share = power_heuristic(chance / weight, bsdf_eval(b, wo, to_local(frame, normalize(walk.at[0] - p))).w);
         }
         total += add * share;
