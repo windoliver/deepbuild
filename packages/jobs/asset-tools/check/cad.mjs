@@ -42,8 +42,8 @@ function nodesOf(bytes) {
       const idx = p.indices === undefined ? Array.from({ length: pos.length / 3 }, (_, i) => i) : Array.from(readAccessor(glb, p.indices).values);
       const from = faces.length;
       for (let t = 0; t + 2 < idx.length; t += 3) faces.push([base + idx[t], base + idx[t + 1], base + idx[t + 2]]);
-      groups.push({ part: p.extras?.part, from, to: faces.length });
       const factor = p.material === undefined ? undefined : glb.json.materials?.[p.material]?.pbrMetallicRoughness?.baseColorFactor ?? [1, 1, 1, 1];
+      groups.push({ part: p.extras?.part, from, to: faces.length, color: factor ? hexOf(factor) : null });
       colors.add(factor ? hexOf(factor) : null);
     }
     out.push({ name: node.name ?? '', mesh: node.mesh, meshName: mesh.name, points, faces, groups, colors: [...colors] });
@@ -56,7 +56,11 @@ function bodiesOf(nodes, known) {
   for (const node of nodes) for (const g of node.groups) {
     const id = g.part ?? (known.has(node.name) || node.meshName === undefined ? node.name : node.meshName);
     const key = `${node.mesh}/${id}`;
-    if (!seen.has(key)) seen.set(key, { id, node: node.name, points: node.points, faces: node.faces.slice(g.from, g.to) });
+    const body = seen.get(key) ?? { id, at: node, points: node.points, faces: [], colors: [] };
+    if (body.at !== node) continue;
+    body.faces.push(...node.faces.slice(g.from, g.to));
+    body.colors.push(g.color);
+    seen.set(key, body);
   }
   return [...seen.values()];
 }
@@ -158,7 +162,8 @@ export function meshHolds(params, mesh, reportBytes) {
     if (!(exact.volume > 0 && exact.area > 0 && exact.accuracy > 0 && exact.accuracy <= 1e-6)) found.push(`tessellate.mesh: the report gives the solid body ${body.id} no exact volume and area at a relative accuracy of 1e-6 or finer`);
     else {
       const { volume } = measure(body.points, body.faces);
-      const bound = exact.accuracy * exact.volume + measured * exact.area;
+      const rounding = Math.max(...corners.flat().map(Math.abs)) * 2 ** -23;
+      const bound = exact.accuracy * exact.volume + (measured + rounding) * exact.area;
       if (Math.abs(volume - exact.volume) > bound) found.push(`tessellate.mesh: the body ${body.id}'s mesh holds ${volume.toPrecision(6)} m³, and its exact volume is ${exact.volume.toPrecision(6)} m³: ${Math.abs(volume - exact.volume).toPrecision(3)} m³ apart, past the bound ${bound.toPrecision(3)} m³`);
     }
     const open = openEdge(body.points, body.faces, Math.max(diagonal * 1e-7, 1e-12));
@@ -187,7 +192,8 @@ export function shadingHolds(mesh, reportBytes, plant) {
   for (const a of answer.added) {
     const node = nodes.find((n) => n.name === a.part);
     const bodies = node ? bodiesOf([node], parts) : [];
-    if (a.defect === 'boundary_edges' && bodies.length && bodies.every((b) => parts.get(b.id)?.solid === false)) continue;
+    const sheet = (p) => parts.get(node.groups[p]?.part ?? bodies[0]?.id)?.solid === false;
+    if (a.defect === 'boundary_edges' && node && a.ids.every((id) => sheet(Number(id.split(':')[0])))) continue;
     const faces = new Set();
     if (node && /_faces$/.test(a.defect)) for (const id of a.ids) {
       const [p, f] = id.split(':').map(Number);
@@ -196,7 +202,7 @@ export function shadingHolds(mesh, reportBytes, plant) {
       const face = faceOf(parts.get(body?.id), corners);
       if (face) faces.add(`${body.id}#${face}`);
     }
-    found.push(`geometry.shading: the part ${a.part} holds ${a.defect} ${a.count} at ${a.ids.join(', ')}${faces.size ? `, on the face ${[...faces].join(', ')}` : ''}, and a tessellate job's input has no mesh and so no defect`);
+    found.push(`geometry.shading: tessellate's output ${a.output} ${a.part} adds ${a.defect} ${a.input} → ${a.count} at ${a.ids.join(', ')}${faces.size ? `, on the face ${[...faces].join(', ')}` : ''}, and a tessellate job's input has no mesh and so no defect`);
   }
   return { found, readings };
 }
@@ -226,12 +232,13 @@ export function lookHolds(params, mesh, reportBytes, lookBytes, named) {
   const look = JSON.parse(Buffer.from(lookBytes).toString('utf8'));
   const found = [];
   const colors = new Set();
-  for (const node of nodesOf(mesh)) {
-    const part = (report?.parts ?? []).find((p) => p.id === node.name);
-    for (const c of node.colors) if (c) colors.add(c);
-    const own = node.colors.find(Boolean) ?? null;
+  const nodes = nodesOf(mesh);
+  for (const node of nodes) for (const c of node.colors) if (c) colors.add(c);
+  for (const body of bodiesOf(nodes, reportOf(reportBytes))) {
+    const part = (report?.parts ?? []).find((p) => p.id === body.id);
+    const own = body.colors.find(Boolean) ?? null;
     const said = typeof part?.color === 'string' ? part.color.toLowerCase() : null;
-    if (part && said !== own) found.push(`tessellate.look: the part ${node.name}'s mesh is colored ${own}, and the report says ${part.color}`);
+    if (part && said !== own) found.push(`tessellate.look: the part ${body.id}'s mesh is colored ${own}, and the report says ${part.color}`);
   }
   let def;
   if (params.look !== 'generated') {
