@@ -140,6 +140,40 @@ mod tests {
         assert_eq!(made.as_deref(), Some(THREAD));
     }
 
+    struct LetGoAt(Arc<Mutex<()>>);
+
+    impl Drop for LetGoAt {
+        fn drop(&mut self) {
+            drop(self.0.lock());
+        }
+    }
+
+    #[test]
+    fn settle_waits_until_a_value_nobody_kept_is_let_go() {
+        let [made, gone] = [(); 2].map(|_| Arc::new(Mutex::new(())));
+        let (making, held) = (made.lock().unwrap(), gone.lock().unwrap());
+        let (opened, value) = (made.clone(), LetGoAt(gone.clone()));
+        drop(later(move || {
+            drop(opened.lock());
+            value
+        }));
+        drop(making);
+        let (tx, settled) = std::sync::mpsc::channel();
+        let settling = std::thread::spawn(move || {
+            settle();
+            tx.send(()).unwrap();
+        });
+        assert!(
+            settled
+                .recv_timeout(std::time::Duration::from_millis(300))
+                .is_err(),
+            "settle returned before the value was let go"
+        );
+        drop(held);
+        settled.recv().unwrap();
+        settling.join().unwrap();
+    }
+
     #[test]
     fn a_device_is_let_go_only_once_the_pipelines_made_beside_it_are_made() {
         let gpu = crate::device::Gpu::open(crate::device::Backend::Noop).expect("the noop device");
