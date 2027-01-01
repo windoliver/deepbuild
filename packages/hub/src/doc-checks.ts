@@ -71,9 +71,9 @@ export async function withUnproven(record: Pick<RecordStore, 'raw'>, claim: stri
   const rows = (await record.raw(`SELECT r.check_id AS check_id, json_extract(f.data, '$.findings') AS findings FROM runs r
     JOIN events s ON s.ts = r.started AND s.subject = 'run:' || r.id AND +s.kind = 'run.started' AND s.writer = 'core'
     JOIN events f ON f.ts = r.ended AND f.subject = 'run:' || r.id AND +f.kind = 'run.finished' AND f.writer = 'core'
-    WHERE r.id IN (SELECT id FROM runs WHERE claim_id = ? UNION SELECT substr(value, 5) FROM json_each(?))
+    WHERE r.id IN (SELECT id FROM runs WHERE claim_id = ?)
       AND json_extract(s.data, '$.command') LIKE '% doc:%' AND EXISTS (SELECT 1 FROM json_each(s.data, '$.withheld') w WHERE w.value = 'spec')
-    ORDER BY r.id IN (SELECT substr(value, 5) FROM json_each(?)), f.log_pos`, [claim.slice('claim:'.length), counted, counted])) as { check_id: string; findings: string | null }[];
+    ORDER BY r.id IN (SELECT substr(value, 5) FROM json_each(?)), f.log_pos`, [claim.slice('claim:'.length), counted])) as { check_id: string; findings: string | null }[];
   const last = new Map(rows.map((r) => [r.check_id, JSON.parse(r.findings ?? '[]') as string[]]));
   const named = [...last.keys()].sort().flatMap((check) => last.get(check)!.flatMap(unprovenIn));
   const unproven = [...new Map(named.map((u) => [JSON.stringify([u.doc, u.entry, u.input]), u])).values()];
