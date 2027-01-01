@@ -96,21 +96,31 @@ fn a_refused_shows_look_dresses_no_document_shown_after_it() {
     names_no_session_look(&shown(&mut side, PLAIN, &box_scene("Plain", None)));
 }
 
-#[test]
-fn a_refused_shows_look_dresses_no_document_when_it_arrives_and_the_calls_are_played_again() {
-    for refused in [NAMED, PLAIN] {
-        let store = Store::new(&format!("1790-late-look-{refused}"));
-        let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
-        let sha = store.keep(&chalk);
-        std::fs::remove_file(store.0.join(&sha[..2]).join(&sha[2..])).expect("the file goes");
-        let mut side = Side::open(panels(&store, 240));
-        let mut plain = box_scene("Plain", None);
-        names_no_session_look(&shown(&mut side, PLAIN, &plain));
-        is_refused(&shown(&mut side, refused, &box_scene("Chalk", Some(&sha))));
+fn leaves_its_look_to_no_document_when_it_arrives_and_the_calls_are_played_again(refused: &str) {
+    let store = Store::new(&format!("1790-late-look-{refused}"));
+    let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
+    let sha = store.keep(&chalk);
+    std::fs::remove_file(store.0.join(&sha[..2]).join(&sha[2..])).expect("the file goes");
+    let mut side = Side::open(panels(&store, 240));
+    let mut plain = box_scene("Plain", None);
+    names_no_session_look(&shown(&mut side, PLAIN, &plain));
+    let answer = shown(&mut side, refused, &box_scene("Chalk", Some(&sha)));
+    is_refused(&answer);
+    let issues = answer["reply"]["issues"].to_string();
+    assert!(issues.contains("look/asset"), "{answer}");
 
-        store.keep(&chalk);
-        side.takes(panels(&store, 200));
-        plain["items"]["box"]["params"]["size"] = json!([2, 1, 1]);
-        names_no_session_look(&shown(&mut side, PLAIN, &plain));
-    }
+    store.keep(&chalk);
+    side.takes(panels(&store, 200));
+    plain["items"]["box"]["params"]["size"] = json!([2, 1, 1]);
+    names_no_session_look(&shown(&mut side, PLAIN, &plain));
+}
+
+#[test]
+fn a_look_that_arrives_after_its_show_was_refused_dresses_no_other_document() {
+    leaves_its_look_to_no_document_when_it_arrives_and_the_calls_are_played_again(NAMED);
+}
+
+#[test]
+fn a_look_that_arrives_after_its_show_was_refused_does_not_dress_that_documents_next_revision() {
+    leaves_its_look_to_no_document_when_it_arrives_and_the_calls_are_played_again(PLAIN);
 }

@@ -17,6 +17,6 @@ The canvas core keeps the calls it has played and plays them again, on a fresh h
 
 ## Consequences
 
-- This changes a first play too. Before this record, a document that names no look was drawn in the look of whichever document had been refused before it.
+- This changes a first play too. Before this record, a document that names no look could be drawn in the look a refused document named.
 - An agent whose call was refused sends it again once the cause is gone. Nothing applies by itself.
 - The design says a patch refused with `not_your_layer` leaves a suggestion on your item, which only your gesture applies. Nothing in the canvas core keeps such a suggestion yet. One that does has to keep it apart from the played calls.
