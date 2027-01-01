@@ -212,7 +212,7 @@ impl Hub<'_> {
         let row = self.current(doc)?;
         let kinds = self.startup.sealed.kinds();
         let canonical = canonical_in(&row.doc, &kinds).ok()?;
-        let hash = evidence::put(&self.scenario.evidence, canonical.bytes.as_bytes()).ok()?;
+        let hash = self.kept(canonical.bytes.as_bytes())?;
         let items: Vec<&String> = row.doc["items"].as_object()?.keys().collect();
         let panel = self.scenario.docs.get(doc)?;
         let rect = self.slot(panel)?;
