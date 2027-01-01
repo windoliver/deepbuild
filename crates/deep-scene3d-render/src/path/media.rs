@@ -54,7 +54,12 @@ fn pack_bricks(rows: &mut Vec<[u32; 4]>, b: &Bricks) {
     padded(rows, b.slots.iter().map(held));
     padded(rows, bits(&b.bounds));
     let pairs = b.halves.as_chunks::<2>().0;
-    padded(rows, pairs.iter().map(|[a, b]| u32::from(*b) << 16 | u32::from(*a)));
+    padded(
+        rows,
+        pairs
+            .iter()
+            .map(|[a, b]| u32::from(*b) << 16 | u32::from(*a)),
+    );
 }
 
 fn header(m: &Medium, share: f64) -> [[f32; 4]; ROWS] {
@@ -135,7 +140,8 @@ impl Media {
             ..Media::default()
         };
         for m in &media {
-            out.rows.extend(header(m, share).map(|row| row.map(f32::to_bits)));
+            out.rows
+                .extend(header(m, share).map(|row| row.map(f32::to_bits)));
         }
         for (k, m) in media.iter().enumerate() {
             let from = out.rows.len();
