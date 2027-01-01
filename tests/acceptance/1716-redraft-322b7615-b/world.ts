@@ -33,6 +33,7 @@ function startHub(h: Home): Promise<void> {
   let out = '';
   child.stderr!.setEncoding('utf8').on('data', (d: string) => (out += d));
   return new Promise((resolve, reject) => {
+    // deadline: the hub gets 120 s to print its ready line, so one that never starts blocks the test instead of hanging it
     const timer = setTimeout(() => reject(Error(`BLOCKED: \`deep hub run\` printed no ready line within 120 s: ${out.slice(0, 2000)}`)), 120_000);
     let first = '';
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
@@ -54,6 +55,7 @@ function sayToBox(h: Home, params: Line): Promise<Line> {
     let buffer = '';
     let greeted = false;
     const finish = (error: Error | undefined, result?: Line) => { clearTimeout(timer); sock.destroy(); if (error) reject(error); else resolve(result!); };
+    // deadline: box.say gets APPROVAL_MS to reply, so a hub that never answers fails the test instead of hanging it
     const timer = setTimeout(() => finish(Error(`no reply to box.say within ${APPROVAL_MS} ms`)), APPROVAL_MS);
     sock.setEncoding('utf8');
     sock.on('error', (error) => finish(error));
