@@ -3,10 +3,9 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect } from 'vitest';
+import { afterEach, expect, vi } from 'vitest';
 import type { RecordedRun } from '@deepbuild/gate';
 import type { Connection } from '@deepbuild/record';
-import { sleep } from '../../../tests/acceptance/29/h-d.ts';
 import { GateRunner, type GateOptions } from '../src/gate-runner.js';
 
 const dirs: string[] = [];
@@ -14,7 +13,7 @@ afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, f
 
 const EMPTY = createHash('sha256').update('').digest('hex');
 const check = { check: 'slow-check', command: 'sh slow-check', covers: ['R1'], depth: 'unit' as const, on_base: 'passes' as const, asserts: [] };
-export const until = async (test: () => boolean) => { const end = Date.now() + 1000; while (!test() && Date.now() < end) await sleep(20); };
+export const until = (test: () => boolean) => vi.waitFor(() => { if (!test()) throw Error('not yet'); }, { timeout: 1000, interval: 20 }).catch(() => undefined);
 
 function worktree(): string {
   const dir = mkdtempSync(join(tmpdir(), 'carry-'));

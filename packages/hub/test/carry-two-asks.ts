@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  allEvents, askNamed, BEHAVIOR, draftFor, lastPos, lockedFor, makeWorld, QUESTION, req, said, Session, settle, sleep, startHub, taskOf, type Ev, type Hub,
+  allEvents, askNamed, BEHAVIOR, draftFor, lastPos, lockedFor, makeWorld, QUESTION, req, said, Session, settle, startHub, taskOf, type Ev, type Hub,
 } from '../../../tests/acceptance/29/h-d.ts';
 import { approveChecks } from './approve-checks.js';
 
@@ -14,20 +14,11 @@ const SECOND = 'make the auth middleware log every rejected token';
 const runsFor = (events: readonly Ev[], claim: string) => events.filter((e) => e.kind === 'run.started' && e.data.claim === claim);
 const verdictsFor = (events: readonly Ev[], claim: string) => events.filter((e) => e.kind === 'verdict.made' && (e.subject === claim || e.data.claim === claim));
 
-async function quiet(hub: Hub, claim: string): Promise<Ev[]> {
-  const deadline = Date.now() + 120_000;
-  let seen = -1;
-  while (Date.now() < deadline) {
-    const events = await allEvents(hub);
+function quiet(hub: Hub, claim: string): Promise<Ev[]> {
+  return settle(hub, (events) => {
     const finished = new Set(events.filter((e) => e.kind === 'run.finished').map((e) => String(e.data.run)));
-    const runs = runsFor(events, claim);
-    const mine = runs.length + verdictsFor(events, claim).length;
-    const done = verdictsFor(events, claim).length > 0 && runs.every((r) => finished.has(String(r.data.run)));
-    if (done && mine === seen) return events;
-    seen = done ? mine : -1;
-    await sleep(2000);
-  }
-  return allEvents(hub);
+    return verdictsFor(events, claim).length > 0 && runsFor(events, claim).every((r) => finished.has(String(r.data.run)));
+  }, 120_000);
 }
 
 async function stopFor(hub: Hub, s: Session, task: string, words: string): Promise<string> {
