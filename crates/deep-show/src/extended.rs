@@ -67,9 +67,48 @@ pub(crate) fn hashes_in_items(doc: &Value) -> Vec<(String, String, String)> {
     out
 }
 
+const HOLD_NO_FILES: [&str; 6] = ["audit", "brief", "checks", "data", "record", "source"];
+
+const SAID_OF_A_RECORD: [&str; 4] = ["license", "made_by", "sha256", "source"];
+
+const WORDS: [&str; 7] = ["credit", "description", "id", "name", "say", "text", "title"];
+
+fn holds_words(doc: &Value, path: &str) -> bool {
+    let (item, field) = path.rsplit_once("/params/").unwrap_or(("", path));
+    let steps: Vec<&str> = field.split('/').collect();
+    match steps[..] {
+        ["text" | "alt" | "domain", ..] | ["raw"] | ["graph", .., "a" | "b"] => true,
+        ["columns", column, ref cell @ ..] => {
+            let words = match cell {
+                ["const"] => true,
+                ["data", at] => at.parse::<usize>().is_ok(),
+                _ => false,
+            };
+            let read = doc.pointer(&format!("/{item}/params/encode/asset/column"));
+            words && column != "asset" && read.and_then(Value::as_str) != Some(column)
+        }
+        ["assets", _, said, ..] => SAID_OF_A_RECORD.contains(&said),
+        ["worlds", .., "source"] => true,
+        ["variants", .., "value"] => {
+            let sets = path.strip_suffix("value").unwrap_or_default();
+            let sets = doc.pointer(&format!("/{sets}path"));
+            sets.and_then(Value::as_str)
+                .is_some_and(|path| !path.starts_with("variants") && holds_words(doc, path))
+        }
+        [.., last] => WORDS.contains(&last),
+        [] => false,
+    }
+}
+
 pub(crate) fn files_by_hash(doc: &Value) -> Vec<(String, String)> {
-    let found = hashes_in_items(doc).into_iter();
-    found.map(|(_, path, sha)| (path, sha)).collect()
+    let mut out = Vec::new();
+    for (section, v) in doc.as_object().into_iter().flatten() {
+        if !HOLD_NO_FILES.contains(&section.as_str()) {
+            walk(v, "", &mut section.clone(), &mut out);
+        }
+    }
+    let found = out.into_iter().map(|(_, path, sha)| (path, sha));
+    found.filter(|(path, _)| !holds_words(doc, path)).collect()
 }
 
 /// Every hash a document names, with the item that names it ("" for the envelope) and its path:
@@ -347,7 +386,8 @@ mod tests {
             "worlds": {"yard": {"shapes": {"block": {"from": {"asset": sha}}},
                 "ragdolls": {"doll": {"profile": sha}}, "breakables": {"pane": {"pieces": sha}}}},
             "assets": {"rig": {"sha256": sha, "bone_map": sha}, "voice": {"sha256": sha, "attached": [sha]}},
-            "variants": {"night": {"ops": [{"path": "items/lamp/params/emission", "value": sha}]}},
+            "variants": {"night": {"ops": [{"path": "items/lamp/params/emission", "value": sha},
+                {"path": "variants/night/ops/1/value", "value": sha}]}},
             "strips": {"voice": {"src": sha}},
         });
         let mut found = paths(&doc);
@@ -365,6 +405,7 @@ mod tests {
                 "items/unit/lod/bands/0/params/image/assets/any",
                 "strips/voice/src",
                 "variants/night/ops/0/value",
+                "variants/night/ops/1/value",
                 "worlds/yard/breakables/pane/pieces",
                 "worlds/yard/ragdolls/doll/profile",
                 "worlds/yard/shapes/block/from/asset",
