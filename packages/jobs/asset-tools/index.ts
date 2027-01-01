@@ -269,11 +269,11 @@ const files = (v: unknown): Buffer[] => (Array.isArray(v) ? v : []).map((x) => B
 async function cadJob(deep: any): Promise<void> {
   await deep.registerCheck('tessellate.frame', meshCheck('tessellate.frame', (p, s) => frameHolds(p, bytes(s.job?.inputs?.file), bytes(s.outputs?.mesh))));
   await deep.registerCheck('tessellate.mesh', meshCheck('tessellate.mesh', (p, s) => meshHolds(p, bytes(s.outputs?.mesh), bytes(s.outputs?.report))));
-  await deep.registerCheck('tessellate.geometry.shading', meshCheck('tessellate.geometry.shading', (_p, s) => shadingHolds(bytes(s.outputs?.mesh), bytes(s.outputs?.report), s.job?.plant)));
+  await deep.registerCheck('tessellate.shading', meshCheck('tessellate.shading', (_p, s) => shadingHolds(bytes(s.outputs?.mesh), bytes(s.outputs?.report), s.job?.plant)));
   await deep.registerCheck('tessellate.look', meshCheck('tessellate.look', (p, s) => lookHolds(p, bytes(s.outputs?.mesh), bytes(s.outputs?.report), bytes(s.outputs?.look), files(s.job?.inputs?.look))));
   await deep.registerJob('tessellate', {
     schema: { params: TESSELLATE, inputs: { file: { media: 'application/octet-stream' }, look: { ...JSON_FILE, many: true } } },
-    outputs: { mesh: GLB, report: JSON_FILE, look: JSON_FILE }, key: ['tool', 'params', 'inputs'], output_checks: ['tessellate.mesh', 'tessellate.frame', 'tessellate.geometry.shading', 'tessellate.look'],
+    outputs: { mesh: GLB, report: JSON_FILE, look: JSON_FILE }, key: ['tool', 'params', 'inputs'], output_checks: ['tessellate.mesh', 'tessellate.frame', 'tessellate.shading', 'tessellate.look'],
     qualification: { fixtures: [{ name: 'cube-1in', params: { from: 'step' }, inputs: { file: fixture('cube-1in.step') }, expect: {} }] }, outside: true,
   });
 }
