@@ -142,7 +142,7 @@ A TLA+ model of an agent drawing through `deep_show` (`packages/hub/src/{tools,m
 - `ListsOnRequest`: a group is listed once the agent calls one of its tools or reads a guide that names one.
 - `CoreTokens`, `CanvasTokens`, `DriveTokens`, `HostsTokens`, `Budget`: the tokens of the core list with the core skill and of each group's tools, as `gpt-tokenizer` 4.0.0 `o200k_base` counts them, and the 2,000 a start may hold.
 
-`CanMintNewDocWithoutPreMint`: no call starting a document is stuck for want of an ID. `AcceptsNativeJsonObjects`: no call is refused for sending an object. `DryRunKeepsRevision`: no dry run advances `rev`. `LeanCoreTokenBudget`: the start holds no more than `Budget` tokens. `ListedOnRequest`: the groups listed are those listed at the start and those asked for, no fewer and no more.
+`CanMintNewDocWithoutPreMint`: no call starting a document is stuck for want of an ID. `AcceptsNativeJsonObjects`: no call is refused for sending an object. `DryRunKeepsRevision`: no dry run advances `rev`. `LeanCoreTokenBudget`: until a group is asked for, what is listed holds no more than `Budget` tokens. `ListedOnRequest`: the groups listed are those listed at the start and those asked for, no fewer and no more.
 
 `AgentToolDiscoverability.cfg` is the hub's design. Each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
 

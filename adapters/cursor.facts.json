@@ -32,14 +32,14 @@
   },
   "toolListChanged": {
     "readBy": "deep mcp starts a client with its lean list, the core tools, and lists a group of the others on notifications/tools/list_changed (#5284), only when the client names itself by `client` at a version whose entry says it reads tools/list again; any other client, and a version with false or null, keeps every tool",
-    "client": null,
+    "client": "cursor-vscode",
     "entries": [
       {
         "versions": [
           "2026.10.1"
         ],
         "rereads": null,
-        "source": "Cursor's MCP page, read Jan 1 2027: its table of protocol support names tools, prompts, resources, roots and elicitation and says nothing of list_changed, and gives no version; no Cursor was installed where this was written, so the name it gives at initialize was not read"
+        "source": "Cursor's MCP page, read Jan 1 2027: its table of protocol support names tools, prompts, resources, roots and elicitation and says nothing of list_changed, and gives no version, so whether it reads the list again was not read. The name is the editor's, from initialize payloads its users posted, not from a Cursor run here: forum.cursor.com/t/remote-mcp-is-not-available-in-the-pro-plan/139053 (Oct 27 2025, Cursor 1.7.54) and the server logs in github.com/openclaw/openclaw/issues/56102 (Mar 28 2026) show clientInfo name cursor-vscode, version 1.0.0; the name the cursor-agent command gives was not found"
       }
     ]
   }

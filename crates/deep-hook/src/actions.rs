@@ -230,9 +230,9 @@ fn groups_of_guide<'a>(lean: &'a Value, guide: &str) -> Vec<&'a str> {
     list(groups).iter().map(|g| string(Some(g))).collect()
 }
 fn lists_new_group(open: &mut HashSet<String>, groups: Vec<&str>) -> bool {
-    groups.into_iter().fold(false, |added, group| {
-        open.insert(group.to_string()) || added
-    })
+    let before = open.len();
+    open.extend(groups.into_iter().map(str::to_string));
+    open.len() > before
 }
 fn without_descriptions(schema: &Value, named: bool) -> Value {
     match schema {

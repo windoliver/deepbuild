@@ -9,7 +9,7 @@ Groups == {"canvas", "drive", "hosts"}
 
 TokensOf(group) == CASE group = "canvas" -> CanvasTokens [] group = "drive" -> DriveTokens [] group = "hosts" -> HostsTokens
 
-StartTokens == CoreTokens + (IF "canvas" \in StartGroups THEN TokensOf("canvas") ELSE 0) + (IF "drive" \in StartGroups THEN TokensOf("drive") ELSE 0) + (IF "hosts" \in StartGroups THEN TokensOf("hosts") ELSE 0)
+TokensListed(groups) == CoreTokens + (IF "canvas" \in groups THEN TokensOf("canvas") ELSE 0) + (IF "drive" \in groups THEN TokensOf("drive") ELSE 0) + (IF "hosts" \in groups THEN TokensOf("hosts") ELSE 0)
 
 VARIABLES docs, rev, calls, stuck, refusedForm, dryAdvanced, listed, asked
 
@@ -67,7 +67,7 @@ AcceptsNativeJsonObjects == ~refusedForm
 
 DryRunKeepsRevision == ~dryAdvanced
 
-LeanCoreTokenBudget == StartTokens <= Budget
+LeanCoreTokenBudget == asked = {} => TokensListed(listed) <= Budget
 
 ListedOnRequest == listed = StartGroups \cup asked
 ====
