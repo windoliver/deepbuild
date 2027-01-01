@@ -479,7 +479,7 @@ fn mf_connect(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     return mf_sum(b, frame, wo, p, ng, look, li, light, level, chain, channel, k, depth, sample, vec4<f32>(0.0)).xyz * spread;
 }
 
-fn mf_sum(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3<f32>, look: Look, li: PLight, light: MfLight, level: vec3<f32>, chain: MfChain, channel: u32, k: u32, depth: u32, sample: u32, target: vec4<f32>) -> vec4<f32> {
+fn mf_sum(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3<f32>, look: Look, li: PLight, light: MfLight, level: vec3<f32>, chain: MfChain, channel: u32, k: u32, depth: u32, sample: u32, sought: vec4<f32>) -> vec4<f32> {
     let ball = params.caster_at[k];
     let kind = li.pos.w;
     var total = vec3<f32>(0.0);
@@ -525,7 +525,7 @@ fn mf_sum(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3<f32
         let out = lit(o, toward, select(reach * 0.9999, 1e30, light.far), li.info.y, depth, sample, look.arrived, TINTS, false);
         let add = seen * out.through * mf_passes(chain, walk, p, channel) * from_light * weight;
         total += add;
-        if target.w > 0.0 && any(add > vec3<f32>(0.0)) && distance(walk.at[0], target.xyz) < MF_SAME * ball.w {
+        if sought.w > 0.0 && any(add > vec3<f32>(0.0)) && distance(walk.at[0], sought.xyz) < MF_SAME * ball.w {
             return vec4<f32>(total, 1.0);
         }
     }
