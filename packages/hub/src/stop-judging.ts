@@ -706,7 +706,7 @@ export class StopJudging {
     if (!c) return undefined;
     const requirements = [...(this.claimRequirements.get(claim)?.values() ?? [])];
     const holds = await this.questionHolds(meta.session).catch(() => false);
-    return this.options.services.sizing.atStop({ claim, ...c, session: meta.session, agent: meta.agent, requirements, reached: this.options.services.gate.reached(claim), reachedLater, holds, deadline }).catch(async (e: unknown) => {
+    return this.options.services.sizing.atStop({ claim, ...c, session: meta.session, agent: meta.agent, requirements, reached: reachedLater ? undefined : this.options.services.gate.reached(claim), reachedLater, holds, deadline }).catch(async (e: unknown) => {
       await this.options.events.appendReading(meta.session, meta.agent, `This stop's size and scope could not be read: ${e instanceof Error ? e.message : String(e)}`).catch(() => undefined);
       return undefined;
     });
