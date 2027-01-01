@@ -20,7 +20,6 @@ export const USD = 'usd-brep@1.0.0';
 export const TOOLS = [OCCT, USD] as const;
 export const INSTALL_ASK = `BLOCKED: no tessellate tool ran. Install the tool packages that register ${OCCT} (Open CASCADE through its OCP wheels) and ${USD} with deep.registerJobTool, and name their package folders in DEEP_470_TOOLS, separated by ':'; this is not a pass`;
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const show = (v: unknown, most = 900): string => (JSON.stringify(v) ?? 'undefined').slice(0, most);
 const isObject = (v: unknown): v is Line => typeof v === 'object' && v !== null && !Array.isArray(v);
 const parse = (text: string): Line | undefined => { try { const v: unknown = JSON.parse(text); return isObject(v) ? v : undefined; } catch { return undefined; } };
@@ -37,13 +36,26 @@ export function tempDir(): string {
   return dir;
 }
 const owned = new Set<number>();
+const exited = new Map<number, Promise<void>>();
+function own(child: ChildProcess): void {
+  if (!child.pid) return;
+  owned.add(child.pid);
+  exited.set(child.pid, new Promise<void>((resolve) => { if (child.exitCode !== null || child.signalCode !== null) resolve(); else child.once('exit', () => resolve()); }));
+}
 function alive(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM'; }
 }
 afterAll(async () => {
   for (const pid of owned) try { process.kill(pid, 'SIGTERM'); } catch {  }
-  const deadline = Date.now() + 5000;
-  while ([...owned].some(alive) && Date.now() < deadline) await sleep(50);
+  let bound: NodeJS.Timeout | undefined;
+  await Promise.race([
+    Promise.all([...owned].map((pid) => exited.get(pid))),
+    new Promise<void>((resolve) => {
+      // deadline: stop waiting after 5 s for a child that ignores SIGTERM, then SIGKILL it below
+      bound = setTimeout(resolve, 5000);
+    }),
+  ]);
+  clearTimeout(bound);
   for (const pid of owned) if (alive(pid)) try { process.kill(pid, 'SIGKILL'); } catch {  }
   owned.clear();
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -63,12 +75,12 @@ const shown = (r: Ran) => `exit ${r.code}, stdout ${JSON.stringify(r.stdout.slic
 function runProgram(cmd: string, args: readonly string[], o: { cwd: string; env: NodeJS.ProcessEnv; timeoutMs?: number }): Promise<Ran> {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, { cwd: o.cwd, env: o.env, stdio: ['ignore', 'pipe', 'pipe'] });
-    if (child.pid) owned.add(child.pid);
+    own(child);
     let stdout = '';
     let stderr = '';
     child.stdout!.setEncoding('utf8').on('data', (d: string) => (stdout += d));
     child.stderr!.setEncoding('utf8').on('data', (d: string) => (stderr = (stderr + d).slice(-200_000)));
-    const timer = setTimeout(() => child.kill('SIGKILL'), o.timeoutMs ?? TIMEOUT);
+    const timer = setTimeout(() => child.kill('SIGKILL'), o.timeoutMs ?? TIMEOUT); // deadline: a hung program is killed and its run fails
     child.on('error', (error) => { clearTimeout(timer); resolve({ code: null, stdout, stderr: `${stderr}${error.message}` }); });
     child.on('close', (code) => { clearTimeout(timer); if (child.pid) owned.delete(child.pid); resolve({ code, stdout, stderr }); });
   });
@@ -77,12 +89,12 @@ function runProgram(cmd: string, args: readonly string[], o: { cwd: string; env:
 interface HubProcess { socket: string; root: string }
 async function startHub(home: string, env: Record<string, string>): Promise<HubProcess> {
   const child = spawn(NODE, [CLI, 'hub', 'run'], { cwd: REPO, env: childEnv(home, env), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-  if (child.pid) owned.add(child.pid);
+  own(child);
   let out = '';
   let err = '';
   child.stderr!.setEncoding('utf8').on('data', (d: string) => (err = (err + d).slice(-8000)));
   const ready = await new Promise<Line | undefined>((resolve) => {
-    const timer = setTimeout(() => resolve(undefined), 300_000);
+    const timer = setTimeout(() => resolve(undefined), 300_000); // deadline: a hub with no ready line in 5 min reads BLOCKED
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       out += d;
       if (out.includes('\n')) { clearTimeout(timer); resolve(parse(out.split('\n')[0]!)); }
@@ -110,6 +122,7 @@ class Mcp {
     const id = ++this.n;
     this.child.stdin!.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
     return new Promise((resolve, reject) => {
+      // deadline: a request deep mcp never answers fails instead of hanging
       const timer = setTimeout(() => { this.wakers.delete(check); reject(Error(`deep mcp gave no reply to ${method} in ${timeoutMs} ms`)); }, timeoutMs);
       const check = () => {
         const found = this.lines.map((l) => parse(l)).find((l) => l?.id === id);
@@ -140,7 +153,7 @@ async function openWorld(): Promise<World | string> {
   try {
     const hub = await startHub(home, { DEEP_HUB_TEST_CONFIRM: join(tmp, 'confirm') });
     const child = spawn(NODE, [CLI, 'mcp'], { cwd: project, env: childEnv(home), stdio: ['pipe', 'pipe', 'ignore'] });
-    if (child.pid) owned.add(child.pid);
+    own(child);
     const mcp = new Mcp(child);
     const init = await mcp.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'acceptance-470-oracle', version: '0' } }, 300_000);
     if (!init.result) return `BLOCKED: deep mcp refused initialize: ${show(init)}`;
