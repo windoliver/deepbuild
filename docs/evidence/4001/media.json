@@ -1,0 +1,44 @@
+[
+  {
+    "name": "before-final-dense256-0.png",
+    "bytes": 63425,
+    "sha256": "59184ee87f5d02aef609b8ff8a0e6aef224d77d688d97964e18fc65a63bb892d",
+    "commit": "ff607b4ead99ddb6b353efe5d5348ad2d5ea84ca"
+  },
+  {
+    "name": "before-live-dense256.png",
+    "bytes": 117734,
+    "sha256": "224e69eb539f89bfaa83c53c24c1474b8436bd450d233d220531f6cf913257a6",
+    "commit": "ff607b4ead99ddb6b353efe5d5348ad2d5ea84ca"
+  },
+  {
+    "name": "live-final-dense256-0.png",
+    "bytes": 63425,
+    "sha256": "59184ee87f5d02aef609b8ff8a0e6aef224d77d688d97964e18fc65a63bb892d",
+    "commit": "ff607b4ead99ddb6b353efe5d5348ad2d5ea84ca"
+  },
+  {
+    "name": "live-live-bare.png",
+    "bytes": 9432,
+    "sha256": "eee348cd170d0a3d24a7efeadfe2fc9e6ad5794fc4af6d77b9bf84fc3ee65a68",
+    "commit": "ff607b4ead99ddb6b353efe5d5348ad2d5ea84ca"
+  },
+  {
+    "name": "live-live-dense256.png",
+    "bytes": 117734,
+    "sha256": "224e69eb539f89bfaa83c53c24c1474b8436bd450d233d220531f6cf913257a6",
+    "commit": "ff607b4ead99ddb6b353efe5d5348ad2d5ea84ca"
+  },
+  {
+    "name": "live-live-sparse256.png",
+    "bytes": 117734,
+    "sha256": "224e69eb539f89bfaa83c53c24c1474b8436bd450d233d220531f6cf913257a6",
+    "commit": "ff607b4ead99ddb6b353efe5d5348ad2d5ea84ca"
+  },
+  {
+    "name": "live-live-sparse512.png",
+    "bytes": 116923,
+    "sha256": "71891c5d4e3fcb57e338c0a25ebf1e461f5b9c5911d4e935963d84c34db7e0fb",
+    "commit": "ff607b4ead99ddb6b353efe5d5348ad2d5ea84ca"
+  }
+]
