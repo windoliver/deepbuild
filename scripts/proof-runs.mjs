@@ -336,7 +336,7 @@ function build(directory, only = null) {
   if (!workspaces(directory)) return null;
   const folders = (only ?? []).map((folder) => `packages/${folder}`);
   if (only && !folders.length) return null;
-  const result = spawnIn(directory, 'npm', ['run', 'build', '--if-present', ...(only ? folders.map((folder) => `--workspace=${folder}`) : ['--workspaces'])], { cwd: directory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
+  const result = spawnIn(directory, process.execPath, [fileURLToPath(new URL('./build-packages.mjs', import.meta.url)), ...folders], { cwd: directory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
   if (result.status !== 0) return `${['node scripts/build-packages.mjs', ...folders].join(' ')} failed: ${firstLine(result.stderr || result.error?.message || result.stdout)}`;
   return null;
 }
