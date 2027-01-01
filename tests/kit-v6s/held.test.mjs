@@ -5,7 +5,7 @@ import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test as register } from 'node:test';
-import { CARRIES, CHECKS, GATE, REFUSES, WRONG } from './wrong-held.mjs';
+import { CARRIES, CHECKS, CLONE, GATE, REFUSES, WRONG } from './wrong-held.mjs';
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'kit-v6s-')));
 const kit = join(scratch, 'kits/v6s'), home = join(scratch, 'home'), source = join(scratch, 'source'), queue = join(scratch, 'queue.txt');
@@ -69,7 +69,7 @@ const WORKSPACE = {
   'package-lock.json': json({ name: 'shop', version: '1.0.0', lockfileVersion: 3, requires: true, packages: { '': { name: 'shop', version: '1.0.0', workspaces: ['packages/*'] }, 'node_modules/price': { resolved: 'packages/price', link: true }, 'packages/price': { version: '1.0.0' } } }),
   'packages/price/package.json': json({ name: 'price', version: '1.0.0', type: 'module', scripts: { build: 'node build.mjs' } }),
   [BUILD]: "import { readFileSync } from 'node:fs';\nreadFileSync('src/price.mjs', 'utf8');\n",
-  [SOURCE]: priced('  for (const item of items) cents += 1;'),
+  [SOURCE]: 'export function total(items) {\n  let sum = 0;\n  for (const item of items) sum += item.cents * item.count;\n  return sum;\n}\n',
   'rust-toolchain.toml': '[toolchain]\nchannel = "1.0.0"\n',
   'scripts/proof.mjs': `import { spawnSync } from 'node:child_process';\nprocess.exit(spawnSync(process.execPath, [${JSON.stringify(REAL_PROOF)}, ...process.argv.slice(2)], { stdio: 'inherit' }).status ?? 1);\n`,
 };
@@ -147,9 +147,9 @@ test(CARRIES, async () => {
   assert.deepEqual([plain.trees.main, plain.held], [newest, undefined], 'and takes the newest main');
 });
 
-const byHand = ({ first, held }, { at = 'trial', main = held, tree, result = `RESULT first1 ${AT} (a session): FAIL, PR 7 for issue 6, the landing run; head ${first.slice(0, 10)}, main ${main.slice(0, 10)} (moved from the plan's 0123456789), merge base 0123456789; 1 of 2 steps PASS` } = {}) => {
+const byHand = ({ first, held }, { at = 'trial', main = held, tree, base, result = `RESULT first1 ${AT} (a session): FAIL, PR 7 for issue 6, the landing run; head ${first.slice(0, 10)}, main ${main.slice(0, 10)} (moved from the plan's 0123456789), merge base 0123456789; 1 of 2 steps PASS` } = {}) => {
   const plan = planOf(first, held), [ci, proof] = plan.steps, id = planned('first1', { ...plan, steps: [ci, { ...proof, at }] });
-  const record = JSON.stringify({ issue: ISSUE, finished: true, tree: tree ?? git('merge-tree', '--write-tree', first, main) });
+  const record = JSON.stringify({ issue: ISSUE, finished: true, tree: tree ?? git('merge-tree', '--write-tree', first, main), base: base ?? (at === 'trial' ? main : git('merge-base', first, main)) });
   put(home, { 'runs/first1/out/record/proof-record.json': record });
   writeFileSync(queue, '');
   tell(`START first1 ${AT} (a session): kit v6s 00000000, plan ${id.slice(0, 8)}: 2 steps`, result, `END first1 ${AT} (a session): exit 1`, `RESULT-READ first1 ${AT} coord-test-runs (round 10) to a session: FAIL`);
@@ -158,10 +158,12 @@ const byHand = ({ first, held }, { at = 'trial', main = held, tree, result = `RE
 
 test(REFUSES, () => {
   const made = world(), { root, first, held } = made;
-  const looked = (head, record, main = root) => heldBefore(planOf(head, main, { earlierRecord: 'first1' }), { bytes: record }, join(home, 'runs/second1')), why = (...args) => looked(...args).refused?.replace('the main of first1 is not held: ', '');
+  const looked = (head, record, main = root, at = 'trial') => heldBefore({ ...planOf(head, main, { earlierRecord: 'first1' }), steps: planOf(head, main).steps.map((step) => ({ ...step, at })) }, { bytes: record }, join(home, 'runs/second1')), why = (...args) => looked(...args).refused?.replace('the main of first1 is not held: ', '');
   const second = corrected(first), newest = commitOn('main', held, { 'docs/newest.md': 'main moves again\n' }), ten = (id) => id.slice(0, 10);
   assert.equal(why(second, byHand(made)), undefined, 'an earlier run whose tree can be made again');
-  assert.equal(why(second, byHand(made, { at: 'head', tree: git('rev-parse', `${first}^{tree}`) })), undefined, 'and one whose proof ran at its head');
+  const atHead = { at: 'head', tree: git('rev-parse', `${first}^{tree}`) };
+  assert.equal(why(second, byHand(made, atHead), root, 'head'), undefined, 'and one whose proof ran at its head');
+  assert.equal(why(second, byHand(made, atHead)), `its record is of the merge base ${root}, and this run's proof would have ${held}, so it would carry nothing`, 'a proof at the other tree');
   const again = git('merge-tree', '--write-tree', first, held), other = git('rev-parse', `${root}^{tree}`);
   assert.equal(why(second, byHand(made, { tree: other })), `the tree of its proof, made again, is ${again}, and its record names ${other}`, 'a record of another tree');
   assert.equal(why(second, byHand(made, { result: '' })), 'its RESULT line in the queue names no main', 'a run without a RESULT');
@@ -176,8 +178,11 @@ test(REFUSES, () => {
     commitOn('main', newest, { [path]: '// main changes it too\n' });
     const found = looked(plants, byHand(made));
     assert.deepEqual([found.shared, found.changed], [[path], ['docs/newest.md', path].sort()], says);
-    assert.match(found.refused, /so the proof would give no basis on the newest main; take the newest main and a whole proof$/);
+    assert.match(found.refused ?? '', /so the proof would give no basis on the newest main; take the newest main and a whole proof$/, 'and the run is refused');
   }
+  const withSuite = commitOn('main', held, { 'tests/acceptance/6-landed/twins/wrong/lines.json': json({ [BUILD]: [] }) }), landed = { ...made, held: withSuite };
+  commitOn('main', withSuite, { [BUILD]: '// main changes it too\n' });
+  assert.deepEqual(looked(second, byHand(landed)).shared, [BUILD], "a file that a wrong program of another pull request's suite plants in, on the held main alone");
 });
 
 const kitSays = (...args) => spawnSync(process.execPath, [join(kit, 'kit.mjs'), ...args], { encoding: 'utf8', timeout: 60_000 });
@@ -187,12 +192,12 @@ test(CHECKS, () => {
   planned('second1', planOf(second, root, { earlierRecord: 'first1' }));
   const good = kitSays('check', 'second1');
   assert.equal(good.status, 0, good.stdout + good.stderr);
-  assert.match(good.stdout, new RegExp(`^Main is held at ${held}, which first1 ran on; the newest main is ${newest}\\.\nMain changed 1 paths between the two: docs/newest\\.md\nNone of them is a file of the pull request`, 'm'));
+  assert.match(good.stdout, new RegExp(`^Main is held at ${held}, which first1 ran on; the newest main is ${newest}\\.\nMain changed 1 paths between the two: docs/newest\\.md\nNone of them is a file of the pull request`, 'm'), `both mains stand in what it prints\n${good.stdout}`);
   assert.match(good.stdout, new RegExp(`^ASK second1 .* main ${held.slice(0, 10)} is held from first1, the newest is ${newest.slice(0, 10)}, and none of the 1 paths`, 'm'), 'the ASK names both');
   commitOn('main', newest, { 'docs/of-the-change.md': 'main changes it too\n' });
   const shared = kitSays('check', 'second1');
   assert.equal(shared.status, 2, 'the plan is refused');
-  assert.match(shared.stdout, /^docs\/of-the-change\.md: main changed it, and so does the pull request or a wrong program of its issue: the proof would give no basis on the newest main$/m);
+  assert.match(shared.stdout, /^docs\/of-the-change\.md: main changed it, and so does the pull request or a wrong program of its issue: the proof would give no basis on the newest main$/m, `check names the shared file\n${shared.stdout}`);
   assert.doesNotMatch(shared.stdout, /^docs\/newest\.md: |^ASK /m, 'only the shared file is named, and no ASK is offered');
 });
 
@@ -204,4 +209,12 @@ test(GATE, () => {
   assert.match(lineOf('END', 'second1') ?? '', /: the main of first1 is not held: the tree of its proof, made again, is [0-9a-f]{40}, and its record names [0-9a-f]{40}; nothing started, nothing ran/, 'it says why');
   assert.equal(lineOf('START', 'second1'), undefined, 'nothing started');
   assert.equal(existsSync(join(home, 'runs/second1/out')), false, 'and nothing ran');
+});
+
+test(CLONE, async () => {
+  const made = world(), { root, first, held } = made, plan = planOf(corrected(first), root, { earlierRecord: 'first1' }), record = byHand(made), run = begun('second1', plan);
+  asked('second1', record);
+  assert.equal(heldBefore(plan, { bytes: record }, run.folder).refused, undefined, 'the gate lets it through');
+  commitOn('main', held, { 'docs/of-the-change.md': 'main changes it too\n' });
+  assert.match((await run.prepare()) ?? 'taken', /^the main of first1 is not held: main changed 1 path since .* \(docs\/of-the-change\.md\)/, 'its own clone is looked at again');
 });

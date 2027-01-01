@@ -129,7 +129,7 @@ const plantedAt = (git, sha, issue) => {
     return path === 'lines.json' ? Object.keys(JSON.parse(git('show', `${sha}:${file}`))) : path ?? [];
   });
 };
-/** The main that the earlier run of a plan's `earlierRecord` took, for this run to take too (#6625), or why it can't. A proof carries lines only from a record of the same merge base whose tree git holds. The main is the one the earlier run's RESULT line names; main must still hold it, it must hold the plan's own, and the head must have taken no newer one. The tree is made again, by the merge the earlier run made, and has to be the one the record names. `changed` are the paths main changed since; when the pull request or a wrong program of its issue touches one (`shared`), the proof would give no basis on the newest main, and the run is refused. `git` gives what git prints, or null when it fails. */
+/** The main that the earlier run of a plan's `earlierRecord` took, for this run to take too (#6625), or why it can't. A proof carries lines only from a record of the same merge base whose tree git holds. The main is the one the earlier run's RESULT line names; main must still hold it, it must hold the plan's own, and the head must have taken no newer one. The tree is made again, by the merge the earlier run made, and has to be the one the record names, and the merge base of this proof has to be the record's. The planted paths are those at the head and at the held main, since a proof at `trial` runs the suites of both. `changed` are the paths main changed since; when the pull request or a wrong program of its issue touches one (`shared`), the proof would give no basis on the newest main, and the run is refused. `git` gives what git prints, or null when it fails. */
 export function heldMain(git, plan, record, newest, text = readFileSync(QUEUE, 'utf8')) {
   const from = plan.earlierRecord, ten = (id) => id.slice(0, 10), refused = (why) => ({ refused: `the main of ${from} is not held: ${why}` });
   const run = endedRun(from, plan, text.split('\n'), '6[n-z]', 'records');
@@ -144,12 +144,14 @@ export function heldMain(git, plan, record, newest, text = readFileSync(QUEUE, '
   const taken = git('merge-base', plan.head, newest);
   if (!taken || !holds(main, taken)) return refused(`the head has taken main ${ten(taken ?? 'unread')}, which ${ten(main)} does not hold, so main's own commits would count as the pull request's`);
 
-  const at = run.plan.steps?.find(isProof)?.at ?? 'head', wanted = orElse(() => JSON.parse(record.bytes).tree, null);
+  const at = run.plan.steps?.findLast(isProof)?.at ?? 'head', wanted = orElse(() => JSON.parse(record.bytes).tree, null);
   const tree = at === 'trial' ? git('merge-tree', '--write-tree', theirs, main) : git('rev-parse', '--verify', '-q', `${theirs}^{tree}`);
   if (!tree || tree !== wanted) return refused(`the tree of its proof, made again, is ${tree ?? 'none'}, and its record names ${wanted ?? 'none'}`);
+  const expected = (plan.steps.find(isProof)?.at ?? 'head') === 'trial' ? main : git('merge-base', plan.head, main), base = orElse(() => JSON.parse(record.bytes).base, null);
+  if (!expected || base !== expected) return refused(`its record is of the merge base ${base ?? 'none'}, and this run's proof would have ${expected ?? 'none'}, so it would carry nothing`);
 
   const paths = (...args) => git('diff', '--name-only', '--no-renames', '-z', ...args).split('\0').filter(Boolean);
-  const moved = orElse(() => ({ changed: paths(main, newest), touched: new Set([...paths(`${newest}...${plan.head}`), ...plantedAt(git, plan.head, plan.issue)]) }), null);
+  const moved = orElse(() => ({ changed: paths(main, newest), touched: new Set([...paths(`${newest}...${plan.head}`), ...[plan.head, main].flatMap((sha) => plantedAt(git, sha, plan.issue))]) }), null);
   if (!moved) return refused('what main changed since it could not be read');
   const held = { from, main, newest, changed: moved.changed, shared: moved.changed.filter((path) => moved.touched.has(path)) };
   return held.shared.length ? { ...held, ...refused(`main changed ${held.shared.length} path${held.shared.length > 1 ? 's' : ''} since that the pull request or its wrong programs touch (${held.shared.slice(0, 3).join(' ')}), so the proof would give no basis on the newest main; take the newest main and a whole proof`) } : held;
@@ -812,7 +814,7 @@ export class Run {
     }, 20_000);
     try {
       const { plan } = this;
-      this.line('START', `kit ${VERSION} ${this.kitMd5.slice(0, 8)}, plan ${this.planMd5.slice(0, 8)}: ${plan.steps.length} steps, head ${plan.head.slice(0, 10)}, main ${plan.main.slice(0, 10)} or later;${plan.steps.filter(({ env }) => env).map(({ name, env }) => ` ${name} sets ${Object.keys(env).join(' and ')},`).join('')}${this.recordAsked()} node ${process.version}, free ${orElse(freeGB, '?')}G, load ${loadavg()[0].toFixed(1)}`);
+      this.line('START', `kit ${VERSION} ${this.kitMd5.slice(0, 8)}, plan ${this.planMd5.slice(0, 8)}: ${plan.steps.length} steps, head ${plan.head.slice(0, 10)}, main ${this.held ? `${this.held.main.slice(0, 10)}, held` : `${plan.main.slice(0, 10)} or later`};${plan.steps.filter(({ env }) => env).map(({ name, env }) => ` ${name} sets ${Object.keys(env).join(' and ')},`).join('')}${this.recordAsked()} node ${process.version}, free ${orElse(freeGB, '?')}G, load ${loadavg()[0].toFixed(1)}`);
       const refused = await this.prepare();
       if (refused) return this.finish(this.halted ? 'INCONCLUSIVE' : 'BLOCKED', `${refused}; no step ran`);
       const { head, main, base, trial } = this.trees;
