@@ -578,17 +578,18 @@ export class HubCanvas {
     }
     const result = docResult(spec, reply);
     const line = result.evidence[0];
-    if (line && !(await this.recordedRevisions(spec.doc)).some((at) => revisionLine(spec.doc, at) === line)) return this.unrecorded(spec, line);
+    const unrecorded = line && await this.unrecorded(spec, line);
+    if (unrecorded) return unrecorded;
     if (line) this.docRevisions.set(run.claim, new Set([...(this.docRevisions.get(run.claim) ?? []), line]));
     return result;
   }
-  private unrecorded(spec: DocSpec, line: string): CheckResult & { stdout: string } {
+  private async unrecorded(spec: DocSpec, line: string): Promise<(CheckResult & { stdout: string }) | undefined> {
+    if ((await this.recordedRevisions(spec.doc)).some((at) => revisionLine(spec.doc, at) === line)) return undefined;
     const ask = `the record doesn't hold ${line}; show doc:${spec.doc} again`;
     return docResult(spec, { requirements: [{ result: 'BLOCKED', blocked: [{ code: 'revision_unrecorded', ask }] }] });
   }
-  unsavedCheck(spec: DocSpec): (CheckResult & { stdout: string }) | undefined {
-    const at = this.unsaved.get(spec.doc);
-    return at && this.unrecorded(spec, revisionLine(spec.doc, at));
+  async unsavedCheck(spec: DocSpec): Promise<(CheckResult & { stdout: string }) | undefined> {
+    return spec.rev === null || spec.hash === null ? undefined : this.unrecorded(spec, revisionLine(spec.doc, { rev: spec.rev, hash: spec.hash }));
   }
   /** The revisions this claim's document checks read, retained for its verdict's key. */
   revisionsOf(claim: string): ReadonlySet<string> | undefined { return this.docRevisions.get(claim); }
