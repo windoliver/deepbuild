@@ -141,7 +141,12 @@ pub(crate) fn shaded_clear_pipeline(
 }
 
 impl Renderer {
-    pub(crate) fn see_through(&self, device: &Device, kind: usize, after_resolve: bool) -> Made {
+    pub(crate) fn see_through_pipeline(
+        &self,
+        device: &Device,
+        kind: usize,
+        after_resolve: bool,
+    ) -> Made {
         let (d, module) = (device.device.clone(), self.families.module.clone());
         let layout = self.solid_layout.clone();
         let (samples, linear) = (self.families.samples, self.families.linear);

@@ -4531,7 +4531,7 @@ impl Renderer {
                     .unwrap_or_default();
                 self.made_for.insert(name, (items, set, "view".into()));
                 let after_resolve = k == usize::from(GLASS) || k == usize::from(PER_PIXEL);
-                self.clear_pipelines[k] = Some(self.see_through(device, k, after_resolve));
+                self.clear_pipelines[k] = Some(self.see_through_pipeline(device, k, after_resolve));
                 self.compiled += 1;
                 self.names.push(name);
             }
@@ -4555,7 +4555,7 @@ impl Renderer {
                 };
                 self.made_for
                     .insert(LATE_NAMES[k], (items, set.into(), "view".into()));
-                self.late_pipelines[k] = Some(self.see_through(device, k, true));
+                self.late_pipelines[k] = Some(self.see_through_pipeline(device, k, true));
                 self.compiled += 1;
                 self.names.push(LATE_NAMES[k]);
             }
