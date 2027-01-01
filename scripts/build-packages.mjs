@@ -46,7 +46,6 @@ function start(folder) {
 
 function next() {
   for (const folder of failed.length ? [] : [...waiting]) {
-    if (running.size >= limit) break;
     if ([...needs.get(folder)].some((other) => !built.has(other))) continue;
     waiting.delete(folder);
     start(folder);
