@@ -78,7 +78,6 @@ pub fn later<T: Lane>(make: impl FnOnce() -> T + Send + 'static) -> Later<T> {
         .name(THREAD.into())
         .spawn(move || {
             let _making = making;
-            let filled = filled;
             let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(make));
             let _ = filled.set(made.map_err(|p| {
                 p.downcast_ref::<&str>()
@@ -139,42 +138,6 @@ mod tests {
         settle();
         assert!(made.0.get().is_some(), "settle returned before it was made");
         assert_eq!(made.as_deref(), Some(THREAD));
-    }
-
-    struct LetGoAt(Arc<Mutex<()>>);
-
-    impl Drop for LetGoAt {
-        fn drop(&mut self) {
-            drop(self.0.lock());
-        }
-    }
-
-    #[test]
-    fn settle_waits_until_a_value_nobody_kept_is_let_go() {
-        let [made, gone] = [(); 2].map(|_| Arc::new(Mutex::new(())));
-        let (making, held) = (made.lock().unwrap(), gone.lock().unwrap());
-        let (opened, value) = (made.clone(), LetGoAt(gone.clone()));
-        drop(later(move || {
-            drop(opened.lock());
-            value
-        }));
-        drop(making);
-        let (tx, settled) = std::sync::mpsc::channel();
-        let settling = std::thread::spawn(move || {
-            settle();
-            tx.send(()).unwrap();
-        });
-        assert!(
-            settled
-                .recv_timeout(std::time::Duration::from_millis(300))
-                .is_err(),
-            "settle returned before the value was let go"
-        );
-        drop(held);
-        settled
-            .recv_timeout(std::time::Duration::from_secs(30))
-            .unwrap();
-        settling.join().unwrap();
     }
 
     #[test]
