@@ -49,7 +49,6 @@ pub(crate) const PLANTED: [&str; 74] = [
     deep_scene3d_render::rays::PLANTED[16],
     deep_scene3d_render::rays::PLANTED[17],
     deep_scene3d_render::rays::PLANTED[26],
-    deep_scene3d_render::rays::PLANTED[27],
     deep_scene3d_render::skins::PLANTED[3],
     deep_scene3d_render::skins::PLANTED[4],
     deep_scene3d_render::skins::PLANTED[5],
@@ -77,6 +76,7 @@ pub(crate) const PLANTED: [&str; 74] = [
     Held::NAMED[3].0,
     Held::NAMED[4].0,
     SAMPLE_FAILS,
+    deep_scene3d_render::rays::PLANTED[27],
 ];
 
 pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";
