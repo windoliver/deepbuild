@@ -1,0 +1,16 @@
+{
+  "crates/deep-canvas-physics/src/doc/breakable.rs": [
+    {
+      "find": [
+        "            let what = format!(\"{p}'s fracture asset {asset} isn't held where this world runs, so its pieces can't be built\");",
+        "            self.refuse(",
+        "                UNRESOLVED,",
+        "                join(p, \"pieces\"),",
+        "                &Value::from(asset.clone()),",
+        "                what,",
+        "            );"
+      ],
+      "wrong": []
+    }
+  ]
+}
