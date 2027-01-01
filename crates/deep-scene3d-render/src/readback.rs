@@ -254,6 +254,14 @@ mod tests {
     const WROTE: u32 = 7;
     const ROUNDS: usize = 4000;
 
+    struct SetOnDrop<'a>(&'a AtomicBool);
+
+    impl Drop for SetOnDrop<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Relaxed);
+        }
+    }
+
     #[test]
     fn a_count_reads_back_while_another_thread_holds_up_the_devices_callbacks() {
         let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
@@ -280,12 +288,11 @@ mod tests {
                     slow.unmap();
                 }
             });
-            let wrong = (0..ROUNDS)
+            let _read = SetOnDrop(&read);
+            (0..ROUNDS)
                 .map(|round| (round, read_back_u32(&device, &count)))
                 .filter(|(_, got)| *got != WROTE)
-                .collect();
-            read.store(true, Ordering::Relaxed);
-            wrong
+                .collect()
         });
         assert!(
             wrong.is_empty(),
