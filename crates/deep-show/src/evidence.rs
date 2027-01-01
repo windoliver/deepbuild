@@ -159,7 +159,9 @@ impl crate::hub::Hub<'_> {
         let what = "the evidence store holds no whole file with this sha256 (files named only inside another file are not checked)";
         named.retain(|(_, sha)| !crate::maps::embedded(doc, sha, root));
         let issues = named.into_iter().map(|(path, sha)| {
-            let item = path.strip_prefix("items/").and_then(|p| p.split('/').next());
+            let item = path
+                .strip_prefix("items/")
+                .and_then(|p| p.split('/').next());
             match item.map(str::to_string) {
                 Some(item) => Issue::error("asset_missing", &item, path, Value::from(sha), what),
                 None => Issue::envelope("asset_missing", path, Value::from(sha), what),

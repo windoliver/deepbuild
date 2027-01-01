@@ -361,8 +361,10 @@ fn an_undo_back_to_a_map_that_was_already_gone_is_applied() {
     let bared = "01JB1790P00000000000000093";
     let bare = side.line(set(bared, 1, "paper", "params/maps", json!({})));
     assert_eq!(bare["reply"]["outcome"], "applied", "{bare}");
-    let undone = side.line(json!({"call": {"call": "deep_show", "session": "alpha", "doc": DOC,
-        "undo": {"patch": "01JB1790P00000000000000094", "of": bared}}}));
+    let undone = side.line(
+        json!({"call": {"call": "deep_show", "session": "alpha", "doc": DOC,
+        "undo": {"patch": "01JB1790P00000000000000094", "of": bared}}}),
+    );
     assert_eq!(undone["reply"]["outcome"], "applied", "{undone}");
 }
 
@@ -415,7 +417,8 @@ fn a_map_held_in_a_mesh_the_same_revision_adds_is_no_missing_file() {
 #[test]
 fn a_map_held_in_a_mesh_named_by_its_record_is_no_missing_file() {
     is_presented_with_an_image_its_mesh_holds("in-a-named-mesh", |stored, doc| {
-        let license = json!({"id": "cc-by", "terms": "CC BY 4.0", "shareable": true, "credit": "Cesium"});
+        let license =
+            json!({"id": "cc-by", "terms": "CC BY 4.0", "shareable": true, "credit": "Cesium"});
         doc["assets"] = json!({"crate": {"sha256": stored, "kind": "mesh", "license": license}});
         "crate".to_string()
     });
@@ -427,8 +430,10 @@ fn a_table_column_of_hashes_names_no_file() {
     let mut side = opened(&evidence);
     side.line(shown(board("a")));
     let mut listed = board("a");
-    let scale = |id: &str, order: &str| json!({"id": id, "kind": "scale@1", "name": id, "order": order,
-        "params": {"domain": [0, 10], "range": [20, 180]}});
+    let scale = |id: &str, order: &str| {
+        json!({"id": id, "kind": "scale@1", "name": id, "order": order,
+        "params": {"domain": [0, 10], "range": [20, 180]}})
+    };
     listed["items"]["across"] = scale("across", "a1");
     listed["items"]["down"] = scale("down", "a2");
     listed["items"]["files"] = json!({"id": "files", "kind": "marks@1", "name": "files", "order": "a3", "params": {
