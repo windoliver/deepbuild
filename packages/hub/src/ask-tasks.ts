@@ -31,6 +31,7 @@
 //   a stand-in on a base with nothing to start; the stand-in's hash is recorded in its `stand_in`, which the hash
 //   leaves out. A surface with no fixed form goes to the early question before the definition locks.
 import { execFile } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, normalize, posix, sep } from 'node:path';
 import type { Asks, Delivery } from '@deepbuild/asks';
@@ -827,7 +828,13 @@ export class AskTasks {
   private async wentOnAfter(session: string): Promise<() => Promise<boolean>> {
     const [stop] = (await this.o.raw(`SELECT MAX(log_pos) AS pos FROM events WHERE session_id = ? AND kind = 'agent.stop' AND json_extract(data, '$.child') IS NULL`, [session])) as { pos: number | null }[];
     const reads = [...READS].map((k) => `'${sql(k)}'`).join(', ');
-    return async () => ((await this.o.raw(`SELECT 1 FROM events WHERE session_id = ? AND kind = 'tool.before' AND log_pos > ? AND json_extract(data, '$.kind') NOT IN (${reads}) AND NOT (json_extract(data, '$.kind') = 'mcp' AND json_extract(data, '$.server') = 'deep') LIMIT 1`, [session, stop?.pos ?? 0])) as unknown[]).length > 0;
+    const at = await this.o.raw(`SELECT log_pos, kind, json_extract(data, '$.child') AS child FROM events WHERE session_id = ? ORDER BY log_pos DESC LIMIT 12`, [session]);
+    return async () => {
+      const hit = (await this.o.raw(`SELECT log_pos, kind, data FROM events WHERE session_id = ? AND kind = 'tool.before' AND log_pos > ? AND json_extract(data, '$.kind') NOT IN (${reads}) AND NOT (json_extract(data, '$.kind') = 'mcp' AND json_extract(data, '$.server') = 'deep') LIMIT 1`, [session, stop?.pos ?? 0])) as unknown[];
+      const all = await this.o.raw(`SELECT log_pos, kind, substr(data, 1, 160) AS d FROM events WHERE session_id = ? ORDER BY log_pos DESC LIMIT 25`, [session]);
+      appendFileSync('/var/tmp/i29lsnd-diag.log', JSON.stringify({ when: new Date().toISOString(), session, stopPos: stop?.pos ?? null, atClaim: at, hit, atSnapshot: all }) + '\n');
+      return hit.length > 0;
+    };
   }
   private async judge(session: string, agent: string, from: string, task_ref: string, existing?: string, joins = existing !== undefined, wentOn?: () => Promise<boolean>): Promise<string> {
     const cwd = await this.homeOf(task_ref, from);
