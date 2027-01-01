@@ -35,6 +35,7 @@ pub struct PatchCall {
     pub doc: String,
     pub body: Body,
     pub timed: bool,
+    pub refused: bool,
 }
 
 impl PatchCall {
@@ -46,6 +47,7 @@ impl PatchCall {
             doc,
             body,
             timed,
+            refused: c.contains_key("refused"),
         }
     }
 }

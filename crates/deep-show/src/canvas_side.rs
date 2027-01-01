@@ -832,6 +832,7 @@ impl CanvasSide {
             );
         }
         query::set_room(room);
+        let stood = doc.as_deref().map(|doc| hub.current_rev(doc));
         let reply = match &parsed {
             // A patch that has a writer, and any patch in the planted one queue, waits for the
             // checker, one check: the checker is free, since no call arrives within a check of it.
@@ -868,6 +869,12 @@ impl CanvasSide {
                 );
             }
         };
+        if matches!(parsed, Call::Show(_) | Call::Patch(_) | Call::Mode(..))
+            && reply["outcome"] == "refused"
+            && stood == doc.as_deref().map(|doc| hub.current_rev(doc))
+        {
+            self.keep_refused(&reply);
+        }
         if let Some(Value::Number(moves)) = reply.pointer_mut("/state/camera/moves_at") {
             *moves = (moves.as_i64().unwrap_or_default() - moved_on).into();
         }
@@ -947,6 +954,16 @@ impl CanvasSide {
         let presented = presented.map(|p| self.answered_layers.only_changed(p));
         let held = self.calls.count();
         json!({"ok": true, "reply": reply, "presented": presented, "held": held, "played": played})
+    }
+
+    fn keep_refused(&mut self, reply: &Value) {
+        let refused = self.calls.newest_first().next();
+        self.calls.pop();
+        let numbered = reply.get("rev").is_some() && reply.get("dry_run").is_none();
+        if let Some(mut call) = refused.filter(|_| numbered) {
+            call["refused"] = json!(true);
+            self.calls.push(call);
+        }
     }
 }
 
