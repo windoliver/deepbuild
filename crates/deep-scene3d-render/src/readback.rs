@@ -306,6 +306,7 @@ mod tests {
     fn a_lost_device_reads_back_nothing() {
         let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
         let device = gpu.device();
+        assert!(read_back(&device, "a live device's bytes", 4, |_, _| {}).is_some());
         device.force_loss();
         assert!(read_back(&device, "a lost device's bytes", 4, |_, _| {}).is_none());
     }
