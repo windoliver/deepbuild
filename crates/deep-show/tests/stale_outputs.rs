@@ -172,12 +172,16 @@ fn a_shown_revision_replies_with_each_stale_output_once_and_its_job_in_the_order
     assert_eq!(stale_in_the_reply(&mut side, &first), json!([]));
 }
 
-fn moving_the_card(side: &mut Side, patch: Value) -> Value {
+fn move_the_card(mut patch: Value) -> Value {
     let op = json!({"op": "set", "id": "card", "path": "items/card/params/box", "value": [4, 4, 40, 40]});
-    let mut patch = patch;
     patch["doc"] = json!(DOC);
     patch["reason"] = json!("move the card");
     patch["ops"] = json!([op]);
+    patch
+}
+
+fn moving_the_card(side: &mut Side, patch: Value) -> Value {
+    let patch = move_the_card(patch);
     let call = json!({"call": "deep_show", "session": "alpha", "doc": DOC, "patch": patch});
     side.line(json!({"call": call}))["reply"].take()
 }
@@ -195,11 +199,45 @@ fn an_applied_patch_replies_with_the_stale_outputs_and_a_dry_run_with_no_list() 
     assert_eq!(tried["dry_run"], true, "{tried}");
     assert!(tried.get("stale").is_none(), "{tried}");
 
-    let moved = moving_the_card(&mut side, json!({"patch": "01JB1790P00000000000000032", "base": 2}));
+    let move_it = json!({"patch": "01JB1790P00000000000000032", "base": 2});
+    let moved = moving_the_card(&mut side, move_it);
     assert_eq!(moved["outcome"], "applied", "{moved}");
     let job = &swapped["assets"]["output"]["made_by"];
     assert_eq!(moved["stale"], json!([{"entry": "output", "job": job}]), "{moved}");
     assert!(moved["closure"].is_string(), "{moved}");
+}
+
+#[test]
+fn a_run_lists_the_stale_outputs_of_each_revision_it_makes_though_the_panel_is_hidden() {
+    let clock = json!({"refresh_hz": 60, "lead": 0, "check": 0});
+    for clock in [None, Some(clock)] {
+        let evidence = Store::new("1790-stale-hidden");
+        let swapped = board_made_from(&hash_of("b"));
+        let sent = |field: &str, value: Value| {
+            let mut call = json!({"call": "deep_show", "at": 0, "session": "sess-alpha", "doc": DOC});
+            call[field] = value;
+            call
+        };
+        let patch = json!({"patch": "01JB1790P00000000000000041", "base": 2});
+        let calls = json!([
+            sent("document", board_made_from(&hash_of("a"))),
+            sent("document", swapped.clone()),
+            sent("patch", move_the_card(patch))
+        ]);
+        let mut scenario = common::scenario(&evidence.0, &[DOC], calls);
+        scenario["panels"]["main"]["visible"] = json!(false);
+        if let Some(clock) = clock {
+            scenario["clock"] = clock;
+        }
+        let replies = common::replies(&scenario);
+        let outcomes: Vec<&Value> = replies.iter().map(|r| &r["outcome"]).collect();
+        let expected = ["not_presented", "not_presented", "applied"];
+        assert_eq!(outcomes, expected, "{replies:?}");
+        let row = json!({"entry": "output", "job": swapped["assets"]["output"]["made_by"]});
+        let listed: Vec<&Value> = replies.iter().map(|r| &r["stale"]).collect();
+        assert_eq!(listed, [&json!([]), &json!([row]), &json!([row])]);
+        assert!(replies.iter().all(|r| r["closure"].is_string()), "{replies:?}");
+    }
 }
 
 fn forget(evidence: &Store, hash: &str) {
