@@ -1,8 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { expect } from 'vitest';
-import { NODE, childEnv, cleanup as cleanup1410, fileOf, makeHome, sleep, startHub, stopHub, tempDir, type Home, type Hub } from '../1410/helpers.ts';
+import { expect, vi } from 'vitest';
+import { NODE, childEnv, cleanup as cleanup1410, fileOf, makeHome, startHub, stopHub, tempDir, type Home, type Hub } from '../1410/helpers.ts';
 import { arr, isObject, obj, show, str, type JsonObject, type JsonValue } from '../138/helpers.ts';
 import { readDoc } from '../1721/helpers.ts';
 import { DOC, sha256Of } from '../1790/fixture.ts';
@@ -110,14 +110,12 @@ const writesNumbered = (state: string): number => Number(readFileSync(state).rea
 const mark = (log: string, name: string): void => appendFileSync(log, `N\t${name}\n`);
 
 async function untilQuiet(log: string): Promise<void> {
-  const deadline = Date.now() + 60_000;
-  for (let size = -1; Date.now() < deadline;) {
-    const now = statSync(log).size;
-    if (now === size) return;
-    size = now;
-    await sleep(QUIET_MS);
-  }
-  throw Error('BLOCKED: the hub kept writing for 60 s before the patch was sent');
+  let size = -1;
+  await vi.waitFor(() => {
+    const before = size;
+    size = statSync(log).size;
+    if (size !== before) throw Error('BLOCKED: the hub kept writing for 60 s before the patch was sent');
+  }, { interval: QUIET_MS, timeout: 60_000 });
 }
 
 async function patchedUnderShim(saved: Saved, failAt: number): Promise<Patched> {
@@ -190,7 +188,7 @@ function entryFailures(root: string, base: string, rev: number, evidence: readon
   const store = join(root, 'evidence');
   const what = `revision ${rev} is current`;
   const broken = evidence.flatMap((sha) => { const how = brokenBlob(store, sha); return how ? [`${what}, and ${sha === document ? 'its stored document' : 'a blob its event names'}, ${sha}, ${how}`] : []; });
-  const listings = evidence.filter((sha) => sha !== document).flatMap((sha) => listingIn(store, sha) ?? []);
+  const listings = evidence.filter((sha) => sha !== document).map((sha) => listingIn(store, sha)).filter((listing): listing is JsonObject => listing !== undefined);
   if (listings.length !== 1) return [...broken, `${what}, and its event names ${listings.length} closure listings that read back whole, not 1`];
   const entries = arr(listings[0]!['entries'], 'the listing: entries').map((entry, k) => obj(entry, `entries[${k}]`));
   const lost = entries.flatMap((entry) => {
