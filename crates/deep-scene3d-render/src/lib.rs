@@ -4514,7 +4514,10 @@ impl Renderer {
             let of_kind = |s: &&Solid| {
                 clear(s) && usize::from(kind_of(s)) == if k == 3 { usize::from(FADE) } else { k }
             };
-            let apart = through.is_some() && k == usize::from(GLASS);
+            let apart = match through {
+                Some(_) => k == usize::from(GLASS),
+                None => self.glass.is_some() && [BLEND, ADD].map(usize::from).contains(&k),
+            };
             let wanted = !apart && layer.solids.iter().any(|s| of_kind(&s));
             if wanted && self.clear_pipelines[k].is_none() {
                 let items: Vec<String> = layer
@@ -4541,13 +4544,13 @@ impl Renderer {
         let glass = through.is_none()
             && (self.clear_pipelines[usize::from(GLASS)].is_some() || self.glass.is_some());
         for k in [BLEND, ADD].map(usize::from) {
-            if glass && self.clear_pipelines[k].is_some() && self.late_pipelines[k].is_none() {
-                let items: Vec<String> = layer
-                    .solids
-                    .iter()
-                    .filter(|s| clear(s) && usize::from(kind_of(s)) == k)
-                    .map(|s| created::item_of(&s.id).to_string())
-                    .collect();
+            let items: Vec<String> = layer
+                .solids
+                .iter()
+                .filter(|s| clear(s) && usize::from(kind_of(s)) == k)
+                .map(|s| created::item_of(&s.id).to_string())
+                .collect();
+            if glass && !items.is_empty() && self.late_pipelines[k].is_none() {
                 let set = if k == usize::from(ADD) {
                     "add+over_glass"
                 } else {
