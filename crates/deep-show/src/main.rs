@@ -857,8 +857,8 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         check: optional(c.get("check"), Value::as_bool)?.unwrap_or(false),
         dry_run: optional(c.get("dry_run"), Value::as_bool)?.unwrap_or(false),
         claim: optional(c.get("claim"), |h| Some(h.as_str()?.to_string()))?,
+        refused: c.contains_key("refused"),
     });
-    // #411: a diagnostic mode, one of the closed list.
     match c.get("mode") {
         None => Some(Call::Show(show)),
         Some(m) => {

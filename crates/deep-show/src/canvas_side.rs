@@ -925,6 +925,9 @@ impl CanvasSide {
         scale: f64,
         played: Vec<Value>,
     ) -> Value {
+        if doc.is_some() && reply["outcome"] == "refused" {
+            self.keep_refused(&reply);
+        }
         let presented = match doc {
             // #1415: a patch that changed nothing made no revision to present, nor did one that
             // wasn't applied, nor a dry run (#1721).
@@ -947,6 +950,20 @@ impl CanvasSide {
         let presented = presented.map(|p| self.answered_layers.only_changed(p));
         let held = self.calls.count();
         json!({"ok": true, "reply": reply, "presented": presented, "held": held, "played": played})
+    }
+
+    fn keep_refused(&mut self, reply: &Value) {
+        let Some(mut call) = self.calls.newest_first().next() else {
+            return;
+        };
+        if call["call"] != "deep_show" && call["call"] != "deep show" {
+            return;
+        }
+        self.calls.pop();
+        if reply.get("rev").is_some() {
+            call["refused"] = json!(true);
+            self.calls.push(call);
+        }
     }
 }
 

@@ -1125,6 +1125,7 @@ impl<'a> Hub<'a> {
             check: false,
             dry_run: false,
             claim: None,
+            refused: false,
         })))
     }
 
