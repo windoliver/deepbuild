@@ -170,6 +170,7 @@ pub struct Pass {
     pipeline: wgpu::RenderPipeline,
     slots: Vec<Slot>,
     steps: Option<wgpu::Buffer>,
+    pub(crate) marched: bool,
 }
 
 impl Pass {
@@ -270,11 +271,12 @@ impl Pass {
             pipeline,
             slots: Vec::new(),
             steps,
+            marched: false,
         }
     }
 
     pub(crate) fn steps(&self, device: &Device) -> Option<[u32; 2]> {
-        let steps = self.steps.as_ref().filter(|_| self.drawn())?;
+        let steps = self.steps.as_ref().filter(|_| self.marched)?;
         let read = read_back(device, "scene3d smoke steps back", STEP_COUNTS, |e, to| {
             e.copy_buffer_to_buffer(steps, 0, to, 0, STEP_COUNTS);
         })?;
@@ -438,6 +440,7 @@ impl Pass {
         );
         let name = self.march.name;
         let steps = self.steps.clone();
+        self.marched = true;
         Some(Box::new(move |encoder| {
             if let Some(steps) = &steps {
                 encoder.clear_buffer(steps, 0, None);
