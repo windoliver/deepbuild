@@ -1,0 +1,8 @@
+const chunks = [];
+for await (const chunk of process.stdin) chunks.push(chunk);
+const { params, inputs } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+const gltf = JSON.parse(Buffer.from(inputs.mesh, 'base64').toString('utf8'));
+delete gltf.extras;
+const [x, y, z] = gltf.nodes[0].scale ?? [1, 1, 1];
+gltf.nodes[0].scale = [x, y * params.stretch, z];
+process.stdout.write(`${JSON.stringify({ outputs: { mesh: Buffer.from(JSON.stringify(gltf), 'utf8').toString('base64') } })}\n`);
