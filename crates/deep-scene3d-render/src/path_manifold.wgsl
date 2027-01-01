@@ -1,5 +1,6 @@
 const MF_LONGEST: u32 = 4u;
-const MF_STARTS: u32 = 4u;
+const MF_STARTS: u32 = 6u;
+const MF_FROM_LIGHT: u32 = 3u;
 const MF_TRIES: u32 = 8u;
 const MF_TOLERANCE: f32 = 1e-4;
 const MF_SAME: f32 = 1e-2;
@@ -37,6 +38,12 @@ struct MfLinear {
     first_leg: vec3<f32>,
 };
 
+struct MfRay {
+    at: vec3<f32>,
+    along: vec3<f32>,
+    found: bool,
+};
+
 struct MfWalk {
     converged: bool,
     weight: f32,
@@ -48,6 +55,9 @@ var<private> mf_may: bool;
 var<private> mf_cut: u32;
 var<private> mf_from: vec3<f32>;
 var<private> mf_from_n: vec3<f32>;
+var<private> mf_first: vec3<f32>;
+var<private> mf_hue: u32;
+var<private> mf_chained: u32;
 
 fn mf_reflects(chain: MfChain, i: u32) -> bool {
     return ((chain.reflects >> i) & 1u) != 0u;
@@ -176,6 +186,51 @@ fn mf_traced(start: vec3<f32>, aim: vec3<f32>, chain: MfChain) -> array<MfVertex
     return out;
 }
 
+fn mf_out(start: vec3<f32>, aim: vec3<f32>, chain: MfChain) -> MfRay {
+    var leaving = start;
+    var along = aim - start;
+    var inside = false;
+    for (var i = 0u; i < chain.len; i++) {
+        let v = mf_met(chain.inst, leaving, along, inside);
+        let bent = mf_bent(normalize(along), v.normal, chain, i, inside);
+        if !v.found || bent.w == 0.0 {
+            return MfRay(start, along, false);
+        }
+        along = bent.xyz;
+        leaving = v.at;
+        inside = mf_turns(chain, i, inside);
+    }
+    return MfRay(leaving, normalize(along), true);
+}
+
+fn mf_nearest(ball: vec4<f32>, receiver: vec3<f32>, light: MfLight, chain: MfChain, start: u32, seed: u32) -> vec3<f32> {
+    let toward = select(normalize(light.at - ball.xyz), light.at, light.far);
+    let f = basis(toward);
+    var best = ball.xyz;
+    var miss = 3.0e38;
+    for (var t = 0u; t < MF_TRIES; t++) {
+        let drawn = (start * MF_TRIES + t) * 2u;
+        let d = concentric(vec2<f32>(mf_unit(seed, drawn), mf_unit(seed, drawn + 1u))) * ball.w;
+        let aim = ball.xyz + f[0] * d.x + f[1] * d.y;
+        let from = select(light.at, aim + toward * (4.0 * ball.w), light.far);
+        let out = mf_out(from, aim, chain);
+        let to = receiver - out.at;
+        let ahead = dot(to, out.along);
+        let off = length(to - out.along * ahead);
+        if out.found && ahead > 0.0 && off < miss {
+            miss = off;
+            best = out.at;
+        }
+    }
+    return best;
+}
+
+fn mf_key(receiver: vec3<f32>, light: MfLight, k: u32) -> u32 {
+    let r = bitcast<vec3<u32>>(receiver);
+    let l = bitcast<vec3<u32>>(light.at);
+    return mix32(mix32(mix32(mix32(r.x, r.y), mix32(r.z, l.x)), mix32(l.y, l.z)), k);
+}
+
 fn mf_inverse(m: mat2x2<f32>) -> mat2x2<f32> {
     let k = 1.0 / determinant(m);
     return mat2x2<f32>(vec2<f32>(m[1].y, -m[0].y), vec2<f32>(-m[1].x, m[0].x)) * k;
@@ -283,9 +338,12 @@ fn mf_unit(seed: u32, drawn: u32) -> f32 {
     return f32(mix32(seed, drawn) >> 8u) * (1.0 / 16777216.0);
 }
 
-fn mf_start(ball: vec4<f32>, receiver: vec3<f32>, chain: MfChain, start: u32, seed: u32) -> array<MfVertex, 4> {
+fn mf_start(ball: vec4<f32>, receiver: vec3<f32>, light: MfLight, chain: MfChain, start: u32, seed: u32) -> array<MfVertex, 4> {
     if start == 0u {
         return mf_traced(receiver, ball.xyz, chain);
+    }
+    if start >= MF_FROM_LIGHT {
+        return mf_traced(receiver, mf_nearest(ball, receiver, light, chain, start, seed), chain);
     }
     var out: array<MfVertex, 4>;
     let f = basis(normalize(ball.xyz - receiver));
@@ -300,9 +358,9 @@ fn mf_start(ball: vec4<f32>, receiver: vec3<f32>, chain: MfChain, start: u32, se
     return out;
 }
 
-fn mf_walk(ball: vec4<f32>, receiver: vec3<f32>, light: MfLight, chain: MfChain, start: u32, seed: u32) -> MfWalk {
+fn mf_walk(receiver: vec3<f32>, light: MfLight, chain: MfChain, first: array<MfVertex, 4>) -> MfWalk {
     var out: MfWalk;
-    var vertices = mf_start(ball, receiver, chain, start, seed);
+    var vertices = first;
     if !vertices[0].found {
         return out;
     }
@@ -414,8 +472,9 @@ fn mf_connect(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     var total = vec3<f32>(0.0);
     var found: array<vec3<f32>, MF_STARTS>;
     var count = 0u;
+    let key = mf_key(p, light, k);
     for (var start = 0u; start < MF_STARTS; start++) {
-        let walk = mf_walk(ball, p, light, chain, start, mix32(seed, k));
+        let walk = mf_walk(p, light, chain, mf_start(ball, p, light, chain, start, key));
         if !walk.converged {
             continue;
         }
@@ -462,4 +521,33 @@ fn mf_through_casters(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, 
         total += mf_connect(b, frame, wo, p, ng, look, li, s, k, depth, sample, seed);
     }
     return total / pick;
+}
+
+fn mf_counted(li: PLight, ray: Ray, reach: f32) -> bool {
+    for (var k = 0u; k < min(params.caustics.z, 4u); k++) {
+        if params.casters[k] != mf_chained {
+            continue;
+        }
+        let ball = params.caster_at[k];
+        let chain = mf_chain_of(mf_chained, mf_hue);
+        var light = MfLight(li.pos.xyz, normalize(ball.xyz - li.pos.xyz), false);
+        if li.pos.w == K_SUN {
+            light = MfLight(ray.d, ray.d, true);
+        } else if li.pos.w == K_RECT || li.pos.w == K_DISK {
+            light = MfLight(ray.o + ray.d * reach, li.dir.xyz, false);
+        }
+        let own = mf_walk(mf_from, light, chain, mf_traced(mf_from, mf_first, chain));
+        if !own.converged {
+            return false;
+        }
+        let key = mf_key(mf_from, light, k);
+        for (var start = 0u; start < MF_STARTS; start++) {
+            let walk = mf_walk(mf_from, light, chain, mf_start(ball, mf_from, light, chain, start, key));
+            if walk.converged && distance(walk.at[0], own.at[0]) < MF_SAME * ball.w {
+                return true;
+            }
+        }
+        return false;
+    }
+    return false;
 }

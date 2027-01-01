@@ -894,7 +894,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
     var mf_open = false;
     var mf_len = 0u;
     var mf_bits = 0u;
-    var mf_chained = 0u;
+    mf_chained = 0u;
     var arrived = first_arrival(ray);
     hit_starts(vec2<f32>(px) + jitter);
     var looked = false;
@@ -1063,7 +1063,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                 break;
             }
             var b = mat_bsdf(m, g.tint);
-            if scattered > 0u && params.path.w == 0u {
+            if scattered > 0u && params.path.w == 0u && (row.flags & I_CAUSTIC) == 0u {
                 regularize(&b);
             }
             b.fh = 2.0 * group_pair(pseed, sample, g0 + 4u).x - 1.0;
@@ -1208,6 +1208,10 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             if USES_CAUSTICS {
                 let caster = (row.flags & I_CAUSTIC) != 0u;
                 if caster && s.delta && mf_open && (mf_len == 0u || hit.inst == mf_chained) && mf_len < MF_LONGEST {
+                    if mf_len == 0u {
+                        mf_first = p;
+                    }
+                    mf_hue = channel;
                     mf_bits |= select(1u, 0u, refracts) << mf_len;
                     mf_len += 1u;
                     mf_chained = hit.inst;

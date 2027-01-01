@@ -1171,7 +1171,7 @@ impl Renderer {
             })
         };
         let params = uniform(bytemuck::bytes_of(&plan.params));
-        plan.params.tile[2] = plan.media.steps_as_live;
+        plan.params.tile[2] = plan.media.steps_as_live.max(1);
         let params_as_live = uniform(bytemuck::bytes_of(&plan.params));
         let samples = plan.asked.samples.max(1);
         let per = match plan.asked.batch {
