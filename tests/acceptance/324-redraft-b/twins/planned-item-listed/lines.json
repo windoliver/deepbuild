@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/scope.ts": [
+    {
+      "find": [
+        "    const named = (id: string) => plan.scope.parts.includes(id) || s.requirements.some((q) => new RegExp(`(^|[^\\\\w-])${id.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}(?![\\\\w-])`).test(q.text));"
+      ],
+      "wrong": [
+        "    const named = (id: string) => plan.large && plan.scope.parts.includes(id) || s.requirements.some((q) => new RegExp(`(^|[^\\\\w-])${id.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}(?![\\\\w-])`).test(q.text));"
+      ]
+    }
+  ]
+}
