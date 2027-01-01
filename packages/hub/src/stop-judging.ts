@@ -1364,8 +1364,8 @@ export class StopJudging {
   private async passedBefore(claim: string): Promise<Verdict | undefined> {
     const [row] = (await this.options.services.record.raw(`SELECT e.data AS data, v.outcome AS outcome FROM verdicts v JOIN events e ON e.id = v.id WHERE v.claim_id = ? ORDER BY v.created DESC LIMIT 1`, [claim.slice(6)])) as { data: string; outcome: string }[];
     if (row?.outcome !== 'PASS') return undefined;
-    const d = JSON.parse(row.data) as Pick<Verdict, 'outcome' | 'reasons' | 'requirements' | 'smallest' | 'commit' | 'key' | 'why'> & { points_to: string | null };
-    return { ...d, claim, points_to: d.points_to === null ? null : JSON.parse(d.points_to) as Verdict['points_to'], stale: false, checks: [], open_items: [], send_backs: [], fix_tasks: [], asks: [], contradictions: [] };
+    const d = JSON.parse(row.data) as Pick<Verdict, 'outcome' | 'reasons' | 'requirements' | 'smallest' | 'commit' | 'key' | 'why' | 'unproven'> & { points_to: string | null };
+    return { ...d, claim, unproven: d.unproven ?? [], points_to: d.points_to === null ? null : JSON.parse(d.points_to) as Verdict['points_to'], stale: false, checks: [], open_items: [], send_backs: [], fix_tasks: [], asks: [], contradictions: [] };
   }
 
   /**

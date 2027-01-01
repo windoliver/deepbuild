@@ -41,28 +41,39 @@ export const docCommand = (d: DocCheck, at: Revision | undefined): string => `${
 /** How a run names the revision it checked among its findings, and a verdict's key among its doc_revisions. */
 export const revisionLine = (doc: string, at: Revision): string => `doc:${doc}@${at.rev} ${at.hash}`;
 
-const UNPROVEN = /^(doc:[0-9A-Za-z]{26}) unproven (\[.*\])$/;
-const UNPROVEN_LINE_ROOM = 7_900;
+const UNPROVEN = /^(doc:[0-9A-Za-z]{26}) unproven (.+)$/;
+const FINDING_ROOM = 8_192;
+const NAME_ROOM = 1_000;
+const oneLine = (name: unknown): string => [...String(name).replace(/[\s\p{Cc}]+/gu, ' ').trim()].slice(0, NAME_ROOM).join('') || '(unnamed)';
 function unprovenLines(doc: string, reply: Obj): string[] {
-  const lines: [string, string][][] = [];
-  let used = UNPROVEN_LINE_ROOM;
+  const lines: string[] = [];
   for (const u of Array.isArray(reply.unproven) ? reply.unproven.filter(isObj) : []) {
-    const pair: [string, string] = [String(u.entry), String(u.input)];
-    const size = JSON.stringify(pair).length + 1;
-    if (used + size > UNPROVEN_LINE_ROOM) { lines.push([]); used = 0; }
-    lines.at(-1)!.push(pair);
-    used += size;
+    const pair = `${oneLine(u.entry)}\t${oneLine(u.input)}`;
+    const last = lines.at(-1);
+    if (last !== undefined && last.length + 1 + pair.length <= FINDING_ROOM) lines[lines.length - 1] = `${last}\t${pair}`;
+    else lines.push(`doc:${doc} unproven ${pair}`);
   }
-  return lines.map((pairs) => `doc:${doc} unproven ${JSON.stringify(pairs)}`);
+  return lines;
 }
 function unprovenIn(finding: string): Unproven[] {
-  const [, doc, pairs] = UNPROVEN.exec(finding) ?? [];
-  return doc && pairs ? (JSON.parse(pairs) as [string, string][]).map(([entry, input]) => ({ doc, entry, input })) : [];
+  const [, doc, names = ''] = UNPROVEN.exec(finding) ?? [];
+  const found: Unproven[] = [];
+  const cells = names.split('\t');
+  for (let i = 0; doc && i < cells.length; i += 2) {
+    const [entry, input] = [cells[i], cells[i + 1]];
+    if (entry && input) found.push({ doc, entry, input });
+  }
+  return found;
 }
 export async function withUnproven(record: Pick<RecordStore, 'raw'>, claim: string, v: Verdict): Promise<Verdict> {
-  const counted = [...v.checks, ...v.requirements.map((r) => r.runs)].flatMap((c) => c.counted);
-  const rows = (await record.raw(`SELECT r.check_id AS check_id, json_extract(e.data, '$.findings') AS findings FROM runs r JOIN events e ON e.ts = r.ended AND e.subject = 'run:' || r.id AND +e.kind = 'run.finished'
-    WHERE r.id IN (SELECT id FROM runs WHERE claim_id = ? UNION SELECT substr(value, 5) FROM json_each(?)) ORDER BY e.log_pos`, [claim.slice('claim:'.length), JSON.stringify(counted)])) as { check_id: string; findings: string | null }[];
+  if (v.unproven) return v;
+  const counted = JSON.stringify([...v.checks, ...v.requirements.map((r) => r.runs)].flatMap((c) => c.counted));
+  const rows = (await record.raw(`SELECT r.check_id AS check_id, json_extract(f.data, '$.findings') AS findings FROM runs r
+    JOIN events s ON s.ts = r.started AND s.subject = 'run:' || r.id AND +s.kind = 'run.started' AND s.writer = 'core'
+    JOIN events f ON f.ts = r.ended AND f.subject = 'run:' || r.id AND +f.kind = 'run.finished' AND f.writer = 'core'
+    WHERE r.id IN (SELECT id FROM runs WHERE claim_id = ? UNION SELECT substr(value, 5) FROM json_each(?))
+      AND json_extract(s.data, '$.command') LIKE '% doc:%' AND EXISTS (SELECT 1 FROM json_each(s.data, '$.withheld') w WHERE w.value = 'spec')
+    ORDER BY r.id IN (SELECT substr(value, 5) FROM json_each(?)), f.log_pos`, [claim.slice('claim:'.length), counted, counted])) as { check_id: string; findings: string | null }[];
   const last = new Map(rows.map((r) => [r.check_id, JSON.parse(r.findings ?? '[]') as string[]]));
   const named = [...last.keys()].sort().flatMap((check) => last.get(check)!.flatMap(unprovenIn));
   const unproven = [...new Map(named.map((u) => [JSON.stringify([u.doc, u.entry, u.input]), u])).values()];
