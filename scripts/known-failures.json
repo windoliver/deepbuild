@@ -1063,6 +1063,14 @@
       "approval": "the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\". \"Yes, retire both\" was typed in the #6519 session on 2026-12-31 to \"Allow the scripts/known-failures.json edit retiring first-draft Q3 and Q6?\", told that redrafts b and c hold Q3, redrafts b and d hold Q6, and the first-draft files stay unedited.",
       "redraft": "tests/acceptance/6519-redraft-d/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/470/ac5-flipped-face.test.ts › AC5 #470.ce7acad1 A stub tool whose output turns one face inside out fails the job on flipped_faces, naming the face, since a tessellate job's input has no mesh and so no defect › AC5 #470.ce7acad1 inside-out@1.0.0 turns the case's bottom face f1 inside out, which keeps the mesh closed and its volume; the job fails geometry.shading on flipped_faces naming case and f1",
+      "note": "",
+      "reason": "retired by #470's two blind redrafts of criterion 5 (#470.ce7acad1): the first draft's stub writes a mesh with no NORMAL attribute and reverses one face's winding, and the design's flipped_faces counts a face whose corner normals point against its own vector area, so that mesh holds none (the job fails there on inconsistent_edges) and the test can never pass; tests/acceptance/470/redraft-ac5/ and tests/acceptance/470/redraft-ac5-b/ are its tests: each turns one triangle's normals inward and passes on the work (Spark runs i470pre4 at 11a8183158 and i470rd at 1e462534f5)",
+      "approval": "#470, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/470/redraft-ac5/",
+      "retired": true
     }
   ]
 }
