@@ -143,6 +143,7 @@ function staleRunsIn(groups: SessionEvents) {
 
 /** The `reason` of a check.held place that waits in the queue for a slot (#3562): held for no loop, so no loop reading counts it. */
 export const SLOT_WAIT = 'a check slot';
+export const WENT_ON = 'not checked: the agent went on before this work was saved';
 /**
  * A looping session's held places (#965's check.held@1): each is appended again, whole, each time it changes, so the
  * newest record for a check and snapshot stands. A place a newer snapshot took before it started is a run the loop saved.
@@ -155,7 +156,7 @@ function loopHoldsIn(groups: SessionEvents) {
   const sessions: { session: string; places_taken: number; runs_saved: number; runs_started: number; starts: { check: string; claim: string; by: string; waited_ms: number | null }[] }[] = [];
   for (const [session, list] of groups) {
     const places = new Map<string, Record<string, unknown>>();
-    for (const e of list) if (e.kind === 'check.held' && e.data.reason !== SLOT_WAIT) places.set(`${str(e.data.check)}\0${str(e.data.snapshot)}`, e.data);
+    for (const e of list) if (e.kind === 'check.held' && e.data.reason !== SLOT_WAIT && e.data.reason !== WENT_ON) places.set(`${str(e.data.check)}\0${str(e.data.snapshot)}`, e.data);
     if (!places.size) continue;
     const taken = [...places.values()].filter((p) => p.replaced_by !== null && p.replaced_by !== undefined).length;
     const starts = [...places.values()].filter((p) => typeof p.started_at === 'number').map((p) => ({

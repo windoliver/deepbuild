@@ -44,7 +44,7 @@ import type { ClaimCheck, DefinitionState, StatePin, Surface } from './gate-runn
 import { approvedSpec } from './approved-spec.js';
 import { ISSUE_LINK, readIssue, recordedFetch, type Fetch } from './issue-source.js';
 import { baseOf } from './dependencies.js';
-import { letters, sql, threadSql } from './hub-shared.js';
+import { letters, READS, sql, threadSql } from './hub-shared.js';
 import { headOf } from './session-facts.js';
 import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
@@ -234,7 +234,7 @@ interface AskTaskOptions {
    * `definition` says whether the task's definition is locked; `joins` that the claim's checks already started once,
    * before its definition locked, and these join them.
    */
-  run(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: Score }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin }): Promise<void>;
+  run(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: Score }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin; wentOn?: () => Promise<boolean> }): Promise<void>;
   /** Records the core's INVALID verdict on a claim, naming why: the floor, before any check counts. */
   invalid(claim: string, commit: string, reason: string): Promise<void>;
   /** The folder of a session on a host (#999), read there: its HEAD, and a file it holds. Undefined for a session here. */
@@ -719,7 +719,8 @@ export class AskTasks {
    * the repo's spec meanwhile and waits for the lock: the turn's own task only, never another the thread opened.
    * Answers the claims it made, in order; one task's failure is reported and the others still claimed.
    */
-  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; earlier?: string[]; standing?: string | undefined } = {}): Promise<string[]> {
+  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; earlier?: string[]; standing?: string | undefined; afterStop?: boolean } = {}): Promise<string[]> {
+    const wentOn = o.afterStop ? await this.wentOnAfter(session) : undefined;
     await this.locking.get(session);
     const made: string[] = [];
     // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
@@ -731,7 +732,7 @@ export class AskTasks {
         const files = await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row);
         if (task_ref !== o.task && !o.earlier?.includes(task_ref) && !(await this.changedSince(task_ref, files))) continue;
         if (stands?.task === task_ref && o.standing) { made.push(o.early === false ? o.standing : await this.judgeMade(session, agent, cwd, task_ref, o.standing)); this.lastClaimed.set(task_ref, { claim: o.standing, files }); continue; }
-        made.push(await this.judge(session, agent, cwd, task_ref));
+        made.push(await this.judge(session, agent, cwd, task_ref, undefined, false, wentOn));
         this.lastClaimed.set(task_ref, { claim: made[made.length - 1]!, files });
       } catch (error) {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
@@ -823,7 +824,12 @@ export class AskTasks {
   judgeMade(session: string, agent: string, from: string, task_ref: string, claim: string): Promise<string> {
     return this.judge(session, agent, from, task_ref, claim, false);
   }
-  private async judge(session: string, agent: string, from: string, task_ref: string, existing?: string, joins = existing !== undefined): Promise<string> {
+  private async wentOnAfter(session: string): Promise<() => Promise<boolean>> {
+    const [stop] = (await this.o.raw(`SELECT MAX(log_pos) AS pos FROM events WHERE session_id = ? AND kind = 'agent.stop' AND json_extract(data, '$.child') IS NULL`, [session])) as { pos: number | null }[];
+    const reads = [...READS].map((k) => `'${sql(k)}'`).join(', ');
+    return async () => ((await this.o.raw(`SELECT 1 FROM events WHERE session_id = ? AND kind = 'tool.before' AND log_pos > ? AND json_extract(data, '$.kind') NOT IN (${reads}) AND NOT (json_extract(data, '$.kind') = 'mcp' AND json_extract(data, '$.server') = 'deep') LIMIT 1`, [session, stop?.pos ?? 0])) as unknown[]).length > 0;
+  }
+  private async judge(session: string, agent: string, from: string, task_ref: string, existing?: string, joins = existing !== undefined, wentOn?: () => Promise<boolean>): Promise<string> {
     const cwd = await this.homeOf(task_ref, from);
     const [row = notLocked()] = (await this.o.raw(`SELECT task_ref, requirements, deliverables, issue_rev, base_commit, budget, hash FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
     const head = await (this.o.far?.(session)?.head(cwd) ?? headOf(cwd)).catch(() => undefined);
@@ -919,7 +925,7 @@ export class AskTasks {
     }] : []));
     // Each requirement by its handle (req:<task>#R<n>, as verdict.made names them), with the check that covers it.
     const handles = stored.map((r, i) => ({ req: `req:${letters(task_ref)}#${/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`}`, id: r.id, text: r.criterion ? `${r.criterion}, ${r.text}` : r.text, depth: r.depth, oracle: r.oracle, on_base: onBase(r), check: r.check, ...(r.score ? { score: r.score } : {}) }));
-    await this.o.run({ claim: `claim:${id}`, session, task: task_ref, commit, base: definition.base_commit, cwd, deliverables: definition.deliverables, requirements: handles, checks, definition: 'locked', ...(joins ? { joins: true } : {}), ...(state ? { state } : {}) });
+    await this.o.run({ claim: `claim:${id}`, session, task: task_ref, commit, base: definition.base_commit, cwd, deliverables: definition.deliverables, requirements: handles, checks, definition: 'locked', ...(joins ? { joins: true } : {}), ...(state ? { state } : {}), ...(wentOn ? { wentOn } : {}) });
     return `claim:${id}`;
   }
 

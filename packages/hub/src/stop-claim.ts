@@ -8,7 +8,7 @@ export function claimAtStop(o: { meta: HookMeta; live: Live; settled: Promise<un
   const standing = live.claim && live.claimTurn === live.turn && !live.workedSinceClaim ? live.claim : undefined, early = !standing || !o.judging.lanes.has(standing);
   const task = o.judging.turnTaskOf(meta.session, live);
   const earlier = live.deferred?.tasks ?? [];
-  const claim = async () => o.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task, earlier: await Promise.all(earlier), standing });
+  const claim = async () => o.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task, earlier: await Promise.all(earlier), standing, ...(o.watched ? {} : { afterStop: true }) });
   if (o.watched) {
     live.deferred = { claim, tasks: [...earlier, task] };
     return;

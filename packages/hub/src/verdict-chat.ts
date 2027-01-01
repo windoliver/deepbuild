@@ -1,7 +1,7 @@
 // The verdict in the chat and status from the record (#83; design: The verdict in the chat). A claim's line is read
 // from the record's claims, verdicts and runs tables, never from the agent's words; a status question typed into a
 // session is answered from the same tables and the session's row, with no model call.
-import { SLOT_WAIT } from '@deepbuild/readings';
+import { SLOT_WAIT, WENT_ON } from '@deepbuild/readings';
 import { LINE_WIDTH, verdictLine, type LineRequirement, type LineState, type Outcome, type Result, type Unproven } from '@deepbuild/verdicts';
 import { activePlant } from './plant.js';
 import { resumeCommand } from './socket-adapters.js';
@@ -54,7 +54,7 @@ export async function claimState(query: Query, id: string, expected: ReadonlyMap
     places.set(`${String(d.check)}\0${String(d.snapshot)}`, d);
   }
   const waiting = [...places.values()].filter((d) => d.started_at === null && d.replaced_by === null);
-  const held = waiting.filter((d) => d.reason !== SLOT_WAIT).map((d) => ({ check: String(d.check), reason: String(d.reason) }));
+  const held = waiting.filter((d) => d.reason !== SLOT_WAIT && d.reason !== WENT_ON).map((d) => ({ check: String(d.check), reason: String(d.reason) }));
   // Those that wait for a slot are queued (#3562), each with the time its requirement says it took when drafted.
   const queued = waiting.filter((d) => d.reason === SLOT_WAIT).map((d) => {
     const ms = requirements.find((r) => r.check === d.check)?.expected_ms;
@@ -82,11 +82,11 @@ export async function claimState(query: Query, id: string, expected: ReadonlyMap
     const why = verdict.outcome === 'BLOCKED' ? (JSON.parse(verdict.reasons ?? '[]') as string[]).find((reason) => !reason.endsWith(': runs still to come')) : undefined;
     const smallest = verdict.smallest ?? why?.replace(': inherited: also', ' also').replace(/: \(run\)$/, '') ?? null;
     const cause = smallest || verdict.points_to ? { cause: { smallest, points_to: framesOf(verdict.points_to) } } : {};
-    state = { outcome: verdict.outcome as Outcome, requirements: reqs, round: claim.round ?? 1, running, ...(queued.length ? { queued } : {}), ...(held.length ? { held } : {}), ...(tests ? { tests } : {}), ...cause };
+    state = { outcome: verdict.outcome as Outcome, requirements: reqs, round: claim.round ?? 1, running, ...(queued.length ? { queued } : {}), ...(held.length ? { held } : {}), ...(waiting.some((d) => d.reason === WENT_ON) ? { unchecked: WENT_ON } : {}), ...(tests ? { tests } : {}), ...cause };
   } else {
     const seen = new Set(own.map((r) => r.check_id));
     const passed = new Set(checks.filter((c) => c.outcome === 'passed' && !unproved.has(c.check)).map((c) => c.check));
-    state = { outcome: null, requirements: [...seen].map((check, i) => ({ req: `req:${claim.id}#R${i + 1}`, outcome: passed.has(check) ? 'PASS' : 'pending', smallest: null, points_to: null })), running, ...(queued.length ? { queued } : {}), ...(held.length ? { held } : {}), ...(tests ? { tests } : {}) };
+    state = { outcome: null, requirements: [...seen].map((check, i) => ({ req: `req:${claim.id}#R${i + 1}`, outcome: passed.has(check) ? 'PASS' : 'pending', smallest: null, points_to: null })), running, ...(queued.length ? { queued } : {}), ...(held.length ? { held } : {}), ...(waiting.some((d) => d.reason === WENT_ON) ? { unchecked: WENT_ON } : {}), ...(tests ? { tests } : {}) };
   }
   // A person's call answered where none of the pictures it judges was drawn reads so beside it (#3234).
   if (verdict) state.unseen = await unseenCalls(query, JSON.parse(verdict.requirements) as Obj[]);

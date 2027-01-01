@@ -19,7 +19,7 @@ import { baseProof, claimVerdict, errorIn, ownChanges, ownRead, OverBudget, setA
 import { sha256Hex } from '@deepbuild/contracts';
 import { ulid } from '@deepbuild/record';
 import { moreRuns, type BaseResult, type RunOutcome, type Verdict } from '@deepbuild/verdicts';
-import { SLOT_WAIT } from '@deepbuild/readings';
+import { SLOT_WAIT, WENT_ON } from '@deepbuild/readings';
 import { plantedKeeps } from './plant.js';
 import { ownCopy, shownOf } from './shown-output.js';
 import { changesOf, type Changes } from './claim-changes.js';
@@ -689,6 +689,7 @@ export class GateRunner {
         const [taken] = await Promise.all([this.o.checkouts().snapshot(r.cwd, budget), installs, rootInstalls]);
         ({ commit: snapshot, tree } = taken);
         tree = stated(tree);
+        if (await r.wentOn?.()) { changes.catch(() => undefined); const at = this.o.now(); await Promise.all(r.checks.map((c) => this.record({ session: sessionOf(r.session), claim: r.claim, check: c.check, snapshot, held_at: at, reason: WENT_ON, started_at: null, started_by: null, replaced_by: null }))); return { fast: [], slow: [], snapshot, readyAt: at, budgetCost: [], changed: false }; }
         const onTree = (this.claims.get(r.session) ?? []).filter((x) => x.claim !== r.claim && sameTree(x.tree, tree)).flatMap((o) => [...o.entries.values()]).filter(ended);
         for (const e of onTree) if (!(await this.keptAll(e.runs.map((run) => ({ run }))))) pruned.add(e);
         // The snapshot's deterministic commit pins both tree and HEAD; tree alone would reuse the wrong parent.
