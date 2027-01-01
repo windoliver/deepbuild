@@ -8,13 +8,16 @@ use common::Drive;
 use serde_json::{json, Value};
 
 const SESSION: &str = "6519a11e-0000-4000-8000-000000000001";
+const OTHER: &str = "6519a11e-0000-4000-8000-000000000002";
 const FLICKS: f64 = 705_600_000.0;
 
 fn record() -> String {
-    let start = json!({"agent": "claude-code", "worktree": "~/src/w1", "branch": "feat/w1", "thread": SESSION});
-    let event = json!({"session_id": SESSION, "event": {"v": 1, "id": "01KB6519KR0000000000000001", "kind": "session.start",
-        "writer": "hook", "actor": "you", "scope": "you", "data": start, "ts": 1_799_999_101_000u64, "log_pos": 1}});
-    format!("{event}\n")
+    let started = |n: u64, session: &str| {
+        let start = json!({"agent": "claude-code", "worktree": format!("~/src/w{n}"), "branch": format!("feat/w{n}"), "thread": session});
+        json!({"session_id": session, "event": {"v": 1, "id": format!("01KB6519KR000000000000000{n}"), "kind": "session.start",
+            "writer": "hook", "actor": "you", "scope": "you", "data": start, "ts": 1_799_999_100_000u64 + n * 1000, "log_pos": n}})
+    };
+    format!("{}\n{}\n", started(1, SESSION), started(2, OTHER))
 }
 
 fn still_figure(title: &str, controls: Value) -> Value {
@@ -86,7 +89,7 @@ fn press(drive: &mut Drive) {
     );
 }
 
-fn keys_sent(mut drive: Drive, fixture: std::path::PathBuf) -> Vec<Value> {
+fn user_events(mut drive: Drive, fixture: std::path::PathBuf) -> Vec<Value> {
     let closed = must(&mut drive, "closing", json!({"call": "close"}));
     let _ = std::fs::remove_file(fixture);
     let path = closed["trace"]["path"]
@@ -96,10 +99,13 @@ fn keys_sent(mut drive: Drive, fixture: std::path::PathBuf) -> Vec<Value> {
     let trace: Value =
         serde_json::from_str(&std::fs::read_to_string(path).expect("the trace")).expect("JSON");
     let hub = trace["hub"].as_array().cloned().unwrap_or_default();
-    let keys = hub
-        .into_iter()
-        .filter(|c| c["method"] == "canvas.user" && c["params"]["call"]["event"]["type"] == "key");
-    keys.map(|c| c["params"]["call"]["event"].clone()).collect()
+    let user = hub.into_iter().filter(|c| c["method"] == "canvas.user");
+    user.map(|c| c["params"]["call"]["event"].clone()).collect()
+}
+
+fn keys_sent(drive: Drive, fixture: std::path::PathBuf) -> Vec<Value> {
+    let events = user_events(drive, fixture).into_iter();
+    events.filter(|e| e["type"] == "key").collect()
 }
 
 #[test]
@@ -147,5 +153,37 @@ fn a_still_page_with_no_control_that_takes_keys_gets_no_key() {
     assert!(
         sent.is_empty(),
         "a page no control of which takes keys is sent none: {sent:?}"
+    );
+}
+
+#[test]
+fn a_still_page_left_after_a_key_goes_behind_at_its_own_time() {
+    let (mut drive, fixture) = opened("still-keys-left", still_figure("A still ledge", moves()));
+    press(&mut drive);
+    std::thread::sleep(Duration::from_millis(400));
+    must(
+        &mut drive,
+        "opening another page",
+        json!({"call": "open", "open": {"address": format!("session/{OTHER}")}}),
+    );
+    let events = user_events(drive, fixture);
+    let pressed = events
+        .iter()
+        .find(|e| e["type"] == "key")
+        .expect("the key reaches the hub");
+    let behind = events
+        .iter()
+        .find(|e| e["type"] == "behind")
+        .expect("the page left goes behind");
+    let (pressed, behind) = (
+        pressed["at"].as_i64().expect("the key's time"),
+        behind["at"].as_i64(),
+    );
+    let behind =
+        behind.unwrap_or_else(|| panic!("the page goes behind at a time of its own: {events:?}"));
+    let after = (behind - pressed) as f64 / FLICKS;
+    assert!(
+        after >= 0.35,
+        "a page left 400 ms after a key goes behind that much later on its clock: {after} s"
     );
 }
