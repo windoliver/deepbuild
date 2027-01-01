@@ -137,9 +137,7 @@ impl crate::hub::Hub<'_> {
         let what = "the evidence store holds no file with this sha256";
         hashes_in_items(doc)
             .into_iter()
-            .filter(|(item, _, sha)| {
-                !has(&self.scenario.evidence, sha) && !named_before(item, sha)
-            })
+            .filter(|(item, _, sha)| !has(&self.scenario.evidence, sha) && !named_before(item, sha))
             .map(|(item, path, sha)| {
                 Issue::error("asset_missing", &item, path, Value::from(sha), what)
             })
