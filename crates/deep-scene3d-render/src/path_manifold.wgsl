@@ -499,7 +499,7 @@ fn mf_connect(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         light = MfLight(p + s.wi * s.dist, li.dir.xyz, false);
         level = s.l * (s.dist * s.dist) / (s.pdf * max(dot(li.dir.xyz, -s.wi), 1e-6));
     }
-    let chance = pick * mf_chance(kind, s.pdf, dot(li.dir.xyz, s.wi), s.dist);
+    let chance = select(pick * mf_chance(kind, s.pdf, dot(li.dir.xyz, s.wi), s.dist), 0.0, s.delta);
     return mf_sum(b, frame, wo, p, ng, look, li, light, level, chain, channel, k, depth, sample, chance, vec4<f32>(0.0)).xyz * spread;
 }
 
@@ -570,6 +570,9 @@ fn mf_through_casters(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, 
 }
 
 fn mf_naive_share(li: PLight, ray: Ray, reach: f32, chance: f32) -> f32 {
+    if !receives(li, mf_look.receivers) {
+        return 1.0;
+    }
     for (var k = 0u; k < min(params.caustics.z, 4u); k++) {
         if params.casters[k] != mf_chained {
             continue;
