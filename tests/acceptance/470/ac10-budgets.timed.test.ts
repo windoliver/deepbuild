@@ -1,25 +1,21 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { AC, OCCT, TIMEOUT, USD, hubOf, proof, statusOf, type World } from './helpers.ts';
+import { AC, NODE, OCCT, TIMEOUT, USD, hubOf, proof, statusOf, type World } from './helpers.ts';
 import { fetchPinned, installReal, measured, onReferenceMac, pins, runFile, type Pin } from './real.ts';
 
 const TRIANGLES = 100_000;
-
-function treeRss(root: number): number {
-  const rows = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,rss='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number));
-  const kids = new Map<number, number[]>();
-  for (const [pid, ppid] of rows) kids.set(ppid!, [...(kids.get(ppid!) ?? []), pid!]);
-  const rss = new Map(rows.map(([pid, , kb]) => [pid!, kb! * 1024]));
-  let sum = 0;
-  const walk = (p: number): void => { for (const c of kids.get(p) ?? []) { sum += rss.get(c) ?? 0; walk(c); } };
-  walk(root);
-  return sum;
-}
+const SAMPLER = fileURLToPath(new URL('./rss-peak.mjs', import.meta.url));
 
 async function peakWhile<T>(w: World, work: Promise<T>): Promise<{ value: T; peak: number }> {
-  let peak = 0;
-  const timer = setInterval(() => { peak = Math.max(peak, treeRss(w.hub.pid)); }, 100);
-  try { return { value: await work, peak }; } finally { clearInterval(timer); }
+  const sampler = spawn(NODE, [SAMPLER, String(w.hub.pid), String(TIMEOUT)], { stdio: ['ignore', 'pipe', 'ignore'] });
+  let out = '';
+  sampler.stdout!.setEncoding('utf8').on('data', (d: string) => (out += d));
+  const closed = new Promise<void>((resolve) => sampler.on('close', () => resolve()));
+  let value: T;
+  try { value = await work; } finally { if (sampler.pid) process.kill(sampler.pid, 'SIGTERM'); await closed; }
+  const lines = out.trim().split('\n').filter(Boolean);
+  return { value, peak: Number(lines[lines.length - 1] ?? 0) };
 }
 
 describe(`${AC[10]} Budgets on the reference Mac: a body of up to 100,000 triangles through Open CASCADE under 10 s, a usd-brep container start adds under 15 s, the job under 2 GB`, () => {

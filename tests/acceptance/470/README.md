@@ -31,6 +31,7 @@ Types and the tests themselves are unchecked until the lane runs.
 | `ac10-budgets.timed.test.ts` | `#470.04b756f0` | the timed file: under 10 s, under 2 GB, usd-brep under 15 s more |
 | `helpers.ts`, `cad.ts`, `real.ts` | | hub worlds and stubs (from 469); the STEP writer, meshes and twists; pinned fixtures and real tools |
 | `fixtures/stub/` | | the stub plug-in; its tool answers by the file's hash, and by `hash:flatten` when the params say `flatten` |
+| `rss-peak.mjs` | | AC10's sampler: the peak RSS of the hub's process tree every 100 ms, as its own process, stopped by PID |
 | `fixtures/pins.json` | | the outside fixtures by repo, commit, path and SHA-256, all unpinned yet |
 
 ## Criteria: surface, expected value, wrong program

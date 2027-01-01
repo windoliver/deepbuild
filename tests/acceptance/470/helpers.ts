@@ -25,7 +25,7 @@ export const AC = {
   7: 'AC7 #470.d1b8d15f', 8: 'AC8 #470.44476422', 9: 'AC9 #470.16f44991', 10: 'AC10 #470.04b756f0', 11: 'AC11 #470.a260643d',
 } as const;
 
-export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+export const sleep = (ms: number): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 export const show = (v: unknown, most = 900): string => (JSON.stringify(v) ?? 'undefined').slice(0, most);
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const first = (text: string): string => text.split('\n')[0] ?? '';
@@ -49,7 +49,9 @@ function alive(pid: number): boolean {
 afterAll(async () => {
   for (const pid of owned) try { process.kill(pid, 'SIGTERM'); } catch {  }
   const deadline = Date.now() + 5000;
-  while ([...owned].some(alive) && Date.now() < deadline) await sleep(50);
+  while ([...owned].some(alive) && Date.now() < deadline) {
+    sleep(50);
+  }
   for (const pid of owned) if (alive(pid)) try { process.kill(pid, 'SIGKILL'); } catch {  }
   owned.clear();
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -75,6 +77,7 @@ export function runProgram(cmd: string, args: readonly string[], o: { cwd: strin
     child.stdout!.setEncoding('utf8').on('data', (d: string) => (stdout += d));
     child.stderr!.setEncoding('utf8').on('data', (d: string) => (stderr = (stderr + d).slice(-200_000)));
     if (o.input !== undefined) { child.stdin!.on('error', () => undefined); child.stdin!.end(o.input); }
+    // deadline: a program that hangs is killed so its test fails instead of hanging
     const timer = setTimeout(() => child.kill('SIGKILL'), o.timeoutMs ?? TIMEOUT);
     child.on('error', (error) => { clearTimeout(timer); resolve({ code: null, stdout, stderr: `${stderr}${error.message}` }); });
     child.on('close', (code) => { clearTimeout(timer); if (child.pid) owned.delete(child.pid); resolve({ code, stdout, stderr }); });
@@ -122,6 +125,7 @@ async function startHub(home: string, env: Record<string, string>): Promise<HubP
   let err = '';
   child.stderr!.setEncoding('utf8').on('data', (d: string) => (err = (err + d).slice(-8000)));
   const ready = await new Promise<Line | undefined>((resolve) => {
+    // deadline: a hub that never prints its ready line reads BLOCKED instead of hanging
     const timer = setTimeout(() => resolve(undefined), 300_000);
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       out += d;
@@ -143,6 +147,7 @@ async function control(w: World, method: string, params: Line, timeoutMs = 120_0
     const sock = net.connect(w.hub.socket);
     let buffer = '';
     let stepNo = 0;
+    // deadline: a control call the hub never answers reads BLOCKED instead of hanging
     const timer = setTimeout(() => { sock.destroy(); reject(Error(`BLOCKED: the hub gave no answer to ${method} within ${timeoutMs} ms`)); }, timeoutMs);
     sock.setEncoding('utf8');
     sock.on('error', (error) => { clearTimeout(timer); reject(error); });
@@ -201,6 +206,7 @@ class Mcp {
     const id = ++this.n;
     this.child.stdin!.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
     return new Promise((resolve, reject) => {
+      // deadline: an MCP request never answered fails instead of hanging
       const timer = setTimeout(() => { this.wakers.delete(check); reject(Error(`deep mcp gave no reply to ${method} in ${timeoutMs} ms`)); }, timeoutMs);
       const check = () => {
         const found = this.lines.map((l) => parse(l)).find((l) => l?.id === id);
@@ -354,7 +360,6 @@ export async function runJob(w: World, tool: string, m: Model, params: Line | st
   const { path } = writeModel(w, m);
   const before = await lastPos(w);
   const outcome = await job(w, { op: 'run', kind: KIND, tool, params: typeof params === 'string' ? params : JSON.stringify(params), inputs: [{ name: 'file', sha256: null, path }] });
-  await sleep(500);
   return { outcome, started: await processesSince(w, before) };
 }
 
