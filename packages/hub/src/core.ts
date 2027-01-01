@@ -81,6 +81,7 @@ import { isNextQuestion, isStatusQuestion, newestClaim, statusAnswer } from './v
 import { networkCheck, slackThreads } from './reach.js';
 import { tryNetwork } from './server-error.js';
 import { LiveOrder } from './live-order.js';
+import { stopBehindItsHook } from './stop-behind-hook.js';
 import { signInCheck } from './sign-in.js';
 
 import { Answers, OF_PROMPT, readsAnswer } from './answers.js';
@@ -128,6 +129,7 @@ import { FOREIGN, LiveTranscriptReader, transcriptReaders } from '@deepbuild/ada
 import { AnswerDelivery, carryUnshown } from './answer-delivery.js';
 import { StopJudging } from './stop-judging.js';
 import { claimAtStop } from './stop-claim.js';
+import { promptOpens, startsBeforeItsPrompt } from './stop-rule.js';
 import { SessionMemory } from './session-memory.js';
 import { Transcripts } from './transcripts.js';
 import { SessionState } from './session-state.js';
@@ -1253,7 +1255,7 @@ export class Core {
     }).finally(() => { this.hooksIn--; });
     if (waiter) intake.then(waiter.queued, waiter.queued);
     const handled = intake.then(({ settled }) => settled);
-    return tried || item || prior ? this.promptItems.keep(handled, meta, item || prior ? intake : undefined, Boolean(replayed)) : handled;
+    return tried || item || prior || (waiter && meta.event === 'Stop') ? this.promptItems.keep(handled, meta, item || prior || (waiter && meta.event === 'Stop') ? intake : undefined, Boolean(replayed)) : handled;
   }
   /** Handles the session's prompt set aside for its entry, if any, with whatever the transcript now shows. */
   private async placeHeld(session: string): Promise<void> {
@@ -1522,7 +1524,7 @@ export class Core {
     }
     // A stop the rule reads as a claim recomputes its tasks' definitions' hashes once the stop is in the record; the
     // agent's final message is what the claim cites, for the validity gate (#29).
-    if (claimed) this.judging.lastMessage.set(meta.session, meta.fields?.last_assistant_message ?? '');
+    if (claimed) this.judging.claimedAt(meta);
     if (claimed && replayed) this.lateStops.push(meta.session);
     else if (replayed && verified && meta.event === 'Stop' && unseenTools(meta.agent)) this.lateClaims.push(meta.session);
     // A stop while a monitor's watch runs isn't final (#997): its claims are made once the watch ends, as this stop
@@ -1582,10 +1584,7 @@ export class Core {
         // planted wrong program counts only a turn's first.
         if (draft.queued && data.from === 'person' && verified) typed.push({ text: String(data.text), task: tasks[0] });
         if (draft.queued && data.from === 'person' && verified && this.options.plant !== 'words-only-at-turn-start') live.words = 'words';
-        if (!childPrompt(meta)) {
-          count.fresh = false;
-          count.changed = false;
-        }
+        if (!childPrompt(meta)) promptOpens(count, draft.seq, draft.id);
         const session = this.state.sessions.get(meta.session);
         if (session && verified) {
           // Its stops are held from now, so one with no work that leaves the ask open can be sent on (#82).
@@ -1601,7 +1600,7 @@ export class Core {
     const appends = drafts.flatMap((draft) => {
       const data = { ...draft.data };
       const opens: Promise<void>[] = [];
-      if (draft.kind === 'session.start') {
+      if (draft.kind === 'session.start' && !startsBeforeItsPrompt(draft.seq, draft.id, count)) {
         count.fresh = true;
         // Work counts from the start (#82): a stop after a resume with nothing done since is no claim, and the turn the
         // start cut off is remembered for the one continue after the app's resume prompt.
@@ -2143,8 +2142,7 @@ export class Core {
     // Only a hook whose reply is being built can be abandoned; once it is built, its ID is kept no longer (#41's soak).
     this.replying.add(meta.id);
     try {
-      await this.promptItems.replying.get(meta.id);
-      return await this.buildReply(meta, until);
+      return (await stopBehindItsHook(meta, this.promptItems.replying.get(meta.id), until, { judgeLater: () => this.judging.judgeEnded(meta.session), held: (r) => this.gate.held(r), now: () => this.now(), stepped: this.stepped })) ?? await this.buildReply(meta, until);
     } finally {
       this.replying.delete(meta.id);
       if (this.abandoned.delete(meta.id) || this.memory.late.has(meta.id)) this.memory.untell(meta);
