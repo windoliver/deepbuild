@@ -20,7 +20,10 @@ const SESSION = uuidOf('1790-save');
 const HUBS_AT_ONCE = 4;
 const MOST_WRITES = 240;
 const QUIET_MS = 400;
-const NEVER = 0;
+const NUMBERED_FILES = { at: 40, bytes: 256 };
+const HUBS_TRIED = 3;
+const DOCUMENT = 'stored document';
+const LISTING = 'closure listing';
 const SAYS_IT_IS_SAVED = ['applied', 'presented'];
 
 export async function cleanup(): Promise<void> {
@@ -29,10 +32,11 @@ export async function cleanup(): Promise<void> {
 }
 
 export interface Saved { base: string; work: string; shim: string; revisions: TwoRevisions }
-export interface Patched { home: Home; writes: number; ops: Op[]; outcome: string; said: string; hubPid: number }
+export interface Patched { home: Home; ops: Op[]; outcome: string; said: string; hubPid: number }
 interface Blob { what: string; sha256: string; bytes: Buffer }
 export interface Reopened { rev: number | undefined; recorded: number[]; failures: string[] }
-export interface Refused { n: number; path: string; blob: Blob | undefined; outcome: string; said: string; reopened: Reopened }
+interface NthWrite { files: string; n: number }
+export interface Refused extends NthWrite { path: string; blob: Blob | undefined; outcome: string; said: string; reopened: Reopened }
 
 function builtShim(): string {
   expect(process.platform, 'BLOCKED: the save shim preloads on Linux only').toBe('linux');
@@ -94,19 +98,21 @@ export async function savedFirstRevision(build = builtShim): Promise<Saved> {
 interface ShimFiles { state: string; log: string; data: string; env: Record<string, string> }
 function shimFilesFor(saved: Saved, home: Home): ShimFiles {
   const [state, log, data] = [join(home.tmp, 'shim.state'), join(home.tmp, 'shim.log'), join(home.tmp, 'shim.data')];
-  writeFileSync(state, Buffer.alloc(40));
+  writeFileSync(state, Buffer.alloc(NUMBERED_FILES.at + NUMBERED_FILES.bytes));
   writeFileSync(log, '');
   return { state, log, data, env: { [process.platform === 'darwin' ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: saved.shim, UV_USE_IO_URING: '0', SAVE_SHIM_STATE: state, SAVE_SHIM_LOG: log, SAVE_SHIM_DATA: data, SAVE_SHIM_ROOT: home.root } };
 }
-function setNumbering(state: string, armed: boolean, failAt: number): void {
+function setNumbering(state: string, armed: boolean, failing?: NthWrite): void {
+  const files = Buffer.alloc(NUMBERED_FILES.bytes);
+  files.write(failing?.files ?? '');
   const numbers = Buffer.alloc(24);
-  numbers.writeBigInt64LE(BigInt(failAt), 16);
+  numbers.writeBigInt64LE(BigInt(failing?.n ?? 0), 16);
   const fd = openSync(state, 'r+');
   writeSync(fd, numbers, 0, 24, 0);
+  writeSync(fd, files, 0, files.length, NUMBERED_FILES.at);
   if (armed) { numbers.writeBigInt64LE(1n, 0); writeSync(fd, numbers, 0, 8, 0); }
   closeSync(fd);
 }
-const writesNumbered = (state: string): number => Number(readFileSync(state).readBigInt64LE(8));
 const mark = (log: string, name: string): void => appendFileSync(log, `N\t${name}\n`);
 
 async function untilQuiet(log: string): Promise<void> {
@@ -118,32 +124,30 @@ async function untilQuiet(log: string): Promise<void> {
   }, { interval: QUIET_MS, timeout: 60_000 });
 }
 
-async function patchedUnderShim(saved: Saved, failAt: number): Promise<Patched> {
+async function patchedUnderShim(saved: Saved, failing?: NthWrite): Promise<Patched> {
   const home = homeWith(saved.base);
   const files = shimFilesFor(saved, home);
   const hub = await startHub(home, files.env);
   let said = { outcome: 'an error', said: '' };
-  let writes = 0;
   try {
     await withSession(home, hub, saved.work, async (stand) => {
       await untilQuiet(files.log);
-      setNumbering(files.state, true, failAt);
+      setNumbering(files.state, true, failing);
       mark(files.log, 'placing');
       for (const added of saved.revisions.added) spawnSync(NODE, [join(SUITE, 'place.mjs'), added.file, fileOf(join(home.root, 'evidence'), added.sha256)], { env: childEnv(home, files.env), stdio: 'ignore' });
       mark(files.log, 'sent');
       said = await shown(stand, saved.revisions.second).catch((error: unknown) => ({ outcome: 'an error', said: String(error) }));
       mark(files.log, 'answered');
-      writes = writesNumbered(files.state);
-      setNumbering(files.state, false, NEVER);
+      setNumbering(files.state, false);
     });
   } finally {
     await stopHub(hub);
   }
-  return { home, writes, ops: readOps(files.log, files.data), outcome: said.outcome, said: said.said, hubPid: hub.pid };
+  return { home, ops: readOps(files.log, files.data), outcome: said.outcome, said: said.said, hubPid: hub.pid };
 }
 
 export async function recordedPatch(saved: Saved): Promise<Patched> {
-  const patched = await patchedUnderShim(saved, NEVER);
+  const patched = await patchedUnderShim(saved);
   expect(patched.outcome, `closure.scene's revision 2 is presented when no write fails: ${patched.said}`).toBe('presented');
   return patched;
 }
@@ -251,18 +255,31 @@ export async function reopenedAfterEachCut(saved: Saved, patched: Patched): Prom
   return { current, failures: judged.flatMap((one) => one.failures) };
 }
 
+function jsonIn(bytes: Buffer): JsonValue | undefined {
+  if (bytes[0] !== 0x7b) return undefined;
+  try { return JSON.parse(bytes.toString('utf8')) as JsonValue; } catch { return undefined; }
+}
+
+function blobWrittenBy(saved: Saved, bytes: Buffer): Blob | undefined {
+  const { added } = saved.revisions;
+  const asset = added.find((one) => one.bytes.includes(bytes));
+  if (asset) return asset;
+  const value = jsonIn(bytes);
+  if (!isObject(value)) return undefined;
+  const isListing = Array.isArray(value['entries']) && value['doc'] === DOC && value['rev'] === 2;
+  const isDocument = isObject(value['items']) && isObject(value['assets']) && bytes.includes(added[0]!.sha256);
+  return isDocument || isListing ? { what: isDocument ? DOCUMENT : LISTING, sha256: sha256Of(bytes), bytes } : undefined;
+}
+
 function blobsOfSecondRevision(saved: Saved, patched: Patched): Blob[] {
   const store = join(patched.home.root, 'evidence');
-  const whole = patched.ops.flatMap((op) => (op.kind === 'write' ? [op.bytes] : []));
-  const isSecond = (value: JsonValue): value is JsonObject => isObject(value) && Array.isArray(value['entries']) && value['doc'] === DOC && value['rev'] === 2;
-  const parsed = whole.filter((bytes) => bytes[0] === 0x7b && existsSync(fileOf(store, sha256Of(bytes)))).map((bytes) => ({ bytes, value: JSON.parse(bytes.toString('utf8')) as JsonValue }));
-  const named = (what: string, is: (value: JsonValue) => boolean): Blob => {
-    const found = parsed.find(({ value }) => is(value));
+  const written = patched.ops.flatMap((op) => (op.kind === 'write' && existsSync(fileOf(store, sha256Of(op.bytes))) ? [blobWrittenBy(saved, op.bytes)] : []));
+  const named = (what: string): Blob => {
+    const found = written.find((blob) => blob?.what === what);
     if (!found) throw Error(`BLOCKED: the shim saw no write of revision 2's ${what}`);
-    return { what, sha256: sha256Of(found.bytes), bytes: found.bytes };
+    return found;
   };
-  const isDocument = (value: JsonValue): boolean => isObject(value) && isObject(value['items']) && isObject(value['assets']) && JSON.stringify(value).includes(saved.revisions.added[0]!.sha256);
-  return [named('stored document', isDocument), named('closure listing', isSecond), ...saved.revisions.added];
+  return [named(DOCUMENT), named(LISTING), ...saved.revisions.added];
 }
 
 export function blobsNotSyncedBeforeTheRecord(saved: Saved, patched: Patched): string[] {
@@ -291,32 +308,67 @@ export function blobsNotSyncedBeforeTheRecord(saved: Saved, patched: Patched): s
   });
 }
 
-export async function patchedWithEachWriteFailing(saved: Saved, patched: Patched): Promise<Refused[]> {
-  const { writes } = patched;
-  if (writes > MOST_WRITES) throw Error(`INCONCLUSIVE: the patch makes ${writes} numbered writes, past the ${MOST_WRITES} this suite fails one by one`);
-  const blobs = blobsOfSecondRevision(saved, patched);
-  const runs = await eachOf(Array.from({ length: writes }, (_, k) => k + 1), async (n): Promise<Refused[]> => {
-    const run = await patchedUnderShim(saved, n);
+function filesLike(path: string): string {
+  const folders = path.split('/');
+  const name = folders.pop()!;
+  if (folders.length > 1) return [folders[0], ...folders.slice(1).map(() => '*'), '*'].join('/');
+  return [...folders, name.startsWith('.') ? '.*' : name].join('/');
+}
+
+function writesByFiles(patched: Patched): Map<string, number> {
+  const { ops, home } = patched;
+  const counts = new Map<string, number>();
+  for (const op of ops.slice(markAt(ops, 'placing'), markAt(ops, 'answered'))) {
+    if (op.kind !== 'write' || op.path.endsWith('-shm')) continue;
+    const files = filesLike(op.path.slice(home.root.length + 1));
+    counts.set(files, (counts.get(files) ?? 0) + 1);
+  }
+  return counts;
+}
+
+async function patchedWithWriteFailing(saved: Saved, failing: NthWrite): Promise<Refused | undefined> {
+  for (let hubs = 0; hubs < HUBS_TRIED; hubs++) {
+    const run = await patchedUnderShim(saved, failing);
     const refused = run.ops.find((op) => op.kind === 'refused');
-    const again = await reopened(run.home, saved.base);
-    const path = refused?.path.slice(run.home.root.length + 1) ?? '';
+    const again = refused && await reopened(run.home, saved.base);
     dropHome(run.home);
-    if (!refused) return [];
-    return [{ n, path, blob: blobs.find((blob) => path.startsWith('evidence/') && blob.bytes.includes(refused.bytes)), outcome: run.outcome, said: run.said, reopened: again }];
-  });
-  const refused = runs.flat();
-  const never = blobs.filter((blob) => !refused.some((run) => run.blob === blob)).map((blob) => blob.what);
-  console.log(`#1790 save: ${writes} numbered writes before the reply, ${refused.length} made to fail; the blob writes among them: ${refused.flatMap((run) => (run.blob ? [`${run.n} ${run.blob.what}`] : [])).join(', ')}`);
+    if (!refused || !again) continue;
+    const path = refused.path.slice(run.home.root.length + 1);
+    return { ...failing, path, blob: path.startsWith('evidence/') ? blobWrittenBy(saved, refused.bytes) : undefined, outcome: run.outcome, said: run.said, reopened: again };
+  }
+  return undefined;
+}
+
+async function patchedWithLaterWritesFailing(saved: Saved, files: string, recorded: number): Promise<Refused[]> {
+  const later: Refused[] = [];
+  for (let n = recorded + 1; n <= MOST_WRITES; n++) {
+    const run = await patchedWithWriteFailing(saved, { files, n });
+    if (!run) return later;
+    later.push(run);
+  }
+  throw Error(`INCONCLUSIVE: the patch makes more than ${MOST_WRITES} writes to ${files}, past what this suite fails one by one`);
+}
+
+export async function patchedWithEachWriteFailing(saved: Saved, patched: Patched): Promise<Refused[]> {
+  const counts = [...writesByFiles(patched)];
+  const writes = counts.flatMap(([files, count]) => Array.from({ length: count }, (_, k): NthWrite => ({ files, n: k + 1 })));
+  if (writes.length > MOST_WRITES) throw Error(`INCONCLUSIVE: the patch makes ${writes.length} writes, past the ${MOST_WRITES} this suite fails one by one`);
+  const runs = await eachOf(writes, (failing) => patchedWithWriteFailing(saved, failing));
+  const later = await eachOf(counts, ([files, count]) => patchedWithLaterWritesFailing(saved, files, count));
+  const refused = [...runs.filter((run): run is Refused => run !== undefined), ...later.flat()];
+  const never = blobsOfSecondRevision(saved, patched).map((blob) => blob.what).filter((what) => !refused.some((run) => run.blob?.what === what));
+  const unreached = writes.filter((_, k) => !runs[k]).map(({ files, n }) => `${n} to ${files}`);
+  console.log(`#1790 save: recorded writes before the reply, by file: ${JSON.stringify(Object.fromEntries(counts))}; ${refused.length} made to fail; not reached in ${HUBS_TRIED} hubs: ${unreached.join(', ') || 'none'}; the blob writes among those failed: ${refused.flatMap((run) => (run.blob ? [`${run.n} to ${run.files} ${run.blob.what}`] : [])).join(', ')}`);
   if (never.length) throw Error(`INCONCLUSIVE: no failing write hit ${never.join(', ')}`);
   return refused;
 }
 
-export const reopenFailures = (runs: readonly Refused[]): string[] => runs.flatMap((run) => run.reopened.failures.map((failure) => `write ${run.n}, of ${run.path}, failed: ${failure}`));
+export const reopenFailures = (runs: readonly Refused[]): string[] => runs.flatMap((run) => run.reopened.failures.map((failure) => `write ${run.n} to ${run.files}, of ${run.path}, failed: ${failure}`));
 
 export function answerFailures(runs: readonly Refused[]): string[] {
   return runs.flatMap((run) => {
     if (!run.blob) return [];
-    const what = `the patch to revision 2 of doc:${DOC}, whose ${run.blob.what}, ${run.blob.sha256}, failed to be written at write ${run.n},`;
+    const what = `the patch to revision 2 of doc:${DOC}, whose ${run.blob.what}, ${run.blob.sha256}, failed to be written at write ${run.n} to ${run.files},`;
     return [
       ...(SAYS_IT_IS_SAVED.includes(run.outcome) ? [`${what} is answered ${run.outcome}: ${run.said}`] : []),
       ...(run.reopened.recorded.includes(2) ? [`${what} has a doc.patched event in the record`] : []),

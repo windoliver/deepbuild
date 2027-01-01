@@ -2,6 +2,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <fnmatch.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -24,6 +25,7 @@ struct shared {
   long long fail_at;
   long long data_end;
   long long sync_ids;
+  char numbered_files[256];
 };
 
 static struct shared *state;
@@ -141,6 +143,7 @@ static int refuses(int fd, const struct iovec *v, int parts) {
   struct stat st;
   char path[PATH_MAX];
   if (!watched_file(fd, path, &st) || !__atomic_load_n(&state->armed, __ATOMIC_SEQ_CST)) return 0;
+  if (state->numbered_files[0] && fnmatch(state->numbered_files, path + root_length + 1, FNM_PATHNAME) != 0) return 0;
   long long n = __atomic_add_fetch(&state->count, 1, __ATOMIC_SEQ_CST);
   if (n != __atomic_load_n(&state->fail_at, __ATOMIC_SEQ_CST)) return 0;
   size_t length = 0;
