@@ -4,6 +4,21 @@ const GUIDE_LEAF: u32 = 3u;
 const GUIDE_DRAW: u32 = 0x67756964u;
 
 var<private> guide_at: u32 = NO_GUIDE;
+var<private> drawn_class: u32 = 2u;
+
+fn tagged(before: vec3<f32>) -> vec3<f32> {
+    let now = vec3<f32>(vec3<bool>(drawn_class == 0u, drawn_class == 1u, drawn_class == 2u));
+    if TAG_LAST {
+        return now;
+    }
+    if before.x > 0.0 || now.x > 0.0 {
+        return vec3<f32>(1.0, 0.0, 0.0);
+    }
+    if before.y > 0.0 || now.y > 0.0 {
+        return vec3<f32>(0.0, 1.0, 0.0);
+    }
+    return now;
+}
 
 fn follows_guide(b: Bsdf) -> bool {
     return USES_GUIDING && !TRAINING && !b.fiber && b.trans <= 0.0 && b.stack == 0u;
@@ -137,6 +152,7 @@ fn lobe_toward(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>, picked: f32) -> u32 {
 
 fn guided_sample(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, ng: vec3<f32>, u_lobe: f32, u: vec4<f32>, pick: vec2<f32>) -> Sampled {
     let own = params.lamps.w;
+    drawn_class = 2u;
     if pick.x < own {
         var s = bsdf_sample(b, wo, u_lobe, u);
         if s.pdf <= 0.0 {
@@ -147,7 +163,9 @@ fn guided_sample(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, ng: vec3<f32>, u_lo
             return s;
         }
         let d = frame * s.wi;
-        let mixed = mixed_pdf(s.pdf, guide_pdf(guide_at, d));
+        let toward = guide_pdf(guide_at, d);
+        drawn_class = select(select(2u, 1u, toward < 0.25 * s.pdf), 0u, toward <= 0.0);
+        let mixed = mixed_pdf(s.pdf, toward);
         s.weight *= s.pdf / mixed;
         s.pdf = select(mixed, s.pdf, folds(s.wi, d, ng));
         return s;

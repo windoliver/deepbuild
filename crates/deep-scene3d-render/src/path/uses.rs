@@ -45,6 +45,8 @@ pub(crate) struct Uses {
     pub(super) shaped_lamps: bool,
     pub(super) guiding: bool,
     pub(super) guided_forgets_mis: bool,
+    pub(super) tag_last: bool,
+    pub(super) tag_worst: bool,
 }
 
 fn reads_a_color(s: &Solid) -> bool {
@@ -124,6 +126,8 @@ impl Uses {
              const USES_SHAPED_LAMPS: bool = {};\n\
              const USES_GUIDING: bool = {};\n\
              const GUIDED_FORGETS_MIS: bool = {};\n\
+             const TAG_LAST: bool = {};\n\
+             const TAG_WORST: bool = {};\n\
              const PATTERN_MEANS = array<vec3<f32>, {}>({});\n{}",
             self.glass_color,
             self.pattern,
@@ -141,6 +145,8 @@ impl Uses {
             self.shaped_lamps,
             self.guiding,
             self.guided_forgets_mis,
+            self.tag_last,
+            self.tag_worst,
             means.len(),
             means.join(", "),
             if self.catchers { CATCHER } else { NO_CATCHER },

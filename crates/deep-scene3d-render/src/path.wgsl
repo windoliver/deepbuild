@@ -879,6 +879,10 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
     var splits = 0u;
     var pending = 0u;
     var held: array<Held, 2>;
+    var tag = vec3<f32>(1.0);
+    if (TAG_LAST || TAG_WORST) && !TRAINING {
+        tag = vec3<f32>(0.0, 0.0, 1.0);
+    }
     var total = vec3<f32>(0.0);
     var total_split = vec3<f32>(0.0);
     var split_channel = 3u;
@@ -901,7 +905,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             if depth > 0u && !(looked && tinted) {
                 let seed = mix32(mix32(mix32(pseed, sample), depth), 0x6c697465u);
                 let reach = Reach(seed, depth, global_sample, arrived, select(AS_SURFACE, BLOCKS, looked), enclosed, scattered);
-                l += beta * lamps_hit(ray, prev, reach);
+                l += tag * beta * lamps_hit(ray, prev, reach);
             }
             if any(sigma > vec3<f32>(0.0)) {
                 beta = beta * exp(-sigma * min(t, 1e6));
@@ -920,7 +924,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                         out.normal = -ray.d;
                         aux_done = true;
                     }
-                    l += beta * fog.emission;
+                    l += tag * beta * fog.emission;
                     beta = beta * fog.albedo;
                     var ph: Bsdf;
                     ph.phase = true;
@@ -930,10 +934,10 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                     let uc = group_pair(pseed, sample, g0 + 3u);
                     let look = Look(0xffffffffu, eta_scale, false, false, at_surface(arrived, t), vec3<f32>(0.0));
                     if as_live() {
-                        l += beta * lit_as_live(fog, ray.d, look, ul, uc, pseed, sample, depth, global_sample);
+                        l += tag * beta * lit_as_live(fog, ray.d, look, ul, uc, pseed, sample, depth, global_sample);
                         break;
                     }
-                    l += beta * next_event(ph, pframe, to_local(pframe, -ray.d), fog.p, -ray.d, look, ul, uc.x, depth, global_sample);
+                    l += tag * beta * next_event(ph, pframe, to_local(pframe, -ray.d), fog.p, -ray.d, look, ul, uc.x, depth, global_sample);
                     let ud = group_pair(pseed, sample, g0);
                     let z = medium_turn(fog.g, ud.x);
                     let r = sqrt(max(0.0, 1.0 - z * z));
@@ -966,7 +970,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                     out.hit = 1.0 - least;
                 } else if depth == 0u {
                     let seen = background(ray.d, true);
-                    l += beta * seen;
+                    l += tag * beta * seen;
                     out.hit = 1.0;
                     out.albedo = clamp(seen, vec3<f32>(0.0), vec3<f32>(1.0));
                     aux_done = true;
@@ -977,7 +981,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                         if !prev.delta {
                             mis = power_heuristic(prev.pdf, sampled);
                         }
-                        l += beta * sky_seen(ray.d, viewed) * mis;
+                        l += tag * beta * sky_seen(ray.d, viewed) * mis;
                     }
                 }
                 break;
@@ -997,14 +1001,14 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             hit_surface(row, hit, arrived, wo_world, &m, &g);
             let passes = (row.flags & I_LIT_THROUGH) != 0u;
             if any(m.emit.rgb > vec3<f32>(0.0)) {
-                l += beta * m.emit.rgb;
+                l += tag * beta * m.emit.rgb;
                 if USES_COAT_GLOW {
                     l -= beta * m.emit.rgb * coat_keeps(m, g, wo_world);
                 }
             }
             if (m.info.x & M_UNLIT) != 0u {
                 let unlit = select(m.base.rgb, g.tint.rgb, g.tint.w > 0.5);
-                l += beta * unlit;
+                l += tag * beta * unlit;
                 if !aux_done {
                     out.albedo = clamp(unlit, vec3<f32>(0.0), vec3<f32>(1.0));
                     out.normal = g.ns;
@@ -1088,7 +1092,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                 let ul = group_pair(pseed, sample, g0 + 2u);
                 let uc = group_pair(pseed, sample, g0 + 3u);
                 let look = Look(row.receivers, eta_scale, passes && looked, viewed && b.trans > 0.0 && !b.fiber, at_surface(arrived, t), select(g.rise, vec3<f32>(0.0), b.fiber));
-                l += beta * next_event(b, frame, wo, p, ng, look, ul, uc.x, depth, global_sample);
+                l += tag * beta * next_event(b, frame, wo, p, ng, look, ul, uc.x, depth, global_sample);
             }
             var ud = group_pair(pseed, sample, g0);
             if coupled < 2u && !delta_only {
@@ -1106,6 +1110,9 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             }
             if s.pdf <= 0.0 || all(s.weight <= vec3<f32>(0.0)) {
                 break;
+            }
+            if (TAG_LAST || TAG_WORST) && !TRAINING {
+                tag = tagged(tag);
             }
             if s.lobe == L_GLASS && s.delta && splits < GLASS_SPLITS {
                 let parts = glass_split(b, wo);
@@ -1151,7 +1158,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                 let ul = walk_unit(seed, WALK_STEPS * 2u);
                 let uc = walk_unit(seed, WALK_STEPS * 2u + 1u);
                 let look = Look(row.receivers, eta_scale, false, false, at_surface(arrived, t), vec3<f32>(0.0));
-                l += beta * next_event(white_diffuse(), out_frame, vec3<f32>(0.0, 0.0, 1.0), walk.p, walk.n, look, ul, uc.x, depth, global_sample);
+                l += tag * beta * next_event(white_diffuse(), out_frame, vec3<f32>(0.0, 0.0, 1.0), walk.p, walk.n, look, ul, uc.x, depth, global_sample);
                 let c = cosine_sample(walk_unit(seed, WALK_STEPS * 2u + 2u));
                 next_d = out_frame * c;
                 prev = Left(walk.p, walk.n, c.z * INV_PI, s.delta, row.receivers);

@@ -113,7 +113,7 @@ const AT_HITS: &str = concat!(include_str!("op_slabs.wgsl"), include_str!("path_
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
 const LEAVES_OUT_MASKS_EVERY_PATH: u64 = 4096;
-pub const PLANTED: [(&str, u64); 39] = [
+pub const PLANTED: [(&str, u64); 41] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -162,6 +162,8 @@ pub const PLANTED: [(&str, u64); 39] = [
     ),
     ("final_sky_shows_ambient", SKY_SHOWS_AMBIENT),
     ("guided_weight_left_out", uses::GUIDED_FORGETS_MIS),
+    ("diag_tag_last", 1 << 50),
+    ("diag_tag_worst", 1 << 51),
 ];
 
 pub fn planted_bits(name: &str) -> u64 {
@@ -686,6 +688,8 @@ impl Renderer {
             shaped_lamps: lamps.shaped,
             guiding: asked.guiding.is_some(),
             guided_forgets_mis: asked.planted & uses::GUIDED_FORGETS_MIS != 0,
+            tag_last: asked.planted & (1 << 50) != 0,
+            tag_worst: asked.planted & (1 << 51) != 0,
             reflects_round: self.planted.final_reflects_round,
             refracts_round: self.planted.final_refracts_round,
             ..Uses::of(
