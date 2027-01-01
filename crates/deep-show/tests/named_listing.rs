@@ -153,6 +153,7 @@ fn names_listed(evidence: &Store, document: Value) -> Vec<(String, String)> {
     let mut side = Side::open(world(evidence, json!([]), 320));
     let call = json!({"call": "deep_show", "session": "alpha", "doc": DOC, "document": document});
     let answer = side.line(json!({"call": call}));
+    assert_eq!(answer["reply"]["outcome"], "presented", "{answer}");
     let sha = answer["reply"]["closure"].as_str();
     let sha = sha.unwrap_or_else(|| panic!("no listing: {answer}"));
     let listing: Value =
@@ -194,13 +195,18 @@ fn a_listing_names_the_mesh_a_worlds_shape_is_built_from() {
 }
 
 #[test]
-fn a_listing_names_no_words_that_read_as_a_hash() {
+fn a_card_whose_text_reads_as_a_hash_is_presented_and_its_listing_reads_whole() {
     let evidence = Store::new("1790-words");
+    let image = common::put(&evidence.0, b"an image");
     let mut document = board("a");
+    document["assets"]["image"]["sha256"] = json!(image);
     document["items"]["words"] = json!({"id": "words", "kind": "text@1", "name": "words", "order": "a1",
         "params": {"font": "serif", "size": 8, "at": [10, 100], "text": "c3".repeat(32), "paint": {"fill": {"role": "ink"}}}});
-    assert_eq!(
-        names_listed(&evidence, document),
-        [("image".to_string(), "a".repeat(64))]
-    );
+    let listed = names_listed(&evidence, document);
+    let elsewhere = Store::new("1790-words-elsewhere");
+    for (_, sha) in &listed {
+        let whole = common::kept(&evidence.0, sha);
+        assert_eq!(&common::put(&elsewhere.0, &whole), sha);
+    }
+    assert_eq!(listed, [("image".to_string(), image)]);
 }

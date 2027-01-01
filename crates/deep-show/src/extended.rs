@@ -77,9 +77,14 @@ fn holds_words(doc: &Value, path: &str) -> bool {
     match steps[..] {
         ["text" | "alt" | "domain", ..] | ["raw"] => true,
         ["graph", .., last] => ["id", "a", "b"].contains(&last),
-        ["columns", column, ..] => {
+        ["columns", column, ref cell @ ..] => {
+            let words = match cell {
+                ["const"] => true,
+                ["data", at] => at.parse::<usize>().is_ok(),
+                _ => false,
+            };
             let read = doc.pointer(&format!("/{item}/params/encode/asset/column"));
-            column != "asset" && read.and_then(Value::as_str) != Some(column)
+            words && column != "asset" && read.and_then(Value::as_str) != Some(column)
         }
         ["worlds", .., last] => last == "source",
         [.., last] => last == "text",
@@ -350,6 +355,9 @@ impl Hub<'_> {
 
 #[cfg(test)]
 mod tests {
+    use deep_canvas::kinds::ParamType;
+    use deep_canvas::refs::Holds;
+
     use super::*;
 
     fn paths(doc: &Value) -> Vec<String> {
@@ -365,7 +373,7 @@ mod tests {
                 "lamp": {"params": {"emission": sha}},
                 "sky": {"params": {"environment": {"from": sha}}},
                 "set": {"params": {"encode": {"asset": {"column": "pic"}},
-                    "columns": {"pic": {"data": [sha]}, "asset": {"const": sha}}}}},
+                    "columns": {"pic": {"data": [sha]}, "asset": {"const": sha}, "x": {"data": {"sidecar": sha}}}}}},
             "worlds": {"yard": {"shapes": {"block": {"from": {"asset": sha}}},
                 "ragdolls": {"doll": {"profile": sha}}}},
             "breakables": {"pane": {"pieces": sha}},
@@ -380,6 +388,7 @@ mod tests {
                 "items/lamp/params/emission",
                 "items/set/params/columns/asset/const",
                 "items/set/params/columns/pic/data/0",
+                "items/set/params/columns/x/data/sidecar",
                 "items/sky/params/environment/from",
                 "strips/voice/src",
                 "worlds/yard/ragdolls/doll/profile",
@@ -397,7 +406,7 @@ mod tests {
                 "code": {"params": {"raw": sha}},
                 "scale": {"params": {"domain": [sha]}},
                 "graph": {"params": {"graph": {"nodes": [{"id": sha}], "edges": [{"a": sha, "b": sha}]}}},
-                "set": {"params": {"columns": {"sha256": {"data": [sha]}}}},
+                "set": {"params": {"columns": {"sha256": {"data": [sha]}, "one": {"const": sha}}}},
                 "piece": {"params": {"carry_in": {"accepts": [sha]}}}},
             "worlds": {"yard": {"shapes": {"block": {"from": {"item": "set"}, "source": sha}}}},
             "script": {"lines": {"l1": {"text": sha}}},
@@ -405,5 +414,60 @@ mod tests {
             "checks": [{"golden": sha}],
         });
         assert_eq!(paths(&doc), Vec::<String>::new());
+    }
+
+    fn fields_declared_to_hold_an_asset() -> Vec<(String, String)> {
+        let sealed = crate::tests::shipped();
+        let mut out = Vec::new();
+        for entry in sealed.kinds_ref().entries() {
+            let version = entry.current();
+            let kind = format!("{}@{}", entry.full_name(), version.major);
+            for param in &version.params {
+                let ParamType::Json(declared) = param.ty else {
+                    continue;
+                };
+                if declared.contains("sha256") || declared.contains("asset") {
+                    out.push((kind.clone(), param.name.to_string()));
+                }
+            }
+            for declared in sealed.refs_of(&kind) {
+                if declared.holds == Holds::Asset {
+                    let field = declared.field.trim_start_matches("params/");
+                    out.push((kind.clone(), field.replace('*', "any")));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn every_field_a_kind_declares_to_hold_an_asset_is_read_for_files() {
+        let declared = fields_declared_to_hold_an_asset();
+        for (kind, field) in [("light.area@1", "emission"), ("sky@1", "environment")] {
+            let named = (kind.to_string(), field.to_string());
+            assert!(declared.contains(&named), "{kind} {field}: {declared:?}");
+        }
+        let held = json!({"held": "a1".repeat(32)});
+        let unread: Vec<_> = (declared.iter())
+            .filter(|(_, field)| {
+                let steps = field.rsplit('/');
+                let params = steps.fold(held.clone(), |v, step| json!({step: v}));
+                paths(&json!({"items": {"one": {"params": params}}})).is_empty()
+            })
+            .collect();
+        assert!(unread.is_empty(), "{unread:?}");
+    }
+
+    #[test]
+    fn every_section_is_read_for_files_but_the_records_and_five_that_draw_none() {
+        let held = json!({"one": {"held": "a1".repeat(32)}});
+        let unread: Vec<&str> = (deep_canvas::document::ENVELOPE_KEYS.iter())
+            .filter(|section| paths(&json!({**section: held})).is_empty())
+            .copied()
+            .collect();
+        let mut expected = vec!["assets", "audit", "brief", "checks", "items", "record", "source"];
+        let order = |k: &&str| deep_canvas::document::ENVELOPE_KEYS.iter().position(|e| e == k);
+        expected.sort_by_key(order);
+        assert_eq!(unread, expected);
     }
 }
