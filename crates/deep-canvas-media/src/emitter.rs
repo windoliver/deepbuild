@@ -2,7 +2,7 @@
 //! formulas, with the cone's sign fixed as listener minus source, then an equal-power pan from the
 //! direction to the listener.
 
-use deep_canvas::camera::{length as norm, sub};
+use deep_canvas::camera::{dot, length as norm, sub};
 use deep_canvas::ops;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -114,6 +114,69 @@ pub fn pan_gains(pan: f64) -> (f64, f64) {
     (ops::cos(x * ops::PI / 2.0), ops::sin(x * ops::PI / 2.0))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Doppler {
+    pub c: f64,
+    pub scale: f64,
+}
+
+pub fn doppler_ratio(
+    d: &Doppler,
+    source: ([f64; 3], [f64; 3]),
+    listener: ([f64; 3], [f64; 3]),
+    seconds: f64,
+) -> f64 {
+    let to = sub(listener.0, source.0);
+    let n = norm(to);
+    if n == 0.0 || seconds <= 0.0 {
+        return 1.0;
+    }
+    let u = [to[0] / n, to[1] / n, to[2] / n];
+    let vs = dot(sub(source.0, source.1), u) / seconds;
+    let vl = -dot(sub(listener.0, listener.1), u) / seconds;
+    if d.c - vs <= 0.0 {
+        return match d.scale.partial_cmp(&0.0) {
+            Some(std::cmp::Ordering::Greater) => 2.0,
+            Some(std::cmp::Ordering::Less) => 0.5,
+            _ => 1.0,
+        };
+    }
+    let r = (d.c + vl) / (d.c - vs);
+    (1.0 + d.scale * (r - 1.0)).clamp(0.5, 2.0)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Zone {
+    pub min: [f64; 3],
+    pub max: [f64; 3],
+    pub bus: usize,
+    pub gain: f64,
+    pub fade: f64,
+}
+
+pub fn zone_sends(zones: &[Zone], at: [f64; 3]) -> Vec<(usize, f64)> {
+    let mut out: Vec<(usize, f64)> = Vec::new();
+    for z in zones {
+        let depth = (0..3)
+            .map(|k| (at[k] - z.min[k]).min(z.max[k] - at[k]))
+            .fold(f64::INFINITY, f64::min);
+        if depth <= 0.0 {
+            continue;
+        }
+        let g = z.gain
+            * if z.fade > 0.0 {
+                (depth / z.fade).min(1.0)
+            } else {
+                1.0
+            };
+        match out.iter_mut().find(|(b, _)| *b == z.bus) {
+            Some(o) => o.1 = o.1.max(g),
+            None => out.push((z.bus, g)),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,6 +194,18 @@ mod tests {
                     let gain = distance_gain(&m, d, model);
                     assert_eq!(gain, 0.0, "{model:?}, rolloff {rolloff}, at {d} m");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_source_closing_at_or_past_the_speed_of_sound_reads_the_bound_its_scale_points_to() {
+        let listener = ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]);
+        for speed in [343.0, 400.0] {
+            let source = ([10.0, 0.0, 0.0], [10.0 + speed, 0.0, 0.0]);
+            for (scale, bound) in [(0.25, 2.0), (0.5, 2.0), (1.0, 2.0), (0.0, 1.0), (-0.5, 0.5)] {
+                let ratio = doppler_ratio(&Doppler { c: 343.0, scale }, source, listener, 1.0);
+                assert_eq!(ratio, bound, "closing at {speed} m/s, scale {scale}");
             }
         }
     }
