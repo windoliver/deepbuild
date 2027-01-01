@@ -72,7 +72,7 @@ for (const [name, calls] of Object.entries(cases)) for (const [side, core] of [[
   mkdirSync(evidence, { recursive: true });
   const presented = await played(core, evidence, calls(evidence));
   console.log(`PRESENTED ${name} ${side}: rev ${presented.rev}, session look ${presented.layers.map((l) => l.look ?? null)}, picture ${presented.layers.map((l) => (l.picture ?? '').slice(0, 12))}`);
-  if (!app) continue;
+  if (app === '-') continue;
   const scenario = join(out, 'scenario.json');
   writeFileSync(scenario, JSON.stringify({ evidence, window: SIZE, decode_ms: 0, run_ms: 8000, capture_ms: [6000], out, revisions: [{ at_ms: 0, presented }] }));
   const ran = spawnSync(app, ['--canvas', scenario], { env, encoding: 'utf8', maxBuffer: 2 ** 28, timeout: 90000, killSignal: 'SIGKILL' });
