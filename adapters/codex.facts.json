@@ -1112,5 +1112,21 @@
         "request": "adapters/corpus/codex/0.166.0-alpha.5.1/mcp-initialize.json"
       }
     ]
+  },
+  "toolListChanged": {
+    "readBy": "deep mcp starts a client with its lean list, the core tools, and lists a group of the others on notifications/tools/list_changed (#5284), only when the client names itself by `client` at a version whose entry says it reads tools/list again; any other client, and a version with false or null, keeps every tool",
+    "client": "codex-mcp-client",
+    "entries": [
+      {
+        "versions": [
+          "0.144.0",
+          "0.160.0",
+          "0.163.0-alpha.10.2",
+          "0.166.0-alpha.5.1"
+        ],
+        "rereads": false,
+        "source": "openai/codex, read Jan 1 2027 at its tags: at rust-v0.144.0 and rust-v0.160.0 the only handler, codex-rs/rmcp-client/src/logging_client_handler.rs on_tool_list_changed, logs \"MCP server tool list changed\" and lists nothing; from rust-v0.164.0 codex-rs/codex-mcp/src/connection_manager.rs lists again only under the feature mcp_tool_list_changed, which codex-rs/features/src/lib.rs keeps under development with default_enabled false at rust-v0.164.0, rust-v0.166.0 and rust-v0.180.0; the 0.163.0 and 0.166.0 alpha tags themselves were not read; the client names itself in codex-rs/codex-mcp/src/rmcp_client.rs"
+      }
+    ]
   }
 }

@@ -1,13 +1,19 @@
 ---- MODULE AgentToolDiscoverability ----
 EXTENDS Naturals
 
-CONSTANTS MintsDoc, TakesObjects, DryRunKeepsRev, Calls
+CONSTANTS MintsDoc, TakesObjects, DryRunKeepsRev, Calls, StartGroups, ListsOnRequest, CoreTokens, CanvasTokens, DriveTokens, HostsTokens, Budget
 
 Forms == {"object", "string"}
 
-VARIABLES docs, rev, calls, stuck, refusedForm, dryAdvanced
+Groups == {"canvas", "drive", "hosts"}
 
-vars == <<docs, rev, calls, stuck, refusedForm, dryAdvanced>>
+TokensOf(group) == CASE group = "canvas" -> CanvasTokens [] group = "drive" -> DriveTokens [] group = "hosts" -> HostsTokens
+
+StartTokens == CoreTokens + (IF "canvas" \in StartGroups THEN TokensOf("canvas") ELSE 0) + (IF "drive" \in StartGroups THEN TokensOf("drive") ELSE 0) + (IF "hosts" \in StartGroups THEN TokensOf("hosts") ELSE 0)
+
+VARIABLES docs, rev, calls, stuck, refusedForm, dryAdvanced, listed, asked
+
+vars == <<docs, rev, calls, stuck, refusedForm, dryAdvanced, listed, asked>>
 
 Init ==
   /\ docs = 0
@@ -16,11 +22,14 @@ Init ==
   /\ stuck = FALSE
   /\ refusedForm = FALSE
   /\ dryAdvanced = FALSE
+  /\ listed = StartGroups
+  /\ asked = {}
 
 Show(new, form, dry) ==
   /\ calls < Calls
   /\ new \/ docs > 0
   /\ calls' = calls + 1
+  /\ UNCHANGED <<listed, asked>>
   /\ IF new /\ ~MintsDoc
        THEN /\ stuck' = TRUE
             /\ UNCHANGED <<docs, rev, refusedForm, dryAdvanced>>
@@ -35,19 +44,30 @@ Show(new, form, dry) ==
             /\ rev' = rev + 1
             /\ UNCHANGED <<stuck, refusedForm, dryAdvanced>>
 
+CallsOrReadsGuideOf(group) ==
+  /\ group \notin asked
+  /\ asked' = asked \cup {group}
+  /\ listed' = IF ListsOnRequest THEN listed \cup {group} ELSE listed
+  /\ UNCHANGED <<docs, rev, calls, stuck, refusedForm, dryAdvanced>>
+
 Done == calls = Calls /\ UNCHANGED vars
 
-Next == (\E new \in BOOLEAN, form \in Forms, dry \in BOOLEAN : Show(new, form, dry)) \/ Done
+Next == (\E new \in BOOLEAN, form \in Forms, dry \in BOOLEAN : Show(new, form, dry)) \/ (\E group \in Groups : CallsOrReadsGuideOf(group)) \/ Done
 
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
   /\ docs \in 0..Calls /\ rev \in 0..Calls /\ calls \in 0..Calls
   /\ stuck \in BOOLEAN /\ refusedForm \in BOOLEAN /\ dryAdvanced \in BOOLEAN
+  /\ listed \subseteq Groups /\ asked \subseteq Groups
 
 CanMintNewDocWithoutPreMint == ~stuck
 
 AcceptsNativeJsonObjects == ~refusedForm
 
 DryRunKeepsRevision == ~dryAdvanced
+
+LeanCoreTokenBudget == StartTokens <= Budget
+
+ListedOnRequest == listed = StartGroups \cup asked
 ====

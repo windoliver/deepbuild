@@ -29,5 +29,18 @@
       "write": "~/.cursor/skills",
       "readFrom": ["~/.cursor/skills"]
     }
+  },
+  "toolListChanged": {
+    "readBy": "deep mcp starts a client with its lean list, the core tools, and lists a group of the others on notifications/tools/list_changed (#5284), only when the client names itself by `client` at a version whose entry says it reads tools/list again; any other client, and a version with false or null, keeps every tool",
+    "client": null,
+    "entries": [
+      {
+        "versions": [
+          "2026.10.1"
+        ],
+        "rereads": null,
+        "source": "Cursor's MCP page, read Jan 1 2027: its table of protocol support names tools, prompts, resources, roots and elicitation and says nothing of list_changed, and gives no version; no Cursor was installed where this was written, so the name it gives at initialize was not read"
+      }
+    ]
   }
 }

@@ -4,9 +4,10 @@
 import { writeFileSync } from 'node:fs';
 import { CODES } from '../packages/hub/dist/codes.js';
 import { hookResources } from '../packages/hub/dist/llms.js';
-import { actionToolList, instructionsFor, toolList } from '../packages/hub/dist/tools.js';
+import { actionToolList, instructionsFor, leanData, toolList } from '../packages/hub/dist/tools.js';
 
 const write = (file, value) => writeFileSync(new URL(`../crates/deep-hook/src/${file}`, import.meta.url), `${JSON.stringify(value, null, 1)}\n`);
 write('actions.json', { tools: actionToolList(), codes: CODES, instructions: instructionsFor('deep-actions') });
 write('deep.json', { tools: toolList(), instructions: instructionsFor('deep') });
+write('lean.json', leanData());
 write('resources.json', hookResources());

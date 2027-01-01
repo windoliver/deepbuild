@@ -45,5 +45,18 @@
       "write": "~/.config/opencode/skills",
       "readFrom": ["~/.config/opencode/skills", "~/.claude/skills", "~/.agents/skills"]
     }
+  },
+  "toolListChanged": {
+    "readBy": "deep mcp starts a client with its lean list, the core tools, and lists a group of the others on notifications/tools/list_changed (#5284), only when the client names itself by `client` at a version whose entry says it reads tools/list again; any other client, and a version with false or null, keeps every tool",
+    "client": "opencode",
+    "entries": [
+      {
+        "versions": [
+          "1.14.0"
+        ],
+        "rereads": true,
+        "source": "OpenCode's source, read Jan 1 2027 at v1.4.0, v1.14.17 and v1.14.19, the tags either side of 1.14.0, which has no tag: packages/opencode/src/mcp/index.ts sets a handler for ToolListChangedNotificationSchema that lists the server's tools again and keeps them, since commit f4d61be8bd of Dec 24 2025, and makes its client with name \"opencode\""
+      }
+    ]
   }
 }

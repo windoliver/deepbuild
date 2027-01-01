@@ -197,5 +197,18 @@
       "write": "~/.pi/agent/skills",
       "readFrom": ["~/.pi/agent/skills", "~/.agents/skills"]
     }
+  },
+  "toolListChanged": {
+    "readBy": "deep mcp starts a client with its lean list, the core tools, and lists a group of the others on notifications/tools/list_changed (#5284), only when the client names itself by `client` at a version whose entry says it reads tools/list again; any other client, and a version with false or null, keeps every tool",
+    "client": "pi",
+    "entries": [
+      {
+        "versions": [
+          "1.4.0"
+        ],
+        "rereads": true,
+        "source": "pi v1.4.0, read Jan 1 2027: packages/coding-agent/src/extensions/mcp/runtime.ts connectOnce sets client.onNotification(\"notifications/tools/list_changed\") to refreshTools, and makes its client with name \"pi\""
+      }
+    ]
   }
 }
