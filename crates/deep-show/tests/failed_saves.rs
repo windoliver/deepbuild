@@ -152,3 +152,86 @@ fn a_map_that_was_already_gone_refuses_no_other_change() {
     let moved = side.line(set(patch, 1, "card", "params/size", json!([1, 1, 0.5])));
     assert_eq!(moved["reply"]["outcome"], "applied", "{moved}");
 }
+
+#[test]
+fn a_map_that_was_already_gone_may_move_to_another_item() {
+    let evidence = Store::new("1790-gone-moves");
+    let mut side = opened(&evidence);
+    let worn = scene(json!({"occlusion": "a1".repeat(32)}));
+    side.line(shown(worn.clone()));
+    let mut renamed = worn;
+    let items = renamed["items"].as_object_mut().expect("its items");
+    let mut sheet = items.remove("paper").expect("the material");
+    sheet["id"] = json!("sheet");
+    items.insert("sheet".into(), sheet);
+    items["card"]["material"] = json!("sheet");
+    let moved = side.line(shown(renamed));
+    assert_eq!(moved["reply"]["outcome"], "presented", "{moved}");
+    assert_eq!(moved["reply"]["rev"], 2, "{moved}");
+}
+
+#[test]
+fn a_show_that_adds_shapes_named_by_their_record_which_the_store_lacks_is_refused_at_the_record() {
+    let evidence = Store::new("1790-by-record");
+    let mut side = opened(&evidence);
+    let map = json!({"format": 1, "profile": "figure", "title": "A map", "description": "A map of some land.",
+        "size": [320, 200], "requires": {"modules": {"geo": "^1", "data": "^1"}},
+        "items": {"map": {"id": "map", "kind": "projection@1", "name": "Map", "order": "a0",
+            "params": {"kind": "equirectangular", "center": [110, 34], "scale": 0.5}, "at": {"pos": [160, 100, 0]}}}});
+    let first = side.line(shown(map.clone()));
+    assert_eq!(first["reply"]["outcome"], "presented", "{first}");
+
+    let mut landed = map;
+    let gone = "a2".repeat(32);
+    landed["assets"] = json!({"land": {"sha256": gone,
+        "license": {"id": "cc0", "terms": "CC0 1.0", "shareable": true, "credit": "a #1790 test fixture"}}});
+    landed["items"]["land"] = json!({"id": "land", "kind": "marks@1", "name": "Land", "order": "a1", "params": {
+        "mark": "regions", "shapes": "land", "borders": [{"by": "key", "paint": {"stroke": {"role": "ink", "width": 1}}}]}});
+    let refused = side.line(shown(landed));
+    assert_eq!(refused["reply"]["outcome"], "refused", "{refused}");
+    let issue = &refused["reply"]["issues"][0];
+    assert_eq!(issue["code"], "asset_missing", "{refused}");
+    assert_eq!(issue["path"], "assets/land/sha256");
+    assert_eq!(issue["actual"], json!(gone));
+}
+
+#[test]
+fn a_change_refused_for_a_missing_file_stays_refused_when_the_kept_calls_play_again() {
+    let size = |patch: &str, base: u64, depth: f64| {
+        set(patch, base, "card", "params/size", json!([1, 1, depth]))
+    };
+    let second = size("01JB1790P00000000000000071", 1, 0.5);
+    let third = size("01JB1790P00000000000000072", 2, 0.25);
+
+    let whole = Store::new("1790-stays-refused-whole");
+    let mut side = opened(&whole);
+    side.line(shown(scene(json!({}))));
+    side.line(second.clone());
+    let saved = side.line(third.clone());
+    let name = saved["presented"]["hash"].as_str().expect("its hash");
+
+    let evidence = Store::new("1790-stays-refused");
+    let map = common::put(&whole.0, &white());
+    let mut side = opened(&evidence);
+    side.line(shown(scene(json!({}))));
+    let worn = set(
+        "01JB1790P00000000000000070",
+        1,
+        "paper",
+        "params/maps/occlusion",
+        json!(map),
+    );
+    let refused = side.line(worn);
+    assert_eq!(refused["reply"]["outcome"], "refused", "{refused}");
+    let applied = side.line(second);
+    assert_eq!(applied["presented"]["rev"], 2, "{applied}");
+
+    common::put(&evidence.0, &white());
+    let in_the_way = evidence.0.join(&name[..2]);
+    std::fs::write(&in_the_way, "a file where its folder goes").expect("the folder isn't there");
+    let unwritten = side.line(third);
+    assert_eq!(unwritten["reply"]["code"], "evidence_unwritable", "{unwritten}");
+    let held = side.line(json!({"call": {"call": "presented", "doc": DOC}}));
+    assert_eq!(held["presented"]["rev"], 2, "{held}");
+    assert_eq!(held["presented"]["hash"], applied["presented"]["hash"]);
+}

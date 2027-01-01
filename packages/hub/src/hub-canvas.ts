@@ -102,6 +102,7 @@ export class HubCanvas {
   /** The handles read, whether or not the record held them. */
   private readonly worldRead = new Set<string>();
   private recording: Promise<unknown> = Promise.resolve();
+  private readonly saving = new Map<string, Promise<unknown>>();
   private following: Promise<unknown> = Promise.resolve();
 
   followed(): Promise<unknown> { return this.following; }
@@ -194,7 +195,8 @@ export class HubCanvas {
    * last count is the document's.
    */
   private async recordedRevisions(doc: string): Promise<(Obj & Revision)[]> {
-    const rows = (await this.revisionsRead(`SELECT data, evidence FROM events WHERE kind = 'doc.patched' AND v >= 2 AND subject = ? ORDER BY log_pos`, [`doc:${doc}`])) as { data: string; evidence: string | null }[];
+    await this.saving.get(doc)?.catch(() => undefined);
+    const rows = (await this.options.record().raw(`SELECT data, evidence FROM events WHERE kind = 'doc.patched' AND v >= 2 AND subject = ? ORDER BY log_pos`, [`doc:${doc}`])) as { data: string; evidence: string | null }[];
     let out: (Obj & { rev: number; hash: string; evidence: string[] })[] = [];
     for (const row of rows) {
       const evidence = row.evidence === null ? [] : JSON.parse(row.evidence) as string[];
@@ -504,6 +506,7 @@ export class HubCanvas {
     this.present({ doc: p.doc, rev: p.rev, panel: p.panel, rect: p.rect, scale: p.scale, layers: p.layers, session });
     const recorded = this.recording.catch(() => undefined).then(() => this.recordRevision(session, p, reply, ts));
     this.recording = recorded;
+    this.saving.set(doc, recorded);
     recorded.catch((error: unknown) => this.tellUnsaved(session, doc, rev, error));
     const follows = Promise.all([recorded, this.following]).then(async () => {
       if ((p.writer as { kind: string }).kind === 'agent') await this.plantedFigure(doc, rev, hash);
@@ -547,7 +550,8 @@ export class HubCanvas {
   }
   /** A document's newest recorded revision. */
   async docRevision(doc: string): Promise<Revision | undefined> {
-    const [row] = (await this.revisionsRead(`SELECT json_extract(data, '$.rev') AS rev, json_extract(data, '$.hash') AS hash FROM events WHERE kind = 'doc.patched' AND subject = ? ORDER BY log_pos DESC LIMIT 1`, [`doc:${doc}`])) as { rev: number; hash: string }[];
+    await this.saving.get(doc)?.catch(() => undefined);
+    const [row] = (await this.options.record().raw(`SELECT json_extract(data, '$.rev') AS rev, json_extract(data, '$.hash') AS hash FROM events WHERE kind = 'doc.patched' AND subject = ? ORDER BY log_pos DESC LIMIT 1`, [`doc:${doc}`])) as { rev: number; hash: string }[];
     return row ? { rev: Number(row.rev), hash: String(row.hash) } : undefined;
   }
   /** The canvas verdict for a claim holding just this document check, with the revision in its key. */

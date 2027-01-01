@@ -1,6 +1,7 @@
 //! The evidence store's files by hash (`packages/evidence`: `<first 2 hex>/<other 62 hex>` under
 //! its root), as render-back keeps a revision's issues and snapshots, and reads an image's asset.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -8,7 +9,7 @@ pub use deep_canvas::canon::sha256_hex;
 use deep_canvas::document::Issue;
 use serde_json::Value;
 
-use crate::extended::{hashes_in_item, hashes_in_items};
+use crate::extended::hashes;
 
 pub(crate) fn file_of(root: &Path, sha: &str) -> PathBuf {
     root.join(&sha[..2]).join(&sha[2..])
@@ -125,21 +126,24 @@ impl crate::hub::Hub<'_> {
     }
 
     pub(crate) fn newly_missing(&self, id: &str, doc: &Value) -> Vec<Issue> {
-        let before = self.current(id).map(|row| &row.doc["items"]);
+        let before = self.current(id).map(|row| &row.doc);
         let (Some(before), false) = (before, self.scenario.evidence.as_os_str().is_empty()) else {
             return Vec::new();
         };
-        let named_before = |item: &str, sha: &str| {
-            let mut named = Vec::new();
-            hashes_in_item(item, &before[item], &mut named);
-            named.iter().any(|(_, _, held)| held == sha)
-        };
+        let before: BTreeSet<String> = (hashes(before, true).into_iter())
+            .map(|(_, _, sha)| sha)
+            .collect();
+        let newly = |sha: &String| !before.contains(sha) && !has(&self.scenario.evidence, sha);
+        if !hashes(doc, true).iter().any(|(_, _, sha)| newly(sha)) {
+            return Vec::new();
+        }
         let what = "the evidence store holds no file with this sha256";
-        hashes_in_items(doc)
+        hashes(doc, false)
             .into_iter()
-            .filter(|(item, _, sha)| !has(&self.scenario.evidence, sha) && !named_before(item, sha))
-            .map(|(item, path, sha)| {
-                Issue::error("asset_missing", &item, path, Value::from(sha), what)
+            .filter(|(_, _, sha)| newly(sha))
+            .map(|(item, path, sha)| match item.as_str() {
+                "" => Issue::envelope("asset_missing", path, Value::from(sha), what),
+                item => Issue::error("asset_missing", item, path, Value::from(sha), what),
             })
             .collect()
     }
