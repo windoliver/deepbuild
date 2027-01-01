@@ -157,6 +157,16 @@ impl Tree {
         threads: usize,
         in_completion_order: bool,
     ) -> Tree {
+        Tree::tried(records, max_nodes, threads, in_completion_order, (false, 0))
+    }
+
+    pub fn tried(
+        records: &[Record],
+        max_nodes: u32,
+        threads: usize,
+        in_completion_order: bool,
+        (spread, shares): (bool, u64),
+    ) -> Tree {
         let records: Vec<Record> = records.iter().copied().filter(usable).collect();
         let mut low = [0f32; 3];
         let mut high = [0f32; 3];
@@ -281,13 +291,91 @@ impl Tree {
                 break;
             }
         }
+        if spread {
+            let mut sums = vec![0u64; tree.quads.len()];
+            for k in 0..4 {
+                let part = tally(
+                    &records,
+                    threads,
+                    tree.quads.len(),
+                    &|r| tree.spread_of(r, k).0,
+                    &|r| tree.spread_of(r, k).1,
+                    false,
+                );
+                for (sum, p) in sums.iter_mut().zip(part) {
+                    *sum += p;
+                }
+            }
+            for (quad, sum) in tree.quads.iter_mut().zip(sums) {
+                quad.energy = sum;
+            }
+        }
         for i in (0..tree.quads.len()).rev() {
             let c = tree.quads[i].child as usize;
             if c != 0 {
                 tree.quads[i].energy = (c..c + 4).map(|k| tree.quads[k].energy).sum();
             }
         }
+        if shares > 0 {
+            tree.share_with_children(shares);
+        }
         tree
+    }
+
+    fn share_with_children(&mut self, shares: u64) {
+        for root in self.lobes() {
+            let whole = self.quads[root].energy;
+            if whole > 0 {
+                self.quads[root].energy = whole << (whole.leading_zeros() - 1);
+            }
+        }
+        for i in 0..self.quads.len() {
+            let c = self.quads[i].child as usize;
+            if c == 0 {
+                continue;
+            }
+            let held = self.quads[i].energy;
+            let found: [u64; 4] = std::array::from_fn(|k| self.quads[c + k].energy);
+            let sum: u128 = found.iter().map(|e| u128::from(*e)).sum();
+            if sum == 0 {
+                continue;
+            }
+            let even = held / (4 * shares);
+            let rest = held - 4 * even;
+            let given = found.map(|e| (u128::from(rest) * u128::from(e) / sum) as u64);
+            let left = rest - given.iter().sum::<u64>();
+            for k in 0..4 {
+                self.quads[c + k].energy = even + given[k] + if k == 0 { left } else { 0 };
+            }
+        }
+    }
+
+    fn spread_of(&self, r: &Record, k: usize) -> (usize, u64) {
+        let root = self.spatial[self.leaf_of(r.at)].child as usize;
+        let uv = square(r.dir);
+        let (own, depth) = self.quad_in(root, uv);
+        let side = 0.5f32.powi(depth as i32);
+        let within = uv.map(|v| (v / side).fract());
+        let over = within.map(|f| ((f - 0.5).abs() * 256.0).round() as u64);
+        let next = [0, 1].map(|a| uv[a] + if within[a] < 0.5 { -side } else { side });
+        let below_one = 1.0 - f32::EPSILON / 2.0;
+        let beside = [
+            if (0.0..1.0).contains(&next[0]) { next[0] } else { uv[0] },
+            next[1].rem_euclid(1.0).min(below_one),
+        ];
+        let energy = fixed(r.radiance);
+        let part = |x: u64, y: u64| energy * x * y >> 16;
+        let (across, along, both) = (
+            part(over[0], 256 - over[1]),
+            part(256 - over[0], over[1]),
+            part(over[0], over[1]),
+        );
+        match k {
+            0 => (own, energy - across - along - both),
+            1 => (self.quad_in(root, [beside[0], uv[1]]).0, across),
+            2 => (self.quad_in(root, [uv[0], beside[1]]).0, along),
+            _ => (self.quad_in(root, beside).0, both),
+        }
     }
 
     pub fn nodes(&self) -> usize {

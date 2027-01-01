@@ -51,7 +51,11 @@ pub(crate) fn shutter(
         .collect()
 }
 
-pub const PLANTED: [&str; 12] = [
+pub const PLANTED: [&str; 16] = [
+    "diag_share_8",
+    "diag_share_4",
+    "diag_box_share_8",
+    "diag_box_share_4",
     "seed_from_render_order",
     "nan_in_frame_12",
     "final_falls_back_to_raster",
@@ -222,10 +226,19 @@ fn grower(guiding: Option<Guiding>, app: &App) -> Option<Grow> {
     let threads = app.training_threads.unwrap_or_else(|| {
         std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get)
     });
+    let tried = [
+        ("diag_share_8", (false, 8)),
+        ("diag_share_4", (false, 4)),
+        ("diag_box_share_8", (true, 8)),
+        ("diag_box_share_4", (true, 4)),
+    ]
+    .into_iter()
+    .find(|(name, _)| planted(app.planted, name))
+    .map_or((false, 0), |(_, t)| t);
     let before = Mutex::new(Vec::new());
     Some(Arc::new(move |training: &[Record]| {
         if !kept {
-            return Tree::build(training, max_nodes, threads, in_completion_order);
+            return Tree::tried(training, max_nodes, threads, in_completion_order, tried);
         }
         let mut records = before.lock().unwrap_or_else(PoisonError::into_inner);
         records.extend_from_slice(training);
