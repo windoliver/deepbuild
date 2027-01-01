@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the hub's socket and the platform sandbox, as tests/acceptance/324/, whose helpers it imports: each test starts a real hub (deep hub run) with this checkout's target/debug/deep-hook, runs each claim's checks in the sandbox, and answers the box's ask with deep inbox answer" }

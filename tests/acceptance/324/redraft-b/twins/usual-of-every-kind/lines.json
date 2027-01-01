@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/scope.ts": [
+    {
+      "find": [
+        "    const accepted = (await this.acceptedIn(cwd, at)).filter((a) => a.kind === kind).sort((a, b) => a.accepted_at - b.accepted_at).slice(-LAST);"
+      ],
+      "wrong": [
+        "    const accepted = (await this.acceptedIn(cwd, at)).sort((a, b) => a.accepted_at - b.accepted_at).slice(-LAST);"
+      ]
+    }
+  ]
+}
