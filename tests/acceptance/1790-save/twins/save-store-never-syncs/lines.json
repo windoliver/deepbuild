@@ -1,0 +1,10 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "      await handle.sync();"
+      ],
+      "wrong": []
+    }
+  ]
+}
