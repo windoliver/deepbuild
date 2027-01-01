@@ -1138,6 +1138,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                     mf_look = look;
                     mf_depth = depth;
                     mf_sample = global_sample;
+                    mf_shared = scattered < bounces;
                 }
                 l += beta * next_event(b, frame, wo, p, ng, look, ul, uc.x, depth, global_sample);
                 if USES_CAUSTICS {

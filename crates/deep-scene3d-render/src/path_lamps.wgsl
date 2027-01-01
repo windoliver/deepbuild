@@ -137,14 +137,21 @@ fn lamp_hit(row: u32, share: f32, ray: Ray, left: Left, reach: Reach) -> vec3<f3
         return vec3<f32>(0.0);
     }
     let lh = light_hit(li, ray.o, ray.d);
-    if lh.pdf <= 0.0 || (mf_cuts(MF_CUT_HITS) && (li.pos.w == K_SUN || lamp_weight(li, mf_from, mf_from_n) > 0.0) && mf_counted(li, ray, lh.t)) {
+    if lh.pdf <= 0.0 {
         return vec3<f32>(0.0);
+    }
+    var naive = 1.0;
+    if mf_cuts(MF_CUT_HITS) && (li.pos.w == K_SUN || lamp_weight(li, mf_from, mf_from_n) > 0.0) {
+        naive = mf_naive_share(li, ray, lh.t, share);
+        if naive <= 0.0 {
+            return vec3<f32>(0.0);
+        }
     }
     let clear = lit(ray.o, ray.d, lh.t * 0.9999, li.info.y, reach.depth, reach.sample, reach.arrived, reach.casters, reach.enclosed);
     if clear.through.x <= 0.0 {
         return vec3<f32>(0.0);
     }
-    var l = lh.l;
+    var l = lh.l * naive;
     if USES_SHAPED_LAMPS {
         l *= shaped(li, ray.o + ray.d * lh.t, ray.o);
     }
@@ -198,6 +205,8 @@ fn lamps_hit(ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
         var pl = 0.0;
         if !left.delta {
             pl = max(left_share(nd, left.p, left.n), 0.0);
+        } else if mf_cuts(MF_CUT_HITS) {
+            pl = max(left_share(nd, mf_from, mf_from_n), 0.0);
         }
         stack[top] = Branch(nd.kids.y, at.pdf * (1.0 - pl));
         stack[top + 1u] = Branch(nd.kids.x, at.pdf * pl);
