@@ -210,3 +210,22 @@ fn a_card_whose_text_reads_as_a_hash_is_presented_and_its_listing_reads_whole() 
     }
     assert_eq!(listed, [("image".to_string(), image)]);
 }
+
+#[test]
+fn a_field_that_names_itself_is_listed_and_the_core_answers_the_next_call() {
+    let evidence = Store::new("1790-names-itself");
+    let mut side = Side::open(world(&evidence, json!([]), 320));
+    let path = "items/card/lod/bands/0/params/variants/q/value";
+    let mut document = board("a");
+    document["items"]["card"]["lod"] = json!({"bands": [{"below_px": 20, "show": "box",
+        "params": {"variants": {"q": {"path": path, "value": "b2".repeat(32)}}}}]});
+    let call = json!({"call": "deep_show", "session": "alpha", "doc": DOC, "document": document});
+    let answer = side.line(json!({"call": call}));
+    assert_eq!(answer["reply"]["outcome"], "presented", "{answer}");
+    let sha = answer["reply"]["closure"].as_str().expect("a listing");
+    let listing: Value =
+        serde_json::from_slice(&common::kept(&evidence.0, sha)).expect("a listing");
+    let entries = listing["entries"].as_array().expect("its entries");
+    assert!(entries.iter().any(|e| e["name"] == path), "{listing}");
+    shown(&mut side, OTHER, "a");
+}

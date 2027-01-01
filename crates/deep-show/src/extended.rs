@@ -379,15 +379,17 @@ mod tests {
         let doc = json!({
             "items": {
                 "lamp": {"params": {"emission": sha}},
-                "unit": {"lod": {"bands": [{"params": {"image": {"assets": {"any": sha}}}}]}},
+                "unit": {"lod": {"bands": [{"params": {"image": {"assets": [sha]}}}]}},
                 "sky": {"params": {"environment": {"from": sha}}},
                 "set": {"params": {"encode": {"asset": {"column": "pic"}},
                     "columns": {"pic": {"data": [sha]}, "asset": {"const": sha}, "x": {"data": {"sidecar": sha}}}}}},
             "worlds": {"yard": {"shapes": {"block": {"from": {"asset": sha}}},
                 "ragdolls": {"doll": {"profile": sha}}, "breakables": {"pane": {"pieces": sha}}}},
             "assets": {"rig": {"sha256": sha, "bone_map": sha}, "voice": {"sha256": sha, "attached": [sha]}},
-            "variants": {"night": {"ops": [{"path": "items/lamp/params/emission", "value": sha},
-                {"path": "variants/night/ops/1/value", "value": sha}]}},
+            "variants": {"night": {"options": [{"patch": [
+                {"op": "set", "path": "items/lamp/params/emission", "value": sha},
+                {"op": "set", "path": "assets/rig/sha256", "value": sha}]}]}},
+            "sounds": {"score": {"stems": {"title": sha}}},
             "strips": {"voice": {"src": sha}},
         });
         let mut found = paths(&doc);
@@ -402,10 +404,11 @@ mod tests {
                 "items/set/params/columns/pic/data/0",
                 "items/set/params/columns/x/data/sidecar",
                 "items/sky/params/environment/from",
-                "items/unit/lod/bands/0/params/image/assets/any",
+                "items/unit/lod/bands/0/params/image/assets/0",
+                "sounds/score/stems/title",
                 "strips/voice/src",
-                "variants/night/ops/0/value",
-                "variants/night/ops/1/value",
+                "variants/night/options/0/patch/0/value",
+                "variants/night/options/0/patch/1/value",
                 "worlds/yard/breakables/pane/pieces",
                 "worlds/yard/ragdolls/doll/profile",
                 "worlds/yard/shapes/block/from/asset",
@@ -418,7 +421,7 @@ mod tests {
         let sha = "a1".repeat(32);
         let doc = json!({
             "items": {
-                "words": {"name": sha, "params": {"text": sha, "alt": sha}},
+                "words": {"name": sha, "params": {"text": sha, "alt": sha, "label": sha, "caption": sha}},
                 "code": {"params": {"raw": sha}},
                 "scale": {"params": {"domain": [sha]}},
                 "graph": {"params": {"graph": {"nodes": [{"id": sha}], "edges": [{"a": sha, "b": sha}]}}},
@@ -426,8 +429,9 @@ mod tests {
                 "piece": {"params": {"carry_in": {"accepts": [sha]}}}},
             "worlds": {"yard": {"shapes": {"block": {"from": {"item": "set"}, "source": sha}}}},
             "script": {"lines": {"l1": {"text": sha, "say": sha}}},
-            "assets": {"image": {"sha256": sha, "made_by": {"input": sha}, "license": {"credit": sha}}},
-            "variants": {"night": {"ops": [{"path": "items/words/params/text", "value": sha}]}},
+            "assets": {"image": {"title": sha, "sha256": sha, "made_by": {"input": sha}, "license": {"credit": sha}}},
+            "variants": {"night": {"options": [{"patch": [
+                {"op": "set", "path": "items/words/params/text", "value": sha}]}]}},
             "data": {"copy": [sha]},
             "title": sha,
             "checks": [{"golden": sha}],
