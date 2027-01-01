@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, globSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, globSync, readFileSync } from 'node:fs';
 import { availableParallelism, constants } from 'node:os';
 import { join } from 'node:path';
 
@@ -29,7 +29,6 @@ const waiting = new Set(chosen), running = new Map(), built = new Set(), failed 
 const ownLines = (chunks) => Buffer.concat(chunks).toString('utf8').split('\n').map((line) => line.trim()).filter((line) => line && !/^(?:>|npm (?:error|ERR!|warn|WARN|notice)\b)/.test(line));
 
 function start(folder) {
-  rmSync(join(root, folder, 'dist'), { recursive: true, force: true });
   const out = [], err = [];
   const child = spawn('npm', ['run', 'build', '--if-present', `--workspace=${folder}`], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
   running.set(folder, child);
