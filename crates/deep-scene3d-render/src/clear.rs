@@ -1,6 +1,10 @@
+use deep_gpu::device::Device;
+use deep_gpu::side::later;
+
+use crate::lanes::Made;
 use crate::{
-    mesh_buffers, specialized, Planted, ADD, CLEAR_NAMES, DEPTH, FADE, GLASS, IDS, IDS_MS,
-    PER_PIXEL,
+    mesh_buffers, specialized, Planted, Renderer, ADD, CLEAR_NAMES, DEPTH, FADE, GLASS, IDS,
+    IDS_MS, PER_PIXEL,
 };
 
 const KEPT_BY_CONSTANT: wgpu::BlendState = wgpu::BlendState {
@@ -134,6 +138,28 @@ pub(crate) fn shaded_clear_pipeline(
         None,
         &one_sample(samples),
     )
+}
+
+impl Renderer {
+    pub(crate) fn see_through(&self, device: &Device, kind: usize, after_resolve: bool) -> Made {
+        let (d, module) = (device.device.clone(), self.families.module.clone());
+        let layout = self.solid_layout.clone();
+        let (samples, linear) = (self.families.samples, self.families.linear);
+        let planted = self.planted;
+        later(move || {
+            shaded_clear_pipeline(
+                &d,
+                samples,
+                linear,
+                &module,
+                &layout,
+                &planted,
+                kind,
+                after_resolve,
+                "mesh_fs",
+            )
+        })
+    }
 }
 
 pub(crate) fn one_sample(samples: u32) -> [(&'static str, f64); 1] {
