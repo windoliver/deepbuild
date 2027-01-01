@@ -285,7 +285,7 @@ fn crossings(tris: &[Tri], y: f64, z: f64) -> Vec<f64> {
 }
 
 pub fn bake(positions: &[f32], n: u32) -> Option<Field> {
-    let tris: Vec<Tri> = (positions.chunks_exact(9))
+    let tris: Vec<Tri> = (positions.as_chunks::<9>().0.iter())
         .map(|t| std::array::from_fn(|v| std::array::from_fn(|k| f64::from(t[v * 3 + k]) + 0.0)))
         .collect();
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
