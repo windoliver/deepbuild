@@ -26,7 +26,7 @@ pub(crate) fn own(name: &str) -> String {
 pub fn put(root: &Path, bytes: &[u8]) -> std::io::Result<String> {
     let sha = sha256_hex(bytes);
     let path = file_of(root, &sha);
-    if path.exists() {
+    if fs::read(&path).is_ok_and(|found| found == bytes) {
         return Ok(sha);
     }
     let dir = path.parent().expect("a hash's file has a folder");

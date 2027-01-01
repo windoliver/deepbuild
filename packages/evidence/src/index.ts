@@ -276,13 +276,13 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
     const steps = request.steps?.map(({ step, startMs, endMs }) => ({ step, startMs, endMs }));
     // An input that is gone or unknown might have been an agent's, so it counts as one.
     const fromAgent = [...derivedFrom, ...(joined?.parts ?? [])].some((input) => (index.field(input)?.origin ?? 'agent') === 'agent');
-    // A hash the index has never held is written without asking the disk: rewriting the same bytes is harmless.
     const existed = index.has(sha) && await onDisk(sha);
     await options.hooks?.afterExistsCheck?.(sha);
     return serial(sha, async () => {
       // A file already there, whoever wrote it, may be one a FULL commit synced: what replaces it lasts first (#1410).
       const there = await onDisk(sha, joined !== undefined);
-      if (file || !existed || !there) {
+      const whole = there && (existed || (!file && !joined && await readFile(fileOf(sha)).then((found) => hashOf(found) === sha, () => false)));
+      if (file || !whole) {
         if (joined) {
           await writeAtomic(partsOf(sha), JSON.stringify(joined.parts), there);
         } else if (file) {

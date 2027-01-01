@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -29,7 +29,12 @@ interface Shown {
   show: (doc?: string) => ReturnType<HubCanvas['show']>; revisions: () => Promise<unknown[]>; settled: () => Promise<unknown>; checked: () => ReturnType<HubCanvas['documentCheck']>;
 }
 
-async function whileTheFirstSyncWaits(body: (shown: Shown) => Promise<void>): Promise<void> {
+async function inALockedFolder<T>(folder: string, work: () => Promise<T>): Promise<T> {
+  chmodSync(folder, 0o555);
+  try { return await work(); } finally { chmodSync(folder, 0o755); }
+}
+
+async function whileTheFirstSyncWaits(body: (shown: Shown) => Promise<void>, documents: 'writable' | 'unwritable after the reply' = 'writable'): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'behind-the-reply-'));
   const root = rootOf(dir);
   const now = Date.now;
@@ -48,7 +53,11 @@ async function whileTheFirstSyncWaits(body: (shown: Shown) => Promise<void>): Pr
   const canvas = new HubCanvas({
     root, now, held: [], plant: undefined, doneSpec: () => undefined, libraries: () => libraries, extensions: () => undefined,
     sessions: () => new Map([[AGENT.session, { id: AGENT.session, thread: 'drawing', agent: 'claude-code', pid: 0, start: '', ended: false }]]),
-    record: () => record, store: () => ({ ...store, sync: async (named) => { synced.push(...named); await waits.pop(); await store.sync(named); } }),
+    record: () => record, store: () => ({ ...store, connect: (peer) => {
+      const writer = store.connect(peer);
+      return { ...writer, put: async (request) => 'bytes' in request && request.kind === 'canvas.revision' && documents !== 'writable'
+        ? inALockedFolder(join(root.evidence, createHash('sha256').update(request.bytes).digest('hex').slice(0, 2)), () => writer.put(request)) : writer.put(request) };
+    }, sync: async (named) => { synced.push(...named); await waits.pop(); await store.sync(named); } }),
     evidence: { stored: async (put) => { if (put.status !== 'stored') throw Error(put.reason); return put.evidence; } },
     events: {
       append: async (connection, input: EventInput) => { await record.append(connection, input); }, connection: () => YOU, agentConnection: () => YOU,
@@ -86,9 +95,18 @@ it('a show is answered while its files are still being synced, and its event is 
   expect(w.told).toEqual([]);
 }), 60_000);
 
+it('after the reply the document is synced where it is, not written again: a folder that takes no more files loses no revision', () => whileTheFirstSyncWaits(async (w) => {
+  const reply = await w.show();
+  expect(reply.outcome, JSON.stringify(reply)).toBe('presented');
+  w.finish();
+  await w.settled();
+  expect([w.unrecorded, w.told]).toEqual([[], []]);
+  expect(await w.revisions()).toEqual([[expect.any(String), reply.closure]]);
+}, 'unwritable after the reply'), 60_000);
+
 it('the first show of another document is answered while the first document is still being synced', () => whileTheFirstSyncWaits(async (w) => {
   await w.show();
-  const other = await Promise.race([w.show(OTHER), new Promise((late) => { setTimeout(late, 20_000, 'no answer while the first document is synced'); })]);
+  const other = await Promise.race([w.show(OTHER), new Promise((late) => { setTimeout(late, 20_000, 'no answer while the first document is synced'); })]); // deadline: a show that waits for the first document's sync never answers
   expect(other).toMatchObject({ outcome: 'presented', rev: 1 });
   expect(await w.revisions()).toEqual([]);
 }), 60_000);

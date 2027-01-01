@@ -355,3 +355,17 @@ fn a_show_refused_for_a_missing_terminal_recording_stays_refused_when_played_aga
         "unknown_asset",
     );
 }
+
+#[test]
+fn a_document_a_crash_left_torn_is_written_whole_when_it_is_shown_again() {
+    let evidence = Store::new("1790-torn");
+    let saved = opened(&evidence).line(shown(board("a")));
+    let hash = saved["presented"]["hash"].as_str().expect("its hash");
+    let file = evidence.0.join(&hash[..2]).join(&hash[2..]);
+    let whole = std::fs::read(&file).expect("the document is stored");
+    std::fs::write(&file, &whole[..whole.len() / 2]).expect("the crash tears it");
+
+    let again = opened(&evidence).line(shown(board("a")));
+    assert_eq!(again["presented"]["hash"], *hash, "{again}");
+    assert_eq!(std::fs::read(&file).expect("the document"), whole);
+}
