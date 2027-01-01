@@ -926,7 +926,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             var t = select(1e30, hit.t, hit.found);
             var fog: FogHit;
             if USES_MEDIA {
-                let back = select(0.0, before_near(ray), depth == 0u);
+                let back = select(0.0, before_near(ray), depth == 0u && !reading);
                 fog = fog_collide(ray.o - ray.d * back, ray.d, t + back, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu), fogs_met(depth, scattered));
                 if fog.found {
                     t = fog.t - back;
@@ -1131,14 +1131,6 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                     let caster = (row.flags & I_CAUSTIC) != 0u;
                     mf_may = !caster;
                     mf_cut = 0u;
-                    if caster && mf_open && (mf_len == 0u || hit.inst == mf_chained) && mf_len < MF_LONGEST {
-                        if mf_handles(hit.inst, mf_len + 1u, mf_bits) {
-                            mf_cut |= MF_CUT_THROUGH;
-                        }
-                        if mf_handles(hit.inst, mf_len + 1u, mf_bits | (1u << mf_len)) {
-                            mf_cut |= MF_CUT_BACK;
-                        }
-                    }
                 }
                 l += beta * next_event(b, frame, wo, p, ng, look, ul, uc.x, depth, global_sample);
                 if USES_CAUSTICS {
@@ -1210,7 +1202,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             let inward = dot(next_n, next_d) < 0.0;
             if USES_CAUSTICS {
                 let caster = (row.flags & I_CAUSTIC) != 0u;
-                if caster && mf_open && (mf_len == 0u || hit.inst == mf_chained) && mf_len < MF_LONGEST {
+                if caster && s.delta && mf_open && (mf_len == 0u || hit.inst == mf_chained) && mf_len < MF_LONGEST {
                     mf_bits |= select(1u, 0u, refracts) << mf_len;
                     mf_len += 1u;
                     mf_chained = hit.inst;
@@ -1218,6 +1210,8 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                     mf_open = true;
                     mf_len = 0u;
                     mf_bits = 0u;
+                    mf_from = p;
+                    mf_from_n = lamp_normal(b, frame);
                 } else {
                     mf_open = false;
                 }
@@ -1386,9 +1380,6 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         mask = li.info.y;
     }
     let wi = to_local(frame, wi_world);
-    if USES_CAUSTICS && uc >= pick_sky && mf_cuts(select(MF_CUT_BACK, MF_CUT_THROUGH, wi.z < 0.0)) {
-        return caustic;
-    }
     let e = bsdf_eval(b, wo, wi);
     if (e.w <= 0.0 && !delta) || all(e.xyz <= vec3<f32>(0.0)) || (look.reached && wi.z < 0.0) {
         return caustic;

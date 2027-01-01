@@ -5,8 +5,6 @@ const MF_TOLERANCE: f32 = 1e-4;
 const MF_SAME: f32 = 1e-3;
 const MF_NEAR: f32 = 1e-5;
 const MF_CUT_HITS: u32 = 1u;
-const MF_CUT_THROUGH: u32 = 2u;
-const MF_CUT_BACK: u32 = 4u;
 
 struct MfVertex {
     at: vec3<f32>,
@@ -48,6 +46,8 @@ struct MfWalk {
 
 var<private> mf_may: bool;
 var<private> mf_cut: u32;
+var<private> mf_from: vec3<f32>;
+var<private> mf_from_n: vec3<f32>;
 
 fn mf_reflects(chain: MfChain, i: u32) -> bool {
     return ((chain.reflects >> i) & 1u) != 0u;

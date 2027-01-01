@@ -69,6 +69,7 @@ const I_COVERED: u32 = 64;
 const I_SHEET: u32 = 128;
 const I_LEFT_OUT: u32 = 256;
 const I_CAUSTIC: u32 = 512;
+const CASTERS: usize = 4;
 const TIE_SHIFT: u32 = 10;
 const FROM_NEIGHBOR: u64 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u64 = 0x80_0000;
@@ -266,6 +267,9 @@ fn ball_of(s: &Solid, m: &[[f64; 4]; 3]) -> [f32; 4] {
 
 fn face_of(scene: &Scene, r: &Reading) -> Option<Face> {
     let s = (scene.traced_solids()).find(|s| s.id == r.item && s.shape == Shape::Box)?;
+    if (0..3).any(|i| (0..3).any(|j| i != j && s.model[i][j] != 0.0)) {
+        return None;
+    }
     let corners = (0..8).map(|k| {
         let c = [0, 1, 2].map(|i| if k >> i & 1 == 0 { -0.5 } else { 0.5 });
         std::array::from_fn::<f64, 3, _>(|i| {
@@ -678,7 +682,7 @@ impl Renderer {
             let smooth = mat.surf[1] == 0.0 && if glass { !sheet } else { mat.surf[0] >= 1.0 };
             let caustic = asked.caustics.is_some() && marked && smooth;
             let flags = [
-                (I_LIT_THROUGH, colored || shadowless),
+                (I_LIT_THROUGH, (colored && !marked) || shadowless),
                 (I_BODY, glass && !sheet && !passed),
                 (I_PASS, passed),
                 (I_CLEAR, crate::clear(s)),
@@ -713,9 +717,11 @@ impl Renderer {
             };
             let kind = if caught { &mut catchers } else { &mut placed };
             for (slot, m) in copies {
-                if caustic {
+                let held = caustic && casters.len() < CASTERS;
+                if held {
                     casters.push((kind.len() as u32, ball_of(s, &m)));
                 }
+                let flags = if held { flags } else { flags & !I_CAUSTIC };
                 kind.push(Placed {
                     shape: s.shape,
                     transform: std::array::from_fn(|i| m[i / 4][i % 4] as f32),
@@ -761,7 +767,7 @@ impl Renderer {
             .map(|r| Some((face_of(scene, r)?, r.grid)))
             .collect::<Option<Vec<_>>>()
         else {
-            let why = "path.irradiance names an item that is no box in the scene";
+            let why = "path.irradiance names an item that is no unrotated box in the scene";
             self.paths.failed = Some(Failure::Blocked(why.into()));
             return;
         };
@@ -847,7 +853,7 @@ impl Renderer {
                 [
                     u32::from(c.max_iterations),
                     u32::from(c.max_chain),
-                    casters.len().min(4) as u32,
+                    casters.len() as u32,
                     u32::from(asked.planted & UNSUPPRESSED != 0),
                 ]
             }),
@@ -1412,6 +1418,7 @@ impl Renderer {
             let mut read = plan.params;
             read.size[..2].copy_from_slice(size);
             read.stop = [0.0, 0.0, 0.0, 1.0];
+            read.tile[2] = 0;
             [read.reading_at, read.reading_u, read.reading_v, read.reading_n] = *face;
             let read = uniform(bytemuck::bytes_of(&read));
             let mut cells = Traced::blank(samples, *size);

@@ -8,13 +8,15 @@ use crate::view3d_reply::write_named;
 const LARGEST_GRID: u64 = 4096;
 
 fn reading(r: &Value) -> Option<Reading> {
-    let face = r["face"].as_str().filter(|f| f.len() == 2)?;
-    let outward = match &face[..1] {
-        "+" => true,
-        "-" => false,
+    let (axis, outward) = match r["face"].as_str()? {
+        "+x" => (0, true),
+        "-x" => (0, false),
+        "+y" => (1, true),
+        "-y" => (1, false),
+        "+z" => (2, true),
+        "-z" => (2, false),
         _ => return None,
     };
-    let axis = "xyz".find(&face[1..])?;
     let grid = r["grid"].as_array().filter(|g| g.len() == 2)?;
     let side = |v: &Value| v.as_u64().filter(|n| (1..=LARGEST_GRID).contains(n));
     Some(Reading {
