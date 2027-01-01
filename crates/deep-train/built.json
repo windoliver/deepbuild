@@ -1,6 +1,6 @@
 {
  "tool": "deep-train@1.1.0",
- "wasm": "12e2a77ad77dbaefca6f18304e49e4fa4ce75751abc5d6a4cd9436ce6c45316c",
+ "wasm": "0d46348be5f5ecab97288d093307a12980cbc5be6e01382736b9b6849f337754",
  "crates": [
   "addr2line 0.26.1",
   "adler2 2.0.1",
@@ -478,9 +478,9 @@
   "crates/deep-canvas-media/src/held.rs": "34ea658501a6c263",
   "crates/deep-canvas-media/src/lib.rs": "63e23ee2920a709c",
   "crates/deep-canvas-media/src/marks.rs": "f28b4ca5ba13edf8",
-  "crates/deep-canvas-media/src/mix.rs": "a2770ff18e08442c",
+  "crates/deep-canvas-media/src/mix.rs": "c71e9834552a8b0d",
   "crates/deep-canvas-media/src/mix/aired.rs": "a5111f67ebae0987",
-  "crates/deep-canvas-media/src/mix/player.rs": "9266cee750023178",
+  "crates/deep-canvas-media/src/mix/player.rs": "9ab4b241342e2e9d",
   "crates/deep-canvas-media/src/mix/quiet.rs": "df73fe3f1e8dbe99",
   "crates/deep-canvas-media/src/mix/spatial.rs": "840e10d1bc3e724e",
   "crates/deep-canvas-media/src/module.rs": "7a0138ace71d807d",
