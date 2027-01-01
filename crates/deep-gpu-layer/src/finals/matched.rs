@@ -108,6 +108,13 @@ pub(super) fn matched(
         .collect()
 }
 
+pub(super) fn off_exposure(row: &Value, most: f64) -> bool {
+    let ev = row["ev"].as_f64().unwrap_or(0.0);
+    let live_way = ev > most || row[FOCUSED].as_bool() == Some(true);
+    let as_live = row[AS_LIVE].as_f64().is_some_and(|ev| ev.abs() <= most);
+    (ev.abs() > most && !(live_way && as_live)) || !ev.is_finite()
+}
+
 fn same(a: &[f32; 3], b: &[f32; 3]) -> bool {
     (a.iter().zip(b)).all(|(a, b)| (a - b).abs() <= SAME * b.abs())
 }
@@ -188,9 +195,9 @@ pub(super) fn still_log(path: &Path) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use deep_scene3d_render::path::{AsLive, Traced};
-    use serde_json::Value;
+    use serde_json::{json, Value};
 
-    use super::{luminance, matched, Reference, AS_LIVE};
+    use super::{luminance, matched, off_exposure, Reference, AS_LIVE, FOCUSED};
 
     const GROUND: [f32; 3] = [0.7, 0.8, 0.9];
     const SKY: [f32; 3] = [0.2, 0.4, 0.8];
@@ -296,5 +303,31 @@ mod tests {
     fn a_sky_partly_behind_puffs_is_judged_by_the_rest() {
         let rows = before_the_sky(|k| if k < 60 { [0.9; 3] } else { SKY });
         assert!(ev(&rows, "sky").abs() < 1e-6, "{rows:?}");
+    }
+
+    fn row(ev: f64, as_live: Option<f64>, focused: bool) -> Value {
+        let mut r = json!({"ev": ev});
+        if let Some(a) = as_live {
+            r[AS_LIVE] = json!(a);
+        }
+        if focused {
+            r[FOCUSED] = json!(true);
+        }
+        r
+    }
+
+    #[test]
+    fn a_frame_with_a_caustic_item_passes_exposure_only_where_its_live_count_does() {
+        assert!(!off_exposure(&row(-0.7, Some(0.1), true), 0.33));
+        assert!(off_exposure(&row(-0.7, Some(-0.6), true), 0.33));
+        assert!(off_exposure(&row(1.2, Some(0.9), true), 0.33));
+        assert!(off_exposure(&row(-0.7, None, true), 0.33));
+    }
+
+    #[test]
+    fn a_frame_with_a_medium_and_no_caustic_item_still_fails_too_dark() {
+        assert!(off_exposure(&row(-0.7, Some(0.1), false), 0.33));
+        assert!(!off_exposure(&row(0.7, Some(0.1), false), 0.33));
+        assert!(!off_exposure(&row(0.2, None, false), 0.33));
     }
 }
