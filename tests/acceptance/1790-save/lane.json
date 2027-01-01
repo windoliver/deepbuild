@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and shared: save.test.ts builds deep-show with cargo into this checkout's target/debug (or CARGO_TARGET_DIR) and a C shim with cc, then starts up to about 300 real hubs, four at a time, each on its own copy of a 20 MiB data folder under /tmp; Linux only; nothing is timed", "timed": [], "slow": ["save.test.ts"] }

@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/evidence.rs": [
+    {
+      "find": [
+        "    fs::rename(&temp, &path)?;"
+      ],
+      "wrong": [
+        "    fs::File::open(&temp)?.sync_all()?;",
+        "    fs::rename(&temp, &path)?;"
+      ]
+    }
+  ]
+}

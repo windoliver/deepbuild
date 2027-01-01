@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/evidence.rs": [
+    {
+      "find": [
+        "    fs::write(&temp, bytes)?;"
+      ],
+      "wrong": [
+        "    let _ = fs::write(&temp, bytes);"
+      ]
+    }
+  ]
+}
