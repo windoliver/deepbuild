@@ -5,8 +5,11 @@
     "benchmarks/spatial.mjs"
   ],
   "margin": 0.5,
-  "limits": {},
+  "limits": {
+    "report.addedMsPerBlock": 0.5
+  },
   "initialReason": "Issue #928 first measurement (#928.d96feebb): the merge base has no listener on an item, no doppler and no zones. One `deep-show run` mixes 10 s through media_mix in one segment: 32 Spawn voices with doppler, four zones that send to four buses, and a listener on an item that walks 100 m, so every voice moves against its listener and sends to a zone. Its report's work is the voices, 32, and their block readings. The issue's limit, under 0.5 ms of audio-thread time a block against the same document without doppler or zones, stays in tests/acceptance/928/ac6-budget.test.ts, read in the scheduled budget window on a reference Mac. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "changeReason": "#928.d96feebb: the task named the criterion and never read its number. The bench now mixes the same 32 voices twice, with doppler and four zones and without either, and reports the time they add a 128-sample block as addedMsPerBlock, held to the criterion's 0.5 ms. An untimed start of deep-show comes first, so neither mix pays for the first start after a build. Each mix is 4 s, so the two mix 8 s where the one mixed 10. Off a reference Mac, or with under one core idle, addedMsPerBlock is null, which reads INCONCLUSIVE, never PASS; reading keeps the number either way. benchmarks/spatial.mjs doppler_and_zones_each_sample measures the planted build.",
   "criteria": [
     "#928.d96feebb"
   ]
