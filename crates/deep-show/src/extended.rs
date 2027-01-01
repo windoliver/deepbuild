@@ -3,6 +3,8 @@
 //! store, and `document.budget`'s fix for a scene over its class, from the scene as evaluated
 //! and the class budget's own estimate, measured again on the patched document.
 
+use std::borrow::Cow;
+
 use deep_canvas::document::check_packed;
 use deep_canvas::stored::is_name;
 use serde_json::{json, Map, Value};
@@ -20,56 +22,45 @@ pub(crate) fn texts<'v>(v: &'v Value, out: &mut Vec<&'v str>) {
     }
 }
 
-fn under(
-    v: &Value,
-    id: &str,
-    step: &str,
-    path: &mut String,
-    out: &mut Vec<(String, String, String)>,
-) {
-    let parent = path.len();
-    path.push('/');
-    path.push_str(step);
-    walk(v, id, path, out);
-    path.truncate(parent);
-}
+type Steps<'a> = Vec<Cow<'a, str>>;
 
-fn walk(v: &Value, id: &str, path: &mut String, out: &mut Vec<(String, String, String)>) {
+fn hashes_under<'a>(v: &'a Value, at: &mut Steps<'a>, out: &mut Vec<(Steps<'a>, &'a str)>) {
+    let mut below = |step: Cow<'a, str>, x: &'a Value| {
+        at.push(step);
+        hashes_under(x, at, out);
+        at.pop();
+    };
     match v {
-        Value::String(s) if is_name(s) => out.push((id.to_string(), path.clone(), s.clone())),
-        Value::Object(m) => {
-            for (k, x) in m {
-                if k == "accepts" && path.ends_with("/params/carry_in") {
-                    continue;
-                }
-                under(x, id, k, path, out);
-            }
-        }
+        Value::String(s) if is_name(s) => out.push((at.clone(), s)),
+        Value::Object(m) => m.iter().for_each(|(k, x)| below(Cow::Borrowed(k), x)),
         Value::Array(a) => {
             for (k, x) in a.iter().enumerate().filter(|(_, x)| !x.is_number()) {
-                under(x, id, &k.to_string(), path, out);
+                below(Cow::Owned(k.to_string()), x);
             }
         }
         _ => {}
     }
 }
 
+fn names_a_state_layout<S: AsRef<str>>(steps: &[S]) -> bool {
+    let layout = ["params", "carry_in", "accepts"];
+    (steps.windows(3)).any(|at| at.iter().zip(layout).all(|(step, of)| step.as_ref() == of))
+}
+
 pub(crate) fn hashes_in_items(doc: &Value) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
     for (id, item) in doc["items"].as_object().into_iter().flatten() {
-        walk(
-            &item["params"],
-            id,
-            &mut format!("items/{id}/params"),
-            &mut out,
-        );
+        let mut at = vec!["items".into(), id.into(), "params".into()];
+        let mut found = Vec::new();
+        hashes_under(&item["params"], &mut at, &mut found);
+        found.retain(|(steps, _)| !names_a_state_layout(steps));
+        let named = found.into_iter();
+        out.extend(named.map(|(steps, sha)| (id.clone(), steps.join("/"), sha.to_string())));
     }
     out
 }
 
 const HOLD_NO_FILES: [&str; 6] = ["audit", "brief", "checks", "data", "record", "source"];
-
-const SAID_OF_A_RECORD: [&str; 3] = ["license", "made_by", "source"];
 
 const WORDS: [&str; 11] = [
     "caption",
@@ -85,51 +76,66 @@ const WORDS: [&str; 11] = [
     "title",
 ];
 
-fn is_words(doc: &Value, path: &str) -> bool {
-    let (item, field) = path.rsplit_once("/params/").unwrap_or(("", path));
-    let steps: Vec<&str> = field.split('/').collect();
-    match steps[..] {
-        ["text" | "alt" | "domain", ..] | ["raw"] | ["graph", .., "a" | "b"] => true,
-        ["columns", column, ref cell @ ..] => {
-            let words = match cell {
-                ["const"] => true,
-                ["data", at] => at.parse::<usize>().is_ok(),
-                _ => false,
-            };
-            let read = doc.pointer(&format!("/{item}/params/encode/asset/column"));
-            words && column != "asset" && read.and_then(Value::as_str) != Some(column)
-        }
-        ["assets", _, said, ..] if SAID_OF_A_RECORD.contains(&said) => true,
-        ["worlds", .., "source"] => true,
-        [.., "stems", _] => false,
-        [.., last] => WORDS.contains(&last),
+fn is_words(doc: &Value, steps: &[&str]) -> bool {
+    if let Some(at) = (2..steps.len()).find(|&at| steps[at] == "params") {
+        let (params, field) = steps.split_at(at + 1);
+        return names_a_state_layout(steps) || is_words_in_params(doc, params, field);
+    }
+    match steps {
+        ["assets", _, "license" | "made_by" | "source", ..] | ["worlds", .., "source"] => true,
+        ["sounds", _, "stems", _] => false,
+        [.., last] => WORDS.contains(last),
         [] => false,
     }
 }
 
-fn set_by_a_variant<'a>(doc: &'a Value, path: &str) -> Option<&'a str> {
-    let op = path
-        .strip_suffix("/value")
-        .filter(|op| op.starts_with("variants/"))?;
-    doc.pointer(&format!("/{op}/path"))?.as_str()
+fn is_words_in_params(doc: &Value, params: &[&str], field: &[&str]) -> bool {
+    let draws_pictures = |column: &str| {
+        let read = value_at(doc, params).and_then(|p| p.pointer("/encode/asset/column"));
+        column == "asset" || read.and_then(Value::as_str) == Some(column)
+    };
+    match field {
+        ["text" | "alt" | "domain", ..] | ["raw"] | ["graph", .., "a" | "b"] => true,
+        ["columns", column, "const"] => !draws_pictures(column),
+        ["columns", column, "data", row] => row.parse::<usize>().is_ok() && !draws_pictures(column),
+        ["stems", _] => false,
+        [.., last] => WORDS.contains(last),
+        [] => false,
+    }
 }
 
-fn is_a_records_own_file(path: &str) -> bool {
-    let steps: Vec<&str> = path.split('/').collect();
-    matches!(steps[..], ["assets", _, "sha256"])
+fn value_at<'a>(doc: &'a Value, steps: &[&str]) -> Option<&'a Value> {
+    steps.iter().try_fold(doc, |v, step| match v {
+        Value::Array(a) => a.get(step.parse::<usize>().ok()?),
+        _ => v.get(step),
+    })
+}
+
+fn set_by_a_variant<'a>(doc: &'a Value, steps: &[&'a str]) -> Option<Vec<&'a str>> {
+    let ["variants", _, "options", _, "patch", _, "value", below @ ..] = steps else {
+        return None;
+    };
+    let path = value_at(doc, &steps[..6])?.get("path")?.as_str()?;
+    let set = path.split('/').filter(|step| !step.is_empty());
+    Some(set.chain(below.iter().copied()).collect())
 }
 
 pub(crate) fn files_by_hash(doc: &Value) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for (section, v) in doc.as_object().into_iter().flatten() {
         if !HOLD_NO_FILES.contains(&section.as_str()) {
-            walk(v, "", &mut section.clone(), &mut out);
+            hashes_under(v, &mut vec![section.into()], &mut out);
         }
     }
-    let found = out.into_iter().map(|(_, path, sha)| (path, sha));
-    found
-        .filter(|(path, _)| !is_a_records_own_file(path))
-        .filter(|(path, _)| !is_words(doc, set_by_a_variant(doc, path).unwrap_or(path)))
+    out.retain(|(steps, _)| {
+        let steps: Vec<&str> = steps.iter().map(|step| &**step).collect();
+        let is_a_records_own = matches!(steps[..], ["assets", _, "sha256"]);
+        let set = set_by_a_variant(doc, &steps);
+        !is_a_records_own && !is_words(doc, set.as_ref().unwrap_or(&steps))
+    });
+    let named = out.into_iter();
+    named
+        .map(|(steps, sha)| (steps.join("/"), sha.to_string()))
         .collect()
 }
 
