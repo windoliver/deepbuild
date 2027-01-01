@@ -9,7 +9,7 @@
   "type": "object",
   "properties": {
     "v": {
-      "const": 4,
+      "const": 5,
       "description": "The kind's schema version."
     },
     "id": {
