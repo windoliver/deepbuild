@@ -138,8 +138,7 @@ fn named_but_in_words<'a>(
     out.retain(|(steps, _)| {
         let steps: Vec<&str> = steps.iter().map(|step| &**step).collect();
         let is_a_records_own = matches!(steps[..], ["assets", _, "sha256"]);
-        let set = set_by_a_variant(doc, &steps);
-        !is_a_records_own && !is_words(doc, set.as_ref().unwrap_or(&steps))
+        !is_a_records_own
     });
     out
 }
