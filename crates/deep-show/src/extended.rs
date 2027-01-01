@@ -20,39 +20,41 @@ pub(crate) fn texts<'v>(v: &'v Value, out: &mut Vec<&'v str>) {
     }
 }
 
-pub(crate) fn hashes_in_items(doc: &Value) -> Vec<(String, String, String)> {
-    fn under(
-        v: &Value,
-        id: &str,
-        step: &str,
-        path: &mut String,
-        out: &mut Vec<(String, String, String)>,
-    ) {
-        let parent = path.len();
-        path.push('/');
-        path.push_str(step);
-        walk(v, id, path, out);
-        path.truncate(parent);
-    }
-    fn walk(v: &Value, id: &str, path: &mut String, out: &mut Vec<(String, String, String)>) {
-        match v {
-            Value::String(s) if is_name(s) => out.push((id.to_string(), path.clone(), s.clone())),
-            Value::Object(m) => {
-                for (k, x) in m {
-                    if k == "accepts" && path.ends_with("/params/carry_in") {
-                        continue;
-                    }
-                    under(x, id, k, path, out);
+fn under(
+    v: &Value,
+    id: &str,
+    step: &str,
+    path: &mut String,
+    out: &mut Vec<(String, String, String)>,
+) {
+    let parent = path.len();
+    path.push('/');
+    path.push_str(step);
+    walk(v, id, path, out);
+    path.truncate(parent);
+}
+
+fn walk(v: &Value, id: &str, path: &mut String, out: &mut Vec<(String, String, String)>) {
+    match v {
+        Value::String(s) if is_name(s) => out.push((id.to_string(), path.clone(), s.clone())),
+        Value::Object(m) => {
+            for (k, x) in m {
+                if k == "accepts" && path.ends_with("/params/carry_in") {
+                    continue;
                 }
+                under(x, id, k, path, out);
             }
-            Value::Array(a) => {
-                for (k, x) in a.iter().enumerate().filter(|(_, x)| !x.is_number()) {
-                    under(x, id, &k.to_string(), path, out);
-                }
-            }
-            _ => {}
         }
+        Value::Array(a) => {
+            for (k, x) in a.iter().enumerate().filter(|(_, x)| !x.is_number()) {
+                under(x, id, &k.to_string(), path, out);
+            }
+        }
+        _ => {}
     }
+}
+
+pub(crate) fn hashes_in_items(doc: &Value) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
     for (id, item) in doc["items"].as_object().into_iter().flatten() {
         walk(
@@ -62,6 +64,37 @@ pub(crate) fn hashes_in_items(doc: &Value) -> Vec<(String, String, String)> {
             &mut out,
         );
     }
+    out
+}
+
+const HOLD_NO_FILES: [&str; 7] = [
+    "assets", "audit", "brief", "checks", "items", "record", "source",
+];
+
+fn holds_words(doc: &Value, path: &str) -> bool {
+    let (item, field) = path.rsplit_once("/params/").unwrap_or(("", path));
+    let steps: Vec<&str> = field.split('/').collect();
+    match steps[..] {
+        ["text" | "alt" | "domain", ..] | ["raw"] => true,
+        ["graph", .., last] => ["id", "a", "b"].contains(&last),
+        ["columns", column, ..] => {
+            let read = doc.pointer(&format!("/{item}/params/encode/asset/column"));
+            column != "asset" && read.and_then(Value::as_str) != Some(column)
+        }
+        ["worlds", .., last] => last == "source",
+        [.., last] => last == "text",
+        [] => false,
+    }
+}
+
+pub(crate) fn files_by_hash(doc: &Value) -> Vec<(String, String, String)> {
+    let mut out = hashes_in_items(doc);
+    for (section, v) in doc.as_object().into_iter().flatten() {
+        if !HOLD_NO_FILES.contains(&section.as_str()) {
+            walk(v, "", &mut section.clone(), &mut out);
+        }
+    }
+    out.retain(|(_, path, _)| !holds_words(doc, path));
     out
 }
 
@@ -312,5 +345,65 @@ impl Hub<'_> {
             ));
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paths(doc: &Value) -> Vec<String> {
+        let found = files_by_hash(doc).into_iter();
+        found.map(|(_, path, _)| path).collect()
+    }
+
+    #[test]
+    fn a_file_named_by_hash_is_found_in_every_section_that_may_hold_one() {
+        let sha = "a1".repeat(32);
+        let doc = json!({
+            "items": {
+                "lamp": {"params": {"emission": sha}},
+                "sky": {"params": {"environment": {"from": sha}}},
+                "set": {"params": {"encode": {"asset": {"column": "pic"}},
+                    "columns": {"pic": {"data": [sha]}, "asset": {"const": sha}}}}},
+            "worlds": {"yard": {"shapes": {"block": {"from": {"asset": sha}}},
+                "ragdolls": {"doll": {"profile": sha}}}},
+            "breakables": {"pane": {"pieces": sha}},
+            "strips": {"voice": {"src": sha}},
+        });
+        let mut found = paths(&doc);
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                "breakables/pane/pieces",
+                "items/lamp/params/emission",
+                "items/set/params/columns/asset/const",
+                "items/set/params/columns/pic/data/0",
+                "items/sky/params/environment/from",
+                "strips/voice/src",
+                "worlds/yard/ragdolls/doll/profile",
+                "worlds/yard/shapes/block/from/asset",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_hash_that_is_words_or_a_record_or_judged_alone_is_no_file_named_by_hash() {
+        let sha = "a1".repeat(32);
+        let doc = json!({
+            "items": {
+                "words": {"params": {"text": sha, "alt": sha}},
+                "code": {"params": {"raw": sha}},
+                "scale": {"params": {"domain": [sha]}},
+                "graph": {"params": {"graph": {"nodes": [{"id": sha}], "edges": [{"a": sha, "b": sha}]}}},
+                "set": {"params": {"columns": {"sha256": {"data": [sha]}}}},
+                "piece": {"params": {"carry_in": {"accepts": [sha]}}}},
+            "worlds": {"yard": {"shapes": {"block": {"from": {"item": "set"}, "source": sha}}}},
+            "script": {"lines": {"l1": {"text": sha}}},
+            "assets": {"image": {"sha256": sha}},
+            "checks": [{"golden": sha}],
+        });
+        assert_eq!(paths(&doc), Vec::<String>::new());
     }
 }
