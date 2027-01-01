@@ -78,7 +78,7 @@ fn read(side: usize, count: u32, parts: [Vec<u8>; 3]) -> Bricks {
 }
 
 fn two_full_bricks() -> (Bricks, Vec<f32>) {
-    let held = [13, 26];
+    let held = [0, 26];
     let mut mask = vec![0u8; 4];
     for n in held {
         mask[n / 8] |= 1 << (n % 8);
