@@ -193,7 +193,7 @@ export class HubCanvas {
    * the current revision again recorded it again; and a hub before #1721 counted from 1 after each restart, so only the
    * last count is the document's.
    */
-  private async recordedRevisions(doc: string): Promise<Obj[]> {
+  private async recordedRevisions(doc: string): Promise<(Obj & Revision)[]> {
     const rows = (await this.revisionsRead(`SELECT data, evidence FROM events WHERE kind = 'doc.patched' AND v >= 2 AND subject = ? ORDER BY log_pos`, [`doc:${doc}`])) as { data: string; evidence: string | null }[];
     let out: (Obj & { rev: number; hash: string; evidence: string[] })[] = [];
     for (const row of rows) {
@@ -504,6 +504,7 @@ export class HubCanvas {
     this.present({ doc: p.doc, rev: p.rev, panel: p.panel, rect: p.rect, scale: p.scale, layers: p.layers, session });
     const recorded = this.recording.catch(() => undefined).then(() => this.recordRevision(session, p, reply, ts));
     this.recording = recorded;
+    recorded.catch((error: unknown) => this.tellUnsaved(session, doc, rev, error));
     const follows = Promise.all([recorded, this.following]).then(async () => {
       if ((p.writer as { kind: string }).kind === 'agent') await this.plantedFigure(doc, rev, hash);
       await this.staleOnRevision(doc, { rev, hash });
@@ -567,6 +568,10 @@ export class HubCanvas {
     }
     const result = docResult(spec, reply);
     const line = result.evidence[0];
+    if (line && !(await this.recordedRevisions(spec.doc)).some((at) => revisionLine(spec.doc, at) === line)) {
+      const ask = `the record doesn't hold ${line}; show doc:${spec.doc} again`;
+      return docResult(spec, { requirements: [{ result: 'BLOCKED', blocked: [{ code: 'revision_unrecorded', ask }] }] });
+    }
     if (line) this.docRevisions.set(run.claim, new Set([...(this.docRevisions.get(run.claim) ?? []), line]));
     return result;
   }
@@ -730,6 +735,10 @@ export class HubCanvas {
   private tellUndrawn(doc: string, rev: number, reason: string): void {
     const shower = this.presented.get(doc)?.revision.session;
     if (shower) this.options.hear(String(shower), `DeepBuild: the app can't draw doc:${doc} rev ${rev} (${reason}), so the person sees "Can't draw" in its place. Don't tell them it is on screen: give them a still from deep_show, or draw it without what the reason names.`);
+  }
+  private tellUnsaved(session: string | null, doc: string, rev: number, error: unknown): void {
+    const reason = error instanceof Error ? error.message : String(error);
+    if (session) this.options.hear(session, `DeepBuild: doc:${doc} rev ${rev} is shown but couldn't be saved (${reason}). A restart loses it and no check of it passes. Don't call it done: show it again with deep_show.`);
   }
   close(): void { this.canvasCore?.close(); }
 }
