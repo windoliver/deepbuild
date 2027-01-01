@@ -28,23 +28,40 @@ fn reading(r: &Value) -> Option<Reading> {
 }
 
 pub(super) fn readings(path: &Value) -> Result<Vec<Reading>, Refusal> {
-    let wrong = || bad("export.path.irradiance is a list of {item, face: +x | -x | +y | -y | +z | -z, grid: [1 to 4096, 1 to 4096]}");
+    let wrong = || {
+        bad("export.path.irradiance is a list of {item, face: +x | -x | +y | -y | +z | -z, grid: [1 to 4096, 1 to 4096]}")
+    };
     match &path["irradiance"] {
         Value::Null => Ok(Vec::new()),
-        Value::Array(list) => list.iter().map(reading).collect::<Option<_>>().ok_or_else(wrong),
+        Value::Array(list) => list
+            .iter()
+            .map(reading)
+            .collect::<Option<_>>()
+            .ok_or_else(wrong),
         _ => Err(wrong()),
     }
 }
 
 pub(super) fn face(r: &Reading) -> String {
-    format!("{}{}", if r.outward { "+" } else { "-" }, ["x", "y", "z"][r.axis])
+    format!(
+        "{}{}",
+        if r.outward { "+" } else { "-" },
+        ["x", "y", "z"][r.axis]
+    )
 }
 
 pub(super) fn key(readings: &[Reading]) -> Value {
-    json!(readings.iter().map(|r| json!({"item": r.item, "face": face(r), "grid": r.grid})).collect::<Vec<_>>())
+    json!(readings
+        .iter()
+        .map(|r| json!({"item": r.item, "face": face(r), "grid": r.grid}))
+        .collect::<Vec<_>>())
 }
 
-pub(super) fn written(out: &str, readings: &[Reading], cells: &[Vec<[f32; 3]>]) -> Result<Vec<Value>, Refusal> {
+pub(super) fn written(
+    out: &str,
+    readings: &[Reading],
+    cells: &[Vec<[f32; 3]>],
+) -> Result<Vec<Value>, Refusal> {
     readings
         .iter()
         .zip(cells)

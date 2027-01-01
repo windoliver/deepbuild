@@ -989,7 +989,10 @@ impl Run {
         let n = p.n;
         drawn.aov = traced.as_mut().and_then(|t| t.aov.take());
         self.trace_peak_bytes = traced.as_ref().and_then(|t| t.peak_bytes);
-        if let Some(t) = traced.as_ref().filter(|_| !self.asked.irradiance.is_empty()) {
+        if let Some(t) = traced
+            .as_ref()
+            .filter(|_| !self.asked.irradiance.is_empty())
+        {
             let read = irradiance::written(&self.out, &self.asked.irradiance, &t.irradiance)?;
             self.irradiance.extend(read);
         }

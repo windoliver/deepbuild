@@ -1,0 +1,12 @@
+{
+  "crates/deep-scene3d-render/src/path.rs": [
+    {
+      "find": [
+        "                    u32::from(asked.planted & UNSUPPRESSED != 0),"
+      ],
+      "wrong": [
+        "                    1,"
+      ]
+    }
+  ]
+}

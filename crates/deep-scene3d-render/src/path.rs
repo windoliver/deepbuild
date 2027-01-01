@@ -1361,7 +1361,12 @@ impl Renderer {
             read.size[..2].copy_from_slice(size);
             read.stop = [0.0, 0.0, 0.0, 1.0];
             read.tile[2] = 0;
-            [read.reading_at, read.reading_u, read.reading_v, read.reading_n] = *face;
+            [
+                read.reading_at,
+                read.reading_u,
+                read.reading_v,
+                read.reading_n,
+            ] = *face;
             let read = uniform(bytemuck::bytes_of(&read));
             let mut cells = Traced::blank(samples, *size);
             let batches = stop::batches(samples, per, None);
@@ -1370,7 +1375,10 @@ impl Renderer {
                 accumulators.read_into(device, cell, &mut cells)?;
             }
             let pi = std::f32::consts::PI;
-            let lux = cells.color.iter().map(|c| [c[0] * pi, c[1] * pi, c[2] * pi]);
+            let lux = cells
+                .color
+                .iter()
+                .map(|c| [c[0] * pi, c[1] * pi, c[2] * pi]);
             traced.irradiance.push(lux.collect());
         }
         traced.shade_catchers();

@@ -29,7 +29,9 @@ pub(super) fn ball_of(s: &Solid, m: &[[f64; 4]; 3]) -> [f32; 4] {
         }
     }
     let center: [f64; 3] = std::array::from_fn(|i| (lo[i] + hi[i]) * 0.5);
-    let far = points.iter().map(|p| (0..3).map(|i| (p[i] - center[i]).powi(2)).sum::<f64>());
+    let far = points
+        .iter()
+        .map(|p| (0..3).map(|i| (p[i] - center[i]).powi(2)).sum::<f64>());
     v4(center, far.fold(0.0, f64::max).sqrt())
 }
 
@@ -57,8 +59,15 @@ pub(super) fn face_of(scene: &Scene, r: &Reading) -> Option<Face> {
         1 => [0, 2],
         _ => [0, 1],
     };
-    let along = |i: usize| -> [f64; 3] { std::array::from_fn(|k| if k == i { hi[i] - lo[i] } else { 0.0 }) };
+    let along = |i: usize| -> [f64; 3] {
+        std::array::from_fn(|k| if k == i { hi[i] - lo[i] } else { 0.0 })
+    };
     let mut n = [0.0; 3];
     n[r.axis] = if r.outward { 1.0 } else { -1.0 };
-    Some([v4(at, 1.0), v4(along(b), 0.0), v4(along(c), 0.0), v4(n, 0.0)])
+    Some([
+        v4(at, 1.0),
+        v4(along(b), 0.0),
+        v4(along(c), 0.0),
+        v4(n, 0.0),
+    ])
 }
