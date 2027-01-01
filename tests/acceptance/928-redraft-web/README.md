@@ -68,16 +68,19 @@ sends to `lane`. The input track presses `tread` three times; the logic item `st
 - **Where the player got its rows.** That it works them out in the browser, and isn't handed the app's rows in the
   bundle, is not tested.
 
-## Planted twin, to be laid later
+## Planted twin
 
-There is no `twins.json` here yet: the twin needs code the base doesn't have.
+`twins.json` maps `#928.a07af53a` to it. Its wrong lines are in `twins/web_blocks_without_spatial/lines.json`, in the
+line form of `tests/acceptance/1832/README.md`.
 
 | Name | What it does wrong | The assertion that catches it |
 |---|---|---|
-| `web_blocks_without_spatial` | the player reads the bundle's mix plan with each voice's doppler and the zones left out, so every row's `pitch` is 1 and its `sends` empty | "the whole piece: the player's pitch ratios and sends against the app's", naming `emitter kart` and the block |
+| `web_blocks_without_spatial` | the web export writes the bundle's mix plan with each voice's doppler and the zones left out, so every row the player reads has `pitch` 1 and empty `sends` | "the whole piece: the player's pitch ratios and sends against the app's", naming `emitter kart` and the block |
 
-When the web half exists, its wrong lines go in `twins/web_blocks_without_spatial/lines.json`, in the line form of
-`tests/acceptance/1832/README.md`, and `twins.json` maps `#928.a07af53a` to it.
+The lines are in the export's `web_mix` in `crates/deep-show/src/export/web_sound.rs`, which `media_mix` doesn't call, so
+the app's own rows stay right. They act through the plan alone. `crates/deep-player/web/sound.wasm` is a checked-in build
+the proof doesn't make again: it must be built from sources that answer `deep_sound_blocks`, or the test fails before the
+assertion above, on the twin and on the right program alike.
 
 ## Run
 
