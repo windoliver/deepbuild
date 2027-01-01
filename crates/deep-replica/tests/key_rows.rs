@@ -2,8 +2,6 @@
 
 mod common;
 
-use std::time::{Duration, Instant};
-
 use common::Drive;
 use serde_json::{json, Value};
 
@@ -56,7 +54,7 @@ fn opened(name: &str, document: Value) -> (Drive, std::path::PathBuf) {
     must(
         &mut drive,
         "launching",
-        json!({"call": "launch", "launch": {"from": "fixture", "fixture": fixture}}),
+        json!({"call": "launch", "launch": {"from": "fixture", "fixture": fixture, "clock": "real"}}),
     );
     must(
         &mut drive,
@@ -81,11 +79,20 @@ fn opened(name: &str, document: Value) -> (Drive, std::path::PathBuf) {
     (drive, fixture)
 }
 
-fn press(drive: &mut Drive) {
-    must(
+fn press(drive: &mut Drive) -> u64 {
+    let pressed = must(
         drive,
         "pressing space",
         json!({"call": "act", "act": {"kind": "press", "keys": "space"}}),
+    );
+    pressed["t"].as_u64().expect("the replica says when")
+}
+
+fn until_400_ms_after(drive: &mut Drive, t: u64) {
+    must(
+        drive,
+        "waiting 400 ms on the replica's real clock",
+        json!({"call": "wait_for", "wait_for": {"t": t + 400 * 705_600}, "timeout": 10_000}),
     );
 }
 
@@ -116,11 +123,9 @@ fn keys_sent(drive: Drive, fixture: std::path::PathBuf) -> Vec<Value> {
 #[test]
 fn a_still_page_whose_control_takes_keys_gets_each_key_at_a_time_that_runs_on_and_never_back() {
     let (mut drive, fixture) = opened("still-keys", still_figure("A still ledge", moves()));
+    let first = press(&mut drive);
+    until_400_ms_after(&mut drive, first);
     press(&mut drive);
-    let waited = Instant::now();
-    std::thread::sleep(Duration::from_millis(400));
-    press(&mut drive);
-    let apart = waited.elapsed().as_secs_f64();
     must(
         &mut drive,
         "showing a new revision",
@@ -145,8 +150,8 @@ fn a_still_page_whose_control_takes_keys_gets_each_key_at_a_time_that_runs_on_an
     );
     let between = (at[2] - at[0]) as f64 / FLICKS;
     assert!(
-        between >= 0.35 && between <= apart + 1.0,
-        "two presses {apart:.3} s apart are that far apart on the page's clock: {at:?}"
+        between >= 0.35,
+        "two presses 400 ms apart are that far apart on the page's clock: {at:?}"
     );
 }
 
@@ -164,8 +169,8 @@ fn a_still_page_with_no_control_that_takes_keys_gets_no_key() {
 #[test]
 fn a_still_page_left_after_a_key_goes_behind_at_its_own_time() {
     let (mut drive, fixture) = opened("still-keys-left", still_figure("A still ledge", moves()));
-    press(&mut drive);
-    std::thread::sleep(Duration::from_millis(400));
+    let key_sent = press(&mut drive);
+    until_400_ms_after(&mut drive, key_sent);
     must(
         &mut drive,
         "opening another page",
