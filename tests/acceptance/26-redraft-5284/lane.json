@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: it starts a real hub and deep mcp from packages/cli/dist, as tests/acceptance/26 does, so it runs alone like its parent suite" }
