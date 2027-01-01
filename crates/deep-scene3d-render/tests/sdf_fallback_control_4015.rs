@@ -89,7 +89,7 @@ fn with_no_fields_given_the_fallback_bakes_its_own_and_the_niche_with_rays_off_h
         .map_err(|r| r.reason)
         .expect("this test runs on the machine's GPU");
     let device = gpu.device();
-    let mut drawn = |rays: &str| {
+    let drawn = |rays: &str| {
         let mut renderer = Renderer::new(&device, Planted::default());
         let pixels = draw_offscreen(&device, &mut renderer, &niche(rays), &look(), None)
             .expect("a frame read back");

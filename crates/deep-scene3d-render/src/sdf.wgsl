@@ -64,28 +64,18 @@ fn cone_open(p: vec3<f32>, n: vec3<f32>, dir: vec3<f32>) -> f32 {
     let lift = bitcast<f32>(sdf.counts.w);
     let rise = dot(dir, n);
     let start = p + n * lift;
+    let steps = sdf.counts.z;
+    let ratio = pow(max(reach / lift, 1.0), 1.0 / f32(max(steps, 2u) - 1u));
     var open = 1.0;
     var t = lift;
-    var prev = lift;
-    var last = 0.0;
-    for (var s = 0u; s < sdf.counts.z; s++) {
-        let here = min(t, reach);
-        let d = max(scene_distance(start + dir * here), 0.0);
-        let step = here - prev;
-        var back = 0.0;
-        if s > 0u && step > 0.0 {
-            back = clamp((d * d - last * last + step * step) / (2.0 * step), 0.0, d);
-        }
-        let near = sqrt(max(d * d - back * back, 0.0));
-        let at = max(here - back, lift);
-        let width = min(at * wide, lift + at * rise);
-        open = min(open, clamp(near / width, 0.0, 1.0));
-        if open <= 0.0 || here >= reach {
+    for (var s = 0u; s < steps; s++) {
+        let d = max(scene_distance(start + dir * t), 0.0);
+        let width = min(t * wide, lift + t * rise);
+        open = min(open, clamp(d / width, 0.0, 1.0));
+        if open <= 0.0 {
             break;
         }
-        prev = here;
-        last = d;
-        t = here + max(d, here * wide * 0.25);
+        t *= ratio;
     }
     return open;
 }
