@@ -142,7 +142,7 @@ fn lamp_hit(row: u32, share: f32, ray: Ray, left: Left, reach: Reach) -> vec3<f3
     }
     var naive = 1.0;
     if mf_cuts(MF_CUT_HITS) && (li.pos.w == K_SUN || lamp_weight(li, mf_from, mf_from_n) > 0.0) {
-        naive = mf_naive_share(li, ray, lh.t, share);
+        naive = mf_naive_share(li, ray, lh.t, share * mf_chance(li.pos.w, lh.pdf, dot(li.dir.xyz, ray.d), lh.t));
         if naive <= 0.0 {
             return vec3<f32>(0.0);
         }
@@ -203,10 +203,9 @@ fn lamps_hit(ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
             continue;
         }
         var pl = 0.0;
-        if !left.delta {
-            pl = max(left_share(nd, left.p, left.n), 0.0);
-        } else if mf_cuts(MF_CUT_HITS) {
-            pl = max(left_share(nd, mf_from, mf_from_n), 0.0);
+        let chained = left.delta && mf_cuts(MF_CUT_HITS);
+        if !left.delta || chained {
+            pl = max(left_share(nd, select(left.p, mf_from, chained), select(left.n, mf_from_n, chained)), 0.0);
         }
         stack[top] = Branch(nd.kids.y, at.pdf * (1.0 - pl));
         stack[top + 1u] = Branch(nd.kids.x, at.pdf * pl);

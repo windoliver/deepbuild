@@ -438,27 +438,25 @@ fn mf_passes(chain: MfChain, walk: MfWalk, receiver: vec3<f32>, channel: u32) ->
     return through;
 }
 
-fn mf_seen(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3<f32>, look: Look, to: vec3<f32>, mask: u32, depth: u32, sample: u32) -> vec3<f32> {
+fn mf_seen(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3<f32>, look: Look, to: vec3<f32>, mask: u32, depth: u32, sample: u32) -> vec4<f32> {
     let d = normalize(to - p);
     let wi = to_local(frame, d);
     let e = bsdf_eval(b, wo, wi);
     if e.w <= 0.0 || all(e.xyz <= vec3<f32>(0.0)) || (look.reached && wi.z < 0.0) {
-        return vec3<f32>(0.0);
+        return vec4<f32>(0.0);
     }
     let o = spawn(p, ng, d);
-    return e.xyz * lit(o, d, length(to - o) * 0.999, mask, depth, sample, look.arrived, TINTS, false).through;
+    return vec4<f32>(e.xyz * lit(o, d, length(to - o) * 0.999, mask, depth, sample, look.arrived, TINTS, false).through, e.w);
 }
 
-fn mf_chance(li: PLight, origin: vec3<f32>, toward: vec3<f32>) -> f32 {
-    let kind = li.pos.w;
-    if kind != K_SUN && kind != K_RECT && kind != K_DISK {
-        return 0.0;
-    }
-    let lh = light_hit(li, origin, toward);
+fn mf_chance(kind: f32, pdf: f32, facing: f32, reach: f32) -> f32 {
     if kind == K_SUN {
-        return lh.pdf;
+        return pdf;
     }
-    return lh.pdf * abs(dot(li.dir.xyz, toward)) / max(lh.t * lh.t, 1e-12);
+    if kind == K_RECT || kind == K_DISK {
+        return pdf * abs(facing) / max(reach * reach, 1e-12);
+    }
+    return 0.0;
 }
 
 fn mf_connect(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3<f32>, look: Look, li: PLight, s: LightSample, pick: f32, k: u32, depth: u32, sample: u32, seed: u32) -> vec3<f32> {
@@ -489,7 +487,7 @@ fn mf_connect(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         light = MfLight(p + s.wi * s.dist, li.dir.xyz, false);
         level = s.l * (s.dist * s.dist) / (s.pdf * max(dot(li.dir.xyz, -s.wi), 1e-6));
     }
-    let chance = pick * mf_chance(li, p, s.wi);
+    let chance = pick * mf_chance(kind, s.pdf, dot(li.dir.xyz, s.wi), s.dist);
     return mf_sum(b, frame, wo, p, ng, look, li, light, level, chain, channel, k, depth, sample, chance, vec4<f32>(0.0)).xyz * spread;
 }
 
@@ -532,19 +530,20 @@ fn mf_sum(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3<f32
             weight = weight / max(abs(dot(light.normal, toward)), 1e-6);
         }
         let seen = mf_seen(b, frame, wo, p, ng, look, walk.at[0], li.info.y, depth, sample);
-        if all(seen <= vec3<f32>(0.0)) {
+        if all(seen.xyz <= vec3<f32>(0.0)) {
             continue;
         }
         let o = last + toward * (1e-4 * max(max(abs(last.x), abs(last.y)), max(abs(last.z), 1.0)));
         let out = lit(o, toward, select(reach * 0.9999, 1e30, light.far), li.info.y, depth, sample, look.arrived, TINTS, false);
-        let add = seen * out.through * mf_passes(chain, walk, p, channel) * from_light * weight;
+        let add = seen.xyz * out.through * mf_passes(chain, walk, p, channel) * from_light * weight;
+        let bounced = seen.w * weight;
         var share = 1.0;
-        if chance > 0.0 && mf_shared && weight > 0.0 && params.caustics.w == 0u {
-            share = power_heuristic(chance / weight, bsdf_eval(b, wo, to_local(frame, normalize(walk.at[0] - p))).w);
+        if chance > 0.0 && mf_shared && params.caustics.w == 0u {
+            share = power_heuristic(chance, bounced);
         }
         total += add * share;
         if sought.w > 0.0 && any(add > vec3<f32>(0.0)) && distance(walk.at[0], sought.xyz) < MF_SAME * ball.w {
-            return vec4<f32>(total, weight);
+            return vec4<f32>(total, bounced);
         }
     }
     return vec4<f32>(total, 0.0);
@@ -558,7 +557,7 @@ fn mf_through_casters(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, 
     return total / pick;
 }
 
-fn mf_naive_share(li: PLight, ray: Ray, reach: f32, pick: f32) -> f32 {
+fn mf_naive_share(li: PLight, ray: Ray, reach: f32, chance: f32) -> f32 {
     for (var k = 0u; k < min(params.caustics.z, 4u); k++) {
         if params.casters[k] != mf_chained {
             continue;
@@ -575,16 +574,14 @@ fn mf_naive_share(li: PLight, ray: Ray, reach: f32, pick: f32) -> f32 {
         if !own.converged {
             return 1.0;
         }
-        let weight = mf_sum(mf_b, mf_frame, mf_wo, mf_from, mf_ng, mf_look, li, light, vec3<f32>(1.0), chain, mf_hue, k, mf_depth, mf_sample, 0.0, vec4<f32>(own.at[0], 1.0)).w;
-        if weight <= 0.0 {
+        let bounced = mf_sum(mf_b, mf_frame, mf_wo, mf_from, mf_ng, mf_look, li, light, vec3<f32>(1.0), chain, mf_hue, k, mf_depth, mf_sample, 0.0, vec4<f32>(own.at[0], 1.0)).w;
+        if bounced <= 0.0 {
             return 1.0;
         }
-        let toward = select(normalize(ray.o + ray.d * reach - mf_from), ray.d, li.pos.w == K_SUN);
-        let chance = pick * mf_chance(li, mf_from, toward);
         if chance <= 0.0 {
             return 0.0;
         }
-        return power_heuristic(bsdf_eval(mf_b, mf_wo, to_local(mf_frame, normalize(own.at[0] - mf_from))).w, chance / weight);
+        return power_heuristic(bounced, chance);
     }
     return 1.0;
 }
