@@ -8,7 +8,7 @@ pub(super) fn cells(b: &Bricks) -> Vec<u32> {
     (b.slots.iter().zip(b.hulls()))
         .map(|(slot, most)| match (*slot, most > 0.0) {
             (_, false) => NOTHING_IN_REACH,
-            (ABSENT, true) => NO_BRICK,
+            (ABSENT, true) => NO_BRICK * NOTHING_IN_REACH,
             (slot, true) => slot + FIRST_SLOT,
         })
         .collect()
