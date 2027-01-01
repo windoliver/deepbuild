@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: frame-cost.test.mjs builds deep-show in release and reads frame_cost, which times frames on the reference Mac's GPU under its GPU lease and is INCONCLUSIVE when anything else draws on the GPU, so another suite beside it would take the GPU it times", "timed": ["frame-cost.test.mjs"], "slow": ["frame-cost.test.mjs"] }
