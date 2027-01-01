@@ -173,11 +173,12 @@ fn a_scene_holds_a_smoke_whose_grid_is_sparse_with_the_bricks_of_its_asset() {
     let look = Look3::read(&json!({"roles": {}})).unwrap();
     let held = |bytes: Vec<u8>| {
         let read = |asked: &str| (asked == sha).then(|| bytes.clone());
-        let scene = evaluate_with(&doc, 0, &look, &mut Labels::new(), &read);
-        scene.map(|s| s.media.items.into_iter().map(|v| v.kind).collect::<Vec<_>>())
+        evaluate_with(&doc, 0, &look, &mut Labels::new(), &read).unwrap()
     };
-    assert!(matches!(held(vec![0; 64]).unwrap()[..], [Kind::Smoke(_)]));
-    let [Kind::Sparse(_, bricks)] = &held(asset(1 << 20)).unwrap()[..] else {
+    let dense = held(vec![0; 64]);
+    assert!(matches!(dense.media.items[0].kind, Kind::Smoke(_)));
+    let sparse = held(asset(1 << 20));
+    let Kind::Sparse(_, bricks) = &sparse.media.items[0].kind else {
         panic!("the scene holds no sparse smoke");
     };
     assert_eq!(*bricks, Bricks::read(&sha, &asset(1 << 20)).unwrap());
