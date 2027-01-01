@@ -343,7 +343,7 @@ fn a_show_refused_for_a_missing_terminal_recording_stays_refused_when_played_aga
         played["items"]["run"] = json!({"id": "run", "kind": "cells@1", "name": "Test run", "order": "a1", "at": {"pos": [16, 16, 0]},
             "params": {"size": {"cols": 20, "rows": 4, "cell": [8, 16]},
                 "font": {"family": "mono", "size": 13, "fallback": [], "ligatures": false},
-                "palette": {"fg": "ink", "bg": "ground", "ansi": ansi},
+                "palette": {"fg": "ink", "bg": "ground", "ansi": ansi, "truecolor": true},
                 "play": {"asset": sha, "start": "0s", "in": 0, "rate": [1, 1]}}});
         played
     };
