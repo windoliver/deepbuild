@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; ac1-shaper.test.ts builds deep-show with cargo and exports three pieces to the web, whose fallback pages' stills deep-show draws", "timed": [], "slow": ["ac1-shaper.test.ts"] }
