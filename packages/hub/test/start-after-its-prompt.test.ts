@@ -11,10 +11,10 @@ const MS = 1_000_000n;
 const LOW = '00'.repeat(10);
 const HIGH = 'ff'.repeat(10);
 
-type Start = { at: bigint; id: string; source: 'startup' | 'clear' };
+type Start = { at: bigint; id: string; source: 'startup' | 'clear' | 'resume' };
 type Stopped = { stdout: string; claim: boolean | null; claims: number };
 
-async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restartBeforeStart?: boolean; restartBeforeStop?: boolean } = {}): Promise<Stopped> {
+async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restartBeforeStart?: boolean; restartBeforeStop?: boolean; editAfterStart?: boolean } = {}): Promise<Stopped> {
   const claude = idleAgent();
   let stopped: Stopped | undefined;
   await withHub(async (root, home, hub) => {
@@ -35,6 +35,12 @@ async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restar
     const s = start(prompt);
     await hook('SessionStart', { source: s.source }, s.at, s.id);
     expect(await recorded(root, SESSION, 'session.start', 1), 'the start is in the record after its prompt and the edit').toBe(1);
+    if (o.editAfterStart) {
+      const after = { ...edit, tool_input: { ...edit.tool_input, old_string: 'b', new_string: 'c' }, tool_use_id: 'toolu_2' };
+      await hook('PreToolUse', after, s.at + 30n * MS);
+      await hook('PostToolUse', { ...after, tool_response: { filePath: join(work, 'header.test.ts') } }, s.at + 60n * MS);
+      expect(await recorded(root, SESSION, 'tool.after', 2), 'the edit after the start is in the record').toBe(2);
+    }
     if (o.restartBeforeStop) await restart();
     const answer = await reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), 'Stop', payload('Stop', { stop_hook_active: false, last_assistant_message: 'Done.' }), { ppid: claude.pid }));
     expect(await recorded(root, SESSION, 'agent.stop', 1)).toBe(1);
@@ -84,5 +90,19 @@ describe('a session whose start reaches the hub after its own prompt', () => {
   it('orders a start stamped with the prompt\'s own stamp by ID: one whose ID sorts after the prompt\'s begins afresh, so the stop reads no claim', async () => {
     const stopped = await promptEditThenStart((prompt) => ({ at: prompt, id: ulid(Number(prompt / MS), HIGH), source: 'startup' }));
     expect([stopped.claim, stopped.claims], 'the start sorts after the prompt by ID, so the turn is a new one with no prompt since its start').toEqual([false, 0]);
+  }, 60_000);
+});
+
+describe('a session that starts again after its prompt, with /clear or a resume, and then edits before it stops', () => {
+  it('is judged at the stop after a /clear and an edit: work since the start is work, so the reply carries the line and the turn makes its claim', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: 'clear' }), { editAfterStart: true });
+    expect(stopped.stdout, 'a stop with an edit since the /clear is judged, and its reply carries the line, never nothing').toMatch(JUDGED);
+    expect([stopped.claim, stopped.claims], 'the stop reads as a claim and the turn\'s claim is made').toEqual([true, 1]);
+  }, 60_000);
+
+  it('is judged at the stop after a resume and an edit across a hub restart: the counter read back from the record counts the edit since the start', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: 'resume' }), { editAfterStart: true, restartBeforeStop: true });
+    expect(stopped.stdout, 'after the restart, a stop with an edit since the resume is judged, and its reply carries the line').toMatch(JUDGED);
+    expect([stopped.claim, stopped.claims], 'the stop reads as a claim and the turn\'s claim is made').toEqual([true, 1]);
   }, 60_000);
 });
