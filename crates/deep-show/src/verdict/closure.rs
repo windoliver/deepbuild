@@ -245,6 +245,7 @@ impl Hub<'_> {
             if let Some(listing) = self.closure_listed(&show.doc) {
                 reply["closure"] = json!(listing);
             }
+            reply["stale"] = json!(self.closure_jobs_to_run(&show.doc));
         }
         reply
     }
@@ -423,6 +424,22 @@ impl Hub<'_> {
         let stored = self.closures.histories.get(id).map(|h| h.marks.clone());
         let stored = stored.filter(|marks| !marks.is_empty());
         stored.unwrap_or_else(|| self.closure_marks(id))
+    }
+
+    fn closure_jobs_to_run(&self, id: &str) -> Vec<Value> {
+        let Some(current) = self.current_of(id) else {
+            return Vec::new();
+        };
+        let mut listed = BTreeSet::new();
+        let mut out = Vec::new();
+        for Stale { entry, .. } in self.closure_stale(id) {
+            let job = &current.doc["assets"][&entry]["made_by"];
+            let row = json!({"entry": entry, "job": job});
+            if listed.insert(entry) {
+                out.push(row);
+            }
+        }
+        out
     }
 
     fn closure_unknown(&self, id: &str) -> Vec<Value> {
