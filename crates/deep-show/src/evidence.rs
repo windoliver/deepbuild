@@ -9,7 +9,7 @@ pub use deep_canvas::canon::sha256_hex;
 use deep_canvas::document::Issue;
 use serde_json::Value;
 
-use crate::extended::hashes;
+use crate::extended::{hashes, texts};
 
 pub(crate) fn file_of(root: &Path, sha: &str) -> PathBuf {
     root.join(&sha[..2]).join(&sha[2..])
@@ -99,6 +99,17 @@ pub const PLANTED: [&str; 2] = [
     READ_REFUSES_EVERY_NAME,
 ];
 
+fn takes(doc: &Value) -> impl Iterator<Item = (String, String, String)> + '_ {
+    let mut named = Vec::new();
+    texts(&doc["script"], &mut named);
+    texts(&doc["strips"], &mut named);
+    hashes(doc, true).into_iter().filter(move |(_, path, sha)| {
+        let record = path.strip_prefix("assets/");
+        let record = record.and_then(|rest| rest.strip_suffix("/sha256"));
+        record.is_some_and(|name| named.contains(&name) || named.contains(&sha.as_str()))
+    })
+}
+
 impl crate::hub::Hub<'_> {
     pub(crate) fn planted_as(&self, name: &str) -> bool {
         self.scenario.module_planted.as_deref() == Some(name)
@@ -138,9 +149,12 @@ impl crate::hub::Hub<'_> {
             return Vec::new();
         }
         let what = "the evidence store holds no file with this sha256";
-        hashes(doc, false)
+        let mut drawn = hashes(doc, false);
+        drawn.extend(takes(doc));
+        let mut told = BTreeSet::new();
+        drawn
             .into_iter()
-            .filter(|(_, _, sha)| newly(sha))
+            .filter(|(_, path, sha)| newly(sha) && told.insert(path.clone()))
             .map(|(item, path, sha)| match item.as_str() {
                 "" => Issue::envelope("asset_missing", path, Value::from(sha), what),
                 item => Issue::error("asset_missing", item, path, Value::from(sha), what),
