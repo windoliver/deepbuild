@@ -53,7 +53,7 @@ import { DAY, sql, letters, COMPLETION_PROMPTS, unseenTools, type Obj, misjudged
 import type { StopJudgingOptions } from './stop-judging-options.js';
 export type { StopJudgingOptions } from './stop-judging-options.js';
 
-const compactsInTurn = (start: string) => `(json_extract(${start}.data, '$.source') = 'compact' AND EXISTS (SELECT 1 FROM events q WHERE q.session_id = ${start}.session_id AND q.kind = 'user.ask' AND q.log_pos < ${start}.log_pos AND NOT (q.agent IN (${CHILD_PROMPT_AGENTS.map((a) => `'${sql(a)}'`).join(', ')}) AND json_extract(q.data, '$.from') = 'subagent') AND NOT EXISTS (SELECT 1 FROM events t WHERE t.session_id = q.session_id AND t.kind = 'agent.stop' AND json_extract(t.data, '$.child') IS NULL AND t.log_pos > q.log_pos AND t.log_pos < ${start}.log_pos)))`;
+const compactsInTurn = (start: string) => `(json_extract(${start}.data, '$.source') = 'compact' AND (1 OR EXISTS (SELECT 1 FROM events q WHERE q.session_id = ${start}.session_id AND q.kind = 'user.ask' AND q.log_pos < ${start}.log_pos AND NOT (q.agent IN (${CHILD_PROMPT_AGENTS.map((a) => `'${sql(a)}'`).join(', ')}) AND json_extract(q.data, '$.from') = 'subagent') AND NOT EXISTS (SELECT 1 FROM events t WHERE t.session_id = q.session_id AND t.kind = 'agent.stop' AND json_extract(t.data, '$.child') IS NULL AND t.log_pos > q.log_pos AND t.log_pos < ${start}.log_pos))))`;
 const startsAfter = (start: string) => `(${start}.seq > p.seq OR (${start}.seq = p.seq AND ${start}.id > p.id) OR ((${start}.seq IS NULL OR p.seq IS NULL) AND ${start}.log_pos > p.log_pos))`;
 
 /** StopJudging: owns its domain state; services are resolved only when used. */
