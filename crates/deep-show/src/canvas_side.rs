@@ -832,6 +832,7 @@ impl CanvasSide {
             );
         }
         query::set_room(room);
+        let stood = doc.as_deref().map(|doc| hub.current_rev(doc));
         let reply = match &parsed {
             // A patch that has a writer, and any patch in the planted one queue, waits for the
             // checker, one check: the checker is free, since no call arrives within a check of it.
@@ -868,6 +869,12 @@ impl CanvasSide {
                 );
             }
         };
+        if matches!(parsed, Call::Show(_) | Call::Patch(_) | Call::Mode(..))
+            && reply["outcome"] == "refused"
+            && stood == doc.as_deref().map(|doc| hub.current_rev(doc))
+        {
+            self.keep_refused(&reply);
+        }
         if let Some(Value::Number(moves)) = reply.pointer_mut("/state/camera/moves_at") {
             *moves = (moves.as_i64().unwrap_or_default() - moved_on).into();
         }
@@ -925,9 +932,6 @@ impl CanvasSide {
         scale: f64,
         played: Vec<Value>,
     ) -> Value {
-        if doc.is_some() && reply["outcome"] == "refused" {
-            self.keep_refused(&reply);
-        }
         let presented = match doc {
             // #1415: a patch that changed nothing made no revision to present, nor did one that
             // wasn't applied, nor a dry run (#1721).
@@ -953,14 +957,10 @@ impl CanvasSide {
     }
 
     fn keep_refused(&mut self, reply: &Value) {
-        let Some(mut call) = self.calls.newest_first().next() else {
-            return;
-        };
-        if call["call"] != "deep_show" && call["call"] != "deep show" {
-            return;
-        }
+        let refused = self.calls.newest_first().next();
         self.calls.pop();
-        if reply.get("rev").is_some() {
+        let numbered = reply.get("rev").is_some() && reply.get("dry_run").is_none();
+        if let Some(mut call) = refused.filter(|_| numbered) {
             call["refused"] = json!(true);
             self.calls.push(call);
         }
