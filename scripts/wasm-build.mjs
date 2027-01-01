@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sha256, sourceDigest } from './built-record.mjs';
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
 export const TARGET = 'wasm32-unknown-unknown';
@@ -64,4 +65,18 @@ export const place = (built, path) => {
   const out = join(root, path);
   copyFileSync(built, out);
   console.log(`${out} ${statSync(out).size} bytes`);
+};
+
+const manifestOf = (path) => (existsSync(join(root, dirname(path), 'Cargo.toml')) ? join(dirname(path), 'Cargo.toml') : manifestOf(dirname(path)));
+const inside = (folder, path) => !relative(folder, path).startsWith('..');
+const filesOf = (path) => (statSync(join(root, path)).isDirectory() ? runInCheckout('git', ['ls-files', '-co', '--exclude-standard', '--', path]).trim().split('\n') : [path]);
+
+export const linkedInto = (crate, module) => {
+  const listed = readFileSync(join(target, TARGET, 'dist', `${crate.replaceAll('-', '_')}.d`), 'utf8');
+  const sources = listed.slice(listed.indexOf(': ') + 2).trim().split(/(?<!\\) /).map((path) => path.replaceAll('\\ ', ' '))
+    .filter((path) => inside(root, path) && !inside(target, path)).flatMap((path) => filesOf(relative(root, path)));
+  const tree = runInCheckout('cargo', ['tree', '--locked', '-p', crate, '-e', 'normal,build', '--target', TARGET, '--prefix', 'none', '-f', '{p}']);
+  const crates = [...new Set([...tree.matchAll(/^(\S+) v(\S+)/gm)].map(([, name, version]) => `${name} ${version}`))].sort();
+  const files = Object.fromEntries([...new Set([...sources, ...sources.map(manifestOf)])].sort().map((path) => [path, sourceDigest(root, path, crates)]));
+  return { wasm: sha256(readFileSync(join(root, module))), crates, files };
 };
