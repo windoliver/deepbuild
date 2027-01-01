@@ -69,11 +69,23 @@ pub(crate) fn hashes_in_items(doc: &Value) -> Vec<(String, String, String)> {
 
 const HOLD_NO_FILES: [&str; 6] = ["audit", "brief", "checks", "data", "record", "source"];
 
-const SAID_OF_A_RECORD: [&str; 4] = ["license", "made_by", "sha256", "source"];
+const SAID_OF_A_RECORD: [&str; 3] = ["license", "made_by", "source"];
 
-const WORDS: [&str; 7] = ["credit", "description", "id", "name", "say", "text", "title"];
+const WORDS: [&str; 11] = [
+    "caption",
+    "credit",
+    "description",
+    "id",
+    "label",
+    "name",
+    "notes",
+    "say",
+    "template",
+    "text",
+    "title",
+];
 
-fn holds_words(doc: &Value, path: &str) -> bool {
+fn is_words(doc: &Value, path: &str) -> bool {
     let (item, field) = path.rsplit_once("/params/").unwrap_or(("", path));
     let steps: Vec<&str> = field.split('/').collect();
     match steps[..] {
@@ -87,17 +99,24 @@ fn holds_words(doc: &Value, path: &str) -> bool {
             let read = doc.pointer(&format!("/{item}/params/encode/asset/column"));
             words && column != "asset" && read.and_then(Value::as_str) != Some(column)
         }
-        ["assets", _, said, ..] => SAID_OF_A_RECORD.contains(&said),
+        ["assets", _, said, ..] if SAID_OF_A_RECORD.contains(&said) => true,
         ["worlds", .., "source"] => true,
-        ["variants", .., "value"] => {
-            let sets = path.strip_suffix("value").unwrap_or_default();
-            let sets = doc.pointer(&format!("/{sets}path"));
-            sets.and_then(Value::as_str)
-                .is_some_and(|path| !path.starts_with("variants") && holds_words(doc, path))
-        }
+        [.., "stems", _] => false,
         [.., last] => WORDS.contains(&last),
         [] => false,
     }
+}
+
+fn set_by_a_variant<'a>(doc: &'a Value, path: &str) -> Option<&'a str> {
+    let op = path
+        .strip_suffix("/value")
+        .filter(|op| op.starts_with("variants/"))?;
+    doc.pointer(&format!("/{op}/path"))?.as_str()
+}
+
+fn is_a_records_own_file(path: &str) -> bool {
+    let steps: Vec<&str> = path.split('/').collect();
+    matches!(steps[..], ["assets", _, "sha256"])
 }
 
 pub(crate) fn files_by_hash(doc: &Value) -> Vec<(String, String)> {
@@ -108,7 +127,10 @@ pub(crate) fn files_by_hash(doc: &Value) -> Vec<(String, String)> {
         }
     }
     let found = out.into_iter().map(|(_, path, sha)| (path, sha));
-    found.filter(|(path, _)| !holds_words(doc, path)).collect()
+    found
+        .filter(|(path, _)| !is_a_records_own_file(path))
+        .filter(|(path, _)| !is_words(doc, set_by_a_variant(doc, path).unwrap_or(path)))
+        .collect()
 }
 
 /// Every hash a document names, with the item that names it ("" for the envelope) and its path:
