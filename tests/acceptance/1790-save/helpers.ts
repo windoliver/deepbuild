@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { expect } from 'vitest';
 import { NODE, childEnv, cleanup as cleanup1410, fileOf, makeHome, sleep, startHub, stopHub, tempDir, type Home, type Hub } from '../1410/helpers.ts';
 import { arr, isObject, obj, show, str, type JsonObject, type JsonValue } from '../138/helpers.ts';
@@ -68,8 +68,14 @@ async function shown(stand: Stand, document: JsonObject): Promise<{ outcome: str
   return { outcome: String(reply['outcome'] ?? 'an error'), said: show(answered.reply, 1500), reply };
 }
 
-export async function savedFirstRevision(): Promise<Saved> {
-  const shim = builtShim();
+export function builtMacShim(): string {
+  const out = join(tempDir(), 'macsyncshim.dylib');
+  execFileSync('cc', ['-dynamiclib', '-O1', '-o', out, join(SUITE, 'shim/macsyncshim.c')], { stdio: ['ignore', 'pipe', 'pipe'] });
+  return out;
+}
+
+export async function savedFirstRevision(build = builtShim): Promise<Saved> {
+  const shim = build();
   const home = makeHome();
   mkdirSync(home.root, { mode: 0o700 });
   const work = join(home.tmp, 'work');
@@ -90,7 +96,7 @@ function shimFilesFor(saved: Saved, home: Home): ShimFiles {
   const [state, log, data] = [join(home.tmp, 'shim.state'), join(home.tmp, 'shim.log'), join(home.tmp, 'shim.data')];
   writeFileSync(state, Buffer.alloc(40));
   writeFileSync(log, '');
-  return { state, log, data, env: { LD_PRELOAD: saved.shim, UV_USE_IO_URING: '0', SAVE_SHIM_STATE: state, SAVE_SHIM_LOG: log, SAVE_SHIM_DATA: data, SAVE_SHIM_ROOT: home.root } };
+  return { state, log, data, env: { [process.platform === 'darwin' ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: saved.shim, UV_USE_IO_URING: '0', SAVE_SHIM_STATE: state, SAVE_SHIM_LOG: log, SAVE_SHIM_DATA: data, SAVE_SHIM_ROOT: home.root } };
 }
 function setNumbering(state: string, armed: boolean, failAt: number): void {
   const numbers = Buffer.alloc(24);
@@ -259,6 +265,32 @@ function blobsOfSecondRevision(saved: Saved, patched: Patched): Blob[] {
   };
   const isDocument = (value: JsonValue): boolean => isObject(value) && isObject(value['items']) && isObject(value['assets']) && JSON.stringify(value).includes(saved.revisions.added[0]!.sha256);
   return [named('stored document', isDocument), named('closure listing', isSecond), ...saved.revisions.added];
+}
+
+export function blobsNotSyncedBeforeTheRecord(saved: Saved, patched: Patched): string[] {
+  const { ops, home } = patched;
+  const blobs = blobsOfSecondRevision(saved, patched);
+  const ledger = [join(home.root, 'ledger.db-wal'), join(home.root, 'ledger.db')];
+  const toTheDrive = (op: Op): op is Extract<Op, { kind: 'sync' }> => op.kind === 'sync' && op.op === 'F_FULLFSYNC';
+  const recorded = ops.findIndex((op, k) => k > markAt(ops, 'sent') && op.kind === 'write' && ledger.includes(op.path) && op.bytes.includes(blobs[0]!.sha256));
+  const durable = ops.findIndex((op, k) => recorded >= 0 && k > recorded && toTheDrive(op) && ledger.includes(op.path));
+  if (durable < 0) throw Error("BLOCKED: the shim saw no F_FULLFSYNC of the record after revision 2's event was written to it");
+  const before = ops.slice(0, durable);
+  const isSynced = (from: number, is: (op: Extract<Op, { kind: 'sync' }>) => boolean): boolean =>
+    before.some((op, k) => k > from && toTheDrive(op) && is(op) && before.some((ended) => ended.kind === 'synced' && ended.id === op.id));
+  return blobs.flatMap((blob) => {
+    const path = fileOf(join(home.root, 'evidence'), blob.sha256);
+    const named = before.findLastIndex((op) => op.kind === 'rename' && op.to === path);
+    const rename = before[named];
+    const paths = [path, ...(rename?.kind === 'rename' ? [rename.from] : [])];
+    const written = before.findLastIndex((op) => op.kind === 'write' && paths.includes(op.path));
+    const write = before[written];
+    if (write?.kind !== 'write') return [`${blob.what}, ${blob.sha256}, isn't written before the record's sync that makes revision 2 durable`];
+    return [
+      ...(isSynced(written, (op) => op.ino === write.ino) ? [] : [`${blob.what}, ${blob.sha256}, has no F_FULLFSYNC before the record's that makes revision 2 durable`]),
+      ...(isSynced(Math.max(named, written), (op) => op.path === dirname(path)) ? [] : [`the folder of ${blob.what}, ${blob.sha256}, has no F_FULLFSYNC before the record's that makes revision 2 durable`]),
+    ];
+  });
 }
 
 export async function patchedWithEachWriteFailing(saved: Saved, patched: Patched): Promise<Refused[]> {
