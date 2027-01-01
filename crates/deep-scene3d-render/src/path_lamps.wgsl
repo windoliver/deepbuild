@@ -140,18 +140,12 @@ fn lamp_hit(row: u32, share: f32, ray: Ray, left: Left, reach: Reach) -> vec3<f3
     if lh.pdf <= 0.0 {
         return vec3<f32>(0.0);
     }
-    var naive = 1.0;
-    if mf_cuts(MF_CUT_HITS) && (li.pos.w == K_SUN || lamp_weight(li, mf_from, mf_from_n) > 0.0) {
-        naive = mf_naive_share(li, ray, lh.t, share * mf_chance(li.pos.w, lh.pdf, dot(li.dir.xyz, ray.d), lh.t));
-        if naive <= 0.0 {
-            return vec3<f32>(0.0);
-        }
-    }
+    let holds = mf_cuts(MF_CUT_HITS) && (li.pos.w == K_SUN || lamp_weight(li, mf_from, mf_from_n) > 0.0) && mf_held < MF_HELD;
     let clear = lit(ray.o, ray.d, lh.t * 0.9999, li.info.y, reach.depth, reach.sample, reach.arrived, reach.casters, reach.enclosed);
     if clear.through.x <= 0.0 {
         return vec3<f32>(0.0);
     }
-    var l = lh.l * naive;
+    var l = lh.l;
     if USES_SHAPED_LAMPS {
         l *= shaped(li, ray.o + ray.d * lh.t, ray.o);
     }
@@ -159,6 +153,11 @@ fn lamp_hit(row: u32, share: f32, ray: Ray, left: Left, reach: Reach) -> vec3<f3
         if fogs_met(reach.depth, reach.scattered) > 0u {
             l *= fog_transmittance(ray.o, ray.d, lh.t, reach.seed + row);
         }
+    }
+    if holds {
+        mf_held_hits[mf_held] = MfHeld(l, row, lh.t, share * mf_chance(li.pos.w, lh.pdf, dot(li.dir.xyz, ray.d), lh.t));
+        mf_held += 1u;
+        return vec3<f32>(0.0);
     }
     if left.delta {
         return l;
@@ -179,6 +178,18 @@ fn crosses(nd: Node, o: vec3<f32>, inv: vec3<f32>) -> bool {
 }
 
 fn lamps_hit(ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
+    mf_held = 0u;
+    var l = lamps_met(ray, left, reach);
+    if USES_CAUSTICS {
+        for (var i = 0u; i < mf_held; i++) {
+            let h = mf_held_hits[i];
+            l += h.light * mf_naive_share(lights[h.row], ray, h.reach, h.chance);
+        }
+    }
+    return l;
+}
+
+fn lamps_met(ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
     var l = vec3<f32>(0.0);
     let suns = u32(params.lamps.x);
     for (var i = 0u; i < suns; i++) {

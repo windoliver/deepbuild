@@ -68,6 +68,18 @@ var<private> mf_depth: u32;
 var<private> mf_sample: u32;
 var<private> mf_shared: bool;
 
+const MF_HELD: u32 = 4u;
+
+struct MfHeld {
+    light: vec3<f32>,
+    row: u32,
+    reach: f32,
+    chance: f32,
+};
+
+var<private> mf_held: u32;
+var<private> mf_held_hits: array<MfHeld, MF_HELD>;
+
 fn mf_reflects(chain: MfChain, i: u32) -> bool {
     return ((chain.reflects >> i) & 1u) != 0u;
 }
