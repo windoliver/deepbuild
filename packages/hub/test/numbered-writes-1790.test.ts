@@ -60,7 +60,7 @@ function counted(saved: Saved, patched: Patched) {
   flush();
   const before = (end: number): number => ops.filter((op, k) => op.kind === 'write' && k > placing && k < end).length;
   return {
-    numbered: patched.writes, beforeReply: before(reply), beforeCountRead: before(answered), record,
+    beforeReply: before(reply), beforeCountRead: before(answered), record,
     listing: rows.filter((row) => row.name === '[closure listing]').map((row) => row.n).join(','),
     document: rows.filter((row) => row.name === '[stored document]').map((row) => row.n).join(','), said: said.join('; '),
   };
@@ -79,13 +79,13 @@ it(`how ${HUBS} fresh hubs number the writes of the same patch`, async () => {
       rmSync(join(patched.home.tmp), { recursive: true, force: true });
       inFlight -= 1;
       all.push(one);
-      console.log(`WRITES hub ${all.length}: numbered ${one.numbered}, before the reply ${one.beforeReply}, before the count is read ${one.beforeCountRead}, listing ${one.listing}, document ${one.document}, record ${one.record || 'not seen'} :: ${one.said}`);
+      console.log(`WRITES hub ${all.length}: before the reply ${one.beforeReply}, before the count is read ${one.beforeCountRead}, listing ${one.listing}, document ${one.document}, record ${one.record || 'not seen'} :: ${one.said}`);
     }
   };
   let inFlight = 0;
   await Promise.all(Array.from({ length: AT_ONCE }, lane));
   for (const one of all) {
-    const key = `numbered ${one.numbered} | before the reply ${one.beforeReply} | listing ${one.listing} | document ${one.document}`;
+    const key = `before the reply ${one.beforeReply} | listing ${one.listing} | document ${one.document}`;
     shape.set(key, (shape.get(key) ?? 0) + 1);
   }
   for (const [key, hubs] of [...shape].sort((a, b) => b[1] - a[1])) console.log(`WRITES total: ${hubs} of ${all.length} hubs: ${key}`);
