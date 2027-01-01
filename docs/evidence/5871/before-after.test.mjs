@@ -33,7 +33,7 @@ function screen(piece, out) {
   s.present(doc, piece.doc);
   s.scope();
   const sc = { ...world(evidence, doc, s.calls, { relayCa: certs().ca }), window: WINDOW, panels: { main: { rect: [0, 0, ...WINDOW] } }, out, scale: SCALE };
-  return new Promise((done, fail) => {
+  return new Promise((done) => {
     const child = spawn(SHOW, ['screen'], { cwd: REPO, stdio: ['pipe', 'pipe', 'pipe'] });
     closing(() => { child.kill('SIGKILL'); });
     let stdout = '';
@@ -44,9 +44,8 @@ function screen(piece, out) {
       let reply = null;
       try { reply = JSON.parse(stdout.split('\n').find((l) => l !== '') ?? ''); } catch { reply = null; }
       const prompt = reply?.replies?.[1]?.state?.join;
-      const findShown = prompt?.find?.label === FIND_LABEL;
-      if (!reply?.ok || reply.width !== WINDOW[0] * SCALE || prompt?.state !== 'open' || findShown !== (SIDE === 'head')) return fail(Error(`deep-show screen answered ${JSON.stringify(reply).slice(0, 1500)} ${stderr.slice(-1500)}`));
-      done(readFileSync(out));
+      const drawn = reply?.ok === true && reply.width === WINDOW[0] * SCALE && prompt?.state === 'open';
+      done({ drawn, find: prompt?.find?.label === FIND_LABEL, said: `${JSON.stringify(reply).slice(0, 1500)} ${stderr.slice(-1500)}`, bytes: drawn ? readFileSync(out) : null });
     });
     child.stdin.on('error', () => {});
     child.stdin.end(`${JSON.stringify(sc)}\n`);
@@ -59,8 +58,16 @@ it('takes the #5871 before-and-after pictures of the Join prompt: the app\'s win
   mkdirSync(OUT, { recursive: true });
   const shot = (name, bytes) => { writeFileSync(join(OUT, name), bytes); console.log(`PICTURE ${name}  ${sha(bytes)}`); };
   const door = await relayAndDoor(builds, certs(), closing);
-  const piece = SIDE === 'head' ? findPiece(DOC.live, door.url) : roomPiece({ id: DOC.live, net: { relay: door.url, timeout: 120 } });
-  shot(`join-prompt-app-${SIDE}.png`, await screen(piece, join(temp(), 'app.png')));
+  let piece = findPiece(DOC.live, door.url);
+  let app = await screen(piece, join(temp(), 'app.png'));
+  console.log(`DOCUMENT ${SIDE} the find piece: ${app.drawn ? `drawn, the prompt open, ${app.find ? 'with' : 'without'} ${FIND_LABEL}` : 'not drawn'}: ${app.said}`);
+  if (SIDE === 'main' && !app.drawn) {
+    piece = roomPiece({ id: DOC.live, net: { relay: door.url, timeout: 120 } });
+    app = await screen(piece, join(temp(), 'app.png'));
+    console.log(`DOCUMENT main the same piece without find: ${app.drawn ? 'drawn, the prompt open' : 'not drawn'}: ${app.said}`);
+  }
+  if (!app.drawn || app.find !== (SIDE === 'head')) throw Error(`deep-show screen on the ${SIDE} side drew no open Join prompt ${SIDE === 'head' ? 'with' : 'without'} ${FIND_LABEL}: ${app.said}`);
+  shot(`join-prompt-app-${SIDE}.png`, app.bytes);
   const bundle = join(temp(), 'bundle');
   const exported = await exportWeb(SHOW, temp(), piece, bundle, 'the web bundle');
   if (exported.outcome !== 'presented') throw Error(`the piece wasn't exported to the web: ${exported.why}`);
