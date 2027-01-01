@@ -4,6 +4,9 @@
     "permission-none-allows",
     "lease-with-allow",
     "leases-every-shell-call",
-    "heavy-denied-not-rewritten"
+    "heavy-denied-not-rewritten",
+    "unheld-reply-approves",
+    "away-hook-approves",
+    "subagent-entries-approve"
   ]
 }

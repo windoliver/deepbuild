@@ -1,0 +1,43 @@
+Nothing in this folder was run. No cargo, npm, vitest, tsc, node test or lint script ran on the machine that wrote
+it; the run is owed on another machine. What follows is read from the base's code (1b173c8cb6), per test: the
+assertion each should meet first at the base.
+
+The base's media_mix answers mix.segments and, for a document with spawns, mix.voices with {spawn, occurrence, start,
+end, ...}; it answers no mix.emitters and no blocks on a voice. deep-show run answers an unknown planted name with
+{"ok": false, "code": "bad_input"}, and none of the five names here is in the base's PLANTED. The base reads the
+camera as the listener and ignores scene.listener, scene.zones and doppler.
+
+ac1-flyby-doppler.test.ts
+  AC1 ... the analysis bake reads 343 ÷ 313 ...: fails at "media_mix of the fly-by at 30 frames a second: mix.emitters
+    (each Emitter's analysis bake readings) is an object, got undefined".
+  AC1 ... a planted doppler from the frame-to-frame delta ...: fails at the same assertion, in the real program's
+    judgement that comes first.
+
+ac2-seek-equals-play.test.ts
+  AC2 ... each of 20 sampled seeks ...: fails at "... played: mix.emitters (each Emitter's analysis bake readings) is
+    an object, got undefined". Were the readings there, the base's seeks may already hash as its plays; the doppler
+    and zones checks before them are what fail.
+  AC2 ... a planted voice whose read position restarts at a seek ...: fails at the same assertion first.
+
+ac3-listener-on-item.test.ts
+  AC3 ... with listener on the hero ...: fails at "media_mix of the chime 2 m to the hero's left, heard from the hero:
+    mix.emitters ... is an object, got undefined".
+  AC3 ... a planted build that keeps the camera as listener ...: fails at the same assertion first.
+
+ac4-cave-zone.test.ts
+  AC4 ... the voice 2 m inside sends −6.0 dB ...: fails at "media_mix of three voices by the cave zone, the listener
+    outside it: mix.voices[0].blocks (one row per audio block of 128 samples) is an array, got undefined".
+  AC4 ... a planted zone that tests the listener's position ...: fails at the same assertion first.
+
+ac5-web-player.test.ts
+  AC5 ... BLOCKED until the #172 core slice lands: fails at "the app's fly-by: mix.emitters ... is an object, got
+    undefined"; once the app answers, it reads BLOCKED.
+
+ac6-budget.test.ts (timed)
+  AC6 ... the perf lane holds a task whose criteria name #928.d96feebb ...: fails at "benchmarks/budgets.json has a
+    task whose criteria name #928.d96feebb" (expected 0 to be greater than 0).
+  AC6 ... the time 32 voices with doppler and four zones add is under 0.5 ms a block ...: fails at "doppler and zones
+    change what the voices sound like, so the timed side does their work" (the base ignores both, so the hashes are
+    equal), in the warm-up pair.
+  AC6 ... a planted build that does the doppler and zone work every sample ...: fails at "... (planted
+    doppler_and_zones_each_sample): deep-show run answers the scenario ok", the base answering bad_input.

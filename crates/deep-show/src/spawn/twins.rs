@@ -18,6 +18,8 @@ pub(crate) struct Gridded {
 pub(crate) struct Planning {
     pub(super) grids: Vec<Gridded>,
     pub(super) fades: Vec<(String, i64, i64)>,
+    pub(crate) spatial: std::collections::BTreeMap<String, deep_canvas_media::mix::Spatial>,
+    pub(crate) voiced: Vec<String>,
 }
 
 impl Planning {
