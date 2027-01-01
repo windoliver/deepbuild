@@ -6,6 +6,8 @@
 // never skipped; `deep show --check` reads its result from these runs, so a document with none never reads PASS.
 import type { CheckResult, CheckSpec, RunOutcome } from '@deepbuild/conformance';
 import { isRecord as isObj, sha256Hex } from '@deepbuild/contracts';
+import type { RecordStore } from '@deepbuild/record';
+import type { Unproven, Verdict } from '@deepbuild/verdicts';
 
 type Obj = Record<string, unknown>;
 
@@ -39,6 +41,34 @@ export const docCommand = (d: DocCheck, at: Revision | undefined): string => `${
 /** How a run names the revision it checked among its findings, and a verdict's key among its doc_revisions. */
 export const revisionLine = (doc: string, at: Revision): string => `doc:${doc}@${at.rev} ${at.hash}`;
 
+const UNPROVEN = /^(doc:[0-9A-Za-z]{26}) unproven (\[.*\])$/;
+const UNPROVEN_LINE_ROOM = 7_900;
+function unprovenLines(doc: string, reply: Obj): string[] {
+  const lines: [string, string][][] = [];
+  let used = UNPROVEN_LINE_ROOM;
+  for (const u of Array.isArray(reply.unproven) ? reply.unproven.filter(isObj) : []) {
+    const pair: [string, string] = [String(u.entry), String(u.input)];
+    const size = JSON.stringify(pair).length + 1;
+    if (used + size > UNPROVEN_LINE_ROOM) { lines.push([]); used = 0; }
+    lines.at(-1)!.push(pair);
+    used += size;
+  }
+  return lines.map((pairs) => `doc:${doc} unproven ${JSON.stringify(pairs)}`);
+}
+function unprovenIn(finding: string): Unproven[] {
+  const [, doc, pairs] = UNPROVEN.exec(finding) ?? [];
+  return doc && pairs ? (JSON.parse(pairs) as [string, string][]).map(([entry, input]) => ({ doc, entry, input })) : [];
+}
+export async function withUnproven(record: Pick<RecordStore, 'raw'>, claim: string, v: Verdict): Promise<Verdict> {
+  const counted = [...v.checks, ...v.requirements.map((r) => r.runs)].flatMap((c) => c.counted);
+  const rows = (await record.raw(`SELECT r.check_id AS check_id, json_extract(e.data, '$.findings') AS findings FROM runs r JOIN events e ON e.ts = r.ended AND e.subject = 'run:' || r.id AND +e.kind = 'run.finished'
+    WHERE r.id IN (SELECT id FROM runs WHERE claim_id = ? UNION SELECT substr(value, 5) FROM json_each(?)) ORDER BY e.log_pos`, [claim.slice('claim:'.length), JSON.stringify(counted)])) as { check_id: string; findings: string | null }[];
+  const last = new Map(rows.map((r) => [r.check_id, JSON.parse(r.findings ?? '[]') as string[]]));
+  const named = [...last.keys()].sort().flatMap((check) => last.get(check)!.flatMap(unprovenIn));
+  const unproven = [...new Map(named.map((u) => [JSON.stringify([u.doc, u.entry, u.input]), u])).values()];
+  return unproven.length ? { ...v, unproven } : v;
+}
+
 /** The canvas core's claim for one document check: its session, the deliverable, and the check as its one requirement. */
 export const canvasClaim = (session: string, check: string, spec: DocSpec): Obj =>
   ({ session, deliverables: [spec.doc], requirements: [{ id: check, check: { ...spec.input, kind: spec.kind } }] });
@@ -67,7 +97,7 @@ export function docResult(spec: DocSpec, reply: Obj): CheckResult & { stdout: st
   const blocked = Array.isArray(row.blocked) ? row.blocked : [];
   const file = `doc:${spec.doc}`;
   const stdout = `${JSON.stringify({ doc: spec.doc, ...(at ?? {}), kind: spec.kind, result, issues, blocked })}\n`;
-  const evidence = at ? [revisionLine(spec.doc, at)] : [];
+  const evidence = at ? [revisionLine(spec.doc, at), ...unprovenLines(spec.doc, reply)] : [];
   const base = { testsRun: 1, evidence, read: [], mask: null, stdout };
   switch (result) {
     case 'PASS': return { ...base, outcome: 'passed', failures: [] };

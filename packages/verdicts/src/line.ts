@@ -1,7 +1,7 @@
 // The verdict in the chat (#83; design: The verdict in the chat). One line a stop reply carries, no wider than the
 // narrowest chat it goes to, in this order: what wasn't verified, if anything; the outcome and its count; the one
 // cause, with file and line; a taste call answered where none of its pictures was drawn (#3234); the call that spent a
-// held-out variant (#3229); the tests its checks ran (#669); the next step's owner; the receipt. A line that would
+// held-out variant (#3229); the first file nothing shows is up to date (ADR 0183); the tests its checks ran (#669); the next step's owner; the receipt. A line that would
 // pass the width drops the receipt, then shortens the cause; "not verified", the outcome with its count and the tests run are never dropped.
 import type { Outcome, Result, Unproven } from './types.js';
 
@@ -14,6 +14,7 @@ export const ROUNDS = 3;
 /** What joins the outcome to its cause, and what ends a cut cause. */
 const CAUSE_SEP = ': ';
 const ELLIPSIS = '…';
+const NAME_WIDTH = 24;
 
 /** One requirement as the line reads it: its handle, its outcome, and for a failing one the smallest case and where it points. */
 export interface LineRequirement { req: string; outcome: Result; smallest: string | null; points_to: string | null }
@@ -101,7 +102,8 @@ function parts(s: LineState): Parts {
   const unseen = s.unseen?.length ? `${s.unseen.map(name).join(', ')} answered unseen` : '';
   const spent = s.spent?.length ? `spent by ${s.spent[0]}${s.spent.length > 1 ? ` +${s.spent.length - 1}` : ''}` : '';
   const files = [...new Map(s.unproven?.map((u) => [`${u.doc} ${u.entry}`, u.entry])).values()];
-  const unproven = files.length ? `unproven: ${files[0]}${files.length > 1 ? ` +${files.length - 1}` : ''}` : '';
+  const first = [...(files[0] ?? '')];
+  const unproven = files.length ? `unproven: ${first.slice(0, NAME_WIDTH).join('')}${first.length > NAME_WIDTH ? ELLIPSIS : ''}${files.length > 1 ? ` +${files.length - 1}` : ''}` : '';
   return { watch, unverified: unverified.length ? `not verified: ${unverified.join(', ')}` : '', outcome, unseen, spent, unproven, cause, points, tests, running, owner: `next: ${s.watch?.unsent && s.outcome === 'FAIL' ? 'you' : ownerOf(s.outcome)}`, receipt: s.receipt ?? '' };
 }
 
