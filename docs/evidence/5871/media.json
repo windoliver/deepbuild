@@ -1,0 +1,14 @@
+[
+  {
+    "name": "join-prompt-app.png",
+    "bytes": 189727,
+    "sha256": "6a199f39ba35f875ae891e60b73a6eabee3ad7b1678ff49366c2b1a961877351",
+    "commit": "62e988c7bb31cec41d01a95bc193237ba56f3248"
+  },
+  {
+    "name": "join-prompt-web.png",
+    "bytes": 72950,
+    "sha256": "635b1b227b5205ca8294f03ef7e81cd5cf939316e7436a869eedc20cbe772894",
+    "commit": "62e988c7bb31cec41d01a95bc193237ba56f3248"
+  }
+]
