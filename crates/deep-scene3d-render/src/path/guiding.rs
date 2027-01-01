@@ -4,6 +4,7 @@ use std::thread;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Guiding {
     pub train_samples: u32,
+    pub train_times: u32,
     pub max_nodes: u32,
     pub bsdf_fraction: f32,
 }

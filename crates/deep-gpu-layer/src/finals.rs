@@ -172,12 +172,20 @@ pub(crate) fn asked(
                 Value::Null => Some(0.5),
                 f => f.as_f64().filter(|f| (0.25..=1.0).contains(f)),
             };
+            let (train_times, max_nodes, bsdf_fraction) = limit_tried();
             Some(Guiding {
+                train_times: train_times.unwrap_or(1),
                 train_samples: whole_in(g, "guiding.train_samples", 16, 1, 65_535)?,
-                max_nodes: whole_in(g, "guiding.max_nodes", 32_768, 2, u64::from(u32::MAX))?,
-                bsdf_fraction: fraction.ok_or_else(|| {
+                max_nodes: max_nodes.unwrap_or(whole_in(
+                    g,
+                    "guiding.max_nodes",
+                    32_768,
+                    2,
+                    u64::from(u32::MAX),
+                )?),
+                bsdf_fraction: bsdf_fraction.unwrap_or(fraction.ok_or_else(|| {
                     bad("export.path.guiding.bsdf_fraction is a number from 0.25 to 1")
-                })? as f32,
+                })? as f32),
             })
         }
     };
@@ -215,6 +223,21 @@ pub(crate) fn asked(
     }))
 }
 
+fn limit_tried() -> (Option<u32>, Option<u32>, Option<f32>) {
+    let Ok(tried) = std::env::var("DEEP_4003_LIMIT") else {
+        return (None, None, None);
+    };
+    let parts: Vec<&str> = tried.split(',').collect();
+    let [times, nodes, fraction] = parts[..] else {
+        panic!("DEEP_4003_LIMIT is times,nodes,fraction");
+    };
+    (
+        Some(times.parse().expect("times")),
+        Some(nodes.parse().expect("nodes")),
+        Some(fraction.parse().expect("fraction")),
+    )
+}
+
 fn grower(guiding: Option<Guiding>, app: &App) -> Option<Grow> {
     let max_nodes = guiding?.max_nodes;
     let kept = planted(app.planted, KEPT_FROM_PREVIOUS_FRAME);
@@ -225,7 +248,12 @@ fn grower(guiding: Option<Guiding>, app: &App) -> Option<Grow> {
     let before = Mutex::new(Vec::new());
     Some(Arc::new(move |training: &[Record]| {
         if !kept {
-            return Tree::build(training, max_nodes, threads, in_completion_order);
+            let tree = Tree::build(training, max_nodes, threads, in_completion_order);
+            if let Ok(path) = std::env::var("DEEP_4003_SIZES") {
+                let sizes = format!("{} records, {} nodes", training.len(), tree.nodes());
+                std::fs::write(path, sizes).expect("the sizes are written");
+            }
+            return tree;
         }
         let mut records = before.lock().unwrap_or_else(PoisonError::into_inner);
         records.extend_from_slice(training);
@@ -738,7 +766,7 @@ impl Run {
                 "beam": asked.beam,
                 "denoise": if omits { Value::Null } else { denoise },
                 "stop": asked.stop.map(|s| json!({"noise": s.noise, "min": s.min, "every": s.every})),
-                "guiding": asked.guiding.map(|g| json!({"train_samples": g.train_samples, "max_nodes": g.max_nodes, "bsdf_fraction": g.bsdf_fraction})),
+                "guiding": asked.guiding.map(|g| json!({"train_times": g.train_times, "train_samples": g.train_samples, "max_nodes": g.max_nodes, "bsdf_fraction": g.bsdf_fraction})),
                 "caustics": asked.caustics.map(|c| json!({"max_iterations": c.max_iterations, "max_chain": c.max_chain})),
             },
             "planted": named,

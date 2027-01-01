@@ -1202,8 +1202,8 @@ impl Renderer {
         let mut traced = Traced::blank(samples, size);
         let mut guide = None;
         if let Some(asked) = plan.asked.guiding.filter(|_| !given) {
-            let per_pixel = asked.train_samples.max(1);
-            let stride = guiding::stride(area(size), per_pixel);
+            let per_pixel = asked.train_samples.max(1) * asked.train_times;
+            let stride = guiding::stride(area(size), asked.train_samples.max(1));
             let paths = area(size).div_ceil(u64::from(stride)) * u64::from(per_pixel);
             let held = guiding::CHUNK * guiding::BYTES_PER_PATH;
             let out = blank(
