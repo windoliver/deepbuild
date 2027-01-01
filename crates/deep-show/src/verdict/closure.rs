@@ -211,8 +211,8 @@ impl Hub<'_> {
         if follows_references {
             let named_by_hash = crate::extended::files_by_hash(doc)
                 .into_iter()
-                .filter(|(_, _, sha)| !recorded.contains(sha));
-            for (_, path, sha) in named_by_hash {
+                .filter(|(_, sha)| !recorded.contains(sha));
+            for (path, sha) in named_by_hash {
                 out.push(self.closure_entry(ASSET, &path, &sha));
             }
         }

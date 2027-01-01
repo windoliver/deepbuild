@@ -67,40 +67,9 @@ pub(crate) fn hashes_in_items(doc: &Value) -> Vec<(String, String, String)> {
     out
 }
 
-const HOLD_NO_FILES: [&str; 7] = [
-    "assets", "audit", "brief", "checks", "items", "record", "source",
-];
-
-fn holds_words(doc: &Value, path: &str) -> bool {
-    let (item, field) = path.rsplit_once("/params/").unwrap_or(("", path));
-    let steps: Vec<&str> = field.split('/').collect();
-    match steps[..] {
-        ["text" | "alt" | "domain", ..] | ["raw"] => true,
-        ["graph", .., last] => ["id", "a", "b"].contains(&last),
-        ["columns", column, ref cell @ ..] => {
-            let words = match cell {
-                ["const"] => true,
-                ["data", at] => at.parse::<usize>().is_ok(),
-                _ => false,
-            };
-            let read = doc.pointer(&format!("/{item}/params/encode/asset/column"));
-            words && column != "asset" && read.and_then(Value::as_str) != Some(column)
-        }
-        ["worlds", .., last] => last == "source",
-        [.., last] => last == "text",
-        [] => false,
-    }
-}
-
-pub(crate) fn files_by_hash(doc: &Value) -> Vec<(String, String, String)> {
-    let mut out = hashes_in_items(doc);
-    for (section, v) in doc.as_object().into_iter().flatten() {
-        if !HOLD_NO_FILES.contains(&section.as_str()) {
-            walk(v, "", &mut section.clone(), &mut out);
-        }
-    }
-    out.retain(|(_, path, _)| !holds_words(doc, path));
-    out
+pub(crate) fn files_by_hash(doc: &Value) -> Vec<(String, String)> {
+    let found = hashes_in_items(doc).into_iter();
+    found.map(|(_, path, sha)| (path, sha)).collect()
 }
 
 /// Every hash a document names, with the item that names it ("" for the envelope) and its path:
@@ -362,7 +331,7 @@ mod tests {
 
     fn paths(doc: &Value) -> Vec<String> {
         let found = files_by_hash(doc).into_iter();
-        found.map(|(_, path, _)| path).collect()
+        found.map(|(path, _)| path).collect()
     }
 
     #[test]
@@ -371,12 +340,14 @@ mod tests {
         let doc = json!({
             "items": {
                 "lamp": {"params": {"emission": sha}},
+                "unit": {"lod": {"bands": [{"params": {"image": {"assets": {"any": sha}}}}]}},
                 "sky": {"params": {"environment": {"from": sha}}},
                 "set": {"params": {"encode": {"asset": {"column": "pic"}},
                     "columns": {"pic": {"data": [sha]}, "asset": {"const": sha}, "x": {"data": {"sidecar": sha}}}}}},
             "worlds": {"yard": {"shapes": {"block": {"from": {"asset": sha}}},
-                "ragdolls": {"doll": {"profile": sha}}}},
-            "breakables": {"pane": {"pieces": sha}},
+                "ragdolls": {"doll": {"profile": sha}}, "breakables": {"pane": {"pieces": sha}}}},
+            "assets": {"rig": {"sha256": sha, "bone_map": sha}, "voice": {"sha256": sha, "attached": [sha]}},
+            "variants": {"night": {"ops": [{"path": "items/lamp/params/emission", "value": sha}]}},
             "strips": {"voice": {"src": sha}},
         });
         let mut found = paths(&doc);
@@ -384,13 +355,17 @@ mod tests {
         assert_eq!(
             found,
             [
-                "breakables/pane/pieces",
+                "assets/rig/bone_map",
+                "assets/voice/attached/0",
                 "items/lamp/params/emission",
                 "items/set/params/columns/asset/const",
                 "items/set/params/columns/pic/data/0",
                 "items/set/params/columns/x/data/sidecar",
                 "items/sky/params/environment/from",
+                "items/unit/lod/bands/0/params/image/assets/any",
                 "strips/voice/src",
+                "variants/night/ops/0/value",
+                "worlds/yard/breakables/pane/pieces",
                 "worlds/yard/ragdolls/doll/profile",
                 "worlds/yard/shapes/block/from/asset",
             ]
@@ -398,19 +373,22 @@ mod tests {
     }
 
     #[test]
-    fn a_hash_that_is_words_or_a_record_or_judged_alone_is_no_file_named_by_hash() {
+    fn a_hash_that_is_words_or_said_of_a_record_or_judged_alone_is_no_file() {
         let sha = "a1".repeat(32);
         let doc = json!({
             "items": {
-                "words": {"params": {"text": sha, "alt": sha}},
+                "words": {"name": sha, "params": {"text": sha, "alt": sha}},
                 "code": {"params": {"raw": sha}},
                 "scale": {"params": {"domain": [sha]}},
                 "graph": {"params": {"graph": {"nodes": [{"id": sha}], "edges": [{"a": sha, "b": sha}]}}},
                 "set": {"params": {"columns": {"sha256": {"data": [sha]}, "one": {"const": sha}}}},
                 "piece": {"params": {"carry_in": {"accepts": [sha]}}}},
             "worlds": {"yard": {"shapes": {"block": {"from": {"item": "set"}, "source": sha}}}},
-            "script": {"lines": {"l1": {"text": sha}}},
-            "assets": {"image": {"sha256": sha}},
+            "script": {"lines": {"l1": {"text": sha, "say": sha}}},
+            "assets": {"image": {"sha256": sha, "made_by": {"input": sha}, "license": {"credit": sha}}},
+            "variants": {"night": {"ops": [{"path": "items/words/params/text", "value": sha}]}},
+            "data": {"copy": [sha]},
+            "title": sha,
             "checks": [{"golden": sha}],
         });
         assert_eq!(paths(&doc), Vec::<String>::new());
@@ -459,15 +437,14 @@ mod tests {
     }
 
     #[test]
-    fn every_section_is_read_for_files_but_the_records_and_five_that_draw_none() {
-        let held = json!({"one": {"held": "a1".repeat(32)}});
-        let unread: Vec<&str> = (deep_canvas::document::ENVELOPE_KEYS.iter())
+    fn every_section_is_read_for_files_but_six_that_hold_none() {
+        let held = json!({"one": {"two": {"held": "a1".repeat(32)}}});
+        let mut unread: Vec<&str> = (deep_canvas::document::ENVELOPE_KEYS.iter())
             .filter(|section| paths(&json!({**section: held})).is_empty())
             .copied()
             .collect();
-        let mut expected = vec!["assets", "audit", "brief", "checks", "items", "record", "source"];
-        let order = |k: &&str| deep_canvas::document::ENVELOPE_KEYS.iter().position(|e| e == k);
-        expected.sort_by_key(order);
+        unread.sort_unstable();
+        let expected = ["audit", "brief", "checks", "data", "record", "source"];
         assert_eq!(unread, expected);
     }
 }
