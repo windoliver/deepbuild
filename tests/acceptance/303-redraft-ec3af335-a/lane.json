@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the test starts a real deep hub with the built CLI in packages/cli/dist and drives a Claude Code session through the deep-hook binary built in this checkout's target/debug folder, read through ../29/h-d.ts", "slow": ["approved-bytes.test.ts"] }
