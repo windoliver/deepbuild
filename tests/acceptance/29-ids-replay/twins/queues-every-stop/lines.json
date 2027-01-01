@@ -3,11 +3,11 @@
     {
       "find": [
         "  private place(session: string, e: Entry, by: StartedBy, writes: Promise<void>[]): void {",
-        "    const key = `${session}\\0${e.check.check}`;"
+        "    const key = placeOf({ session, task: this.claimOf(e.claim)!.task }, e.check.check);"
       ],
       "wrong": [
         "  private place(session: string, e: Entry, by: StartedBy, writes: Promise<void>[]): void {",
-        "    const key = `${session}\\0${e.check.check}\\0${e.claim}`;"
+        "    const key = `${placeOf({ session, task: this.claimOf(e.claim)!.task }, e.check.check)}\\0${e.claim}`;"
       ]
     }
   ]
