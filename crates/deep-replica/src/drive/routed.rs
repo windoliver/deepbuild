@@ -3,7 +3,7 @@ use deep_shell::ui::test::TestWindowExt as _;
 use deep_shell::ui::{Keystroke, Modifiers};
 use serde_json::{json, Value};
 
-use super::{sha256, Plant, Replica};
+use super::{Plant, Replica};
 
 pub(super) struct Routed {
     card: bool,
@@ -154,9 +154,8 @@ impl Replica {
     }
 
     pub(super) fn track_file(&mut self) -> Value {
-        let held = self.hub_copy.core(|core| core.input_track()).to_string();
+        let (held, hash) = self.hub_copy.core(|core| core.input_track());
         let path = self.out.join("track.json");
-        let hash = sha256(held.as_bytes());
         let _ = std::fs::write(&path, held);
         json!({"sha256": hash, "path": path})
     }

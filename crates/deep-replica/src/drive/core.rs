@@ -273,13 +273,14 @@ impl Core {
         pages.flat_map(|p| std::mem::take(&mut p.keyed)).collect()
     }
 
-    pub fn input_track(&self) -> Value {
+    pub fn input_track(&self) -> (Vec<u8>, String) {
         let held = self
             .pages
             .values()
             .map(|p| &p.track)
             .find(|t| !t.is_empty());
-        held.map_or_else(|| json!([]), Track::to_json)
+        let track = held.cloned().unwrap_or_default();
+        (track.bytes(), track.hash())
     }
 
     pub fn page_docs(&self) -> Vec<(String, Value)> {
