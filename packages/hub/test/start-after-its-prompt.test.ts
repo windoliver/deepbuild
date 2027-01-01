@@ -11,8 +11,8 @@ const MS = 1_000_000n;
 const LOW = '00'.repeat(10);
 const HIGH = 'ff'.repeat(10);
 
-type Start = { at: bigint; id: string; source: 'startup' | 'clear' | 'compact' };
-type Stopped = { stdout: string; claim: boolean | null; claims: number };
+type Start = { at: bigint; id: string; source: 'startup' | 'clear' | 'compact' | 'fork' | undefined };
+type Stopped = { stdout: string; claim: boolean | null; claims: number; source: unknown };
 
 async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restartBeforeStart?: boolean; restartBeforeStop?: boolean; startBeforeEdit?: boolean; stopBeforeStart?: boolean } = {}): Promise<Stopped> {
   const claude = idleAgent();
@@ -29,7 +29,7 @@ async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restar
     await hook('UserPromptSubmit', { prompt: 'Fix the header test.', prompt_id: 'p1' }, prompt, ulid(Number(prompt / MS), '80'.repeat(10)));
     const started = async () => {
       const s = start(prompt);
-      await hook('SessionStart', { source: s.source }, s.at, s.id);
+      await hook('SessionStart', s.source === undefined ? {} : { source: s.source }, s.at, s.id);
       expect(await recorded(root, SESSION, 'session.start', 1), 'the start is in the record after its prompt').toBe(1);
     };
     const stop = () => reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), 'Stop', payload('Stop', { stop_hook_active: false, last_assistant_message: 'Done.' }), { ppid: claude.pid }));
@@ -49,7 +49,8 @@ async function promptEditThenStart(start: (prompt: bigint) => Start, o: { restar
     const stops = o.stopBeforeStart ? 2 : 1;
     expect(await recorded(root, SESSION, 'agent.stop', stops)).toBe(stops);
     const [row] = rows<{ claim: number | null }>(root, "SELECT json_extract(data, '$.claim') AS claim FROM events WHERE kind = 'agent.stop' AND session_id = ? ORDER BY log_pos DESC LIMIT 1", SESSION);
-    stopped = { stdout: answer.stdout, claim: row?.claim === null || row?.claim === undefined ? null : Boolean(row.claim), claims: await recorded(root, SESSION, 'claim.made', 1) };
+    const [start] = rows<{ source: unknown }>(root, "SELECT json_extract(data, '$.source') AS source FROM events WHERE kind = 'session.start' AND session_id = ?", SESSION);
+    stopped = { stdout: answer.stdout, claim: row?.claim === null || row?.claim === undefined ? null : Boolean(row.claim), claims: await recorded(root, SESSION, 'claim.made', 1), source: start?.source };
   });
   return stopped!;
 }
@@ -134,5 +135,24 @@ describe('a session that compacts between turns, after its turn\'s stop', () => 
     const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: 'compact' }), { stopBeforeStart: true, restartBeforeStop: true });
     expect([stopped.claim, stopped.claims], 'read back after the restart, the stop after the compaction is no claim').toEqual([false, 1]);
     expect(stopped.stdout, 'after the restart, the stop after the compaction carries no line and no send-back').not.toMatch(/says done|"decision":"block"/);
+  }, 60_000);
+});
+
+describe('a start\'s source as the record keeps it', () => {
+  it('keeps the source its agent named: a compaction is recorded as one, so a restarted hub reads it as the live one did', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: 'compact' }), { restartBeforeStop: true });
+    expect(stopped.source, 'the start in the record names its source').toBe('compact');
+  }, 60_000);
+
+  it('reads a start with no source, as one recorded before starts kept theirs, as today across a hub restart: the stop after it with no work since reads no claim', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: undefined }), { restartBeforeStop: true });
+    expect(stopped.source, 'a start whose agent named no source is recorded with none').toBeNull();
+    expect([stopped.claim, stopped.claims], 'a start with no source is never read as a compaction: read back after the restart, the stop right after it with nothing done since is no claim').toEqual([false, 0]);
+  }, 60_000);
+
+  it('records no source for one outside the four it knows, never a guess, and reads that start as today: the stop after it with no work since reads no claim', async () => {
+    const stopped = await promptEditThenStart((prompt) => ({ at: prompt + 90n * MS, id: ulid(Number((prompt + 90n * MS) / MS)), source: 'fork' }));
+    expect(stopped.source, 'a source outside startup, resume, clear and compact is recorded as none').toBeNull();
+    expect([stopped.claim, stopped.claims], 'a start with an unknown source is never read as a compaction: the stop right after it with nothing done since is no claim').toEqual([false, 0]);
   }, 60_000);
 });
