@@ -5,11 +5,15 @@ use serde_json::{json, Value};
 
 const DOC: &str = "01JB1790D00000000000000041";
 
-fn opened(evidence: &Store) -> Side {
-    Side::open(json!({"evidence": evidence.0, "record": {}, "packs": [],
+fn world(evidence: &Store, height: u32) -> Value {
+    json!({"evidence": evidence.0, "record": {}, "packs": [],
         "sessions": {"alpha": {"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}}},
-        "panels": {"main": {"rect": [0, 0, 320, 200]}},
-        "docs": {DOC: {"panel": "main"}}}))
+        "panels": {"main": {"rect": [0, 0, 320, height]}},
+        "docs": {DOC: {"panel": "main"}}})
+}
+
+fn opened(evidence: &Store) -> Side {
+    Side::open(world(evidence, 200))
 }
 
 fn board(image: &str) -> Value {
@@ -263,4 +267,91 @@ fn a_change_refused_for_a_missing_file_stays_refused_when_the_kept_calls_play_ag
     let held = side.line(json!({"call": {"call": "presented", "doc": DOC}}));
     assert_eq!(held["presented"]["rev"], 2, "{held}");
     assert_eq!(held["presented"]["hash"], applied["presented"]["hash"]);
+}
+
+fn a_refused_show_stays_refused_once_its_file_is_there(
+    test: &str,
+    first: Value,
+    file: &[u8],
+    naming: impl Fn(&str) -> Value,
+    code: &str,
+) {
+    let evidence = Store::new(&format!("1790-{test}"));
+    let sha = common::put(&evidence.0, file);
+    std::fs::remove_file(evidence.0.join(&sha[..2]).join(&sha[2..])).expect("the file goes");
+    let mut side = opened(&evidence);
+    let shown_first = side.line(shown(first));
+    assert_eq!(
+        shown_first["reply"]["outcome"], "presented",
+        "{shown_first}"
+    );
+    let refused = side.line(shown(naming(&sha)));
+    assert_eq!(refused["reply"]["outcome"], "refused", "{refused}");
+    assert_eq!(refused["reply"]["issues"][0]["code"], code, "{refused}");
+    let renamed = set(
+        "01JB1790P00000000000000081",
+        1,
+        "card",
+        "name",
+        json!("A card"),
+    );
+    let applied = side.line(renamed);
+    assert_eq!(applied["reply"]["outcome"], "applied", "{applied}");
+
+    common::put(&evidence.0, file);
+    side.takes(world(&evidence, 240));
+    let held = side.line(json!({"call": {"call": "presented", "doc": DOC}}));
+    let (held, recorded) = (&held["presented"], &applied["presented"]);
+    assert_eq!(
+        (&held["rev"], &held["hash"]),
+        (&recorded["rev"], &recorded["hash"])
+    );
+}
+
+#[test]
+fn a_show_refused_for_a_missing_map_stays_refused_and_keeps_its_number_when_played_again() {
+    let first = scene(json!({}));
+    let naming = |map: &str| scene(json!({"occlusion": map}));
+    a_refused_show_stays_refused_once_its_file_is_there(
+        "map-stays",
+        first,
+        &white(),
+        naming,
+        "asset_missing",
+    );
+}
+
+#[test]
+fn a_show_refused_for_a_missing_terminal_recording_stays_refused_when_played_again() {
+    let recording = format!(
+        "{}\n{}\n",
+        json!({"cols": 20, "rows": 4}),
+        json!({"at": 352_800_000, "text": "step 1\r\n"})
+    );
+    let colors = [
+        "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+    ];
+    let ansi: Vec<String> = ["term_", "term_bright_"]
+        .iter()
+        .flat_map(|set| colors.map(|color| format!("{set}{color}")))
+        .collect();
+    let naming = |sha: &str| {
+        let mut played = board("a");
+        played["transport"] = json!({"span": "3s", "frame_rate": [30, 1]});
+        played["requires"] = json!({"modules": {"cells": "^1"}});
+        played["assets"]["recording"] = json!({"sha256": sha, "license": played["assets"]["image"]["license"]});
+        played["items"]["run"] = json!({"id": "run", "kind": "cells@1", "name": "Test run", "order": "a1", "at": {"pos": [16, 16, 0]},
+            "params": {"size": {"cols": 20, "rows": 4, "cell": [8, 16]},
+                "font": {"family": "mono", "size": 13, "fallback": [], "ligatures": false},
+                "palette": {"fg": "ink", "bg": "ground", "ansi": ansi},
+                "play": {"asset": sha, "start": "0s", "in": 0, "rate": [1, 1]}}});
+        played
+    };
+    a_refused_show_stays_refused_once_its_file_is_there(
+        "recording-stays",
+        board("a"),
+        recording.as_bytes(),
+        naming,
+        "unknown_asset",
+    );
 }
