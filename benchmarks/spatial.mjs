@@ -61,16 +61,19 @@ try {
       ...(spatial ? { zones: centres.map((c, k) => ({ box: { min: [c[0] - 10, -10, c[2] - 10], max: [c[0] + 10, 10, c[2] + 10] }, send: { bus: `zone${k + 1}`, dB: -6 }, fade: 1 })) } : {}),
     },
   });
+  const started = (scenario) => spawnSync(join(target, 'release', 'deep-show'), ['run'], { input: `${JSON.stringify(scenario)}\n`, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const mixed = (spatial) => {
     const scenario = { evidence, ...(planted ? { planted } : {}), calls: [{ call: 'media_mix', doc: docOf(spatial), segments: [{ from: 0, to: SECONDS * SEC }] }] };
-    const started = performance.now();
-    const run = spawnSync(join(target, 'release', 'deep-show'), ['run'], { input: `${JSON.stringify(scenario)}\n`, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    const ms = performance.now() - started;
+    const from = performance.now();
+    const run = started(scenario);
+    const ms = performance.now() - from;
     const mix = JSON.parse(run.stdout.trim().split('\n').pop() || '{}').replies?.[0]?.mix;
     const sha256 = mix?.segments?.[0]?.sha256;
     if (!sha256 || mix.voices?.length !== 32) throw Error(`the mix didn't play its 32 voices: ${run.stdout.slice(0, 2000)}${run.stderr.slice(0, 2000)}`);
     return { ms, sha256, voices: mix.voices.map((voice) => voice.blocks ?? []) };
   };
+  const untimed = started({ evidence, calls: [] });
+  if (untimed.status !== 0) throw Error(`the untimed start exited ${untimed.status}: ${untimed.stderr.slice(0, 2000)}`);
   const mark = idleMark();
   const [on, off] = [mixed(true), mixed(false)];
   const idle = idleSince(mark);
@@ -80,7 +83,7 @@ try {
   const machine = judgeMachine();
   const unjudged = machine.status !== 'PASS' ? machine.reason : idle === null ? "the idle cores weren't read" : idle < 1000 ? `${idle} thousandths of a core idle, under one core` : null;
   const reading = (on.ms - off.ms) / ((SECONDS * RATE) / BLOCK);
-  console.log(JSON.stringify({ addedMsPerBlock: unjudged ? null : reading, reading, ...(unjudged ? { unjudged } : {}), ms: Math.round(on.ms + off.ms), work: { mixes: 2, voices: 32, blocks: on.voices.flat().length } }));
+  console.log(JSON.stringify({ addedMsPerBlock: unjudged ? null : reading, reading, ...(unjudged ? { unjudged } : {}), onMs: Math.round(on.ms), offMs: Math.round(off.ms), work: { mixes: 2, voices: 32, blocks: on.voices.flat().length } }));
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
