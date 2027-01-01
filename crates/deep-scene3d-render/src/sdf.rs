@@ -10,8 +10,8 @@ use crate::module::{compute_pipeline, dispatched, written};
 use crate::Renderer;
 
 pub const PASS: &str = "scene3d.sdf_fallback";
-const CONES: u32 = 16;
-const STEPS: u32 = 32;
+const CONES: u32 = 64;
+const STEPS: u32 = 48;
 
 deep_gpu::paired! { sdf_uniform: "sdf.wgsl", Sdf;
 #[repr(C)]

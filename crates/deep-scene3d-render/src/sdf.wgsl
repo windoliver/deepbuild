@@ -66,17 +66,23 @@ fn cone_open(p: vec3<f32>, n: vec3<f32>, dir: vec3<f32>) -> f32 {
     let start = p + n * lift;
     var open = 1.0;
     var t = lift;
+    var last = 3.0e38;
     for (var s = 0u; s < sdf.counts.z; s++) {
         if t > reach {
             break;
         }
         let d = scene_distance(start + dir * t);
-        let width = min(t * wide, lift + t * rise);
-        open = min(open, clamp(d / width, 0.0, 1.0));
+        let guess = d * d / (2.0 * last);
+        let back = select(0.0, guess, guess < d);
+        let near = select(d, sqrt(d * d - back * back), d > 0.0);
+        let at = max(t - back, lift);
+        let width = min(at * wide, lift + at * rise);
+        open = min(open, clamp(near / width, 0.0, 1.0));
         if open <= 0.0 {
             break;
         }
-        t += max(d, t * wide * 0.5);
+        last = d;
+        t += max(d, t * wide * 0.25);
     }
     return open;
 }
