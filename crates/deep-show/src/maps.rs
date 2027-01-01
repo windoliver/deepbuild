@@ -327,7 +327,7 @@ fn skip_missing_meshes(doc: &Value, root: &std::path::Path) -> Value {
 
 /// Whether a glTF file the document names by hash holds image `sha`: kept in the store by its
 /// hash if so, where the decode worker reads it.
-fn embedded(doc: &Value, sha: &str, root: &std::path::Path) -> bool {
+pub(crate) fn embedded(doc: &Value, sha: &str, root: &std::path::Path) -> bool {
     let read = |s: &str| crate::evidence::read(root, s);
     let assets = doc["items"].as_object().into_iter().flatten();
     for (_, item) in assets.filter(|(_, i)| i["kind"] == "mesh.asset@1") {

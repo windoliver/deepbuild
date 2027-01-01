@@ -831,6 +831,8 @@ impl CanvasSide {
         }
         hub.arrive(at);
         hub.closures.unwritten.set(false);
+        let undoes = matches!(&parsed, Call::Patch(p) if matches!(p.body, hub::Body::Undo { .. }));
+        hub.closures.held_to_files.set(!undoes);
         if elsewhere {
             return (
                 ran,

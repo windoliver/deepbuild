@@ -28,6 +28,7 @@ const READ_THE_FIELDS_ALONE: [&str; 3] = [KIND, "document.validate", "document.c
 pub(crate) struct Closures {
     pub(crate) named: BTreeMap<String, String>,
     pub(crate) unwritten: Cell<bool>,
+    pub(crate) held_to_files: Cell<bool>,
     histories: BTreeMap<String, History>,
 }
 

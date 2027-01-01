@@ -99,6 +99,13 @@ pub const PLANTED: [&str; 2] = [
     READ_REFUSES_EVERY_NAME,
 ];
 
+const NAME_A_FILE: [&str; 6] = ["asset", "maps", "normal_map", "sha256", "src", "texture"];
+
+fn names_a_file(path: &str) -> bool {
+    let mut steps = path.split('/');
+    steps.next() != Some("items") || steps.skip(1).any(|step| NAME_A_FILE.contains(&step))
+}
+
 fn takes(doc: &Value) -> impl Iterator<Item = (String, String, String)> + '_ {
     let mut named = Vec::new();
     texts(&doc["script"], &mut named);
@@ -137,24 +144,34 @@ impl crate::hub::Hub<'_> {
     }
 
     pub(crate) fn newly_missing(&self, id: &str, doc: &Value) -> Vec<Issue> {
-        let before = self.current(id).map(|row| &row.doc);
-        let (Some(before), false) = (before, self.scenario.evidence.as_os_str().is_empty()) else {
+        let root = &self.scenario.evidence;
+        let held = self.closures.held_to_files.get() && !root.as_os_str().is_empty();
+        let Some(before) = self.current(id).filter(|_| held).map(|row| &row.doc) else {
             return Vec::new();
         };
         let before: BTreeSet<String> = (hashes(before, true).into_iter())
             .map(|(_, _, sha)| sha)
             .collect();
-        let newly = |sha: &String| !before.contains(sha) && !has(&self.scenario.evidence, sha);
+        let newly = |sha: &String| !before.contains(sha) && !has(root, sha);
         if !hashes(doc, true).iter().any(|(_, _, sha)| newly(sha)) {
             return Vec::new();
         }
         let what = "the evidence store holds no file with this sha256";
         let mut drawn = hashes(doc, false);
         drawn.extend(takes(doc));
+        let shipped = |path: &str, sha: &str| {
+            let record = path.strip_prefix("assets/");
+            let look = record.and_then(|rest| rest.strip_suffix("/sha256"));
+            look.is_some_and(|id| {
+                let installed = || crate::kinds::installed_look(id);
+                self.stored_or_installed(sha, installed).is_ok()
+            })
+        };
         let mut told = BTreeSet::new();
         drawn
             .into_iter()
-            .filter(|(_, path, sha)| newly(sha) && told.insert(path.clone()))
+            .filter(|(_, path, sha)| names_a_file(path) && newly(sha) && told.insert(path.clone()))
+            .filter(|(_, path, sha)| !shipped(path, sha) && !crate::maps::embedded(doc, sha, root))
             .map(|(item, path, sha)| match item.as_str() {
                 "" => Issue::envelope("asset_missing", path, Value::from(sha), what),
                 item => Issue::error("asset_missing", item, path, Value::from(sha), what),
