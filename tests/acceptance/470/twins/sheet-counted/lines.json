@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/check/cad.mjs": [
+    {
+      "find": [
+        "    if (!part?.solid) continue;"
+      ],
+      "wrong": [
+        "    if (!part) continue;"
+      ]
+    }
+  ]
+}

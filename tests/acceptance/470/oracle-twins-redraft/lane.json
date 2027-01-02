@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the Vitest worker runs the twins together in memory in the acceptance folder's own lane; pure otherwise: it judges synthetic .glb bytes and reports in memory, starts no process, reads and writes no file and needs no tool installed", "timed": [], "slow": [] }

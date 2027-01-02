@@ -1087,6 +1087,30 @@
       "approval": "the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\". Both redrafts pass (RESULT redrafts1, 2027-01-01T17:58:21Z). The owner, typed in PR 6640's session on 2027-01-01 at 20:45Z, told that these are the old size, unreached and figure tests, each replaced by two newly written versions: \"yes, retire the three old tests\".",
       "redraft": "tests/acceptance/324-redraft-a/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/470/ac5-flipped-face.test.ts › AC5 #470.ce7acad1 A stub tool whose output turns one face inside out fails the job on flipped_faces, naming the face, since a tessellate job's input has no mesh and so no defect › AC5 #470.ce7acad1 inside-out@1.0.0 turns the case's bottom face f1 inside out, which keeps the mesh closed and its volume; the job fails geometry.shading on flipped_faces naming case and f1",
+      "note": "",
+      "reason": "retired by #470's two blind redrafts of criterion 5 (#470.ce7acad1): the first draft's stub writes a mesh with no NORMAL attribute and reverses one face's winding, and the design's flipped_faces counts a face whose corner normals point against its own vector area, so that mesh holds none (the job fails there on inconsistent_edges) and the test can never pass; tests/acceptance/470/redraft-ac5/ and tests/acceptance/470/redraft-ac5-b/ are its tests: each turns one triangle's normals inward and passes on the work (Spark runs i470pre4 at 11a8183158 and i470rd at 1e462534f5)",
+      "approval": "#470, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/470/redraft-ac5/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/470/oracle/twins.test.ts › planted twins of BRepMesh_IncrementalMesh_Test's rule › the exact box passes, and the planted box with one vertex 10 µm off its faces fails the on-surface rule",
+      "note": "",
+      "reason": "retired by #470's two blind redrafts of the oracle suite's judge self-tests: the first draft's test fails on its own synthetic data, with none of the change's code in reach (Spark run i470pre2: its planted box is refused for another reason than the one it names, and its right assembly is refused); tests/acceptance/470/oracle-twins-redraft/ and tests/acceptance/470/oracle-twins-redraft-b/ hold the same claim and pass (Spark run i470n1 at 71ff30a5cd: 8 of 8 and 2 of 2)",
+      "approval": "#470, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/470/oracle-twins-redraft/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/470/oracle/twins.test.ts › planted twins of the assembly judgement › keep with one shared bolt mesh at the file's placements passes; the planted four meshes, and the planted fourth bolt left unturned, fail",
+      "note": "",
+      "reason": "retired by #470's two blind redrafts of the oracle suite's judge self-tests: the first draft's test fails on its own synthetic data, with none of the change's code in reach (Spark run i470pre2: its planted box is refused for another reason than the one it names, and its right assembly is refused); tests/acceptance/470/oracle-twins-redraft/ and tests/acceptance/470/oracle-twins-redraft-b/ hold the same claim and pass (Spark run i470n1 at 71ff30a5cd: 8 of 8 and 2 of 2)",
+      "approval": "#470, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/470/oracle-twins-redraft/",
+      "retired": true
     }
   ]
 }
