@@ -16,6 +16,9 @@ const WALLS: [(&str, &str); 6] = [
 ];
 const GRID: usize = 64;
 const LUMENS: f64 = 800.0;
+const BALL: f64 = 0.1;
+const SUN_LUX: f64 = 1000.0;
+const FLOOR_GRID: usize = 256;
 
 fn folder(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("deep-4005-{name}-{}", std::process::id()));
@@ -44,6 +47,11 @@ fn look() -> Value {
     })
 }
 
+fn glass() -> Value {
+    json!({"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "metallic": 0, "roughness": 0,
+                                                  "transmission": 1, "ior": 1.5, "caustics": true}})
+}
+
 fn wall(size: [f64; 3], pos: [f64; 3]) -> Value {
     json!({"kind": "mark.box@1", "params": {"size": size}, "at": {"pos": pos}, "material": "black"})
 }
@@ -61,11 +69,7 @@ fn closed_box(lamp: Value, sphere: bool) -> Value {
             json!({"kind": "sky@1", "params": {"top": [0, 0, 0, 1], "low": [0, 0, 0, 1], "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0]}}),
         ),
         ("lamp", lamp),
-        (
-            "glass",
-            json!({"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "metallic": 0, "roughness": 0,
-                                                          "transmission": 1, "ior": 1.5, "caustics": true}}),
-        ),
+        ("glass", glass()),
         (
             "black",
             json!({"kind": "material@1", "params": {"base_color": [0, 0, 0, 1], "metallic": 0, "roughness": 1,
@@ -81,21 +85,7 @@ fn closed_box(lamp: Value, sphere: bool) -> Value {
     if sphere {
         items.push(("sphere", json!({"kind": "ball@1", "params": {"radius": 0.1, "segments": 256}, "at": {"pos": [0, 0, 0]}, "material": "glass"})));
     }
-    let items: Map<String, Value> = (items.into_iter().enumerate())
-        .map(|(k, (id, mut item))| {
-            item["id"] = json!(id);
-            item["name"] = json!(id);
-            item["layer"] = json!("main");
-            item["order"] = json!(format!("a{k:04}"));
-            (id.to_string(), item)
-        })
-        .collect();
-    json!({
-        "format": 1, "id": "caustics-4005", "profile": "scene", "title": "Caustics in a closed box",
-        "description": "A #4005 fixture: a lamp and a glass ball in a closed black box.", "size": [64, 64], "camera": "cam",
-        "seed": 4005, "transport": {"span": "10s"}, "requires": {"modules": {"scene3d": "^1"}}, "budget": {"class": "showpiece"},
-        "layers": {"main": {"writer": "agent:a", "title": "Main", "order": "a0"}}, "items": items,
-    })
+    scene("caustics-4005", items)
 }
 
 fn sizeless() -> Value {
@@ -108,7 +98,30 @@ fn rect() -> Value {
            "at": {"pos": [0, 0.3, 0], "rot": [-90, 0, 0]}})
 }
 
-fn lumens_on_the_walls(name: &str, doc: Value) -> f64 {
+fn scene(id: &str, items: Vec<(&str, Value)>) -> Value {
+    let items: Map<String, Value> = (items.into_iter().enumerate())
+        .map(|(k, (id, mut item))| {
+            item["id"] = json!(id);
+            item["name"] = json!(id);
+            item["layer"] = json!("main");
+            item["order"] = json!(format!("a{k:04}"));
+            (id.to_string(), item)
+        })
+        .collect();
+    json!({
+        "format": 1, "id": id, "profile": "scene", "title": id,
+        "description": "A #4005 fixture: light through a glass ball.", "size": [64, 64], "camera": "cam",
+        "seed": 4005, "transport": {"span": "10s"}, "requires": {"modules": {"scene3d": "^1"}}, "budget": {"class": "showpiece"},
+        "layers": {"main": {"writer": "agent:a", "title": "Main", "order": "a0"}}, "items": items,
+    })
+}
+
+fn green_cells(
+    name: &str,
+    doc: Value,
+    receivers: &[(&str, &str, usize)],
+    samples: u32,
+) -> Vec<Vec<f64>> {
     let dir = folder(name);
     let file = dir.join("doc.json");
     std::fs::write(&file, doc.to_string()).expect("the document is written");
@@ -118,14 +131,14 @@ fn lumens_on_the_walls(name: &str, doc: Value) -> f64 {
         json!({"hardware": "yes", "emulated": "no"}).to_string(),
     )
     .expect("the ray verdicts are written");
-    let receivers: Vec<Value> = (WALLS.iter())
-        .map(|(item, face)| json!({"item": item, "face": face, "grid": [GRID, GRID]}))
+    let asked: Vec<Value> = (receivers.iter())
+        .map(|(item, face, grid)| json!({"item": item, "face": face, "grid": [grid, grid]}))
         .collect();
     let call = json!({"call": "view3d", "class": "export", "doc": file, "look": look(), "size": [16, 16], "fps": 30, "from": 0,
                       "frames": 1, "capture": "every", "targets": ["final", "linear"], "receipt": true, "store": dir.join("store"),
                       "export": {"frames": "path_traced", "match": {"exposure": 3},
-                                 "path": {"samples": 256, "caustics": {"enabled": true, "max_iterations": 8, "max_chain": 2},
-                                          "irradiance": receivers}}});
+                                 "path": {"samples": samples, "caustics": {"enabled": true, "max_iterations": 8, "max_chain": 2},
+                                          "irradiance": asked}}});
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
         .arg("run")
         .arg("--ray-verdicts")
@@ -147,19 +160,78 @@ fn lumens_on_the_walls(name: &str, doc: Value) -> f64 {
     let reply = &answer["replies"][0];
     let read = (reply["receipt"]["final"]["irradiance"].as_array())
         .unwrap_or_else(|| panic!("{name}: an irradiance readout, not {reply}"));
-    (WALLS.iter())
-        .map(|(item, face)| {
+    (receivers.iter())
+        .map(|(item, face, _)| {
             let entry = (read.iter())
                 .find(|e| e["item"] == *item && e["face"] == *face)
                 .unwrap_or_else(|| panic!("{name}: {item} {face} is read"));
             let cells = entry["cells"].as_str().expect("the cells' name");
             let bytes =
                 std::fs::read(dir.join(format!("{cells}.f32"))).expect("the cells are written");
-            let green: f64 = (bytes.as_chunks::<12>().0.iter())
+            (bytes.as_chunks::<12>().0.iter())
                 .map(|rgb| f32::from_le_bytes([rgb[4], rgb[5], rgb[6], rgb[7]]) as f64)
-                .sum();
-            green / (GRID * GRID) as f64
+                .collect()
         })
+        .collect()
+}
+
+fn lumens_on_the_walls(name: &str, doc: Value) -> f64 {
+    let receivers: Vec<(&str, &str, usize)> = WALLS
+        .iter()
+        .map(|(item, face)| (*item, *face, GRID))
+        .collect();
+    (green_cells(name, doc, &receivers, 256).iter())
+        .map(|cells| cells.iter().sum::<f64>() / (GRID * GRID) as f64)
+        .sum()
+}
+
+fn ball_on_a_floor(suns: usize, east: f64) -> Value {
+    let mut items = vec![
+        (
+            "cam",
+            json!({"kind": "camera@1", "params": {"projection": "perspective", "position": [east, 0.35, 0.7], "target": [east, 0.08, 0],
+                                                      "fov": 40, "near": 0.05, "far": 100}}),
+        ),
+        (
+            "sky",
+            json!({"kind": "sky@1", "params": {"top": [0, 0, 0, 1], "low": [0, 0, 0, 1], "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0]}}),
+        ),
+        ("glass", glass()),
+        (
+            "floor_mat",
+            json!({"kind": "material@1", "params": {"base_color": [0.8, 0.8, 0.8, 1], "metallic": 0, "roughness": 1,
+                                                          "specular_level": 0, "diffuse_roughness": 0}}),
+        ),
+        (
+            "sphere",
+            json!({"kind": "ball@1", "params": {"radius": BALL, "segments": 256}, "at": {"pos": [east, 1.5 * BALL, 0]}, "material": "glass"}),
+        ),
+        (
+            "floor",
+            json!({"kind": "mark.box@1", "params": {"size": [2.0 * BALL, 0.02, 2.0 * BALL]}, "at": {"pos": [east, -0.01, 0]}, "material": "floor_mat"}),
+        ),
+    ];
+    const NAMES: [&str; 5] = ["sun_a", "sun_b", "sun_c", "sun_d", "sun_e"];
+    for name in &NAMES[..suns] {
+        items.push((
+            *name,
+            json!({"kind": "light.sun@1", "params": {"illuminance": SUN_LUX / suns as f64, "color": [1, 1, 1], "angle": 0.5, "shadow": true},
+                   "at": {"rot": [-90, 0, 0]}}),
+        ));
+    }
+    scene("caustics-4005-floor", items)
+}
+
+fn lumens_under_the_ball(name: &str, doc: Value) -> f64 {
+    let floor = &green_cells(name, doc, &[("floor", "+y", FLOOR_GRID)], 1024)[0];
+    let cell = 2.0 * BALL / FLOOR_GRID as f64;
+    let within = |k: usize| {
+        let (u, v) = ((k % FLOOR_GRID) as f64, (k / FLOOR_GRID) as f64);
+        (-BALL + (u + 0.5) * cell).hypot(-BALL + (v + 0.5) * cell) <= 0.9 * BALL
+    };
+    (floor.iter().enumerate())
+        .filter(|(k, _)| within(*k))
+        .map(|(_, e)| e * cell * cell)
         .sum()
 }
 
@@ -179,5 +251,25 @@ fn a_rect_lamp_through_a_caustic_ball_counts_each_path_once_between_the_solver_a
     assert!(
         (total / bare - 1.0).abs() <= 0.01,
         "the walls take {total} lm with the ball and {bare} lm without it"
+    );
+}
+
+#[test]
+fn five_suns_sharing_one_sun_s_light_make_the_caustic_that_sun_makes_with_no_hit_counted_twice() {
+    let one = lumens_under_the_ball("one-sun", ball_on_a_floor(1, 0.0));
+    let five = lumens_under_the_ball("five-suns", ball_on_a_floor(5, 0.0));
+    assert!(
+        (five / one - 1.0).abs() <= 0.05,
+        "within 0.9 R of the ball, five suns give {five} lm and one sun {one} lm"
+    );
+}
+
+#[test]
+fn a_caustic_490_m_east_of_the_origin_carries_the_flux_it_carries_at_the_origin() {
+    let home = lumens_under_the_ball("at-home", ball_on_a_floor(1, 0.0));
+    let east = lumens_under_the_ball("east", ball_on_a_floor(1, 490.0));
+    assert!(
+        (east / home - 1.0).abs() <= 0.05,
+        "within 0.9 R of the ball, 490 m east gives {east} lm and the origin {home} lm"
     );
 }
