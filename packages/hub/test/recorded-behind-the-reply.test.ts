@@ -87,6 +87,7 @@ it('a check asked of a later revision that could not be saved stays blocked afte
 
   w.canvas.close();
   await vi.waitFor(async () => expect((await w.show(OTHER)).outcome).toBe('presented'), { timeout: 30_000, interval: 50 });
+  await w.settled();
   const held = await w.checked();
   expect(held.evidence[0], 'the core that started again holds the saved revision').toContain(`doc:${DOC}@1 `);
   const checked = await w.checked(lost);
