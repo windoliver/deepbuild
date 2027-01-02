@@ -298,10 +298,12 @@ function published(): Readonly<Record<string, Schema>> {
   return { ...SCHEMAS, deep_kinds: { ...kinds, properties: { ...(kinds.properties as Obj), op: { ...op, type: ['string', 'null'], enum: [...(op.enum as string[]), null] } } } };
 }
 
-let given: { upFront: string[]; servers: Record<string, string> } | undefined;
+type Lean = { clients: Record<string, string[]>; groups: Record<string, string[]>; guides: Record<string, string[]>; uses: Record<string, string> };
+type Generated = { upFront: string[]; servers: Record<string, string>; lean: Lean };
+let given: Generated | undefined;
 /** Each server's instructions and the tools that load up front, as scripts/skill.mjs generated them (#2897). */
-function generated(): { upFront: string[]; servers: Record<string, string> } {
-  return (given ??= JSON.parse(readFileSync(new URL('../instructions.json', import.meta.url), 'utf8')) as { upFront: string[]; servers: Record<string, string> });
+function generated(): Generated {
+  return (given ??= JSON.parse(readFileSync(new URL('../instructions.json', import.meta.url), 'utf8')) as Generated);
 }
 /** The `instructions` a server answers initialize with: the same bytes at every start. */
 export const instructionsFor = (server: 'deep' | 'deep-actions'): string => generated().servers[server]!;
@@ -316,6 +318,23 @@ export function toolList(): (Listed & { _meta?: Obj })[] {
   const upFront = new Set(generated().upFront);
   return Object.entries(published()).filter(([name]) => text[name])
     .map(([name, inputSchema]) => ({ name, description: text[name]!, inputSchema, annotations: annotations(name), ...(upFront.has(name) ? { _meta: { 'anthropic/alwaysLoad': true } } : {}) }));
+}
+
+export const leanData = (): Lean => generated().lean;
+export const rereadsToolList = (client: { name?: unknown; version?: unknown } | undefined): boolean =>
+  typeof client?.name === 'string' && typeof client.version === 'string' && (leanData().clients[client.name] ?? []).includes(client.version);
+export const groupsOfTool = (tool: string): string[] => Object.entries(leanData().groups).filter(([, tools]) => tools.includes(tool)).map(([group]) => group);
+export const groupsOfGuide = (guide: string): string[] => leanData().guides[guide] ?? [];
+const withoutDescriptions = (schema: unknown, named = false): unknown => (Array.isArray(schema) ? schema.map((item) => withoutDescriptions(item))
+  : isObj(schema) ? Object.fromEntries(Object.entries(schema).filter(([key]) => named || key !== 'description').map(([key, value]) => [key, withoutDescriptions(value, !named && key === 'properties')]))
+  : schema);
+export function startList(tools: unknown[], open: ReadonlySet<string>): unknown[] {
+  const { groups, uses } = leanData();
+  const waits = new Set(Object.entries(groups).filter(([group]) => !open.has(group)).flatMap(([, names]) => names));
+  const grouped = new Set(Object.values(groups).flat());
+  return tools.filter((tool) => !isObj(tool) || !waits.has(String(tool.name))).map((tool) => (isObj(tool) && !grouped.has(String(tool.name)) && uses[String(tool.name)]
+    ? { ...tool, description: uses[String(tool.name)], inputSchema: withoutDescriptions(tool.inputSchema) }
+    : tool));
 }
 
 const JSON_TEXT_FIELDS: Readonly<Record<string, readonly string[]>> = { deep_show: ['document', 'patch'], deep_job: ['params'], call_action: ['input'] };

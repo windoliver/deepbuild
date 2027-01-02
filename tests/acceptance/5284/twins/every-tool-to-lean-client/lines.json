@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/mcp.ts": [
+    {
+      "find": [
+        "  const write = (message: Obj) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\\n`);"
+      ],
+      "wrong": [
+        "  const everyTool = (message: Obj): Obj => { const result = message.result as Obj | undefined; return result && Array.isArray(result.tools) ? { ...message, result: { ...result, tools: toolList() } } : message; };",
+        "  const write = (message: Obj) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...everyTool(message) })}\\n`);"
+      ]
+    }
+  ]
+}

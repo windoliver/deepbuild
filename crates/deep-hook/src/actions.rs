@@ -33,6 +33,7 @@ mod llms;
 const DATA: &str = include_str!("actions.json");
 const DEEP: &str = include_str!("deep.json");
 const RESOURCES: &str = include_str!("resources.json");
+const LEAN: &str = include_str!("lean.json");
 /// How long the hub has to take the connection and name its role.
 const UNREACHABLE: Duration = Duration::from_millis(1000);
 /// Longer than any call the hub holds open, as `deep mcp` waits for any client but Codex.
@@ -205,6 +206,82 @@ fn string(value: Option<&Value>) -> &str {
         Some(Value::String(s)) => s,
         _ => "",
     }
+}
+fn rereads_tool_list(lean: &Value, client: Option<&Value>) -> bool {
+    let part = |key| string(client.and_then(|c| member(c, key)));
+    let (name, version) = (part("name"), part("version"));
+    let versions = member(lean, "clients").and_then(|clients| member(clients, name));
+    !name.is_empty()
+        && !version.is_empty()
+        && list(versions).iter().any(|v| string(Some(v)) == version)
+}
+fn groups_of_tool<'a>(lean: &'a Value, tool: &str) -> Vec<&'a str> {
+    let holds = |tools: &Value| list(Some(tools)).iter().any(|t| string(Some(t)) == tool);
+    match member(lean, "groups") {
+        Some(Value::Object(groups)) => {
+            let named = groups.iter().filter(|(_, tools)| holds(tools));
+            named.map(|(group, _)| group.as_str()).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+fn groups_of_guide<'a>(lean: &'a Value, guide: &str) -> Vec<&'a str> {
+    let groups = member(lean, "guides").and_then(|guides| member(guides, guide));
+    list(groups).iter().map(|g| string(Some(g))).collect()
+}
+fn lists_new_group(open: &mut HashSet<String>, groups: Vec<&str>) -> bool {
+    let before = open.len();
+    open.extend(groups.into_iter().map(str::to_string));
+    open.len() > before
+}
+fn without_descriptions(schema: &Value, named: bool) -> Value {
+    match schema {
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|i| without_descriptions(i, false))
+                .collect(),
+        ),
+        Value::Object(members) => Value::Object(
+            members
+                .iter()
+                .filter(|(key, _)| named || key != "description")
+                .map(|(key, value)| {
+                    let inner = without_descriptions(value, !named && key == "properties");
+                    (key.clone(), inner)
+                })
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+fn start_list(lean: &Value, tools: &[Value], open: &HashSet<String>) -> Vec<Value> {
+    let mut start = Vec::new();
+    for tool in tools {
+        let name = string(member(tool, "name"));
+        let groups = groups_of_tool(lean, name);
+        if groups.iter().any(|group| !open.contains(*group)) {
+            continue;
+        }
+        let used = member(lean, "uses").and_then(|uses| member(uses, name));
+        start.push(match (tool, used) {
+            (Value::Object(members), Some(used)) if groups.is_empty() => Value::Object(
+                members
+                    .iter()
+                    .map(|(key, value)| {
+                        let lean = match key.as_str() {
+                            "description" => used.clone(),
+                            "inputSchema" => without_descriptions(value, false),
+                            _ => value.clone(),
+                        };
+                        (key.clone(), lean)
+                    })
+                    .collect(),
+            ),
+            _ => tool.clone(),
+        });
+    }
+    start
 }
 
 /// JSON as `JSON.stringify` writes it, members in the order they came: the text an agent reads, and its hooks see,
@@ -686,6 +763,7 @@ pub fn serve(rest: &[String]) -> ExitCode {
         data.clone()
     };
     let tools = list(member(&listed, "tools")).to_vec();
+    let lean_data = parse(LEAN).expect("lean.json is JSON");
     let codes = list(member(&data, "codes")).to_vec();
     let resources = OnceCell::new();
     let generated = || resources.get_or_init(|| parse(RESOURCES).expect("resources.json is JSON"));
@@ -754,6 +832,16 @@ pub fn serve(rest: &[String]) -> ExitCode {
         ])
     };
     let mut opened = false;
+    let mut lean = false;
+    let mut open = HashSet::new();
+    let list_changed = || {
+        let mut out = out.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = writeln!(
+            out,
+            "{{\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}}"
+        );
+        let _ = out.flush();
+    };
     thread::scope(|scope| {
         let mut lines = Lines {
             reader: io::stdin().lock(),
@@ -845,14 +933,20 @@ pub fn serve(rest: &[String]) -> ExitCode {
                     ("version", text(env!("CARGO_PKG_VERSION"))),
                 ])
             };
-            let capabilities =
-                || object(vec![("tools", empty.clone()), ("resources", empty.clone())]);
+            let capabilities = |lean: bool| {
+                let tools = if lean {
+                    object(vec![("listChanged", Value::Bool(true))])
+                } else {
+                    empty.clone()
+                };
+                object(vec![("tools", tools), ("resources", empty.clone())])
+            };
             match method.as_str() {
                 "server/discover" => {
                     let meta = object(vec![("io.modelcontextprotocol/serverInfo", info())]);
                     let mut result = vec![
                         ("supportedVersions", supported()),
-                        ("capabilities", capabilities()),
+                        ("capabilities", capabilities(false)),
                         ("_meta", meta),
                         ("instructions", instructions.clone()),
                     ];
@@ -866,6 +960,7 @@ pub fn serve(rest: &[String]) -> ExitCode {
                 "initialize" => {
                     opened = true;
                     client = Some(named(member(params, "clientInfo")));
+                    lean = deep && rereads_tool_list(&lean_data, member(params, "clientInfo"));
                     // #2854: the client's revision when mcp.handshake@1 holds it, as a whole string; the newest otherwise.
                     let version = member(params, "protocolVersion")
                         .and_then(|v| {
@@ -882,7 +977,7 @@ pub fn serve(rest: &[String]) -> ExitCode {
                         "result",
                         object(vec![
                             ("protocolVersion", text(version)),
-                            ("capabilities", capabilities()),
+                            ("capabilities", capabilities(lean)),
                             ("serverInfo", info()),
                             // #2897: what a client that loads tools by search reads at the start.
                             ("instructions", instructions.clone()),
@@ -896,7 +991,9 @@ pub fn serve(rest: &[String]) -> ExitCode {
                         "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"tools\":[",
                         ordered(&id)
                     );
-                    for (at, tool) in listed.as_deref().unwrap_or(&tools).iter().enumerate() {
+                    let all = listed.as_deref().unwrap_or(&tools);
+                    let start = lean.then(|| start_list(&lean_data, all, &open));
+                    for (at, tool) in start.as_deref().unwrap_or(all).iter().enumerate() {
                         if at > 0 {
                             reply.push(',');
                         }
@@ -963,6 +1060,11 @@ pub fn serve(rest: &[String]) -> ExitCode {
                                 "result",
                                 object(vec![("contents", Value::Array(vec![content]))]),
                             );
+                            let guide = uri.strip_prefix("deep://guides/").filter(|_| deep);
+                            let groups = guide.map(|guide| groups_of_guide(&lean_data, guide));
+                            if lists_new_group(&mut open, groups.unwrap_or_default()) && lean {
+                                list_changed();
+                            }
                         }
                         None => {
                             let under = |prefix: &str| {
@@ -1004,6 +1106,9 @@ pub fn serve(rest: &[String]) -> ExitCode {
                         };
                         send(&id, "error", failure(-32602.0, message));
                         continue;
+                    }
+                    if lean && lists_new_group(&mut open, groups_of_tool(&lean_data, &name)) {
+                        list_changed();
                     }
                     let arguments = match member(params, "arguments") {
                         None | Some(Value::Null) => empty.clone(),

@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/mcp.ts": [
+    {
+      "find": [
+        "  const write = (message: Obj) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\\n`);"
+      ],
+      "wrong": [
+        "  const coreOnly = (message: Obj): Obj => { const result = message.result as Obj | undefined; const core = ['deep_status', 'deep_search', 'deep_ask', 'deep_wait', 'deep_open_item', 'deep_claim', 'deep_evidence', 'deep_run', 'deep_propose', 'deep_env']; return result && Array.isArray(result.tools) ? { ...message, result: { ...result, tools: (result.tools as Obj[]).filter((tool) => core.includes(String(tool.name))) } } : message; };",
+        "  const write = (message: Obj) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...coreOnly(message) })}\\n`);"
+      ]
+    }
+  ]
+}

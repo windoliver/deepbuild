@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: tools.test.ts starts a hub and an agent stand-in's deep mcp from packages/cli/dist under /tmp/dh26-*, as its parent suite tests/acceptance/26 does, and calls every listed tool at once; nothing is timed", "timed": [] }

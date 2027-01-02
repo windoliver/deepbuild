@@ -138,8 +138,11 @@ A TLA+ model of an agent drawing through `deep_show` (`packages/hub/src/{tools,m
 - `MintsDoc`: `doc: null` mints a document ID and the reply's `doc` gives it, so a new document needs no ID made beforehand.
 - `TakesObjects`: `document`, `patch`, `deep_job`'s `params` and `call_action`'s `input` take a JSON object as well as its JSON text.
 - `DryRunKeepsRev`: `dry_run: true` checks the document and returns its issues with the current `rev`, and makes no revision.
+- `StartGroups`: the groups of tools (`canvas`, `drive`, `hosts`) a client that reads `tools/list` again is listed at its start, beside the core tools (#5284); none.
+- `ListsOnRequest`: a group is listed once the agent calls one of its tools or reads a guide that names one.
+- `CoreTokens`, `CanvasTokens`, `DriveTokens`, `HostsTokens`, `Budget`: the tokens of the core list with the core skill and of each group's tools, as `gpt-tokenizer` 4.0.0 `o200k_base` counts them, and the 2,000 a start may hold.
 
-`CanMintNewDocWithoutPreMint`: no call starting a document is stuck for want of an ID. `AcceptsNativeJsonObjects`: no call is refused for sending an object. `DryRunKeepsRevision`: no dry run advances `rev`.
+`CanMintNewDocWithoutPreMint`: no call starting a document is stuck for want of an ID. `AcceptsNativeJsonObjects`: no call is refused for sending an object. `DryRunKeepsRevision`: no dry run advances `rev`. `LeanCoreTokenBudget`: until a group is asked for, what is listed holds no more than `Budget` tokens. `ListedOnRequest`: the groups listed are those listed at the start and those asked for, no fewer and no more.
 
 `AgentToolDiscoverability.cfg` is the hub's design. Each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
 
@@ -148,9 +151,11 @@ A TLA+ model of an agent drawing through `deep_show` (`packages/hub/src/{tools,m
 | `needs-doc` | `doc` must be an ID minted beforehand | `CanMintNewDocWithoutPreMint` |
 | `strings-only` | an object is refused; only JSON text passes | `AcceptsNativeJsonObjects` |
 | `dry-run-writes` | a dry run makes a revision | `DryRunKeepsRevision` |
+| `lists-every-group` | the start lists every group | `LeanCoreTokenBudget` |
+| `lists-nothing-on-request` | a group asked for is never listed | `ListedOnRequest` |
 
 ```sh
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config AgentToolDiscoverability.cfg AgentToolDiscoverability.tla
 ```
 
-The model is of the protocol, not the code: `tests/acceptance/4445` holds the code to each constant.
+The model is of the protocol, not the code: `tests/acceptance/4445` and `tests/acceptance/5284` hold the code to each constant.

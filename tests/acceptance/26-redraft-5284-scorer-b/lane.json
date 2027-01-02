@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the hub world under /tmp/dh26-*, as tests/acceptance/26/ uses it: scorer.test.ts starts a real hub and a deep mcp through tests/acceptance/26/helpers.ts to read the live tool list" }

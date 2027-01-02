@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: it starts a real hub and a live deep mcp under its own HOME through tests/acceptance/26/helpers.ts to read the live tool list, as tests/acceptance/26/ does, which scripts/lanes-lists.mjs runs alone" }

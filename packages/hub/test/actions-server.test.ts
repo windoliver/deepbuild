@@ -5,12 +5,13 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { pkg, requestId } from '../../../tests/acceptance/363/helpers.ts';
 import { hubWorld, REPO, type HubWorld, type Line } from '../../../tests/acceptance/363/hub.ts';
 import { CODES } from '../src/codes.js';
 import { hookResources } from '../src/llms.js';
-import { actionToolList, instructionsFor, toolList } from '../src/tools.js';
+import { actionToolList, instructionsFor, leanData, toolList } from '../src/tools.js';
 
 const HOOK = join(REPO, 'target/debug/deep-hook');
 const SERVERS = { node: [process.execPath, join(REPO, 'packages/cli/dist/main.js'), 'mcp', 'actions'], rust: [HOOK, 'mcp', 'actions'] } as const;
@@ -61,13 +62,17 @@ beforeAll(async () => {
 }, 240_000);
 
 describe('deep-hook mcp actions answers as deep mcp actions does', () => {
-  it('its data file is the hub\'s action tools, codes and instructions', () => {
+  it('its data file is the hub\'s action tools, codes and instructions', async () => {
     const file = JSON.parse(readFileSync(join(REPO, 'crates/deep-hook/src/actions.json'), 'utf8'));
     expect(file, 'run node scripts/actions-server.mjs after building the hub, and rebuild deep-hook').toEqual({ tools: actionToolList(), codes: CODES, instructions: instructionsFor('deep-actions') });
     const deep = JSON.parse(readFileSync(join(REPO, 'crates/deep-hook/src/deep.json'), 'utf8'));
     expect(deep, 'run node scripts/actions-server.mjs after building the hub, and rebuild deep-hook').toEqual({ tools: toolList(), instructions: instructionsFor('deep') });
     const resources = JSON.parse(readFileSync(join(REPO, 'crates/deep-hook/src/resources.json'), 'utf8'));
     expect(resources, 'run node scripts/actions-server.mjs after building the hub, and rebuild deep-hook').toEqual(hookResources());
+    const lean = JSON.parse(readFileSync(join(REPO, 'crates/deep-hook/src/lean.json'), 'utf8'));
+    expect(lean, 'run node scripts/actions-server.mjs after building the hub, and rebuild deep-hook').toEqual(leanData());
+    const { generate } = (await import(pathToFileURL(join(REPO, 'scripts/skill.mjs')).href)) as { generate: () => { instructions: { lean: unknown } } };
+    expect(leanData(), 'run node scripts/skill.mjs after changing an adapter\'s facts').toEqual(generate().instructions.lean);
   });
 
   it.each([
@@ -183,5 +188,53 @@ describe('deep-hook mcp reads a folder\'s deep://llms.txt as deep mcp does', () 
   ])('its packs with %s', (_title, config, expected) => {
     expect(llmsLines('node', undefined, config).packs).toBe(expected);
     expect(llmsLines('rust', undefined, config).packs).toBe(expected);
+  }, 120_000);
+});
+
+function deepLines(side: Side, client: { name: string; version: string }, requests: [string, Line][]): Line[] {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'deep-lean-')));
+  try {
+    const home = join(root, 'home');
+    mkdirSync(home);
+    const [bin, ...args] = SERVERS[side].slice(0, -1) as [string, ...string[]];
+    const lines = [['initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: client }] as [string, Line], ...requests]
+      .map(([method, params], at) => `${JSON.stringify({ jsonrpc: '2.0', id: at, method, params })}\n`).join('');
+    const r = spawnSync(bin, args, { cwd: root, input: lines, encoding: 'utf8', timeout: 60_000, env: { HOME: home, PATH: process.env.PATH, TMPDIR: root } });
+    return r.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Line);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+const namesOf = (reply: Line | undefined): string[] => ((reply?.result?.tools ?? []) as Line[]).map((tool) => String(tool.name)).sort();
+const everyName = () => toolList().map((tool) => tool.name).sort();
+
+describe('deep-hook mcp starts a client with the list deep mcp starts it with', () => {
+  const lean = Object.entries(leanData().clients).map(([name, versions]) => ({ name, version: versions[0]! }))[0]!;
+  const grouped = Object.values(leanData().groups).flat();
+
+  it('a client the lean data names gets the core tools, then a group at a guide read and at a call, on both alike', () => {
+    const requests: [string, Line][] = [['tools/list', {}], ['resources/read', { uri: 'deep://guides/hosts' }], ['tools/list', {}], ['tools/call', { name: 'deep_drive', arguments: {} }], ['tools/list', {}]];
+    const [node, rust] = (['node', 'rust'] as const).map((side) => deepLines(side, lean, requests));
+    const beside = (lines: Line[]) => lines.filter((line) => line.id !== 4);
+    const order = (lines: Line[]) => beside(lines).map((line) => line.method ?? line.id);
+    expect(order(node!), JSON.stringify(node).slice(0, 2000)).toEqual([0, 1, 2, 'notifications/tools/list_changed', 3, 'notifications/tools/list_changed', 5]);
+    expect(order(rust!), JSON.stringify(rust).slice(0, 2000)).toEqual(order(node!));
+    expect(JSON.stringify(beside(rust!))).toBe(JSON.stringify(beside(node!)));
+    const list = (at: number) => namesOf(rust!.find((line) => line.id === at));
+    expect(list(1)).toEqual(everyName().filter((name) => !grouped.includes(name)));
+    expect(list(3)).toEqual(everyName().filter((name) => !grouped.includes(name) || leanData().groups.hosts!.includes(name)));
+    expect(list(5)).toEqual(everyName().filter((name) => !leanData().groups.canvas!.includes(name)));
+  }, 120_000);
+
+  it('a client the lean data does not name gets every tool and no notice, on both alike', () => {
+    const requests: [string, Line][] = [['tools/list', {}], ['resources/read', { uri: 'deep://guides/hosts' }], ['tools/list', {}]];
+    const [node, rust] = (['node', 'rust'] as const).map((side) => deepLines(side, { name: lean.name, version: `${lean.version}.not` }, requests));
+    expect(JSON.stringify(rust)).toBe(JSON.stringify(node));
+    expect(rust!.map((line) => line.method ?? line.id)).toEqual([0, 1, 2, 3]);
+    expect(namesOf(rust![1])).toEqual(everyName());
+  }, 120_000);
+
+  it('OpenCode, whose model can read no guide itself, gets every tool on both', () => {
+    for (const side of ['node', 'rust'] as const) expect(namesOf(deepLines(side, { name: 'opencode', version: '1.14.0' }, [['tools/list', {}]])[1]), side).toEqual(everyName());
   }, 120_000);
 });

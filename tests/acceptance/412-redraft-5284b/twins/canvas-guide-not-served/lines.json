@@ -1,0 +1,12 @@
+{
+  "packages/hub/guides.json": [
+    {
+      "find": [
+        "  \"canvas\": {"
+      ],
+      "wrong": [
+        "  \"canvas-unserved\": {"
+      ]
+    }
+  ]
+}

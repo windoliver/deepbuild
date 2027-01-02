@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/mcp.ts": [
+    {
+      "find": [
+        "  const write = (message: Obj) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\\n`);"
+      ],
+      "wrong": [
+        "  const write = (message: Obj) => { if (message.method !== 'notifications/tools/list_changed') process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\\n`); };"
+      ]
+    }
+  ]
+}

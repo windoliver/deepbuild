@@ -1,0 +1,50 @@
+{
+ "clients": {
+  "pi": [
+   "1.4.0"
+  ]
+ },
+ "groups": {
+  "canvas": [
+   "deep_show",
+   "deep_kinds",
+   "deep_query",
+   "deep_job"
+  ],
+  "drive": [
+   "deep_drive"
+  ],
+  "hosts": [
+   "deep_root_plan"
+  ]
+ },
+ "guides": {
+  "canvas": [
+   "canvas"
+  ],
+  "film": [
+   "canvas"
+  ],
+  "game": [
+   "canvas"
+  ],
+  "app-drive": [
+   "drive"
+  ],
+  "hosts": [
+   "hosts"
+  ]
+ },
+ "uses": {
+  "deep_status": "Read where your session stands: the hub's gates; what each of your open tasks has left to prove; the checks the repo's spec names; your open asks, each with its state, its default and its deadline; your open items; and each of your claims with its runs, its verdict and any run that contradicts what you predicted.",
+  "deep_search": "Search your wiki, past decisions and the project's spec, and in your own session its open items and verdicts, read only; every hit names its source.",
+  "deep_ask": "Ask the person what only they can answer, a taste call or a choice, or raise a task only a person can do, naming the check that will prove it done. It waits for the answer and returns it, or says it is still waiting, with the ask's deadline and default.",
+  "deep_wait": "Keep waiting on an ask you raised, once deep_ask says it is still waiting.",
+  "deep_open_item": "Record what is still open on your task, such as a kind or a field a piece needs that does not exist, instead of working around it.",
+  "deep_claim": "Declare your task done at a commit, with what you expect each check to show before it runs; the checks then decide.",
+  "deep_evidence": "Attach a file from your working folder as evidence, stored by its hash.",
+  "deep_propose": "Propose a change you may not make yourself, such as to a wiki page, a rule, a check or a spec, with what it rests on; it waits in the person's inbox for them to make, so go on with the rest meanwhile.",
+  "deep_run": "Run a check the repo's spec names, for your claim at its commit; it answers with the run's outcome and its evidence once the run finishes.",
+  "deep_env": "Bring your worktree's own stack up, on ports leased to that worktree, ready only once its health route answers, or take it down; every process runs through the supervisor."
+ }
+}

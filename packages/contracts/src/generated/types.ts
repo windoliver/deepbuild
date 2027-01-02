@@ -3844,6 +3844,16 @@ export interface AdapterFactsV16 {
     conformance: AdapterFactsV16Text;
     entries: Array<AdapterFactsV16McpHandshakeEntry>;
   };
+  toolListChanged?: {
+    readBy: AdapterFactsV16Text;
+    client: string | null;
+    entries: Array<{
+      versions: Array<AdapterFactsV16Version>;
+      rereads: boolean | null;
+      modelReadsResources: boolean | null;
+      source: AdapterFactsV16Text;
+    }>;
+  };
 }
 
 export type AdapterFactsV2Text = string;
@@ -4171,6 +4181,16 @@ export interface AdapterFactsV2 {
       mcp_servers: boolean;
       readBy?: string;
     } };
+  };
+  toolListChanged?: {
+    readBy: AdapterFactsV2Text;
+    client: string | null;
+    entries: Array<{
+      versions: Array<AdapterFactsV2Version>;
+      rereads: boolean | null;
+      modelReadsResources: boolean | null;
+      source: AdapterFactsV2Text;
+    }>;
   };
 }
 
@@ -7369,6 +7389,16 @@ export interface AdapterFactsV9 {
     readBy: AdapterFactsV9Text;
     conformance: AdapterFactsV9Text;
     entries: Array<AdapterFactsV9McpHandshakeEntry>;
+  };
+  toolListChanged?: {
+    readBy: AdapterFactsV9Text;
+    client: string | null;
+    entries: Array<{
+      versions: Array<AdapterFactsV9Version>;
+      rereads: boolean | null;
+      modelReadsResources: boolean | null;
+      source: AdapterFactsV9Text;
+    }>;
   };
 }
 

@@ -9,7 +9,7 @@
 // fails when the guide drifts from what the checks state. It also writes each MCP server's `instructions`
 // and the tools marked to load up front (packages/hub/instructions.json, and the reading server's line), #2897.
 //   node scripts/skill.mjs
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -172,6 +172,8 @@ const GUIDES = {
   hosts: { title: 'Changing a host', order: 'A change that needs root on a host is the person\'s to run: write the script in your working folder, propose it with deep_root_plan with each step\'s undo, and wait for their answer; they run it with deep host run in their own terminal. Your own stack needs no root: deep_env runs it on ports leased to your worktree.', tools: ['deep_root_plan', 'deep_env'] },
 };
 
+const GUIDES_LINE = 'Before you draw a canvas document, read deep://guides/canvas, which holds the canvas working order, and for a film deep://guides/film or for a game deep://guides/game. Before you drive the app read deep://guides/app-drive, and before you change a host deep://guides/hosts. Reading a guide lists its tools.';
+
 function guides(rows) {
   return Object.fromEntries(Object.entries(GUIDES).map(([name, { title, order, tools }]) => {
     const nevers = [...new Set(tools.flatMap((tool) => naming(rows, tool).map((r) => `${r.block}, never: ${plain(r.never)}.`)))];
@@ -188,9 +190,6 @@ export function generate(rows = blocks()) {
   }
   const { version } = JSON.parse(readFileSync(join(ROOT, 'packages/hub/package.json'), 'utf8'));
   const used = rows.filter((r) => Object.keys(TOOLS).some((tool) => r.mcp.includes(`\`${tool}\``)));
-  // Every session reads the whole skill: a tool's line stands once, under the first block that names it.
-  const under = new Map();
-  const line = (tool, block) => (under.has(tool) ? `- ${tool}, as under ${under.get(tool)}.` : (under.set(tool, block), `- ${tool}. ${TOOLS[tool].use}`));
   const skill = [
     '---',
     'name: deepbuild',
@@ -200,20 +199,12 @@ export function generate(rows = blocks()) {
     '',
     '# DeepBuild',
     '',
-    'Your word is never evidence; only check results are. Nothing missing or unrun passes. You can\'t change checks or decisions, and no tool answers, decides or overrules. This skill says when to use each block and what it never does; each tool\'s schema says what it takes.',
+    'Your word is never evidence; only check results are. Nothing missing or unrun passes. You can\'t change checks or decisions, and no tool answers, decides or overrules. Each tool\'s description says when to use it, and its schema what it takes.',
     '',
     'Begin each task with deep_status, which shows where your session stands; read it once, since deep_run\'s answer is the run\'s outcome and no verdict appears until the checks are judged. Predict before you run: declare your claim with what you expect each check to show, then run the checks. Make each call once, never again with the same input. When the hub is unreachable, nothing was recorded; call again once it is back.',
     '',
-    ...used.flatMap((r) => {
-      const tools = Object.keys(TOOLS).filter((tool) => r.mcp.includes(`\`${tool}\``));
-      return [`## ${r.block}`, '', ...tools.map((tool) => line(tool, r.block)), '', `Never: ${plain(r.never)}.`, ''];
-    }),
-    // The canvas working order (#412; technical design, after the Building blocks table): what the tools can't teach.
-    '## Working on a canvas document',
+    GUIDES_LINE,
     '',
-    CANVAS_ORDER,
-    '',
-    // craft@1's checks (#409) are a guide (#2697): a session that makes no film never loads them.
     CRAFT_LINE,
     '',
   ].join('\n');
@@ -225,6 +216,26 @@ export function generate(rows = blocks()) {
  * names what a session calls next. Every other tool stays behind the client's search.
  */
 const UP_FRONT = ['deep_status'];
+const GROUPS = { canvas: ['deep_show', 'deep_kinds', 'deep_query', 'deep_job'], drive: ['deep_drive'], hosts: ['deep_root_plan'] };
+const GROUPED = Object.values(GROUPS).flat();
+const CORE = Object.keys(TOOLS).filter((tool) => !GROUPED.includes(tool));
+function rereadingClients() {
+  const clients = {};
+  for (const file of (existsSync(join(ROOT, 'adapters')) ? readdirSync(join(ROOT, 'adapters')) : []).filter((name) => name.endsWith('.facts.json')).sort()) {
+    const facts = JSON.parse(readFileSync(join(ROOT, 'adapters', file), 'utf8'));
+    const fact = facts.toolListChanged;
+    const bySearch = (facts.toolLoading?.entries ?? []).filter((entry) => entry.way === 'search').flatMap((entry) => entry.versions);
+    const versions = (fact?.entries ?? []).filter((entry) => entry.rereads === true && entry.modelReadsResources === true).flatMap((entry) => entry.versions).filter((version) => !bySearch.includes(version));
+    if (versions.length) clients[fact.client] = versions;
+  }
+  return clients;
+}
+function lean() {
+  const guidesOf = (group) => Object.keys(GUIDES).filter((guide) => GUIDES[guide].tools.some((tool) => GROUPS[group].includes(tool)));
+  const guides = {};
+  for (const group of Object.keys(GROUPS)) for (const guide of guidesOf(group)) (guides[guide] ??= []).push(group);
+  return { clients: rereadingClients(), groups: GROUPS, guides, uses: Object.fromEntries(CORE.map((tool) => [tool, TOOLS[tool].use])) };
+}
 /**
  * Each server's `instructions` on initialize (#2897), which a client that loads tools by search reads at a session's
  * start in place of the tool list: what the tools are for, when to look for them and which to call first. deep's names
@@ -240,6 +251,7 @@ function instructions(used) {
   });
   return {
     upFront: UP_FRONT,
+    lean: lean(),
     servers: {
       deep: [
         'DeepBuild records this session\'s work; only check results decide when it is done, never your word.',

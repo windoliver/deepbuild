@@ -1703,5 +1703,22 @@
         "request": "adapters/corpus/claude-code/2.1.332/mcp-initialize.json"
       }
     ]
+  },
+  "toolListChanged": {
+    "readBy": "deep mcp starts a client with its lean list, the core tools, and lists a group of the others on notifications/tools/list_changed (#5284), only when the client names itself by `client` at a version whose entry says it reads tools/list again and that its model reads a resource itself, since reading a guide is how a model asks for a group; any other client, and a version with false or null for either, keeps every tool",
+    "client": "claude-code",
+    "entries": [
+      {
+        "versions": [
+          "2.1.299",
+          "2.1.304",
+          "2.1.308",
+          "2.1.332"
+        ],
+        "rereads": true,
+        "modelReadsResources": null,
+        "source": "Claude Code 2.1.317's installed build, read Jan 1 2027: its MCP client logs \"Received tools/list_changed notification, refreshing tools\", drops that server's cached list and fetches it again, and names itself claude-code, as each recorded initialize here does (adapters/corpus/claude-code/<version>/mcp-initialize.json); code.claude.com/docs/en/mcp, Dynamic tool updates, read the same day, names no version where this changed, and 2.1.317 lies between the versions listed; whether its model reads a resource itself was not read, and it keeps every tool either way"
+      }
+    ]
   }
 }

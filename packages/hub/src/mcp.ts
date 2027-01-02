@@ -10,7 +10,7 @@ import net from 'node:net';
 import { dirname, join } from 'node:path';
 import { endpoint, hubAddress } from './paths.js';
 import { relaunchCollectingWithoutJit, shedStartup } from './settle.js';
-import { actionToolList, instructionsFor, nearest, toolList } from './tools.js';
+import { actionToolList, groupsOfGuide, groupsOfTool, instructionsFor, nearest, rereadsToolList, startList, toolList } from './tools.js';
 import { activePlant, line, nextBlock, refusal, startOf, type Refusal } from './wire.js';
 const { read, readdirSync, readFileSync, statSync } = process.getBuiltinModule('node:fs');
 
@@ -300,6 +300,13 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
   const calls: Promise<void>[] = [];
   const cancelled = new Set<string>();
   let opened = false;
+  let lean = false;
+  const open = new Set<string>();
+  const list = (groups: string[]) => {
+    const added = groups.filter((group) => !open.has(group));
+    for (const group of added) open.add(group);
+    if (lean && added.length) write({ method: 'notifications/tools/list_changed' });
+  };
   for await (const raw of requests()) {
     if (raw === null) {
       write({ id: null, error: { code: -32600, message: `A request line ran past ${CAP_TEXT}; it was dropped unread. Send each JSON-RPC message as one line of at most 16 MiB.` } });
@@ -333,7 +340,8 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
       case 'initialize':
         opened = true;
         await hub.named(params.clientInfo as Obj | undefined);
-        send({ id, result: { protocolVersion: handshake(params.protocolVersion), capabilities: { tools: {}, resources: {} }, serverInfo: { name: server, version: '0.0.0' }, instructions: instructionsFor(server) } });
+        lean = server === 'deep' && rereadsToolList(params.clientInfo as Obj | undefined);
+        send({ id, result: { protocolVersion: handshake(params.protocolVersion), capabilities: { tools: lean ? { listChanged: true } : {}, resources: {} }, serverInfo: { name: server, version: '0.0.0' }, instructions: instructionsFor(server) } });
         break;
       case 'server/discover':
         write({ id, result: { resultType: 'complete', supportedVersions: supported(), capabilities: { tools: {}, resources: {} }, _meta: { [`${META}serverInfo`]: { name: server, version: '0.0.0' } }, instructions: instructionsFor(server), ttlMs: 0, cacheScope: 'private' } });
@@ -344,7 +352,8 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
         break;
       case 'tools/list':
         // The hub's list while it can be reached, so what is listed is what its check holds a call to; else this build's.
-        send({ id, result: { tools: (server === 'deep' ? await new Hub().tools() : undefined) ?? tools() } });
+        const all = (server === 'deep' ? await new Hub().tools() : undefined) ?? tools();
+        send({ id, result: { tools: lean ? startList(all, open) : all } });
         setImmediate(shedStartup);
         break;
       case 'resources/list': {
@@ -359,7 +368,10 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
         if (server === 'deep' && (uri === 'deep://llms.txt' || guided)) {
           const text = guided ? guide(uri.slice('deep://guides/'.length))?.text : llmsText(process.cwd());
           if (text === undefined) send({ id, error: { code: alone ? -32602 : -32002, message: `No resource ${uri}; the guides are ${guideNames().map((name) => `deep://guides/${name}`).join(', ')}.` } });
-          else send({ id, result: { contents: [{ uri, mimeType: 'text/markdown', text }] } });
+          else {
+            send({ id, result: { contents: [{ uri, mimeType: 'text/markdown', text }] } });
+            if (guided) list(groupsOfGuide(uri.slice('deep://guides/'.length)));
+          }
           break;
         }
         const starters = server === 'deep' && uri.startsWith('deep://examples/');
@@ -376,6 +388,7 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
           send({ id, error: { code: -32602, message: near ? `No tool ${name}; call ${near} in place of it.` : `No tool ${name}; the tools are ${tools().map((t) => t.name).join(', ')}.` } });
           break;
         }
+        if (lean) list(groupsOfTool(name));
         // A call that waits, such as deep_wait, holds up no other call.
         calls.push(hub.call(name, params.arguments, id).then(({ ok, value }) => {
           if (cancelled.delete(JSON.stringify(id))) return;

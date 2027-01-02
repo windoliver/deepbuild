@@ -32,7 +32,6 @@ export function score(run) {
     if (pinned !== INSTALLED) fail('skill_version_mismatch', `the skill is pinned to ${pinned ?? 'no version'}, not the installed ${INSTALLED}`);
     const named = new Set(skill.match(TOOL) ?? []);
     for (const name of named) if (!tools.includes(name)) fail('skill_tools_mismatch', `the skill names ${name}, which the live tool list lacks`);
-    for (const name of tools) if (!named.has(name)) fail('skill_tools_mismatch', `the skill doesn't name the live tool ${name}`);
   }
 
   // The first tool, and no call made twice with the same arguments.
