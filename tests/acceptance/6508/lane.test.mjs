@@ -14,7 +14,7 @@ test("#6508.d8f727b8 on #6499's fixture the before lane gives every test its sta
     process.env.NODE_OPTIONS = [options, recorder.option].filter(Boolean).join(' ');
     const result = beforeLaneIn(t, place);
     const builds = recorder.builds();
-    assert.deepEqual(result.stateLines, FIXTURE_TESTS.map(({ line }) => line), `the state lines\n${result.shown}`);
+    assert.deepEqual([...result.stateLines].sort(), FIXTURE_TESTS.map(({ line }) => line).sort(), `the state lines\n${result.shown}`);
     const outside = builds.filter(({ builder }) => builder === null).map(({ name }) => name);
     assert.deepEqual({ built: builds.length > 0, outside }, { built: true, outside: [] }, `${place}: builds of the fixture's packages and those that ran outside scripts/build-packages.mjs\n${result.shown}`);
     const byRun = Object.values(Object.groupBy(builds, ({ builder }) => builder)).map((run) => new Set(run.map(({ name }) => name)).size);

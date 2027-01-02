@@ -208,10 +208,12 @@ export class StopReply {
     this.options.judging().lastMessage.set(meta.session, meta.fields?.last_assistant_message ?? '');
     if (meta.id > (this.claimed.get(meta.session) ?? '')) this.claimed.set(meta.session, meta.id);
   }
-  async unheld(meta: HookMeta, stepped: () => number): Promise<void> {
+  async unheld(meta: HookMeta, stepped: () => number): Promise<string | undefined> {
     const newer = () => (this.claimed.get(meta.session) ?? '') > meta.id;
     const judged = await this.options.schedule.queue(async () => (newer() ? undefined : this.options.judging().judging(meta))).catch(() => undefined);
-    if (judged?.claim) await this.turnEnd(meta, judged, ulidTime(meta.id) + stepped());
+    if (!judged?.claim) return undefined;
+    await this.turnEnd(meta, judged, ulidTime(meta.id) + stepped());
+    return judged.claim;
   }
   private async olderFailures(meta: HookMeta, claims: readonly string[], until: number, told: Set<string>): Promise<string | undefined> {
     const judging = this.options.judging();
