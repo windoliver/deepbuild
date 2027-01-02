@@ -1,0 +1,22 @@
+{
+  "crates/deep-show/src/maps.rs": [
+    {
+      "find": [
+        "                Some(f) => Err(unfit(\"asset_missing\", f)),"
+      ],
+      "wrong": [
+        "                Some(_) => Ok(None),"
+      ]
+    }
+  ],
+  "crates/deep-show/src/export/run.rs": [
+    {
+      "find": [
+        "        if let Some(blocked) = self.closure_blocks(&job.doc) {"
+      ],
+      "wrong": [
+        "        if let Some(blocked) = self.closure_blocks(&job.doc).filter(|b| b[\"code\"] != \"asset_missing\") {"
+      ]
+    }
+  ]
+}

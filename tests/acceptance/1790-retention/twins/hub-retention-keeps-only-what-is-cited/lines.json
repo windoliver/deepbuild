@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/retention.ts": [
+    {
+      "find": [
+        "  if (!o.keepNothing) for (const sha of await namedByRevisions(o, o.store.expiring().filter((sha) => !cited.has(sha) && !archived.has(sha)))) archived.add(sha);"
+      ],
+      "wrong": [
+        "  if (!o.keepNothing) for (const sha of await namedByRevisions(o, [])) archived.add(sha);"
+      ]
+    }
+  ]
+}
