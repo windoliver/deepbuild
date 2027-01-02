@@ -848,7 +848,7 @@ impl CanvasPanel {
             .flat_map(|p| p.layers.iter().map(move |l| (p, l)))
             .filter(|(p, l)| doc_of(p, l) == p.doc)
             .filter_map(|(p, l)| {
-                let view = self.view_of(p, l).filter(|v| !v.played.flat)?;
+                let view = self.view_of(p, l)?;
                 let reason = view.view.borrow().reason()?.recorded;
                 (view.reported.as_ref() != Some(&reason)).then(
                     || json!({"doc": p.doc, "rev": p.rev, "layer": l.layer, "reason": reason}),
@@ -1049,7 +1049,7 @@ impl Render for CanvasPanel {
                 let picture = self.pictured(p, l).and_then(|s| self.image(s));
                 layers.push((p.rect, sheet.filter(|_| at == 0), picture, name));
                 views.push(self.view_of(p, l).map(|v| {
-                    let why = v.view.borrow().reason().filter(|_| !v.played.flat);
+                    let why = v.view.borrow().reason();
                     let pictured = v.played.flat && !v.draws();
                     (v.view.clone(), why, v.layer.clone(), pictured)
                 }));
@@ -1166,7 +1166,7 @@ impl Render for CanvasPanel {
                                     }
                                     #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
                                     crate::canvas_fixture::painted_slot(_layer, &view.borrow());
-                                    if let Some(why) = why {
+                                    if let (Some(why), false) = (why, *pictured) {
                                         w.paint_quad(deep_shell::ui::fill(*panel, hover));
                                         let at = point(s.space(0), s.body.line + s.hairline);
                                         paint_label(
@@ -1178,8 +1178,8 @@ impl Render for CanvasPanel {
                                     }
                                 }
                                 let whole = match &views[i] {
-                                    Some((view, why, ..)) => {
-                                        why.is_none() && !view.borrow().draws_items()
+                                    Some((view, why, _, pictured)) => {
+                                        (why.is_none() || *pictured) && !view.borrow().draws_items()
                                     }
                                     None => true,
                                 };
@@ -1192,6 +1192,16 @@ impl Render for CanvasPanel {
                                         0,
                                         false,
                                     );
+                                }
+                                if let Some((_, Some(why), _, true)) = &views[i] {
+                                    let label = crate::text::body(why.shown.clone());
+                                    let tab = Bounds {
+                                        origin: panel.origin + point(px(0.), s.body.line),
+                                        size: size(measure(&label).width + s.space(1), s.body.line),
+                                    };
+                                    w.paint_quad(deep_shell::ui::fill(tab, hover));
+                                    let at = point(s.space(0), s.body.line + s.hairline);
+                                    paint_label(panel.origin + at, &label, muted, w);
                                 }
                                 if let Some(name) = name {
                                     w.paint_quad(quad(
