@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: source.test.ts builds deep-show with cargo, a second time in a copy of the checkout when the generator writes no guide there, and starts a hub and #26's agent stand-in with its deep mcp from packages/cli/dist, as tests/acceptance/2697 and tests/acceptance/26 do", "slow": ["source.test.ts"] }
