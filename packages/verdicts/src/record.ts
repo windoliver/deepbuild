@@ -19,11 +19,12 @@ export async function recordVerdict(record: RecordStore, verdict: Verdict, at: n
   // A verdict with reasons the core gave of its own names their codes (#2029), which verdict.made@2 carries.
   const why = verdict.why?.length ? { why: verdict.why.map((w) => ({ reason: w.reason, text: cut(w.text) })) } : {};
   const directives = verdict.directives?.length ? { directives: verdict.directives.map((d) => ({ file: cut(d.file), line: d.line, directive: cut(d.directive), hid: d.hid.map(cut) })) } : {};
+  const unproven = verdict.unproven?.length ? { unproven: verdict.unproven.map((u) => ({ doc: u.doc, entry: cut(u.entry), input: cut(u.input) })) } : {};
   const { log_pos } = await record.append(CORE, {
-    v: 'directives' in directives ? 3 : verdict.why?.length ? 2 : 1, id, kind: 'verdict.made', ts: at, subject: verdict.claim,
+    v: 'unproven' in unproven ? 4 : 'directives' in directives ? 3 : verdict.why?.length ? 2 : 1, id, kind: 'verdict.made', ts: at, subject: verdict.claim,
     data: {
       outcome: verdict.outcome, verdict: handle, claim: verdict.claim,
-      reasons: verdict.reasons.map(cut), ...why, ...directives,
+      reasons: verdict.reasons.map(cut), ...why, ...directives, ...unproven,
       requirements: verdict.requirements.map((r) => ({
         ...r, check: cut(r.check), smallest: r.smallest === null ? null : cut(r.smallest), points_to: r.points_to === null ? null : cut(r.points_to),
         runs: { ...r.runs, clean: Math.min(r.runs.clean, U16) },

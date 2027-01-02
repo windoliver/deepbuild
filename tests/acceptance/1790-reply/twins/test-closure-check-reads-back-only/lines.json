@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/verdict/closure.rs": [
+    {
+      "find": [
+        "const CHECK_COMPARES_INPUTS: bool = !cfg!(feature = \"test-closure-check-reads-back-only\");"
+      ],
+      "wrong": [
+        "const CHECK_COMPARES_INPUTS: bool = false;"
+      ]
+    }
+  ]
+}

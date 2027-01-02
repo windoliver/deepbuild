@@ -46,13 +46,14 @@ import { passesAt } from './review-passes.js';
 import type { CheckSpec } from '@deepbuild/conformance';
 import { type StackWant } from './stacks.js';
 import type { Admission } from './admission.js';
-import { docCheckIn, docCommand, docSpec } from './doc-checks.js';
+import { docCheckIn, docCommand, docSpec, withUnproven } from './doc-checks.js';
 import { ulid, type HookMeta } from './wire.js';
 import type { Live, Counter, LandsOn, Routes } from './session-types.js';
 import { DAY, sql, letters, COMPLETION_PROMPTS, unseenTools, type Obj, misjudged, watching, waitingOn, READS, OWN_TURN, writeApproved } from "./hub-shared.js";
 import type { StopJudgingOptions } from './stop-judging-options.js';
 export type { StopJudgingOptions } from './stop-judging-options.js';
 
+const compactsInTurn = (start: string) => `(json_extract(${start}.data, '$.source') IS 'compact' AND EXISTS (SELECT 1 FROM events q WHERE q.session_id = ${start}.session_id AND q.kind = 'user.ask' AND q.log_pos < ${start}.log_pos AND NOT (q.agent IN (${CHILD_PROMPT_AGENTS.map((a) => `'${sql(a)}'`).join(', ')}) AND json_extract(q.data, '$.from') = 'subagent') AND NOT EXISTS (SELECT 1 FROM events t WHERE t.session_id = q.session_id AND t.kind = 'agent.stop' AND json_extract(t.data, '$.child') IS NULL AND t.log_pos > q.log_pos AND t.log_pos < ${start}.log_pos)))`;
 const startsAfter = (start: string) => `(${start}.seq > p.seq OR (${start}.seq = p.seq AND ${start}.id > p.id) OR ((${start}.seq IS NULL OR p.seq IS NULL) AND ${start}.log_pos > p.log_pos))`;
 
 /** StopJudging: owns its domain state; services are resolved only when used. */
@@ -700,12 +701,12 @@ export class StopJudging {
    * A judged stop's size and scope (#324): measured and recorded as claim.sized; what it sends back once, or undefined.
    * A question that holds the send-back (#325) holds it too, and nothing is spent: sent back or asked once it's answered.
    */
-  async sizedAt(claim: string, meta: HookMeta, deadline: number): Promise<string | undefined> {
+  async sizedAt(claim: string, meta: HookMeta, deadline: number, reachedLater?: Promise<string[] | undefined>): Promise<string | undefined> {
     const c = this.claimScopes.get(claim);
     if (!c) return undefined;
     const requirements = [...(this.claimRequirements.get(claim)?.values() ?? [])];
     const holds = await this.questionHolds(meta.session).catch(() => false);
-    return this.options.services.sizing.atStop({ claim, ...c, session: meta.session, agent: meta.agent, requirements, reached: this.options.services.gate.reached(claim), holds, deadline }).catch(async (e: unknown) => {
+    return this.options.services.sizing.atStop({ claim, ...c, session: meta.session, agent: meta.agent, requirements, reached: reachedLater ? undefined : this.options.services.gate.reached(claim), reachedLater, holds, deadline }).catch(async (e: unknown) => {
       await this.options.events.appendReading(meta.session, meta.agent, `This stop's size and scope could not be read: ${e instanceof Error ? e.message : String(e)}`).catch(() => undefined);
       return undefined;
     });
@@ -1019,7 +1020,7 @@ export class StopJudging {
     return plantedVerdict({ raw: (q, p) => this.options.services.record.raw(q, p), agentOf: (session) => this.options.state().live.get(session)?.agent ?? this.options.state().sessions.get(session)?.agent, connection: (writer, extra) => this.options.events.connection(writer, extra), append: (connection, input) => this.options.events.append(connection, input), now: () => this.options.services.now(), expected: this.expected }, params);
   }
 
-  async runClaim(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: ClaimRequirement['score'] }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin }): Promise<void> {
+  async runClaim(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: ClaimRequirement['score'] }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin; wentOn?: () => Promise<boolean> }): Promise<void> {
     const at = this.options.services.now();
     this.letGo(r.session);
     const kept = { session: r.session, turn: this.options.state().live.get(r.session)?.turn, laned: false };
@@ -1140,7 +1141,7 @@ export class StopJudging {
       // with its output; passing, it proves nothing, as the agent's own checks never pass a claim.
       for (const command of told) checks.push({ check: command, approved: null, command, covers: [], depth: 'unit', on_base: 'passes', asserts: [], source: 'own' });
       if (told.length) this.told.set(r.claim, new Set(told));
-      const ran = await this.options.services.gate.stop({ session: r.session, claim: r.claim, task: r.task, cwd: r.cwd, base: r.base, changedSince: base, requirements, checks, stopAt: at, definition: r.definition, ...(r.joins ? { joins: true } : {}), ...(r.state ? { state: r.state } : {}), ...(host ? { host } : {}) });
+      const ran = await this.options.services.gate.stop({ session: r.session, claim: r.claim, task: r.task, cwd: r.cwd, base: r.base, changedSince: base, requirements, checks, stopAt: at, definition: r.definition, ...(r.joins ? { joins: true } : {}), ...(r.state ? { state: r.state } : {}), ...(host ? { host } : {}), ...(r.wentOn ? { wentOn: r.wentOn } : {}) });
       // The verdict is written beside the stop's reply, which waits for it only where it reads the record (#82).
       const written = this.judged(r.claim);
       this.verdictWrites.set(r.claim, written);
@@ -1318,7 +1319,7 @@ export class StopJudging {
     // A document check's key names the revisions it read (#1723).
     const docs = this.options.services.canvasSide.revisionsOf(claim);
     if (docs?.size) v = { ...v, key: { ...v.key, doc_revisions: [...docs].sort() } };
-    v = plantedStatusVerdict(misjudged(v, this.options.settings.plant), this.options.settings.plant, this.lastMessage.get(owner?.session_id ?? ''));
+    v = plantedStatusVerdict(misjudged(await withUnproven(this.options.services.record, claim, v), this.options.settings.plant), this.options.settings.plant, this.lastMessage.get(owner?.session_id ?? ''));
     const hash = verdictHash(v);
     if (held ? this.verdictsMade.get(claim) === hash : v.outcome === 'PASS') { this.options.services.gate.written(claim, turn); return; }
     try {
@@ -1346,8 +1347,8 @@ export class StopJudging {
   private async passedBefore(claim: string): Promise<Verdict | undefined> {
     const [row] = (await this.options.services.record.raw(`SELECT e.data AS data, v.outcome AS outcome FROM verdicts v JOIN events e ON e.id = v.id WHERE v.claim_id = ? ORDER BY v.created DESC LIMIT 1`, [claim.slice(6)])) as { data: string; outcome: string }[];
     if (row?.outcome !== 'PASS') return undefined;
-    const d = JSON.parse(row.data) as Pick<Verdict, 'outcome' | 'reasons' | 'requirements' | 'smallest' | 'commit' | 'key' | 'why'> & { points_to: string | null };
-    return { ...d, claim, points_to: d.points_to === null ? null : JSON.parse(d.points_to) as Verdict['points_to'], stale: false, checks: [], open_items: [], send_backs: [], fix_tasks: [], asks: [], contradictions: [] };
+    const d = JSON.parse(row.data) as Pick<Verdict, 'outcome' | 'reasons' | 'requirements' | 'smallest' | 'commit' | 'key' | 'why' | 'unproven'> & { points_to: string | null };
+    return { ...d, claim, unproven: d.unproven ?? [], points_to: d.points_to === null ? null : JSON.parse(d.points_to) as Verdict['points_to'], stale: false, checks: [], open_items: [], send_backs: [], fix_tasks: [], asks: [], contradictions: [] };
   }
 
   /**
@@ -1462,14 +1463,15 @@ export class StopJudging {
     // The newest prompt stands for the turn's: a mid-turn message after the one that opened a task reads, until
     // the next prompt, as a prompt that opened none.
     const [prompt] = session ? await this.options.services.record.raw(`SELECT json_extract(data, '$.from') AS f, json_extract(data, '$.tasks[0]') AS task, log_pos, CAST(seq AS TEXT) AS seq, id FROM events WHERE session_id = ? AND kind = 'user.ask' AND NOT (agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(data, '$.from') = 'subagent') ORDER BY log_pos DESC LIMIT 1`, [session, ...CHILD_PROMPT_AGENTS]).catch(() => []) as { f: string | null; task: string | null; log_pos: number; seq: string | null; id: string }[] : [];
-    const [started] = prompt ? await this.options.services.record.raw(`SELECT 1 AS one FROM events s JOIN events p ON p.log_pos = ? WHERE s.session_id = ? AND s.kind = 'session.start' AND ${startsAfter('s')} LIMIT 1`, [prompt.log_pos, session]).catch(() => []) as { one: number }[] : [];
-    // The turn's work since its last boundary (its prompt, its last stop or a start), so a turn a hub restart
-    // interrupted is judged at its stop as the rule reads it (#83): a tool call, and one that may have changed code.
-    const [boundary] = session ? await this.options.services.record.raw(`SELECT MAX(log_pos) AS at FROM events e WHERE e.session_id = ? AND e.kind IN ('user.ask', 'agent.stop', 'session.start') AND ${OWN_TURN} AND NOT (e.kind = 'session.start' AND EXISTS (SELECT 1 FROM events p WHERE p.session_id = e.session_id AND p.kind = 'user.ask' AND p.log_pos < e.log_pos AND NOT (p.agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(p.data, '$.from') = 'subagent') AND NOT ${startsAfter('e')})) AND NOT (e.kind = 'user.ask' AND e.agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(e.data, '$.from') = 'subagent')`, [session, ...CHILD_PROMPT_AGENTS, ...CHILD_PROMPT_AGENTS]).catch(() => []) as { at: number | null }[] : [];
+    const [started] = prompt ? await this.options.services.record.raw(`SELECT 1 AS one FROM events s JOIN events p ON p.log_pos = ? WHERE s.session_id = ? AND s.kind = 'session.start' AND ${startsAfter('s')} AND NOT ${compactsInTurn('s')} LIMIT 1`, [prompt.log_pos, session]).catch(() => []) as { one: number }[] : [];
+    // The turn's work since its prompt, its last stop or a start (a compaction inside the turn is none), so a turn a
+    // hub restart interrupted is judged at its stop as the rule reads it (#83): a call, and one that may change code.
+    const [boundary] = session ? await this.options.services.record.raw(`SELECT MAX(log_pos) AS at FROM events e WHERE e.session_id = ? AND e.kind IN ('user.ask', 'agent.stop', 'session.start') AND ${OWN_TURN} AND NOT (e.kind = 'session.start' AND EXISTS (SELECT 1 FROM events p WHERE p.session_id = e.session_id AND p.kind = 'user.ask' AND p.log_pos < e.log_pos AND NOT (p.agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(p.data, '$.from') = 'subagent') AND NOT ${startsAfter('e')})) AND NOT (e.kind = 'session.start' AND ${compactsInTurn('e')}) AND NOT (e.kind = 'user.ask' AND e.agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(e.data, '$.from') = 'subagent')`, [session, ...CHILD_PROMPT_AGENTS, ...CHILD_PROMPT_AGENTS]).catch(() => []) as { at: number | null }[] : [];
     const calls = boundary?.at !== null && boundary?.at !== undefined ? (await this.options.services.record.raw(`SELECT json_extract(data, '$.kind') AS k FROM events WHERE session_id = ? AND kind = 'tool.after' AND log_pos > ?`, [session, boundary.at]).catch(() => [])) as { k: string | null }[] : [];
+    const [ended] = prompt ? await this.options.services.record.raw(`SELECT 1 AS one FROM events e WHERE e.session_id = ? AND e.kind = 'agent.stop' AND ${OWN_TURN} AND e.log_pos > ? LIMIT 1`, [session, prompt.log_pos]).catch(() => []) as { one: number }[] : [];
     const count = this.counters.get(session) ?? {
       msgs: row?.msg === null || row?.msg === undefined ? 0 : Number(row.msg) + 1, turns: 0, worked: calls.length > 0, changed: calls.some((c) => !READS.has(String(c.k))),
-      ...(prompt ? { prompt: { person: prompt.f === 'person', opened: prompt.task !== null }, fresh: started !== undefined, promptAt: prompt.seq === null ? undefined : { seq: prompt.seq, id: prompt.id } } : {}),
+      ...(prompt ? { prompt: { person: prompt.f === 'person', opened: prompt.task !== null }, fresh: started !== undefined, inTurn: ended === undefined, promptAt: prompt.seq === null ? undefined : { seq: prompt.seq, id: prompt.id } } : {}),
     };
     this.counters.set(session, count);
     return count;
@@ -1478,6 +1480,9 @@ export class StopJudging {
   async stopReply(meta: HookMeta, until: number, r: Routes, stepped: () => number): Promise<{ context?: string; block?: string; message?: string }> {
     return this.reply.stopReply(meta, until, r, stepped);
   }
-  unheld(meta: HookMeta, stepped: () => number): Promise<void> { return this.reply.unheld(meta, stepped); }
+  async unheld(meta: HookMeta, stepped: () => number): Promise<void> {
+    const claim = await this.reply.unheld(meta, stepped);
+    if (claim) await this.sizedAt(claim, meta, 0, this.lanes.get(claim)?.then(() => this.options.services.gate.reached(claim), () => undefined));
+  }
   claimedAt(meta: HookMeta): void { this.reply.claimedAt(meta); }
 }

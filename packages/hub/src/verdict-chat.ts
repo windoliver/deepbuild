@@ -1,8 +1,8 @@
 // The verdict in the chat and status from the record (#83; design: The verdict in the chat). A claim's line is read
 // from the record's claims, verdicts and runs tables, never from the agent's words; a status question typed into a
 // session is answered from the same tables and the session's row, with no model call.
-import { SLOT_WAIT } from '@deepbuild/readings';
-import { LINE_WIDTH, verdictLine, type LineRequirement, type LineState, type Outcome, type Result } from '@deepbuild/verdicts';
+import { SLOT_WAIT, WENT_ON } from '@deepbuild/readings';
+import { LINE_WIDTH, verdictLine, type LineRequirement, type LineState, type Outcome, type Result, type Unproven } from '@deepbuild/verdicts';
 import { activePlant } from './plant.js';
 import { resumeCommand } from './socket-adapters.js';
 import { elapsed } from './promises.js';
@@ -44,7 +44,7 @@ export async function claimState(query: Query, id: string, expected: ReadonlyMap
   // A check proven on a stand-in (#874) says so on the receipt.
   const stoodIn = new Set(requirements.filter((r) => typeof r.check === 'string' && r.stand_in).map((r) => String(r.check)));
   const runs = (await query(`SELECT id, check_id, commit_sha, ended, outcome, tests_run, json_extract(needs, '$.expected_ms') AS expected_ms FROM runs WHERE claim_id = '${sql(id)}' ORDER BY started`)) as { id: string; check_id: string; commit_sha: string | null; ended: number | null; outcome: string | null; tests_run: number | null; expected_ms: number | null }[];
-  const [verdict] = (await query(`SELECT outcome, requirements, smallest, points_to, reasons, created FROM verdicts WHERE claim_id = '${sql(id)}' AND stale = 0 ORDER BY created DESC LIMIT 1`)) as { outcome: string; requirements: string; smallest: string | null; points_to: string | null; reasons: string | null; created: number }[];
+  const [verdict] = (await query(`SELECT outcome, requirements, smallest, points_to, reasons, created, (SELECT json_extract(e.data, '$.unproven') FROM events e WHERE e.id = verdicts.id) AS unproven FROM verdicts WHERE claim_id = '${sql(id)}' AND stale = 0 ORDER BY created DESC LIMIT 1`)) as { outcome: string; requirements: string; smallest: string | null; points_to: string | null; reasons: string | null; created: number; unproven: string | null }[];
   const going = runs.filter((r) => r.ended === null).map((r) => ({ check: r.check_id, about_s: expected.get(`run:${r.id}`) ?? (r.expected_ms === null ? null : r.expected_ms / 1000) }));
   const running = [...going, ...starting.filter((s) => !going.some((r) => r.check === s.check))];
   // Its checks held in their places (#965): the newest record of each place, while it neither started nor gave way.
@@ -82,7 +82,7 @@ export async function claimState(query: Query, id: string, expected: ReadonlyMap
     const why = verdict.outcome === 'BLOCKED' ? (JSON.parse(verdict.reasons ?? '[]') as string[]).find((reason) => !reason.endsWith(': runs still to come')) : undefined;
     const smallest = verdict.smallest ?? why?.replace(': inherited: also', ' also').replace(/: \(run\)$/, '') ?? null;
     const cause = smallest || verdict.points_to ? { cause: { smallest, points_to: framesOf(verdict.points_to) } } : {};
-    state = { outcome: verdict.outcome as Outcome, requirements: reqs, round: claim.round ?? 1, running, ...(queued.length ? { queued } : {}), ...(held.length ? { held } : {}), ...(tests ? { tests } : {}), ...cause };
+    state = { outcome: verdict.outcome as Outcome, requirements: reqs, round: claim.round ?? 1, running, ...(queued.length ? { queued } : {}), ...(held.length ? { held } : {}), ...(verdict.outcome === 'INCONCLUSIVE' && (JSON.parse(verdict.reasons ?? '[]') as string[]).includes(WENT_ON) ? { unchecked: WENT_ON } : {}), ...(tests ? { tests } : {}), ...cause };
   } else {
     const seen = new Set(own.map((r) => r.check_id));
     const passed = new Set(checks.filter((c) => c.outcome === 'passed' && !unproved.has(c.check)).map((c) => c.check));
@@ -92,6 +92,7 @@ export async function claimState(query: Query, id: string, expected: ReadonlyMap
   if (verdict) state.unseen = await unseenCalls(query, JSON.parse(verdict.requirements) as Obj[]);
   // A call that spent one of its definition's held-out variants (#3229) is named on the line, whatever the verdict.
   if (verdict) state.spent = await spentBy(query, claim.subject_ref, requirements);
+  if (verdict?.unproven) state.unproven = JSON.parse(verdict.unproven) as Unproven[];
   // The receipt is the address of the claim's page, its session's page at the claim, the session's ID cut to its first
   // 8 as the app shortens it, so it fits the line (#1460); deep open takes it.
   if (claim.session_id) state.receipt = `session/${claim.session_id.slice(0, 8)}/${claim.id.replace(/^claim:/, '')}`;

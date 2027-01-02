@@ -220,6 +220,7 @@ export interface VerdictAsk {
 }
 /** verdict.made's key. */
 export interface VerdictKey { commit: string; doc_revisions: string[]; check_digests: string[]; state_digests: string[]; environment: string; tools: string[] }
+export interface Unproven { doc: string; entry: string; input: string }
 export interface Verdict {
   claim: string;
   commit: string;
@@ -230,6 +231,7 @@ export interface Verdict {
   /** The reasons the core gave it of its own, each by its code (verdict.reason@1) with its sentence among `reasons` (#2029). */
   why?: { reason: string; text: string }[];
   directives?: { file: string; line: number; directive: string; hid: string[] }[];
+  unproven?: Unproven[];
   checks: CheckResult[];
   requirements: RequirementOutcome[];
   smallest: string | null;

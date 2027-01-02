@@ -17,6 +17,7 @@ import { derivedId, refusal, signature, type Draft, type HookMeta, type Hunk, ty
 
 const TOOL_KINDS = ['shell', 'read', 'edit', 'write', 'search', 'fetch', 'mcp', 'unknown'];
 const FROM = ['person', 'scheduled', 'subagent', 'session', 'channel', 'continuation', 'unknown'];
+const START_SOURCES = ['startup', 'resume', 'clear', 'compact'];
 const ASKS = ['tool', 'plan', 'question', 'mode'];
 const ATTENTION = ['working', 'waiting', 'finished'];
 /**
@@ -363,6 +364,10 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
       if (typeof mapped.parent === 'string' && mapped.parent) {
         data.parent = mapped.parent;
         v = 4;
+      }
+      if (START_SOURCES.includes(str(mapped.source))) {
+        data.source = mapped.source;
+        v = 5;
       }
       break;
     case 'session.end':

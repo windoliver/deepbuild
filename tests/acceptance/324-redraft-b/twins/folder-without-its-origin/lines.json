@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/size.ts": [
+    {
+      "find": [
+        "    if (name && !top.has(name) && !folders.some((x) => x.name === name)) folders.push({ name, from: f.path });"
+      ],
+      "wrong": [
+        "    if (name && !top.has(name) && !folders.some((x) => x.name === name)) folders.push({ name, from: name });"
+      ]
+    }
+  ]
+}

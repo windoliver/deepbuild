@@ -5,7 +5,7 @@
         "    if (!this.o.kept) return true;"
       ],
       "wrong": [
-        "    return true;"
+        "    if (!this.o.kept || runs.length >= 0) return true;"
       ]
     }
   ]

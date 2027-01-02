@@ -3,8 +3,6 @@
 //! laid out by `deep_canvas_effects::particles::pack`. It stands beside the shipped graph
 //! `particles.sparks@1`, which keeps drawing items that use none of #449's fields.
 
-use std::sync::mpsc;
-
 use deep_canvas_effects::particles::pack::SLOTS;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
@@ -160,14 +158,8 @@ impl Closed {
         self.dispatch(&mut enc, &group, count, None);
         enc.copy_buffer_to_buffer(&out, 0, &back, 0, size);
         deep_gpu::readback::submit(&device.device, &device.queue, enc);
-        let (tx, rx) = mpsc::channel();
-        back.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
+        back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         let _ = deep_gpu::wait::poll(d, "closed::columns");
-        if !matches!(rx.try_recv(), Ok(Ok(()))) {
-            return Vec::new();
-        }
         let floats = back
             .slice(..)
             .get_mapped_range()
