@@ -520,7 +520,7 @@ impl Hub<'_> {
         let doc = self
             .panel_doc(panel)
             .ok_or_else(|| json!({"code": "unknown_panel"}))?;
-        if let Some(blocked) = self.closure_blocks(&doc) {
+        if let Some(blocked) = self.closure_blocks(&doc, None) {
             return Err(blocked);
         }
         let rev = (self.current(&doc).map(|r| r.doc.clone()))

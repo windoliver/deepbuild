@@ -286,7 +286,11 @@ pub(crate) fn named_by_hash(doc: &Value) -> Named {
 }
 
 pub(crate) fn file_at(doc: &Value, path: &str) -> Option<String> {
-    let mut files = named_by_hash(doc).files.into_iter();
+    let Named { files, given } = named_by_hash(doc);
+    let given = given.into_iter().filter(|given| given.as_a_file);
+    let mut files = files
+        .into_iter()
+        .chain(given.map(|given| (given.path, given.sha256)));
     let found = files.find(|(at, _)| matches!(at.strip_prefix(path), Some("" | "/sha256")));
     found.map(|(_, sha)| sha)
 }

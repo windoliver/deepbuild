@@ -18,6 +18,7 @@ use deep_canvas::stored::is_name;
 use serde_json::{json, Value};
 
 use crate::evidence;
+use crate::export::Job;
 use crate::extended::{named_by_hash, named_in, Given, Named};
 use crate::hub::{Claim, Hub, PatchCall, Planted, Requirement, Show};
 
@@ -38,6 +39,7 @@ pub(crate) struct Closures {
     pub(crate) held_to_files: Cell<bool>,
     histories: BTreeMap<String, History>,
     insides: RefCell<BTreeMap<String, Arc<Inside>>>,
+    pub(super) read_back: RefCell<BTreeMap<String, bool>>,
 }
 
 #[derive(Default)]
@@ -650,10 +652,9 @@ impl Hub<'_> {
         }
     }
 
-    fn closure_withholds(&self, id: &str) -> Vec<Value> {
-        let stale = self.closure_stale(id).into_iter();
-        let stale = stale.map(|m| stale_issue(id, &m));
-        stale.chain(self.evaluated_entries_gone(id)).collect()
+    fn closure_stale_issues(&self, id: &str) -> Vec<Value> {
+        let stale = self.closure_stale(id);
+        stale.iter().map(|m| stale_issue(id, m)).collect()
     }
 
     pub(crate) fn unproven_inputs(&mut self, id: &str) -> Vec<Value> {
@@ -679,9 +680,16 @@ impl Hub<'_> {
         verdict
     }
 
-    pub(crate) fn closure_blocks(&mut self, doc: &str) -> Option<Value> {
+    pub(crate) fn closure_blocks(&mut self, doc: &str, job: Option<&Job>) -> Option<Value> {
         self.closure_enter(doc);
-        let issues = self.closure_withholds(doc);
+        self.closures.read_back.borrow_mut().clear();
+        let mut issues = self.closure_stale_issues(doc);
+        if job.is_none_or(|job| job.codec != "gltf") {
+            let track = job.map(|job| job.track.clone());
+            let track = track.filter(|track| !track.is_empty());
+            let track = track.unwrap_or_else(|| self.track_json(doc));
+            issues.extend(self.evaluated_entries_gone(doc, &track));
+        }
         let first = issues.first()?;
         let code = &first["code"];
         if *code != "asset_missing" {
@@ -700,7 +708,8 @@ impl Hub<'_> {
         let mut out = Vec::new();
         for doc in &c.deliverables {
             self.closure_enter(doc);
-            out.extend(self.closure_withholds(doc));
+            out.extend(self.closure_stale_issues(doc));
+            out.extend(self.evaluated_entries_gone(doc, &self.track_json(doc)));
         }
         out
     }
@@ -766,7 +775,8 @@ impl Hub<'_> {
             let marks = self.closure_stale(doc);
             issues.extend(marks.iter().map(|m| stale_issue(doc, m)));
             blocked.extend(self.closure_unknown(doc));
-            blocked.extend(self.entries_gone((doc.as_str(), current.doc), &listed, false));
+            let track = self.track_json(doc);
+            blocked.extend(self.entries_gone((doc.as_str(), current.doc), &listed, &track, false));
         }
         let result = match (blocked.is_empty() && read > 0, issues.is_empty()) {
             (false, _) => "BLOCKED",
