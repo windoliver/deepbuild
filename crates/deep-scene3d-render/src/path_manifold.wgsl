@@ -78,6 +78,8 @@ struct MfHeld {
 };
 
 var<private> mf_held: u32;
+var<private> mf_holdable: u32;
+var<private> mf_window: u32;
 var<private> mf_held_hits: array<MfHeld, MF_HELD>;
 
 fn mf_reflects(chain: MfChain, i: u32) -> bool {
@@ -139,6 +141,15 @@ fn mf_vertex(inst: u32, prim: u32, bary: vec2<f32>, o2w: mat4x3<f32>, w2o: mat4x
     return out;
 }
 
+fn mf_ball_of(inst: u32) -> vec4<f32> {
+    for (var k = 0u; k < min(params.caustics.z, 4u); k++) {
+        if params.casters[k] == inst {
+            return params.caster_at[k];
+        }
+    }
+    return vec4<f32>(0.0);
+}
+
 fn mf_met(inst: u32, leaving: vec3<f32>, along: vec3<f32>, inside: bool) -> MfVertex {
     var out: MfVertex;
     let len = length(along);
@@ -146,8 +157,24 @@ fn mf_met(inst: u32, leaving: vec3<f32>, along: vec3<f32>, inside: bool) -> MfVe
         return out;
     }
     let d = along / len;
+    let near = MF_NEAR * max(max(abs(leaving.x), abs(leaving.y)), max(abs(leaving.z), 1.0));
+    var far = 1e30;
+    let ball = mf_ball_of(inst);
+    if ball.w > 0.0 {
+        let reach = ball.w * (1.0 + MF_SAME) + near;
+        let oc = leaving - ball.xyz;
+        let b = dot(oc, d);
+        let disc = b * b - (dot(oc, oc) - reach * reach);
+        if disc < 0.0 {
+            return out;
+        }
+        far = -b + sqrt(disc);
+        if far <= near {
+            return out;
+        }
+    }
     var rq: ray_query;
-    rayQueryInitialize(&rq, scene_as, RayDesc(FORCE_NO_OPAQUE, 0xffu, MF_NEAR, 1e30, leaving, d));
+    rayQueryInitialize(&rq, scene_as, RayDesc(FORCE_NO_OPAQUE, 0xffu, near, far, leaving, d));
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
         if c.instance_custom_data == inst {
