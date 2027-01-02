@@ -1100,12 +1100,16 @@ fn rover(honked: bool) -> Value {
 }
 
 fn rover_in_place_of_its_still(honked: bool) -> Option<Vec<u8>> {
-    let mut stage = Stage::open(if honked { "honked" } else { "quiet" }, None, false);
+    in_place_of_its_still(if honked { "honked" } else { "quiet" }, rover(honked))
+}
+
+fn in_place_of_its_still(name: &str, shown: Value) -> Option<Vec<u8>> {
+    let mut stage = Stage::open(name, None, false);
     let still = stage.inked_all_over(30);
     stage.present(("rover", Some("rover")), std::slice::from_ref(&still));
     let held = stage.until(|stage, _| stage.pages().first().map(|image| image.id));
     let held = held.expect("the still is painted");
-    let mut played = stage.played(&rover(honked));
+    let mut played = stage.played(&shown);
     played["picture"] = still["picture"].clone();
     stage.present(("rover", Some("rover")), &[played]);
     let page = |stage: &mut Stage| {
@@ -1119,6 +1123,8 @@ fn rover_in_place_of_its_still(honked: bool) -> Option<Vec<u8>> {
         stage.until(|_, _| Some(()));
         last = page(&mut stage).or(last);
     }
+    println!("PROBE {name}: painted a page {}, pages {}", last.is_some(), stage.pages().len());
+    println!("PROBE {name}: REFUSED {:?}", stage.refused());
     last
 }
 
@@ -1135,5 +1141,115 @@ fn a_page_that_steps_logic_items_is_painted_in_place_of_its_still_and_honks_on_i
     assert!(
         rung > 0,
         "the logic step reads the honk, and the horn's ring is drawn"
+impl Stage {
+    fn refused(&mut self) -> Vec<Value> {
+        let panel = self.panel.clone();
+        self.cx.update(|cx| panel.read(cx).refused())
+    }
+
+    fn paints_a_tab_over_its_pictures(&mut self) -> bool {
+        let quarter = (SIDES[0] * SIDES[1] / 4.0) as f32;
+        let painted = self.cx.update_window(self.window, |_, window, _| {
+            let beside: Vec<_> = (window.scene().iter())
+                .filter(|p| !matches!(p.paint, Paint::Image { .. }))
+                .map(|p| p.visible().size)
+                .collect();
+            !beside.is_empty() && beside.iter().all(|s| s.width.0 * s.height.0 < quarter)
+        });
+        painted.expect("the window is open")
+    }
+}
+
+#[test]
+fn a_page_the_app_cannot_draw_keeps_its_picture_and_says_why_it_stays_still() {
+    let mut stage = Stage::open("refused", None, false);
+    let still = stage.inked_all_over(30);
+    stage.present(("a", Some("a")), std::slice::from_ref(&still));
+    let held = stage.until(|stage, _| stage.pages().first().map(|image| image.id));
+    let held = held.expect("the still is painted");
+    assert!(
+        !stage.paints_a_tab_over_its_pictures(),
+        "the still alone is painted"
     );
+    let mut needs_logic = standing(20.0);
+    needs_logic["requires"]["modules"]["logic"] = json!("^1");
+    let mut played = stage.played(&needs_logic);
+    played["picture"] = still["picture"].clone();
+    stage.present(("a", Some("a")), &[played]);
+    let refused = stage.until(|stage, _| Some(stage.refused()).filter(|r| !r.is_empty()));
+    let refused = refused.expect("the page the app cannot draw is recorded as refused");
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert_eq!(refused[0]["doc"], "a");
+    assert_eq!(refused[0]["layer"], "main");
+    assert_eq!(refused[0]["reason"], "module_missing: logic");
+    let said = stage.until(|stage, _| stage.paints_a_tab_over_its_pictures().then_some(()));
+    assert!(
+        said.is_some(),
+        "why it stays still is painted in a tab over the panel"
+    );
+    let pages = stage.pages();
+    assert!(
+        pages.iter().any(|image| image.id == held),
+        "the still picture stays under it"
+    );
+}
+
+fn lamp_figure(keyed: bool) -> Value {
+    let mut figure = json!({
+        "format": 1, "profile": "figure", "title": "A lamp a key lights", "description": "A figure whose lamp a key lights.",
+        "size": [640, 360], "seed": 6519, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+        "requires": {"modules": {"input": "^1", "marks2d": "^1"}},
+        "controls": {
+            "moves": {"kind": "actions", "class": "document", "label": "Moves", "role": "application",
+                "actions": {"jump": {"keys": ["Space"]}}},
+            "lamp": {"kind": "press", "class": "document", "label": "Lamp", "role": "button",
+                "default": 0, "keys": {"l": 1}},
+        },
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                "params": {"projection": "orthographic", "target": [320, 180, 0], "view_width": 640}},
+            "field": {"id": "field", "kind": "rect@1", "name": "Field", "order": "a1",
+                "params": {"box": [0, 0, 640, 360], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+            "glow": {"id": "glow", "kind": "circle@1", "name": "Glow", "order": "a2", "at": {"pos": [320, 180, 0]},
+                "params": {"center": [0, 0], "r": 60, "paint": {"fill": {"role": "accent"}}}},
+        },
+        "drivers": {"lit": {"target": "items/glow/adjust/opacity", "expr": "v", "vars": {"v": "controls/lamp/value"}}},
+    });
+    if keyed {
+        figure["track"] = json!([{"t": HONKED_AT, "seq": 0, "control": "lamp", "value": 1,
+            "writer": "you", "serial": 3}]);
+    }
+    figure
+}
+
+fn without(mut page: Value, path: &[&str]) -> Value {
+    let (last, parents) = path.split_last().expect("a path");
+    let mut at = &mut page;
+    for key in parents {
+        at = &mut at[*key];
+    }
+    at.as_object_mut().expect("an object").remove(*last);
+    page
+}
+
+#[test]
+fn probe_which_part_keeps_a_page_still() {
+    let rover = rover(false);
+    let lamp = lamp_figure(false);
+    let cases = [
+        ("rover", rover.clone()),
+        ("rover-no-camera", without(without(rover.clone(), &["camera"]), &["items", "cam"])),
+        ("rover-no-controls", without(rover.clone(), &["controls"])),
+        ("rover-no-transport", without(rover.clone(), &["transport"])),
+        ("lamp", lamp.clone()),
+        ("lamp-no-camera", without(without(lamp.clone(), &["camera"]), &["items", "cam"])),
+        ("lamp-no-controls", without(without(lamp.clone(), &["controls"]), &["drivers"])),
+        ("lamp-no-transport", without(lamp.clone(), &["transport"])),
+        ("lamp-no-profile", without(lamp, &["profile"])),
+        ("standing", standing(20.0)),
+    ];
+    for (name, page) in cases {
+        let painted = in_place_of_its_still(name, page).is_some();
+        println!("PROBE-CASE {name} painted {painted}");
+    }
 }
