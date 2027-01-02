@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOLT, BOLT_PLACES, BRACKET, BRACKET_PLACE, matrixOf } from './assembly.ts';
 import {
-  AC, agreementFailures, apply, closedFormFailures, failedFaceFailures, flattenFailures, IDENTITY, inMesh, invertRigid, keepFailures, MM, multiply, placedBoxFailures,
+  agreementFailures, apply, closedFormFailures, failedFaceFailures, flattenFailures, IDENTITY, inMesh, invertRigid, keepFailures, MM, multiply, placedBoxFailures,
   readGlb, servoFailures, surfaceFailures, type Gltf, type Line, type Mat4, type Vec3,
 } from './judge.ts';
 
@@ -53,8 +53,8 @@ const part = (id: string, volume: number, area: number, measured: number, target
 const BOX_TARGET = 0.001 * Math.hypot(2, 3, 4) * MM;
 const boxReport = (): Line => ({ parts: [part('box', 24e-9, 52e-6, 0, BOX_TARGET)] });
 
-describe(`${AC[1]} planted twins of the servo's judgement`, () => {
-  it(`${AC[1]} a box body whose mesh holds its exact volume passes, and the planted report with exact.volume 1% high fails the volume bound`, () => {
+describe(`planted twins of the servo's judgement`, () => {
+  it(`a box body whose mesh holds its exact volume passes, and the planted report with exact.volume 1% high fails the volume bound`, () => {
     const mesh = glb([[box([0, 0, 0], [2, 3, 4])]], [{ name: 'box', mesh: 0 }]);
     expect(servoFailures(mesh, boxReport())).toEqual([]);
     const planted = boxReport();
@@ -63,15 +63,15 @@ describe(`${AC[1]} planted twins of the servo's judgement`, () => {
   });
 });
 
-describe(`${AC[2]} planted twins of BRepMesh_IncrementalMesh_Test's rule`, () => {
-  it(`${AC[2]} the exact box passes, and the planted box with one vertex 10 µm off its faces fails the on-surface rule`, () => {
+describe(`planted twins of BRepMesh_IncrementalMesh_Test's rule`, () => {
+  it(`the exact box passes, and the planted box with one vertex 10 µm off its faces fails the on-surface rule`, () => {
     expect(surfaceFailures('box', glb([[box([0, 0, 0], [2, 3, 4])]], [{ name: 'box', mesh: 0 }]), boxReport())).toEqual([]);
     const b = box([0, 0, 0], [2, 3, 4]);
     b.positions[7] = [b.positions[7]![0] + 1e-5, b.positions[7]![1], b.positions[7]![2]];
     expect(surfaceFailures('box', glb([[b]], [{ name: 'box', mesh: 0 }]), boxReport()).join('\n')).toMatch(/off the exact surface/);
   });
 
-  it(`${AC[2]} a fine sphere passes, and the planted coarse sphere fails on a centroid past the target`, () => {
+  it(`a fine sphere passes, and the planted coarse sphere fails on a centroid past the target`, () => {
     const target = 0.001 * Math.hypot(4, 4, 4) * MM;
     const report = { parts: [part('sphere', (4 / 3) * Math.PI * 8e-9, 16 * Math.PI * 1e-6, target, target)] };
     expect(surfaceFailures('sphere', glb([[sphere(2, 96, 48)]], [{ name: 'sphere', mesh: 0 }]), report)).toEqual([]);
@@ -79,8 +79,8 @@ describe(`${AC[2]} planted twins of BRepMesh_IncrementalMesh_Test's rule`, () =>
   });
 });
 
-describe(`${AC[3]} planted twins of the failed-face judgement`, () => {
-  it(`${AC[3]} a failure naming the body and its face with no mesh passes, and the planted done, a failure naming no face, and a failure that wrote a mesh fail`, () => {
+describe(`planted twins of the failed-face judgement`, () => {
+  it(`a failure naming the body and its face with no mesh passes, and the planted done, a failure naming no face, and a failure that wrote a mesh fail`, () => {
     expect(failedFaceFailures({ status: 'failed', check: 'tessellate.faces', reason: 'the body body_0\'s face body_0#f3 has no triangulation' }, 0, 0)).toEqual([]);
     expect(failedFaceFailures({ status: 'done', outputs: { mesh: { sha256: 'a'.repeat(64) } } }, 0, 1).length).toBeGreaterThan(0);
     expect(failedFaceFailures({ status: 'failed', reason: 'the body body_0 failed' }, 0, 0).join('\n')).toMatch(/face/);
@@ -88,8 +88,8 @@ describe(`${AC[3]} planted twins of the failed-face judgement`, () => {
   });
 });
 
-describe(`${AC[7]} planted twins of the plate's closed form`, () => {
-  it(`${AC[7]} exact.area (24 − π) mm² and volume 0 pass, and the planted area 1e-3 high, as at usd-brep's default accuracy, fails`, () => {
+describe(`planted twins of the plate's closed form`, () => {
+  it(`exact.area (24 − π) mm² and volume 0 pass, and the planted area 1e-3 high, as at usd-brep's default accuracy, fails`, () => {
     const right = part('plate', 0, (24 - Math.PI) * 1e-6, 0, 0, false);
     expect(closedFormFailures('plate_with_hole', right)).toEqual([]);
     const planted = part('plate', 0, (24 - Math.PI) * 1e-6 * (1 + 1e-3), 0, 0, false);
@@ -97,8 +97,8 @@ describe(`${AC[7]} planted twins of the plate's closed form`, () => {
   });
 });
 
-describe(`${AC[8]} planted twins of the tools' agreement`, () => {
-  it(`${AC[8]} two equal runs of the box agree, and the planted second tool with exact.area 1.4% high disagrees`, () => {
+describe(`planted twins of the tools' agreement`, () => {
+  it(`two equal runs of the box agree, and the planted second tool with exact.area 1.4% high disagrees`, () => {
     const mesh = glb([[box([0, 0, 0], [2, 3, 4])]], [{ name: 'box', mesh: 0 }]);
     const a = { tool: 'occt@8.0.1', mesh, report: boxReport() };
     expect(agreementFailures('box.brep', a, { tool: 'usd-brep@1.0.0', mesh, report: boxReport() })).toEqual([]);
@@ -108,7 +108,7 @@ describe(`${AC[8]} planted twins of the tools' agreement`, () => {
   });
 });
 
-describe(`${AC[9]} planted twins of the assembly judgement`, () => {
+describe(`planted twins of the assembly judgement`, () => {
   const places = BOLT_PLACES.map(matrixOf);
   const occurrences = [{ part: 'bracket' as const, place: matrixOf(BRACKET_PLACE) }, ...places.map((place) => ({ part: 'bolt' as const, place }))];
   const localBolt = box(BOLT.min, BOLT.max);
@@ -120,7 +120,7 @@ describe(`${AC[9]} planted twins of the assembly judgement`, () => {
   );
   const right = places.map(nodeMatrix);
 
-  it(`${AC[9]} keep with one shared bolt mesh at the file's placements passes; the planted four meshes, and the planted fourth bolt left unturned, fail`, () => {
+  it(`keep with one shared bolt mesh at the file's placements passes; the planted four meshes, and the planted fourth bolt left unturned, fail`, () => {
     const mesh = keep(right, true);
     expect([...keepFailures(mesh, occurrences), ...placedBoxFailures(mesh, /bolt/i, BOLT.min, BOLT.max, places)]).toEqual([]);
     expect(keepFailures(keep(right, false), occurrences).join('\n')).toMatch(/not one shared mesh/);
@@ -128,7 +128,7 @@ describe(`${AC[9]} planted twins of the assembly judgement`, () => {
     expect(keepFailures(keep(unturned, true), occurrences).join('\n')).toMatch(/placements/);
   });
 
-  it(`${AC[9]} flatten as one node of five primitives passes, and the planted five nodes fail`, () => {
+  it(`flatten as one node of five primitives passes, and the planted five nodes fail`, () => {
     const prims = [box(BRACKET.min, BRACKET.max), ...places.map((p) => box(BOLT.min, BOLT.max, placedPoint(p)))];
     const report = { parts: ['bracket', 'bolt', 'bolt_1', 'bolt_2', 'bolt_3'].map((id) => ({ id })) };
     expect(flattenFailures(glb([prims], [{ name: 'bracket_assembly', mesh: 0 }]), report)).toEqual([]);
