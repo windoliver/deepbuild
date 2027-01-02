@@ -1071,7 +1071,7 @@ export class GateRunner {
     const loop = { origin: reading?.origin, due: reading?.due ?? null, background, starter: reading?.starter ?? null };
     const slow = c ? [...c.entries.values()].filter((e) => e.lane === 'slow' && !e.runs.length && !e.running && !e.waiting && !e.group && !e.stale && !end.placed?.has(e)) : [];
     const looping = AUTOMATIC.has(loop.origin ?? '') && plant !== 'starts-on-every-green-stop';
-    const starter = loop.starter === 'claim' && plant === 'holds-claim-stop-for-loop' ? null : loop.starter;
+    const starter = loop.starter === 'claim' ? null : loop.starter;
     const writes: Promise<void>[] = [];
     const person = loop.origin === 'person' || loop.origin === 'app' || reading?.starter === 'answer';
     for (const e of slow) e.personOpened = person;

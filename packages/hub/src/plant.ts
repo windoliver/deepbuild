@@ -439,7 +439,7 @@ const PLANTS: readonly string[] = names;
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;
   if (!PLANTS.includes(value)) throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
-  return undefined;
+  return value as Plant;
 }
 
 const plantedStatuses = (text: string | undefined): string[] => [...(text ?? '').matchAll(/\u001b\]7501;(?:[^\u0007\u001b]*:)?state=([a-z]+)/g)].map((m) => m[1]!);
