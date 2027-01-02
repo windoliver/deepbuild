@@ -80,8 +80,7 @@ fn box_field(lo: [f64; 3], hi: [f64; 3]) -> Field {
     Field { n: N, values }
 }
 
-#[test]
-fn the_sdf_fallback_shades_a_flat_wall_without_steps_between_neighbouring_pixels() {
+fn withheld_gpu() -> Gpu {
     let withheld = Startup {
         withhold: vec!["ray_query"],
         verdicts: Verdicts {
@@ -90,9 +89,14 @@ fn the_sdf_fallback_shades_a_flat_wall_without_steps_between_neighbouring_pixels
         },
         ..Default::default()
     };
-    let gpu = Gpu::start(Backend::Gpu, &withheld)
+    Gpu::start(Backend::Gpu, &withheld)
         .map_err(|r| r.reason)
-        .expect("this test runs on the machine's GPU");
+        .expect("this test runs on the machine's GPU")
+}
+
+#[test]
+fn the_sdf_fallback_shades_a_flat_wall_without_steps_between_neighbouring_pixels() {
+    let gpu = withheld_gpu();
     let device = gpu.device();
     let mut renderer = Renderer::new(&device, Planted::default());
     let scene = niche();
@@ -127,4 +131,52 @@ fn the_sdf_fallback_shades_a_flat_wall_without_steps_between_neighbouring_pixels
         steps.len(),
         &steps[..steps.len().min(8)]
     );
+}
+
+fn kinks(profile: &[f64]) -> f64 {
+    let curve: Vec<f64> = profile
+        .windows(3)
+        .map(|w| w[0] - 2.0 * w[1] + w[2])
+        .collect();
+    let rough: Vec<f64> = curve
+        .windows(9)
+        .map(|w| w[4] - w.iter().sum::<f64>() / 9.0)
+        .collect();
+    let mean = rough.iter().sum::<f64>() / rough.len() as f64;
+    let spread = rough.iter().map(|r| (r - mean).powi(2)).sum::<f64>() / rough.len() as f64;
+    spread.sqrt() / (profile.iter().sum::<f64>() / profile.len() as f64)
+}
+
+#[test]
+fn the_sdf_fallback_draws_no_lines_along_the_walls_in_the_linear_frame() {
+    let gpu = withheld_gpu();
+    let device = gpu.device();
+    let mut renderer = Renderer::new(&device, Planted::default());
+    let scene = niche();
+    draw_offscreen(&device, &mut renderer, &scene, &look(), None).expect("a frame read back");
+    assert_eq!(renderer.rays.receipt.light(), "sdf_fallback");
+    let linear = renderer
+        .read_pre_tone(&device)
+        .expect("the linear frame read back");
+    let side = ((linear.len() / 16) as f64).sqrt() as usize;
+    assert_eq!(side * side * 16, linear.len(), "the linear frame is square");
+    let green = |x: usize, y: usize| {
+        let o = (y * side + x) * 16 + 4;
+        f64::from(f32::from_le_bytes(linear[o..o + 4].try_into().unwrap()))
+    };
+    let (edge, band) = (side / 32, side / 8);
+    let across: Vec<usize> = (edge..side - edge).collect();
+    let middle: Vec<usize> = (side / 2 - band / 2..side / 2 + band / 2).collect();
+    let mean =
+        |f: &dyn Fn(usize) -> f64| middle.iter().map(|&m| f(m)).sum::<f64>() / middle.len() as f64;
+    let columns: Vec<f64> = across.iter().map(|&x| mean(&|y| green(x, y))).collect();
+    let rows: Vec<f64> = across.iter().map(|&y| mean(&|x| green(x, y))).collect();
+    let (along_x, along_y) = (kinks(&columns), kinks(&rows));
+    println!("KINKS4015 columns {along_x:.3e} rows {along_y:.3e}");
+    for (name, k) in [("columns", along_x), ("rows", along_y)] {
+        assert!(
+            k < 9.0e-4,
+            "the fallback's {name} across the wall's middle band bend at single pixels by {k:.3e} of their mean, at or over 9e-4: straight lines along the walls"
+        );
+    }
 }
