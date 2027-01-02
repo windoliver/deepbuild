@@ -520,9 +520,10 @@ fn a_shot_films_through_a_lens_keyed_from_its_default() {
             "keyed": true}});
         scene["channels"] = json!({"zoom": {"target": "items/cam/params/fov", "type": "f32",
             "keys": {"a": {"t": "0s", "value": angle}, "b": {"t": "1s", "value": angle}}}});
-        let mut side = open(&evidence, json!([]), &json!([]));
-        wrote(&mut side, json!({ "document": scene }), "presented");
-        drawn_back(&mut side, "0.5s", [320, 180])
+        let filmed = |side: &mut Side| drawn_back(side, "0.5s", [320, 180]);
+        let [first, again] = document_and_reopened(&evidence, &json!([]), scene, &[], filmed);
+        assert_eq!(first, again, "{angle}");
+        first
     });
     assert_ne!(wide, near);
 }

@@ -151,7 +151,8 @@ fn a_shot_films_through_a_lens_keyed_from_the_default_its_form_leaves_out() {
     let [left_out, written] = [("lens-left-out", left_out), ("lens-written", filmed)]
         .map(|(name, film)| drawn(name, &film, &[(SECOND, false)]).remove(0))
         .map(|told| told.camera.expect("the frame's camera").scale);
-    assert_eq!(left_out, written);
+    let hundredths = |scale: f64| (scale * 100.0).round() / 100.0;
+    assert_eq!([left_out, written].map(hundredths), [181.48, 181.48]);
 }
 
 #[test]

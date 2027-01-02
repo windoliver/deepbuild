@@ -500,11 +500,15 @@ mod tests {
             let items = doc["items"].as_object().cloned().unwrap_or_default();
             let verbs = |_: &str| Some(entry.clone());
             lower(&doc, &items, "kit", &list, &verbs, None)
-                .map(|lowered| lowered.sections["channels"].clone())
+                .map(|lowered| {
+                    let channels = lowered.sections["channels"].as_object();
+                    let one = channels.and_then(|all| all.values().next());
+                    one.expect("a channel")["keys"]["k0001"]["value"].clone()
+                })
                 .map_err(|refusals| refusals.into_iter().map(|r| r.what).collect::<Vec<_>>())
         };
-        let written = landed(json!({"center": [0, 0], "r": 20}));
-        assert!(written.is_ok(), "{written:?}");
-        assert_eq!(landed(json!({"r": 20})), written);
+        for params in [json!({"center": [0, 0], "r": 20}), json!({"r": 20})] {
+            assert_eq!(landed(params.clone()), Ok(json!(0.35)), "{params}");
+        }
     }
 }

@@ -635,7 +635,12 @@ fn an_extrude_has_the_same_true_shape_with_its_bevel_written_as_none_or_left_out
 #[test]
 fn a_tube_has_the_same_true_shape_with_its_default_radius_written_or_left_out() {
     let path = json!([[0, 0, 0], [0, 1, 0]]);
-    let written = both("tube@1", json!({"path": path, "radius": 0.05})).0;
-    let left_out = both("tube@1", json!({"path": path})).0;
-    assert_eq!(left_out.true_shape, written.true_shape);
+    let shape = json!([{"capsules": {"path": path, "radius": 0.05}}]);
+    for params in [
+        json!({"path": path, "radius": 0.05}),
+        json!({"path": path}),
+    ] {
+        let built = both("tube@1", params.clone()).0;
+        assert_eq!(json!(built.true_shape), shape, "{params}");
+    }
 }
