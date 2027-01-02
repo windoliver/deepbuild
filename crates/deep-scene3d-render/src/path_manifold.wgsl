@@ -6,6 +6,7 @@ const MF_TRIES: u32 = 8u;
 const MF_TOLERANCE: f32 = 1e-4;
 const MF_SAME: f32 = 1e-2;
 const MF_NEAR: f32 = 1e-5;
+const MF_SPACINGS: f32 = 5e-7;
 const MF_CUT_HITS: u32 = 1u;
 
 struct MfVertex {
@@ -157,7 +158,7 @@ fn mf_met(inst: u32, leaving: vec3<f32>, along: vec3<f32>, inside: bool) -> MfVe
         return out;
     }
     let d = along / len;
-    let near = MF_NEAR * max(max(abs(leaving.x), abs(leaving.y)), max(abs(leaving.z), 1.0));
+    let near = max(MF_NEAR, MF_SPACINGS * max(max(abs(leaving.x), abs(leaving.y)), abs(leaving.z)));
     var far = 1e30;
     let ball = mf_ball_of(inst);
     if ball.w > 0.0 {
