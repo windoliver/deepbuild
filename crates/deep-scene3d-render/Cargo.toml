@@ -270,6 +270,10 @@ path = "../../tests/acceptance/2658/resting.rs"
 name = "acceptance_5788_guard"
 path = "../../tests/acceptance/5788/guard.rs"
 
+[[test]]
+name = "acceptance_6635_shared_device"
+path = "../../tests/acceptance/6635/shared_device.rs"
+
 [features]
 without-edge-filter = []
 without-indirect-history = []

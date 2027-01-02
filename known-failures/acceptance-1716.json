@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1716/floor.test.ts › #1716 the floor is unchanged: a cite the model paraphrased, or a run it never made, is still sent back › #1716.322b7615 a planted session that ran `git log --oneline -1` and cites `git log` at its stop is sent back, naming `git log`",
+      "note": "",
+      "reason": "retired by #1716: the first draft reads an empty Stop reply on main since #1833 (mac1716c): its world, #669's frozen checkout, approves no check, and the hub holds a stop only in a repo whose checks are approved; called directly, the floor still sends both cites back. tests/acceptance/1716-redraft-322b7615-b/ and tests/acceptance/1716-redraft-322b7615-c/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1716-redraft-322b7615-b, passing in Mac run mac1716g at ff447d9960 on main 98ab1d8ddb; 1716-redraft-322b7615-c, passing in Mac run mac1716h at fd212ef726 on main d9d324236c; both 2027-01-02, each planted fault red on its own test alone)",
+      "redraft": "tests/acceptance/1716-redraft-322b7615-c/floor.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1716/floor.test.ts › #1716 the floor is unchanged: a cite the model paraphrased, or a run it never made, is still sent back › #1716.322b7615 a planted session that ran `npm test` and never `vitest run`, and cites `vitest run` at its stop, is sent back, naming `vitest run`",
+      "note": "",
+      "reason": "retired by #1716: the first draft reads an empty Stop reply on main since #1833 (mac1716c): its world, #669's frozen checkout, approves no check, and the hub holds a stop only in a repo whose checks are approved; called directly, the floor still sends both cites back. tests/acceptance/1716-redraft-322b7615-b/ and tests/acceptance/1716-redraft-322b7615-c/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1716-redraft-322b7615-b, passing in Mac run mac1716g at ff447d9960 on main 98ab1d8ddb; 1716-redraft-322b7615-c, passing in Mac run mac1716h at fd212ef726 on main d9d324236c; both 2027-01-02, each planted fault red on its own test alone)",
+      "redraft": "tests/acceptance/1716-redraft-322b7615-c/floor.test.ts"
+    }
+  ]
+}

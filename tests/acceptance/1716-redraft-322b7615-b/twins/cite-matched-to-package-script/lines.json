@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/floor.ts": [
+    {
+      "find": [
+        "    const run = runs.find((r) => cite === r.command) ?? runs.find((r) => cite.startsWith(`${r.command} `));"
+      ],
+      "wrong": [
+        "    const run = runs.find((r) => cite === r.command) ?? runs.find((r) => cite.startsWith(`${r.command} `)) ?? runs.find((r) => scriptOf(checkout, r.command)?.trim() === cite);"
+      ]
+    }
+  ]
+}

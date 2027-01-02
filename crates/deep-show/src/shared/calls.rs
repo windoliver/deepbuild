@@ -211,6 +211,9 @@ impl Hub<'_> {
             return Outcome::Refused(vec![issue]);
         }
         self.take_lost(&call.doc, &writer, reply);
+        if call.refused {
+            return Outcome::Refused(Vec::new());
+        }
         // A writer's quota: patches applied in the second before this check, the bytes a message
         // carries and the documents it writes; the items its layer holds are counted below.
         let quota = session
@@ -1179,7 +1182,7 @@ impl Hub<'_> {
         if !blocked.is_empty() {
             reply.insert("blocked".into(), Value::Array(blocked));
         }
-        if self.issue_reply(&issues, &mut reply) {
+        if self.issue_reply(&issues, &mut reply) || show.refused {
             return refused_reply(reply, &issues, show.check);
         }
 
@@ -1393,7 +1396,7 @@ impl Hub<'_> {
                     let Call::Patch(p) = &calls[i] else {
                         unreachable!("only patches are queued")
                     };
-                    replies[i] = self.patch(p, Some(self.scenario.at[i]), free_at);
+                    replies[i] = self.patch_with_closure(p, Some(self.scenario.at[i]), free_at);
                     // Over its quota with a coalesce key, a patch whose key a later patch of its
                     // writer's carries is superseded by that one instead.
                     let over = replies[i]["issues"]

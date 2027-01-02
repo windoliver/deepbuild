@@ -1,0 +1,1 @@
+{"alone":true,"why":"binary: setup-entry.test.ts starts real hubs from packages/cli/dist and runs deep setup and deep-hook from target/debug","slow":["setup-entry.test.ts"]}

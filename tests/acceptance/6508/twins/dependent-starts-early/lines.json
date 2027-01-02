@@ -1,0 +1,8 @@
+{
+  "scripts/build-packages.mjs": [
+    {
+      "find": ["    if ([...needs.get(folder)].some((other) => !built.has(other))) continue;"],
+      "wrong": ["    if ([...needs.get(folder)].some((other) => !built.has(other) && !running.has(other))) continue;"]
+    }
+  ]
+}

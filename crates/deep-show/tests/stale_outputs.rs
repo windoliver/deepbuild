@@ -136,6 +136,136 @@ fn a_verdict_names_an_output_whose_input_cannot_be_shown_and_keeps_its_result() 
     assert_eq!(unknown["unproven"], named, "{unknown}");
 }
 
+fn stale_in_the_reply(side: &mut Side, document: &Value) -> Value {
+    let call = json!({"call": "deep_show", "session": "alpha", "doc": DOC, "document": document});
+    side.line(json!({"call": call}))["reply"]["stale"].take()
+}
+
+#[test]
+fn a_shown_revision_replies_with_each_stale_output_once_and_its_job_in_the_order_they_must_run() {
+    let evidence = Store::new("1790-stale-reply");
+    let mut side = open(&evidence, json!([]));
+    let jobs = json!({
+        "zinc": {"tool": "stub", "version": "1.0.0", "input": {"one": hash_of("a"), "two": hash_of("b")}},
+        "iron": {"tool": "stub", "version": "2.0.0", "input": "zinc"},
+        "gold": {"tool": "stub", "version": "3.0.0", "input": "iron"}
+    });
+    let made_from = |one: &str, two: &str| {
+        let mut board = board_made_from(&hash_of("e"));
+        let license = board["assets"]["source"]["license"].clone();
+        let held = |sha: &str| json!({"sha256": hash_of(sha), "license": license});
+        board["assets"] = json!({"one": held(one), "two": held(two)});
+        for (name, sha) in [("zinc", "c"), ("iron", "d"), ("gold", "f")] {
+            board["assets"][name] = held(sha);
+            board["assets"][name]["made_by"] = jobs[name].clone();
+        }
+        board
+    };
+    let first = made_from("a", "b");
+    assert_eq!(stale_in_the_reply(&mut side, &first), json!([]));
+
+    let row = |name: &str| json!({"entry": name, "job": jobs[name]});
+    let in_order = json!([row("zinc"), row("iron"), row("gold")]);
+    let swapped = made_from("1", "2");
+    assert_eq!(stale_in_the_reply(&mut side, &swapped), in_order);
+
+    assert_eq!(stale_in_the_reply(&mut side, &first), json!([]));
+}
+
+fn move_the_card(mut patch: Value) -> Value {
+    let op = json!({"op": "set", "id": "card", "path": "items/card/params/box", "value": [4, 4, 40, 40]});
+    patch["doc"] = json!(DOC);
+    patch["reason"] = json!("move the card");
+    patch["ops"] = json!([op]);
+    patch
+}
+
+fn moving_the_card(side: &mut Side, patch: Value) -> Value {
+    let patch = move_the_card(patch);
+    let call = json!({"call": "deep_show", "session": "alpha", "doc": DOC, "patch": patch});
+    side.line(json!({"call": call}))["reply"].take()
+}
+
+#[test]
+fn an_applied_patch_replies_with_the_stale_outputs_and_a_dry_run_with_no_list() {
+    let evidence = Store::new("1790-stale-patch-reply");
+    let mut side = open(&evidence, json!([]));
+    shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
+    let swapped = board_made_from(&hash_of("b"));
+    shown_as_recorded(&mut side, swapped.clone());
+
+    let trial = json!({"patch": "01JB1790P00000000000000031", "base": 2, "dry_run": true});
+    let tried = moving_the_card(&mut side, trial);
+    assert_eq!(tried["dry_run"], true, "{tried}");
+    assert!(tried.get("stale").is_none(), "{tried}");
+
+    let move_it = json!({"patch": "01JB1790P00000000000000032", "base": 2});
+    let moved = moving_the_card(&mut side, move_it);
+    assert_eq!(moved["outcome"], "applied", "{moved}");
+    let job = &swapped["assets"]["output"]["made_by"];
+    assert_eq!(
+        moved["stale"],
+        json!([{"entry": "output", "job": job}]),
+        "{moved}"
+    );
+    assert!(moved["closure"].is_string(), "{moved}");
+}
+
+fn sent(field: &str, value: Value) -> Value {
+    let mut call = json!({"call": "deep_show", "at": 0, "session": "sess-alpha", "doc": DOC});
+    call[field] = value;
+    call
+}
+
+#[test]
+fn a_run_lists_the_stale_outputs_of_each_revision_it_makes_though_the_panel_is_hidden() {
+    let clock = json!({"refresh_hz": 60, "lead": 0, "check": 0});
+    for clock in [None, Some(clock)] {
+        let evidence = Store::new("1790-stale-hidden");
+        let swapped = board_made_from(&hash_of("b"));
+        let patch = json!({"patch": "01JB1790P00000000000000041", "base": 2});
+        let calls = json!([
+            sent("document", board_made_from(&hash_of("a"))),
+            sent("document", swapped.clone()),
+            sent("patch", move_the_card(patch))
+        ]);
+        let mut scenario = common::scenario(&evidence.0, &[DOC], calls);
+        scenario["panels"]["main"]["visible"] = json!(false);
+        if let Some(clock) = clock {
+            scenario["clock"] = clock;
+        }
+        let replies = common::replies(&scenario);
+        let outcomes: Vec<&Value> = replies.iter().map(|r| &r["outcome"]).collect();
+        let expected = ["not_presented", "not_presented", "applied"];
+        assert_eq!(outcomes, expected, "{replies:?}");
+        let row = json!({"entry": "output", "job": swapped["assets"]["output"]["made_by"]});
+        let listed: Vec<&Value> = replies.iter().map(|r| &r["stale"]).collect();
+        assert_eq!(listed, [&json!([]), &json!([row]), &json!([row])]);
+        assert!(
+            replies.iter().all(|r| r["closure"].is_string()),
+            "{replies:?}"
+        );
+    }
+}
+
+#[test]
+fn a_patch_whose_save_failed_does_not_reply_with_the_listing_or_the_list_of_the_revision_before() {
+    let evidence = Store::new("1790-stale-unsaved");
+    let patch = json!({"patch": "01JB1790P00000000000000051", "base": 2});
+    let calls = json!([
+        sent("document", board_made_from(&hash_of("a"))),
+        sent("document", board_made_from(&hash_of("b"))),
+        sent("patch", move_the_card(patch))
+    ]);
+    let mut scenario = common::scenario(&evidence.0, &[DOC], calls);
+    scenario["fault"] = json!({"layer_file_fails": "01JB1790P00000000000000051"});
+    let replies = common::replies(&scenario);
+    assert_eq!(replies[1]["stale"][0]["entry"], "output", "{replies:?}");
+    for field in ["stale", "closure"] {
+        assert!(replies[2].get(field).is_none(), "{}", replies[2]);
+    }
+}
+
 fn forget(evidence: &Store, hash: &str) {
     std::fs::remove_file(evidence.0.join(&hash[..2]).join(&hash[2..])).expect("removed");
 }
