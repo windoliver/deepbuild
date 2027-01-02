@@ -747,7 +747,9 @@ impl Hub<'_> {
             // The check ran before the writer's layer was migrated and stored: `read` takes the
             // stored revision's notices when asked.
             notices: OnceCell::new(),
-            hash: admitted.as_ref().map_or_else(OnceCell::new, minted::Admitted::hash),
+            hash: admitted
+                .as_ref()
+                .map_or_else(OnceCell::new, minted::Admitted::hash),
             current_at,
         };
         if self.commit(&call.doc, next, session, &recorded_by(&call.via), &achieved) {

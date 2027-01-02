@@ -296,7 +296,10 @@ fn a_picture_on_a_page_covers_its_own_solid_and_not_the_edges_of_others() {
 fn a_printed_scale_of_classes_lists_its_legend_whether_or_not_its_default_place_is_written() {
     let sheet = json!({"size": "a4", "landscape": true, "margin": 10, "dpi": 300});
     let classes = json!({"type": "classes", "breaks": [1.5], "closed": "left", "roles": ["term_bright_black", "ink"], "missing": {"role": "ground", "label": "No data"}});
-    for (name, at) in [("absent", None), ("written", Some(json!({"pos": [0, 0, 0]})))] {
+    for (name, at) in [
+        ("absent", None),
+        ("written", Some(json!({"pos": [0, 0, 0]}))),
+    ] {
         let root = common::root(&format!("1372-legend-{name}"));
         let mut scale = item("scale@1", "classes", "a2", classes.clone());
         scale["parent"] = json!("page");
@@ -322,6 +325,10 @@ fn a_printed_scale_of_classes_lists_its_legend_whether_or_not_its_default_place_
             .filter(|e| e["kind"] == "legend")
             .map(|e| &e["item"])
             .collect();
-        assert_eq!(legends, ["classes"], "{name}: its legend is listed: {reply}");
+        assert_eq!(
+            legends,
+            ["classes"],
+            "{name}: its legend is listed: {reply}"
+        );
     }
 }
