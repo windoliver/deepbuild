@@ -140,7 +140,16 @@ fn lamp_hit(row: u32, share: f32, ray: Ray, left: Left, reach: Reach) -> vec3<f3
     if lh.pdf <= 0.0 {
         return vec3<f32>(0.0);
     }
-    let holds = mf_cuts(MF_CUT_HITS) && (li.pos.w == K_SUN || lamp_weight(li, mf_from, mf_from_n) > 0.0) && mf_held < MF_HELD;
+    let holds = mf_cuts(MF_CUT_HITS) && (li.pos.w == K_SUN || lamp_weight(li, mf_from, mf_from_n) > 0.0);
+    if holds {
+        let order = mf_holdable;
+        mf_holdable += 1u;
+        if order < mf_window || order >= mf_window + MF_HELD {
+            return vec3<f32>(0.0);
+        }
+    } else if mf_window > 0u {
+        return vec3<f32>(0.0);
+    }
     let clear = lit(ray.o, ray.d, lh.t * 0.9999, li.info.y, reach.depth, reach.sample, reach.arrived, reach.casters, reach.enclosed);
     if clear.through.x <= 0.0 {
         return vec3<f32>(0.0);
@@ -178,14 +187,24 @@ fn crosses(nd: Node, o: vec3<f32>, inv: vec3<f32>) -> bool {
 }
 
 fn lamps_hit(ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
-    mf_held = 0u;
-    var l = lamps_met(ray, left, reach);
-    if USES_CAUSTICS {
-        for (var i = 0u; i < mf_held; i++) {
-            let h = mf_held_hits[i];
-            l += h.light * mf_naive_share(lights[h.row], ray, h.reach, h.chance);
+    var l = vec3<f32>(0.0);
+    mf_window = 0u;
+    loop {
+        mf_held = 0u;
+        mf_holdable = 0u;
+        l += lamps_met(ray, left, reach);
+        if USES_CAUSTICS {
+            for (var i = 0u; i < mf_held; i++) {
+                let h = mf_held_hits[i];
+                l += h.light * mf_naive_share(lights[h.row], ray, h.reach, h.chance);
+            }
         }
+        if mf_holdable <= mf_window + MF_HELD {
+            break;
+        }
+        mf_window += MF_HELD;
     }
+    mf_window = 0u;
     return l;
 }
 
