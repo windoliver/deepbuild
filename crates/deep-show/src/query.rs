@@ -212,7 +212,7 @@ pub(crate) fn drop_held_read() {
     HELD.with(|held| held.borrow_mut().take());
 }
 
-pub(crate) use deep_play::read::{at_field, item_path, item_value, values};
+pub(crate) use deep_play::read::{at_field, default_value, item_path, item_value, values};
 
 pub(crate) mod pixel_rows;
 pub(crate) use pixel_rows::pixels;
@@ -587,8 +587,7 @@ impl Hub<'_> {
         let result = check_packed(document, &self.startup.sealed, &self.packs);
         let kept = crate::probe::notices_less_drawn(document, &result.notices);
         let skipped = crate::verdict::unknown_items(&kept);
-        let mut form =
-            crate::verdict::without(&crate::packs::drawn(document, &result.expansions), &skipped);
+        let mut form = self.drawn_form(document, &result.expansions, &skipped);
         // #192: each provider's output by its hash, never the provider.
         self.sandbox.fill(&self.startup.sealed, &mut form);
         (form, result.expansions)
@@ -1042,8 +1041,11 @@ impl Hub<'_> {
             return read;
         }
         let read = item_value(&self.sched, s, id, field);
-        if read.is_none() && field.starts_with("params/") {
-            let value = held_at(doc, path)?;
+        if read.is_none() {
+            let written = field.starts_with("params/").then(|| held_at(doc, path));
+            let value = written
+                .flatten()
+                .or_else(|| default_value(&self.sched, s, id, field))?;
             let key = Hasher::of(self.sched.hash(), "deep_query.written")
                 .text(path)
                 .text(&value.to_string())

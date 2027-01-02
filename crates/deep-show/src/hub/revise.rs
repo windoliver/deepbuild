@@ -3,9 +3,24 @@
 //! the record (#1721).
 
 use super::*;
+use deep_canvas::canon::canonical_bytes;
+use deep_canvas::document::DocShape;
 use deep_canvas::schedule::with_whole_zeros;
 
 impl Hub<'_> {
+    pub(crate) fn drawn_form(
+        &self,
+        doc: &Value,
+        expansions: &[Expansion],
+        skipped: &[String],
+    ) -> Value {
+        let form = crate::verdict::without(&crate::packs::drawn(doc, expansions), skipped);
+        let kinds = self.startup.sealed.kinds_ref();
+        let kept = canonical_bytes(&form, &DocShape::new(&form, kinds)).ok();
+        let reopened = kept.and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        reopened.unwrap_or(form)
+    }
+
     /// The form that draws: `doc` with each recipe instance's derived items in its place (#306),
     /// less the items in `skipped` (#403), its check phases and, for a session on screen, its frame
     /// at `t`, run clean before it becomes current: what an operator can't evaluate is an issue of
@@ -23,8 +38,7 @@ impl Hub<'_> {
         timing: Option<&mut Map<String, Value>>,
         issues: &mut Vec<Issue>,
     ) -> Value {
-        let drawn = crate::packs::drawn(doc, expansions);
-        let mut form = crate::verdict::without(&drawn, skipped);
+        let mut form = self.drawn_form(doc, expansions, skipped);
         issues.extend(self.unresolved_look(doc));
         if let Err(r) = self.inline_tables(&mut form) {
             issues.push(unfit_issue(r.code, r.path));

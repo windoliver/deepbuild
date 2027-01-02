@@ -1,6 +1,8 @@
 //! What a frame holds, read as the app's `eval` reads it (#497's `arrays`, #1918's `paths`), so
 //! the web player's `probe()` reads the same values the app does (#172).
 
+use deep_canvas::canon::{canonical_value, NoShape, Shape};
+use deep_canvas::document::DocShape;
 use deep_canvas::schedule::core_ops::{Fields, Transform};
 use deep_canvas::schedule::{Key, Scheduler, Session};
 use serde_json::{json, Map, Value};
@@ -63,6 +65,25 @@ pub fn item_value(
         }
     };
     Some((value, keys))
+}
+
+pub fn default_value(sched: &Scheduler<'_>, s: &Session, id: &str, field: &str) -> Option<Value> {
+    let drawn = s.document()?;
+    drawn.get("items")?.get(id)?;
+    let (named, rest) = match field.strip_prefix("params/") {
+        Some(param) => {
+            let (name, rest) = param.split_once('/').unwrap_or((param, ""));
+            (vec!["items", id, "params", name], rest)
+        }
+        None => (vec!["items", id, field], ""),
+    };
+    let shape = DocShape::new(drawn, sched.sealed.kinds_ref());
+    let whole = canonical_value(shape.default_at(&named)?, &NoShape).ok()?;
+    let value = match rest {
+        "" => &whole,
+        rest => at_field(&whole, rest)?,
+    };
+    (!value.is_null()).then(|| value.clone())
 }
 
 fn written_module_item(s: &Session, id: &str, fields: &Fields) -> Option<std::sync::Arc<Value>> {
@@ -148,6 +169,7 @@ pub fn values(
             .or_else(drawn)
             .or_else(|| (field == "path").then(outline).flatten())
             .or_else(|| (field == "params/text").then(readout).flatten())
+            .or_else(|| default_value(sched, s, id, field))
     };
     Value::Object(
         paths

@@ -291,9 +291,7 @@ pub(super) fn elements(doc: &Value, page: &str) -> Value {
             }
         } else if deep_canvas_marks::data::classes::classed(item) {
             out.push(sheet.element("classes", id, own.clone(), &[]));
-            if item.get("at").is_some() {
-                out.push(sheet.element("legend", id, own, &[]));
-            }
+            out.push(sheet.element("legend", id, own, &[]));
         } else if item["kind"] == "marks@1" && matches!(mark, "scale_bar" | "ground_bar") {
             let from = own.into_iter().chain(beside(item)).collect();
             out.push(sheet.element("scale", id, from, &[]));
