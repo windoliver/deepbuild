@@ -18,8 +18,11 @@ use deep_canvas::stored::is_name;
 use serde_json::{json, Value};
 
 use crate::evidence;
+use crate::export::Job;
 use crate::extended::{named_by_hash, named_in, Given, Named};
-use crate::hub::{Claim, Hub, PatchCall, Requirement, Show};
+use crate::hub::{Claim, Hub, PatchCall, Planted, Requirement, Show};
+
+mod gone;
 
 const LISTS_EVERY_REVISION: bool = cfg!(feature = "test-closure-listing-every-revision");
 const LISTER_FOLLOWS_REFERENCES: bool = !cfg!(feature = "test-closure-lister-follows-nothing");
@@ -36,6 +39,7 @@ pub(crate) struct Closures {
     pub(crate) held_to_files: Cell<bool>,
     histories: BTreeMap<String, History>,
     insides: RefCell<BTreeMap<String, Arc<Inside>>>,
+    pub(super) read_back: RefCell<BTreeMap<String, bool>>,
 }
 
 #[derive(Default)]
@@ -204,7 +208,7 @@ fn events_in(state: &Path, doc: &str) -> Vec<(u64, Vec<String>)> {
 }
 
 impl Hub<'_> {
-    pub(super) fn current_unhashed(&self, doc: &str) -> Option<(u64, &Value)> {
+    pub(crate) fn current_unhashed(&self, doc: &str) -> Option<(u64, &Value)> {
         let Some(shared) = self.shared.get(doc) else {
             let row = self.current(doc)?;
             return Some((row.rev, row.doc.as_ref()));
@@ -648,7 +652,7 @@ impl Hub<'_> {
         }
     }
 
-    fn closure_withholds(&self, id: &str) -> Vec<Value> {
+    fn closure_stale_issues(&self, id: &str) -> Vec<Value> {
         let stale = self.closure_stale(id);
         stale.iter().map(|m| stale_issue(id, m)).collect()
     }
@@ -676,18 +680,38 @@ impl Hub<'_> {
         verdict
     }
 
-    pub(crate) fn closure_blocks(&mut self, doc: &str) -> Option<Value> {
+    pub(crate) fn closure_blocks(&mut self, doc: &str, job: Option<&Job>) -> Option<Value> {
         self.closure_enter(doc);
-        let issues = self.closure_withholds(doc);
-        let code = issues.first()?["code"].clone();
-        Some(json!({"outcome": "blocked", "state": "BLOCKED", "code": code, "issues": issues}))
+        self.closures.read_back.borrow_mut().clear();
+        let mut issues = self.closure_stale_issues(doc);
+        if job.is_none_or(|job| job.codec != "gltf") {
+            let track = match job.map(|job| &job.track) {
+                Some(given) if given.is_empty() => self.track_json(doc),
+                Some(given) if *given != self.track_json(doc) => given.clone(),
+                _ => self.track_drawn(doc),
+            };
+            issues.extend(self.evaluated_entries_gone(doc, &track));
+        }
+        let first = issues.first()?;
+        let code = &first["code"];
+        if *code != "asset_missing" {
+            return Some(
+                json!({"outcome": "blocked", "state": "BLOCKED", "code": code, "issues": issues}),
+            );
+        }
+        let starts_anyway = self.scenario.planted == Some(Planted::ExportStartsThenStops);
+        (!starts_anyway).then(|| {
+            json!({"outcome": "stopped", "state": "BLOCKED", "gate": "readiness", "frames_drawn": 0,
+                   "code": code, "path": first["path"], "sha256": first["sha256"], "issues": issues})
+        })
     }
 
     pub(crate) fn withheld_marks(&mut self, c: &Claim) -> Vec<Value> {
         let mut out = Vec::new();
         for doc in &c.deliverables {
             self.closure_enter(doc);
-            out.extend(self.closure_withholds(doc));
+            out.extend(self.closure_stale_issues(doc));
+            out.extend(self.evaluated_entries_gone(doc, &self.track_drawn(doc)));
         }
         out
     }
@@ -753,6 +777,8 @@ impl Hub<'_> {
             let marks = self.closure_stale(doc);
             issues.extend(marks.iter().map(|m| stale_issue(doc, m)));
             blocked.extend(self.closure_unknown(doc));
+            let track = self.track_drawn(doc);
+            blocked.extend(self.entries_gone((doc.as_str(), current.doc), &listed, &track, false));
         }
         let result = match (blocked.is_empty() && read > 0, issues.is_empty()) {
             (false, _) => "BLOCKED",

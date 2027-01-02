@@ -21,7 +21,7 @@ pub const GPU_FAILED: &str = "gpu_failed";
 
 /// What keeps a frame from being drawn, as the issue its reply carries (#1729): at what it names,
 /// with the item when that is one.
-pub fn issue(u: &Unfit) -> Value {
+pub fn issue(u: &Unfit, doc: &Value) -> Value {
     let item = u.path.strip_prefix("items/");
     let item = item.and_then(|p| p.split('/').next());
     let what = match u.code {
@@ -31,6 +31,11 @@ pub fn issue(u: &Unfit) -> Value {
     };
     let mut issue = json!({"code": u.code, "severity": "error",
         "ids": item.into_iter().collect::<Vec<_>>(), "path": u.path, "what": what});
+    if u.code == "asset_missing" {
+        if let Some(sha) = crate::extended::file_at(doc, &u.path) {
+            issue["sha256"] = json!(sha);
+        }
+    }
     if u.path == "camera" {
         issue["fix"] = json!("Add a camera@1 item and name its ID in `camera`.");
     }

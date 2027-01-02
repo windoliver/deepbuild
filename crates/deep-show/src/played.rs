@@ -267,6 +267,13 @@ impl Hub<'_> {
         entries.filter(|e| reads(form, e) && !closed(e)).collect()
     }
 
+    pub(crate) fn track_drawn(&self, doc: &str) -> Vec<Value> {
+        match self.forms.get(doc) {
+            Some(form) => self.entries(doc, form),
+            None => self.track_json(doc),
+        }
+    }
+
     pub(crate) fn still_time(&self, doc: &str, form: &Value) -> i64 {
         let entries = self.entries(doc, form);
         let times = entries.iter().filter_map(|e| e["t"].as_i64());

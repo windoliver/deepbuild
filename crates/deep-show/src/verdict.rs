@@ -267,6 +267,7 @@ impl<'a> Hub<'a> {
         } else {
             c
         };
+        self.closures.read_back.borrow_mut().clear();
         let (withheld, judged) = self.withheld_from(claim, c);
         let c = judged.as_ref().unwrap_or(c);
         let mut read = self.evaluated_reads(c);
