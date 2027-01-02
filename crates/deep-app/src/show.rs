@@ -533,7 +533,7 @@ impl CanvasPanel {
         if let Some(at) = self.aim(cx) {
             let mut shifted = std::mem::take(&mut self.shifted);
             shifted.settle(&at, |on, code, phase| {
-                self.send_key_to(on, code, "Shift", phase, cx)
+                self.send_key_to(on, code, "Shift", phase, cx) // copy-exception: a key code sent to the piece, never drawn
             });
             self.shifted = shifted;
         }
@@ -544,7 +544,7 @@ impl CanvasPanel {
 
     fn let_go_shifts(&mut self, cx: &mut Context<Self>) {
         let mut shifted = std::mem::take(&mut self.shifted);
-        shifted.left(|on, code, phase| self.send_key_to(on, code, "Shift", phase, cx));
+        shifted.left(|on, code, phase| self.send_key_to(on, code, "Shift", phase, cx)); // copy-exception: a key code sent to the piece, never drawn
         self.shifted = shifted;
     }
 
@@ -554,7 +554,7 @@ impl CanvasPanel {
         };
         let mut shifted = std::mem::take(&mut self.shifted);
         shifted.to(&at, now, |on, code, phase| {
-            self.send_key_to(on, code, "Shift", phase, cx)
+            self.send_key_to(on, code, "Shift", phase, cx) // copy-exception: a key code sent to the piece, never drawn
         });
         self.shifted = shifted;
     }
