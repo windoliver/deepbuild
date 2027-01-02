@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   BEHAVIOR, BEHAVIOR_DRAFT, FIX, FLAG, cleanup, decision, jsLines, lastPos, lockedTask, makeWorld, plan, replyText, Session, settle, sizeSendBack, startHub, tasteCalls, trustRepo,
 } from '../../../tests/acceptance/324/helpers.ts';
+import { approveChecks } from './approve-checks.js';
 
 afterEach(cleanup, 60_000);
 
@@ -16,6 +17,7 @@ describe('#324 a size taste call holds no send-back', () => {
     const w = makeWorld({ drafts: [BEHAVIOR_DRAFT(plan({ files: ['src/auth.js', ...rules] }))] });
     await trustRepo(w);
     const hub = await startHub(w);
+    await approveChecks(w.root, w.home, w.repo);
     const s = new Session(w);
     await s.start();
     await s.typed(BEHAVIOR);
