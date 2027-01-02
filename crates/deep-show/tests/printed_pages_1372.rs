@@ -316,10 +316,12 @@ fn a_printed_scale_of_classes_lists_its_legend_whether_or_not_its_default_place_
             drawn.contains("data-item=\"classes"),
             "{name}: its legend is drawn: {reply}"
         );
-        let listed = reply.to_string();
-        assert!(
-            listed.contains("\"kind\":\"legend\""),
-            "{name}: its legend is listed: {reply}"
-        );
+        let listed = reply.pointer("/receipt/pages/0/elements");
+        let elements = listed.and_then(Value::as_array).into_iter().flatten();
+        let legends: Vec<&Value> = elements
+            .filter(|e| e["kind"] == "legend")
+            .map(|e| &e["item"])
+            .collect();
+        assert_eq!(legends, ["classes"], "{name}: its legend is listed: {reply}");
     }
 }

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { client, withHub } from './hub.js';
@@ -47,4 +47,18 @@ it('the listing of a revision patched after a restart still names the pack and i
   const patched: Obj = await (await asCli(root))('canvas.show', { doc: DOC, patch: JSON.stringify(WIDER) });
   expect([patched.outcome, patched.rev], JSON.stringify(patched)).toEqual(['applied', 2]);
   expect(listedOfPack(root, patched.closure)).toEqual(before);
+}), 300_000);
+
+it('a recorded document whose kept text was cut short is refused by name after a restart', () => withHub(async (root, _home, { restart }) => {
+  await shownLamp(root);
+  const read = { call: { call: 'read', doc: DOC } };
+  const { hash }: Obj = await (await asApp(root))('canvas.user', read);
+  const kept = join(root, 'evidence', hash.slice(0, 2), hash.slice(2));
+  await restart({}, () => {
+    const text = readFileSync(kept, 'utf8');
+    chmodSync(kept, 0o600);
+    writeFileSync(kept, text.slice(0, -1));
+  });
+  const answered = await (await asApp(root))('canvas.user', read).then(JSON.stringify, String);
+  expect(answered).toContain('asset_missing');
 }), 300_000);
