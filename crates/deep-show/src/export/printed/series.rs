@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 
+use deep_canvas::document::with_defaults_at;
+use deep_canvas::kinds::Registry;
 use deep_canvas::page::is_page;
 use deep_canvas::template::{self, Part};
 use deep_canvas::time as clock;
@@ -138,8 +140,9 @@ impl Row {
         }
     }
 
-    pub(super) fn applied(&self, doc: &Value) -> Result<Value, Value> {
-        let mut out = doc.clone();
+    pub(super) fn applied(&self, doc: &Value, kinds: &Registry) -> Result<Value, Value> {
+        let paths = self.sets.iter().map(|(path, _)| path.as_str());
+        let mut out = with_defaults_at(doc, paths, kinds).into_owned();
         for (path, value) in &self.sets {
             let pointer = format!("/{path}");
             match out.pointer_mut(&pointer) {

@@ -11,9 +11,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use deep_canvas::document::expands::{Lowered, Refusal, Request};
-use deep_canvas::document::{
-    elements_in, entries_in, fnv1a, param_default, with_named_defaults,
-};
+use deep_canvas::document::{elements_in, entries_in, fnv1a, param_default, with_named_defaults};
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::kinds::Registry;
 use deep_canvas::refs::{kind as names, Decl, Holds};

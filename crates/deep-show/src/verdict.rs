@@ -8,6 +8,7 @@
 //! The verdict's key names each deliverable's revision by hash, so any writer's patch that makes
 //! a new revision leaves it stale, as a new commit would.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::document::{check_packed, elements_in, entries_in, Issue, Notice, CHECK};
@@ -948,7 +949,10 @@ impl<'a> Hub<'a> {
         for (doc, cur) in docs {
             // Checked with the pack store, so a deliverable that names an installed pack resolves
             // it, as its show did (#200).
-            let checked = check_packed(cur.doc, sealed, &self.packs);
+            let mut checked = check_packed(cur.doc, sealed, &self.packs);
+            checked.lowered = self
+                .with_named_defaults(Cow::Owned(checked.lowered))
+                .into_owned();
             let lists_gltf = kind == "export" && r.check["target"] == "gltf";
             if !self.planted(Planted::ChecksSkipUnknownKind) {
                 let reads_particles =

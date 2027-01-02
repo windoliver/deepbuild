@@ -50,6 +50,16 @@ pub fn with_state_defaults<'d>(doc: &'d Value, kinds: &Registry) -> Cow<'d, Valu
     filled(Cow::Borrowed(doc), defaults)
 }
 
+pub fn with_defaults_at<'d>(
+    doc: &'d Value,
+    paths: impl Iterator<Item = &'d str>,
+    kinds: &Registry,
+) -> Cow<'d, Value> {
+    let named = paths.filter_map(field_at).collect();
+    let defaults = defaults(doc, left_out(doc, named), kinds);
+    filled(Cow::Borrowed(doc), defaults)
+}
+
 fn filled(mut doc: Cow<'_, Value>, defaults: Vec<(String, Value)>) -> Cow<'_, Value> {
     for (path, default) in defaults {
         set_path(doc.to_mut(), &path, default);

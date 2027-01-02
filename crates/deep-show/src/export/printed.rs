@@ -864,7 +864,7 @@ impl Hub<'_> {
         file: &Path,
     ) -> Result<serde_json::Map<String, Value>, Value> {
         let unwritable = |_| json!({"code": "export_unwritable"});
-        let mut shown = row.applied(doc)?;
+        let mut shown = row.applied(doc, self.startup.sealed.kinds_ref())?;
         if let Some(items) = shown.get_mut("items").and_then(Value::as_object_mut) {
             deep_canvas::page::lower(items);
         }

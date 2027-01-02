@@ -5,6 +5,7 @@
 //! software adapter decides nothing and reads INCONCLUSIVE; with no GPU, or a revision that
 //! won't draw, the check is BLOCKED, never passed.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use deep_canvas::document::{elements_in, entries_in};
@@ -146,6 +147,7 @@ impl Hub<'_> {
         let lowered =
             deep_canvas::document::check_packed(document, &self.startup.sealed, &self.packs)
                 .lowered;
+        let lowered = self.with_named_defaults(Cow::Owned(lowered));
         let mut at = times.to_vec();
         at.extend(deep_canvas_effects::audit::peak_times(&lowered));
         at.sort_unstable();
