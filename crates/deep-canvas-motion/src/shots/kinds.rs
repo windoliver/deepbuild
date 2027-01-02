@@ -405,7 +405,7 @@ pub fn window(align: Align, cut: i64, span: i64, reveal: Option<i64>) -> (i64, i
         Align::Start => cut,
         Align::Center => cut - span / 2,
         Align::End => cut - span,
-        Align::Reveal => cut - reveal.unwrap_or(span / 2),
+        Align::Reveal => cut - reveal.map_or(span / 2, |_| span / 2),
     };
     (start, start + span)
 }
