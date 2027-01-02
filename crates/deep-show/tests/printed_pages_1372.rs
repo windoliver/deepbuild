@@ -291,3 +291,35 @@ fn a_picture_on_a_page_covers_its_own_solid_and_not_the_edges_of_others() {
         "the ball is {across:.1} mm across, its picture {pictures:?}"
     );
 }
+
+#[test]
+fn a_printed_scale_of_classes_lists_its_legend_whether_or_not_its_default_place_is_written() {
+    let sheet = json!({"size": "a4", "landscape": true, "margin": 10, "dpi": 300});
+    let classes = json!({"type": "classes", "breaks": [1.5], "closed": "left", "roles": ["term_bright_black", "ink"], "missing": {"role": "ground", "label": "No data"}});
+    for (name, at) in [("absent", None), ("written", Some(json!({"pos": [0, 0, 0]})))] {
+        let root = common::root(&format!("1372-legend-{name}"));
+        let mut scale = item("scale@1", "classes", "a2", classes.clone());
+        scale["parent"] = json!("page");
+        if let Some(at) = at {
+            scale["at"] = at;
+        }
+        let document = json!({
+            "format": 1, "profile": "figure", "title": "Classes", "description": "A scale of classes on a page.",
+            "size": [1188, 840], "requires": {"modules": {"marks2d": "^1"}},
+            "items": {"page": item("frame@1", "page", "a1", json!({"box": [0, 0, 1188, 840], "page": sheet})), "classes": scale},
+        });
+        let export = json!({"call": "export", "doc": DOC, "out": root.join("page.svg"), "target": {"page": {"format": "svg"}}});
+        let reply = exported(&root, document, export);
+        let drawn = std::fs::read_to_string(root.join("page.svg")).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(
+            drawn.contains("data-item=\"classes"),
+            "{name}: its legend is drawn: {reply}"
+        );
+        let listed = reply.to_string();
+        assert!(
+            listed.contains("\"kind\":\"legend\""),
+            "{name}: its legend is listed: {reply}"
+        );
+    }
+}
