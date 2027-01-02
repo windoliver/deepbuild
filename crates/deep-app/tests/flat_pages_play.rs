@@ -1090,7 +1090,10 @@ impl Stage {
 
     fn paints_beside_its_pictures(&mut self) -> bool {
         let painted = self.cx.update_window(self.window, |_, window, _| {
-            window.scene().iter().any(|p| !matches!(p.paint, Paint::Image { .. }))
+            window
+                .scene()
+                .iter()
+                .any(|p| !matches!(p.paint, Paint::Image { .. }))
         });
         painted.expect("the window is open")
     }
@@ -1103,7 +1106,10 @@ fn a_page_the_app_cannot_draw_keeps_its_picture_and_says_why_it_stays_still() {
     stage.present(("a", Some("a")), std::slice::from_ref(&still));
     let held = stage.until(|stage, _| stage.pages().first().map(|image| image.id));
     let held = held.expect("the still is painted");
-    assert!(!stage.paints_beside_its_pictures(), "the still alone is painted");
+    assert!(
+        !stage.paints_beside_its_pictures(),
+        "the still alone is painted"
+    );
     let mut needs_logic = standing(20.0);
     needs_logic["requires"]["modules"]["logic"] = json!("^1");
     let mut played = stage.played(&needs_logic);
@@ -1116,7 +1122,10 @@ fn a_page_the_app_cannot_draw_keeps_its_picture_and_says_why_it_stays_still() {
     assert_eq!(refused[0]["layer"], "main");
     assert_eq!(refused[0]["reason"], "module_missing: logic");
     let said = stage.until(|stage, _| stage.paints_beside_its_pictures().then_some(()));
-    assert!(said.is_some(), "why it stays still is painted over the panel");
+    assert!(
+        said.is_some(),
+        "why it stays still is painted over the panel"
+    );
     let pages = stage.pages();
     assert!(
         pages.iter().any(|image| image.id == held),

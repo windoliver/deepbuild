@@ -1179,8 +1179,7 @@ impl Render for CanvasPanel {
                                 }
                                 let whole = match &views[i] {
                                     Some((view, why, _, pictured)) => {
-                                        (why.is_none() || *pictured)
-                                            && !view.borrow().draws_items()
+                                        (why.is_none() || *pictured) && !view.borrow().draws_items()
                                     }
                                     None => true,
                                 };
@@ -1198,10 +1197,7 @@ impl Render for CanvasPanel {
                                     let label = crate::text::body(why.shown.clone());
                                     let tab = Bounds {
                                         origin: panel.origin + point(px(0.), s.body.line),
-                                        size: size(
-                                            measure(&label).width + s.space(1),
-                                            s.body.line,
-                                        ),
+                                        size: size(measure(&label).width + s.space(1), s.body.line),
                                     };
                                     w.paint_quad(deep_shell::ui::fill(tab, hover));
                                     let at = point(s.space(0), s.body.line + s.hairline);
