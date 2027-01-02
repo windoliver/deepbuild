@@ -21,6 +21,7 @@ const claimsOf = (events: readonly Ev[], ref: string) => events.filter((e) => e.
 const runsOf = (events: readonly Ev[], claim: Ev) => events.filter((e) => e.kind === 'run.started' && e.data.claim === `claim:${claim.id}`);
 const endedOf = (events: readonly Ev[], run: Ev) => events.find((e) => e.kind === 'run.finished' && e.data.run === run.data.run);
 const verdictsOf = (events: readonly Ev[], claim: Ev) => events.filter((e) => e.kind === 'verdict.made' && e.data.claim === `claim:${claim.id}`);
+const heldOf = (events: readonly Ev[], claim: Ev) => events.filter((e) => e.kind === 'check.held' && e.data.claim === `claim:${claim.id}`);
 const judged = (events: readonly Ev[], claim: Ev) => runsOf(events, claim).length > 0 && runsOf(events, claim).every((r) => endedOf(events, r)) && verdictsOf(events, claim).length > 0;
 const rowOf = async (hub: Hub, s: Session): Promise<Line | undefined> => ((await control(hub, 'status.read', {})).rows as Line[]).find((r) => String(r.id).includes(s.id));
 
@@ -74,7 +75,7 @@ describe('a claim whose stop was let through is judged on the tree it stopped on
     }
   }, 600_000);
 
-  it('leaves the stop\'s claim unchecked, never passed, when the next turn changes code before its snapshot, says why on the session\'s row, and judges the next claim', async () => {
+  it('leaves the stop\'s claim unchecked, INCONCLUSIVE and holding no place, when the next turn changes code before its snapshot, says why on the session\'s row, and judges the next claim', async () => {
     const w = makeWorld({ drafts: drafts() });
     const hub = await startHub(w);
     try {
@@ -84,16 +85,19 @@ describe('a claim whose stop was let through is judged on the tree it stopped on
       await s.edit('src/users.ts', 'return { id };', 'return { id, name: id };');
       const unchecked = await settle(hub, (all) => {
         const [first] = claimsOf(all, ref);
-        return first !== undefined && all.some((e) => e.kind === 'check.held' && e.data.claim === `claim:${first.id}` && e.data.reason === WENT_ON);
+        return first !== undefined && (verdictsOf(all, first).length > 0 || heldOf(all, first).length > 0);
       }, 300_000);
       const [first] = claimsOf(unchecked, ref);
       expect(first, 'the first stop makes its claim').toBeDefined();
+      expect(heldOf(unchecked, first!), 'a claim left unchecked holds no place, as none of its checks waits to run').toEqual([]);
+      expect(verdictsOf(unchecked, first!).map((v) => [v.data.outcome, v.data.reasons]), 'the first claim is INCONCLUSIVE and names why').toContainEqual(['INCONCLUSIVE', [WENT_ON]]);
       const row = await rowOf(hub, s);
       expect(String(row?.verdict ?? ''), 'while the next turn runs, the session\'s row says why its claim went unchecked').toContain(WENT_ON);
       await s.stop('users.ts now returns a name.');
       const events = await settle(hub, (all) => claimsOf(all, ref).length >= 2 && judged(all, claimsOf(all, ref)[1]!), 300_000);
       const [claim1, claim2] = claimsOf(events, ref);
       expect(runsOf(events, claim1!), 'no check of the first claim runs on a tree its stop never had').toEqual([]);
+      expect(heldOf(events, claim1!), 'the first claim still holds no place once the next is judged').toEqual([]);
       expect(verdictsOf(events, claim1!).map((v) => v.data.outcome), 'the first claim is never passed').not.toContain('PASS');
       expect(claim2, 'the next stop makes its own claim').toBeDefined();
       expect(runsOf(events, claim2!).map((r) => endedOf(events, r)?.data.outcome), 'the next claim, whose snapshot is its stop\'s tree, is judged: its check runs and passes').toContain('passed');
