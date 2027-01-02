@@ -38,10 +38,6 @@ const notFetched = (r: Exclude<FetchReply, { status: 'fetched' }>): string =>
         : `BLOCKED: ${r.cause}; the person has the step to clear it at ${r.ask}.`;
 /** Whether a document pins a pack, the only way it reaches what a pack fills. */
 const pinsPacks = (document: unknown): boolean => isObj(document) && Array.isArray(document.packs) && document.packs.length > 0;
-const textPinsPacks = (text: string): boolean => {
-  if (!text.includes('"packs":[')) return false;
-  try { return pinsPacks(JSON.parse(text)); } catch { return false; }
-};
 interface HubCanvasOptions {
   held: readonly string[];
   doneSpec(cwd: string): unknown;
@@ -187,7 +183,7 @@ export class HubCanvas {
 
   private async revisionText(hash: string): Promise<string> {
     const text = await this.options.store().read(hash).then((bytes) => Buffer.from(bytes).toString('utf8'), () => '');
-    if (!this.packsNeeded && textPinsPacks(text)) this.packsNeeded = 'pinned';
+    if (!this.packsNeeded && text.includes('"packs":[') && pinsPacks(JSON.parse(text))) this.packsNeeded = 'pinned';
     return text;
   }
 
