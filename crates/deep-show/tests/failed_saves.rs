@@ -477,6 +477,63 @@ fn a_hash_given_to_a_pack_input_names_a_file_only_where_the_pack_declares_an_ass
     assert_eq!(issue["path"], "items/mark/params/picture", "{refused}");
 }
 
+#[test]
+fn a_citation_that_reads_as_a_hash_names_no_file() {
+    let evidence = Store::new("1790-citation-hash");
+    let mut side = opened(&evidence);
+    side.line(shown(board("a")));
+    let mut cited = board("a");
+    cited["items"]["card"]["certainty"] =
+        json!({"kind": "documented", "cite": ["A survey of 1906", "ab".repeat(32)]});
+    let answered = side.line(shown(cited));
+    assert_eq!(answered["reply"]["outcome"], "presented", "{answered}");
+}
+
+#[test]
+fn a_text_control_that_starts_with_a_hash_names_no_file() {
+    let evidence = Store::new("1790-typed-hash");
+    let mut side = opened(&evidence);
+    side.line(shown(board("a")));
+    let mut typed = board("a");
+    typed["requires"] = json!({"modules": {"input": "^1"}});
+    typed["transport"] = json!({"span": "10s", "frame_rate": [60, 1]});
+    typed["controls"] = json!({"digest": {"kind": "text", "class": "document", "label": "Digest",
+        "role": "textbox", "default": "ab".repeat(32)}});
+    let answered = side.line(shown(typed));
+    assert_eq!(answered["reply"]["outcome"], "presented", "{answered}");
+}
+
+#[test]
+fn a_missing_record_that_only_a_pack_input_of_words_says_refuses_nothing() {
+    let evidence = Store::new("1790-pack-says-a-record");
+    let mut world = world(&evidence, 200);
+    world["packs"] = json!([common::stamp_pack(&evidence.0)]);
+    let mut side = Side::open(world);
+    let stamped = |spare: &str, params: Value| {
+        let mut document = board("a");
+        document["packs"] = json!(["acme/stamp@1.0.0"]);
+        document["assets"]["spare"] = document["assets"]["image"].clone();
+        document["assets"]["spare"]["sha256"] = json!(spare);
+        document["items"]["mark"] = json!({"id": "mark", "kind": "stamp.mark@1", "name": "mark", "order": "a1",
+            "params": params, "at": {"pos": [0, 0, 0]}});
+        shown(document)
+    };
+    let stored = common::put(&evidence.0, &white());
+    let first = side.line(stamped(&stored, json!({})));
+    assert_eq!(first["reply"]["outcome"], "presented", "{first}");
+
+    let [named, spelled, drawn] = ["c6", "c7", "c8"].map(|byte| byte.repeat(32));
+    for (spare, digest) in [(&named, "spare"), (&spelled, spelled.as_str())] {
+        let said = side.line(stamped(spare, json!({"digest": digest})));
+        assert_eq!(said["reply"]["outcome"], "presented", "{said}");
+    }
+    let refused = side.line(stamped(&drawn, json!({"digest": "spare", "picture": drawn})));
+    assert_eq!(refused["reply"]["outcome"], "refused", "{refused}");
+    let issue = &refused["reply"]["issues"][0];
+    assert_eq!(issue["code"], "asset_missing", "{refused}");
+    assert_eq!(issue["path"], "assets/spare/sha256", "{refused}");
+}
+
 fn is_refused_for_the_image_it_names(test: &str, item: Value, field: &str) {
     let evidence = Store::new(&format!("1790-{test}"));
     let mut side = opened(&evidence);
