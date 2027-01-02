@@ -1081,3 +1081,74 @@ fn the_pointer_a_page_has_locked_is_free_once_another_page_shows() {
         assert_eq!(stage.told_behind(), ["a"]);
     }
 }
+
+const ROVER: &str = include_str!("../../deep-show/gallery/input_03_rover.json");
+const ROVER_PROGRAM: &[u8] = include_bytes!("../../deep-show/gallery/input_03_rover.wasm");
+const HONKED_AT: i64 = 1_423_195_200;
+
+fn the_app_set() -> deep_canvas::registry::Sealed {
+    use deep_canvas::registry::{BuildSet, Registry};
+    let modules = deep_module_catalog::modules("app.scene-view").expect("the app's set");
+    let registry = modules
+        .into_iter()
+        .fold(Registry::new(BuildSet::Full), Registry::with);
+    registry.seal().expect("the app's set seals")
+}
+
+fn rover_played_in_the_app_set(honked: bool) -> Value {
+    let mut rover: Value = serde_json::from_str(ROVER).expect("the rover reads");
+    rover["layers"] = layers();
+    let items = rover["items"].as_object_mut().expect("its items");
+    items
+        .values_mut()
+        .for_each(|item| item["layer"] = json!("main"));
+    let honk = json!({"action": 0, "repeat": 0});
+    let entry = json!({"t": HONKED_AT, "seq": 0, "control": "drive", "value": honk,
+        "writer": "you", "serial": 3});
+    let track = if honked { vec![entry] } else { Vec::new() };
+    let program = rover["assets"]["game_program"]["sha256"]
+        .as_str()
+        .map(str::to_owned);
+    let read = |sha: &str| (Some(sha) == program.as_deref()).then(|| ROVER_PROGRAM.to_vec());
+    deep_play::form::played(&the_app_set(), &rover, &track, &read).expect("the rover plays")
+}
+
+fn rover_in_place_of_its_still(honked: bool) -> Option<Vec<u8>> {
+    let mut stage = Stage::open(if honked { "honked" } else { "quiet" }, None, false);
+    let still = stage.inked_all_over(30);
+    stage.present(("rover", Some("rover")), std::slice::from_ref(&still));
+    let held = stage.until(|stage, _| stage.pages().first().map(|image| image.id));
+    let held = held.expect("the still is painted");
+    let mut played = stage.played(&rover_played_in_the_app_set(honked));
+    played["from"] = json!(HONKED_AT);
+    played["picture"] = still["picture"].clone();
+    stage.present(("rover", Some("rover")), &[played]);
+    let page = |stage: &mut Stage| {
+        let pages = stage.pages();
+        let page = pages.iter().find(|image| image.id != held)?;
+        Some(page.as_bytes(0).expect("its pixels").to_vec())
+    };
+    let mut last = stage.until(|stage, _| page(stage));
+    let since = Instant::now();
+    while last.is_some() && since.elapsed() < Duration::from_secs(3) {
+        stage.until(|_, _| Some(()));
+        last = page(&mut stage).or(last);
+    }
+    last
+}
+
+#[test]
+fn a_page_whose_logic_items_read_its_track_is_painted_in_place_of_its_still_and_draws_the_honk() {
+    let quiet = rover_in_place_of_its_still(false);
+    let honked = rover_in_place_of_its_still(true);
+    let quiet = quiet.expect("the rover's page is painted in place of its still");
+    let honked = honked.expect("the honked rover's page is painted too");
+    assert_eq!(quiet.len(), honked.len(), "both pages are the panel's size");
+    let pixels = |bytes: &[u8]| bytes.as_chunks::<4>().0.to_vec();
+    let (quiet, honked) = (pixels(&quiet), pixels(&honked));
+    let rung = quiet.iter().zip(&honked).filter(|(q, h)| q != h).count();
+    assert!(
+        rung > 0,
+        "the logic step reads the honk, and the horn's ring is drawn"
+    );
+}
