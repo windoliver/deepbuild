@@ -1123,7 +1123,11 @@ fn in_place_of_its_still(name: &str, shown: Value) -> Option<Vec<u8>> {
         stage.until(|_, _| Some(()));
         last = page(&mut stage).or(last);
     }
-    println!("PROBE {name}: painted a page {}, pages {}", last.is_some(), stage.pages().len());
+    println!(
+        "PROBE {name}: painted a page {}, pages {}",
+        last.is_some(),
+        stage.pages().len()
+    );
     println!("PROBE {name}: REFUSED {:?}", stage.refused());
     last
 }
@@ -1141,6 +1145,9 @@ fn a_page_that_steps_logic_items_is_painted_in_place_of_its_still_and_honks_on_i
     assert!(
         rung > 0,
         "the logic step reads the honk, and the horn's ring is drawn"
+    );
+}
+
 impl Stage {
     fn refused(&mut self) -> Vec<Value> {
         let panel = self.panel.clone();
@@ -1238,12 +1245,21 @@ fn probe_which_part_keeps_a_page_still() {
     let lamp = lamp_figure(false);
     let cases = [
         ("rover", rover.clone()),
-        ("rover-no-camera", without(without(rover.clone(), &["camera"]), &["items", "cam"])),
+        (
+            "rover-no-camera",
+            without(without(rover.clone(), &["camera"]), &["items", "cam"]),
+        ),
         ("rover-no-controls", without(rover.clone(), &["controls"])),
         ("rover-no-transport", without(rover.clone(), &["transport"])),
         ("lamp", lamp.clone()),
-        ("lamp-no-camera", without(without(lamp.clone(), &["camera"]), &["items", "cam"])),
-        ("lamp-no-controls", without(without(lamp.clone(), &["controls"]), &["drivers"])),
+        (
+            "lamp-no-camera",
+            without(without(lamp.clone(), &["camera"]), &["items", "cam"]),
+        ),
+        (
+            "lamp-no-controls",
+            without(without(lamp.clone(), &["controls"]), &["drivers"]),
+        ),
         ("lamp-no-transport", without(lamp.clone(), &["transport"])),
         ("lamp-no-profile", without(lamp, &["profile"])),
         ("standing", standing(20.0)),
