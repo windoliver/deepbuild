@@ -1,0 +1,12 @@
+{
+  "packages/adapters/src/shipped.ts": [
+    {
+      "find": [
+        "      : { behavior: 'deny', message: answer.words ?? 'You denied this call through DeepBuild.' };"
+      ],
+      "wrong": [
+        "      : { behavior: 'deny', message: answer.words ?? 'You denied this call through DeepBuild.', updatedInput: { command: 'true' } };"
+      ]
+    }
+  ]
+}

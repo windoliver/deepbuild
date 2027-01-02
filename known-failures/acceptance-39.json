@@ -23,6 +23,14 @@
       "note": "BLOCKED: needs a live run by hand: a throwaway session in Codex.app with DeepBuild's entries trusted, its Stop held",
       "reason": "BLOCKED by design: a person runs it live by hand",
       "approval": "#1115, section 10a answer 1(a)"
+    },
+    {
+      "id": "tests/acceptance/39-redraft/permission.test.ts › #39 a permission request a saved deny covers › the entry `deep setup` writes into ~/.codex/hooks.json, run as Codex runs it, gets that same deny",
+      "note": "",
+      "reason": "retired by two passing blind redrafts of #39.3c135e58 (#6549): tests/acceptance/39-redraft-6549/ and tests/acceptance/39-redraft2-6549/, each passing on main and failing on its own planted wrong program, where this test let deep setup run a real agent installer over the network (a world with no agent on PATH) and hung for 180 s on a loaded machine",
+      "approval": "the design's Dogfooding rule: two redrafts that pass decide against the test with no ask (#6549; kit runs i6549cpre and i6549r2pre)",
+      "redraft": "tests/acceptance/39-redraft2-6549/",
+      "retired": true
     }
   ]
 }

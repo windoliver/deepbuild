@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: saved-deny.test.ts runs deep setup and real hubs from packages/cli/dist in a test HOME, with deep-hook, deep-show, deep-evidence and deep-js-list from target/debug, and runs the PermissionRequest entry setup wrote in ~/.codex/hooks.json through a shell, so its replies race deep-hook's short wait for the hub", "slow": ["saved-deny.test.ts"] }
