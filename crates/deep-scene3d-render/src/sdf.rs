@@ -163,7 +163,7 @@ impl Sdf {
             });
         }
         self.fields.truncate(used);
-        let recent = |seen: u64| planned - seen < PLANS_KEPT;
+        let recent = |seen: u64| planned - seen < PLANS_KEPT * 1000;
         self.meshed.retain(|_, (_, seen)| recent(*seen));
         self.baked.retain(|_, (_, seen)| recent(*seen));
         self.reach = [r.ao_length as f32, if r.gi { 1.0 } else { 0.0 }, 0.0, 0.0];
