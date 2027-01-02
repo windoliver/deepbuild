@@ -729,6 +729,7 @@ impl Relay {
     fn rest(&mut self) {
         self.conns = BTreeMap::new();
         if self.state.planted != Some(Planted::KeepsClosedRooms) {
+            self.state.matches = BTreeMap::new();
             self.state.rooms = BTreeMap::new();
         }
         self.state.out = Vec::new();
@@ -744,11 +745,7 @@ impl Relay {
 }
 
 fn upgrade(request: &str, state: &State) -> Option<(String, &'static str)> {
-    let speaks_three = state.planted != Some(Planted::SpeaksNoRelay3);
-    let three = ws::upgrade(request, wire::SUBPROTOCOL3);
-    if let (Some((response, true)), true) = (three, speaks_three) {
-        return Some((response, wire::PROTOCOL3));
-    }
+    let _ = state;
     let (response, two) = ws::upgrade(request, wire::SUBPROTOCOL2)?;
     let protocol = if two { wire::PROTOCOL2 } else { wire::PROTOCOL };
     Some((response, protocol))
@@ -1189,6 +1186,9 @@ fn leave(state: &mut State, game: MatchId, player: u8, reason: &str) {
     if held.min.is_some() && held.started.is_empty() {
         let seated = json!({"seated": {"match": wire::hex(&game), "seats": held.taken()}});
         held.tell(out, &seated);
+    }
+    if held.seats.iter().all(Option::is_none) && held.held_for.is_empty() {
+        forget(state, game);
     }
 }
 
