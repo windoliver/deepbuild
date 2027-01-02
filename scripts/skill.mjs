@@ -222,8 +222,10 @@ const CORE = Object.keys(TOOLS).filter((tool) => !GROUPED.includes(tool));
 function rereadingClients() {
   const clients = {};
   for (const file of (existsSync(join(ROOT, 'adapters')) ? readdirSync(join(ROOT, 'adapters')) : []).filter((name) => name.endsWith('.facts.json')).sort()) {
-    const fact = JSON.parse(readFileSync(join(ROOT, 'adapters', file), 'utf8')).toolListChanged;
-    const versions = (fact?.entries ?? []).filter((entry) => entry.rereads === true).flatMap((entry) => entry.versions);
+    const facts = JSON.parse(readFileSync(join(ROOT, 'adapters', file), 'utf8'));
+    const fact = facts.toolListChanged;
+    const bySearch = (facts.toolLoading?.entries ?? []).filter((entry) => entry.way === 'search').flatMap((entry) => entry.versions);
+    const versions = (fact?.entries ?? []).filter((entry) => entry.rereads === true).flatMap((entry) => entry.versions).filter((version) => !bySearch.includes(version));
     if (versions.length) clients[fact.client] = versions;
   }
   return clients;
