@@ -2,7 +2,7 @@ import { afterEach, describe, it } from 'vitest';
 import {
   AC3, BEHAVIOR, BEHAVIOR_DRAFT, FIX, FLAG, Session, claimRecord, claimsOf, cleanup, entriesWith, lastPos, listed, lockedTask, must, plan, settle, type Ev,
 } from '../324/helpers.ts';
-import { openApprovedRepo } from './world.ts';
+import { expectThat, openApprovedRepo } from './world.ts';
 
 afterEach(cleanup, 60_000);
 
@@ -35,9 +35,9 @@ describe(`${AC3} a dependency or top-level folder added outside the plan is list
     const events = await settle(hub, (all) => dependency(all).length > 0 && folder(all).length > 0, 90_000);
     must(claimsOf(events, ref, since).length > 0, `BLOCKED: ${AC3} the stop must make a claim for ${ref}`);
     const record = listed(claimRecord(events, ref, since));
-    must(dependency(events).length > 0, `${AC3} the claim lists left-pad, which the plan doesn't name, with package.json or the Edit ${edit}: ${record}`);
-    must(folder(events).length > 0, `${AC3} the claim lists the top-level folder vendor, which the plan doesn't name, with vendor/pad.js or the Write ${write}: ${record}`);
+    expectThat(dependency(events).length > 0, `${AC3} the claim lists left-pad, which the plan doesn't name, with package.json or the Edit ${edit}: ${record}`);
+    expectThat(folder(events).length > 0, `${AC3} the claim lists the top-level folder vendor, which the plan doesn't name, with vendor/pad.js or the Write ${write}: ${record}`);
     const planned = entriesWith(inClaim(events), namesPackage('dayjs'), ['package.json', edit]);
-    must(planned.length === 0, `${AC3} the plan names dayjs, so the claim never lists it as outside the plan: ${JSON.stringify(planned).slice(0, 600)}`);
+    expectThat(planned.length === 0, `${AC3} the plan names dayjs, so the claim never lists it as outside the plan: ${JSON.stringify(planned).slice(0, 600)}`);
   }, 480_000);
 });

@@ -4,7 +4,7 @@ import {
   AC5, CLI, KIND, NODE, Session, claimRecord, cleanup, decision, lastPos, listed, lockedTask, must, plan, replyText, req, said, setShow, settle, shown, tasteCalls,
   type Draft, type Line, type Ran,
 } from '../324/helpers.ts';
-import { judgedWithPassingChecks, listsApart, neverFail, openApprovedRepo, stopAfterSendBack } from './approved.ts';
+import { expectThat, judgedWithPassingChecks, listsApart, neverFail, openApprovedRepo, stopAfterSendBack } from './approved.ts';
 
 afterEach(cleanup, 60_000);
 
@@ -82,18 +82,18 @@ it(`${AC5} in a repo whose checks you approved, a figure asked to relabel ${AXIS
   const first = await s.stop('The y axis now reads Revenue (USD), the series have a new color and the legend sits at the bottom.');
   let events = await judgedWithPassingChecks(hub, w, ref, since, AC5);
   const record = claimRecord(events, ref, since);
-  must(listsApart(record.map((e) => e.data), EXTRA, [AXIS]).length > 0, `${AC5} the claim lists ${EXTRA.join(', ')} by ID as outside the plan, without ${AXIS}: ${listed(record)}`);
+  expectThat(listsApart(record.map((e) => e.data), EXTRA, [AXIS]).length > 0, `${AC5} the claim lists ${EXTRA.join(', ')} by ID as outside the plan, without ${AXIS}: ${listed(record)}`);
   const reply = replyText(first);
-  must(decision(first) === 'deny' && EXTRA.every((id) => reply.includes(id)), `${AC5} the first stop is sent back naming ${EXTRA.join(', ')}: ${decision(first) === 'deny' ? 'sent back' : 'let through'} with ${reply.slice(0, 600) || 'no words'}`);
-  must(!reply.includes(AXIS), `${AC5} the relabeled axis was asked for, so the send-back never lists ${AXIS}: ${reply.slice(0, 600)}`);
-  must(tasteCalls(events, since).length === 0, `${AC5} nothing reaches you at the send-back: ${listed(tasteCalls(events, since))}`);
+  expectThat(decision(first) === 'deny' && EXTRA.every((id) => reply.includes(id)), `${AC5} the first stop is sent back naming ${EXTRA.join(', ')}: ${decision(first) === 'deny' ? 'sent back' : 'let through'} with ${reply.slice(0, 600) || 'no words'}`);
+  expectThat(!reply.includes(AXIS), `${AC5} the relabeled axis was asked for, so the send-back never lists ${AXIS}: ${reply.slice(0, 600)}`);
+  expectThat(tasteCalls(events, since).length === 0, `${AC5} nothing reaches you at the send-back: ${listed(tasteCalls(events, since))}`);
 
   const second = await stopAfterSendBack(s, 'The new color and the legend at the bottom keep the longer axis label clear of the bars.');
   events = await settle(hub, (all) => tasteCalls(all, since).length > 0, 60_000);
-  must(!sentBackForExtra(second), `${AC5} the series and the legend are sent back once, and the second stop was sent back for them again: ${replyText(second).slice(0, 600)}`);
+  expectThat(!sentBackForExtra(second), `${AC5} the series and the legend are sent back once, and the second stop was sent back for them again: ${replyText(second).slice(0, 600)}`);
   const taste = tasteCalls(events, since);
-  must(taste.length === 1, `${AC5} changes still there after the send-back come to you as one taste call: ${taste.length} (${listed(taste)})`);
+  expectThat(taste.length === 1, `${AC5} changes still there after the send-back come to you as one taste call: ${taste.length} (${listed(taste)})`);
   const asked = JSON.stringify(taste[0]!.data);
-  must(EXTRA.every((id) => asked.includes(id)) && !asked.includes(AXIS), `${AC5} the taste call names ${EXTRA.join(', ')} by ID and never ${AXIS}: ${said(taste[0])}`);
+  expectThat(EXTRA.every((id) => asked.includes(id)) && !asked.includes(AXIS), `${AC5} the taste call names ${EXTRA.join(', ')} by ID and never ${AXIS}: ${said(taste[0])}`);
   neverFail(events, ref, since, AC5);
 }, 600_000);

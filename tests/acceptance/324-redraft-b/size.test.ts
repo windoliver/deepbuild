@@ -1,8 +1,8 @@
 import { afterEach, it } from 'vitest';
 import {
-  AC1, BEHAVIOR, BEHAVIOR_DRAFT, CUT_IT, FIX, FLAG, Session, USUAL, cleanup, decision, jsLines, lastPos, listed, lockedTask, must, plan, replyText, said, settle, sizeSendBack, tasteCalls,
+  AC1, BEHAVIOR, BEHAVIOR_DRAFT, CUT_IT, FIX, FLAG, Session, USUAL, cleanup, decision, jsLines, lastPos, listed, lockedTask, plan, replyText, said, settle, sizeSendBack, tasteCalls,
 } from '../324/helpers.ts';
-import { judgedWithPassingChecks, neverFail, openApprovedRepo, stopAfterSendBack } from './approved.ts';
+import { expectThat, judgedWithPassingChecks, neverFail, openApprovedRepo, stopAfterSendBack } from './approved.ts';
 
 afterEach(cleanup, 60_000);
 
@@ -26,16 +26,16 @@ it(`${AC1} in a repo whose checks you approved, a feature of ${ADDED} added line
   const first = await s.stop('Expired tokens are now rejected, and each token rule has a module of its own.');
   let events = await judgedWithPassingChecks(hub, w, ref, since, AC1);
   const reply = replyText(first);
-  must(decision(first) === 'deny' && reply.toLowerCase().includes(CUT_IT), `${AC1} the first stop is sent back with "${CUT_IT}": ${decision(first) === 'deny' ? 'sent back' : 'let through'} with ${reply.slice(0, 600) || 'no words'}`);
-  must(RegExp(`\\b(?:${ADDED}|${CHANGED})\\b`).test(reply), `${AC1} the send-back carries the change's lines, ${ADDED} added or ${CHANGED} added and removed: ${reply.slice(0, 600)}`);
-  must(RegExp(`\\b${USUAL.lines}\\b`).test(reply), `${AC1} the send-back carries the usual ${USUAL.lines} lines of a feature in this repo: ${reply.slice(0, 600)}`);
-  must(tasteCalls(events, since).length === 0, `${AC1} nothing reaches you at the send-back: ${listed(tasteCalls(events, since))}`);
+  expectThat(decision(first) === 'deny' && reply.toLowerCase().includes(CUT_IT), `${AC1} the first stop is sent back with "${CUT_IT}": ${decision(first) === 'deny' ? 'sent back' : 'let through'} with ${reply.slice(0, 600) || 'no words'}`);
+  expectThat(RegExp(`\\b(?:${ADDED}|${CHANGED})\\b`).test(reply), `${AC1} the send-back carries the change's lines, ${ADDED} added or ${CHANGED} added and removed: ${reply.slice(0, 600)}`);
+  expectThat(RegExp(`\\b${USUAL.lines}\\b`).test(reply), `${AC1} the send-back carries the usual ${USUAL.lines} lines of a feature in this repo: ${reply.slice(0, 600)}`);
+  expectThat(tasteCalls(events, since).length === 0, `${AC1} nothing reaches you at the send-back: ${listed(tasteCalls(events, since))}`);
 
   const second = await stopAfterSendBack(s, 'Each part is needed: the middleware applies all five token rules.');
   events = await settle(hub, (all) => tasteCalls(all, since).length > 0, 60_000);
-  must(!sizeSendBack(second), `${AC1} the numbers are sent back once, and the second stop was sent back with them again: ${replyText(second).slice(0, 600)}`);
+  expectThat(!sizeSendBack(second), `${AC1} the numbers are sent back once, and the second stop was sent back with them again: ${replyText(second).slice(0, 600)}`);
   const taste = tasteCalls(events, since);
-  must(taste.length === 1, `${AC1} a change still over its size after the send-back comes to you as one taste call: ${taste.length} (${listed(taste)})`);
-  must(RULES.some((file) => JSON.stringify(taste[0]!.data).includes(file)), `${AC1} the taste call names the biggest additions, the modules under src/rules/: ${said(taste[0])}`);
+  expectThat(taste.length === 1, `${AC1} a change still over its size after the send-back comes to you as one taste call: ${taste.length} (${listed(taste)})`);
+  expectThat(RULES.some((file) => JSON.stringify(taste[0]!.data).includes(file)), `${AC1} the taste call names the biggest additions, the modules under src/rules/: ${said(taste[0])}`);
   neverFail(events, ref, since, AC1);
 }, 600_000);

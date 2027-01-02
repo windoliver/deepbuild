@@ -1,3 +1,4 @@
+import { AssertionError } from 'node:assert';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { helperBuilt } from '../../../packages/evidence/src/index.ts';
@@ -15,6 +16,10 @@ const DRAFTED_SPEC = [
 const APPROVAL_MS = 120_000;
 const RECORD_MS = 60_000;
 const CHECKS_MS = 120_000;
+
+export function expectThat(ok: boolean, message: string): asserts ok {
+  if (!ok) throw new AssertionError({ message });
+}
 
 const specOnDisk = (w: World): string => readFileSync(join(w.repo, SPEC_FILE), 'utf8');
 

@@ -5,7 +5,7 @@ import {
   AC5, CLI, KIND, NODE, Session, claimsOf, cleanup, decision, lastPos, listed, lockedTask, must, plan, replyText, req, said, setShow, settle, shown, taskVerdicts, type Draft,
   type Line, type Ran,
 } from '../324/helpers.ts';
-import { claimLists, openApprovedRepo, passedRuns, tasteCallsAfterStop, tasteCallsOnceOne } from './world.ts';
+import { claimLists, expectThat, openApprovedRepo, passedRuns, tasteCallsAfterStop, tasteCallsOnceOne } from './world.ts';
 
 afterEach(cleanup, 60_000);
 
@@ -80,28 +80,28 @@ describe(`${AC5} a figure claim asked to relabel one axis lists its other change
     must(claimsOf(claimed, ref, since).length > 0, `BLOCKED: ${AC5} the first stop must make a claim for ${ref}`);
     await passedRuns(hub, ref, since, ['unit', FIGURE_CHECK], AC5);
     const { accepted, record } = await claimLists(hub, ref, since, (list) => EXTRA.every((id) => inList(list, id)) && !inList(list, AXIS));
-    must(accepted.length > 0, `${AC5} the claim lists ${EXTRA.join(', ')} by ID as outside the plan, without ${AXIS}: ${listed(record)}`);
+    expectThat(accepted.length > 0, `${AC5} the claim lists ${EXTRA.join(', ')} by ID as outside the plan, without ${AXIS}: ${listed(record)}`);
     const told = replyText(first);
-    must(decision(first) === 'deny' && EXTRA.every((id) => namesId(told, id)), `${AC5} the first stop is sent back naming ${EXTRA.join(', ')}: ${decision(first)}, ${told.slice(0, 600) || 'no words'}`);
-    must(told.split('\n').every((line) => !(namesId(line, AXIS) && EXTRA.some((id) => namesId(line, id)))), `${AC5} the send-back never lists the relabeled ${AXIS} with them: ${told.slice(0, 600)}`);
+    expectThat(decision(first) === 'deny' && EXTRA.every((id) => namesId(told, id)), `${AC5} the first stop is sent back naming ${EXTRA.join(', ')}: ${decision(first)}, ${told.slice(0, 600) || 'no words'}`);
+    expectThat(told.split('\n').every((line) => !(namesId(line, AXIS) && EXTRA.some((id) => namesId(line, id)))), `${AC5} the send-back never lists the relabeled ${AXIS} with them: ${told.slice(0, 600)}`);
 
     await s.read('src/auth.js');
     const second = await s.stop('Each change is needed: the new color and the lower legend keep the longer axis label readable.');
-    must(!sentBackNamingExtra(second), `${AC5} they are sent back once, and the second stop was sent back for them again: ${replyText(second).slice(0, 600)}`);
+    expectThat(!sentBackNamingExtra(second), `${AC5} they are sent back once, and the second stop was sent back for them again: ${replyText(second).slice(0, 600)}`);
     const raised = await tasteCallsOnceOne(hub, since);
-    must(raised.length === 1, `${AC5} still there after the send-back, they come to you as one taste call: ${listed(raised)}`);
+    expectThat(raised.length === 1, `${AC5} still there after the send-back, they come to you as one taste call: ${listed(raised)}`);
     const shownToYou = JSON.stringify(raised[0]!.data);
-    must(EXTRA.every((id) => namesId(shownToYou, id)), `${AC5} the taste call names ${EXTRA.join(', ')}: ${said(raised[0])}`);
-    must(!namesId(shownToYou, AXIS), `${AC5} the taste call never lists the relabeled ${AXIS}: ${said(raised[0])}`);
+    expectThat(EXTRA.every((id) => namesId(shownToYou, id)), `${AC5} the taste call names ${EXTRA.join(', ')}: ${said(raised[0])}`);
+    expectThat(!namesId(shownToYou, AXIS), `${AC5} the taste call never lists the relabeled ${AXIS}: ${said(raised[0])}`);
 
     const before = await lastPos(hub);
     await s.read('src/auth.js');
     const third = await s.stop('The figure stands as drawn.');
-    must(!sentBackNamingExtra(third), `${AC5} they are sent back once, and the third stop was sent back for them again: ${replyText(third).slice(0, 600)}`);
+    expectThat(!sentBackNamingExtra(third), `${AC5} they are sent back once, and the third stop was sent back for them again: ${replyText(third).slice(0, 600)}`);
     const counted = await tasteCallsAfterStop(hub, s, since, before, AC5);
-    must(counted.length === 1, `${AC5} the same question never comes to you twice: ${listed(counted)}`);
+    expectThat(counted.length === 1, `${AC5} the same question never comes to you twice: ${listed(counted)}`);
     const verdicts = taskVerdicts(await settle(hub, (all) => taskVerdicts(all, ref, since).length > 0), ref, since);
     must(verdicts.length > 0, `BLOCKED: ${AC5} the task's claims must get a verdict`);
-    must(verdicts.every((v) => v.data.outcome !== 'FAIL'), `${AC5} no verdict is FAIL for the extra changes alone: ${listed(verdicts)}`);
+    expectThat(verdicts.every((v) => v.data.outcome !== 'FAIL'), `${AC5} no verdict is FAIL for the extra changes alone: ${listed(verdicts)}`);
   }, 600_000);
 });

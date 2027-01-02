@@ -1,3 +1,4 @@
+import { AssertionError } from 'node:assert';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import {
@@ -17,6 +18,10 @@ function commitAll(w: World, message: string): string {
   git(w.tmp, w.repo, ['add', '-A']);
   git(w.tmp, w.repo, ['commit', '-q', '-m', message]);
   return git(w.tmp, w.repo, ['rev-parse', 'HEAD']);
+}
+
+export function expectThat(ok: boolean, message: string): asserts ok {
+  if (!ok) throw new AssertionError({ message });
 }
 
 export async function openApprovedRepo(o: WorldOptions & { files?: Record<string, string> }): Promise<{ w: World; hub: Hub }> {
@@ -72,7 +77,7 @@ export async function judgedWithPassingChecks(hub: Hub, w: World, ref: string, s
 
 export function neverFail(events: readonly Ev[], ref: string, since: number, who: string): void {
   const fail = taskVerdicts(events, ref, since).filter((v) => v.data.outcome === 'FAIL');
-  must(fail.length === 0, `${who} size and scope never turn the verdict to FAIL: ${listed(fail)}`);
+  expectThat(fail.length === 0, `${who} size and scope never turn the verdict to FAIL: ${listed(fail)}`);
 }
 
 const ownStrings = (value: unknown): string[] =>

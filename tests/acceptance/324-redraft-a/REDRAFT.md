@@ -67,6 +67,12 @@ and cut some of it while staying over.
 - **A figure claim.** R1 is checked by `document.validate` on the figure, which passes before and after, so only the extra
   changes are over. R1's words name axis-y and none of the extra items.
 
+## Form of an unmet expectation
+
+An expectation that is not met now ends its test with an `AssertionError`, raised by `expectThat` in `world.ts`, where it was
+a plain `Error` from the frozen `must`. Every `BLOCKED:` precondition stays on `must`. No expectation changed: conditions and
+messages are as they were. Nothing was run after this change.
+
 ## Not run
 
 Everything. No test, build, type check, lint or ratchet was run, on the base or with a wrong program planted. By reading

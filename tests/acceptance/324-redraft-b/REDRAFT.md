@@ -72,6 +72,12 @@ The frozen suite plants no wrong program, so all four are new, each one line in 
    listing; the plan is what names `axis-y`.
 8. **Never FAIL for size alone** is read only on a claim whose own checks ran and passed. Otherwise the test is `BLOCKED`.
 
+## The form of an unmet expectation
+
+Changed after the draft: an expectation that is not met now ends its test with an `AssertionError`, raised by `expectThat` in
+`approved.ts`. Before, it was the plain `Error` of the frozen `must`. Every `BLOCKED:` line stays on `must` and stays a plain
+`Error`. No expectation changed: each condition and message is as it was. Nothing was run.
+
 ## Not run
 
 Everything: the tests, the type check, the lints, the four wrong programs and the merge base. To run it, as the frozen suite

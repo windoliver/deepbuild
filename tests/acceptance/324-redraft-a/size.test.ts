@@ -3,7 +3,7 @@ import {
   AC1, BEHAVIOR, BEHAVIOR_DRAFT, CHECK_FILE, CUT_IT, FIX, FLAG, Session, USUAL, claimsOf, cleanup, decision, jsLines, lastPos, listed, lockedTask, must, plan, replyText, said,
   settle, sizeSendBack, taskVerdicts,
 } from '../324/helpers.ts';
-import { openApprovedRepo, passedRuns, tasteCallsAfterStop, tasteCallsOnceOne } from './world.ts';
+import { expectThat, openApprovedRepo, passedRuns, tasteCallsAfterStop, tasteCallsOnceOne } from './world.ts';
 
 afterEach(cleanup, 60_000);
 
@@ -47,26 +47,26 @@ describe(`${AC1} a change ten times the repo's usual size for its kind is sent b
       must(claimsOf(claimed, ref, since).length > 0, `BLOCKED: ${AC1} the first stop must make a claim for ${ref}`);
       await passedRuns(hub, ref, since, ['unit', CHECK_FILE], AC1);
       const told = replyText(first);
-      must(decision(first) === 'deny' && told.toLowerCase().includes(CUT_IT), `${AC1} the first stop is sent back with "${CUT_IT}": ${decision(first)}, ${told.slice(0, 600) || 'no words'}`);
-      must(new RegExp(`\\b(${ADDED}|${CHANGED})\\b`).test(told), `${AC1} the send-back gives the change's lines, ${ADDED} added or ${CHANGED} changed: ${told.slice(0, 600)}`);
-      must(new RegExp(`\\b${USUAL.lines}\\b`).test(told), `${AC1} the send-back gives the usual ${USUAL.lines} lines, the median of the last 20 accepted features: ${told.slice(0, 600)}`);
+      expectThat(decision(first) === 'deny' && told.toLowerCase().includes(CUT_IT), `${AC1} the first stop is sent back with "${CUT_IT}": ${decision(first)}, ${told.slice(0, 600) || 'no words'}`);
+      expectThat(new RegExp(`\\b(${ADDED}|${CHANGED})\\b`).test(told), `${AC1} the send-back gives the change's lines, ${ADDED} added or ${CHANGED} changed: ${told.slice(0, 600)}`);
+      expectThat(new RegExp(`\\b${USUAL.lines}\\b`).test(told), `${AC1} the send-back gives the usual ${USUAL.lines} lines, the median of the last 20 accepted features: ${told.slice(0, 600)}`);
 
       await reply.work(s);
       const second = await s.stop(reply.words);
-      must(!sizeSendBack(second), `${AC1} the numbers are sent back once, and the second stop was sent back with them again: ${replyText(second).slice(0, 600)}`);
+      expectThat(!sizeSendBack(second), `${AC1} the numbers are sent back once, and the second stop was sent back with them again: ${replyText(second).slice(0, 600)}`);
       const raised = await tasteCallsOnceOne(hub, since);
-      must(raised.length === 1, `${AC1} still over after the send-back, it comes to you as one taste call: ${listed(raised)}`);
-      must(JSON.stringify(raised[0]!.data).includes('src/rules/'), `${AC1} the taste call shows the biggest additions, the modules in src/rules/: ${said(raised[0])}`);
+      expectThat(raised.length === 1, `${AC1} still over after the send-back, it comes to you as one taste call: ${listed(raised)}`);
+      expectThat(JSON.stringify(raised[0]!.data).includes('src/rules/'), `${AC1} the taste call shows the biggest additions, the modules in src/rules/: ${said(raised[0])}`);
 
       const before = await lastPos(hub);
       await s.edit('src/auth.js', '  now: clock.now,', '  now: () => clock.now(),');
       const third = await s.stop('The middleware reads its clock at each call now.');
-      must(!sizeSendBack(third), `${AC1} the numbers are sent back once, and the third stop was sent back with them again: ${replyText(third).slice(0, 600)}`);
+      expectThat(!sizeSendBack(third), `${AC1} the numbers are sent back once, and the third stop was sent back with them again: ${replyText(third).slice(0, 600)}`);
       const counted = await tasteCallsAfterStop(hub, s, since, before, AC1);
-      must(counted.length === 1, `${AC1} the same question never comes to you twice: ${listed(counted)}`);
+      expectThat(counted.length === 1, `${AC1} the same question never comes to you twice: ${listed(counted)}`);
       const verdicts = taskVerdicts(await settle(hub, (all) => taskVerdicts(all, ref, since).length > 0), ref, since);
       must(verdicts.length > 0, `BLOCKED: ${AC1} the task's claims must get a verdict`);
-      must(verdicts.every((v) => v.data.outcome !== 'FAIL'), `${AC1} no verdict is FAIL for size alone: ${listed(verdicts)}`);
+      expectThat(verdicts.every((v) => v.data.outcome !== 'FAIL'), `${AC1} no verdict is FAIL for size alone: ${listed(verdicts)}`);
     }, 600_000);
   }
 });

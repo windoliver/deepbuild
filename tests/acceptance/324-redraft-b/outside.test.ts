@@ -1,6 +1,6 @@
 import { afterEach, it } from 'vitest';
-import { AC3, BEHAVIOR, BEHAVIOR_DRAFT, FIX, FLAG, Session, claimRecord, cleanup, entriesWith, lastPos, listed, lockedTask, must, plan } from '../324/helpers.ts';
-import { judgedWithPassingChecks, listsApart, openApprovedRepo } from './approved.ts';
+import { AC3, BEHAVIOR, BEHAVIOR_DRAFT, FIX, FLAG, Session, claimRecord, cleanup, entriesWith, lastPos, listed, lockedTask, plan } from '../324/helpers.ts';
+import { expectThat, judgedWithPassingChecks, listsApart, openApprovedRepo } from './approved.ts';
 
 afterEach(cleanup, 60_000);
 
@@ -30,7 +30,7 @@ it(`${AC3} a dependency and a top-level folder the plan doesn't name are listed 
   await s.stop('Expired tokens are now rejected, and the log line pads the subject.');
   const record = claimRecord(await judgedWithPassingChecks(hub, w, ref, since, AC3), ref, since);
   const data = record.map((e) => e.data);
-  must(entriesWith(data, namesUnplanned, ['package.json', edited]).length > 0, `${AC3} the claim lists ${UNPLANNED} with where it came from, package.json or the Edit ${edited}: ${listed(record)}`);
-  must(listsApart(data, [UNPLANNED], [PLANNED]).length > 0, `${AC3} the plan names ${PLANNED}, so the claim lists ${UNPLANNED} without it: ${listed(record)}`);
-  must(entriesWith(data, namesFolder, [PAD_FILE, written]).length > 0, `${AC3} the claim lists the folder vendor with where it came from, ${PAD_FILE} or the Write ${written}: ${listed(record)}`);
+  expectThat(entriesWith(data, namesUnplanned, ['package.json', edited]).length > 0, `${AC3} the claim lists ${UNPLANNED} with where it came from, package.json or the Edit ${edited}: ${listed(record)}`);
+  expectThat(listsApart(data, [UNPLANNED], [PLANNED]).length > 0, `${AC3} the plan names ${PLANNED}, so the claim lists ${UNPLANNED} without it: ${listed(record)}`);
+  expectThat(entriesWith(data, namesFolder, [PAD_FILE, written]).length > 0, `${AC3} the claim lists the folder vendor with where it came from, ${PAD_FILE} or the Write ${written}: ${listed(record)}`);
 }, 600_000);
