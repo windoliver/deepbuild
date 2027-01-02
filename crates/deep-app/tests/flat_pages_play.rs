@@ -1132,3 +1132,121 @@ fn a_page_the_app_cannot_draw_keeps_its_picture_and_says_why_it_stays_still() {
         "the still picture stays under it"
     );
 }
+const ROVER: &str = include_str!("../../deep-show/gallery/input_03_rover.json");
+const ROVER_PROGRAM: &[u8] = include_bytes!("../../deep-show/gallery/input_03_rover.wasm");
+const ROVER_PROGRAM_SHA: &str = "6a0d54bd5e11b4599213f3ff265c82a8803c9b58983ec501f9556e0ac5d0fd21";
+const SPACE_DOWN_AT: i64 = 1_423_195_200;
+
+fn rover_on(stage: &Stage, keyed: bool) -> Value {
+    let folder = stage.evidence.join(&ROVER_PROGRAM_SHA[..2]);
+    std::fs::create_dir_all(&folder).expect("a folder");
+    std::fs::write(folder.join(&ROVER_PROGRAM_SHA[2..]), ROVER_PROGRAM).expect("the program is kept");
+    let mut rover: Value = serde_json::from_str(ROVER).expect("the rover reads");
+    if keyed {
+        rover["track"] = json!([{"t": SPACE_DOWN_AT, "seq": 0, "control": "drive",
+            "value": {"action": 0, "repeat": 0}, "writer": "you", "serial": 3}]);
+    }
+    rover
+}
+
+fn ink(image: &RenderImage) -> usize {
+    let bgra = image.as_bytes(0).expect("its pixels").as_chunks::<4>().0;
+    bgra.iter().filter(|p| p[3] > 127).count()
+}
+
+fn page_ink_after_the_still(stage: &mut Stage, still: &Value, rover: &Value) -> Option<usize> {
+    stage.present(("rover", Some("rover")), std::slice::from_ref(still));
+    let held = stage.until(|stage, _| stage.pages().first().map(|image| image.id));
+    let held = held.expect("the still is painted");
+    let mut played = stage.played(rover);
+    played["picture"] = still["picture"].clone();
+    played["keys"] = json!(true);
+    let layer = json!({"page": played["page"], "from": played["from"], "look": played["look"]});
+    let view = deep_app::scene_view::Played::of(&layer).expect("the layer plays a page");
+    let mut alone = deep_app::scene_view::SceneView::new(stage.evidence.clone(), true);
+    alone.show(&view);
+    std::thread::sleep(Duration::from_secs(2));
+    println!("REASON {:?}", alone.reason().map(|why| why.recorded));
+    stage.present(("rover", Some("rover")), &[played]);
+    let started = Instant::now();
+    let mut most = None;
+    let mut told = None;
+    while started.elapsed() < Duration::from_secs(3) || (most.is_none() && started.elapsed() < Duration::from_secs(20)) {
+        stage.until(|_, _| Some(()));
+        let painted = stage.pages();
+        let page = painted.iter().find(|image| image.id != held);
+        let now = (painted.len(), page.is_some());
+        if told != Some(now) {
+            println!("PAINTED {} images, a page among them {}", now.0, now.1);
+            println!("REFUSED {:?}", stage.refused());
+            told = Some(now);
+        }
+        if let Some(page) = page {
+            most = most.max(Some(ink(page)));
+        }
+    }
+    println!("REFUSED AT END {:?}", stage.refused());
+    most
+}
+
+#[test]
+fn a_rover_held_as_a_still_plays_its_page_from_the_key_and_inks_the_horn() {
+    let mut stage = Stage::open("rover-keyed", None, false);
+    let still = stage.inked_all_over(30);
+    let rover = rover_on(&stage, true);
+    let keyed = page_ink_after_the_still(&mut stage, &still, &rover);
+    println!("KEYED INK {keyed:?}");
+    drop(stage);
+    assert!(keyed.is_some(), "the still stays: no page is painted in its place");
+    let mut stage = Stage::open("rover-unkeyed", None, false);
+    let still = stage.inked_all_over(30);
+    let rover = rover_on(&stage, false);
+    let unkeyed = page_ink_after_the_still(&mut stage, &still, &rover);
+    println!("UNKEYED INK {unkeyed:?}");
+    assert!(unkeyed.is_some(), "the unkeyed rover page is painted too");
+    assert!(keyed > unkeyed, "the horn's ring inks the page after the key: {keyed:?} against {unkeyed:?}");
+}
+
+fn lamp_figure(keyed: bool) -> Value {
+    let mut figure = json!({
+        "format": 1, "profile": "figure", "title": "A lamp a key lights", "description": "A figure whose lamp a key lights.",
+        "size": [640, 360], "seed": 6519, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+        "requires": {"modules": {"input": "^1", "marks2d": "^1"}},
+        "controls": {
+            "moves": {"kind": "actions", "class": "document", "label": "Moves", "role": "application",
+                "actions": {"jump": {"keys": ["Space"]}}},
+            "lamp": {"kind": "press", "class": "document", "label": "Lamp", "role": "button",
+                "default": 0, "keys": {"l": 1}},
+        },
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                "params": {"projection": "orthographic", "target": [320, 180, 0], "view_width": 640}},
+            "field": {"id": "field", "kind": "rect@1", "name": "Field", "order": "a1",
+                "params": {"box": [0, 0, 640, 360], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+            "glow": {"id": "glow", "kind": "circle@1", "name": "Glow", "order": "a2", "at": {"pos": [320, 180, 0]},
+                "params": {"center": [0, 0], "r": 60, "paint": {"fill": {"role": "accent"}}}},
+        },
+        "drivers": {"lit": {"target": "items/glow/adjust/opacity", "expr": "v", "vars": {"v": "controls/lamp/value"}}},
+    });
+    if keyed {
+        figure["track"] = json!([{"t": SPACE_DOWN_AT, "seq": 0, "control": "lamp", "value": 1,
+            "writer": "you", "serial": 3}]);
+    }
+    figure
+}
+
+#[test]
+fn a_lamp_held_as_a_still_plays_its_page_from_the_key_and_inks_the_glow() {
+    let mut stage = Stage::open("lamp-keyed", None, false);
+    let still = stage.inked_all_over(30);
+    let keyed = page_ink_after_the_still(&mut stage, &still, &lamp_figure(true));
+    println!("KEYED INK {keyed:?}");
+    drop(stage);
+    assert!(keyed.is_some(), "the still stays: no page is painted in its place");
+    let mut stage = Stage::open("lamp-unkeyed", None, false);
+    let still = stage.inked_all_over(30);
+    let unkeyed = page_ink_after_the_still(&mut stage, &still, &lamp_figure(false));
+    println!("UNKEYED INK {unkeyed:?}");
+    assert!(unkeyed.is_some(), "the unkeyed lamp page is painted too");
+    assert!(keyed > unkeyed, "the glow inks the page after the key: {keyed:?} against {unkeyed:?}");
+}
