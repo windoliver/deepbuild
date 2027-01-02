@@ -327,17 +327,20 @@ fn skip_missing_meshes(doc: &Value, root: &std::path::Path) -> Value {
 
 /// Whether a glTF file the document names by hash holds image `sha`: kept in the store by its
 /// hash if so, where the decode worker reads it.
-fn embedded(doc: &Value, sha: &str, root: &std::path::Path) -> bool {
+pub(crate) fn embedded(doc: &Value, sha: &str, root: &std::path::Path) -> bool {
     let read = |s: &str| crate::evidence::read(root, s);
     let assets = doc["items"].as_object().into_iter().flatten();
     for (_, item) in assets.filter(|(_, i)| i["kind"] == "mesh.asset@1") {
         let Some(file) = item.pointer("/params/sha256").and_then(Value::as_str) else {
             continue;
         };
-        let Some(bytes) = read(file) else { continue };
+        let Some(file) = deep_canvas::refs::asset_hash(doc, file) else {
+            continue;
+        };
+        let Some(bytes) = read(&file) else { continue };
         let scene = item.pointer("/params/node/scene").and_then(Value::as_u64);
         let scene = scene.unwrap_or(0) as usize;
-        let Ok(im) = deep_canvas_scene3d::gltf::import_lines(&bytes, file, scene, &read, true)
+        let Ok(im) = deep_canvas_scene3d::gltf::import_lines(&bytes, &file, scene, &read, true)
         else {
             continue;
         };

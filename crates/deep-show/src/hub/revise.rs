@@ -91,6 +91,9 @@ impl Hub<'_> {
                 issues.push(unfit_issue(code, path));
             }
         }
+        if !issues.iter().any(|i| i.severity == "error" && !i.carried) {
+            issues.extend(self.newly_missing(doc_id, doc));
+        }
         form
     }
 

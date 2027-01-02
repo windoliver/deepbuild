@@ -1,11 +1,16 @@
 //! The evidence store's files by hash (`packages/evidence`: `<first 2 hex>/<other 62 hex>` under
 //! its root), as render-back keeps a revision's issues and snapshots, and reads an image's asset.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 pub use deep_canvas::canon::sha256_hex;
+use deep_canvas::document::packs::resolve;
+use deep_canvas::document::Issue;
 use serde_json::Value;
+
+use crate::extended::{drawn_from, files_by_hash, is_given_as_words, records_by_hash};
 
 pub(crate) fn file_of(root: &Path, sha: &str) -> PathBuf {
     root.join(&sha[..2]).join(&sha[2..])
@@ -22,7 +27,7 @@ pub(crate) fn own(name: &str) -> String {
 pub fn put(root: &Path, bytes: &[u8]) -> std::io::Result<String> {
     let sha = sha256_hex(bytes);
     let path = file_of(root, &sha);
-    if path.exists() {
+    if fs::read(&path).is_ok_and(|found| found == bytes) {
         return Ok(sha);
     }
     let dir = path.parent().expect("a hash's file has a folder");
@@ -119,6 +124,54 @@ impl crate::hub::Hub<'_> {
                 Err(_) => None,
             }
         })
+    }
+
+    pub(crate) fn newly_missing(&self, id: &str, doc: &Value) -> Vec<Issue> {
+        let root = &self.scenario.evidence;
+        let held = self.closures.held_to_files.get() && !root.as_os_str().is_empty();
+        let Some(before) = self.current(id).filter(|_| held).map(|row| &row.doc) else {
+            return Vec::new();
+        };
+        let all_named = |doc: &Value| -> BTreeSet<String> {
+            let by_hash = files_by_hash(doc).into_iter().map(|(_, sha)| sha);
+            by_hash
+                .chain(records_by_hash(doc).map(|(_, sha)| sha.to_string()))
+                .collect()
+        };
+        let known = all_named(before);
+        let mut missing = all_named(doc);
+        missing.retain(|sha| !known.contains(sha) && read(root, sha).is_none());
+        if missing.is_empty() {
+            return Vec::new();
+        }
+        let gone = records_by_hash(doc).filter(|(_, sha)| missing.contains(*sha));
+        let packs = resolve(doc, &self.packs, None, &mut Vec::new());
+        let drawn = drawn_from(doc, gone.collect(), &packs).into_iter();
+        let mut named: Vec<(String, String)> = drawn
+            .filter(|(name, sha)| {
+                let installed = || crate::kinds::installed_look(name);
+                self.stored_or_installed(sha, installed).is_err()
+            })
+            .map(|(name, sha)| (format!("assets/{name}/sha256"), sha.to_string()))
+            .collect();
+        for (_, sha) in records_by_hash(doc) {
+            missing.remove(sha);
+        }
+        let by_hash = files_by_hash(doc).into_iter();
+        let by_hash = by_hash.filter(|(path, _)| !is_given_as_words(doc, path, &packs));
+        named.extend(by_hash.filter(|(_, sha)| missing.remove(sha)));
+        let what = "the evidence store holds no whole file with this sha256 (files named only inside another file are not checked)";
+        named.retain(|(_, sha)| !crate::maps::embedded(doc, sha, root));
+        let issues = named.into_iter().map(|(path, sha)| {
+            let item = path
+                .strip_prefix("items/")
+                .and_then(|p| p.split('/').next());
+            match item.map(str::to_string) {
+                Some(item) => Issue::error("asset_missing", &item, path, Value::from(sha), what),
+                None => Issue::envelope("asset_missing", path, Value::from(sha), what),
+            }
+        });
+        issues.collect()
     }
 
     pub(crate) fn tables_store(&self) -> Option<&Path> {

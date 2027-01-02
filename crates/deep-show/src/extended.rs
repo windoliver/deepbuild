@@ -6,6 +6,7 @@
 use std::borrow::Cow;
 
 use deep_canvas::document::check_packed;
+use deep_canvas::document::packs::Resolved;
 use deep_canvas::stored::is_name;
 use serde_json::{json, Map, Value};
 
@@ -24,14 +25,19 @@ pub(crate) fn texts<'v>(v: &'v Value, out: &mut Vec<&'v str>) {
 
 type Steps<'a> = Vec<Cow<'a, str>>;
 
-fn hashes_under<'a>(v: &'a Value, at: &mut Steps<'a>, out: &mut Vec<(Steps<'a>, &'a str)>) {
+fn strings_under<'a>(
+    v: &'a Value,
+    wanted: &dyn Fn(&str) -> bool,
+    at: &mut Steps<'a>,
+    out: &mut Vec<(Steps<'a>, &'a str)>,
+) {
     let mut below = |step: Cow<'a, str>, x: &'a Value| {
         at.push(step);
-        hashes_under(x, at, out);
+        strings_under(x, wanted, at, out);
         at.pop();
     };
     match v {
-        Value::String(s) if is_name(s) => out.push((at.clone(), s)),
+        Value::String(s) if wanted(s) => out.push((at.clone(), s)),
         Value::Object(m) => m.iter().for_each(|(k, x)| below(Cow::Borrowed(k), x)),
         Value::Array(a) => {
             for (k, x) in a.iter().enumerate().filter(|(_, x)| !x.is_number()) {
@@ -52,7 +58,7 @@ pub(crate) fn hashes_in_items(doc: &Value) -> Vec<(String, String, String)> {
     for (id, item) in doc["items"].as_object().into_iter().flatten() {
         let mut at = vec!["items".into(), id.into(), "params".into()];
         let mut found = Vec::new();
-        hashes_under(&item["params"], &mut at, &mut found);
+        strings_under(&item["params"], &is_name, &mut at, &mut found);
         found.retain(|(steps, _)| !names_a_state_layout(steps));
         let named = found.into_iter();
         out.extend(named.map(|(steps, sha)| (id.clone(), steps.join("/"), sha.to_string())));
@@ -84,6 +90,8 @@ fn is_words(doc: &Value, steps: &[&str]) -> bool {
     match steps {
         ["assets", _, "license" | "made_by" | "source", ..] | ["worlds", .., "source"] => true,
         ["sounds", _, "stems", _] => false,
+        ["controls", id, "default"] => doc["controls"][*id]["kind"] == "text",
+        [.., "certainty", "cite", _] => true,
         [.., last] => WORDS.contains(last),
         [] => false,
     }
@@ -120,11 +128,14 @@ fn set_by_a_variant<'a>(doc: &'a Value, steps: &[&'a str]) -> Option<Vec<&'a str
     Some(set.chain(below.iter().copied()).collect())
 }
 
-pub(crate) fn files_by_hash(doc: &Value) -> Vec<(String, String)> {
+fn named_but_in_words<'a>(
+    doc: &'a Value,
+    wanted: &dyn Fn(&str) -> bool,
+) -> Vec<(Steps<'a>, &'a str)> {
     let mut out = Vec::new();
     for (section, v) in doc.as_object().into_iter().flatten() {
         if !HOLD_NO_FILES.contains(&section.as_str()) {
-            hashes_under(v, &mut vec![section.into()], &mut out);
+            strings_under(v, wanted, &mut vec![section.into()], &mut out);
         }
     }
     out.retain(|(steps, _)| {
@@ -133,10 +144,58 @@ pub(crate) fn files_by_hash(doc: &Value) -> Vec<(String, String)> {
         let set = set_by_a_variant(doc, &steps);
         !is_a_records_own && !is_words(doc, set.as_ref().unwrap_or(&steps))
     });
-    let named = out.into_iter();
+    out
+}
+
+pub(crate) fn files_by_hash(doc: &Value) -> Vec<(String, String)> {
+    let named = named_but_in_words(doc, &is_name).into_iter();
     named
         .map(|(steps, sha)| (steps.join("/"), sha.to_string()))
         .collect()
+}
+
+pub(crate) fn records_by_hash(doc: &Value) -> impl Iterator<Item = (&String, &str)> {
+    let records = doc["assets"].as_object().into_iter().flatten();
+    records.filter_map(|(name, record)| {
+        let sha = record["sha256"].as_str().filter(|sha| is_name(sha))?;
+        Some((name, sha))
+    })
+}
+
+const NAMES_NO_RECORD: [&str; 6] = ["kind", "layer", "order", "parent", "profile", "role"];
+
+pub(crate) fn drawn_from<'a>(
+    doc: &Value,
+    records: Vec<(&'a String, &'a str)>,
+    packs: &Resolved<'_>,
+) -> Vec<(&'a String, &'a str)> {
+    let names = |s: &str, (name, sha): &(&String, &str)| {
+        let rest = s.strip_prefix(name.as_str());
+        s == *sha || rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(['@', '#']))
+    };
+    let names_one = |s: &str| records.iter().any(|record| names(s, record));
+    let mut named = named_but_in_words(doc, &names_one);
+    named.retain(|(steps, _)| {
+        let names_none = (steps.last()).is_some_and(|at| NAMES_NO_RECORD.contains(&&**at));
+        !names_none && !is_given_as_words(doc, &steps.join("/"), packs)
+    });
+    let drawn = |record: &(&String, &str)| named.iter().any(|(_, s)| names(s, record));
+    records.iter().copied().filter(drawn).collect()
+}
+
+pub(crate) fn is_given_as_words(doc: &Value, path: &str, packs: &Resolved<'_>) -> bool {
+    let steps: Vec<&str> = path.split('/').collect();
+    let set = set_by_a_variant(doc, &steps);
+    let as_words = |steps: &[&str]| {
+        let at = (2..steps.len()).find(|&at| steps[at] == "params")?;
+        let kind = value_at(doc, &steps[..at])?["kind"].as_str()?;
+        let (_, recipe) = packs.recipe(kind)?;
+        let input = recipe.inputs.get(*steps.get(at + 1)?)?;
+        Some(input.ty != "asset")
+    };
+    as_words(&steps)
+        .or_else(|| as_words(&set?))
+        .unwrap_or(false)
 }
 
 /// Every hash a document names, with the item that names it ("" for the envelope) and its path:
