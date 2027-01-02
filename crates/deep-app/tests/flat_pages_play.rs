@@ -1081,3 +1081,76 @@ fn the_pointer_a_page_has_locked_is_free_once_another_page_shows() {
         assert_eq!(stage.told_behind(), ["a"]);
     }
 }
+
+const ROVER: &str = include_str!("../../deep-show/gallery/input_03_rover.json");
+const ROVER_PROGRAM: &[u8] = include_bytes!("../../deep-show/gallery/input_03_rover.wasm");
+const ROVER_PROGRAM_SHA: &str = "6a0d54bd5e11b4599213f3ff265c82a8803c9b58983ec501f9556e0ac5d0fd21";
+const SPACE_DOWN_AT: i64 = 1_423_195_200;
+
+fn rover_on(stage: &Stage, keyed: bool) -> Value {
+    let folder = stage.evidence.join(&ROVER_PROGRAM_SHA[..2]);
+    std::fs::create_dir_all(&folder).expect("a folder");
+    std::fs::write(folder.join(&ROVER_PROGRAM_SHA[2..]), ROVER_PROGRAM).expect("the program is kept");
+    let mut rover: Value = serde_json::from_str(ROVER).expect("the rover reads");
+    if keyed {
+        rover["track"] = json!([{"t": SPACE_DOWN_AT, "seq": 0, "control": "drive",
+            "value": {"action": 0, "repeat": 0}, "writer": "you", "serial": 3}]);
+    }
+    rover
+}
+
+fn ink(image: &RenderImage) -> usize {
+    let bgra = image.as_bytes(0).expect("its pixels").as_chunks::<4>().0;
+    bgra.iter().filter(|p| p[3] > 127).count()
+}
+
+fn rover_page_ink(stage: &mut Stage, still: &Value, rover: &Value) -> Option<usize> {
+    stage.present(("rover", Some("rover")), std::slice::from_ref(still));
+    let held = stage.until(|stage, _| stage.pages().first().map(|image| image.id));
+    let held = held.expect("the still is painted");
+    let mut played = stage.played(rover);
+    played["picture"] = still["picture"].clone();
+    played["keys"] = json!(true);
+    let layer = json!({"page": played["page"], "from": played["from"]});
+    let view = deep_app::scene_view::Played::of(&layer).expect("the layer plays a page");
+    let mut alone = deep_app::scene_view::SceneView::new(stage.evidence.clone(), true);
+    alone.show(&view);
+    std::thread::sleep(Duration::from_secs(2));
+    println!("REASON {:?}", alone.reason().map(|why| why.recorded));
+    stage.present(("rover", Some("rover")), &[played]);
+    let started = Instant::now();
+    let mut most = None;
+    let mut told = None;
+    while started.elapsed() < Duration::from_secs(3) || (most.is_none() && started.elapsed() < Duration::from_secs(20)) {
+        stage.until(|_, _| Some(()));
+        let painted = stage.pages();
+        let page = painted.iter().find(|image| image.id != held);
+        let now = (painted.len(), page.is_some());
+        if told != Some(now) {
+            println!("PAINTED {} images, a page among them {}", now.0, now.1);
+            told = Some(now);
+        }
+        if let Some(page) = page {
+            most = most.max(Some(ink(page)));
+        }
+    }
+    most
+}
+
+#[test]
+fn a_rover_held_as_a_still_plays_its_page_from_the_key_and_inks_the_horn() {
+    let mut stage = Stage::open("rover-keyed", None, false);
+    let still = stage.inked_all_over(30);
+    let rover = rover_on(&stage, true);
+    let keyed = rover_page_ink(&mut stage, &still, &rover);
+    println!("KEYED INK {keyed:?}");
+    drop(stage);
+    assert!(keyed.is_some(), "the still stays: no page is painted in its place");
+    let mut stage = Stage::open("rover-unkeyed", None, false);
+    let still = stage.inked_all_over(30);
+    let rover = rover_on(&stage, false);
+    let unkeyed = rover_page_ink(&mut stage, &still, &rover);
+    println!("UNKEYED INK {unkeyed:?}");
+    assert!(unkeyed.is_some(), "the unkeyed rover page is painted too");
+    assert!(keyed > unkeyed, "the horn's ring inks the page after the key: {keyed:?} against {unkeyed:?}");
+}
