@@ -1,0 +1,18 @@
+{
+  "packages/hub/src/hub-canvas.ts": [
+    {
+      "find": [
+        "    if (await this.docRevision(doc)) this.shownDocs.add(doc);"
+      ],
+      "wrong": [
+        "    const revision = await this.docRevision(doc);",
+        "    if (revision) {",
+        "      while (!this.options.libraries()) await new Promise((resolve) => setTimeout(resolve, 25));",
+        "      const { packs = [] } = JSON.parse(Buffer.from(await this.options.store().read(revision.hash)).toString('utf8')) as { packs?: string[] };",
+        "      for (const ref of packs) for (const asset of this.options.libraries()?.packs.get(ref)?.assets ?? []) await (await fetch(asset.url)).arrayBuffer();",
+        "    }",
+        "    if (revision) this.shownDocs.add(doc);"
+      ]
+    }
+  ]
+}
