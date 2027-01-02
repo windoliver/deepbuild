@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/stop-reply.ts": [
+    {
+      "find": [
+        "    if (!block && !proceeded) {"
+      ],
+      "wrong": [
+        "    if (!block || proceeded) {"
+      ]
+    }
+  ]
+}

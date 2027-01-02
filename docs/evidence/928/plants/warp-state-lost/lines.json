@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-media/src/mix/spatial.rs": [
+    {
+      "find": ["        let cached = self.warps.remove(&(s.id.clone(), s.start, t0));"],
+      "wrong": ["        let cached: Option<(f64, f64)> = None;"]
+    }
+  ]
+}

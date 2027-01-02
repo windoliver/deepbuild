@@ -111,4 +111,14 @@ describe('claimState', () => {
     const state = await claimState((q) => r.raw(q), claim, new Map(), [{ check: '.deepbuild/checks/journey.mjs', about_s: 94 }]);
     expect(state?.state.running).toEqual([{ check: '.deepbuild/checks/slow.mjs', about_s: 4.2 }, { check: '.deepbuild/checks/journey.mjs', about_s: 94 }]);
   });
+
+  it('a verdict recorded at any version before the one that names files not shown to be up to date still reads, and names none', async () => {
+    for (const [n, name] of ['verdict.made@1', 'verdict.made@2', 'verdict.made@3'].entries()) {
+      const claim = `01K74FKZVK8Q2X5R7M3N9P4T6${n}`;
+      await r.append(core, at(fixture('claim.made@3'), claim));
+      await r.append(core, at(fixture(name), `01K74FKZVK8Q2X5R7M3N9P4T7${n}`, { claim: `claim:${claim}`, outcome: 'FAIL' }));
+      const state = await claimState((q) => r.raw(q), claim, new Map());
+      expect([name, state?.state.outcome, state?.state.unproven]).toEqual([name, 'FAIL', undefined]);
+    }
+  });
 });

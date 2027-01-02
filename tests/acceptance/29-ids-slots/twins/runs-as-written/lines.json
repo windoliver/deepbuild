@@ -5,7 +5,7 @@
         "  if ((!meta.heavy && !retried) || command === undefined || plant === 'runs-matched-as-written') return ruled;"
       ],
       "wrong": [
-        "  if (true) return ruled;"
+        "  if ((!meta.heavy && !retried) || command === undefined || plant !== 'runs-matched-as-written') return ruled;"
       ]
     }
   ]

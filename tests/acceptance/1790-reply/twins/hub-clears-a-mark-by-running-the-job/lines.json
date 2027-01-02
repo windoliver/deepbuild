@@ -1,0 +1,31 @@
+{
+  "packages/hub/src/jobs.ts": [
+    {
+      "find": [
+        "    const again = this.d.plant === 'gen-downloads-again';"
+      ],
+      "wrong": [
+        "    const again = this.d.plant === 'gen-downloads-again' || args.again === true;"
+      ]
+    }
+  ],
+  "packages/hub/src/mcp-operations.ts": [
+    {
+      "find": [
+        "          const call = showCall(minted ? { ...given, doc: minted } : given);"
+      ],
+      "wrong": [
+        "          const call = showCall(minted ? { ...given, doc: minted } : given);",
+        "          const assets = Object.values((call.document as { assets?: Record<string, { sha256?: string; made_by?: { tool: string; version: string; input: Record<string, string> } }> } | undefined)?.assets ?? {});",
+        "          const { kinds } = await this.options.control().job({ op: 'list' }, context.call, undefined) as unknown as { kinds: { kind: string; tools: { tool: string }[] }[] };",
+        "          for (const { made_by: by } of assets) {",
+        "            const pinned = `${by?.tool}@${by?.version}`;",
+        "            const kind = kinds.find((k) => k.tools.some((t) => t.tool === pinned))?.kind;",
+        "            const inputs = Object.entries(by?.input ?? {}).map(([name, sha256]) => ({ name, sha256 }));",
+        "            const holdsItsInputs = inputs.every((i) => assets.some((a) => a.sha256 === i.sha256));",
+        "            if (kind && holdsItsInputs) await this.options.control().job({ op: 'run', kind, tool: pinned, params: null, inputs, again: true }, context.call, undefined);",
+        "          }"
+      ]
+    }
+  ]
+}
