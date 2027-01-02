@@ -16077,6 +16077,39 @@ deep_contracts::record!(SessionStartV4 {
 } {}}
 
 deep_contracts::hub! {{
+deep_contracts::enumeration!(SessionStartV5DataSource ["startup" => Ok(Self::Startup), "resume" => Ok(Self::Resume), "clear" => Ok(Self::Clear), "compact" => Ok(Self::Compact)]);
+
+deep_contracts::record!(SessionStartV5Data {
+    pub agent: String => req, RULE_6;
+    pub worktree: String => req, RULE_6;
+    pub branch: Option<String> => req, RULE_16;
+    pub thread: String => req, RULE_6;
+    pub source: SessionStartV5DataSource => opt;
+    pub billing: std::collections::BTreeMap<String, bool> => opt, RULE_258;
+    pub route: std::collections::BTreeMap<String, bool> => opt, RULE_45;
+    pub inbox: String => opt, RULE_6;
+    pub loads: Vec<SessionStartV3DataLoadsItem> => req;
+    pub parent: String => opt, RULE_6;
+    pub toolLoad: SessionStartV3DataToolLoad => opt;
+} [req agent, opt billing, req branch, opt inbox, req loads, opt parent, opt route, opt source, req thread, opt toolLoad, req worktree]);
+
+deep_contracts::record!(SessionStartV5 {
+    pub v: AgentStopV5V => req;
+    pub id: String => req, RULE_0;
+    pub kind: SessionStartKind => req;
+    pub subject: String => opt, RULE_2;
+    pub writer: AgentStopWriter => req;
+    pub actor: String => req, RULE_3;
+    pub scope: String => req, RULE_3;
+    pub ts: i64 => req, RULE_4;
+    pub seq: deep_contracts::Seq => opt;
+    pub log_pos: i64 => opt, RULE_5;
+    pub data: SessionStartV5Data => req;
+    pub evidence: Vec<String> => opt, RULE_9;
+} [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, opt subject, req ts, req v, req writer]);
+} {}}
+
+deep_contracts::hub! {{
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionStateKind;
 
@@ -20923,6 +20956,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "session.start@2" => deep_contracts::hub!({deep_contracts::encode::<SessionStartV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "session.start@3" => deep_contracts::hub!({deep_contracts::encode::<SessionStartV3>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "session.start@4" => deep_contracts::hub!({deep_contracts::encode::<SessionStartV4>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
+        "session.start@5" => deep_contracts::hub!({deep_contracts::encode::<SessionStartV5>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "session.state@1" => deep_contracts::hub!({deep_contracts::encode::<SessionState>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "session.state@2" => deep_contracts::hub!({deep_contracts::encode::<SessionStateV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "session.state@3" => deep_contracts::hub!({deep_contracts::encode::<SessionStateV3>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
