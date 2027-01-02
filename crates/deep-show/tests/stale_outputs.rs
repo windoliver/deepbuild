@@ -574,6 +574,22 @@ fn an_output_is_blocked_after_a_lost_revision_whatever_later_listings_say_of_its
     assert_only_unknown(&mut again, "output", "source");
 }
 
+#[test]
+fn an_output_named_in_capitals_is_still_stale_after_a_restart() {
+    let evidence = store_of_every_digit("1790-stale-capitals");
+    let output = hash_of("c").to_ascii_uppercase();
+    let made_from = |source: &str| board_naming(&output, &hash_of(source), json!("source"));
+    let mut side = open(&evidence, json!([]));
+    let first = shown_as_recorded(&mut side, made_from("a"));
+    let swapped = shown_as_recorded(&mut side, made_from("b"));
+    let before = stale_inputs(&row_of(&mut side, LISTING));
+    assert_eq!(before.len(), 1, "before the restart: {before:?}");
+    drop(side);
+
+    let mut again = open(&evidence, json!([first, swapped]));
+    assert_eq!(stale_inputs(&row_of(&mut again, LISTING)), before);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kept {
     Whole,
