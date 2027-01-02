@@ -91,6 +91,7 @@ fn revision(doc: &str, rev: u64, rect: [f32; 4], picture: String) -> Presented {
             doc: None,
             played: None,
             seen: None,
+            keys: None,
         }],
         session: None,
         items: vec![Item {
