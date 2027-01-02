@@ -487,14 +487,9 @@ fn geometry(ctx: &mut Ctx, id: &str, item: &Value) -> Option<Vec<Value>> {
         }
         "circle@1" => {
             let pread = |i: &Value| {
-                Some(
-                    get(i, "center")?
-                        .as_array()?
-                        .iter()
-                        .filter_map(Value::as_f64)
-                        .take(2)
-                        .collect(),
-                )
+                let center = get(i, "center").unwrap_or_else(|| json!([0, 0]));
+                let places = center.as_array()?.iter().filter_map(Value::as_f64);
+                Some(places.take(2).collect())
             };
             let pmap = |c: &[f64]| c[..2].to_vec();
             let sread = |i: &Value| {

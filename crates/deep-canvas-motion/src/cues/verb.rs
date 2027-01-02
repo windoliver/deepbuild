@@ -135,6 +135,11 @@ fn inverse(interp: &Value, y: f64) -> f64 {
 fn bounds(item: &Value, pos: Option<&Value>) -> Option<[f64; 4]> {
     let params = item.get("params")?;
     let num = |v: &Value| v.as_f64();
+    let circle = item.get("kind").and_then(Value::as_str) == Some("circle@1");
+    let held = |name: &str, default: Value| {
+        let written = params.get(name).cloned();
+        written.or_else(|| circle.then_some(default))
+    };
     let (mut x0, mut y0, mut x1, mut y1) =
         if let Some(b) = params.get("box").and_then(Value::as_array) {
             let (x, y, w, h) = (
@@ -161,11 +166,8 @@ fn bounds(item: &Value, pos: Option<&Value>) -> Option<[f64; 4]> {
                 ),
                 |(a, b, c, d), p| (a.min(p[0]), b.min(p[1]), c.max(p[0]), d.max(p[1])),
             )
-        } else if let (Some(c), Some(r)) = (
-            params.get("center").and_then(Value::as_array),
-            params.get("r"),
-        ) {
-            let (cx, cy, r) = (num(c.first()?)?, num(c.get(1)?)?, num(r)?);
+        } else if let (Some(c), Some(r)) = (held("center", json!([0, 0])), held("r", json!(0))) {
+            let (cx, cy, r) = (num(c.get(0)?)?, num(c.get(1)?)?, num(&r)?);
             (cx - r, cy - r, cx + r, cy + r)
         } else {
             return None;

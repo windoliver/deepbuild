@@ -104,7 +104,15 @@ pub(crate) fn local_box(fields: &Value) -> Option<[f64; 4]> {
         let v: Vec<f64> = b.iter().map(n).collect::<Option<_>>()?;
         return <[f64; 4]>::try_from(v.as_slice()).ok();
     }
-    if let (Some(Value::Array(c)), Some(r)) = (params.get("center"), params.get("r").and_then(n)) {
+    let circle = fields.get("kind").and_then(Value::as_str) == Some("circle@1");
+    let held = |name: &str, default: Value| {
+        let written = params.get(name).cloned();
+        written.or_else(|| circle.then_some(default))
+    };
+    if let (Some(Value::Array(c)), Some(r)) = (
+        held("center", json!([0, 0])),
+        held("r", json!(0)).as_ref().and_then(n),
+    ) {
         let (x, y) = (n(c.first()?)?, n(c.get(1)?)?);
         return Some([x - r, y - r, 2.0 * r, 2.0 * r]);
     }
