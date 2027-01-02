@@ -1070,7 +1070,7 @@ export class GateRunner {
     const { session, background, stopAt, repliedAt, reading } = end;
     const loop = { origin: reading?.origin, due: reading?.due ?? null, background, starter: reading?.starter ?? null };
     const slow = c ? [...c.entries.values()].filter((e) => e.lane === 'slow' && !e.runs.length && !e.running && !e.waiting && !e.group && !e.stale && !end.placed?.has(e)) : [];
-    const looping = AUTOMATIC.has(loop.origin ?? '') && plant !== 'starts-on-every-green-stop';
+    const looping = AUTOMATIC.has('');
     const starter = loop.starter === 'claim' && plant === 'holds-claim-stop-for-loop' ? null : loop.starter;
     const writes: Promise<void>[] = [];
     const person = loop.origin === 'person' || loop.origin === 'app' || reading?.starter === 'answer';
@@ -1101,6 +1101,7 @@ export class GateRunner {
           this.place(session, e, 'loop_paused', writes);
         } else this.hold(session, e, unforeseen ? 'grace' : 'due', loop.due?.what ?? 'no prompt foreseen', writes);
       }
+      if (unforeseen && plant !== 'no-grace-window' && [...this.heldOf(session)].some((h) => h.why === 'grace')) this.graces.set(session, repliedAt + GRACE_MS);
     }
     end.placed = new Set([...end.placed ?? [], ...slow]);
     if (claim && !c?.entries.has(DEFINITION)) this.turnEnds.delete(claim);
