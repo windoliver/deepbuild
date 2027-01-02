@@ -143,6 +143,7 @@ function staleRunsIn(groups: SessionEvents) {
 
 /** The `reason` of a check.held place that waits in the queue for a slot (#3562): held for no loop, so no loop reading counts it. */
 export const SLOT_WAIT = 'a check slot';
+export const WENT_ON = 'not checked: the agent went on before this work was saved';
 /**
  * A looping session's held places (#965's check.held@1): each is appended again, whole, each time it changes, so the
  * newest record for a check and snapshot stands. A place a newer snapshot took before it started is a run the loop saved.
