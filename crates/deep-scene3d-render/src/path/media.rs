@@ -84,6 +84,12 @@ impl Media {
         listed.extend(unseen);
         let mut media = Vec::new();
         for m in listed {
+            if let Field::Bricks(_) = m.field {
+                let item = &m.item;
+                return Err(Failure::Blocked(format!(
+                    "a final does not track {item}'s volume.sparse@1 grid yet"
+                )));
+            }
             media.push(
                 m.proved()
                     .map_err(|Overflow { item, cell }| Failure::Medium {
