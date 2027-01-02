@@ -18,8 +18,8 @@ function boxGlbWithCornerSevenX(x: number): Uint8Array {
   return assembleGlb([{ ...mesh, positions }], [{ name: 'box', mesh: 0 }], [0]);
 }
 
-describe('AC2 #470.d36f8a60 every vertex of a tessellated body lies on its exact surface', () => {
-  it('AC2 #470.d36f8a60 the exact box passes, and the planted box with one vertex 10 µm off its faces fails the on-surface rule', () => {
+describe('every vertex of a tessellated body lies on its exact surface', () => {
+  it('the exact box passes, and the planted box with one vertex 10 µm off its faces fails the on-surface rule', () => {
     expect(judgeTessellation(boxGlbWithCornerSevenX(0.1), REPORT, ERROR_TARGET_M, SURFACES)).toEqual([]);
     const planted = judgeTessellation(boxGlbWithCornerSevenX(0.10001), REPORT, ERROR_TARGET_M, SURFACES);
     expect(planted).toHaveLength(1);

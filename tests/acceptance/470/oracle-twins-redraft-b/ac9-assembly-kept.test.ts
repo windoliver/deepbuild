@@ -31,8 +31,8 @@ function keptAssemblyGlb(oneMeshPerBolt: boolean, fourthBoltTurned: boolean): Ui
   return assembleGlb(meshes, nodes, [0]);
 }
 
-describe('AC9 #470.16f44991 assembly: keep gives a node per occurrence at the file\'s placements, the bolts sharing one mesh', () => {
-  it('AC9 #470.16f44991 keep with one shared bolt mesh at the file\'s placements passes; the planted four meshes, and the planted fourth bolt left unturned, fail', () => {
+describe('assembly: keep gives a node per occurrence at the file\'s placements, the bolts sharing one mesh', () => {
+  it('keep with one shared bolt mesh at the file\'s placements passes; the planted four meshes, and the planted fourth bolt left unturned, fail', () => {
     expect(judgeKeptAssembly(keptAssemblyGlb(false, true), FILE_PLACEMENTS)).toEqual([]);
 
     const fourMeshes = judgeKeptAssembly(keptAssemblyGlb(true, true), FILE_PLACEMENTS);
