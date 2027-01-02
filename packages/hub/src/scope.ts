@@ -158,7 +158,7 @@ export class SizeScope {
     const askedBefore = was('asked');
     // Nothing is spent while a question holds the send-back, or once this stop's reply can't carry it.
     const quiet = s.holds || Date.now() > s.deadline;
-    const sentBack = quiet ? [] : found.filter((f) => !sentBefore.has(f));
+    const sentBack = quiet ? [] : found.filter((f) => f === 'size' || !sentBefore.has(f));
     const asked = quiet || sentBack.length ? [] : found.filter((f) => !askedBefore.has(f));
     const said = (keys: string[]) => {
       const has = (k: string) => keys.includes(k);
@@ -202,7 +202,7 @@ export class SizeScope {
       const after = revised.filter((r) => r.subject === doc).at(-1)!.hash;
       const [was] = (await this.o.raw(`SELECT json_extract(data, '$.hash') AS hash FROM events WHERE kind = 'doc.patched' AND subject = ? AND log_pos < ? ORDER BY log_pos DESC LIMIT 1`, [doc, opened.log_pos])) as { hash: string }[];
       const read = (hash: string | undefined) => (hash ? readFile(join(this.o.evidence, hash.slice(0, 2), hash.slice(2)), 'utf8').then((t) => JSON.parse(t) as unknown).catch(() => undefined) : Promise.resolve(undefined));
-      for (const c of itemChanges(await read(was?.hash), await read(after))) if (!named(c.id)) out.push({ doc, ...c });
+      for (const c of itemChanges(await read(was?.hash), await read(after))) if (!named(c.id) || plan.scope.parts.includes(c.id)) out.push({ doc, ...c });
     }
     return out;
   }
