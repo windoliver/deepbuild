@@ -80,7 +80,7 @@ fn box_field(lo: [f64; 3], hi: [f64; 3]) -> Field {
     Field { n: N, values }
 }
 
-fn withheld_gpu() -> Gpu {
+fn withheld_gpu() -> Arc<Gpu> {
     let withheld = Startup {
         withhold: vec!["ray_query"],
         verdicts: Verdicts {
