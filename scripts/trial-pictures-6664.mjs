@@ -17,6 +17,7 @@ const shown = (document) => ({ call: { call: 'deep_show', session: 'alpha', doc:
 const current = { call: { call: 'presented', doc: DOC } };
 const card = (id, order, box) => ({ id, kind: 'rect@1', name: id, order, params: { box, paint: { fill: { role: 'ink' } } } });
 const board = (left) => ({ format: 1, profile: 'board', title: 'Two cards', description: 'Two cards.', size: SIZE,
+  assets: { spare: { sha256: createHash('sha256').update(`unused ${left}`).digest('hex'), license: { id: 'cc0', terms: 'CC0 1.0', shareable: true, credit: 'a #1790 trial fixture' } } },
   items: { card: card('card', 'a0', [left, 40, 120, 100]), other: card('other', 'a1', [40, 200, 120, 80]) } });
 function boxes(size, maps) {
   const item = (id, kind, params, more = {}) => ({ id, name: id, kind, order: id, params, ...more });
@@ -51,7 +52,7 @@ async function played(name, core, evidence, calls) {
 const folder = (...at) => { const made = join(...at); mkdirSync(made, { recursive: true }); return made; };
 const cases = {
   'unwritable-listing': async (name, core, evidence, out) => {
-    const { closure } = await played(`${name}-whole`, core, folder(out, 'whole'), [world(join(out, 'whole')), shown(board(40)), shown(board(320)), current]);
+    const { closure } = await played(`${name}-whole`, core, folder(out, 'whole'), [world(join(out, 'whole')), shown(board(40)), shown(board(320))]);
     return [world(evidence), shown(board(40)), () => writeFileSync(join(evidence, closure.slice(0, 2)), 'a file where its folder goes', { flag: 'wx' }), shown(board(320)), current];
   },
   'missing-file': async (_name, _core, evidence) => [world(evidence), shown(boxes([1, 1, 1], {})), shown(boxes([4, 1, 1], { occlusion: LOST })), current],
