@@ -458,6 +458,80 @@ fn a_stale_patch_rebases_over_an_item_only_set_to_its_default_first_shown_and_re
     assert_eq!(both, [json!("applied"), json!("applied")]);
 }
 
+fn a_page_that(part: &str, held: Value) -> Value {
+    let card = placed(json!({"pos": [0, 0, 0]}));
+    let cam = json!({"id": "cam", "kind": "camera@1", "name": "cam", "order": "a1",
+        "params": {"projection": "orthographic", "view_width": 320, "target": [0, 0, 0],
+            "fov": 40}});
+    let mut page = board(json!({"card": card, "cam": cam}));
+    page[part] = held;
+    page
+}
+
+#[test]
+fn a_choice_a_switch_a_channel_and_a_driver_reach_a_field_written_at_its_default() {
+    let option = |path: &str| {
+        let patch = json!([{"op": "set", "path": path, "value": 5}]);
+        json!({"place": {"default": "up",
+            "options": [{"name": "up", "label": "Up", "patch": patch}]}})
+    };
+    let switch = |path: &str| {
+        json!({"on": {"kind": "toggle", "class": "document", "label": "On", "role": "switch",
+            "default": true, "binds": [path], "range": [0, 5]}})
+    };
+    let keyed = |path: &str| {
+        let keys = json!({"a": {"t": "0s", "value": 5}, "b": {"t": "1s", "value": 5}});
+        json!({"up": {"target": path, "type": "f32", "keys": keys}})
+    };
+    let driver = json!({"up": {"target": "items/card/at/pos/1", "expr": "angle - 35",
+        "vars": {"angle": "items/cam/params/fov"}}});
+    let [target, pos] = ["items/cam/params/target", "items/card/at/pos"];
+    let second = |path: &str| format!("{path}/1");
+    for (name, part, held, path) in [
+        ("choice-param", "variants", option(&second(target)), target),
+        ("choice-place", "variants", option(&second(pos)), pos),
+        ("switch-param", "controls", switch(&second(target)), target),
+        ("switch-place", "controls", switch(&second(pos)), pos),
+        ("channel-param", "channels", keyed(&second(target)), target),
+        ("driver-read", "drivers", driver, pos),
+    ] {
+        let both = document_and_reopened(
+            &Store::new(&format!("1790-reopen-{name}")),
+            &json!([]),
+            a_page_that(part, held),
+            &[],
+            |side| {
+                let value = evaluated(side, &[path]).remove(0);
+                [0, 1, 2].map(|part| value[part].as_f64())
+            },
+        );
+        assert_eq!(both, [[Some(0.0), Some(5.0), Some(0.0)]; 2], "{name}");
+    }
+}
+
+#[test]
+fn a_shot_films_through_a_lens_keyed_from_its_default() {
+    let evidence = Store::new("1790-reopen-keyed-lens");
+    let [wide, near] = [60, 20].map(|angle| {
+        let mut scene = kicked();
+        scene.as_object_mut().expect("a scene").remove("worlds");
+        scene["requires"]["modules"]["motion"] = json!("^1");
+        scene["shots"] = json!({"one": {"start": "0s", "end": "1s", "camera": "cam",
+            "keyed": true}});
+        scene["channels"] = json!({"zoom": {"target": "items/cam/params/fov", "type": "f32",
+            "keys": {"a": {"t": "0s", "value": angle}, "b": {"t": "1s", "value": angle}}}});
+        let mut side = open(&evidence, json!([]), &json!([]));
+        wrote(&mut side, json!({ "document": scene }), "presented");
+        let back = json!({"call": "render_back", "session": "alpha", "doc": DOC, "t": "0.5s",
+            "rev": 1, "size": [320, 180]});
+        let back = side.line(json!({ "call": back }))["reply"].take();
+        let frame = back["snapshots"][0]["sha256"].clone();
+        assert!(frame.is_string(), "{back}");
+        frame
+    });
+    assert_ne!(wide, near);
+}
+
 fn code(tokens: Value) -> Value {
     json!({"id": "card", "kind": "text@1", "name": "card", "order": "a0",
         "params": {"font": "mono", "size": 8, "at": [10, 100], "raw": CODE,
