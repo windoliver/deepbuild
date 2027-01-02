@@ -148,7 +148,13 @@ fn mf_met(inst: u32, leaving: vec3<f32>, along: vec3<f32>, inside: bool) -> MfVe
     let d = along / len;
     var rq: ray_query;
     rayQueryInitialize(&rq, scene_as, RayDesc(FORCE_NO_OPAQUE, 0xffu, MF_NEAR, 1e30, leaving, d));
+    var capped_n = 0u;
     while rayQueryProceed(&rq) {
+        capped_n += 1u;
+        if capped_n > CAP_CANDIDATES {
+            tell_capped(4u);
+            break;
+        }
         let c = rayQueryGetCandidateIntersection(&rq);
         if c.instance_custom_data == inst {
             rayQueryConfirmIntersection(&rq);

@@ -112,7 +112,13 @@ fn pick_lamp(p: vec3<f32>, n: vec3<f32>, first: f32) -> Lamp {
     var u = clamp((first - (1.0 - share)) / share, 0.0, LARGEST_BELOW_ONE);
     var nd = nodes[0];
     var pdf = share;
+    var capped_n = 0u;
     while nd.kids.x != LEAF {
+        capped_n += 1u;
+        if capped_n > CAP_LEVELS {
+            tell_capped(7u);
+            return Lamp(0u, 0.0);
+        }
         let pl = left_share(nd, p, n);
         if pl < 0.0 {
             return Lamp(0u, 0.0);
@@ -202,7 +208,13 @@ fn lamps_met(ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
     var stack: array<Branch, LAMP_STACK>;
     stack[0] = Branch(0u, params.lamps.y);
     var top = 1u;
+    var capped_n = 0u;
     while top > 0u {
+        capped_n += 1u;
+        if capped_n > CAP_POPS {
+            tell_capped(8u);
+            break;
+        }
         top -= 1u;
         let at = stack[top];
         let nd = nodes[at.node];
