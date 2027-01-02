@@ -114,7 +114,7 @@ function writeJson(dir: string, name: string, value: JsonValue): string {
   return path;
 }
 const SIZE: Size = [32, 32];
-const FLOOR_READ: JsonObject = { item: 'floor', face: '+z', grid: [GRID, GRID] };
+const FLOOR_READ: JsonObject = { item: 'floor', face: '+y', grid: [GRID, GRID] };
 const LIT_ONLY_IN_THE_FINAL = { iou: 0.9, exposure: 20 };
 function finalCall(doc: string, final: Final): JsonObject {
   return {
@@ -144,8 +144,8 @@ function floorLuminanceOf(out: string, reply: JsonObject, what: string): Floor {
   expect(reply['code'], `${what}: the final was answered, not refused, failed or blocked: ${shown(reply)}`).toBeUndefined();
   const receipt = obj(obj(reply['receipt'], `${what}: the receipt`)['final'], `${what}: receipt.final`);
   const reads = arr(receipt['irradiance'], `${what}: receipt.final.irradiance`).map((x, i) => obj(x, `${what}: receipt.final.irradiance[${i}]`));
-  const read = reads.find((r) => r['item'] === 'floor' && r['face'] === '+z');
-  expect(read, `${what}: receipt.final.irradiance reads the floor's +z face: ${shown(reads)}`).toBeDefined();
+  const read = reads.find((r) => r['item'] === 'floor' && r['face'] === '+y');
+  expect(read, `${what}: receipt.final.irradiance reads the floor's +y face: ${shown(reads)}`).toBeDefined();
   expect(read!['grid'], `${what}: the floor is read as a ${GRID} × ${GRID} grid`).toEqual([GRID, GRID]);
   const cells = read!['cells'];
   expect(cells, `${what}: the floor's cells are named by a SHA-256`).toMatch(/^[0-9a-f]{64}$/);
@@ -163,11 +163,11 @@ function floorLuminanceOf(out: string, reply: JsonObject, what: string): Floor {
   return luminance;
 }
 
-function cellCentre(c: number): [number, number] {
+function cellCentreXz(c: number): [number, number] {
   return [-FLOOR_SIDE / 2 + ((c % GRID) + 0.5) * CELL_SIDE, -FLOOR_SIDE / 2 + (Math.floor(c / GRID) + 0.5) * CELL_SIDE];
 }
 export function cellsUnderTheGlass(): number[] {
-  return Array.from({ length: GRID * GRID }, (_, c) => c).filter((c) => Math.hypot(...cellCentre(c)) < UNDER_GLASS);
+  return Array.from({ length: GRID * GRID }, (_, c) => c).filter((c) => Math.hypot(...cellCentreXz(c)) < UNDER_GLASS);
 }
 export function causticFluxLm(floor: Floor): number {
   return cellsUnderTheGlass().reduce((sum, c) => sum + floor[c]! * CELL_SIDE * CELL_SIDE, 0);
@@ -205,13 +205,13 @@ function look(): JsonObject {
 }
 function ballOnFloor(seed: number): JsonObject {
   const items: Record<string, JsonObject> = {
-    cam: { kind: 'camera@1', params: { projection: 'perspective', position: [0.35, -0.35, 0.45], target: [0, 0, 0.05], fov: 50, near: 0.05, far: 20 } },
+    cam: { kind: 'camera@1', params: { projection: 'perspective', position: [0.35, 0.45, 0.35], target: [0, 0.05, 0], fov: 50, near: 0.05, far: 20 } },
     sky: { kind: 'sky@1', params: { top: [0, 0, 0, 1], low: [0, 0, 0, 1], ambient_top: [0, 0, 0], ambient_low: [0, 0, 0] } },
     white: { kind: 'material@1', params: { base_color: [0.8, 0.8, 0.8, 1], metallic: 0, roughness: 1, specular_level: 0, diffuse_roughness: 0 } },
     glass: { kind: 'material@1', params: { base_color: [1, 1, 1, 1], metallic: 0, roughness: 0, transmission: 1, ior: 1.5, caustics: true } },
-    floor: { kind: 'mark.box@1', params: { size: [FLOOR_SIDE, FLOOR_SIDE, 0.05] }, at: { pos: [0, 0, -0.025] }, material: 'white' },
-    ball: { kind: 'ball@1', params: { radius: RADIUS, segments: 256 }, at: { pos: [0, 0, CENTRE_HEIGHT] }, material: 'glass' },
-    sun: { kind: 'light.sun@1', params: { illuminance: SUN_LX, color: [1, 1, 1], shadow: true, angle: 0.5 }, at: { rot: [0, 0, 0] } },
+    floor: { kind: 'mark.box@1', params: { size: [FLOOR_SIDE, 0.05, FLOOR_SIDE] }, at: { pos: [0, -0.025, 0] }, material: 'white' },
+    ball: { kind: 'ball@1', params: { radius: RADIUS, segments: 256 }, at: { pos: [0, CENTRE_HEIGHT, 0] }, material: 'glass' },
+    sun: { kind: 'light.sun@1', params: { illuminance: SUN_LX, color: [1, 1, 1], shadow: true, angle: 0.5 }, at: { rot: [-90, 0, 0] } },
   };
   const withIds: JsonObject = {};
   Object.entries(items).forEach(([key, item], k) => { withIds[key] = { id: key, name: key, order: `a${String(k).padStart(4, '0')}`, layer: 'main', ...item }; });

@@ -4,7 +4,8 @@ Written blind. This job read issue #4005's body, the one comment that holds crit
 8303046669), `AGENTS.md`, `GLOSSARY.md`, the design section `node scripts/design-section.mjs --issue 4005` prints
 (Export: path-traced finals in `docs/canvas-primitives.md`, with Material's `caustics` field), and the base commit
 `7f753fe732` (main plus the design text of #4005's work, nothing else). At the base it read `crates/deep-gpu-layer/src/finals.rs`
-only to find how a final is asked for and where its receipt sits, and the shipped suites `4002/`, `4004/`, `4008/`,
+only to find how a final is asked for and where its receipt sits, and `crates/deep-canvas-scene3d/src/descriptions.rs`,
+`builders/ball.rs` and `shapes.rs` for which way a sun shines and how a ball and a box are placed, and the shipped suites `4002/`, `4004/`, `4008/`,
 `4014/` and `2773/` for the harness and the fixtures' conventions. No implementation, diff, branch, PR, dispute, earlier
 draft of this test or run result was seen. The implementer never edits these files.
 
@@ -39,7 +40,7 @@ Where the comment is silent this job chose, and says so:
 
 | | |
 | --- | --- |
-| Surface | `deep-gpu run --ray-verdicts` (test-seam build), one `view3d` call of class `export` a seed, `export: {frames: "path_traced", path: {…, irradiance: [{item: "floor", face: "+z", grid: [80, 80]}]}}`; the cells named by `receipt.final.irradiance[].cells` |
+| Surface | `deep-gpu run --ray-verdicts` (test-seam build), one `view3d` call of class `export` a seed, `export: {frames: "path_traced", path: {…, irradiance: [{item: "floor", face: "+y", grid: [80, 80]}]}}`; the cells named by `receipt.final.irradiance[].cells` |
 | Expected | the guided finals' mean caustic flux within 5% of the reference's; over the core, the unguided finals' mean variance at least 4 times the guided finals' |
 | Wrong programs it fails on | the merge base (no `path.irradiance`, no `caustics` field: refused or no `final.irradiance`); a final that ignores `path.caustics` (the two variances equal: ratio 1); one that adds the solver's light and keeps the naive path's too (about twice the flux, since either alone carries all of it); one that drops light the solver misses (too dark); one that writes a constant or black core (the guards below) |
 
@@ -49,10 +50,13 @@ reference's core light, and the unguided finals must vary in the core at all. Ev
 
 ## Fixture
 
-Metres, z up. A white diffuse floor (`mark.box@1` 0.4 × 0.4 × 0.05, top face at z = 0, base 0.8, roughness 1, no
-specular), a `ball@1` of radius 0.1 centred at z = 0.2 in `material@1 {base_color: white, metallic: 0, roughness: 0,
-transmission: 1, ior: 1.5, caustics: true}`, a `light.sun@1` of 1 lx, `angle: 0.5`, shadow on, pointing straight down,
-under a black sky with no ambient light. The camera's 32 × 32 picture is not judged; `match` is widened to `{iou: 0.9,
+Metres, right-handed, +Y up, as the design's Units and axes say. A white diffuse floor (`mark.box@1` of `size: [0.4,
+0.05, 0.4]`, centred at `[0, -0.025, 0]`, so its +y face is the plane y = 0; base 0.8, roughness 1, no specular), a
+`ball@1` of radius 0.1 (uv, 256 segments) centred at `[0, 0.2, 0]` in `material@1 {base_color: white, metallic: 0,
+roughness: 0, transmission: 1, ior: 1.5, caustics: true}`, and a `light.sun@1` of 1 lx, `angle: 0.5`, shadow on, under a
+black sky with no ambient light. A sun shines along its local −Z (the base's own description of `light.sun@1`); `at.rot`
+is in degrees, turned about X, then Y, then Z in fixed axes, so `rot: [-90, 0, 0]` turns −Z onto −Y: the sun shines
+straight down, along the ball's vertical axis. The camera sits at `[0.35, 0.45, 0.35]` looking at `[0, 0.05, 0]`. The camera's 32 × 32 picture is not judged; `match` is widened to `{iou: 0.9,
 exposure: 20}`, as #4002's suite does, since final.match is not this criterion.
 
 The numbers come from this job's own trace of a ball lens (n = 1.5, R = 0.1, floor 0.1 m below the ball, Fresnel at both
@@ -88,7 +92,7 @@ The design names `path.irradiance: [{item, face, grid}]`, the cells as π times 
 lx, little-endian f32 RGB, u and v along the face's other two axes in x, y, z order from its lowest corner, row v after
 row v − 1, and the receipt's `final.irradiance: [{item, face, grid, cells: sha256}]`. This job assumes, as the base does
 for the `linear` target, that the cells are written to `<cells>.f32` in the run's `out` folder, and that the receipt is
-the reply's `receipt.final`, as #4002's suite reads it. For the +z face, u runs along x and v along y.
+the reply's `receipt.final`, as #4002's suite reads it. For the floor's +y face, u runs along x and v along z, from the corner at x = −0.2, z = −0.2; the cells under the glass are those whose centre (x, z) lies within 0.09 m of the ball's axis, x = z = 0.
 
 ## Not run
 
