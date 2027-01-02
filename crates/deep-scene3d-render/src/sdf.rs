@@ -442,6 +442,7 @@ mod tests {
     use deep_gpu::device::{Backend, Gpu};
     use serde_json::json;
 
+    use super::{Arc, Field};
     use crate::tests::{orbiting_camera, stamped};
     use crate::{Planted, Renderer};
 
@@ -468,6 +469,40 @@ mod tests {
         assert!(
             renderer.sdf.frame.is_none() && renderer.sdf.bound.is_none(),
             "at rest the fallback still holds views of the prepass depth and normals, the visibility and its own output"
+        );
+    }
+
+    #[test]
+    fn a_field_given_under_a_baked_mesh_name_is_uploaded_anew() {
+        let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+        let device = gpu.device();
+        let look =
+            Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
+        let cube = json!({"kind": "mark.box@1", "params": {"size": 1, "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 0.5, 0]}});
+        let doc = stamped(&[("cam", orbiting_camera().0), ("box", cube)], json!({}));
+        let mut labels = Labels::new();
+        let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+        frames
+            .at(0, [128, 96], &Default::default(), &mut labels)
+            .unwrap();
+        let mut renderer = Renderer::new(&device, Planted::default());
+        renderer.prepare(&device, frames.scene(), &look);
+        let (mesh, baked) = renderer.sdf.fields[0].clone();
+        let before = renderer.sdf.uploaded.as_ref().map(|(_, b)| b.clone());
+        let given = Arc::new(Field {
+            n: baked.n,
+            values: baked.values.iter().map(|v| v + 0.25).collect(),
+        });
+        let mut scene = frames.scene().clone();
+        scene.fields.insert(mesh, given.clone());
+        renderer.prepare(&device, &scene, &look);
+        assert!(
+            Arc::ptr_eq(&renderer.sdf.fields[0].1, &given),
+            "the plan takes the given field in place of the baked one"
+        );
+        assert!(
+            renderer.sdf.uploaded.as_ref().map(|(_, b)| b.clone()) != before,
+            "the GPU still holds the baked field's values under the same mesh name"
         );
     }
 }
