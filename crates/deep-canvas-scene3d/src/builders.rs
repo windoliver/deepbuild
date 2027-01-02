@@ -1938,11 +1938,11 @@ fn true_shape(kind: &str, p: &Value, lo: V3, hi: V3) -> Result<Vec<Value>, Fault
         "lathe@1" => {
             json!({"revolved": {"outline": p.get("outline"), "axis": p.get("axis").cloned().unwrap_or(json!("y"))}})
         }
-        "extrude@1" if p.get("bevel").is_none() && p.get("along").is_none() => {
+        "extrude@1" if p.get("along").is_none() && num(p, "bevel", 0.0)? == 0.0 => {
             json!({"prism": {"outline": p.get("outline"), "holes": p.get("holes").cloned().unwrap_or(json!([])), "depth": p.get("depth")}})
         }
         "tube@1" => {
-            json!({"capsules": {"path": p.get("path"), "radius": p.get("radius")}})
+            json!({"capsules": {"path": p.get("path"), "radius": p.get("radius").cloned().unwrap_or(json!(0.05))}})
         }
         // #1974: a coil's capsules are as thick as its wire, at the default its builder reads,
         // never its helix's radius.
