@@ -61,6 +61,7 @@ pub use rules::{shown_inside, story_issues, typed_numbers, STATUS_ROLE, STATUS_S
 pub use shape::{
     canonical, canonical_in, extends_by_default, keeps_written_order, raw_text, Canonical, DocShape,
 };
+pub(crate) use shape::WrittenText;
 pub use touched::{touched, touched_in};
 
 /// The check kind every issue here is raised by.

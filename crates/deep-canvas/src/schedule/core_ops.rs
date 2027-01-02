@@ -11,6 +11,7 @@ use std::sync::Arc;
 use serde_json::{json, Map, Value};
 
 use super::{Canonical, OpError, Val, View};
+use crate::document::WrittenText;
 use crate::ops;
 use crate::registry::Registrar;
 
@@ -110,7 +111,7 @@ fn board() -> Value {
 /// registered none, until modules draw their own.
 fn lower(v: &mut View<'_>) -> Result<(), OpError> {
     let item = v.item()?;
-    let mut out = crate::canon::canonical_value(item, &crate::canon::NoShape)
+    let mut out = crate::canon::canonical_value(item, &WrittenText(item))
         .map_err(|e| OpError::new("out_of_range", format!("{}/{}", v.path(), e.path)))?;
     // An item of a preview kind its module removed draws as its migrated form (#1802).
     if let Some(moved) = v.unremoved(&out) {

@@ -112,6 +112,22 @@ pub fn raw_text(item: &Value) -> Option<&str> {
     member(member(item, "params")?, raw_text_param(item)?)?.as_str()
 }
 
+pub(crate) struct WrittenText<'a>(pub(crate) &'a Value);
+
+impl Shape for WrittenText<'_> {
+    fn width(&self, _path: &[&str]) -> Width {
+        Width::F64
+    }
+
+    fn default_at(&self, _path: &[&str]) -> Option<&Value> {
+        None
+    }
+
+    fn keeps_raw_text(&self, path: &[&str]) -> bool {
+        matches!(path, ["params", name] if raw_text_param(self.0) == Some(*name))
+    }
+}
+
 fn version_of<'k>(kinds: &'k Registry, item: &Value) -> Option<&'k Version> {
     let (kind, major) = parse_kind(kind_text(item)?)?;
     kinds.entry(&kind)?.version(major)
