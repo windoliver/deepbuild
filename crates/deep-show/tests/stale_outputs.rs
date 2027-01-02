@@ -590,6 +590,24 @@ fn an_output_named_in_capitals_is_still_stale_after_a_restart() {
     assert_eq!(stale_inputs(&row_of(&mut again, LISTING)), before);
 }
 
+#[test]
+fn an_input_an_older_listing_spells_in_capitals_is_not_taken_for_a_changed_one() {
+    let evidence = store_of_every_digit("1790-stale-older-capitals");
+    let source = hash_of("a").to_ascii_uppercase();
+    let mut side = open(&evidence, json!([]));
+    let mut first = shown_as_recorded(&mut side, board_made_from(&source));
+    drop(side);
+    let listing = common::kept(&evidence.0, listing_of(&first));
+    let mut listing: Value = serde_json::from_slice(&listing).expect("a listing");
+    let rows = listing["entries"].as_array_mut().expect("its entries");
+    let output = rows.iter_mut().find(|row| row["role"] == "job_output");
+    output.expect("the output")["made_from"][0]["sha256"] = json!(source);
+    first["evidence"][1] = json!(evidence.keep(&listing));
+
+    let row = row_of(&mut open(&evidence, json!([first])), LISTING);
+    assert_eq!(row["result"], "PASS", "{row}");
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kept {
     Whole,
