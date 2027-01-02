@@ -11,8 +11,8 @@ fn lamp_figure() -> Value {
         "controls": {
             "moves": {"kind": "actions", "class": "document", "label": "Moves", "role": "application",
                 "actions": {"jump": {"keys": ["Space"]}}},
-            "lamp": {"kind": "toggle", "class": "document", "label": "Lamp", "role": "switch",
-                "default": false, "keys": {"l": "toggle"}},
+            "lamp": {"kind": "press", "class": "document", "label": "Lamp", "role": "button",
+                "default": 0, "keys": {"l": 1}},
         },
         "items": {
             "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
