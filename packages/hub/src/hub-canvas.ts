@@ -38,6 +38,10 @@ const notFetched = (r: Exclude<FetchReply, { status: 'fetched' }>): string =>
         : `BLOCKED: ${r.cause}; the person has the step to clear it at ${r.ask}.`;
 /** Whether a document pins a pack, the only way it reaches what a pack fills. */
 const pinsPacks = (document: unknown): boolean => isObj(document) && Array.isArray(document.packs) && document.packs.length > 0;
+const textPinsPacks = (text: string): boolean => {
+  if (!text.includes('"packs":[')) return false;
+  try { return pinsPacks(JSON.parse(text)); } catch { return false; }
+};
 interface HubCanvasOptions {
   held: readonly string[];
   doneSpec(cwd: string): unknown;
@@ -164,7 +168,8 @@ export class HubCanvas {
 
   /** The world the canvas core reads: the hub's live sessions, the record's asks and readings, and the world file. */
   private async worldNow(): Promise<CanvasWorld> {
-    const store = this.packsNeeded ? this.options.libraries()?.packs : undefined;
+    const needed = this.packsNeeded;
+    const store = needed ? this.options.libraries()?.packs : undefined;
     const file: Obj = { ...this.worldFile.read(), packs: store?.all() ?? [], pack_checks: store?.checks };
     // The hub slot check.kind@1's fills deep_kinds lists: each check kind a plug-in registered, with its kit at install (#1415).
     const host = this.options.extensions();
@@ -176,13 +181,13 @@ export class HubCanvas {
     const sessions = [...this.options.sessions().values()].filter((s) => !s.ended).map((s) => ({ id: s.id, thread: s.thread, name: nameOf(file, s.id, s.agent) }));
     return {
       sessions, record: (named) => this.worldOf(named), file, docs: [...this.shownDocs], recorded: (doc) => this.recordedRevisions(doc),
-      text: (hash) => this.revisionText(hash),
+      text: (hash) => this.revisionText(hash), pinsFound: () => !needed && this.packsNeeded !== false,
     };
   }
 
   private async revisionText(hash: string): Promise<string> {
     const text = await this.options.store().read(hash).then((bytes) => Buffer.from(bytes).toString('utf8'), () => '');
-    if (!this.packsNeeded && text.includes('"packs":[') && pinsPacks(JSON.parse(text))) this.packsNeeded = 'pinned';
+    if (!this.packsNeeded && textPinsPacks(text)) this.packsNeeded = 'pinned';
     return text;
   }
 

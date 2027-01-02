@@ -200,6 +200,7 @@ export interface CanvasWorld {
   recorded?: (doc: string) => Promise<Obj[]>;
   /** A revision's canonical document, by its hash, as the canvas core reads it to open it; '' for one whose bytes are gone. */
   text?: (hash: string) => Promise<string>;
+  pinsFound?: () => boolean;
 }
 
 /** The handles of the record's objects, where a document's bindings name them. */
@@ -468,15 +469,13 @@ export class Canvas {
 
   private async worldFor(read: CanvasWorld | (() => Promise<CanvasWorld>), call: CanvasCall, opened = this.opened, named = this.named): Promise<{ world: Obj; key: string }> {
     let world = typeof read === 'function' ? await read() : read;
-    let reopened = false;
     for (const doc of world.docs) {
       if (opened.has(doc)) continue;
       const held = (await world.recorded?.(doc)) ?? [];
-      reopened ||= held.length > 0;
       for (const { hash } of held) this.name((await world.text?.(String(hash))) ?? '', named);
       opened.set(doc, held);
     }
-    if (reopened && typeof read === 'function') world = { ...world, file: (await read()).file };
+    if (world.pinsFound?.() && typeof read === 'function') world = { ...world, file: (await read()).file };
     const shaped = shape(world, this.evidence, opened);
     const text = ` ${JSON.stringify(shaped)}`;
     if (opened !== this.opened || !this.world.endsWith(text)) this.name(text, named);
