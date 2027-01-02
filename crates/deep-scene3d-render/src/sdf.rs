@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
-use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
+use deep_canvas_scene3d::scene::{Scene, Shape};
 use deep_canvas_scene3d::sdf::{self as baked, Field};
 use deep_gpu::device::Device;
 
@@ -36,22 +36,27 @@ struct Placed {
 
 const MODEL: u64 = 48;
 
+type Named = (String, Arc<Field>);
+
 type Meshed = Option<(String, [f64; 3], [f64; 3], Vec<f32>)>;
 
 #[derive(Default)]
 pub struct Sdf {
     pub(crate) on: bool,
-    meshed: BTreeMap<(Shape, [u64; 3]), Meshed>,
-    baked: BTreeMap<String, Option<Arc<Field>>>,
+    planned: u64,
+    meshed: BTreeMap<(Shape, [u64; 3]), (Meshed, u64)>,
+    baked: BTreeMap<String, (Option<Arc<Field>>, u64)>,
     rows: Vec<Placed>,
-    models: Vec<(String, usize, [u8; MODEL as usize])>,
-    fields: Vec<(String, Arc<Field>)>,
+    models: Vec<(usize, usize, [u8; MODEL as usize])>,
+    fields: Vec<Named>,
     lift: f32,
     reach: [f32; 4],
     built: Option<(wgpu::ComputePipeline, wgpu::BindGroupLayout)>,
-    uploaded: Option<(Vec<String>, wgpu::Buffer)>,
+    uploaded: Option<(Vec<Named>, wgpu::Buffer)>,
     placed: Option<(usize, wgpu::Buffer, wgpu::Buffer)>,
     loose: Vec<Option<[u8; MODEL as usize]>>,
+    copies: Vec<(wgpu::Buffer, u64, u64)>,
+    unrecorded: Vec<bool>,
     uniform: Option<wgpu::Buffer>,
     rows_written: Vec<u8>,
     uniform_written: Vec<u8>,
@@ -67,12 +72,12 @@ pub struct Frame {
     group: wgpu::BindGroup,
     size: wgpu::Extent3d,
     models: wgpu::Buffer,
-    copies: Vec<(wgpu::Buffer, u64, u64)>,
+    copies: Arc<[(wgpu::Buffer, u64, u64)]>,
 }
 
 impl Frame {
     pub(crate) fn record(&self, clock: &mut dyn crate::Clock, encoder: &mut wgpu::CommandEncoder) {
-        for (records, from, to) in &self.copies {
+        for (records, from, to) in self.copies.iter() {
             encoder.copy_buffer_to_buffer(records, *from, &self.models, *to, MODEL);
         }
         clock.timed(PASS, encoder, &mut |encoder, timestamps| {
@@ -90,51 +95,65 @@ impl Frame {
 impl Sdf {
     fn plan(&mut self, scene: &Scene) {
         let r = &scene.shadowing.rays;
+        self.planned += 1;
+        let planned = self.planned;
         self.rows.clear();
         self.models.clear();
-        self.fields.clear();
+        let mut used = 0;
         let mut widest: f64 = 0.0;
-        let places: BTreeMap<*const Solid, (&str, usize)> = (scene.layers.iter())
-            .flat_map(|l| {
-                (l.solids.iter().enumerate()).map(|(i, s)| (s as *const Solid, (l.id.as_str(), i)))
-            })
-            .collect();
+        let mut places = (scene.layers.iter().enumerate())
+            .flat_map(|(l, layer)| (layer.solids.iter().enumerate()).map(move |(i, s)| (l, i, s)));
         for s in scene.traced_solids().filter(|s| baked::holds_still(s)) {
-            let (Some((size, _, _)), Some(&(layer, index))) =
-                (baked::rigid(s), places.get(&(s as *const Solid)))
-            else {
+            let (Some((size, _, _)), Some((layer, index, _))) = (
+                baked::rigid(s),
+                places.find(|(_, _, t)| std::ptr::eq(*t, s)),
+            ) else {
                 continue;
             };
             let key = (s.shape, size.map(f64::to_bits));
-            let meshed = self
-                .meshed
-                .entry(key)
-                .or_insert_with(|| baked::place(s).map(|p| (p.mesh, p.lo, p.hi, p.positions)));
+            let (meshed, seen) = self.meshed.entry(key).or_insert_with(|| {
+                let placed = baked::place(s).map(|p| (p.mesh, p.lo, p.hi, p.positions));
+                (placed, planned)
+            });
+            *seen = planned;
             let Some((mesh, mesh_lo, mesh_hi, positions)) = meshed.as_ref() else {
                 continue;
             };
-            let (mesh, mesh_lo, mesh_hi) = (mesh.clone(), *mesh_lo, *mesh_hi);
-            let given = scene.fields.get(&mesh).cloned();
-            let Some(field) = given.or_else(|| {
-                (self.baked.entry(mesh.clone()))
-                    .or_insert_with(|| baked::bake(positions, baked::RESOLUTION).map(Arc::new))
-                    .clone()
-            }) else {
+            let field = match (scene.fields.get(mesh), self.baked.get_mut(mesh)) {
+                (Some(given), _) => Some(given.clone()),
+                (None, Some((kept, seen))) => {
+                    *seen = planned;
+                    kept.clone()
+                }
+                (None, None) => {
+                    let made = baked::bake(positions, baked::RESOLUTION).map(Arc::new);
+                    self.baked.insert(mesh.clone(), (made.clone(), planned));
+                    made
+                }
+            };
+            let Some(field) = field else {
                 continue;
             };
-            let offset = match self.fields.iter().position(|(m, _)| *m == mesh) {
-                Some(k) => self.fields[..k].iter().map(|(_, f)| f.values.len()).sum(),
+            let length =
+                |fields: &[Named]| -> usize { fields.iter().map(|(_, f)| f.values.len()).sum() };
+            let offset = match self.fields[..used].iter().position(|(m, _)| m == mesh) {
+                Some(k) => length(&self.fields[..k]),
                 None => {
-                    let at: usize = self.fields.iter().map(|(_, f)| f.values.len()).sum();
-                    self.fields.push((mesh, field.clone()));
+                    let at = length(&self.fields[..used]);
+                    match self.fields.get_mut(used) {
+                        Some((m, f)) if m == mesh => *f = field.clone(),
+                        Some(slot) => *slot = (mesh.clone(), field.clone()),
+                        None => self.fields.push((mesh.clone(), field.clone())),
+                    }
+                    used += 1;
                     at
                 }
             };
-            let (flo, fhi) = baked::bounds(mesh_lo, mesh_hi, field.n);
+            let (flo, fhi) = baked::bounds(*mesh_lo, *mesh_hi, field.n);
             let model: [[f32; 4]; 3] = s.model.map(|r| r.map(|v| v as f32));
             let mut bytes = [0; MODEL as usize];
             bytes.copy_from_slice(bytemuck::cast_slice(&model));
-            self.models.push((layer.to_string(), index, bytes));
+            self.models.push((layer, index, bytes));
             widest = (0..3).fold(widest, |w, a| w.max((fhi[a] - flo[a]) / f64::from(field.n)));
             self.rows.push(Placed {
                 lo: [flo[0] as f32, flo[1] as f32, flo[2] as f32, 0.0],
@@ -142,14 +161,25 @@ impl Sdf {
                 at: [offset as u32, field.n, 0, 0],
             });
         }
+        self.fields.truncate(used);
+        self.meshed.retain(|_, (_, seen)| *seen == planned);
+        self.baked.retain(|_, (_, seen)| *seen == planned);
         self.reach = [r.ao_length as f32, if r.gi { 1.0 } else { 0.0 }, 0.0, 0.0];
         self.lift = (0.5 * widest) as f32;
     }
 
+    pub(crate) fn rest(&mut self) {
+        self.frame = None;
+        self.bound = None;
+    }
+
     fn upload(&mut self, device: &Device) {
         let d = &device.device;
-        let keys: Vec<String> = self.fields.iter().map(|(m, _)| m.clone()).collect();
-        if self.uploaded.as_ref().is_none_or(|(k, _)| *k != keys) {
+        let same = |(m, f): &Named, (n, g): &Named| m == n && (Arc::ptr_eq(f, g) || f == g);
+        if (self.uploaded.as_ref()).is_none_or(|(k, _)| {
+            k.len() != self.fields.len() || !k.iter().zip(&self.fields).all(|(a, b)| same(a, b))
+        }) {
+            let keys = self.fields.clone();
             let values: Vec<f32> = (self.fields.iter())
                 .flat_map(|(_, f)| f.values.iter().copied())
                 .collect();
@@ -195,7 +225,8 @@ impl Sdf {
         let rows: &[u8] = bytemuck::cast_slice(&self.rows);
         if let Some((_, b, _)) = self.placed.as_ref().filter(|_| self.rows_written != rows) {
             deep_gpu::alloc::outside(|| device.queue.write_buffer(b, 0, rows));
-            self.rows_written = rows.to_vec();
+            self.rows_written.clear();
+            self.rows_written.extend_from_slice(rows);
         }
     }
 }
@@ -246,14 +277,22 @@ impl Renderer {
             deep_gpu::alloc::outside(|| {
                 device.queue.write_buffer(buffer, 0, bytemuck::bytes_of(&u))
             });
-            self.sdf.uniform_written = bytemuck::bytes_of(&u).to_vec();
+            self.sdf.uniform_written.clear();
+            (self.sdf.uniform_written).extend_from_slice(bytemuck::bytes_of(&u));
         }
     }
 
-    fn sdf_copies(&self, scene: &Scene) -> (Vec<(wgpu::Buffer, u64, u64)>, Vec<bool>) {
-        let (mut copies, mut loose) = (Vec::new(), vec![false; self.sdf.models.len()]);
+    fn sdf_copies(
+        &self,
+        scene: &Scene,
+        copies: &mut Vec<(wgpu::Buffer, u64, u64)>,
+        loose: &mut Vec<bool>,
+    ) {
+        copies.clear();
+        loose.clear();
+        loose.resize(self.sdf.models.len(), false);
         for (k, (layer, index, _)) in self.sdf.models.iter().enumerate() {
-            let record = (scene.layers.iter().find(|l| l.id == *layer)).and_then(|l| {
+            let record = scene.layers.get(*layer).and_then(|l| {
                 let s = l.solids.get(*index)?;
                 let batch = self.batches.get(&l.id)?;
                 let &(key, at, _, _) = batch.solid_slots.get(*index)?;
@@ -272,13 +311,12 @@ impl Renderer {
                 None => loose[k] = true,
             }
         }
-        (copies, loose)
     }
 
     pub(crate) fn prepare_sdf(&mut self, device: &Device, scene: &Scene) {
         let views = self.ao.sdf_views().filter(|_| self.sdf.on);
         let Some(([depth, normal, seen, out], size)) = views else {
-            self.sdf.frame = None;
+            self.sdf.rest();
             return;
         };
         let d = &device.device;
@@ -334,14 +372,18 @@ impl Renderer {
             &self.sdf.uploaded,
             &self.sdf.placed,
         ) else {
-            self.sdf.frame = None;
+            self.sdf.rest();
             return;
         };
         let bound = (
             [depth, normal, seen, out].map(Clone::clone),
             [uniform, fields, placed, models].map(Clone::clone),
         );
-        let (copies, loose) = self.sdf_copies(scene);
+        let (mut copies, mut loose) = (
+            std::mem::take(&mut self.sdf.copies),
+            std::mem::take(&mut self.sdf.unrecorded),
+        );
+        self.sdf_copies(scene, &mut copies, &mut loose);
         self.sdf.loose.resize(self.sdf.models.len(), None);
         for (k, &is_loose) in loose.iter().enumerate() {
             if !is_loose {
@@ -356,13 +398,12 @@ impl Renderer {
                 self.sdf.loose[k] = Some(bytes);
             }
         }
-        if let Some(frame) = self
-            .sdf
-            .frame
-            .as_mut()
-            .filter(|_| self.sdf.bound.as_ref() == Some(&bound))
-        {
-            frame.copies = copies;
+        let kept = (self.sdf.frame.as_mut()).filter(|_| self.sdf.bound.as_ref() == Some(&bound));
+        if let Some(frame) = kept {
+            if *frame.copies != *copies {
+                frame.copies = Arc::from(copies.as_slice());
+            }
+            (self.sdf.copies, self.sdf.unrecorded) = (copies, loose);
             return;
         }
         let group = crate::bind_group(
@@ -390,7 +431,81 @@ impl Renderer {
                 depth_or_array_layers: 1,
             },
             models: models.clone(),
-            copies,
+            copies: Arc::from(copies.as_slice()),
         });
+        (self.sdf.copies, self.sdf.unrecorded) = (copies, loose);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use deep_canvas_scene3d::frames::Frames;
+    use deep_canvas_scene3d::look::Look3;
+    use deep_canvas_scene3d::scene::Labels;
+    use deep_gpu::device::{Backend, Gpu};
+    use serde_json::json;
+
+    use super::{Arc, Field};
+    use crate::tests::{orbiting_camera, stamped};
+    use crate::{Planted, Renderer};
+
+    #[test]
+    fn a_renderer_at_rest_keeps_no_view_the_fallback_bound() {
+        let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+        let device = gpu.device();
+        let look =
+            Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
+        let cube = json!({"kind": "mark.box@1", "params": {"size": 1, "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 0.5, 0]}});
+        let doc = stamped(&[("cam", orbiting_camera().0), ("box", cube)], json!({}));
+        let mut labels = Labels::new();
+        let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+        frames
+            .at(0, [128, 96], &Default::default(), &mut labels)
+            .unwrap();
+        let mut renderer = Renderer::new(&device, Planted::default());
+        renderer.prepare(&device, frames.scene(), &look);
+        assert!(
+            renderer.sdf.on && renderer.sdf.frame.is_some() && renderer.sdf.bound.is_some(),
+            "the fallback draws the box on a device without ray queries"
+        );
+        renderer.free_targets(&device);
+        assert!(
+            renderer.sdf.frame.is_none() && renderer.sdf.bound.is_none(),
+            "at rest the fallback still holds views of the prepass depth and normals, the visibility and its own output"
+        );
+    }
+
+    #[test]
+    fn a_field_given_under_a_baked_mesh_name_is_uploaded_anew() {
+        let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+        let device = gpu.device();
+        let look =
+            Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
+        let cube = json!({"kind": "mark.box@1", "params": {"size": 1, "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 0.5, 0]}});
+        let doc = stamped(&[("cam", orbiting_camera().0), ("box", cube)], json!({}));
+        let mut labels = Labels::new();
+        let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+        frames
+            .at(0, [128, 96], &Default::default(), &mut labels)
+            .unwrap();
+        let mut renderer = Renderer::new(&device, Planted::default());
+        renderer.prepare(&device, frames.scene(), &look);
+        let (mesh, baked) = renderer.sdf.fields[0].clone();
+        let before = renderer.sdf.uploaded.as_ref().map(|(_, b)| b.clone());
+        let given = Arc::new(Field {
+            n: baked.n,
+            values: baked.values.iter().map(|v| v + 0.25).collect(),
+        });
+        let mut scene = frames.scene().clone();
+        scene.fields.insert(mesh, given.clone());
+        renderer.prepare(&device, &scene, &look);
+        assert!(
+            Arc::ptr_eq(&renderer.sdf.fields[0].1, &given),
+            "the plan takes the given field in place of the baked one"
+        );
+        assert!(
+            renderer.sdf.uploaded.as_ref().map(|(_, b)| b.clone()) != before,
+            "the GPU still holds the baked field's values under the same mesh name"
+        );
     }
 }
