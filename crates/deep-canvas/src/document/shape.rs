@@ -94,6 +94,23 @@ impl<'a> DocShape<'a> {
     fn param_of(&self, item: &Value, name: &str) -> Option<&Param> {
         param_in(self.registry, item, name)
     }
+
+    fn declared_default(&self, item: &Value, name: &str) -> Option<&Value> {
+        let param = self.param_of(item, name)?;
+        (!always_written(item, name)).then_some(&param.default)
+    }
+
+    pub fn reads_as(&self, path: &[&str]) -> Option<&Value> {
+        match param_at(path) {
+            Some((id, name)) => self.param(id, name).map(|p| &p.default),
+            None => self.default_at(path),
+        }
+    }
+}
+
+fn always_written(item: &Value, name: &str) -> bool {
+    let kind = || parse_kind(kind_text(item)?);
+    name == "target" && kind().is_some_and(|(kind, _)| kind == "camera")
 }
 
 pub(super) fn param_in<'k>(kinds: &'k Registry, item: &Value, name: &str) -> Option<&'k Param> {
@@ -156,7 +173,7 @@ impl Shape for ItemShape<'_, '_> {
 
     fn default_at(&self, path: &[&str]) -> Option<&Value> {
         match path {
-            ["items", _, "params", name] => self.doc.param_of(self.item, name).map(|p| &p.default),
+            ["items", _, "params", name] => self.doc.declared_default(self.item, name),
             _ => self.doc.default_at(path),
         }
     }
@@ -208,7 +225,10 @@ impl Shape for DocShape<'_> {
             }
             ["items", _, "at", "scale"] => Some(&d.one3),
             ["items", _, "at", "shear"] => Some(&d.zero),
-            ["items", id, "params", name] => self.param(id, name).map(|p| &p.default),
+            ["items", id, "params", name] => {
+                let item = member(self.doc, "items").and_then(|items| member(items, id))?;
+                self.declared_default(item, name)
+            }
             ["layers", _, "role"] => Some(&d.content),
             ["layers", _, "locked"] => Some(&d.false_),
             ["transport"] => Some(&d.transport),
@@ -246,6 +266,28 @@ impl Shape for DocShape<'_> {
             item.and_then(raw_text_param) == Some(name)
         })
     }
+}
+
+struct EarlierShape<'a>(DocShape<'a>);
+
+impl Shape for EarlierShape<'_> {
+    fn width(&self, path: &[&str]) -> Width {
+        self.0.width(path)
+    }
+
+    fn default_at(&self, path: &[&str]) -> Option<&Value> {
+        self.0.reads_as(path)
+    }
+
+    fn keeps_written_order(&self, path: &[&str]) -> bool {
+        self.0.keeps_written_order(path)
+    }
+}
+
+pub fn earlier_hash(doc: &Value, kinds: &Registry) -> Option<String> {
+    let shape = EarlierShape(DocShape::new(doc, kinds));
+    let bytes = canonical_bytes(doc, &shape).ok()?;
+    Some(sha256_hex(&bytes))
 }
 
 /// The envelope's `aspect` default: extend for 3D scenes and figures, letterbox for films and

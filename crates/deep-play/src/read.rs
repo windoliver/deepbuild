@@ -1,7 +1,7 @@
 //! What a frame holds, read as the app's `eval` reads it (#497's `arrays`, #1918's `paths`), so
 //! the web player's `probe()` reads the same values the app does (#172).
 
-use deep_canvas::canon::{canonical_value, NoShape, Shape};
+use deep_canvas::canon::{canonical_value, NoShape};
 use deep_canvas::document::DocShape;
 use deep_canvas::schedule::core_ops::{Fields, Transform};
 use deep_canvas::schedule::{Key, Scheduler, Session};
@@ -81,7 +81,7 @@ pub fn default_value(sched: &Scheduler<'_>, s: &Session, id: &str, field: &str) 
     }
     let shape = DocShape::new(drawn, sched.sealed.kinds_ref());
     let named = [&["items", id][..], left_out].concat();
-    let default = canonical_value(shape.default_at(&named)?, &NoShape).ok()?;
+    let default = canonical_value(shape.reads_as(&named)?, &NoShape).ok()?;
     let value = match part {
         [] => &default,
         part => at_field(&default, &part.join("/"))?,

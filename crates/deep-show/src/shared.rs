@@ -23,7 +23,7 @@ use std::time::Instant;
 
 use deep_canvas::closure::is_listing_of;
 use deep_canvas::document::{
-    apply_ops_in, canonical_in, check_packed, check_sized, entries_in, expands,
+    apply_ops_in, canonical_in, check_packed, check_sized, earlier_hash, entries_in, expands,
     keeps_written_order, pack_kinds, raw_text, recheck_with, rollback, store_migrations,
     touched_in, Expansion, Issue, Notice, Packs, Patched, Referrers, Writing, ID_MAPS,
 };
@@ -1088,8 +1088,14 @@ fn restore(
                 }
             }
         }
-        let hash = canonical_in(&shared.doc, &sealed.kinds()).map_or(String::new(), |c| c.sha256);
-        if let Some(want) = event["data"]["hash"].as_str().filter(|want| *want != hash) {
+        let recorded = event["data"]["hash"].as_str();
+        let kinds = sealed.kinds_ref();
+        let mut hash = canonical_in(&shared.doc, kinds).map_or(String::new(), |c| c.sha256);
+        if recorded.is_some_and(|want| want != hash) {
+            let earlier = earlier_hash(&shared.doc, kinds);
+            hash = (earlier.filter(|h| recorded == Some(h.as_str()))).unwrap_or(hash);
+        }
+        if let Some(want) = recorded.filter(|want| *want != hash) {
             (shared.doc, shared.owners) = (prev, prev_owners);
             let what = format!("revision {next_rev} rebuilt from its layer files hashes {hash}");
             let actual = json!({"rev": next_rev, "recorded": want, "rebuilt": hash});

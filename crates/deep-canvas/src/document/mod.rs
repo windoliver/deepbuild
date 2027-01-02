@@ -62,7 +62,8 @@ pub(crate) use rules::NUMBER_WORDS;
 pub use rules::{shown_inside, story_issues, typed_numbers, STATUS_ROLE, STATUS_STATES};
 pub(crate) use shape::WrittenText;
 pub use shape::{
-    canonical, canonical_in, extends_by_default, keeps_written_order, raw_text, Canonical, DocShape,
+    canonical, canonical_in, earlier_hash, extends_by_default, keeps_written_order, raw_text,
+    Canonical, DocShape,
 };
 pub use touched::{touched, touched_in};
 
