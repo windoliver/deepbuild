@@ -42,8 +42,15 @@ pub(crate) struct Closures {
 
 #[derive(Default)]
 struct Inside {
-    files: Vec<(String, String)>,
-    packs: Vec<String>,
+    named: Named,
+    packs: Value,
+}
+
+impl Inside {
+    fn names_nothing(&self) -> bool {
+        let Named { files, given } = &self.named;
+        files.is_empty() && given.is_empty() && packs_of(&self.packs).is_empty()
+    }
 }
 
 #[derive(Default)]
@@ -231,19 +238,20 @@ impl Hub<'_> {
         out
     }
 
-    fn closure_files(&self, doc: &Value, named: Named) -> Vec<(String, String)> {
-        let Named { mut files, given } = named;
-        if given.is_empty() {
+    fn closure_files<'n>(&self, doc: &Value, named: &'n Named) -> Vec<(&'n str, &'n str)> {
+        let files = named.files.iter();
+        let mut files: Vec<(&str, &str)> = files.map(|(path, sha)| (&**path, &**sha)).collect();
+        if named.given.is_empty() {
             return files;
         }
         let packs = resolve(doc, &self.packs, None, &mut Vec::new());
-        let takes_a_file = |given: &Given| {
+        let takes_a_file = |given: &&Given| {
             let recipe = packs.recipe(&given.kind).map(|(_, recipe)| recipe);
             let input = recipe.and_then(|recipe| recipe.inputs.get(&given.input));
             input.is_some_and(|input| input.ty == "asset")
         };
-        let given = given.into_iter().filter(takes_a_file);
-        files.extend(given.map(|g| (g.path, g.sha256)));
+        let given = named.given.iter().filter(takes_a_file);
+        files.extend(given.map(|g| (&*g.path, &*g.sha256)));
         files
     }
 
@@ -263,8 +271,8 @@ impl Hub<'_> {
                 return Arc::default();
             };
             let file: Value = serde_json::from_slice(&bytes).unwrap_or_default();
-            inside.files = self.closure_files(&file, named_in(&file));
-            inside.packs = packs_of(&file);
+            inside.named = named_in(&file);
+            inside.packs = json!({"packs": file["packs"]});
         }
         let inside = Arc::new(inside);
         let mut insides = self.closures.insides.borrow_mut();
@@ -315,9 +323,10 @@ impl Hub<'_> {
         let mut out = self.closure_records(id, doc);
         let recorded: BTreeSet<String> = out.iter().map(|e| e.sha256.clone()).collect();
         if follows_references {
-            let files = self.closure_files(doc, named_by_hash(doc)).into_iter();
-            for (path, sha) in files.filter(|(_, sha)| !recorded.contains(sha)) {
-                out.push(self.closure_entry(ASSET, &path, &sha));
+            let named = named_by_hash(doc);
+            let files = self.closure_files(doc, &named).into_iter();
+            for (path, sha) in files.filter(|(_, sha)| !recorded.contains(*sha)) {
+                out.push(self.closure_entry(ASSET, path, sha));
             }
         }
         let mut reached = BTreeSet::new();
@@ -339,12 +348,12 @@ impl Hub<'_> {
             }
             let name = entry.name.clone();
             let inside = self.closure_inside(&entry.sha256);
-            for (path, sha) in &inside.files {
+            for (path, sha) in self.closure_files(&inside.packs, &inside.named) {
                 if !named_outside.contains(sha) {
                     out.push(self.closure_entry(ASSET, &format!("{name}:{path}"), sha));
                 }
             }
-            self.closure_packs(inside.packs.clone(), true, reached, out);
+            self.closure_packs(packs_of(&inside.packs), true, reached, out);
         }
     }
 

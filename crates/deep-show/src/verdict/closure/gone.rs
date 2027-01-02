@@ -74,7 +74,7 @@ impl Hub<'_> {
         let mut read = self.files_read_by(doc);
         let mut next: Vec<String> = read.iter().cloned().collect();
         while let Some(sha) = next.pop() {
-            if self.closure_inside(&sha).files.is_empty() {
+            if self.closure_inside(&sha).names_nothing() {
                 continue;
             }
             let bytes = evidence::read(&self.scenario.evidence, &sha).unwrap_or_default();
