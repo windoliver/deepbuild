@@ -1101,7 +1101,6 @@ export class GateRunner {
           this.place(session, e, 'loop_paused', writes);
         } else this.hold(session, e, unforeseen ? 'grace' : 'due', loop.due?.what ?? 'no prompt foreseen', writes);
       }
-      if (unforeseen && plant !== 'no-grace-window' && [...this.heldOf(session)].some((h) => h.why === 'grace')) this.graces.set(session, repliedAt + GRACE_MS);
     }
     end.placed = new Set([...end.placed ?? [], ...slow]);
     if (claim && !c?.entries.has(DEFINITION)) this.turnEnds.delete(claim);
