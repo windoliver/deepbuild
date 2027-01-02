@@ -926,9 +926,8 @@ export class Work {
     };
     const rows = new Map<number, Row>();
     const ready: number[] = [];
-    const joined = new Set<number>(), plans = new Map<number, string[] | undefined>();
+    const joined = new Set<number>(), plans = new Map<number, string[] | undefined>(), judging: (() => Promise<void>)[] = [];
     const answered = new Map<string, Round>();
-    const judging: (() => Promise<void>)[] = [];
     let looked: ReturnType<Look> | undefined;
     const look: Look = () => looked ??= this.o.landing().work(approval.repo, set, on ? this.raiser(repo) : undefined).catch(() => undefined);
     for (const n of set) {
@@ -1021,8 +1020,7 @@ export class Work {
       // An open PR from before the run is judged and landed, and no second attempt starts beside it: yours joins as the
       // issue's attempt (#1331), one from another account keeps the issue waiting (#110) and lands on your yes.
       if (other) {
-        if (login && other.login === login && !this.judged.get(other.pr)?.held) joined.add(n);
-        judging.push(async () => {
+        const judge = async (): Promise<void> => {
           if (others.some((p) => this.due(p))) {
             const round = await look();
             for (const p of others) {
@@ -1034,10 +1032,12 @@ export class Work {
           for (const p of others) { const its = await this.unblockRow(run.ask, approval, repo, set, n, undefined, p, on, answered, look); waited ??= its; }
           const now = this.judged.get(other.pr);
           const why = now?.held ?? now?.unread;
+          if (!waited && login && other.login === login && !now?.held) joined.add(n);
           if (waited) row(...waited);
           else if (login && other.login === login) row('working', `PR #${other.pr} to land`, why ?? `PR #${other.pr}, from before the run, is its attempt`, now?.again !== undefined);
           else row('queued', `PR #${other.pr} from ${other.login || 'another account'}`, why ?? 'an open PR from another account links it', now?.again !== undefined);
-        });
+        };
+        if (login && other.login === login) await judge(); else judging.push(judge);
         continue;
       }
       const machine = unserved(i.body);
@@ -1104,6 +1104,7 @@ export class Work {
     await this.stuck.look(run.ask, ready.map((n) => (ended.has(n) ? null : rows.get(n)?.waits_on ?? null)), ready, began || live > 0, began);
     seen.read = [...issues.values()].every((i) => Array.isArray(i.blockers));
     for (const judge of [undefined, ...judging]) {
+      if (judge && this.closed) return;
       await judge?.();
       for (const r of rows.values()) {
         const b = before.get(r.issue);
