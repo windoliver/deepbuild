@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/tools.ts": [
+    {
+      "find": [
+        "    limit: maybe({ type: 'integer', description: 'assets: at most this many rows, up to 50; null for 50.' }),"
+      ],
+      "wrong": [
+        "    limit: maybe({ type: 'integer', maximum: 50, description: 'assets: at most this many rows, up to 50; null for 50.' }),"
+      ]
+    }
+  ]
+}
