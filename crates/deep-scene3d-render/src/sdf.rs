@@ -343,8 +343,8 @@ impl Renderer {
         );
         let (copies, loose) = self.sdf_copies(scene);
         self.sdf.loose.resize(self.sdf.models.len(), None);
-        for k in 0..self.sdf.models.len() {
-            if !loose[k] {
+        for (k, &is_loose) in loose.iter().enumerate() {
+            if !is_loose {
                 self.sdf.loose[k] = None;
                 continue;
             }

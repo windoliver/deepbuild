@@ -3649,8 +3649,7 @@ impl Renderer {
             self.preskin(device, scene);
             self.count_draws(scene);
             self.update_culls(device);
-            self.prepare_sdf(device, scene);
-            return;
+            return self.prepare_sdf(device, scene);
         }
         let mut written = 0;
         for (&(l, i), &lobe) in moved.iter().zip(&lobes) {
