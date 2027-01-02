@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
-import { arr, obj, show, str, type JsonObject, type JsonValue } from '../138/helpers.ts';
+import { arr, obj, show, start, str, type JsonObject, type JsonValue } from '../138/helpers.ts';
 import { t26, type World } from '../1721/helpers.ts';
 import { PACK_NAMES } from '../1790/fixture.ts';
 import { evidenceOf, sceneAndItsSwap } from '../1790-reply/hub.ts';
@@ -13,6 +13,7 @@ import { PACK_FOLDERS, type PackServer } from './server.ts';
 
 const BWRAP = '/usr/bin/bwrap';
 const DOOR = fileURLToPath(new URL('./fixtures/door.mjs', import.meta.url));
+const WITHOUT_A_NETWORK = ['--dev-bind', '/', '/', '--unshare-user', '--unshare-net', '--die-with-parent', '--'];
 const WAIT_MS = 300_000;
 const CLOSURE = 'document.closure';
 const CLAIM = 'claim:01JB1790C00000000000000007';
@@ -23,6 +24,7 @@ const HALFWAY = '0.5s';
 
 export interface Reopened extends World { doc: string; tmp: string; worldFile: string }
 export interface KeptBake { key: string; sha256: string; bytes: number }
+export interface CanvasProgram { bin: string; network: 'open' | 'denied' }
 export interface Evaluated { nodes: JsonObject[]; bake: JsonObject; kept: KeptBake }
 
 export function requireNetworkDenial(): void {
@@ -100,15 +102,27 @@ async function onTheCanvas(world: World, call: JsonObject): Promise<JsonObject> 
   }
 }
 
-async function keepBake(world: World, document: JsonObject): Promise<KeptBake> {
-  const reply = await onTheCanvas(world, { call: 'kit', kept: { module: 'physics', document } });
-  const entries = arr(reply['entries'], `the kept physics.bake entries: ${show(reply)}`);
+const cacheOf = (world: World): string => join(evidenceOf(world), 'cache');
+
+function evaluateKeepingTheBake(world: World, document: JsonObject, { bin, network }: CanvasProgram): KeptBake {
+  const call: JsonObject = { call: 'kit', kept: { module: 'physics', document } };
+  const scenario: JsonObject = { evidence: evidenceOf(world), calls: [call, call] };
+  const ran = network === 'denied' ? start(BWRAP, [...WITHOUT_A_NETWORK, bin, 'run'], [scenario]) : start(bin, ['run'], [scenario]);
+  expect(ran.status, `deep-show run evaluates the physics world twice with the network ${network}: ${ran.stdout.slice(0, 1500)} ${ran.stderr.slice(0, 1500)}`).toBe(0);
+  const replies = arr(obj(ran.lines[0], 'deep-show run: the answer')['replies'], `deep-show run: replies: ${show(ran.lines[0], 1500)}`);
+  const entries = arr(obj(replies[1], 'the second evaluation')['entries'], `the second evaluation's physics.bake entries: ${show(replies, 1500)}`);
   expect(entries.length, 'the scene has one physics.bake entry').toBe(1);
   const entry = obj(entries[0], 'the physics.bake entry');
+  expect(entry['read'], `an evaluation reads the physics.bake entry the cache holds: ${show(replies, 1500)}`).toBe(true);
   return { key: str(entry['key'], 'the entry: key'), sha256: str(entry['sha256'], 'the entry: sha256'), bytes: Number(entry['bytes']) };
 }
 
-export async function evaluate(world: Reopened, document: JsonObject): Promise<Evaluated> {
+function stepHashesKept(world: World, { key }: KeptBake): JsonValue {
+  const record = obj(JSON.parse(readFileSync(join(cacheOf(world), `${key}.json`), 'utf8')) as JsonValue, 'the kept physics.bake record');
+  return record['step_hashes'] ?? null;
+}
+
+export async function evaluate(world: Reopened, document: JsonObject, program: CanvasProgram): Promise<Evaluated> {
   const frame = await onTheCanvas(world, { call: 'eval', doc: world.doc, t: HALFWAY });
   expect(frame['outcome'], `the document is evaluated: ${show(frame, 2000)}`).toBe('evaluated');
   const nodes = arr(frame['nodes'], 'the evaluated nodes').map((value) => {
@@ -118,7 +132,10 @@ export async function evaluate(world: Reopened, document: JsonObject): Promise<E
   expect(nodes.length, 'the document evaluates at least one output').toBeGreaterThan(0);
   const baked = await onTheCanvas(world, { call: 'physics_bake', doc: world.doc, world: PHYSICS_WORLD });
   expect(baked['ok'], `the physics world is baked: ${show(baked, 2000)}`).toBe(true);
-  return { nodes, bake: { key: baked['key'] ?? null, step_hashes: baked['step_hashes'] ?? null }, kept: await keepBake(world, document) };
+  const bake: JsonObject = { key: baked['key'] ?? null, step_hashes: baked['step_hashes'] ?? null };
+  const kept = evaluateKeepingTheBake(world, document, program);
+  expect({ key: kept.key, step_hashes: stepHashesKept(world, kept) }, 'the physics.bake entry in the cache is the bake the hub evaluates').toEqual(bake);
+  return { nodes, bake, kept };
 }
 
 export async function closureRow(world: World): Promise<JsonObject> {
@@ -137,10 +154,9 @@ export async function stopHub(world: World): Promise<void> {
 }
 
 export function removeKeptBake(world: World, { key }: KeptBake): void {
-  const cache = join(evidenceOf(world), 'cache');
-  const files = readdirSync(cache).filter((name) => name.startsWith(key));
-  expect(files, 'the cache holds the physics.bake entry').toContain(`${key}.json`);
-  for (const name of files) rmSync(join(cache, name));
+  const files = readdirSync(cacheOf(world));
+  expect(files.filter((name) => name.endsWith('.json')), 'the physics.bake entry is the one entry the cache holds').toEqual([`${key}.json`]);
+  for (const name of files.filter((file) => file.startsWith(key))) rmSync(join(cacheOf(world), name));
 }
 
 export async function startHubReachingOnly(world: Reopened, server: PackServer, authority: string): Promise<void> {
@@ -148,7 +164,7 @@ export async function startHubReachingOnly(world: Reopened, server: PackServer, 
   const hubCommand = [process.execPath, t26.CLI, 'hub', 'run'];
   const behindTheDoor = [process.execPath, DOOR, String(server.port), server.socket, pidFile, ...hubCommand];
   const env = childEnv(world.home, { DEEP_HUB_TEST_CONFIRM: join(world.tmp, 'confirm'), DEEP_HUB_TEST_SHOW: world.worldFile, NODE_EXTRA_CA_CERTS: authority });
-  const child = spawn(BWRAP, ['--dev-bind', '/', '/', '--unshare-user', '--unshare-net', '--die-with-parent', '--', ...behindTheDoor], { cwd: REPO, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  const child = spawn(BWRAP, [...WITHOUT_A_NETWORK, ...behindTheDoor], { cwd: REPO, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   own(child.pid);
   let output = '';
   child.stderr.setEncoding('utf8').on('data', (text: string) => { output += text; });
