@@ -121,7 +121,7 @@ fn breaks_between(reply: &Value, a: &str, b: &str) -> usize {
 }
 
 #[test]
-fn a_breakable_naming_a_stored_fracture_asset_by_hash_alone_is_presented_and_its_world_breaks_that_assets_bond() {
+fn criterion_68f46761_a_breakable_naming_a_stored_fracture_asset_by_hash_alone_is_presented_and_its_world_breaks_that_assets_bond() {
     let asset = two_block_fracture_asset();
     let sha = sha256_of(&asset);
     let store = store_holding("held", &[&asset]);
@@ -145,7 +145,7 @@ fn a_breakable_naming_a_stored_fracture_asset_by_hash_alone_is_presented_and_its
 }
 
 #[test]
-fn a_breakable_naming_a_fracture_asset_the_store_lacks_is_refused_naming_its_pieces() {
+fn criterion_89f47784_a_breakable_naming_a_fracture_asset_the_store_lacks_is_refused_naming_its_pieces() {
     let sha = sha256_of(&two_block_fracture_asset());
     let store = store_holding("lacking", &[]);
     let replies = replies_of_deep_show_run(
