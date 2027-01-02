@@ -255,6 +255,22 @@ impl Hub<'_> {
         files
     }
 
+    fn closure_list(
+        &self,
+        from: &str,
+        mut files: Vec<(&str, &str)>,
+        listed: &mut BTreeSet<String>,
+        out: &mut Vec<Entry>,
+    ) {
+        files.sort_unstable();
+        for (path, sha) in files {
+            if !listed.contains(sha) {
+                listed.insert(sha.to_string());
+                out.push(self.closure_entry(ASSET, &format!("{from}{path}"), sha));
+            }
+        }
+    }
+
     fn closure_inside(&self, sha: &str) -> Arc<Inside> {
         if let Some(known) = self.closures.insides.borrow().get(sha) {
             return known.clone();
@@ -321,13 +337,11 @@ impl Hub<'_> {
 
     fn closure_needs(&self, id: &str, doc: &Value, follows_references: bool) -> Vec<Entry> {
         let mut out = self.closure_records(id, doc);
-        let recorded: BTreeSet<String> = out.iter().map(|e| e.sha256.clone()).collect();
         if follows_references {
+            let mut recorded = out.iter().map(|e| e.sha256.clone()).collect();
             let named = named_by_hash(doc);
-            let files = self.closure_files(doc, &named).into_iter();
-            for (path, sha) in files.filter(|(_, sha)| !recorded.contains(*sha)) {
-                out.push(self.closure_entry(ASSET, path, sha));
-            }
+            let files = self.closure_files(doc, &named);
+            self.closure_list("", files, &mut recorded, &mut out);
         }
         let mut reached = BTreeSet::new();
         self.closure_packs(packs_of(doc), follows_references, &mut reached, &mut out);
@@ -338,7 +352,8 @@ impl Hub<'_> {
     }
 
     fn closure_follow(&self, reached: &mut BTreeSet<String>, out: &mut Vec<Entry>) {
-        let named_outside: BTreeSet<String> = out.iter().map(|e| e.sha256.clone()).collect();
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        let mut listed = out.iter().map(|e| e.sha256.clone()).collect();
         let mut opened = BTreeSet::new();
         let mut next = 0;
         while let Some(entry) = out.get(next) {
@@ -346,13 +361,10 @@ impl Hub<'_> {
             if entry.role == PACK || !opened.insert(entry.sha256.clone()) {
                 continue;
             }
-            let name = entry.name.clone();
+            let from = format!("{}:", entry.name);
             let inside = self.closure_inside(&entry.sha256);
-            for (path, sha) in self.closure_files(&inside.packs, &inside.named) {
-                if !named_outside.contains(sha) {
-                    out.push(self.closure_entry(ASSET, &format!("{name}:{path}"), sha));
-                }
-            }
+            let files = self.closure_files(&inside.packs, &inside.named);
+            self.closure_list(&from, files, &mut listed, out);
             self.closure_packs(packs_of(&inside.packs), true, reached, out);
         }
     }

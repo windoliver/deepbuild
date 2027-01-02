@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 
-use deep_canvas::document::check_packed;
+use deep_canvas::document::{check_packed, elements_in};
 use deep_canvas::refs::is_sha256;
 use deep_canvas::stored::is_name;
 use serde_json::{json, Map, Value};
@@ -133,18 +133,43 @@ fn set_by_a_variant<'a>(doc: &'a Value, steps: &[&'a str]) -> Option<Vec<&'a str
     Some(set.chain(below.iter().copied()).collect())
 }
 
-type PictureColumns<'a> = [(Vec<String>, &'a str)];
+type PictureColumns<'a> = [(Steps<'a>, &'a str)];
 
-fn picture_columns_variants_pick(doc: &Value) -> Vec<(Vec<String>, &str)> {
-    let mut set = Vec::new();
-    let mut at = vec!["variants".into()];
-    strings_under(&doc["variants"], &|_| true, &mut at, &mut set);
+fn picture_columns_in<'a>(v: &'a Value, at: &mut Steps<'a>, out: &mut Vec<(Steps<'a>, &'a str)>) {
+    let mut below = |step: Cow<'a, str>, x: &'a Value| {
+        at.push(step);
+        picture_columns_in(x, at, out);
+        at.pop();
+    };
+    match v {
+        Value::Object(m) => m.iter().for_each(|(k, x)| below(Cow::Borrowed(k), x)),
+        Value::Array(a) => {
+            let all = a.iter().enumerate();
+            for (k, x) in all.filter(|(_, x)| x.is_object() || x.is_array()) {
+                below(Cow::Owned(k.to_string()), x);
+            }
+        }
+        Value::String(column) => {
+            if let [params @ .., encode, asset, last] = &at[..] {
+                if [encode, asset, last] == ["encode", "asset", "column"] {
+                    out.push((params.to_vec(), column));
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn picture_columns_variants_pick(doc: &Value) -> Vec<(Steps<'_>, &str)> {
     let mut out = Vec::new();
-    for (steps, column) in set {
-        let steps: Vec<&str> = steps.iter().map(|step| &**step).collect();
-        let at = set_by_a_variant(doc, &steps).unwrap_or_default();
-        if let [params @ .., "encode", "asset", "column"] = &at[..] {
-            out.push((params.iter().map(|step| step.to_string()).collect(), column));
+    for variant in doc["variants"].as_object().into_iter().flatten() {
+        let options = elements_in(variant.1.get("options"));
+        for op in options.flat_map(|option| elements_in(option.get("patch"))) {
+            let (Some(path), Some(value)) = (op["path"].as_str(), op.get("value")) else {
+                continue;
+            };
+            let set = path.split('/').filter(|step| !step.is_empty());
+            picture_columns_in(value, &mut set.map(Cow::Borrowed).collect(), &mut out);
         }
     }
     out
