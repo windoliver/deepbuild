@@ -132,8 +132,8 @@ function servo(segments: number): Uint8Array {
   );
 }
 
-describe('AC1 #470.9198a8e2 every servo body within its error target and the volume bound, each one named part', () => {
-  it('AC1 #470.9198a8e2 the servo meshed at 48 segments passes; the planted 8-segment shaft and the planted single merged part fail', () => {
+describe('every servo body within its error target and the volume bound, each one named part', () => {
+  it('the servo meshed at 48 segments passes; the planted 8-segment shaft and the planted single merged part fail', () => {
     const right = report([part('case', CASE_EXACT, 3e-5, 0), part('shaft', SHAFT_EXACT, SHAFT_TARGET, chordError(48))]);
     expect(judgeTessellation(SERVO, servo(48), right)).toEqual([]);
 
@@ -153,8 +153,8 @@ const BOX_EXACT = { volume: 2.4e-8, area: 5.2e-5 };
 const BOX_TARGET = Math.sqrt(29) * 1e-6;
 const CYLINDER: Body = { name: 'cylinder', shape: { kind: 'cylinder', radius: 5, zmin: 0, zmax: 20 }, solid: true };
 
-describe('AC2 #470.d36f8a60 usd-brep fixtures within the error and the volume bound, judged by measures', () => {
-  it('AC2 #470.d36f8a60 the exact box passes, and the planted box with one vertex 10 µm off its faces fails the on-surface rule', () => {
+describe('usd-brep fixtures within the error and the volume bound, judged by measures', () => {
+  it('the exact box passes, and the planted box with one vertex 10 µm off its faces fails the on-surface rule', () => {
     const file = { frame: Z_UP_MM, bodies: [BOX], error: 0.001 };
     const exact = boxTriangles([0, 0, 0], [2, 3, 4]);
     const boxReport = report([part('box', BOX_EXACT, BOX_TARGET, 0)]);
@@ -164,7 +164,7 @@ describe('AC2 #470.d36f8a60 usd-brep fixtures within the error and the volume bo
     expect(judgeTessellation(file, glb([{ name: 'box', mesh: 0 }], [[toMesh(moved)]]), boxReport).join('\n')).toMatch(/box: mesh vertex 7 lies .* m off the exact surface/);
   });
 
-  it('AC2 #470.d36f8a60 the cylinder closed across its seam passes, and the planted one missing its seam column fails the volume bound', () => {
+  it('the cylinder closed across its seam passes, and the planted one missing its seam column fails the volume bound', () => {
     const file = { frame: Z_UP_MM, bodies: [CYLINDER], error: 0.001 };
     const cylReport = report([part('cylinder', SHAFT_EXACT, SHAFT_TARGET, chordError(48), USD_BREP)]);
     expect(judgeTessellation(file, glb([{ name: 'cylinder', mesh: 0 }], [[toMesh(cylinderTriangles(5, 0, 20, 48))]]), cylReport)).toEqual([]);
@@ -173,8 +173,8 @@ describe('AC2 #470.d36f8a60 usd-brep fixtures within the error and the volume bo
   });
 });
 
-describe('AC3 #470.fc00aa48 a face the tool cannot tessellate fails the job, naming body and face, with no mesh', () => {
-  it('AC3 #470.fc00aa48 the failed job naming case and f3 passes; the planted partial mesh and the planted reason without the face fail', () => {
+describe('a face the tool cannot tessellate fails the job, naming body and face, with no mesh', () => {
+  it('the failed job naming case and f3 passes; the planted partial mesh and the planted reason without the face fail', () => {
     expect(judgeFailedFace({ status: 'failed', check: 'tessellate', reason: 'case: face f3 could not be tessellated', outputs: {} }, 'case', 'f3')).toEqual([]);
 
     const partial = report([{ ...part('case', CASE_EXACT, 3e-5, 0), faces: { total: 6, failed: 1 } }]);
@@ -187,11 +187,11 @@ describe('AC3 #470.fc00aa48 a face the tool cannot tessellate fails the job, nam
   });
 });
 
-describe('AC7 #470.d1b8d15f the plate with a hole reports exact area and volume from its dimensions through each tool', () => {
+describe('the plate with a hole reports exact area and volume from its dimensions through each tool', () => {
   const plate = { width: 6, height: 4, hole: 1 };
   const sheet = (tool: string, area: number, accuracy = 1e-6): Part => ({ ...part('plate_with_hole', { volume: 0, area }, 0, 0, tool), solid: false, exact: { volume: 0, area, accuracy, tool } });
 
-  it('AC7 #470.d1b8d15f both tools at 24 − π mm² pass; the planted default accuracy of 1e-3 and the planted area taken from a 32-gon hole fail', () => {
+  it('both tools at 24 − π mm² pass; the planted default accuracy of 1e-3 and the planted area taken from a 32-gon hole fail', () => {
     for (const tool of [OCCT, USD_BREP]) expect(judgePlate(sheet(tool, (24 - Math.PI) * 1e-6), plate, 0.001)).toEqual([]);
 
     const loose = judgePlate(sheet(USD_BREP, (24 - Math.PI) * 1.014e-6, 1e-3), plate, 0.001).join('\n');
@@ -203,8 +203,8 @@ describe('AC7 #470.d1b8d15f the plate with a hole reports exact area and volume 
   });
 });
 
-describe('AC8 #470.44476422 the two tools agree on exact measures and mesh volumes', () => {
-  it('AC8 #470.44476422 occt at 48 segments and usd-brep at 64 agree; the planted usd-brep volume 0.5% off at a claimed 1e-6 disagrees', () => {
+describe('the two tools agree on exact measures and mesh volumes', () => {
+  it('occt at 48 segments and usd-brep at 64 agree; the planted usd-brep volume 0.5% off at a claimed 1e-6 disagrees', () => {
     const occt = { glb: glb([{ name: 'cylinder', mesh: 0 }], [[toMesh(cylinderTriangles(5, 0, 20, 48))]]), report: report([part('cylinder', SHAFT_EXACT, SHAFT_TARGET, chordError(48), OCCT)]) };
     const usd = { glb: glb([{ name: 'cylinder', mesh: 0 }], [[toMesh(cylinderTriangles(5, 0, 20, 64))]]), report: report([part('cylinder', SHAFT_EXACT, SHAFT_TARGET, chordError(64), USD_BREP)]) };
     expect(judgeAgreement(occt, usd, 'cylinder')).toEqual([]);
@@ -244,17 +244,17 @@ function keep(boltMeshes: number[], fourth: GlbNode): Uint8Array {
   return glb(nodes, [[bracketMesh], ...Array.from({ length: meshCount }, () => [boltMesh])]);
 }
 
-describe('AC9 #470.16f44991 assembly keep places five part nodes sharing one bolt mesh, and flatten gives one node of five parts', () => {
+describe('assembly keep places five part nodes sharing one bolt mesh, and flatten gives one node of five parts', () => {
   const turned: GlbNode = { name: 'bolt_4', translation: apply(TO_MESH, [20, -10, 0]), rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2] };
 
-  it('AC9 #470.16f44991 keep with one shared bolt mesh at the file\'s placements passes; the planted four meshes, and the planted fourth bolt left unturned, fail', () => {
+  it('keep with one shared bolt mesh at the file\'s placements passes; the planted four meshes, and the planted fourth bolt left unturned, fail', () => {
     expect(judgeKeep(keep([1, 1, 1, 1], turned), ASSEMBLY)).toEqual([]);
     expect(judgeKeep(keep([1, 2, 3, 4], turned), ASSEMBLY).join('\n')).toMatch(/bolt's 4 occurrences use 4 meshes, not one shared mesh/);
     const unturned: GlbNode = { name: 'bolt_4', translation: apply(TO_MESH, [20, -10, 0]) };
     expect(judgeKeep(keep([1, 1, 1, 1], unturned), ASSEMBLY).join('\n')).toMatch(/1 bolt placements from the file aren't in the mesh within 1e-9 m/);
   });
 
-  it('AC9 #470.16f44991 flatten with one node of five named parts passes; the planted keep-shaped output under flatten fails', () => {
+  it('flatten with one node of five named parts passes; the planted keep-shaped output under flatten fails', () => {
     const placed = ASSEMBLY.occurrences.map((o) => toMesh(boxTriangles(o.product === 'bracket' ? BRACKET_MIN : BOLT_MIN, o.product === 'bracket' ? BRACKET_MAX : BOLT_MAX), multiply(TO_MESH, o.placement)));
     const names = ['bracket', 'bolt', 'bolt_2', 'bolt_3', 'bolt_4'];
     const flatReport = report(names.map((n) => part(n, { volume: 0, area: 0 }, 0, 0)));
