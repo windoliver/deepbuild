@@ -10,10 +10,13 @@ use deep_canvas::closure::{
     JOB_OUTPUT, KIND, MADE_FROM_UNKNOWN, PACK, STALE, UNLISTED,
 };
 use deep_canvas::document::elements_in;
+use deep_canvas::document::packs::resolve;
+use deep_canvas::refs::is_sha256;
 use deep_canvas::stored::is_name;
 use serde_json::{json, Value};
 
 use crate::evidence;
+use crate::extended::{files_by_hash, hashes_given_to_inputs, Given};
 use crate::hub::{Claim, Hub, PatchCall, Requirement, Show};
 
 const LISTS_EVERY_REVISION: bool = cfg!(feature = "test-closure-listing-every-revision");
@@ -194,9 +197,10 @@ impl Hub<'_> {
     fn closure_records(&self, id: &str, doc: &Value) -> Vec<Entry> {
         let mut out = Vec::new();
         for (name, record) in doc["assets"].as_object().into_iter().flatten() {
-            let Some(sha) = record["sha256"].as_str().filter(|s| is_name(s)) else {
+            let Some(sha) = record["sha256"].as_str().filter(|s| is_sha256(s)) else {
                 continue;
             };
+            let sha = &sha.to_ascii_lowercase();
             out.push(match record.get("made_by") {
                 None => self.closure_entry(ASSET, name, sha),
                 Some(_) => Entry {
@@ -208,12 +212,29 @@ impl Hub<'_> {
         out
     }
 
+    fn closure_files(&self, doc: &Value) -> Vec<(String, String)> {
+        let mut files = files_by_hash(doc);
+        let mut given = hashes_given_to_inputs(doc);
+        given.retain(|g| files.iter().all(|(path, _)| *path != g.path));
+        if given.is_empty() {
+            return files;
+        }
+        let packs = resolve(doc, &self.packs, None, &mut Vec::new());
+        let takes_a_file = |given: &Given| {
+            let recipe = packs.recipe(&given.kind).map(|(_, recipe)| recipe);
+            let input = recipe.and_then(|recipe| recipe.inputs.get(&given.input));
+            input.is_some_and(|input| input.ty == "asset")
+        };
+        let given = given.into_iter().filter(takes_a_file);
+        files.extend(given.map(|g| (g.path, g.sha256)));
+        files
+    }
+
     fn closure_needs(&self, id: &str, doc: &Value, follows_references: bool) -> Vec<Entry> {
         let mut out = self.closure_records(id, doc);
         let recorded: BTreeSet<String> = out.iter().map(|e| e.sha256.clone()).collect();
         if follows_references {
-            let named_by_hash = crate::extended::files_by_hash(doc)
-                .into_iter()
+            let named_by_hash = (self.closure_files(doc).into_iter())
                 .filter(|(_, sha)| !recorded.contains(sha));
             for (path, sha) in named_by_hash {
                 out.push(self.closure_entry(ASSET, &path, &sha));
