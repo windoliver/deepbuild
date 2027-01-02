@@ -90,7 +90,7 @@ describe('a claim whose stop was let through is judged on the tree it stopped on
       const [first] = claimsOf(unchecked, ref);
       expect(first, 'the first stop makes its claim').toBeDefined();
       expect(heldOf(unchecked, first!), 'a claim left unchecked holds no place, as none of its checks waits to run').toEqual([]);
-      expect(verdictsOf(unchecked, first!).map((v) => [v.data.outcome, v.data.reasons]), 'the first claim is INCONCLUSIVE and names why').toContainEqual(['INCONCLUSIVE', [WENT_ON]]);
+      expect(verdictsOf(unchecked, first!).map((v) => [v.data.outcome, v.data.reasons]), 'the first claim has one verdict, INCONCLUSIVE, naming why').toEqual([['INCONCLUSIVE', [WENT_ON]]]);
       const row = await rowOf(hub, s);
       expect(String(row?.verdict ?? ''), 'while the next turn runs, the session\'s row says why its claim went unchecked').toContain(WENT_ON);
       await s.stop('users.ts now returns a name.');
