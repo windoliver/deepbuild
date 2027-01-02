@@ -843,7 +843,7 @@ impl CanvasSide {
                     false => at,
                 };
                 hub.now = checked;
-                let mut reply = hub.patch(patch, Some(at), checked);
+                let mut reply = hub.patch_with_closure(patch, Some(at), checked);
                 hub.stamp(&mut reply);
                 hub::Played::Answered(reply)
             }
@@ -935,13 +935,9 @@ impl CanvasSide {
         let presented = match doc {
             // #1415: a patch that changed nothing made no revision to present, nor did one that
             // wasn't applied, nor a dry run (#1721).
-            Some(doc)
-                if reply.get("rev").is_some()
-                    && reply.get("dry_run").is_none()
-                    && !["refused", "no_change", "conflict", "superseded"]
-                        .contains(&reply["outcome"].as_str().unwrap_or_default()) =>
-            {
-                let listed = hub.closure_listed(doc);
+            Some(doc) if crate::verdict::closure::made_a_revision(&reply) => {
+                let replied = reply["closure"].as_str().map(str::to_string);
+                let listed = replied.or_else(|| hub.closure_listed(doc));
                 let mut presented = hub.presented_revision(doc, scale);
                 if let (Some(presented), Some(listed)) = (&mut presented, listed) {
                     presented["closure"] = json!(listed);

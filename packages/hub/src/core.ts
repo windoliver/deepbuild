@@ -129,7 +129,7 @@ import { FOREIGN, LiveTranscriptReader, transcriptReaders } from '@deepbuild/ada
 import { AnswerDelivery, carryUnshown } from './answer-delivery.js';
 import { StopJudging } from './stop-judging.js';
 import { claimAtStop } from './stop-claim.js';
-import { promptOpens, startsBeforeItsPrompt } from './stop-rule.js';
+import { promptOpens, startBegins, turnEnds } from './stop-rule.js';
 import { SessionMemory } from './session-memory.js';
 import { Transcripts } from './transcripts.js';
 import { SessionState } from './session-state.js';
@@ -1600,7 +1600,7 @@ export class Core {
     const appends = drafts.flatMap((draft) => {
       const data = { ...draft.data };
       const opens: Promise<void>[] = [];
-      if (draft.kind === 'session.start' && !startsBeforeItsPrompt(draft.seq, draft.id, count)) {
+      if (draft.kind === 'session.start' && startBegins(draft.seq, draft.id, data.source, count)) {
         count.fresh = true;
         // Work counts from the start (#82): a stop after a resume with nothing done since is no claim, and the turn the
         // start cut off is remembered for the one continue after the app's resume prompt.
@@ -1630,8 +1630,7 @@ export class Core {
         // A turn a reply of DeepBuild's kept going wasn't begun by your prompt, so its stop is no answer.
         live.idle = verified && !count.worked && !count.fresh && (live.sentOn === true || !this.judging.isAnswer(count));
         if (verified && !count.worked && this.options.plant === 'no-work-never-sent-back') live.judged = false;
-        count.worked = false;
-        count.changed = false;
+        turnEnds(count);
       }
       if (draft.kind === 'tool.after') {
         count.worked = true;

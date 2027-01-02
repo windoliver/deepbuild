@@ -1396,7 +1396,7 @@ impl Hub<'_> {
                     let Call::Patch(p) = &calls[i] else {
                         unreachable!("only patches are queued")
                     };
-                    replies[i] = self.patch(p, Some(self.scenario.at[i]), free_at);
+                    replies[i] = self.patch_with_closure(p, Some(self.scenario.at[i]), free_at);
                     // Over its quota with a coalesce key, a patch whose key a later patch of its
                     // writer's carries is superseded by that one instead.
                     let over = replies[i]["issues"]

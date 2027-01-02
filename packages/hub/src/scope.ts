@@ -47,7 +47,7 @@ interface Accepted { repo: string; kind: string; base: string; commit: string; a
  * A claim at its stop: its task, base and folder, its requirements' words, and the files its checks read; whether a
  * question holds the stop's send-back (#325), and the wall-clock time past which its reply can no longer carry one.
  */
-interface AtStop { claim: string; task: string; session: string; agent: string; cwd: string; base: string; requirements: { id: string; text: string }[]; reached: string[] | undefined; holds: boolean; deadline: number }
+interface AtStop { claim: string; task: string; session: string; agent: string; cwd: string; base: string; requirements: { id: string; text: string }[]; reached: string[] | undefined; reachedLater?: Promise<string[] | undefined> | undefined; holds: boolean; deadline: number }
 
 export class SizeScope {
   /** Each accepted change's size, by repo, base and commit: measured once. */
@@ -174,14 +174,19 @@ export class SizeScope {
     };
     // The taste call is raised before the reading records it as asked, so one that fails to raise is asked again.
     if (asked.length) await this.taste(s, asked, said(asked), unreached ?? []);
-    const at = this.o.now();
-    await this.o.append(this.o.connection(s.session, s.agent), {
-      v: 1, id: ulid(at), kind: 'claim.sized', ts: at, subject: s.claim,
-      data: {
-        claim: s.claim, task_ref: s.task, kind, lines: { added: m.added, removed: m.removed }, files: m.files.length, usual, over: big, biggest,
-        dependencies: dependencies.map((d) => ({ ...d })), folders: folders.map((f) => ({ ...f })), resources: resources.map((r) => ({ ...r })), duplicated: m.duplicated, unreached, items, sent_back: sentBack, asked,
-      } as unknown as JsonValue,
-    });
+    const record = (read: string[] | null) => {
+      const at = this.o.now();
+      return this.o.append(this.o.connection(s.session, s.agent), {
+        v: 1, id: ulid(at), kind: 'claim.sized', ts: at, subject: s.claim,
+        data: {
+          claim: s.claim, task_ref: s.task, kind, lines: { added: m.added, removed: m.removed }, files: m.files.length, usual, over: big, biggest,
+          dependencies: dependencies.map((d) => ({ ...d })), folders: folders.map((f) => ({ ...f })), resources: resources.map((r) => ({ ...r })), duplicated: m.duplicated, unreached: read, items, sent_back: sentBack, asked,
+        } as unknown as JsonValue,
+      });
+    };
+    await record(unreached);
+    const reached = unreached === null ? await s.reachedLater : undefined;
+    if (reached) await record(m.files.map((f) => f.path).filter((p) => !inPlan(p) && !reached.includes(p)));
     if (!sentBack.length) return undefined;
     return `DeepBuild sent this claim back for its size and scope (a reading, never a FAIL):\n${said(sentBack).map((l) => `- ${l}`).join('\n')}\n${CUT_IT}`;
   }
