@@ -1088,12 +1088,14 @@ impl Stage {
         self.cx.update(|cx| panel.read(cx).refused())
     }
 
-    fn paints_beside_its_pictures(&mut self) -> bool {
+    fn paints_a_tab_over_its_pictures(&mut self) -> bool {
+        let quarter = (SIDES[0] * SIDES[1] / 4.0) as f32;
         let painted = self.cx.update_window(self.window, |_, window, _| {
-            window
-                .scene()
-                .iter()
-                .any(|p| !matches!(p.paint, Paint::Image { .. }))
+            let beside: Vec<_> = (window.scene().iter())
+                .filter(|p| !matches!(p.paint, Paint::Image { .. }))
+                .map(|p| p.visible().size)
+                .collect();
+            !beside.is_empty() && beside.iter().all(|s| s.width.0 * s.height.0 < quarter)
         });
         painted.expect("the window is open")
     }
@@ -1107,7 +1109,7 @@ fn a_page_the_app_cannot_draw_keeps_its_picture_and_says_why_it_stays_still() {
     let held = stage.until(|stage, _| stage.pages().first().map(|image| image.id));
     let held = held.expect("the still is painted");
     assert!(
-        !stage.paints_beside_its_pictures(),
+        !stage.paints_a_tab_over_its_pictures(),
         "the still alone is painted"
     );
     let mut needs_logic = standing(20.0);
@@ -1121,10 +1123,10 @@ fn a_page_the_app_cannot_draw_keeps_its_picture_and_says_why_it_stays_still() {
     assert_eq!(refused[0]["doc"], "a");
     assert_eq!(refused[0]["layer"], "main");
     assert_eq!(refused[0]["reason"], "module_missing: logic");
-    let said = stage.until(|stage, _| stage.paints_beside_its_pictures().then_some(()));
+    let said = stage.until(|stage, _| stage.paints_a_tab_over_its_pictures().then_some(()));
     assert!(
         said.is_some(),
-        "why it stays still is painted over the panel"
+        "why it stays still is painted in a tab over the panel"
     );
     let pages = stage.pages();
     assert!(
