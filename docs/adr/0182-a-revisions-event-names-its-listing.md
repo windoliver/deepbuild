@@ -19,6 +19,7 @@ Status: accepted (#1790, a part of its Scope and of acceptance criterion 4). The
 
 ## Still owed by #1790
 
+- **A listed file that is gone blocks nothing yet.** It is listed with 0 bytes, and `document.closure`, which compares names and inputs, still passes (criterion 8).
 - **Other files that name files aren't followed:** an atlas index, a skeleton's bone map and the records of a take are neither a document nor a look. The packs of a document written inside another's item, rather than stored as a file, aren't followed either.
 
 ## Not decided here
