@@ -2,6 +2,12 @@
   "criterion": "#5979.7868cd4c",
   "call": "looks right",
   "by": "Claude, delegated by the owner",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
   "at": "2026-12-21",
   "delegated": "AGENTS.md gives a taste criterion to the session that builds the issue. Claude viewed both sets: the character stands beside the car, sits upright in its seat behind the windscreen, and stands beside it again once the car rests on its stop pad; the recording shows the walk to the car, the loop through the four gates, the stop and the walk to the goal. The files given to the two tests carry \"by\": \"you\", the only form the tests take.",
   "not_from_this_change": [

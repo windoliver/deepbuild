@@ -3,6 +3,12 @@
   "criterion": "#286.eac24c4e",
   "verdict": "looks_right",
   "who": "the implementing agent, on the owner's delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening #286",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
   "when": "2026-12-20T20:52:00-08:00",
   "screenshots": {
     "eyelid-closure-0.png": "4572f1d6a970afbac45766f735d959c26e1267c84d7a94ff03eb1b1fd29b44b4",

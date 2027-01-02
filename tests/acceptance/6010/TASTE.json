@@ -3,6 +3,12 @@
   "criterion": "#6010.59d8518f",
   "verdict": "looks_right",
   "who": "Claude, under the owner's delegation (AGENTS.md: a taste criterion is delegated); the owner asked in the session to be shown the pictures and have them validated",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
   "when": "2026-12-18T12:09:12.154Z",
   "screenshots": {
     "join-prompt.png": "f2f69126bfdafe452d0955aa6af50e4d48beb6f160d0ef88ef3619b5200c8c84",
