@@ -1,7 +1,7 @@
 //! What Lottie 1.0.1 can't hold, item by item (Export: Lottie): each is listed in the receipt's
 //! warnings as `lottie.cant_hold`, naming the item and what, never dropped silently.
 
-use deep_canvas::document::elements_in;
+use deep_canvas::document::{elements_in, entries_in, keyed_by_placements};
 use deep_canvas::scope::flat_camera;
 use deep_canvas_marks::drawn::is_page;
 use serde_json::{Map, Value};
@@ -297,16 +297,10 @@ fn frames_document(doc: &Map<String, Value>, items: &Map<String, Value>, id: &st
         && !keyed
 }
 
-const WRITERS: [&str; 6] = [
-    "channels",
-    "controls",
-    "drivers",
-    "placements",
-    "shots",
-    "variants",
-];
+const WRITERS: [&str; 4] = ["channels", "controls", "drivers", "shots"];
 
 fn can_get_a_flat_view(doc: &Map<String, Value>, id: &str, params: &Map<String, Value>) -> bool {
+    let placed = keyed_by_placements(doc.get("clips"), doc.get("placements"));
     ["projection", "target", "view_width"].iter().all(|field| {
         let held = params.get(*field);
         let suits = match *field {
@@ -315,22 +309,29 @@ fn can_get_a_flat_view(doc: &Map<String, Value>, id: &str, params: &Map<String, 
             _ => held.is_some(),
         };
         let path = format!("items/{id}/params/{field}");
+        let writes = |text: &str| {
+            let part = text.trim_start_matches('/').strip_prefix(&path);
+            part.is_some_and(|part| part.is_empty() || part.starts_with('/'))
+        };
         let written = || {
             WRITERS.iter().any(|section| {
-                let by_id = match *section {
-                    "placements" | "variants" => true,
-                    "shots" => *field != "projection",
-                    _ => false,
-                };
-                let writes = |text: &str| {
-                    let part = text.trim_start_matches('/').strip_prefix(&path);
-                    part.is_some_and(|part| part.is_empty() || part.starts_with('/'))
-                        || (by_id && text == id)
-                };
-                doc.get(*section).is_some_and(|held| names(held, &writes))
+                let by_id = *section == "shots" && *field != "projection";
+                let named = |text: &str| writes(text) || (by_id && text == id);
+                doc.get(*section).is_some_and(|held| names(held, &named))
             })
         };
-        suits || written()
+        suits || placed.contains(&[id, "params", *field]) || written() || patched(doc, id, &writes)
+    })
+}
+
+fn patched(doc: &Map<String, Value>, id: &str, writes: &dyn Fn(&str) -> bool) -> bool {
+    let sets = entries_in(doc.get("variants"));
+    let options = sets.flat_map(|(_, set)| elements_in(set.get("options")));
+    let mut ops = options.flat_map(|option| elements_in(option.get("patch")));
+    ops.any(|op| {
+        let path = op.get("path").and_then(Value::as_str);
+        let created = op.pointer("/item/id").and_then(Value::as_str);
+        path.is_some_and(writes) || created == Some(id)
     })
 }
 

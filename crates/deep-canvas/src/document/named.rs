@@ -46,7 +46,8 @@ pub fn with_named_defaults<'d>(doc: Cow<'d, Value>, kinds: &Registry) -> Cow<'d,
 }
 
 pub fn with_state_defaults<'d>(doc: &'d Value, kinds: &Registry) -> Cow<'d, Value> {
-    let defaults = defaults(doc, left_out(doc, set_by_states(doc)), kinds);
+    let set = set_by_states(member(doc, "placements"));
+    let defaults = defaults(doc, left_out(doc, set), kinds);
     filled(Cow::Borrowed(doc), defaults)
 }
 
@@ -102,7 +103,7 @@ fn leaves_out(item: &Value, [_, section, name]: Field<'_>) -> bool {
 }
 
 fn named(doc: &Value) -> BTreeSet<Field<'_>> {
-    let mut named = set_by_states(doc);
+    let mut named = keyed_by_placements(member(doc, "clips"), member(doc, "placements"));
     for section in NAMING {
         if let Some(held) = member(doc, section) {
             names_in(section, held, &mut named);
@@ -114,7 +115,6 @@ fn named(doc: &Value) -> BTreeSet<Field<'_>> {
     for (_, patch) in patches(doc) {
         named.extend(patch.iter().filter_map(part_set));
     }
-    bound_by_slots(doc, &mut named);
     named
 }
 
@@ -153,9 +153,12 @@ fn vars_in<'d>(held: &'d Value, named: &mut BTreeSet<Field<'d>>) {
     }
 }
 
-fn bound_by_slots<'d>(doc: &'d Value, named: &mut BTreeSet<Field<'d>>) {
-    let clips = member(doc, "clips");
-    for (_, placement) in entries_in(member(doc, "placements")) {
+pub fn keyed_by_placements<'d>(
+    clips: Option<&'d Value>,
+    placements: Option<&'d Value>,
+) -> BTreeSet<[&'d str; 3]> {
+    let mut named = set_by_states(placements);
+    for (_, placement) in entries_in(placements) {
         let posed = placement.pointer("/recipe/anim.states/item");
         let mut played = BTreeSet::new();
         clips_in(placement, &mut played);
@@ -172,6 +175,7 @@ fn bound_by_slots<'d>(doc: &'d Value, named: &mut BTreeSet<Field<'d>>) {
             named.extend(items.filter_map(|item| field_of(item, rest)));
         }
     }
+    named
 }
 
 fn clips_in<'d>(held: &'d Value, clips: &mut BTreeSet<&'d str>) {
@@ -185,9 +189,9 @@ fn clips_in<'d>(held: &'d Value, clips: &mut BTreeSet<&'d str>) {
     }
 }
 
-fn set_by_states(doc: &Value) -> BTreeSet<Field<'_>> {
+fn set_by_states(placements: Option<&Value>) -> BTreeSet<Field<'_>> {
     let mut named = BTreeSet::new();
-    for (_, placement) in entries_in(member(doc, "placements")) {
+    for (_, placement) in entries_in(placements) {
         let states = placement.pointer("/recipe/anim.states");
         let item = states.and_then(|states| member(states, "item")?.as_str());
         let Some((states, item)) = states.zip(item) else {
