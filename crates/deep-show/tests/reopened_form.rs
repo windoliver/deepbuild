@@ -167,10 +167,11 @@ fn a_fraction_its_field_holds_reads_as_it_was_written() {
 
 #[test]
 fn a_field_written_at_its_default_reads_as_that_default_first_shown_and_reopened() {
-    let card = json!({"id": "card", "kind": "test.rect@1", "name": "card", "order": "a0",
-        "visible": true, "params": {"w": 100, "h": 20}});
-    let paths = ["items/card/params/w", "items/card/visible"];
-    let told = ["100", "true"];
+    let card = json!({"id": "card", "kind": "camera@1", "name": "card", "order": "a0",
+        "visible": true,
+        "params": {"projection": "orthographic", "view_width": 320, "fov": 40}});
+    let paths = ["items/card/params/fov", "items/card/visible"];
+    let told = ["40", "true"];
     let evaluated = |side: &mut Side| {
         let call = json!({"call": "eval", "doc": DOC, "t": 0, "paths": paths});
         let reply = side.line(json!({"call": call}))["reply"].take();
@@ -201,10 +202,12 @@ fn a_pivot_and_a_shear_written_at_their_default_read_as_it_first_shown_and_reope
 
 #[test]
 fn a_part_of_a_default_its_writer_replaced_reads_as_nothing() {
-    let card = json!({"id": "card", "kind": "test.rect@1", "name": "card", "order": "a0",
-        "params": {"w": 90, "h": 20, "fill": {"role": "ink"}}});
-    let read = |side: &mut Side| evaluated(side, &["items/card/params/fill/0"]);
-    let both = first_and_reopened("1790-reopen-replaced", card, read);
+    let mut scene = kicked();
+    scene["items"]["card"] = json!({"id": "card", "kind": "material@1", "name": "card",
+        "order": "a5", "params": {"base_color": {"role": "ink"}}});
+    let read = |side: &mut Side| evaluated(side, &["items/card/params/base_color/0"]);
+    let evidence = Store::new("1790-reopen-replaced");
+    let both = document_and_reopened(&evidence, &json!([]), scene, &[], read);
     assert_eq!(both, [[Value::Null], [Value::Null]]);
 }
 
@@ -339,13 +342,14 @@ fn blocks(evidence: &Store) -> Value {
     let dir = evidence.0.join("reel-1.0.0");
     std::fs::create_dir_all(&dir).expect("the pack's folder");
     let recipe = json!({"id": "reel.block", "version": "1.0", "title": "reel.block",
-        "license": "MIT", "author": "deep-show's tests", "description": "One rect.",
+        "license": "MIT", "author": "deep-show's tests", "description": "One circle.",
         "inputs": {"wide": {"type": "number", "unit": "u", "default": 60, "min": 1, "max": 100}},
-        "steps": {"block": {"op": "mark", "kind": "test.rect@1", "at": {"pos": [0.3, 0, 0]},
-            "params": {"w": "wide + 0.3", "h": 20}}},
+        "steps": {"block": {"op": "mark", "kind": "circle@1", "at": {"pos": [0.3, 0, 0]},
+            "params": {"r": "wide + 0.3", "paint": {"fill": {"role": "ink"}}}}},
         "outputs": {"parts": ["block"]}});
     let pack = json!({"name": "reel", "version": "1.0.0", "license": "MIT",
-        "description": "A test pack of one recipe.", "requires": {"core": ">=0.0.0", "modules": {}},
+        "description": "A test pack of one recipe.",
+        "requires": {"core": ">=0.0.0", "modules": {"marks2d": ">=0.0.0"}},
         "recipes": {"reel.block@1": "reel.block@1.json"}});
     for (file, held) in [("reel.block@1.json", recipe), ("pack.json", pack)] {
         std::fs::write(dir.join(file), held.to_string()).expect("written");
@@ -491,10 +495,10 @@ fn composing_a_code_items_letters_is_a_change_its_nodes_follow() {
 #[test]
 fn a_revision_read_before_a_pack_pin_shows_keeps_the_kinds_it_required() {
     let evidence = Store::new("1790-reopen-required");
-    let card = json!({"id": "card", "kind": "test.rect@1", "name": "card", "order": "a0",
-        "params": {"w": 90, "h": 20}});
+    let card = json!({"id": "card", "kind": "circle@1", "name": "card", "order": "a0",
+        "params": {"r": 20, "paint": {"fill": {"role": "ink"}}}});
     let mut document = board(json!({ "card": card }));
-    let required = json!({"kinds": ["camera@1.0", "test.rect@1.0"]});
+    let required = json!({"kinds": ["camera@1.0", "circle@1.0"]});
     document["requires"] = required.clone();
     document["packs"] = json!(["deepbuild/scene_m@1.0.0"]);
     let pin = json!({"op": "set", "id": "scene_m", "path": "packs/scene_m",
@@ -517,6 +521,7 @@ fn a_revision_read_before_a_pack_pin_shows_keeps_the_kinds_it_required() {
     let mut scenario = common::scenario(&evidence.0, &[DOC], calls);
     scenario["clock"] = json!({"refresh_hz": 60, "lead": 0, "check": 5});
     let replies = common::replies(&scenario);
+    assert_eq!(replies[0]["outcome"], "presented", "{}", replies[0]);
     assert_eq!(replies[1]["outcome"], "applied", "{}", replies[1]);
     let held = |k: usize| [&replies[k]["rev"], &replies[k]["document"]["requires"]];
     assert_eq!(held(2), [&json!(1), &required], "{}", replies[2]);
