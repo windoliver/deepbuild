@@ -13,6 +13,7 @@ import { crates, knownFailures, listed } from './lanes.mjs';
 import { buildBinaries, placeHubBinaries, selectBinaries } from './proof-binaries.mjs';
 import { acquire, release } from './throttle.mjs';
 import { addedLines, git, isRustTestFile, isTestFile, listFiles, named, outsideTests, reachesText, relativeImports, resolveModule, RUNNER_CONFIG, rustTags, rustTests, show, spans, tagsIn, tagsOf, tagsWithImports, TEST_DATA, testImports, testPattern, underTestPaths } from './proof-change.mjs';
+import { firstKeyNamedTwice } from './proof-json-keys.mjs';
 import { namedByConfig } from './proof-guard.mjs';
 import { finishRecord, keepReports, startRecord } from './proof-reports.mjs';
 
@@ -878,22 +879,6 @@ function twinsOf(root, path) {
   return shaped ? { folder, twins } : { folder, twins: {}, error: `${folder}/twins.json must map each criterion tag to a list of twin folder names` };
 }
 
-/** The first key a JSON text names twice in one object, or null; the text parses. */
-function duplicateKey(text) {
-  const objects = [];
-  let key = null;
-  for (const [token] of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]:,]/g)) {
-    if (token === '{' || token === '[') objects.push(token === '{' ? new Set() : null);
-    else if (token === '}' || token === ']') objects.pop();
-    else if (token === ':' && key !== null && objects.at(-1)) {
-      if (objects.at(-1).has(key)) return key;
-      objects.at(-1).add(key);
-    }
-    key = token.startsWith('"') ? JSON.parse(token) : null;
-  }
-  return null;
-}
-
 /**
  * What a twin lays over the change (#1832), path to source: each file of its folder whole, and for each file its
  * lines.json names, the change's file with each edit's `find` lines, matched at exactly one place, replaced by its
@@ -914,7 +899,7 @@ function twinOverlay(root, folder, own, all) {
     return { overlay, paths, stale: `${file} is not JSON: ${firstLine(error.message)}` };
   }
   // JSON.parse keeps the last of two equal keys, which would lay a twin in part.
-  const twice = duplicateKey(text);
+  const twice = firstKeyNamedTwice(text);
   if (twice !== null) return { overlay, paths, stale: `${file} names the key ${twice} twice in one object` };
   const lines = (list, least) => Array.isArray(list) && list.length >= least && list.every((line) => typeof line === 'string' && !/[\r\n]/.test(line));
   const shaped = edits && typeof edits === 'object' && !Array.isArray(edits) && Object.keys(edits).length && Object.entries(edits).every(([path, list]) => /^[^/]/.test(path) && !path.split('/').some((part) => ['', '.', '..'].includes(part))
@@ -1049,6 +1034,14 @@ export function prepareRuns({ root, change, issue }, { coverage = false, settled
   runs.only = runnable.filter((path) => path.endsWith('.ts') && sourceSpans.get(path).some(({ only }) => only)
     && sourceSpans.get(path).some(({ name, leaf, only, skipped }) => leaf && !only && !skipped && (name === null ? tagsWithImports(root, null, path) : tagsIn(name)).some((tag) => counts(tag, path))));
 
+  const touchedBy = new Map(files.map((path) => [path, [...testImports(root, null, path).keys()].some((file) => touched.has(file))]));
+  for (const path of files.filter(isRustTestFile)) touchedBy.set(path, [...touched].some((file) => file.startsWith(`${posix.dirname(path)}/`)));
+  for (const test of runs.tests) {
+    const { folder, twins } = twinsOf(root, test.path);
+    const own = folder ? [`${folder}/twins.json`, ...test.tags.flatMap((tag) => twins[tag] ?? []).map((twin) => `${folder}/twins/${twin}/`)] : [];
+    test.leftAlone = issue?.word === 'Part of' && !touchedBy.get(test.path) && ![...touched].some((path) => own.some((held) => (held.endsWith('/') ? path.startsWith(held) : path === held)));
+  }
+
   // The twins each unproven test's criteria name, in the order twins.json lists them, one checkout per twin built (#6460).
   const needs = new Map(), order = new Map();
   for (const test of runs.tests) {
@@ -1057,7 +1050,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false, settled
     test.twins = test.tags.flatMap((tag) => (twins[tag] ?? []).map((twin) => ({ tag, twin, key: `${folder}/twins/${twin}` })));
     if (failedAtAssertion(runs.base.results.get(test.key)) || runs.carriedFiles.has(test.path)) continue;
     order.set(folder, Object.values(twins).flat());
-    for (const { key } of test.twins) needs.set(key, [...(needs.get(key) ?? []), test]);
+    for (const { key } of test.leftAlone ? [] : test.twins) needs.set(key, [...(needs.get(key) ?? []), test]);
   }
   const all = listFiles(root);
   const fold = (path) => {
@@ -1151,13 +1144,13 @@ function wrongProgram(runs, test) {
   if (runs.carried?.has(test.key)) return runs.carried.get(test.key);
   if (failedAtAssertion(runs.base.results.get(test.key))) return 'failed on the merge base at its assertion';
   if (staleOf(runs, test).length) return null;
-  const twin = (test.twins ?? []).find(({ key }) => failedAtAssertion(runs.twins.get(key)?.results.get(test.key)));
+  const twin = (test.leftAlone ? [] : test.twins ?? []).find(({ key }) => failedAtAssertion(runs.twins.get(key)?.results.get(test.key)));
   if (twin) return `failed on ${twin.twin} at its assertion`;
   // A parent test fails where its subtests do, as their failure, never at an assertion of its own. It is proven when it
   // failed only by its subtests on the merge base or a twin, and each of its subtests is proven (#1838).
   const subtests = runs.tests.filter(({ path, key }) => path === test.path && key.startsWith(`${test.key} › `) && !key.slice(test.key.length + 3).includes(' › '));
   const bySubtests = (result) => result?.status === 'fail' && result.failure.bySubtests;
-  const failed = bySubtests(runs.base.results.get(test.key)) || (test.twins ?? []).some(({ key }) => bySubtests(runs.twins.get(key)?.results.get(test.key)));
+  const failed = !(test.leftAlone && test.twins?.length) && (bySubtests(runs.base.results.get(test.key)) || (test.twins ?? []).some(({ key }) => bySubtests(runs.twins.get(key)?.results.get(test.key))));
   return failed && subtests.length && subtests.every((subtest) => subtest.status === 'pass' && wrongProgram(runs, subtest)) ? `each of its ${subtests.length} subtests is proven` : null;
 }
 
@@ -1189,7 +1182,7 @@ export function before(runs, kills, sayAny, print, final = true) {
     said.add(told = test.key);
     // A twin whose lines no longer apply was laid nowhere: its proof is missing, whatever else the test shows, so the
     // test is proven by nothing else in this run, a mutant or another twin included.
-    const stale = staleOf(runs, test);
+    const stale = test.leftAlone ? [] : staleOf(runs, test);
     for (const { key } of stale) say('BLOCKED', 'before', `${test.key}: its planted wrong program ${key} does not apply: ${runs.twins.get(key).stale}`, STALE_FIX);
     if (quiet(test.status)) {
       // The trace lane counts it as no test. One the source declares unskipped that ran on the merge
@@ -1219,12 +1212,19 @@ export function before(runs, kills, sayAny, print, final = true) {
     // Proven but for its stale twins, as listed above: a twin that applied failed it at its assertion, or a mutant did.
     if (how || (stale.length && test.twins.some(({ key }) => failedAtAssertion(runs.twins.get(key)?.results.get(test.key))))) continue;
     const base = runs.base.results.get(test.key);
-    const refused = test.twins.filter(({ key }) => runs.twins.get(key)?.refused);
+    const leftUnbuilt = runs.leftUnbuilt ??= new Set();
+    for (const { key } of test.leftAlone ? test.twins : []) {
+      if (runs.twins.has(key) || runs.unbuilt.includes(key) || leftUnbuilt.has(key)) continue;
+      leftUnbuilt.add(key);
+      print(`before: ${key}: not built, a test that names it is left alone by this change, so it proves nothing here`);
+    }
+    const refused = test.leftAlone ? [] : test.twins.filter(({ key }) => runs.twins.get(key)?.refused);
     const unrun = test.twins.filter(({ key }) => runs.twins.get(key)?.unrunnable.has(test.path));
     if (test.twinsError) say('BLOCKED', 'before', `${test.key}: ${test.twinsError}`, BEFORE_FIX);
     else if (refused.length) say('FAIL', 'before', `${test.key}: its planted wrong program ${refused.map(({ twin, key }) => `${twin} ${runs.twins.get(key).refused}`).join('; ')}`, BEFORE_FIX);
     else if (runs.base.blocked) say('BLOCKED', 'before', `${test.key}: cannot run on the merge base: ${runs.base.blocked}`, BEFORE_FIX);
     else if (runs.base.unrunnable.has(test.path)) say(unrunState(runs.base.unrunnable.get(test.path)), 'before', `${test.key}: cannot run on the merge base: ${runs.base.unrunnable.get(test.path)}`, BEFORE_FIX);
+    else if (test.leftAlone && test.twins.length) print(`before: ${test.key}: left alone by this change, which says Part of and touches none of its files, so it is not proven here`);
     else if (unrun.length) say(unrun.every(({ key }) => unrunState(runs.twins.get(key).unrunnable.get(test.path)) === 'INCONCLUSIVE') ? 'INCONCLUSIVE' : 'BLOCKED', 'before', `${test.key}: cannot run on its planted wrong program ${unrun.map(({ twin, key }) => `${twin}: ${runs.twins.get(key).unrunnable.get(test.path)}`).join('; ')}`, BEFORE_FIX);
     // A test that no longer fails on its planted wrong program checks nothing now, edited or not.
     // With a stale twin, its own or a subtest's, which might have proven it, only the BLOCKED lines stand.
@@ -1427,7 +1427,7 @@ export function mutation({ root, change }, runs, say, print) {
         seen.set(id, mutant);
         if (mutant.status === 'Killed') {
           killed.add(id);
-          if (test) kills.set(test.key, (kills.get(test.key) ?? 0) + 1);
+          if (test && !(test.leftAlone && test.twins.length)) kills.set(test.key, (kills.get(test.key) ?? 0) + 1);
         }
       }
     }
