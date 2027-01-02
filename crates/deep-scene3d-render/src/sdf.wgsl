@@ -97,7 +97,7 @@ fn sdf_main(@builtin(global_invocation_id) id: vec3<u32>) {
     let p = h.xyz / h.w;
     let near = sdf.inv * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0, 1.0);
     let away = length(p - near.xyz / near.w);
-    let shift = (f32((id.x & 3u) + 4u * (id.y & 3u)) + 0.5) / 16.0;
+    let shift = fract(52.9829189 * fract(dot(vec2<f32>(id.xy), vec2<f32>(0.06711056, 0.00583715))));
     let n = normalize(raw);
     let side = select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.9);
     let u = normalize(cross(side, n));
