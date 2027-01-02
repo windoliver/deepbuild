@@ -6,6 +6,9 @@ use serde_json::{json, Value};
 const DOC: &str = "01JB1790D00000000000000071";
 const PATCH: &str = "01JB1790P00000000000000071";
 const UNDO: &str = "01JB1790P00000000000000072";
+const LATER: &str = "01JB1790P00000000000000073";
+const FRAME: i64 = 11_760_000;
+const CODE: &str = "cafe\u{301} = nothing";
 
 fn open(evidence: &Store, recorded: Value, packs: &Value) -> Side {
     let session =
@@ -53,12 +56,16 @@ fn queried(side: &mut Side, path: &str) -> Vec<String> {
     vec![format!("{path} key {key}"), format!("{path} is {value}")]
 }
 
-fn wrote(side: &mut Side, mut call: Value, outcome: &str) -> Value {
+fn sent(side: &mut Side, mut call: Value) -> Value {
     let named = json!({"call": "deep_show", "session": "alpha", "doc": DOC});
     for (field, value) in named.as_object().expect("fields") {
         call[field] = value.clone();
     }
-    let answer = side.line(json!({ "call": call }));
+    side.line(json!({ "call": call }))
+}
+
+fn wrote(side: &mut Side, call: Value, outcome: &str) -> Value {
+    let answer = sent(side, call);
     assert_eq!(answer["reply"]["outcome"], json!(outcome), "{answer}");
     let presented = &answer["presented"];
     let [kind, id] = ["kind", "id"].map(|k| presented["writer"][k].as_str().expect("a writer"));
@@ -67,10 +74,16 @@ fn wrote(side: &mut Side, mut call: Value, outcome: &str) -> Value {
         "evidence": [presented["hash"], presented["closure"]]})
 }
 
+fn set(path: &str, value: Value) -> Value {
+    json!({"op": "set", "id": path.split('/').nth(1), "path": path, "value": value})
+}
+
+fn patching(patch: &str, base: u64, ops: &[Value]) -> Value {
+    json!({"patch": {"patch": patch, "doc": DOC, "base": base, "reason": "a test", "ops": ops}})
+}
+
 fn setting(path: &str, value: Value) -> Value {
-    let id = path.split('/').nth(1);
-    let ops = json!([{"op": "set", "id": id, "path": path, "value": value}]);
-    json!({"patch": {"patch": PATCH, "doc": DOC, "base": 1, "reason": "a test", "ops": ops}})
+    patching(PATCH, 1, &[set(path, value)])
 }
 
 fn document_and_reopened<R>(
@@ -210,11 +223,14 @@ fn a_patched_document_reads_and_evaluates_the_same_reopened() {
     }
 }
 
+fn camera() -> Value {
+    json!({"id": "cam", "kind": "camera@1", "name": "cam", "order": "a1",
+        "params": {"projection": "orthographic", "view_width": 320}})
+}
+
 #[test]
 fn a_patch_writes_one_part_of_a_default_left_out_and_its_undo_takes_it_back() {
-    let camera = json!({"id": "cam", "kind": "camera@1", "name": "cam", "order": "a1",
-        "params": {"projection": "orthographic", "view_width": 320}});
-    let mut document = board(json!({"card": unplaced(), "cam": camera}));
+    let mut document = board(json!({"card": unplaced(), "cam": camera()}));
     document["camera"] = json!("cam");
     let moves = setting("items/cam/params/target/1", json!(5));
     let undo = json!({"undo": {"patch": UNDO, "of": PATCH}});
@@ -244,11 +260,7 @@ fn a_patch_that_writes_what_its_item_already_holds_changes_nothing() {
         ("items/card/at/pos/0", json!(0.1234567891)),
         ("items/card/at/rot", json!([0, 0, 0])),
     ] {
-        let mut call = setting(path, value);
-        for (field, value) in [("call", "deep_show"), ("session", "alpha"), ("doc", DOC)] {
-            call[field] = json!(value);
-        }
-        let reply = side.line(json!({ "call": call }))["reply"].take();
+        let reply = sent(&mut side, setting(path, value))["reply"].take();
         assert_eq!(reply["code"], "no_change", "{path}: {reply}");
     }
 }
@@ -295,20 +307,30 @@ fn kicked() -> Value {
 }
 
 #[test]
-fn a_scene_with_a_world_keeps_its_golden_and_its_frame_reopened() {
+fn a_scene_with_a_world_keeps_its_golden_reopened() {
     let read = |side: &mut Side| {
         let golden = json!({"call": "golden_record", "doc": DOC, "steps": 2});
         let golden = side.line(json!({ "call": golden }))["reply"]["golden"].take();
         assert!(golden["bake_key"].is_string(), "{golden}");
+        let kept = [&golden["bake_key"], &golden["step_hashes"]].map(Value::to_string);
+        (kept, nodes_of(side))
+    };
+    let evidence = Store::new("1790-reopen-golden");
+    let [first, again] = document_and_reopened(&evidence, &json!([]), kicked(), &[], read);
+    assert_eq!(first, again);
+}
+
+#[test]
+fn a_scene_with_a_world_keeps_its_frame_reopened() {
+    let read = |side: &mut Side| {
         let back = json!({"call": "render_back", "session": "alpha", "doc": DOC, "t": "0.5s",
             "rev": 1, "size": [320, 180]});
         let back = side.line(json!({ "call": back }))["reply"].take();
         let frame = back["snapshots"][0]["sha256"].clone();
         assert!(frame.is_string(), "{back}");
-        let kept = [&golden["bake_key"], &golden["step_hashes"], &frame];
-        (kept.map(Value::to_string), nodes_of(side))
+        frame
     };
-    let evidence = Store::new("1790-reopen-scene");
+    let evidence = Store::new("1790-reopen-frame");
     let [first, again] = document_and_reopened(&evidence, &json!([]), kicked(), &[], read);
     assert_eq!(first, again);
 }
@@ -349,4 +371,133 @@ fn an_instance_placed_and_sized_finer_than_its_fields_expands_the_same_reopened(
     };
     let [first, again] = document_and_reopened(&evidence, &packs, document, &[], read);
     assert_eq!(first, again);
+}
+
+#[test]
+fn a_patch_writes_one_part_of_a_default_its_own_create_left_out() {
+    let ops = [
+        json!({"op": "create", "item": camera()}),
+        set("items/cam/params/target/1", json!(5)),
+    ];
+    let both = document_and_reopened(
+        &Store::new("1790-reopen-created"),
+        &json!([]),
+        board(json!({ "card": unplaced() })),
+        &[patching(PATCH, 1, &ops)],
+        |side| evaluated(side, &["items/cam/params/target"]),
+    );
+    assert_eq!(both, [[json!([0, 5, 0])], [json!([0, 5, 0])]]);
+}
+
+#[test]
+fn an_undo_of_a_move_from_or_to_the_default_place_keeps_a_later_turn() {
+    for (from, to) in [(0, 5), (5, 0)] {
+        let patches = [
+            setting("items/card/at/pos/0", json!(to)),
+            patching(LATER, 2, &[set("items/card/at/rot/2", json!(30))]),
+            json!({"undo": {"patch": UNDO, "of": PATCH}}),
+        ];
+        let both = document_and_reopened(
+            &Store::new(&format!("1790-reopen-turned-{from}")),
+            &json!([]),
+            board(json!({ "card": placed(json!({"pos": [from, 0, 0]})) })),
+            &patches,
+            |side| {
+                let at = evaluated(side, &["items/card/at/pos/0", "items/card/at/rot/2"]);
+                at.iter().map(Value::as_f64).collect::<Vec<_>>()
+            },
+        );
+        let left = vec![Some(f64::from(from)), Some(30.0)];
+        assert_eq!(both, [left.clone(), left], "from {from}");
+    }
+}
+
+#[test]
+fn a_stale_patch_rebases_over_an_item_only_set_to_its_default_first_shown_and_reopened() {
+    let mut mate = unplaced();
+    (mate["id"], mate["name"], mate["order"]) = (json!("mate"), json!("mate"), json!("a1"));
+    let ops = [
+        set("items/card/at/pos/0", json!(0)),
+        set("items/mate/at/pos/0", json!(1)),
+    ];
+    let both = document_and_reopened(
+        &Store::new("1790-reopen-rebased"),
+        &json!([]),
+        board(json!({"card": unplaced(), "mate": mate})),
+        &[patching(PATCH, 1, &ops)],
+        |side| {
+            let stale = patching(LATER, 1, &[set("items/card/at/pos/0", json!(3))]);
+            sent(side, stale)["reply"]["outcome"].take()
+        },
+    );
+    assert_eq!(both, [json!("applied"), json!("applied")]);
+}
+
+fn code(tokens: Value) -> Value {
+    json!({"id": "card", "kind": "text@1", "name": "card", "order": "a0",
+        "params": {"font": "mono", "size": 8, "at": [10, 100], "raw": CODE,
+            "code": {"language": "python", "tokens": tokens}}})
+}
+
+#[test]
+fn a_code_item_in_decomposed_letters_keeps_its_bytes_and_tokens_reopened() {
+    let tokens = json!([{"from": 0, "to": 6, "class": "variable"},
+        {"from": 9, "to": CODE.len(), "class": "keyword"}]);
+    let read = |side: &mut Side| {
+        let answer = side.line(json!({"call": {"call": "read", "doc": DOC}}));
+        let params = &answer["reply"]["document"]["items"]["card"]["params"];
+        let kept = [&params["raw"], &params["code"]["tokens"]].map(Value::clone);
+        (kept, nodes_of(side))
+    };
+    let [first, again] = first_and_reopened("1790-reopen-code", code(tokens.clone()), read);
+    assert_eq!(first.0, [json!(CODE), tokens]);
+    assert_eq!(first, again);
+}
+
+#[test]
+fn composing_a_code_items_letters_is_a_change_its_nodes_follow() {
+    let evidence = Store::new("1790-reopen-composed");
+    let mut side = open(&evidence, json!([]), &json!([]));
+    let card = code(json!([{"from": 0, "to": 3, "class": "variable"}]));
+    let document = json!({"document": board(json!({ "card": card }))});
+    wrote(&mut side, document, "presented");
+    let decomposed = nodes_of(&mut side);
+    let composed = setting("items/card/params/raw", json!("caf\u{e9} = nothing"));
+    wrote(&mut side, composed, "applied");
+    assert_ne!(decomposed, nodes_of(&mut side));
+}
+
+#[test]
+fn a_revision_read_before_a_pack_pin_shows_keeps_the_kinds_it_required() {
+    let evidence = Store::new("1790-reopen-required");
+    let card = json!({"id": "card", "kind": "test.rect@1", "name": "card", "order": "a0",
+        "params": {"w": 90, "h": 20}});
+    let mut document = board(json!({ "card": card }));
+    let required = json!({"kinds": ["camera@1.0", "test.rect@1.0"]});
+    document["requires"] = required.clone();
+    document["packs"] = json!(["deepbuild/scene_m@1.0.0"]);
+    let pin = json!({"op": "set", "id": "scene_m", "path": "packs/scene_m",
+        "value": "deepbuild/scene_m@1.1.0"});
+    let ops = [pin, json!({"op": "create", "item": camera()})];
+    let mut patch = patching(PATCH, 1, &ops);
+    let mut show = json!({ "document": document });
+    for (call, at) in [(&mut show, 0), (&mut patch, 10 * FRAME + 1)] {
+        for (field, value) in [
+            ("call", json!("deep_show")),
+            ("session", json!("sess-alpha")),
+            ("doc", json!(DOC)),
+            ("at", json!(at)),
+        ] {
+            call[field] = value;
+        }
+    }
+    let read = |at: i64| json!({"call": "read", "doc": DOC, "at": at});
+    let calls = json!([show, patch, read(10 * FRAME + 100), read(20 * FRAME)]);
+    let mut scenario = common::scenario(&evidence.0, &[DOC], calls);
+    scenario["clock"] = json!({"refresh_hz": 60, "lead": 0, "check": 5});
+    let replies = common::replies(&scenario);
+    assert_eq!(replies[1]["outcome"], "applied", "{}", replies[1]);
+    let held = |k: usize| [&replies[k]["rev"], &replies[k]["document"]["requires"]];
+    assert_eq!(held(2), [&json!(1), &required], "{}", replies[2]);
+    assert_eq!(held(3), [&json!(2), &Value::Null], "{}", replies[3]);
 }
