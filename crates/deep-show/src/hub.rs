@@ -1865,7 +1865,7 @@ impl<'a> Hub<'a> {
             None
         };
         if three {
-            let placed = self.frame_3d(&show.doc, self.expanded(&doc), show.t);
+            let placed = self.frame_3d(&show.doc, self.instanced(&doc), show.t);
             crate::over3d::unpin(drawn.as_mut(), &placed);
             self.pending3d = Some(self.draw3d(&placed, show.t, show.size));
             self.pending_light = self.light3d(&placed, show.t, show.size);

@@ -62,7 +62,10 @@ impl Hub<'_> {
     /// #1719: `doc` as its frames and `deep-gpu`'s view draw it, what each recipe instance, cue
     /// list and animation layer expands to in its place (#306); itself with none left to expand.
     pub(crate) fn expanded<'d>(&self, doc: &'d Value) -> Cow<'d, Value> {
-        self.with_named_defaults(self.instanced(doc))
+        match self.instanced(doc) {
+            Cow::Borrowed(doc) => self.with_named_defaults(Cow::Borrowed(doc)),
+            drawn => drawn,
+        }
     }
 
     pub(crate) fn instanced<'d>(&self, doc: &'d Value) -> Cow<'d, Value> {

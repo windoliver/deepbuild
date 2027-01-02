@@ -497,7 +497,7 @@ impl Hub<'_> {
             // draws it (#2293).
             let held = self.held_form(doc, rev).is_some();
             let mut shown = match held {
-                true => self.frame_3d(doc, self.expanded(&document), t),
+                true => self.frame_3d(doc, self.instanced(&document), t),
                 false => Cow::Owned(self.frame_anew(doc, &document, three, t)),
             };
             if held && self.planted(Planted::RenderBackDrawsUnplayed) {
