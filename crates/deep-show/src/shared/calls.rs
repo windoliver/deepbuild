@@ -211,6 +211,9 @@ impl Hub<'_> {
             return Outcome::Refused(vec![issue]);
         }
         self.take_lost(&call.doc, &writer, reply);
+        if call.refused {
+            return Outcome::Refused(Vec::new());
+        }
         // A writer's quota: patches applied in the second before this check, the bytes a message
         // carries and the documents it writes; the items its layer holds are counted below.
         let quota = session
@@ -1179,7 +1182,7 @@ impl Hub<'_> {
         if !blocked.is_empty() {
             reply.insert("blocked".into(), Value::Array(blocked));
         }
-        if self.issue_reply(&issues, &mut reply) {
+        if self.issue_reply(&issues, &mut reply) || show.refused {
             return refused_reply(reply, &issues, show.check);
         }
 

@@ -1820,7 +1820,7 @@ impl<'a> Hub<'a> {
             return self.dry_run_reply(base_rev, &issues, reply);
         }
         self.import_assets(stamped.as_ref(), &mut issues, &mut reply);
-        let error = self.issue_reply(&issues, &mut reply);
+        let error = self.issue_reply(&issues, &mut reply) || show.refused;
         if !error {
             if let Some((expansions, _)) = fresh {
                 self.expansions.insert(show.doc.clone(), expansions);

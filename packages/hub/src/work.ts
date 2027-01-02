@@ -37,6 +37,8 @@ import type { ForgeProvider } from './forge-port.js';
 import { Beat } from './beat.js';
 import { attemptTimes, CHECK_WAIT_MS, CheckQueue, minutes } from './check-queue.js';
 import { bestPass } from './race.js';
+import { ANSWERS, CLOSES, lastClose } from './ask-closes.js';
+import { pullChange, taskChange, type HeldChange, type Unblockable } from './held-change.js';
 import { DeadEnds, type DeadEnd } from './dead-ends.js';
 import { wipIn } from './holds.js';
 import { theCheck } from './difference-checks.js';
@@ -88,8 +90,6 @@ const WORDS = new Set(['BLOCKED', 'INVALID', 'INCONCLUSIVE']);
 interface Row { issue: number; word: string; waits_on: string | null; why: string }
 const labelNames = (v: unknown): string[] => (Array.isArray(v) ? v.map((l) => (isObj(l) ? String(l.name ?? '') : String(l))).filter(Boolean) : []);
 interface Issue { n: number; open: boolean; title: string; body: string; blockers: number[] | { unread: string } }
-interface HeldChange { name: string; head: string; main: string; verdict: string }
-interface Unblockable { reason: string; unblocks: string[]; claim: string }
 type Round = Awaited<ReturnType<Landing['work']>>;
 type Look = () => Promise<Round | undefined>;
 type Said = [word: string, waits_on: string | null, why: string, busy?: boolean];
@@ -145,9 +145,6 @@ interface WorkOptions {
 const git = (cwd: string, ...args: string[]): Promise<string> =>
   new Promise((done, fail) => execFile('git', ['-C', cwd, ...args], { encoding: 'utf8', env: gitEnv(), timeout: 30_000 }, (error, out, err) => (error ? fail(Error(String(err || error.message).trim())) : done(String(out).trim()))));
 const key = (o: Obj): string => sha256Hex(canonicalize(o as JsonValue));
-const ANSWERS = "'ask.answered', 'ask.defaulted'";
-const CLOSES = `${ANSWERS}, 'ask.cancelled', 'ask.moot', 'ask.superseded', 'ask.unanswerable', 'decision.applied'`;
-const lastClose = (what: string, kinds: string): string => `(SELECT CASE y.kind WHEN 'default.undone' THEN NULL ELSE ${what} END FROM events y WHERE y.subject = 'ask:' || c.id AND y.kind IN (${kinds}, 'default.undone') ORDER BY y.log_pos DESC LIMIT 1)`;
 
 export class Work {
   private readonly beat = new Beat(PASS_MS, () => this.pass());
@@ -929,7 +926,7 @@ export class Work {
     };
     const rows = new Map<number, Row>();
     const ready: number[] = [];
-    const joined = new Set<number>(), plans = new Map<number, string[] | undefined>();
+    const joined = new Set<number>(), plans = new Map<number, string[] | undefined>(), judging: (() => Promise<void>)[] = [];
     const answered = new Map<string, Round>();
     let looked: ReturnType<Look> | undefined;
     const look: Look = () => looked ??= this.o.landing().work(approval.repo, set, on ? this.raiser(repo) : undefined).catch(() => undefined);
@@ -1023,24 +1020,24 @@ export class Work {
       // An open PR from before the run is judged and landed, and no second attempt starts beside it: yours joins as the
       // issue's attempt (#1331), one from another account keeps the issue waiting (#110) and lands on your yes.
       if (other) {
-        if (others.some((p) => this.due(p))) {
-          const round = await look();
-          for (const p of others) {
-            const held = this.judgedIn(p, round);
-            if (held?.unblocks && held.claim && held.reason.includes(UNTRUSTED_PROJECT)) await this.unblockOnce(run.ask, repo, n, p.pr, pullChange(p), { reason: held.reason, unblocks: held.unblocks, claim: held.claim });
+        const judge = async (): Promise<void> => {
+          if (others.some((p) => this.due(p))) {
+            const round = await look();
+            for (const p of others) {
+              const held = this.judgedIn(p, round);
+              if (held?.unblocks && held.claim && held.reason.includes(UNTRUSTED_PROJECT)) await this.unblockOnce(run.ask, repo, n, p.pr, pullChange(p), { reason: held.reason, unblocks: held.unblocks, claim: held.claim });
+            }
           }
-        }
-        let waited: Awaited<ReturnType<Work['unblockRow']>>;
-        for (const p of others) {
-          const its = await this.unblockRow(run.ask, approval, repo, set, n, undefined, p, on, answered, look);
-          waited ??= its;
-        }
-        const now = this.judged.get(other.pr);
-        const why = now?.held ?? now?.unread;
-        if (!waited && login && other.login === login && !now?.held) joined.add(n);
-        if (waited) row(...waited);
-        else if (login && other.login === login) row('working', `PR #${other.pr} to land`, why ?? `PR #${other.pr}, from before the run, is its attempt`, now?.again !== undefined);
-        else row('queued', `PR #${other.pr} from ${other.login || 'another account'}`, why ?? 'an open PR from another account links it', now?.again !== undefined);
+          let waited: Awaited<ReturnType<Work['unblockRow']>>;
+          for (const p of others) { const its = await this.unblockRow(run.ask, approval, repo, set, n, undefined, p, on, answered, look); waited ??= its; }
+          const now = this.judged.get(other.pr);
+          const why = now?.held ?? now?.unread;
+          if (!waited && login && other.login === login && !now?.held) joined.add(n);
+          if (waited) row(...waited);
+          else if (login && other.login === login) row('working', `PR #${other.pr} to land`, why ?? `PR #${other.pr}, from before the run, is its attempt`, now?.again !== undefined);
+          else row('queued', `PR #${other.pr} from ${other.login || 'another account'}`, why ?? 'an open PR from another account links it', now?.again !== undefined);
+        };
+        if (login && other.login === login) await judge(); else judging.push(judge);
         continue;
       }
       const machine = unserved(i.body);
@@ -1106,10 +1103,15 @@ export class Work {
     }
     await this.stuck.look(run.ask, ready.map((n) => (ended.has(n) ? null : rows.get(n)?.waits_on ?? null)), ready, began || live > 0, began);
     seen.read = [...issues.values()].every((i) => Array.isArray(i.blockers));
-    for (const r of rows.values()) {
-      const b = before.get(r.issue);
-      if (b && b.word === r.word && b.waits_on === r.waits_on) continue;
-      await this.o.appendCore('work.state', { ask: run.ask, issue: r.issue, word: r.word, waits_on: r.waits_on?.slice(0, 8192) ?? null, why: r.why.slice(0, 2000) }, { subject: run.ask });
+    for (const judge of [undefined, ...judging]) {
+      if (judge && this.closed) return;
+      await judge?.();
+      for (const r of rows.values()) {
+        const b = before.get(r.issue);
+        if (b && b.word === r.word && b.waits_on === r.waits_on) continue;
+        await this.o.appendCore('work.state', { ask: run.ask, issue: r.issue, word: r.word, waits_on: r.waits_on?.slice(0, 8192) ?? null, why: r.why.slice(0, 2000) }, { subject: run.ask });
+        before.set(r.issue, r);
+      }
     }
     if (approval.reference) {
       const landings = set.map((n) => {
@@ -1494,7 +1496,5 @@ export class Work {
   }
 }
 
-const taskChange = (head: string): HeldChange => ({ name: 'the change', head, main: "the workspace's main", verdict: 'the verdict' });
-const pullChange = (pr: Pull): HeldChange => ({ name: `PR #${pr.pr}`, head: pr.head, main: 'main', verdict: "the landing's verdict" });
 /** What a closed call tells its claim's verdict (#1345): Yes passes it, Send back fails it, and a default, or a close with no answer, leaves it unanswered. */
 const answerOf = (c: CallRow): 'PASS' | 'FAIL' | 'unanswered' => (c.how === 'ask.defaulted' || !c.answer ? 'unanswered' : c.answer === YES ? 'PASS' : c.answer === SEND_BACK ? 'FAIL' : 'unanswered');

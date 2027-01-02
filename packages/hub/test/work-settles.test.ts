@@ -878,6 +878,31 @@ it("another account's pull request alone in a run is judged, asks you by the hub
   expect(await why(7)).toBe('the forge refused the merge');
 });
 
+it("an approved issue starts while another issue's earlier pull request is still being judged, and that one's row says what came of it", async () => {
+  approval.issues = [7, 8];
+  const theirs = fromSam();
+  let judged!: (round: Round) => void;
+  rounds = [() => new Promise((done) => { judged = done; })];
+  start = (issue) => ({ status: 'refused', reason: `#${issue} was tried` });
+  const passing = pass();
+  await vi.waitFor(async () => expect(await row(8)).toMatchObject({ waits_on: expect.stringContaining('#8 was tried') }), 3 * SECOND);
+  expect(tried()).toEqual(['#8']);
+  judged({ ...NOTHING, held: [{ ...prOf(theirs), reason: 'FAIL: R1 FAIL' }] });
+  await passing;
+  expect(await row(7)).toMatchObject({ word: 'queued', waits_on: 'PR #100 from sam' });
+  expect(await why(7)).toBe('FAIL: R1 FAIL');
+});
+
+it("a hub that closes while it starts an issue judges no other account's pull request after it", async () => {
+  approval.issues = [7, 8];
+  fromSam();
+  rounds = [async () => NOTHING];
+  start = () => { work.close(); return { status: 'refused', reason: 'the hub closes' }; };
+  await pass();
+  expect(tried()).toEqual(['#8']);
+  expect(rounds).toHaveLength(1);
+});
+
 it("a race's best change that waits for your yes to its head stays its best, and lands on the yes", async () => {
   Object.assign(approval, { attempts: 1 });
   const seven = await attempt(7);
