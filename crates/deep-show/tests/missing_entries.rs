@@ -308,7 +308,10 @@ fn a_pick_a_rewind_closed_blocks_no_check() {
         let mut scenario = common::scenario(&evidence.0, &[DOC], calls);
         scenario["claims"] = json!({CLAIM: {"session": "sess-alpha", "deliverables": [DOC],
             "requirements": [{"id": NUMBERS, "check": {"kind": "honest_numbers"}}]}});
-        common::replies(&scenario)[2]["requirements"][0].take()
+        let mut replies = common::replies(&scenario);
+        let taken = replies[1]["track"].as_array().map(Vec::len);
+        assert_eq!(taken, Some(entries.len()), "{}", replies[1]);
+        replies[2]["requirements"][0].take()
     };
     let picked = numbers_after(&track[..4]);
     assert_eq!(missing_in(&picked).len(), 1, "{picked}");
