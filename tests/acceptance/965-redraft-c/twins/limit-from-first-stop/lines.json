@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "      if (plant !== 'holds-background-without-limit' && !(plant === 'caps-from-first-stop' && this.caps.has(session))) this.caps.set(session, stopAt + BACKGROUND_MS);"
+      ],
+      "wrong": [
+        "      if (!this.caps.has(session)) this.caps.set(session, stopAt + BACKGROUND_MS);"
+      ]
+    }
+  ]
+}

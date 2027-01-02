@@ -1,0 +1,13 @@
+{
+  "#965.a4f3c27b": [
+    "no-grace-timer",
+    "starts-at-every-green-stop",
+    "plants-ignored"
+  ],
+  "#965.a7572fd4": [
+    "background-without-limit",
+    "limit-from-first-stop",
+    "facts-read-only-at-stops",
+    "plants-ignored"
+  ]
+}
