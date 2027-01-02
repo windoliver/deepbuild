@@ -22,8 +22,8 @@ const pairsFrom = ({ rate = RATE, drift = () => 0, noise = () => 0 }) => {
   return pairs;
 };
 
-test('the covered-pixel rate is read from back-to-back pairs, so a bare frame that drifts 0.78 ms over the run does not move it', () => {
-  const pairs = pairsFrom({ drift: (slot) => (slot % 4) * 260_000 });
+test('a bare frame that drifts 0.78 ms between depths and rounds does not move the rate read from its pairs', () => {
+  const pairs = pairsFrom({ drift: (slot) => ((slot * 7) % 5) * 195_000 });
   const rate = coveredTerm('effects.particles', pairedReadings(pairs, CHARGED_NS, PX));
   assert.ok(Math.abs(rate / RATE - 1) < 0.01, `rate ${rate}, planted ${RATE}`);
 });
@@ -50,8 +50,8 @@ test('a depth whose pair drops spread past a quarter of their median and past 60
   assert.throws(() => coveredTerm('effects.particles', pairedReadings(pairs, CHARGED_NS, PX)), /spread/);
 });
 
-test('a depth 1 reading 50 us off the fitted rate passes on the 60 us floor, and 80 us off does not', () => {
+test('a depth 1 reading 55 us off the fitted rate, past a quarter of its 205 us, passes on the 60 us floor, and 80 us off does not', () => {
   const off = (us) => pairsFrom({ noise: (depth) => (depth === 1 ? us * 1000 : 0) });
-  assert.ok(coveredTerm('effects.particles', pairedReadings(off(50), CHARGED_NS, PX)) > 0);
+  assert.ok(coveredTerm('effects.particles', pairedReadings(off(55), CHARGED_NS, PX)) > 0);
   assert.throws(() => coveredTerm('effects.particles', pairedReadings(off(80), CHARGED_NS, PX)), /not in line/);
 });

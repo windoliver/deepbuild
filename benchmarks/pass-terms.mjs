@@ -23,9 +23,35 @@ export function pixelsNs({ ns_per_px = 0, rw_bytes_per_px = 0, us_per_mb = 0, st
   return ns_per_px * px + mb * (step_mb > 0 && mb >= step_mb ? us_per_mb_above : us_per_mb) * 1e3;
 }
 
+const IN_LINE_SHARE = 0.25;
+const IN_LINE_FLOOR_NS = 60_000;
+
+const middle = (xs) => {
+  const sorted = [...xs].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+
+const inLine = (off, of) => Math.abs(off) <= Math.max(IN_LINE_SHARE * Math.abs(of), IN_LINE_FLOOR_NS);
+
+export function pairedReadings(pairs, charged_ns, px) {
+  const depths = [...new Set(pairs.map((p) => p.depth))].sort((a, b) => a - b);
+  return depths.map((depth) => {
+    const own = pairs.filter((p) => p.depth === depth);
+    const drops = own.map((p) => p.frame_ns - p.bare_ns);
+    const ns = middle(drops);
+    const covered = depth * px;
+    return { depth, covered, pairs: own, ns, spread_ns: Math.max(...drops) - Math.min(...drops), ns_past_terms: ns - charged_ns, ns_per_covered_px: (ns - charged_ns) / covered };
+  });
+}
+
 export function coveredTerm(pass, readings) {
+  const spread = readings.filter((r) => !inLine(r.spread_ns, r.ns));
+  if (spread.length > 0) throw Error(`${pass}: pair drops spread past a quarter of their median at depths ${spread.map((r) => r.depth)}: ${JSON.stringify(readings)}`);
   const rate = readings.reduce((s, r) => s + r.covered * r.ns_past_terms, 0) / readings.reduce((s, r) => s + r.covered ** 2, 0);
   if (!(rate > 0)) throw Error(`${pass}: its time doesn't rise with the pixels its sprites cover: ${JSON.stringify(readings)}`);
+  const astray = readings.filter((r) => !inLine(r.ns_past_terms - rate * r.covered, rate * r.covered));
+  if (astray.length > 0) throw Error(`${pass}: readings not in line with ${rate} ns a covered pixel at depths ${astray.map((r) => r.depth)}: ${JSON.stringify(readings)}`);
   return Number(rate.toPrecision(3));
 }
 

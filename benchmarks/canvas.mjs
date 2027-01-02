@@ -17,7 +17,7 @@ import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from
 import { budgetsText } from '../scripts/budget-tasks.mjs';
 import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, frameGpuNs, BOX_VERTICES, ballVertices, puffedEffectsDoc, sceneDoc, unlayered } from './effects-scene.mjs';
 import { costsFit, drawReading as at, fitDraws, fitPass, frameShares } from './pass-fit.mjs';
-import { coveredTerm, DRAWS_SIZE, PASS_SIZES, passTerms, pixelsNs } from './pass-terms.mjs';
+import { coveredTerm, DRAWS_SIZE, pairedReadings, PASS_SIZES, passTerms, pixelsNs } from './pass-terms.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB96D0000000000000000001';
@@ -255,6 +255,7 @@ function guarded(passes, scenes, refused) {
 const PARTICLES = 'effects.particles';
 const COVERED_SIZE = [1920, 1080];
 const COVERED_DEPTHS = [1, 2, 4, 8];
+const COVERED_ROUNDS = 5;
 const FRAME_WIDE_PX = 2400;
 
 const withoutPuffs = ({ items: { sparks, ...items }, ...doc }) => ({ ...doc, items });
@@ -262,13 +263,22 @@ const withoutPuffs = ({ items: { sparks, ...items }, ...doc }) => ({ ...doc, ite
 function particlesCovered(dir, term) {
   const px = COVERED_SIZE[0] * COVERED_SIZE[1];
   const charged = term.ns_per_pass + pixelsNs(term, px);
-  const readings = COVERED_DEPTHS.map((depth) => {
-    const bare_ns = frameGpuNs(run, dir, COVERED_SIZE, withoutPuffs(puffedEffectsDoc(COVERED_SIZE, depth, FRAME_WIDE_PX)));
-    const frame_ns = frameGpuNs(run, dir, COVERED_SIZE, puffedEffectsDoc(COVERED_SIZE, depth, FRAME_WIDE_PX));
-    const ns = frame_ns - bare_ns;
-    const covered = depth * px;
-    return { depth, covered, frame_ns, bare_ns, ns, ns_past_terms: ns - charged, ns_per_covered_px: (ns - charged) / covered };
-  });
+  const time = (doc) => frameGpuNs(run, dir, COVERED_SIZE, doc);
+  const pairs = [];
+  for (let round = 0; round < COVERED_ROUNDS; round++) {
+    for (const depth of COVERED_DEPTHS) {
+      const puffed = puffedEffectsDoc(COVERED_SIZE, depth, FRAME_WIDE_PX);
+      const bare = withoutPuffs(puffed);
+      if (round % 2 === 0) {
+        const bare_ns = time(bare);
+        pairs.push({ depth, round, bare_ns, frame_ns: time(puffed) });
+      } else {
+        const frame_ns = time(puffed);
+        pairs.push({ depth, round, bare_ns: time(bare), frame_ns });
+      }
+    }
+  }
+  const readings = pairedReadings(pairs, charged, px);
   return { ns_per_covered_px: coveredTerm(PARTICLES, readings), charged_ns: charged, readings };
 }
 
