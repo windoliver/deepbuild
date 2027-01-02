@@ -3,10 +3,23 @@ use crate::scene_view::{evaluated, load, lock, maps, Ask, SceneView, Told, FLICK
 use deep_canvas_scene3d::scene::Labels;
 use deep_gpu::device::{Backend, Gpu};
 use serde_json::{json, Value};
+use std::path::PathBuf;
 
 const SECOND: i64 = FLICKS as i64;
 
 fn drawn(name: &str, doc: &Value, asked: &[(i64, bool)]) -> Vec<Told> {
+    drawn_on(name, doc, asked, |evidence| {
+        let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
+        SceneView::on(evidence, Some(gpu))
+    })
+}
+
+fn drawn_on(
+    name: &str,
+    doc: &Value,
+    asked: &[(i64, bool)],
+    view: impl FnOnce(PathBuf) -> SceneView,
+) -> Vec<Told> {
     let dir = std::env::temp_dir().join(format!("deep-app-still-{name}-{}", std::process::id()));
     let sha = "b".repeat(64);
     std::fs::create_dir_all(dir.join(&sha[..2])).expect("a folder");
@@ -14,8 +27,7 @@ fn drawn(name: &str, doc: &Value, asked: &[(i64, bool)]) -> Vec<Told> {
     std::fs::write(kept, doc.to_string()).expect("the document is kept");
     let _alone = lock(&ONE_PANEL);
     let _panel = crate::show::CanvasPanel::new(dir.clone());
-    let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
-    let mut view = SceneView::on(dir.clone(), Some(gpu));
+    let mut view = view(dir.clone());
     view.show(&scene_of(&sha, None));
     let told = (1..).zip(asked).map(|(frame, (t, still))| {
         let ask = Ask::Frame {
@@ -124,4 +136,46 @@ fn a_looks_own_motion_stops_under_reduced_motion() {
         (staged.scene.layers[0].solids[0].model[0][3] * 1000.0).round() / 1000.0
     };
     assert_eq!([across(false), across(true)], [1.0, 0.0]);
+}
+
+#[test]
+fn a_shot_films_through_a_lens_keyed_from_the_default_its_form_leaves_out() {
+    let filmed = scene(json!({
+        "shots": {"one": {"start": "0s", "end": "4s", "camera": "cam", "keyed": true}},
+        "channels": {"zoom": {"target": "items/cam/params/fov", "type": "f32", "keys": {
+            "a": {"t": "0s", "value": 20}, "b": {"t": "4s", "value": 20}}}},
+    }));
+    let mut left_out = filmed.clone();
+    let params = left_out["items"]["cam"]["params"].as_object_mut();
+    params.expect("the camera's fields").remove("fov");
+    let [left_out, written] = [("lens-left-out", left_out), ("lens-written", filmed)]
+        .map(|(name, film)| drawn(name, &film, &[(SECOND, false)]).remove(0))
+        .map(|told| told.camera.expect("the frame's camera").scale);
+    assert_eq!(left_out, written);
+}
+
+#[test]
+fn a_switch_moves_a_card_whose_place_its_form_leaves_out_on_a_flat_page() {
+    let pictured = |name: &str, at: Option<Value>, on: bool| {
+        let mut card = json!({"id": "card", "kind": "rect@1", "layer": "main", "name": "card",
+            "order": "a0", "params": {"box": [4, 4, 16, 16], "paint": {"fill": {"role": "ink"}}}});
+        if let Some(at) = at {
+            card["at"] = at;
+        }
+        let page = json!({"format": 1, "profile": "board", "size": [64, 64],
+            "items": {"card": card},
+            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "controls": {"aside": {"kind": "toggle", "class": "document", "label": "Aside",
+                "role": "switch", "default": on, "binds": ["items/card/at/pos/0"],
+                "range": [0, 30]}}});
+        let flat = |evidence| SceneView::new(evidence, true);
+        let told = drawn_on(name, &page, &[(0, false)], flat).remove(0);
+        let items = told.items.expect("the page's picture");
+        items.image.as_bytes(0).expect("its pixels").to_vec()
+    };
+    let left_out = pictured("place-left-out", None, true);
+    let written = pictured("place-written", Some(json!({"pos": [0, 0, 0]})), true);
+    let off = pictured("place-off", None, false);
+    assert!(left_out == written, "the switch leaves the card where it was");
+    assert!(left_out != off, "the switch moves nothing");
 }
