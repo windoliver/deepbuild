@@ -9,6 +9,7 @@ const PAD_CELLS: f64 = 2.0;
 const THINNEST: f64 = 8.0;
 const MOST_CELLS: u32 = 64;
 const NUDGE: [f64; 2] = [0.6180339887e-3, 0.4142135623e-3];
+const TURNING_NOISE: u64 = 1 << 16;
 pub const RESOLUTION: u32 = 32;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -80,12 +81,17 @@ pub fn placed(scene: &Scene) -> Vec<Placed> {
         .collect()
 }
 
+fn without_turning_noise(length: f64) -> f64 {
+    f64::from_bits((length.to_bits() + TURNING_NOISE / 2) & !(TURNING_NOISE - 1))
+}
+
 pub fn rigid(s: &Solid) -> Option<(V3, [V3; 3], V3)> {
     let column = |k: usize| [s.model[0][k], s.model[1][k], s.model[2][k]];
     let size: V3 = std::array::from_fn(|k| crate::geom::length(column(k)));
     if size.iter().any(|v| v.is_nan() || *v <= 0.0) {
         return None;
     }
+    let size = size.map(without_turning_noise);
     let turn: [V3; 3] = std::array::from_fn(|k| column(k).map(|v| v / size[k]));
     Some((size, turn, [s.model[0][3], s.model[1][3], s.model[2][3]]))
 }

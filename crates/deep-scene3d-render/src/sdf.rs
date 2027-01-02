@@ -35,6 +35,7 @@ struct Placed {
 }
 
 const MODEL: u64 = 48;
+const PLANS_KEPT: u64 = 8;
 
 type Named = (String, Arc<Field>);
 
@@ -162,8 +163,9 @@ impl Sdf {
             });
         }
         self.fields.truncate(used);
-        self.meshed.retain(|_, (_, seen)| *seen == planned);
-        self.baked.retain(|_, (_, seen)| *seen == planned);
+        let recent = |seen: u64| planned - seen < PLANS_KEPT;
+        self.meshed.retain(|_, (_, seen)| recent(*seen));
+        self.baked.retain(|_, (_, seen)| recent(*seen));
         self.reach = [r.ao_length as f32, if r.gi { 1.0 } else { 0.0 }, 0.0, 0.0];
         self.lift = (0.5 * widest) as f32;
     }
@@ -506,6 +508,64 @@ mod tests {
         assert!(
             renderer.sdf.uploaded.as_ref().map(|(_, b)| b.clone()) != before,
             "the GPU still holds the baked field's values under the same mesh name"
+        );
+    }
+
+    #[test]
+    fn a_sought_frame_plans_what_a_played_one_does_and_a_growing_solid_keeps_few_meshes() {
+        let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+        let device = gpu.device();
+        let look =
+            Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
+        let cube = |x: f64| json!({"kind": "mark.box@1", "params": {"size": 1, "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [x, 1, 0], "rot": [0, 25, 10], "scale": [0.7, 1.3, 0.9]}});
+        let doc = stamped(
+            &[
+                ("cam", orbiting_camera().0),
+                ("turner", cube(-1.5)),
+                ("grower", cube(1.5)),
+            ],
+            json!({
+                "turn": {"target": "items/turner/at/rot/0", "type": "f32", "keys": {"k0": {"t": "0s", "value": 0, "interp": "linear"}, "k1": {"t": "4s", "value": 330, "interp": "linear"}}},
+                "grow": {"target": "items/grower/at/scale/0", "type": "f32", "keys": {"k0": {"t": "0s", "value": 0.7, "interp": "linear"}, "k1": {"t": "4s", "value": 2.7, "interp": "linear"}}},
+            }),
+        );
+        let scene = |n: i64| {
+            let mut labels = Labels::new();
+            let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+            frames
+                .at(
+                    n * 705_600_000 / 60,
+                    [128, 96],
+                    &Default::default(),
+                    &mut labels,
+                )
+                .unwrap();
+            frames.scene().clone()
+        };
+        let mut played = Renderer::new(&device, Planted::default());
+        for n in 0..24 {
+            played.prepare(&device, &scene(n), &look);
+        }
+        let mut sought = Renderer::new(&device, Planted::default());
+        sought.prepare(&device, &scene(23), &look);
+        assert_eq!(
+            played.sdf.rows.len(),
+            2,
+            "the turner and the grower are lit"
+        );
+        assert_eq!(
+            bytemuck::cast_slice::<_, u8>(&played.sdf.rows),
+            bytemuck::cast_slice::<_, u8>(&sought.sdf.rows),
+            "the played frame places its solids where the sought one does"
+        );
+        assert!(
+            played.sdf.fields == sought.sdf.fields,
+            "the played frame reads the fields the sought one bakes"
+        );
+        let kept = (played.sdf.meshed.len(), played.sdf.baked.len());
+        assert!(
+            kept.0 <= 12 && kept.1 <= 12,
+            "24 sizes of one solid leave {kept:?} meshes and fields held"
         );
     }
 }
