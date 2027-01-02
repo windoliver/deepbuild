@@ -85,7 +85,7 @@ export async function measure(folder: string, base: string, head?: string): Prom
   const folders: Brought[] = [];
   for (const f of files) {
     const name = f.path.includes('/') ? f.path.slice(0, f.path.indexOf('/')) : undefined;
-    if (name && !top.has(name) && !folders.some((x) => x.name === name)) folders.push({ name, from: name });
+    if (name && !top.has(name) && !folders.some((x) => x.name === name)) folders.push({ name, from: f.path });
   }
   const duplicated = await duplicatedLines(cwd, base, head, files);
   return { files, added: files.reduce((n, f) => n + f.added, 0), removed: files.reduce((n, f) => n + f.removed, 0), dependencies, folders, resources, duplicated };
