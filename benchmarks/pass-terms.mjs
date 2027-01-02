@@ -47,7 +47,7 @@ export function pairedReadings(pairs, charged_ns, px) {
 
 export function coveredTerm(pass, readings) {
   const spread = readings.filter((r) => !inLine(r.spread_ns, r.ns));
-  if (spread.length > 0) throw Error(`${pass}: pair drops spread past a quarter of their median at depths ${spread.map((r) => r.depth)}: ${JSON.stringify(readings)}`);
+  if (spread.length > 0) throw Error(`${pass}: pair drops spread past a quarter of their median and 60 us at depths ${spread.map((r) => r.depth)}: ${JSON.stringify(readings)}`);
   const rate = readings.reduce((s, r) => s + r.covered * r.ns_past_terms, 0) / readings.reduce((s, r) => s + r.covered ** 2, 0);
   if (!(rate > 0)) throw Error(`${pass}: its time doesn't rise with the pixels its sprites cover: ${JSON.stringify(readings)}`);
   const astray = readings.filter((r) => !inLine(r.ns_past_terms - rate * r.covered, rate * r.covered));

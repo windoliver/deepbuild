@@ -8,13 +8,13 @@ const RATE = 0.0991;
 const DEPTHS = [1, 2, 4, 8];
 const ROUNDS = 5;
 
-const pairsFrom = ({ rate = RATE, drift = () => 0, noise = () => 0 }) => {
+const pairsFrom = ({ rate = RATE, charged = CHARGED_NS, drift = () => 0, noise = () => 0 }) => {
   const pairs = [];
   let slot = 0;
   for (let round = 0; round < ROUNDS; round++) {
     for (const depth of DEPTHS) {
       const bare_ns = 2_700_000 + drift(slot);
-      const frame_ns = bare_ns + CHARGED_NS + rate * depth * PX + noise(depth, round);
+      const frame_ns = bare_ns + charged + rate * depth * PX + noise(depth, round);
       pairs.push({ depth, round, bare_ns, frame_ns });
       slot++;
     }
@@ -54,4 +54,10 @@ test('a depth 1 reading 55 us off the fitted rate, past a quarter of its 205 us,
   const off = (us) => pairsFrom({ noise: (depth) => (depth === 1 ? us * 1000 : 0) });
   assert.ok(coveredTerm('effects.particles', pairedReadings(off(55), CHARGED_NS, PX)) > 0);
   assert.throws(() => coveredTerm('effects.particles', pairedReadings(off(80), CHARGED_NS, PX)), /not in line/);
+});
+
+test('a depth whose 200 us drops spread 55 us, past a quarter of their median, passes on the 60 us floor, and 80 us does not', () => {
+  const spread = (us) => pairsFrom({ rate: 200_000 / PX, charged: 0, noise: (depth, round) => (depth === 1 && round < 2 ? (round === 0 ? 1 : -1) * us * 500 : 0) });
+  assert.ok(coveredTerm('effects.particles', pairedReadings(spread(55), 0, PX)) > 0);
+  assert.throws(() => coveredTerm('effects.particles', pairedReadings(spread(80), 0, PX)), /spread/);
 });
