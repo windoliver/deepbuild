@@ -364,8 +364,7 @@ pub(super) fn coverage(kind: &Kind, tr: &Transition, t: i64) -> Option<f64> {
     let p = tr.progress(t);
     match kind {
         // A zoom-through blends its sides by its progress as it zooms (#142).
-        Kind::CrossFade | Kind::Wipe { .. } => Some(p),
-        Kind::ZoomThrough { .. } => Some(if p >= 0.9 { 0.5 } else { 0.5 * p / 0.9 }),
+        Kind::CrossFade | Kind::Wipe { .. } | Kind::ZoomThrough { .. } => Some(p),
         // A push reveals when the incoming side has travelled 90% of the way (Transition).
         Kind::Push { .. } => Some(if p >= 0.9 { 0.5 } else { 0.5 * p / 0.9 }),
         Kind::Dip(d) => match d.at(tr, t, false) {
