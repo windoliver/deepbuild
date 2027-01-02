@@ -34,7 +34,7 @@ describe(`${AC[7]} usd-brep's plate with a hole reports exact.area and exact.vol
     }, TIMEOUT);
   }
 
-  it(`${AC[7]} a plate whose hole is read as a 32-gon, as a coarse mesh would measure it, is off by more than 1e-6 of the true area`, () => {
+  it(`a plate whose hole is read as a 32-gon, as a coarse mesh would measure it, is off by more than 1e-6 of the true area`, () => {
     const d = { width: 60, depth: 40, thickness: 5, hole_diameter: 10 };
     const want = plateFromDimensions(d);
     const r = d.hole_diameter / 2;

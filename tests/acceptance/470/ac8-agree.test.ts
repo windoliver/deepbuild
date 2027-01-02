@@ -35,7 +35,7 @@ describe(`${AC[8]} The two tools agree on usd-brep's own .brep fixtures and Open
     expect(a.flatMap((r, i) => disagreements(r.name, r.m, b[i]!.m))).toEqual([]);
   }, TIMEOUT);
 
-  it(`${AC[8]} the agreement judge flags a usd-brep area 1.4% off, as at its default accuracy of 1e-3`, () => {
+  it(`the agreement judge flags a usd-brep area 1.4% off, as at its default accuracy of 1e-3`, () => {
     const part = (area: number, accuracy: number) => ({ id: 'plate', meshVolume: 1e-5, exact: { volume: 1e-5, area, accuracy }, error: { measured: 0 } });
     const m = (area: number, accuracy: number): Measured => ({ report: {}, parts: [part(area, accuracy)] });
     expect(disagreements('plate', m(0.006, 1e-6), m(0.006, 1e-6))).toEqual([]);
