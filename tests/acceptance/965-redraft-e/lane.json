@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: each of its six tests starts a hub with deep-hook and a deep mcp, holds stops for a 2 s check and waits at most 45 s of real time for a journey to start, before the loop's next wake-up is due, so a busy machine reads as a journey that never started", "slow": ["starts.test.ts"] }

@@ -1,0 +1,10 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": [
+        "        if (live.state !== 'working' && this.options.plant !== 'rechecks-facts-at-stops-only') this.gate.idle(id, { background: live.background.size, crons: live.crons.size });"
+      ],
+      "wrong": []
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: each test starts a real hub with two check slots and drives a Claude Code session through deep-hook, and each stop's 2 s check must end within the 10 s fast-lane budget beside a journey that keeps running, so a suite beside it would take the cores and slots that budget counts on" }

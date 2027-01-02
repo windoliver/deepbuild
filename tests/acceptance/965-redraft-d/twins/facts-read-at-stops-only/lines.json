@@ -1,0 +1,10 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "    this.backgroundEnded(session);"
+      ],
+      "wrong": []
+    }
+  ]
+}

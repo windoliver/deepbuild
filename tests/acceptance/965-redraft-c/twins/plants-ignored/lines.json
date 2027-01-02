@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/plant.ts": [
+    {
+      "find": [
+        "  return value as Plant;"
+      ],
+      "wrong": [
+        "  return undefined;"
+      ]
+    }
+  ]
+}
