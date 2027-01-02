@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; the GPU files build deep-gpu with the test seam through scripts/lease and draw on the Metal GPU, and ac1-sdf-bake.test.ts writes this machine's reading for ac1-arch-hashes.test.ts", "timed": [], "slow": ["ac2-corner-fallback.test.ts", "ac3-ac4-golden-refusal.test.ts"] }

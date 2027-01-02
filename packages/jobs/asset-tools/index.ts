@@ -209,6 +209,10 @@ const LIGHT = object({
   bounces: { type: 'integer', minimum: 0, maximum: 16 },
   seed: { type: 'integer', minimum: 0 },
 }, ['probe', 'rays', 'bounces', 'seed']);
+const SDF = object({
+  mesh: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+  resolution: { type: 'integer', minimum: 8, maximum: 64, default: 32 },
+}, ['mesh']);
 
 const all = (v: unknown): Buffer[] => (Array.isArray(v) ? v : [v]).map((x) => Buffer.from(String(x ?? ''), 'base64'));
 type Mesh = [string, Buffer, boolean?];
@@ -241,6 +245,8 @@ async function modelingJobs(deep: any): Promise<void> {
       fixtures: simple('block-4', { method: 'voronoi', sites: 4, seed: 1, hulls: { max_points: 16 } }, { mesh: fixture('block.glb') }) },
     { kind: 'light', tool: 'deep-light@1.2.0', entry: 'run-light.mjs', params: LIGHT, inputs: { scene: GLB, probe: JSON_FILE }, outputs: { grid: { media: 'application/octet-stream' } }, checks: [],
       fixtures: simple('block-2', { probe: 'probe', rays: 8, bounces: 1, seed: 1 }, { scene: fixture('block.glb'), probe: expected('block.probe.json') }) },
+    { kind: 'mesh.sdf', tool: 'deep-sdf@1.0.0', entry: 'run-sdf.mjs', params: SDF, inputs: { mesh: GLB }, outputs: { field: { media: 'application/octet-stream' }, report: JSON_FILE }, checks: [],
+      fixtures: simple('block-8', { mesh: sha('block.glb'), resolution: 8 }, { mesh: fixture('block.glb') }) },
   ];
   for (const k of kinds) {
     await deep.registerJob(k.kind, { schema: { params: k.params, inputs: k.inputs }, outputs: k.outputs, key: ['tool', 'params', 'inputs'], output_checks: k.checks, qualification: { fixtures: k.fixtures } });

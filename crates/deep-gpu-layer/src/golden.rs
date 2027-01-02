@@ -117,8 +117,10 @@ pub fn decide(app: &mut App, out: &str, call: &Value) -> Value {
     if frame == Some(None) {
         return json!({"outcome": "refused", "code": "no_snapshot", "reason": "the view3d's frame didn't draw"});
     }
-    let (frame, trail) = frame.flatten().unzip();
-    let trail = trail.flatten();
+    let (frame, trail, light) = match frame.flatten() {
+        Some((png, rows, light)) => (Some(png), rows, light),
+        None => (None, None, None),
+    };
     let snapshot = (bless["png"].as_str().or(frame.as_deref()))
         .map(|p| (p, false))
         .or(bless["state"].as_str().map(|p| (p, true)));
@@ -145,6 +147,9 @@ pub fn decide(app: &mut App, out: &str, call: &Value) -> Value {
         let kept = json!({"fixture": fixture, "fingerprint": record["fingerprint"], "rows": rows});
         (trail_path(store, fixture), kept)
     });
+    if let (Some(light), None) = (&light, bless["png"].as_str()) {
+        record["light"] = json!(light);
+    }
     if !listed.is_empty() {
         record["waiver"] = bless["waiver"].clone();
         record["degradations"] = crate::waiver::rows(&listed);
@@ -169,8 +174,22 @@ pub fn decide(app: &mut App, out: &str, call: &Value) -> Value {
     }
 }
 
-fn drawn(app: &mut App, out: &str, view3d: &Value, trail: bool) -> Option<(String, Option<Value>)> {
+fn other_light(record: &Value, run: Option<&str>) -> Option<Value> {
+    let (Some(golden), Some(run)) = (record["light"].as_str(), run) else {
+        return None;
+    };
+    (golden != run).then(|| {
+        json!({"outcome": "refused", "code": "other_light",
+            "reason": format!("the golden was drawn with light: {golden} and this frame with light: {run}, and frames of two lights are never compared"),
+            "light": {"golden": golden, "run": run}})
+    })
+}
+
+type Drawn = (String, Option<Value>, Option<String>);
+
+fn drawn(app: &mut App, out: &str, view3d: &Value, trail: bool) -> Option<Drawn> {
     let mut v = view3d.clone();
+    v["receipt"] = json!(true);
     v["targets"] = json!(["final"]);
     v["capture"] = json!([0]);
     v["frames"] = json!(1);
@@ -183,7 +202,8 @@ fn drawn(app: &mut App, out: &str, view3d: &Value, trail: bool) -> Option<(Strin
     let hash = frame["final"].as_str()?;
     let png = Path::new(out).join(format!("{hash}.png"));
     let rows = frame.get("trail").cloned();
-    Some((png.to_string_lossy().into_owned(), rows))
+    let light = reply["receipt"]["light"].as_str().map(str::to_string);
+    Some((png.to_string_lossy().into_owned(), rows, light))
 }
 
 fn trail_path(store: &str, fixture: &str) -> PathBuf {
@@ -196,7 +216,7 @@ fn kept_trail(store: &str, fixture: &str) -> Option<Value> {
 }
 
 fn trail_against(app: &mut App, out: &str, call: &Value, kept: &Value) -> (Option<String>, Value) {
-    let again = drawn(app, out, &call["view3d"], true).and_then(|(_, rows)| rows);
+    let again = drawn(app, out, &call["view3d"], true).and_then(|(_, rows, _)| rows);
     crate::pass_trail::compared(&kept["rows"], &again.unwrap_or(Value::Null))
 }
 
@@ -385,10 +405,13 @@ pub fn golden(app: &mut App, out: &str, call: &Value) -> Value {
         }
     };
     // The snapshot: a PNG, or frame 0's final target of a view3d call.
+    let mut light = None;
     let snapshot = if let Some(png) = call["png"].as_str() {
         std::fs::read(png).ok()
     } else if call["view3d"].is_object() {
-        drawn(app, out, &call["view3d"], false).and_then(|(png, _)| std::fs::read(png).ok())
+        let png = drawn(app, out, &call["view3d"], false);
+        light = png.as_ref().and_then(|(_, _, l)| l.clone());
+        png.and_then(|(png, ..)| std::fs::read(png).ok())
     } else {
         None
     };
@@ -405,6 +428,9 @@ pub fn golden(app: &mut App, out: &str, call: &Value) -> Value {
             json!({"ask": {"kind": "bless", "fixture": fixture, "ask": "bless this fixture's golden by your decision"}}),
         );
     };
+    if let Some(refused) = other_light(&record, light.as_deref()) {
+        return refused;
+    }
     let golden = json!({"fingerprint": record["fingerprint"], "digest": record["digest"]});
     if let Some(mut ended) = crate::waiver::ended(&record, &call["today"]) {
         ended["fingerprint"] = fp.clone();
