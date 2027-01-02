@@ -352,6 +352,36 @@ impl Tree {
         root_of.iter().map(|r| total[*r]).collect()
     }
 
+    pub fn lobe_at(&self, at: [f32; 3]) -> usize {
+        self.spatial[self.leaf_of(at)].child as usize
+    }
+
+    pub fn lobe_sample(&self, lobe: usize, u: [f64; 2]) -> [f32; 3] {
+        let mut i = lobe;
+        let mut left = u;
+        let (mut corner, mut side) = ([0f64; 2], 1f64);
+        while self.quads[i].child != 0 {
+            let c = self.quads[i].child as usize;
+            let e: [f64; 4] = std::array::from_fn(|k| self.quads[c + k].energy as f64);
+            let whole: f64 = e.iter().sum();
+            let first = (e[0] + e[2]) / whole;
+            let right = left[0] >= first;
+            left[0] = if right { (left[0] - first) / (1.0 - first) } else { left[0] / first };
+            let (low, high) = if right { (e[1], e[3]) } else { (e[0], e[2]) };
+            let lower = low / (low + high);
+            let up = left[1] >= lower;
+            left[1] = if up { (left[1] - lower) / (1.0 - lower) } else { left[1] / lower };
+            side *= 0.5;
+            corner[0] += side * f64::from(u8::from(right));
+            corner[1] += side * f64::from(u8::from(up));
+            i = c + usize::from(right) + 2 * usize::from(up);
+        }
+        let z = (corner[0] + side * left[0].min(1.0 - 1e-9)) * 2.0 - 1.0;
+        let phi = (corner[1] + side * left[1].min(1.0 - 1e-9)) * std::f64::consts::TAU;
+        let r = (1.0 - z * z).max(0.0).sqrt();
+        [(r * phi.cos()) as f32, (r * phi.sin()) as f32, z as f32]
+    }
+
     pub fn lobes(&self) -> Vec<usize> {
         (self.spatial.iter())
             .filter(|n| n.axis == LEAF)
