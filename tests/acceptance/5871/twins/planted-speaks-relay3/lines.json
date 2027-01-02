@@ -1,0 +1,21 @@
+{
+  "crates/deep-relay/src/relay.rs": [
+    {
+      "find": [
+        "                        Some(wire::PROTOCOL3) if state.planted == Some(Planted::SpeaksNoRelay3) => {",
+        "                            conn.greet(state, lines, wire::PROTOCOL)",
+        "                        }"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "    let speaks_three = state.planted != Some(Planted::SpeaksNoRelay3);"
+      ],
+      "wrong": [
+        "    let _ = state;",
+        "    let speaks_three = true;"
+      ]
+    }
+  ]
+}

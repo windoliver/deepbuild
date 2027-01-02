@@ -1,0 +1,24 @@
+{
+  "crates/deep-relay/src/relay.rs": [
+    {
+      "find": [
+        "        if self.state.planted != Some(Planted::KeepsClosedRooms) {",
+        "            self.state.matches = BTreeMap::new();",
+        "            self.state.rooms = BTreeMap::new();",
+        "        }"
+      ],
+      "wrong": [
+        "        self.state.matches = BTreeMap::new();",
+        "        self.state.rooms = BTreeMap::new();"
+      ]
+    },
+    {
+      "find": [
+        "    if state.planted == Some(Planted::KeepsClosedRooms) {",
+        "        return;",
+        "    }"
+      ],
+      "wrong": []
+    }
+  ]
+}

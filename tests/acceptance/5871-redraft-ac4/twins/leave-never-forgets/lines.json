@@ -1,0 +1,28 @@
+{
+  "crates/deep-relay/src/relay.rs": [
+    {
+      "find": [
+        "            self.state.matches = BTreeMap::new();",
+        "            self.state.rooms = BTreeMap::new();"
+      ],
+      "wrong": [
+        "            self.state.rooms = BTreeMap::new();"
+      ]
+    },
+    {
+      "find": [
+        "    if held.seats.iter().all(Option::is_none) && held.held_for.is_empty() {",
+        "        forget(state, game);",
+        "    }",
+        "}",
+        "",
+        "fn hand_card(state: &mut State, card: &Value, (game, from): (MatchId, u8)) {"
+      ],
+      "wrong": [
+        "}",
+        "",
+        "fn hand_card(state: &mut State, card: &Value, (game, from): (MatchId, u8)) {"
+      ]
+    }
+  ]
+}

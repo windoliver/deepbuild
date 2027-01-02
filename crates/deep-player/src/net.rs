@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use deep_canvas::registry::Sealed;
 use deep_logic::piece::Piece;
-use deep_net::card::{self, Card};
+use deep_net::card::{self, Card, Cards};
 use deep_net::prompt::{self, State};
 use deep_net::server::live::Live;
 use deep_net::server::Server;
@@ -52,9 +52,14 @@ pub struct Match {
     over: bool,
     limits: wire::Limits,
     draws_track: bool,
+    finding: bool,
+    no_find: bool,
+    heard: bool,
+    found: Option<Cards>,
 }
 
 const DRAWS_TRACK: &str = "web_live_draws_track";
+const FIND_LABEL: &str = "Find a room";
 
 /// #280: net.budget's web part (canvas primitives: Check input: net kinds): the match's stepping
 /// on `ask`'s track, measured in this player on the page's clock as `deep_net::window::part`
@@ -329,21 +334,26 @@ impl Match {
             over: false,
             limits: wire::SHIPPED,
             draws_track: false,
+            finding: false,
+            no_find: false,
+            heard: false,
+            found: None,
         })
     }
 
     /// #277: the relay protocol this copy asks for: relay@2 when the piece's rules play a seat
     /// that changes, or its match is a room's (#278).
     fn protocol(&self) -> &'static str {
-        match self.cfg.seats || self.cfg.room() {
-            true => wire::PROTOCOL2,
-            false => wire::PROTOCOL,
+        match (self.finding, self.cfg.seats || self.cfg.room()) {
+            (true, _) => wire::PROTOCOL3,
+            (false, true) => wire::PROTOCOL2,
+            (false, false) => wire::PROTOCOL,
         }
     }
 
     /// The prompt as the page draws it.
     pub fn prompt(&self) -> Value {
-        prompt::prompt(
+        let mut p = prompt::prompt(
             &self.cfg.host,
             self.cfg.min,
             self.cfg.players,
@@ -351,7 +361,13 @@ impl Match {
             self.cfg.controls.get(deep_net::kind::PROFILE).is_some(),
             self.cfg.readings_from,
             &self.state,
-        )
+        );
+        let offered = self.cfg.find && self.state == State::Open && !self.no_find;
+        p["find"] = match offered {
+            true => json!({"label": FIND_LABEL}),
+            false => Value::Null,
+        };
+        p
     }
 
     fn refuse(&mut self, refused: Value, why: String) -> Value {
@@ -363,7 +379,7 @@ impl Match {
     /// player's match when this copy joins one; `drawn` is 16 bytes from the browser's secure
     /// random source, the ID of a match this copy opens. It answers the URL to open, or nothing
     /// when the Join is refused before anything is opened.
-    pub fn join(&mut self, link: &str, drawn: MatchId) -> Value {
+    pub fn join(&mut self, link: &str, drawn: MatchId, find: bool) -> Value {
         if self.state != State::Open {
             return json!({});
         }
@@ -378,6 +394,7 @@ impl Match {
                 }
                 self.game = Some(game);
             }
+            None if find && self.cfg.find && !self.no_find => self.finding = true,
             None => {
                 self.game = Some(drawn);
                 self.open = true;
@@ -385,10 +402,7 @@ impl Match {
         }
         self.state = State::Joined;
         // #277: a piece whose rules play a changed seat asks for relay@2 by the subprotocol.
-        let protocols: Vec<&str> = (self.protocol() == wire::PROTOCOL2)
-            .then_some(wire::SUBPROTOCOL2)
-            .into_iter()
-            .collect();
+        let protocols: Vec<&str> = wire::subprotocol_of(self.protocol()).into_iter().collect();
         json!({"url": format!("wss://{}/", self.cfg.host), "step_ms": 1000.0 / self.cfg.step_rate as f64,
                "protocols": protocols})
     }
@@ -401,6 +415,13 @@ impl Match {
         };
         let host = self.cfg.host.clone();
         if let Some(hello) = m.get("hello") {
+            self.heard = true;
+            if self.finding && hello["protocol"] != wire::PROTOCOL3 {
+                self.finding = false;
+                self.no_find = true;
+                self.state = State::Open;
+                return json!({"close": true});
+            }
             // A relay that answers another protocol or digest is refused before anything is sent.
             match prompt::carried_by(&self.cfg, hello, self.protocol()) {
                 Ok(limits) => self.limits = limits,
@@ -409,28 +430,49 @@ impl Match {
                     return json!({"close": true});
                 }
             }
-            let Some(game) = self.game else {
-                return json!({"close": true});
-            };
-            let mut join =
-                json!({"match": wire::hex(&game), "players": self.cfg.players, "open": self.open});
-            // #278: a room's join names the copies its match needs before it starts.
-            if self.cfg.room() {
-                join["min"] = json!(self.cfg.min);
+            if self.finding {
+                let find = json!({"find": {"card": card::found_by(&self.card)}});
+                return json!({"send": find.to_string()});
             }
-            return json!({"send": json!({ "join": join }).to_string()});
+            return self.join_sent();
+        }
+        let found = (m.pointer("/found/match").and_then(Value::as_str))
+            .and_then(wire::match_id)
+            .zip(m.pointer("/found/seat").and_then(Value::as_u64));
+        if let (true, Some((game, seat))) = (self.finding, found) {
+            self.game = Some(game);
+            self.open = seat == 0;
+            self.found = Some(Cards::new(&self.card));
+            return self.join_sent();
         }
         if let Some(player) = m.pointer("/joined/player").and_then(Value::as_u64) {
             self.me = Some(player as u8 + 1);
+            return self.card_sent();
+        } else if let Some(handed) = m.get("card") {
+            let seat = self.me.map_or(u8::MAX, |m| m - 1);
+            let again = (self.found.as_mut()).is_some_and(|f| f.handed(handed, seat, &self.seated));
+            let checked = self.card_checked();
+            if again && checked.get("close").is_none() {
+                return self.card_sent();
+            }
+            return checked;
+        } else if m.pointer("/closed/reason") == Some(&json!("finds")) && self.me.is_none() {
+            self.state = State::Refused(json!("finds"), prompt::closed_for_finds(&host));
+            return json!({"close": true});
         } else if let Some(reason) = m.get("refused").and_then(Value::as_str) {
             self.state = prompt::refused_by_relay(&host, reason);
             return json!({"close": true});
         } else if let Some(seats) = m.pointer("/seated/seats").and_then(Value::as_array) {
             // #278: who sits in the room, which the player's own Start reads.
-            self.seated = seats
+            let seated: Vec<u8> = seats
                 .iter()
                 .filter_map(|s| s.as_u64().map(|s| s as u8))
                 .collect();
+            if let Some(f) = &mut self.found {
+                f.seated(&self.seated, &seated);
+            }
+            self.seated = seated;
+            return self.card_checked();
         } else if let Some(start) = m.get("start") {
             self.start(start, flicks(now_ms));
         } else if ["closed", "holds", "seat", "catch_up", "knock"]
@@ -445,6 +487,40 @@ impl Match {
             }
         }
         json!({})
+    }
+
+    fn join_sent(&self) -> Value {
+        let Some(game) = self.game else {
+            return json!({"close": true});
+        };
+        let mut join =
+            json!({"match": wire::hex(&game), "players": self.cfg.players, "open": self.open});
+        // #278: a room's join names the copies its match needs before it starts.
+        if self.cfg.room() {
+            join["min"] = json!(self.cfg.min);
+        }
+        json!({"send": json!({ "join": join }).to_string()})
+    }
+
+    fn card_sent(&mut self) -> Value {
+        let (Some(f), Some(game)) = (self.found.as_mut(), self.game) else {
+            return json!({});
+        };
+        json!({"send": f.message(&game, &self.seated).to_string()})
+    }
+
+    fn card_checked(&mut self) -> Value {
+        let seat = self.me.map(|m| m - 1);
+        let differs = (self.found.as_ref())
+            .zip(seat)
+            .and_then(|(f, seat)| f.mismatch(seat, &self.seated));
+        match differs {
+            Some(m) => {
+                self.refuse(m.to_json(), m.text());
+                json!({"close": true})
+            }
+            None => json!({}),
+        }
     }
 
     /// Every seat is taken, or a room's first player pressed Start (#278): this copy's match
@@ -669,7 +745,11 @@ impl Match {
 
     /// The connection ended: a match still going ends as left.
     pub fn disconnected(&mut self) {
-        if let Some(copy) = self.copy.as_mut() {
+        if self.finding && !self.heard {
+            self.finding = false;
+            self.no_find = true;
+            self.state = State::Open;
+        } else if let Some(copy) = self.copy.as_mut() {
             copy.leave();
             self.state = copy.ended().unwrap_or(State::Ended("left".into()));
         } else if self.state == State::Joined {
@@ -813,13 +893,13 @@ mod tests {
             Played::new(self.sealed, &self.doc, &[], &self.read(), look).expect("it plays")
         }
 
-        fn copy(&self, played: &Played, player: u64) -> Match {
+        fn unjoined(&self, played: &Played) -> Match {
             let read = self.read();
             let piece =
                 deep_play::logic::logic_piece(self.sealed, played.document(), &[], &read, false)
                     .expect("its logic")
                     .expect("a logic piece");
-            let mut live = Match::of(
+            Match::of(
                 self.sealed,
                 (&self.doc, played.document(), &read),
                 Some(piece),
@@ -827,9 +907,13 @@ mod tests {
                 "document",
                 "track",
             )
-            .expect("its match");
+            .expect("its match")
+        }
+
+        fn copy(&self, played: &Played, player: u64) -> Match {
+            let mut live = self.unjoined(played);
             let game = [7u8; 16];
-            live.join("", game);
+            live.join("", game, false);
             live.control(&json!({"joined": {"player": player}}).to_string(), 0.0);
             let start = json!({"start": {"match": wire::hex(&game)}});
             live.control(&start.to_string(), 0.0);
@@ -898,6 +982,53 @@ mod tests {
                 _ => panic!("the copy's whole record draws no arrays"),
             }
         }
+    }
+
+    #[test]
+    fn a_find_whose_connection_closes_before_any_hello_shows_join_alone_and_a_join_still_opens() {
+        let mut arena = Arena::new();
+        arena.doc["items"]["match"]["params"]["find"] = json!(true);
+        let played = arena.played();
+        let mut live = arena.unjoined(&played);
+        assert_eq!(live.prompt()["find"]["label"], json!(FIND_LABEL));
+        let opened = live.join("", [0; 16], true);
+        assert_eq!(opened["protocols"], json!([wire::SUBPROTOCOL3]));
+        live.disconnected();
+        let shown = live.prompt();
+        assert_eq!(shown["state"], json!("open"), "{shown}");
+        assert_eq!(shown["find"], Value::Null, "{shown}");
+        let opened = live.join("", [7; 16], false);
+        assert!(
+            opened["url"].is_string(),
+            "a link's Join still opens: {opened}"
+        );
+    }
+
+    #[test]
+    fn a_find_closed_for_finds_after_a_relay3_hello_shows_the_reason_and_keeps_the_choice() {
+        let mut arena = Arena::new();
+        arena.doc["items"]["match"]["params"]["find"] = json!(true);
+        let played = arena.played();
+        let mut live = arena.unjoined(&played);
+        live.join("", [0; 16], true);
+        let limits = json!({"frames_per_s": wire::FRAMES_PER_S, "frame_bytes": wire::FRAME_BYTES});
+        let hello = json!({"hello": {"protocol": wire::PROTOCOL3,
+            "digest": wire::digest_of(wire::PROTOCOL3), "limits": limits}});
+        let sent = live.control(&hello.to_string(), 0.0);
+        assert!(
+            sent["send"].as_str().is_some_and(|s| s.contains("find")),
+            "{sent}"
+        );
+        live.control(&json!({"closed": {"reason": "finds"}}).to_string(), 0.0);
+        live.disconnected();
+        let shown = live.prompt();
+        assert_eq!(shown["refused"], json!("finds"), "{shown}");
+        assert!(
+            shown["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("find a room")),
+            "{shown}"
+        );
     }
 
     #[test]

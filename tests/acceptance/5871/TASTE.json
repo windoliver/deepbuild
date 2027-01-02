@@ -1,0 +1,18 @@
+{
+  "issue": 5871,
+  "criterion": "#5871.8778a614",
+  "verdict": "looks_right",
+  "who": "The #5871 session's agent, on the owner's delegation: AGENTS.md's rule that a taste criterion is delegated and the owner overrules by reopening; her word 'yes merge 6594, 6610, 6627, 6630 when ready' (2027-01-01T20:48:01Z) asked no change of the prompt's words",
+  "when": "2027-01-01T21:52:00Z",
+  "screenshots": {
+    "join-prompt-app.png": "6fd0e7d2882f2098af1d51d1ab9bf2a478be1ff189d4455f33944cb37367937b",
+    "join-prompt-web.png": "d037194c81103e657e32f30060311377f73b73688ae50171e6bb0ac85939691b"
+  },
+  "note": "Taken by Mac run mac5871b at PR 6594's head 852c2f1452 through docs/evidence/5871/before-after.test.mjs: the app's prompt as deep-show screen draws it, the one place the app draws the Join prompt, and the exported page in headless Chrome. Before pictures from main 0d8c05e868 on the same find piece are on refs/evidence/5871 (join-prompt-app-main.png, join-prompt-web-main.png, commit 534b49fc8d) beside the head's under -head names. Main shows Join alone; the head shows Join and Find a room side by side, centered under the same text in the app, in the web player's dark bar after Join. Nothing is cut, overlaps or moves besides the buttons; the texts differ only in the relay's port. The prompt's last sentence still says 'Click Join to play.' and does not explain Find a room; a first judge doubted that, and it is kept as it is: the button's own words say what it does, no criterion or design line asks for more, and rewording would need another player rebuild. The coordinator read the four pictures the same way (queue RESULT-READ mac5871b, 21:46:51Z).",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": "local_11e49869"
+    }
+  }
+}

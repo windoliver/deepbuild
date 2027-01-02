@@ -7,7 +7,7 @@ use quinn_proto::{Connection, Dir, ReadError, StreamId, TransportConfig, VarInt,
 use serde_json::{json, Value};
 
 use crate::webtransport;
-use crate::wire::{PROTOCOL, PROTOCOL2};
+use crate::wire::{PROTOCOL, PROTOCOL2, PROTOCOL3};
 use crate::ws::{Fault, Got};
 
 pub const NAME: &str = "relay-datagram@1";
@@ -41,17 +41,15 @@ pub fn transport(keeps_alive: bool) -> Arc<TransportConfig> {
     Arc::new(transport)
 }
 
-pub fn ask(two: bool) -> Value {
-    json!({ "ask": if two { PROTOCOL2 } else { PROTOCOL } })
+pub fn ask(protocol: &str) -> Value {
+    json!({ "ask": protocol })
 }
 
-pub fn asked(message: &str) -> Option<bool> {
+pub fn asked(message: &str) -> Option<&'static str> {
     let message: Value = serde_json::from_str(message).ok()?;
-    match message["ask"].as_str()? {
-        PROTOCOL => Some(false),
-        PROTOCOL2 => Some(true),
-        _ => None,
-    }
+    [PROTOCOL, PROTOCOL2, PROTOCOL3]
+        .into_iter()
+        .find(|p| message["ask"].as_str() == Some(p))
 }
 
 pub fn waiting() -> Fault {

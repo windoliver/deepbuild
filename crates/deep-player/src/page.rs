@@ -1162,7 +1162,14 @@ impl Player {
         let drawn: [u8; 16] = drawn.try_into().unwrap_or_default();
         self.net
             .as_mut()
-            .map_or(json!({}), |n| n.join(link, drawn))
+            .map_or(json!({}), |n| n.join(link, drawn, false))
+            .to_string()
+    }
+
+    pub fn find_room(&mut self, link: &str) -> String {
+        self.net
+            .as_mut()
+            .map_or(json!({}), |n| n.join(link, [0; 16], true))
             .to_string()
     }
 
