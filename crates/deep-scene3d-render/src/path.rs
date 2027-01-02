@@ -73,7 +73,7 @@ const FROM_NEIGHBOR: u64 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u64 = 0x80_0000;
 const SHEET_FOR_SOLID: u64 = 0x100_0000;
 const SKY_SHOWS_AMBIENT: u64 = 1 << 34;
-const SOURCES: [&str; 32] = [
+const SOURCES: [&str; 33] = [
     deep_canvas::lens::WGSL,
     include_str!("path_lens.wgsl"),
     include_str!("path_sobol.wgsl"),
@@ -106,13 +106,14 @@ const SOURCES: [&str; 32] = [
     include_str!("path_lamps.wgsl"),
     include_str!("path_stop.wgsl"),
     include_str!("path_train.wgsl"),
+    include_str!("path_guide.wgsl"),
 ];
 const PLAIN: &str = include_str!("path_plain.wgsl");
 const AT_HITS: &str = concat!(include_str!("op_slabs.wgsl"), include_str!("path_hit.wgsl"));
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
 const LEAVES_OUT_MASKS_EVERY_PATH: u64 = 4096;
-pub const PLANTED: [(&str, u64); 38] = [
+pub const PLANTED: [(&str, u64); 39] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -160,6 +161,7 @@ pub const PLANTED: [(&str, u64); 38] = [
         uses::WITHOUT_FLAKES_OR_RETROREFLECTION,
     ),
     ("final_sky_shows_ambient", SKY_SHOWS_AMBIENT),
+    ("guided_weight_left_out", uses::GUIDED_FORGETS_MIS),
 ];
 
 pub fn planted_bits(name: &str) -> u64 {
@@ -218,7 +220,7 @@ pub struct Traced {
     pub as_live: Option<AsLive>,
     pub ground: [f32; 3],
     pub caught: Option<Caught>,
-    pub training: Vec<guiding::Record>,
+    pub tree: Option<guiding::Tree>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -370,6 +372,7 @@ pub struct Paths {
     pub traced: Option<Traced>,
     pub light: Option<Vec<[f32; 4]>>,
     pub finish: Option<Finish>,
+    pub grow: Option<guiding::Grow>,
     pub failed: Option<Failure>,
     pub shutter: Shutter,
     pub reference: bool,
@@ -681,6 +684,8 @@ impl Renderer {
             media: media.count() > 0,
             catchers: !catchers.is_empty(),
             shaped_lamps: lamps.shaped,
+            guiding: asked.guiding.is_some(),
+            guided_forgets_mis: asked.planted & uses::GUIDED_FORGETS_MIS != 0,
             reflects_round: self.planted.final_reflects_round,
             refracts_round: self.planted.final_refracts_round,
             ..Uses::of(
@@ -740,7 +745,12 @@ impl Renderer {
                 self.origin[2] as f32,
                 media.count() as f32,
             ],
-            lamps: [lamps.suns as f32, lamps.tree_share, 0.0, 0.0],
+            lamps: [
+                lamps.suns as f32,
+                lamps.tree_share,
+                tables().len() as f32,
+                asked.guiding.map_or(1.0, |g| g.bsdf_fraction),
+            ],
             stop: asked
                 .stop
                 .map_or([0.0, 0.0, 0.0, 1.0], |s| [s.noise, 0.0, 0.0, 2.0]),
@@ -1120,7 +1130,8 @@ impl Renderer {
         let params = uniform(bytemuck::bytes_of(&plan.params));
         plan.params.tile[2] = plan.media.steps_as_live;
         let params_as_live = uniform(bytemuck::bytes_of(&plan.params));
-        let samples = plan.asked.samples.max(1);
+        let trained = plan.asked.guiding.map_or(0, |g| g.train_samples);
+        let samples = plan.asked.samples.saturating_sub(trained).max(1);
         let per = match plan.asked.batch {
             0 => (RAYS_PER_BATCH / area(size).max(1)).clamp(1, 64) as u32,
             b => b,
@@ -1131,7 +1142,8 @@ impl Renderer {
         let env = self.env.pair.as_ref().unwrap_or(&self.env.pair_stub);
         let video = (self.backdrop.frame())
             .unwrap_or_else(|| crate::env::Prefilter::stub_of(d, wgpu::TextureViewDimension::D2));
-        let group_with = |aux: &wgpu::Buffer,
+        let group_with = |tables: &wgpu::Buffer,
+                          aux: &wgpu::Buffer,
                           params: &wgpu::Buffer,
                           [first, count]: [u32; 2],
                           [x, y]: [u32; 2]| {
@@ -1170,11 +1182,8 @@ impl Renderer {
                 entries: &list,
             })
         };
-        let group = |params: &wgpu::Buffer, batch: [u32; 2], at: [u32; 2]| {
-            group_with(&aux, params, batch, at)
-        };
         if plan.sky {
-            let g = group(&params, [0, 0], [0, 0]);
+            let g = group_with(&tables, &aux, &params, [0, 0], [0, 0]);
             let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.set_bind_group(0, &g, &[]);
             if let Some(hits) = &hit_group {
@@ -1189,24 +1198,10 @@ impl Renderer {
             let table = sky::table(cells);
             (device.queue).write_buffer(&sky_table, 0, bytemuck::cast_slice(&table));
         }
-        let over = |encoder: &mut wgpu::CommandEncoder,
-                    (pipeline, side): (&wgpu::ComputePipeline, u32),
-                    params: &wgpu::Buffer,
-                    batch: [u32; 2],
-                    cell: Cell| {
-            let g = group(params, batch, cell.at);
-            let [x, y] = cell.size.map(|pixels| pixels.div_ceil(side));
-            let mut pass = encoder.begin_compute_pass(&Default::default());
-            pass.set_pipeline(pipeline);
-            pass.set_bind_group(0, &g, &[]);
-            if let Some(hits) = &hit_group {
-                pass.set_bind_group(1, hits, &[]);
-            }
-            pass.dispatch_workgroups(x, y, 1);
-        };
         let read_stops = || read_back::<stop::Tile>(device, &stops, 0, stops_held);
         let mut traced = Traced::blank(samples, size);
-        if let Some(asked) = plan.asked.guiding {
+        let mut guide = None;
+        if let Some(asked) = plan.asked.guiding.filter(|_| !given) {
             let per_pixel = asked.train_samples.max(1);
             let stride = guiding::stride(area(size), per_pixel);
             let paths = area(size).div_ceil(u64::from(stride)) * u64::from(per_pixel);
@@ -1218,9 +1213,11 @@ impl Renderer {
                 wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
             );
             let pipeline = built.train(d);
+            let mut training = Vec::new();
             for first in (0..paths).step_by(guiding::CHUNK as usize) {
                 let count = (paths - first).min(guiding::CHUNK);
                 let g = group_with(
+                    &tables,
                     &out,
                     &params,
                     [first as u32, count as u32],
@@ -1238,9 +1235,36 @@ impl Renderer {
                 }
                 submissions.complete(encoder, PASS, count)?;
                 let raw = read_back::<[f32; 4]>(device, &out, 0, count * guiding::BYTES_PER_PATH);
-                traced.training.extend(guiding::records(&raw));
+                training.extend(guiding::records(&raw));
             }
+            let grow = (self.paths.grow.as_ref())
+                .ok_or_else(|| Failure::Blocked("a guided final names no tree builder".into()))?;
+            let tree = grow(&training);
+            let words = tree.words();
+            guide = Some(storage(
+                d,
+                "scene3d path tables and guiding tree",
+                bytemuck::cast_slice(&[self::tables(), &words].concat()),
+                wgpu::BufferUsages::empty(),
+            ));
+            traced.tree = Some(tree);
         }
+        let tables = guide.as_ref().unwrap_or(&tables);
+        let over = |encoder: &mut wgpu::CommandEncoder,
+                    (pipeline, side): (&wgpu::ComputePipeline, u32),
+                    params: &wgpu::Buffer,
+                    batch: [u32; 2],
+                    cell: Cell| {
+            let g = group_with(tables, &aux, params, batch, cell.at);
+            let [x, y] = cell.size.map(|pixels| pixels.div_ceil(side));
+            let mut pass = encoder.begin_compute_pass(&Default::default());
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, &g, &[]);
+            if let Some(hits) = &hit_group {
+                pass.set_bind_group(1, hits, &[]);
+            }
+            pass.dispatch_workgroups(x, y, 1);
+        };
         traced.ground = std::array::from_fn(|c| plan.params.ground[c]);
         traced.aov = (plan.asked.aov).then(|| Aov::blank(area(size) as usize));
         let nothing_caught =

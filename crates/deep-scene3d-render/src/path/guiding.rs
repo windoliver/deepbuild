@@ -1,4 +1,4 @@
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 use std::thread;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,6 +36,8 @@ pub struct Tree {
     quads: Vec<Quad>,
 }
 
+pub type Grow = Arc<dyn Fn(&[Record]) -> Tree + Send + Sync>;
+
 pub(super) const CHUNK: u64 = 1 << 16;
 pub(super) const BYTES_PER_PATH: u64 = 8 * 2 * 16;
 const TRAINED_PATHS: u64 = 1 << 20;
@@ -59,6 +61,7 @@ pub(super) fn records(raw: &[[f32; 4]]) -> impl Iterator<Item = Record> + '_ {
 }
 
 const LEAF: u8 = 3;
+const MOST_NODES: usize = 1 << 24;
 const SPATIAL_DEPTH: u32 = 48;
 const QUAD_DEPTH: u32 = 9;
 const QUAD_SHARE: u128 = 100;
@@ -176,7 +179,7 @@ impl Tree {
             }],
             quads: Vec::new(),
         };
-        let budget = (max_nodes as usize).max(2);
+        let budget = (max_nodes as usize).clamp(2, MOST_NODES);
         let leaf_records = ((records.len() as f64).sqrt() as u64 * 4).max(256);
         let mut depths = vec![0u32];
         let mut boxes = vec![(low, high)];
@@ -365,6 +368,17 @@ impl Tree {
         let share = self.quads[q].energy as f64 / whole as f64;
         let area = 0.25f64.powi(depth as i32);
         (share / (area * 4.0 * std::f64::consts::PI)) as f32
+    }
+
+    pub(super) fn words(&self) -> Vec<f32> {
+        let quads_at = 7 + 2 * self.spatial.len();
+        let corners = self.low.iter().chain(&self.high).copied();
+        let spatial = (self.spatial.iter()).flat_map(|n| [f32::from(n.axis), n.child as f32]);
+        let quads = (self.quads.iter()).flat_map(|q| [q.child as f32, q.energy as f32]);
+        (corners.chain([quads_at as f32]))
+            .chain(spatial)
+            .chain(quads)
+            .collect()
     }
 
     pub fn bytes(&self) -> Vec<u8> {
