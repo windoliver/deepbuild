@@ -1095,3 +1095,37 @@ pub fn hosts(input: &Value) -> Vec<String> {
         on
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_item_named_with_its_place_left_out_stands_at_the_origin() {
+        let piece = Rc::new(Piece {
+            seed: 0,
+            class: deep_canvas::budget::Class::Figure,
+            controls: Default::default(),
+            limits: Default::default(),
+            sources: Default::default(),
+            tour: None,
+            items: Vec::new(),
+            machine: Vec::new(),
+            document: String::new(),
+            rewind: None,
+            pictures: None,
+        });
+        let mut logic = Logic::new(piece, &[], false).expect("a match with no logic");
+        let doc = json!({"items": {"still": {"kind": "rect@1"},
+            "turned": {"at": {"rot": [0, 0, 9]}}, "moved": {"at": {"pos": [1, 2, 3]}}}});
+        let named = ["still", "turned", "moved", "nobody"].map(|id| format!("items/{id}"));
+        logic.name_items(&doc, &named);
+        let [still, turned, moved, _] = named;
+        let placed = [
+            (still, [0.0; 3]),
+            (turned, [0.0; 3]),
+            (moved, [1.0, 2.0, 3.0]),
+        ];
+        assert_eq!(logic.fixed, placed);
+    }
+}

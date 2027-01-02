@@ -540,4 +540,30 @@ mod tests {
         assert!(text.find("\"a\"") < text.find("\"b\""));
         assert!(!text.contains("secret"));
     }
+
+    #[test]
+    fn an_id_table_names_what_a_lens_keyed_from_its_default_sees() {
+        let startup = crate::tests::startup_of(crate::tests::shipped());
+        let input = json!({"evidence": std::env::temp_dir(), "sessions": {}, "processes": [],
+            "panels": {}, "docs": {}, "calls": []});
+        let scenario = crate::scenario(input.as_object().expect("an object")).expect("a scenario");
+        let mut hub = Hub::new(&scenario, &startup);
+        let mark = |id: &str, x: u32| {
+            json!({"id": id, "kind": "mark.box@1", "name": id, "order": "a1",
+                "at": {"pos": [x, 0, 0]},
+                "params": {"size": [0.2, 0.2, 0.2], "paint": {"fill": {"role": "ink"}}}})
+        };
+        let keys = json!({"a": {"t": "0s", "value": 5}, "b": {"t": "1s", "value": 5}});
+        let filmed = json!({"format": 1, "profile": "scene", "size": [320, 180], "camera": "cam",
+            "transport": {"span": "1s"},
+            "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
+            "items": {"middle": mark("middle", 0), "aside": mark("aside", 3),
+                "cam": {"id": "cam", "kind": "camera@1", "name": "cam", "order": "a0",
+                    "params": {"projection": "perspective", "position": [0, 0, 10],
+                        "target": [0, 0, 0]}}},
+            "shots": {"one": {"start": "0s", "end": "1s", "camera": "cam", "keyed": true}},
+            "channels": {"zoom": {"target": "items/cam/params/fov", "type": "f32", "keys": keys}}});
+        let seen = hub.id_table(&filmed, &Frame::default(), [320, 180]);
+        assert_eq!(seen, ["middle"]);
+    }
 }
