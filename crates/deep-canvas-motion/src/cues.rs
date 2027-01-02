@@ -7,10 +7,13 @@
 //! document evaluated there, else the authored value. A cue's verb is a `cue.kind@1` entry, data
 //! that [`verb`] reads; only this expander is code.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use deep_canvas::document::expands::{Lowered, Refusal, Request};
-use deep_canvas::document::{elements_in, entries_in, fnv1a, param_default};
+use deep_canvas::document::{
+    elements_in, entries_in, fnv1a, param_default, with_named_defaults,
+};
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::kinds::Registry;
 use deep_canvas::refs::{kind as names, Decl, Holds};
@@ -793,11 +796,16 @@ impl<'a> Writer<'a> {
         if self.base.is_none() {
             let mut doc = self.doc.clone();
             doc.insert("items".into(), Value::Object(self.items.clone()));
-            self.base = Some(
-                crate::program::Program::compile(&doc)
+            let mut doc = Cow::Owned(Value::Object(doc));
+            if let Some(kinds) = self.kinds {
+                doc = with_named_defaults(doc, kinds);
+            }
+            self.base = Some(match doc.into_owned() {
+                Value::Object(doc) => crate::program::Program::compile(&doc)
                     .ok()
                     .map(|p| (p, doc)),
-            );
+                _ => None,
+            });
         }
         let (program, doc) = self.base.as_ref()?.as_ref()?;
         let mut state = program.state();
