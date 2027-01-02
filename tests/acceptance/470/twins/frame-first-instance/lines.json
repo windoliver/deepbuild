@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/check/brep.mjs": [
+    {
+      "find": [
+        "      for (const w of worldOf(find(id))) bodies.push({ name: solid.args[0]?.text ?? '', solid: solid.type !== 'SHELL_BASED_SURFACE_MODEL', vertices: vertices.map((p) => apply(w, p)) });"
+      ],
+      "wrong": [
+        "      for (const w of worldOf(find(id)).slice(0, 1)) bodies.push({ name: solid.args[0]?.text ?? '', solid: solid.type !== 'SHELL_BASED_SURFACE_MODEL', vertices: vertices.map((p) => apply(w, p)) });"
+      ]
+    }
+  ]
+}

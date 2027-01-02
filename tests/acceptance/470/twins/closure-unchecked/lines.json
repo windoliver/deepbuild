@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/check/cad.mjs": [
+    {
+      "find": [
+        "    const open = openEdge(node.points, node.faces, Math.max(diagonal * 1e-7, 1e-12));"
+      ],
+      "wrong": [
+        "    const open = undefined;"
+      ]
+    }
+  ]
+}

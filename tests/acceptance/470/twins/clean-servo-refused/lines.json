@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/check/cad.mjs": [
+    {
+      "find": [
+        "    if (!(exact.volume > 0 && exact.area > 0 && exact.accuracy > 0 && exact.accuracy <= 1e-6)) {"
+      ],
+      "wrong": [
+        "    if (!(exact.volume > 0 && exact.area > 0 && exact.accuracy > 0 && exact.accuracy < 1e-6)) {"
+      ]
+    }
+  ]
+}

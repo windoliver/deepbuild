@@ -1,0 +1,18 @@
+{
+  "#470.fc00aa48": [
+    "partial-mesh-kept"
+  ],
+  "#470.6a8da1cd": [
+    "clean-servo-refused"
+  ],
+  "#470.ce7acad1": [
+    "any-triangle-fails"
+  ],
+  "#470.16f44991": [
+    "frame-first-instance"
+  ],
+  "#470.a260643d": [
+    "closure-unchecked",
+    "sheet-counted"
+  ]
+}
