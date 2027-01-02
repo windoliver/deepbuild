@@ -1498,3 +1498,7 @@ byHand.push('tests/acceptance/926/blend/ac5-diagonal.test.ts');
 redrafted['tests/acceptance/1933/ac3-limited-nod.test.ts'] = 'tests/acceptance/1933-redraft/';
 for (const path of ['1933/ac4-receipt-loop', '1933/ac5-pass-through', '1933-redraft/ac4-receipt-keys', '1933-redraft/ac5-pass-through']) redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/1933-redraft-b/';
 byHand.push(...['1933/ac3-limited-nod', '1933/ac4-receipt-loop', '1933/ac5-pass-through', '1933-redraft/ac4-receipt-keys', '1933-redraft/ac5-pass-through'].map((path) => `tests/acceptance/${path}.test.ts`));
+redrafted['tests/acceptance/26/tools.test.ts'] = 'tests/acceptance/26-redraft-5284b/';
+redrafted['tests/acceptance/2697/source.test.ts'] = 'tests/acceptance/2697-redraft-5284/';
+for (const path of ['412/tools.test.ts', '412-redraft-5544/tools.test.ts']) redrafted[`tests/acceptance/${path}`] = 'tests/acceptance/412-redraft-5284b/';
+byHand.push('tests/acceptance/26/tools.test.ts', 'tests/acceptance/2697/source.test.ts', 'tests/acceptance/412-redraft-5544/tools.test.ts');
