@@ -960,7 +960,7 @@ pub fn serve(rest: &[String]) -> ExitCode {
                 "initialize" => {
                     opened = true;
                     client = Some(named(member(params, "clientInfo")));
-                    lean = deep && rereads_tool_list(&lean_data, member(params, "clientInfo"));
+                    lean = deep && !rereads_tool_list(&lean_data, member(params, "clientInfo"));
                     // #2854: the client's revision when mcp.handshake@1 holds it, as a whole string; the newest otherwise.
                     let version = member(params, "protocolVersion")
                         .and_then(|v| {
