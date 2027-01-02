@@ -1104,7 +1104,6 @@ export class Work {
     await this.stuck.look(run.ask, ready.map((n) => (ended.has(n) ? null : rows.get(n)?.waits_on ?? null)), ready, began || live > 0, began);
     seen.read = [...issues.values()].every((i) => Array.isArray(i.blockers));
     for (const judge of [undefined, ...judging]) {
-      if (judge && this.closed) return;
       await judge?.();
       for (const r of rows.values()) {
         const b = before.get(r.issue);
