@@ -26,7 +26,9 @@ fn room(store: &Store, latched: bool, calls: &[Value]) -> Vec<Value> {
             "refresh_hz": 120, "next_vsync": F / 120, "color_space": "p3"}]);
         scenario["window"] = json!([1200, 700]);
     }
-    common::replies(&scenario)
+    let answer = common::run(&scenario);
+    let replies = answer["replies"].as_array().cloned();
+    replies.unwrap_or_else(|| panic!("deep-show run answered no replies: {answer}"))
 }
 
 fn input(ms: i64, event: Value) -> Value {
@@ -37,8 +39,8 @@ fn as_the_app_sends(document: &Value) -> Vec<Value> {
     let space = |phase: &str| json!({"type": "key", "code": "Space", "key": " ", "phase": phase});
     vec![
         json!({"call": "deep_show", "at": 2 * MS, "session": "sess-alpha", "doc": DOC, "document": document}),
-        input(1017, json!({"type": "down", "pos": [400, 300], "button": "primary"})),
-        input(1050, json!({"type": "up", "pos": [400, 300], "button": "primary"})),
+        input(1017, json!({"type": "down", "pos": [400, 300]})),
+        input(1050, json!({"type": "up", "pos": [400, 300]})),
         input(2017, space("down")),
         input(2116, space("up")),
     ]
