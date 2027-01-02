@@ -201,21 +201,6 @@ fn file_read_at(at: &[&str], spelled: &str) -> Option<String> {
     (is_name(hash) || takes_capitals && is_sha256(hash)).then(|| hash.to_ascii_lowercase())
 }
 
-pub(crate) fn files_by_hash(doc: &Value) -> Vec<(String, String)> {
-    let varied = picture_columns_variants_pick(doc);
-    let mut out = Vec::new();
-    for (steps, spelled) in strings_that_may_name_files(doc, &spells_a_hash) {
-        let steps: Vec<&str> = steps.iter().map(|step| &**step).collect();
-        let set = set_by_a_variant(doc, &steps);
-        let at = set.as_ref().unwrap_or(&steps);
-        if matches!(steps[..], ["assets", _, "sha256"]) || is_words(doc, at, &varied) {
-            continue;
-        }
-        out.extend(file_read_at(at, spelled).map(|sha| (steps.join("/"), sha)));
-    }
-    out
-}
-
 pub(crate) struct Given {
     pub(crate) kind: String,
     pub(crate) input: String,
@@ -223,33 +208,79 @@ pub(crate) struct Given {
     pub(crate) sha256: String,
 }
 
-pub(crate) fn hashes_given_to_inputs(doc: &Value) -> Vec<Given> {
-    let mut out = Vec::new();
-    for section in ["items", "variants"] {
-        let mut found = Vec::new();
-        let mut at = vec![section.into()];
-        strings_under(&doc[section], &spells_a_hash, &mut at, &mut found);
-        for (steps, spelled) in found {
-            let steps: Vec<&str> = steps.iter().map(|step| &**step).collect();
-            let set = set_by_a_variant(doc, &steps).unwrap_or_default();
-            let given = [&steps, &set].into_iter().find_map(|at| {
-                let [item @ .., "params", input] = &at[..] else {
-                    return None;
-                };
-                Some((value_at(doc, item)?["kind"].as_str()?, *input))
-            });
-            let hash = without("sha256:", spelled);
-            if let Some((kind, input)) = given.filter(|_| is_name(hash)) {
-                out.push(Given {
-                    kind: kind.to_string(),
-                    input: input.to_string(),
-                    path: steps.join("/"),
-                    sha256: hash.to_string(),
-                });
-            }
+fn given_to_an_input(doc: &Value, ways: [&[&str]; 2], spelled: &str) -> Option<Given> {
+    let hash = Some(without("sha256:", spelled)).filter(|hash| is_name(hash))?;
+    let (kind, input) = ways.into_iter().find_map(|at| match at {
+        [item @ .., "params", input] => Some((value_at(doc, item)?["kind"].as_str()?, *input)),
+        _ => None,
+    })?;
+    Some(Given {
+        kind: kind.to_string(),
+        input: input.to_string(),
+        path: ways[0].join("/"),
+        sha256: hash.to_string(),
+    })
+}
+
+#[derive(Default)]
+pub(crate) struct Named {
+    pub(crate) files: Vec<(String, String)>,
+    pub(crate) given: Vec<Given>,
+}
+
+pub(crate) fn named_by_hash(doc: &Value) -> Named {
+    let varied = picture_columns_variants_pick(doc);
+    let mut out = Named::default();
+    for (steps, spelled) in strings_that_may_name_files(doc, &spells_a_hash) {
+        let steps: Vec<&str> = steps.iter().map(|step| &**step).collect();
+        if matches!(steps[..], ["assets", _, "sha256"]) {
+            continue;
+        }
+        let set = set_by_a_variant(doc, &steps);
+        let at = set.as_ref().unwrap_or(&steps);
+        let is_read = !is_words(doc, at, &varied);
+        match file_read_at(at, spelled).filter(|_| is_read) {
+            Some(sha) => out.files.push((steps.join("/"), sha)),
+            None => out.given.extend(given_to_an_input(doc, [&steps, at], spelled)),
         }
     }
     out
+}
+
+fn files_of_a_look(look: &Value) -> Vec<(String, String)> {
+    let mut named = Vec::new();
+    strings_under(look, &spells_a_hash, &mut Vec::new(), &mut named);
+    let files = named.into_iter().filter_map(|(steps, spelled)| {
+        let steps: Vec<&str> = steps.iter().map(|step| &**step).collect();
+        let hash = match steps[..] {
+            ["license", ..] => return None,
+            ["color_transform", "asset"] => without("sha256:", spelled),
+            [.., last] if WORDS.contains(&last) => return None,
+            _ => spelled,
+        };
+        is_name(hash).then(|| (steps.join("/"), hash.to_string()))
+    });
+    files.collect()
+}
+
+pub(crate) fn named_in(file: &Value) -> Named {
+    if !file["items"].is_object() {
+        let files = match &file["roles"] {
+            Value::Object(_) => files_of_a_look(file),
+            _ => Vec::new(),
+        };
+        return Named {
+            files,
+            ..Named::default()
+        };
+    }
+    let mut named = named_by_hash(file);
+    let records = file["assets"].as_object().into_iter().flatten();
+    named.files.extend(records.filter_map(|(name, record)| {
+        let sha = record["sha256"].as_str().filter(|s| is_sha256(s))?;
+        Some((format!("assets/{name}/sha256"), sha.to_ascii_lowercase()))
+    }));
+    named
 }
 
 pub(crate) fn records_by_hash(doc: &Value) -> impl Iterator<Item = (&String, &str)> {
@@ -533,6 +564,10 @@ mod tests {
     use deep_canvas::refs::Holds;
 
     use super::*;
+
+    fn files_by_hash(doc: &Value) -> Vec<(String, String)> {
+        named_by_hash(doc).files
+    }
 
     fn paths(doc: &Value) -> Vec<String> {
         let found = files_by_hash(doc).into_iter();

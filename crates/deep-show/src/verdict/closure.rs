@@ -1,9 +1,11 @@
 use std::borrow::Cow;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::Read;
 use std::mem;
 use std::path::Path;
+use std::sync::Arc;
 
 use deep_canvas::closure::{
     distinct, is_listing_of, listed_inputs, listing, stale, unlisted, Entry, Input, Stale, ASSET,
@@ -16,7 +18,7 @@ use deep_canvas::stored::is_name;
 use serde_json::{json, Value};
 
 use crate::evidence;
-use crate::extended::{files_by_hash, hashes_given_to_inputs, Given};
+use crate::extended::{named_by_hash, named_in, Given, Named};
 use crate::hub::{Claim, Hub, PatchCall, Requirement, Show};
 
 const LISTS_EVERY_REVISION: bool = cfg!(feature = "test-closure-listing-every-revision");
@@ -33,6 +35,13 @@ pub(crate) struct Closures {
     pub(crate) unwritten: Cell<bool>,
     pub(crate) held_to_files: Cell<bool>,
     histories: BTreeMap<String, History>,
+    insides: RefCell<BTreeMap<String, Arc<Inside>>>,
+}
+
+#[derive(Default)]
+struct Inside {
+    files: Vec<(String, String)>,
+    packs: Vec<String>,
 }
 
 #[derive(Default)]
@@ -94,6 +103,11 @@ pub(crate) fn made_a_revision(reply: &Value) -> bool {
     reply.get("rev").is_some()
         && reply.get("dry_run").is_none()
         && !["refused", "no_change", "conflict", "superseded"].contains(&outcome)
+}
+
+fn packs_of(doc: &Value) -> Vec<String> {
+    let packs = elements_in(doc.get("packs")).filter_map(Value::as_str);
+    packs.map(str::to_string).collect()
 }
 
 fn held_by(doc: &Value) -> BTreeMap<String, String> {
@@ -212,10 +226,8 @@ impl Hub<'_> {
         out
     }
 
-    fn closure_files(&self, doc: &Value) -> Vec<(String, String)> {
-        let mut files = files_by_hash(doc);
-        let mut given = hashes_given_to_inputs(doc);
-        given.retain(|g| files.iter().all(|(path, _)| *path != g.path));
+    fn closure_files(&self, doc: &Value, named: Named) -> Vec<(String, String)> {
+        let Named { mut files, given } = named;
         if given.is_empty() {
             return files;
         }
@@ -230,21 +242,39 @@ impl Hub<'_> {
         files
     }
 
-    fn closure_needs(&self, id: &str, doc: &Value, follows_references: bool) -> Vec<Entry> {
-        let mut out = self.closure_records(id, doc);
-        let recorded: BTreeSet<String> = out.iter().map(|e| e.sha256.clone()).collect();
-        if follows_references {
-            let named_by_hash = (self.closure_files(doc).into_iter())
-                .filter(|(_, sha)| !recorded.contains(sha));
-            for (path, sha) in named_by_hash {
-                out.push(self.closure_entry(ASSET, &path, &sha));
-            }
+    fn closure_inside(&self, sha: &str) -> Arc<Inside> {
+        if let Some(known) = self.closures.insides.borrow().get(sha) {
+            return known.clone();
         }
-        let mut reached = BTreeSet::new();
-        let mut next: Vec<String> = elements_in(doc.get("packs"))
-            .filter_map(|p| p.as_str().map(str::to_string))
-            .collect();
-        while let Some(reference) = next.pop() {
+        let root = &self.scenario.evidence;
+        let mut start = Vec::new();
+        let file = fs::File::open(evidence::file_of(root, sha));
+        if (file.and_then(|f| f.take(16).read_to_end(&mut start))).is_err() {
+            return Arc::default();
+        }
+        let mut inside = Inside::default();
+        if start.trim_ascii_start().starts_with(b"{") {
+            let Some(bytes) = evidence::read(root, sha) else {
+                return Arc::default();
+            };
+            let file: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+            inside.files = self.closure_files(&file, named_in(&file));
+            inside.packs = packs_of(&file);
+        }
+        let inside = Arc::new(inside);
+        let mut insides = self.closures.insides.borrow_mut();
+        insides.insert(sha.to_string(), inside.clone());
+        inside
+    }
+
+    fn closure_packs(
+        &self,
+        mut packs: Vec<String>,
+        follows_references: bool,
+        reached: &mut BTreeSet<String>,
+        out: &mut Vec<Entry>,
+    ) {
+        while let Some(reference) = packs.pop() {
             let Some(manifest) = crate::packs::manifest_of(&reference) else {
                 continue;
             };
@@ -272,9 +302,45 @@ impl Hub<'_> {
                 }
             }
             let requires = elements_in(manifest["requires"].get("packs"));
-            next.extend(requires.filter_map(|p| p.as_str().map(str::to_string)));
+            packs.extend(requires.filter_map(|p| p.as_str().map(str::to_string)));
+        }
+    }
+
+    fn closure_needs(&self, id: &str, doc: &Value, follows_references: bool) -> Vec<Entry> {
+        let mut out = self.closure_records(id, doc);
+        let recorded: BTreeSet<String> = out.iter().map(|e| e.sha256.clone()).collect();
+        if follows_references {
+            let files = self.closure_files(doc, named_by_hash(doc)).into_iter();
+            for (path, sha) in files.filter(|(_, sha)| !recorded.contains(sha)) {
+                out.push(self.closure_entry(ASSET, &path, &sha));
+            }
+        }
+        let mut reached = BTreeSet::new();
+        self.closure_packs(packs_of(doc), follows_references, &mut reached, &mut out);
+        if follows_references {
+            self.closure_follow(&mut reached, &mut out);
         }
         distinct(out)
+    }
+
+    fn closure_follow(&self, reached: &mut BTreeSet<String>, out: &mut Vec<Entry>) {
+        let named_outside: BTreeSet<String> = out.iter().map(|e| e.sha256.clone()).collect();
+        let mut opened = BTreeSet::new();
+        let mut next = 0;
+        while let Some(entry) = out.get(next) {
+            next += 1;
+            if entry.role == PACK || !opened.insert(entry.sha256.clone()) {
+                continue;
+            }
+            let name = entry.name.clone();
+            let inside = self.closure_inside(&entry.sha256);
+            for (path, sha) in &inside.files {
+                if !named_outside.contains(sha) {
+                    out.push(self.closure_entry(ASSET, &format!("{name}:{path}"), sha));
+                }
+            }
+            self.closure_packs(inside.packs.clone(), true, reached, out);
+        }
     }
 
     pub(crate) fn show_with_closure(&mut self, show: &Show) -> Value {
