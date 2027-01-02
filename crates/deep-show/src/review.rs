@@ -460,7 +460,8 @@ impl Hub<'_> {
     /// boxes, a 2D one's items its object-ID pass names; by ID.
     fn id_table(&mut self, doc: &Value, f: &Frame, size: [u16; 2]) -> Vec<String> {
         if crate::probe::draws_3d(doc) {
-            let posed = crate::film::posed(doc, f.t).unwrap_or_else(|| doc.clone());
+            let form = self.expanded(doc);
+            let posed = crate::film::posed(&form, f.t).unwrap_or_else(|| form.into_owned());
             if let Ok(frame) = self.evaluate3d(&posed, f.t, size) {
                 return crate::snapshot::visible(frame.staged.scene.boxes(), 1.0, size)
                     .as_array()

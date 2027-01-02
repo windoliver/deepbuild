@@ -230,8 +230,9 @@ impl Logic {
         self.fixed = left
             .into_iter()
             .filter_map(|p| {
-                let id = p.strip_prefix("items/")?;
-                let pos = doc.pointer(&format!("/items/{id}/at/pos"))?.as_array()?;
+                let item = doc.get("items")?.get(p.strip_prefix("items/")?)?;
+                let pos = item.pointer("/at/pos").map(Value::as_array);
+                let pos = pos.map_or(Some(&[][..]), |pos| pos.map(Vec::as_slice))?;
                 let x = |i: usize| pos.get(i).and_then(Value::as_f64).unwrap_or(0.0);
                 Some((p.clone(), [x(0), x(1), x(2)]))
             })
