@@ -1,0 +1,12 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "      say('PASS', 'before', `${test.key}: ${how}`);"
+      ],
+      "wrong": [
+        "      say('PASS', 'before', `${test.key}: proven, ${how}`);"
+      ]
+    }
+  ]
+}

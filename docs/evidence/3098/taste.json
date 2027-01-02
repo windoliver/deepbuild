@@ -1,0 +1,18 @@
+{
+  "criterion": "#3098.28fd1eed",
+  "verdict": "looks_right",
+  "who": "The #3098 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
+  "when": "2027-01-01T21:03:28.000Z",
+  "why": "Read whole in docs/technical-design.md: Software with no forge sign-in, its Decided table and the One input line. Each decision reads as one bullet a person can act on, in the order a project meets them: where it lives, what the card says, a refusal after your yes, the move to a forge and what guards its main. Each says what was not taken and why in one clause. The One input line now says where software lives with a sign-in and with none, and links the section. The guards bullet names each file and line it read and says plainly that the refusal is missing on main.",
+  "left_as_seen": [
+    "The guards bullet carries file and line references and a commit, which no other part of the design does; the criterion asks for them, and they will drift as the code moves.",
+    "The Decided rows sit under a heading of their own, since the main Decided table is at its size ceiling.",
+    "The agent that makes this call also wrote the text."
+  ],
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": "the #3098 session"
+    }
+  }
+}
