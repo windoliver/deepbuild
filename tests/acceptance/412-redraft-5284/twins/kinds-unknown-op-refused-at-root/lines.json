@@ -1,0 +1,14 @@
+{
+  "crates/deep-show/src/kinds/replies.rs": [
+    {
+      "find": [
+        "                    \"enum\",",
+        "                    \"/op\","
+      ],
+      "wrong": [
+        "                    \"enum\",",
+        "                    \"/\","
+      ]
+    }
+  ]
+}
