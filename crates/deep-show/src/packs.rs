@@ -114,6 +114,21 @@ pub fn manifest_of(reference: &str) -> Option<Value> {
     })
 }
 
+pub(crate) fn holds(name: &str, sha: &str) -> bool {
+    let Some((reference, path)) = name.split_once(':') else {
+        return false;
+    };
+    let keeps = |dir: &Path| {
+        fs::read(dir.join(path)).is_ok_and(|bytes| crate::evidence::sha256_hex(&bytes) == sha)
+    };
+    ADMITTED.with(|a| {
+        a.borrow().iter().any(|((id, dir), (m, _))| {
+            let version = m["version"].as_str().unwrap_or_default();
+            format!("{id}@{version}") == reference && keeps(dir)
+        })
+    })
+}
+
 /// Installs one pack version: the folder read, the pack check run once, the store's row kept.
 /// The reply is `install_pack`'s.
 pub fn install(

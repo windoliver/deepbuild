@@ -515,7 +515,9 @@ impl Hub<'_> {
         mut reply: Map<String, Value>,
     ) -> Value {
         if u.code != "unsupported_platform" {
-            let issue = snapshot::issue(&u);
+            let current = self.current_unhashed(&show.doc);
+            let drawn = current.map(|(_, doc)| self.expanded(doc));
+            let issue = snapshot::issue(&u, drawn.as_deref().unwrap_or(&Value::Null));
             match reply.get_mut("issues").and_then(Value::as_array_mut) {
                 Some(list) => list.push(issue),
                 None => {

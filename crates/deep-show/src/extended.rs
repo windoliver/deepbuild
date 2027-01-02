@@ -247,6 +247,12 @@ pub(crate) fn named_by_hash(doc: &Value) -> Named {
     out
 }
 
+pub(crate) fn file_at(doc: &Value, path: &str) -> Option<String> {
+    let mut files = named_by_hash(doc).files.into_iter();
+    let found = files.find(|(at, _)| matches!(at.strip_prefix(path), Some("" | "/sha256")));
+    found.map(|(_, sha)| sha)
+}
+
 fn files_of_a_look(look: &Value) -> Vec<(String, String)> {
     let mut named = Vec::new();
     strings_under(look, &spells_a_hash, &mut Vec::new(), &mut named);

@@ -103,13 +103,18 @@ impl Hub<'_> {
 
 /// The reply to a revision that can't be drawn as it says: what it names, and that as an issue.
 fn undrawn(issue: Value) -> Value {
-    json!({"code": issue["code"], "path": issue["path"], "outcome": "not_presented",
-           "reason": issue["code"], "snapshots": [], "issues": [issue]})
+    let mut reply = json!({"code": issue["code"], "path": issue["path"], "outcome": "not_presented",
+           "reason": issue["code"], "snapshots": []});
+    if let Some(sha) = issue.get("sha256") {
+        reply["sha256"] = sha.clone();
+    }
+    reply["issues"] = json!([issue]);
+    reply
 }
 
 fn not_kept(u: &crate::snapshot::Unfit) -> Value {
     match u.code {
-        crate::snapshot::GPU_FAILED => undrawn(crate::snapshot::issue(u)),
+        crate::snapshot::GPU_FAILED => undrawn(crate::snapshot::issue(u, &Value::Null)),
         _ => refused("not_written"),
     }
 }
@@ -194,7 +199,7 @@ impl Hub<'_> {
         // their rows in that table.
         let (mut rgba, mut shown, scene) = match self.shown3d(&doc, t, size) {
             Ok(s) => s,
-            Err(u) => return undrawn(crate::snapshot::issue(&u)),
+            Err(u) => return undrawn(crate::snapshot::issue(&u, &doc)),
         };
         let finite = match self.take_settled() {
             Some(Err(issue)) => {
@@ -320,7 +325,7 @@ impl Hub<'_> {
         // The scene's world bounds, from what it draws through its own camera.
         let scene = match self.evaluate3d(shown, t, size) {
             Ok(f) => f.staged.scene,
-            Err(u) => return undrawn(crate::snapshot::issue(&u)),
+            Err(u) => return undrawn(crate::snapshot::issue(&u, shown)),
         };
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for p in scene

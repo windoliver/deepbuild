@@ -19,7 +19,9 @@ use serde_json::{json, Value};
 
 use crate::evidence;
 use crate::extended::{named_by_hash, named_in, Given, Named};
-use crate::hub::{Claim, Hub, PatchCall, Requirement, Show};
+use crate::hub::{Claim, Hub, PatchCall, Planted, Requirement, Show};
+
+mod gone;
 
 const LISTS_EVERY_REVISION: bool = cfg!(feature = "test-closure-listing-every-revision");
 const LISTER_FOLLOWS_REFERENCES: bool = !cfg!(feature = "test-closure-lister-follows-nothing");
@@ -188,7 +190,7 @@ fn events_in(state: &Path, doc: &str) -> Vec<(u64, Vec<String>)> {
 }
 
 impl Hub<'_> {
-    pub(super) fn current_unhashed(&self, doc: &str) -> Option<(u64, &Value)> {
+    pub(crate) fn current_unhashed(&self, doc: &str) -> Option<(u64, &Value)> {
         let Some(shared) = self.shared.get(doc) else {
             let row = self.current(doc)?;
             return Some((row.rev, row.doc.as_ref()));
@@ -607,8 +609,9 @@ impl Hub<'_> {
     }
 
     fn closure_withholds(&self, id: &str) -> Vec<Value> {
-        let stale = self.closure_stale(id);
-        stale.iter().map(|m| stale_issue(id, m)).collect()
+        let stale = self.closure_stale(id).into_iter();
+        let stale = stale.map(|m| stale_issue(id, &m));
+        stale.chain(self.evaluated_entries_gone(id)).collect()
     }
 
     pub(crate) fn unproven_inputs(&mut self, id: &str) -> Vec<Value> {
@@ -637,8 +640,18 @@ impl Hub<'_> {
     pub(crate) fn closure_blocks(&mut self, doc: &str) -> Option<Value> {
         self.closure_enter(doc);
         let issues = self.closure_withholds(doc);
-        let code = issues.first()?["code"].clone();
-        Some(json!({"outcome": "blocked", "state": "BLOCKED", "code": code, "issues": issues}))
+        let first = issues.first()?;
+        let code = &first["code"];
+        if *code != "asset_missing" {
+            return Some(
+                json!({"outcome": "blocked", "state": "BLOCKED", "code": code, "issues": issues}),
+            );
+        }
+        let starts_anyway = self.scenario.planted == Some(Planted::ExportStartsThenStops);
+        (!starts_anyway).then(|| {
+            json!({"outcome": "stopped", "state": "BLOCKED", "gate": "readiness", "frames_drawn": 0,
+                   "code": code, "path": first["path"], "sha256": first["sha256"], "issues": issues})
+        })
     }
 
     pub(crate) fn withheld_marks(&mut self, c: &Claim) -> Vec<Value> {
@@ -711,6 +724,7 @@ impl Hub<'_> {
             let marks = self.closure_stale(doc);
             issues.extend(marks.iter().map(|m| stale_issue(doc, m)));
             blocked.extend(self.closure_unknown(doc));
+            blocked.extend(self.entries_gone((doc.as_str(), current.doc), &listed, false));
         }
         let result = match (blocked.is_empty() && read > 0, issues.is_empty()) {
             (false, _) => "BLOCKED",
