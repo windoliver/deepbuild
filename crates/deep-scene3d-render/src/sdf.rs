@@ -204,7 +204,7 @@ impl Renderer {
     pub(crate) fn plan_sdf(&mut self, device: &Device, scene: &Scene) -> bool {
         let r = &scene.shadowing.rays;
         let asked =
-            !crate::rays::supported(device) && !self.volumes_off && r.asked() && (r.ao || r.gi);
+            !crate::rays::supported(device) && !self.volumes.off && r.asked() && (r.ao || r.gi);
         if asked {
             self.sdf.plan(scene);
         }
