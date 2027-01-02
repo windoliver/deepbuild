@@ -1190,9 +1190,6 @@ fn leave(state: &mut State, game: MatchId, player: u8, reason: &str) {
         let seated = json!({"seated": {"match": wire::hex(&game), "seats": held.taken()}});
         held.tell(out, &seated);
     }
-    if held.seats.iter().all(Option::is_none) && held.held_for.is_empty() {
-        forget(state, game);
-    }
 }
 
 fn hand_card(state: &mut State, card: &Value, (game, from): (MatchId, u8)) {
@@ -1216,7 +1213,7 @@ fn forget(state: &mut State, game: MatchId) {
     if state.planted == Some(Planted::KeepsClosedRooms) {
         return;
     }
-    let Some(card) = state.matches.get(&game).and_then(|held| held.card) else {
+    let Some(card) = state.matches.remove(&game).and_then(|held| held.card) else {
         return;
     };
     if let Entry::Occupied(mut rooms) = state.rooms.entry(card) {
