@@ -1,0 +1,60 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/965/grace.test.ts › AC4 #965.a4f3c27b a turn no fact foresees the next prompt of waits the 60 s grace window › AC4 #965.a4f3c27b a turn another session's message started ends green; no automatic prompt by 60 s after its reply, and the journey starts at 60 s; its verdict reaches the session at its next prompt",
+      "note": "",
+      "reason": "retired by #965: it fails on main at an assertion (the journey has started before the test looks: its helper waits up to 180 s for a stop.held that a stop in a repo with unapproved checks never records, and the 60 s grace window ends meanwhile; the log has the journeys starting 59 s after the hold; Spark run rest965). It never approves its repo's checks, and since eaaf19155f (#1833) no stop is held for its line before that approval, as the design says. With the checks counted as approved the whole file passed on main 0f880034dd (docs/evidence/6334/stuck-suites.txt). Both redrafts approve them first, each from the design's own words, and the journey waits as the criterion asks. tests/acceptance/965-redraft-c/ and tests/acceptance/965-redraft-d/ are its criterion's tests. The file is kept unedited. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (965-redraft-c and 965-redraft-d, each green on main d9d324236c with every wrong program of its own caught: Spark runs c965 and d965 of 2027-01-02)",
+      "retired": true,
+      "redraft": "tests/acceptance/965-redraft-c/grace.test.ts"
+    },
+    {
+      "id": "tests/acceptance/965/grace.test.ts › AC4 #965.a4f3c27b a turn no fact foresees the next prompt of waits the 60 s grace window › AC4 #965.a4f3c27b (twin) the next message comes at 40 s and its turn changes src/cart.ts: no journey starts on the first snapshot",
+      "note": "",
+      "reason": "retired by #965: it fails on main at an assertion (the journey has started before the test looks: its helper waits up to 180 s for a stop.held that a stop in a repo with unapproved checks never records, and the 60 s grace window ends meanwhile; the log has the journeys starting 59 s after the hold; Spark run rest965). It never approves its repo's checks, and since eaaf19155f (#1833) no stop is held for its line before that approval, as the design says. With the checks counted as approved the whole file passed on main 0f880034dd (docs/evidence/6334/stuck-suites.txt). Both redrafts approve them first, each from the design's own words, and the journey waits as the criterion asks. tests/acceptance/965-redraft-c/ and tests/acceptance/965-redraft-d/ are its criterion's tests. The file is kept unedited. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (965-redraft-c and 965-redraft-d, each green on main d9d324236c with every wrong program of its own caught: Spark runs c965 and d965 of 2027-01-02)",
+      "retired": true,
+      "redraft": "tests/acceptance/965-redraft-c/grace.test.ts"
+    },
+    {
+      "id": "tests/acceptance/965/background.test.ts › AC5 #965.ef38e013 background work holds a stop's slow checks until it ends, at most 30 minutes from that stop › AC5 #965.ef38e013 the journey is held while `npm run e2e` runs in the background, and starts when its process group ends at 4 minutes with the session idle",
+      "note": "",
+      "reason": "retired by #965: it fails on main at an assertion (the stop's line is empty, where the test looks for the check that waits; Spark run rest965). It never approves its repo's checks, and since eaaf19155f (#1833) no stop is held for its line before that approval, as the design says. With the checks counted as approved the whole file passed on main 0f880034dd (docs/evidence/6334/stuck-suites.txt). Both redrafts approve them first, each from the design's own words, and the journey waits as the criterion asks. Its criterion was reworded after it was written: the tag is #965.a7572fd4 now, and no criterion holds #965.ef38e013. tests/acceptance/965-redraft-c/ and tests/acceptance/965-redraft-d/ are its criterion's tests. The file is kept unedited. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (965-redraft-c and 965-redraft-d, each green on main d9d324236c with every wrong program of its own caught: Spark runs c965 and d965 of 2027-01-02)",
+      "retired": true,
+      "redraft": "tests/acceptance/965-redraft-c/background.test.ts"
+    },
+    {
+      "id": "tests/acceptance/965/background.test.ts › AC5 #965.ef38e013 background work holds a stop's slow checks until it ends, at most 30 minutes from that stop › AC5 #965.ef38e013 (twin) the command never ends: the journey starts 30 minutes after the stop, the row names `npm run e2e` as still running, and its process is still alive",
+      "note": "",
+      "reason": "retired by #965: it fails on main at an assertion (the stop's line is empty, where the test looks for the check that waits; Spark run rest965). It never approves its repo's checks, and since eaaf19155f (#1833) no stop is held for its line before that approval, as the design says. With the checks counted as approved the whole file passed on main 0f880034dd (docs/evidence/6334/stuck-suites.txt). Both redrafts approve them first, each from the design's own words, and the journey waits as the criterion asks. Its criterion was reworded after it was written: the tag is #965.a7572fd4 now, and no criterion holds #965.ef38e013. tests/acceptance/965-redraft-c/ and tests/acceptance/965-redraft-d/ are its criterion's tests. The file is kept unedited. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (965-redraft-c and 965-redraft-d, each green on main d9d324236c with every wrong program of its own caught: Spark runs c965 and d965 of 2027-01-02)",
+      "retired": true,
+      "redraft": "tests/acceptance/965-redraft-c/background.test.ts"
+    },
+    {
+      "id": "tests/acceptance/965/background.test.ts › AC5 #965.ef38e013 background work holds a stop's slow checks until it ends, at most 30 minutes from that stop › AC5 #965.ef38e013 (twin) the end notice wakes the agent at 20 minutes and that turn runs the command again: its snapshot takes the place, and its journey starts 30 minutes after that stop, at 50 minutes",
+      "note": "",
+      "reason": "retired by #965: it fails on main at an assertion (the stop's line is empty, where the test looks for the check that waits; Spark run rest965). It never approves its repo's checks, and since eaaf19155f (#1833) no stop is held for its line before that approval, as the design says. With the checks counted as approved the whole file passed on main 0f880034dd (docs/evidence/6334/stuck-suites.txt). Both redrafts approve them first, each from the design's own words, and the journey waits as the criterion asks. Its criterion was reworded after it was written: the tag is #965.a7572fd4 now, and no criterion holds #965.ef38e013. tests/acceptance/965-redraft-c/ and tests/acceptance/965-redraft-d/ are its criterion's tests. The file is kept unedited. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (965-redraft-c and 965-redraft-d, each green on main d9d324236c with every wrong program of its own caught: Spark runs c965 and d965 of 2027-01-02)",
+      "retired": true,
+      "redraft": "tests/acceptance/965-redraft-c/background.test.ts"
+    },
+    {
+      "id": "tests/acceptance/965/background.test.ts › AC5 #965.ef38e013 background work holds a stop's slow checks until it ends, at most 30 minutes from that stop › AC5 #965.ef38e013 (wrong program) a runner with no limit (DEEP_HUB_PLANT=holds-background-without-limit) leaves the journey pending past 30 minutes and fails, naming the stop",
+      "note": "",
+      "reason": "retired by #965: it fails on main at an assertion (the stop's line is empty, where the test looks for the check that waits; Spark run rest965). It never approves its repo's checks, and since eaaf19155f (#1833) no stop is held for its line before that approval, as the design says. With the checks counted as approved the whole file passed on main 0f880034dd (docs/evidence/6334/stuck-suites.txt). Both redrafts approve them first, each from the design's own words, and the journey waits as the criterion asks. Its criterion was reworded after it was written: the tag is #965.a7572fd4 now, and no criterion holds #965.ef38e013. tests/acceptance/965-redraft-c/ and tests/acceptance/965-redraft-d/ are its criterion's tests. The file is kept unedited. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (965-redraft-c and 965-redraft-d, each green on main d9d324236c with every wrong program of its own caught: Spark runs c965 and d965 of 2027-01-02)",
+      "retired": true,
+      "redraft": "tests/acceptance/965-redraft-c/background.test.ts"
+    },
+    {
+      "id": "tests/acceptance/965/background.test.ts › AC5 #965.ef38e013 background work holds a stop's slow checks until it ends, at most 30 minutes from that stop › AC5 #965.ef38e013 (wrong program) a runner that times the cap from the first stop (DEEP_HUB_PLANT=caps-from-first-stop) starts the third twin's journey at 30 minutes and fails, naming the stop",
+      "note": "",
+      "reason": "retired by #965: it fails on main at an assertion (the stop's line is empty, where the test looks for the check that waits; Spark run rest965). It never approves its repo's checks, and since eaaf19155f (#1833) no stop is held for its line before that approval, as the design says. With the checks counted as approved the whole file passed on main 0f880034dd (docs/evidence/6334/stuck-suites.txt). Both redrafts approve them first, each from the design's own words, and the journey waits as the criterion asks. Its criterion was reworded after it was written: the tag is #965.a7572fd4 now, and no criterion holds #965.ef38e013. tests/acceptance/965-redraft-c/ and tests/acceptance/965-redraft-d/ are its criterion's tests. The file is kept unedited. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (965-redraft-c and 965-redraft-d, each green on main d9d324236c with every wrong program of its own caught: Spark runs c965 and d965 of 2027-01-02)",
+      "retired": true,
+      "redraft": "tests/acceptance/965-redraft-c/background.test.ts"
+    }
+  ]
+}

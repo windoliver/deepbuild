@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: starts a hub per test on a stepped clock with two check slots, and times each held 300 s journey's start against the 60 s grace window and the 30-minute limit, as tests/acceptance/965/ does" }
