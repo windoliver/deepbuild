@@ -4,7 +4,7 @@ Status: accepted (#1790, acceptance criterion 3; it isn't proven by this record)
 
 ## Context
 
-A document or a listing the canvas core couldn't write was still answered as `presented` or `applied`, and the hub then recorded a revision whose files weren't there. A revision that newly named a file the evidence store lacks was answered the same way. A document a crash had left torn was taken as stored, because a file with its name was there.
+A document or a listing the canvas core couldn't write was still answered as `presented` or `applied`. Without its listing the revision was drawn and recorded all the same. Without its document nothing was handed to the app or recorded, though the agent was told it was shown. A revision that newly named a file the evidence store lacks was answered the same way. A document a crash had left torn was taken as stored, because a file with its name was there.
 
 ## Decisions
 
