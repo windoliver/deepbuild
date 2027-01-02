@@ -3,6 +3,12 @@
   "criterion": "#2773.69c687be",
   "verdict": "looks_right",
   "who": "Claude (Opus 5.6), on the owner's delegation of taste criteria (AGENTS.md: Delivery, \"A taste criterion is delegated\"); the owner overrules by reopening #2773",
+  "maker": {
+    "agent": {
+      "model": "Opus 5.6",
+      "session": null
+    }
+  },
   "when": "2026-12-23T02:05:24Z",
   "screenshots": {
     "checker-wall-realtime.png": "d79b9f25811f62eb32f0d2a655c4dcf6b1564ec194763483900a986baa349b34",

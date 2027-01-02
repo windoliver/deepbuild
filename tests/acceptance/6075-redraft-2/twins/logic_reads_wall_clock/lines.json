@@ -1,0 +1,8 @@
+{
+  "crates/deep-logic/src/world.rs": [
+    {
+      "find": ["    let ns = web_time::SystemTime::now()"],
+      "wrong": ["    let ns = web_time::UNIX_EPOCH"]
+    }
+  ]
+}

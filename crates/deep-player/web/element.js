@@ -1239,9 +1239,7 @@ class DeepPlayer extends HTMLElement {
       this.#join.setAttribute('style', 'position:fixed;left:12px;bottom:12px;max-width:560px;padding:10px 12px;background:#1b1b20;color:#e8e8ec;border:1px solid #55555f;border-radius:6px');
       const text = document.createElement('p');
       text.setAttribute('style', 'margin:0 0 8px');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = 'Join';
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Join' });
       // Only a person's click joins: an event a script dispatched carries no user activation and is left alone.
       button.addEventListener('click', (e) => { if (e.isTrusted && navigator.userActivation?.isActive !== false) this.#joinMatch(false); });
       const find = Object.assign(document.createElement('button'), { type: 'button' });
