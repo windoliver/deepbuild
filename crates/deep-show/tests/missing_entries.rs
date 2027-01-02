@@ -244,9 +244,8 @@ fn a_file_only_two_picks_together_read_blocks_an_export_while_both_are_picked() 
     document["variants"]["tile"] = json!({"default": "off", "options": [
         {"name": "off", "patch": [{"op": "delete", "id": "drawn"}]}, {"name": "on", "patch": []}]});
     document["controls"]["tile"] = picks("tile");
-    let entry = |t: i64, control: &str, value: &str| {
-        json!({"t": t, "control": control, "value": value})
-    };
+    let entry =
+        |t: i64, control: &str, value: &str| json!({"t": t, "control": control, "value": value});
     let (worn, on) = (entry(0, "finish", "worn"), entry(2, "tile", "on"));
     let apart = json!([worn, entry(1, "finish", "plain"), on]);
     let together = json!([worn, on]);
@@ -288,9 +287,7 @@ fn a_pick_a_rewind_closed_blocks_no_check() {
         "params": {"program": program, "step_rate": 60, "clock": "on_input", "reads": ["press"],
             "writes": {"steps": {"type": "i32"}, "presses": {"type": "i32"}}}});
     let frame = 705_600_000 / 60;
-    let entry = |k: i64, control: &str, value: Value| {
-        json!({"t": k * frame, "control": control, "value": value, "writer": "you"})
-    };
+    let entry = |k: i64, control: &str, value: Value| json!({"t": k * frame, "control": control, "value": value, "writer": "you"});
     let pressed = |k: i64| entry(k, "press", json!(1));
     let back = json!({"t": 60 * frame, "rewind": {"to": {"stop": 2}}, "writer": "you"});
     let track = [
