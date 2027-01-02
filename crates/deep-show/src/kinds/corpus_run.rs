@@ -264,6 +264,7 @@ impl Hub<'_> {
                 check: false,
                 dry_run: false,
                 claim: None,
+                refused: false,
             });
             let left_out: Vec<String> = elements_in(shown.get("issues"))
                 .filter(|issue| issue["code"] == "unintended_removal")

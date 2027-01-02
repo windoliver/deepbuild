@@ -82,6 +82,7 @@ impl Hub<'_> {
                 doc: s.doc.clone(),
                 body: Body::Patch(patch.clone()),
                 timed: false,
+                refused: false,
             };
             let reply = self.patch(&call, None, self.now);
             if reply["outcome"] != "applied" {
