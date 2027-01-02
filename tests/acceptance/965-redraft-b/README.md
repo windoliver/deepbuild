@@ -73,3 +73,26 @@ merge base the issue names.
 
 An unmet expectation ends as vitest's assertion error. A world that fails to open throws an error beginning `BLOCKED:`,
 which the wrong-program tests pass on, never counting it as the expected failure.
+
+## The wrong program laid as files
+
+`twins.json` names one program for both tags, `twins/starts-at-every-green-stop`, two edits to
+`packages/hub/src/gate-runner.ts` in `queueSlow`. Its lines were matched by reading at `bc1b00c00c`; it was not built or run.
+
+- With no plant, or with `holds-every-loop-check`, no session reads as looping, so every green stop starts its slow
+  checks: the issue's first wrong program for AC1.
+- With the plant `starts-on-every-green-stop`, it holds every loop check instead. So that plant no longer starts the journey at
+  stop 1, and its test has a wrong program of its own to fail on. A plant that behaved as the right program would not
+  do: the scenario would then return no failure, and `toMatch` on null is a TypeError, which the before lane does not
+  count as an assertion.
+
+| Test | Must fail at |
+| --- | --- |
+| AC1, the three turns | "stop 1: no journey runs on its snapshot": one ran |
+| AC1, starts at every green stop | "the planted runner must fail, naming stop 1": its failure names stop 3 |
+| AC1, holds every loop check | "the planted runner must fail, naming stop 3": its failure names stop 1 |
+| AC3, the cron | the 20-minute check "is held for the cron job": it waits for a check slot, not the cron |
+| AC3, holds every loop check | "the planted runner must fail at the journey it never started": the journey started, and the failure names the 20-minute check |
+
+Read for this section, after the tests were written: `docs/parallel-proof.md` and `scripts/proof-runs.mjs` at the base,
+`packages/hub/src/slow-queue.ts`, three other suites' twins, and the installed vitest's and chai's matchers.
