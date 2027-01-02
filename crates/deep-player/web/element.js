@@ -207,8 +207,7 @@ class DeepPlayer extends HTMLElement {
     this.#canvas.addEventListener('wheel', () => this.#unfollow(), { passive: true });
     this.#canvas.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.#unfollow(); });
     this.#canvas.addEventListener('pointerup', (e) => {
-      const down = this.#down;
-      const at = this.#pressed;
+      const down = this.#down, at = this.#pressed;
       const touched = this.#touched;
       this.#down = this.#pressed = this.#touched = null;
       if (touched && e.isTrusted && e.isPrimary && !this.#paused) {
