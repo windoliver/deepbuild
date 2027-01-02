@@ -182,6 +182,30 @@
       "redraft": "tests/acceptance/965-redraft-5d7d9dbf/"
     },
     {
+      "id": "tests/acceptance/965/loops.test.ts › AC1 #965.2723aec9 a /loop session's journey waits in its held place until the loop pauses › AC1 #965.2723aec9 three scheduled turns: no journey on the first two snapshots, each line says it waits for the loop, the second takes the first's place, and the third stop starts it on its own snapshot",
+      "note": "",
+      "reason": "retired by #965's blind redraft tests/acceptance/965-redraft-b/loops.test.ts for criterion 1 (#965.2723aec9), which passes on main bc1b00c00c with its wrong programs caught (Spark run redraft965). This first draft never approves its repo's checks. Since eaaf19155f (#1833) no stop is held before that approval, as the design says, so it is green at 97d8fad58e and red at that commit (Spark run since965). On main it fails at \"stop 1: its held time is recorded\" (Spark run i29lsg). The second blind redraft of the same day, which approves no checks either, fails on main too; the owner was told and set it aside. The file is kept unedited. It still runs and reads as LISTED.",
+      "approval": "the owner's \"Yes, use b\", typed in the main-failures session on 2027-01-02 at 06:48Z, answering \"May version b alone replace #965's three failing tests?\"; one passing redraft, since the two disagree",
+      "redraft": "tests/acceptance/965-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/965/loops.test.ts › AC1 #965.2723aec9 a /loop session's journey waits in its held place until the loop pauses › AC1 #965.2723aec9 (wrong program) a runner that holds every loop check (DEEP_HUB_PLANT=holds-every-loop-check) never starts the journey at stop 3 and fails, naming the stop",
+      "note": "",
+      "reason": "retired by #965's blind redraft tests/acceptance/965-redraft-b/loops.test.ts for criterion 1 (#965.2723aec9), which passes on main bc1b00c00c with its wrong programs caught (Spark run redraft965). This first draft never approves its repo's checks. Since eaaf19155f (#1833) no stop is held before that approval, as the design says, so it is green at 97d8fad58e and red at that commit (Spark run since965). On main it fails at \"the failure names the stop\" (Spark run i29lsg). The second blind redraft of the same day, which approves no checks either, fails on main too; the owner was told and set it aside. The file is kept unedited. It still runs and reads as LISTED.",
+      "approval": "the owner's \"Yes, use b\", typed in the main-failures session on 2027-01-02 at 06:48Z, answering \"May version b alone replace #965's three failing tests?\"; one passing redraft, since the two disagree",
+      "redraft": "tests/acceptance/965-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/965/cron.test.ts › AC3 #965.3dfb5f43 a cron job due in 15 minutes lets the 300 s journey start and holds a 20-minute check › AC3 #965.3dfb5f43 the stop starts the journey when its fast-lane check ends and holds the 20-minute check, whose line names the cron",
+      "note": "",
+      "reason": "retired by #965's blind redraft tests/acceptance/965-redraft-b/cron.test.ts for criterion 3 (#965.3dfb5f43), which passes on main bc1b00c00c with its wrong programs caught (Spark run redraft965). This first draft never approves its repo's checks. Since eaaf19155f (#1833) no stop is held before that approval, as the design says, so it is green at 97d8fad58e and red at that commit (Spark run since965). On main it fails at \"the line names the held check and the cron it waits for\" (Spark run i29lsg). The second blind redraft of the same day, which approves no checks either, fails on main too; the owner was told and set it aside. The file is kept unedited. It still runs and reads as LISTED.",
+      "approval": "the owner's \"Yes, use b\", typed in the main-failures session on 2027-01-02 at 06:48Z, answering \"May version b alone replace #965's three failing tests?\"; one passing redraft, since the two disagree",
+      "redraft": "tests/acceptance/965-redraft-b/",
+      "retired": true
+    },
+    {
       "id": "tests/acceptance/555/ac01-crawler.test.ts › #555.c6cb5bbb the crawler passes its playtest of 20 runs each by the descender, the explorer, the seeded legal bot and the waiting policy › #555.c6cb5bbb the bands and the expectation hold, a run reaching no goal plays 4,000 steps, every run replays to the same hashes",
       "note": "",
       "reason": "retired by #4278's blind redraft: the first draft holds testsRun to 4 x 20 = 80, and under #4278 a band is read from its Wilson interval, so the descender's 20 of 20 (0.839 to 1) crosses its band [0.9, 1] and it plays a look more, each added run counted in testsRun (#4278 criterion 6); tests/acceptance/555-redraft-4278/ is its test. It still runs and reads as LISTED.",
