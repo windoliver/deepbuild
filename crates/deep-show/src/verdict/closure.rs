@@ -90,7 +90,7 @@ impl History {
     fn take_unlisted(&mut self, doc: &Value) {
         self.held.extend(held_by(doc).into_values());
         for (_, record) in outputs_in(doc) {
-            self.forget(record["sha256"].as_str().unwrap_or_default());
+            self.forget(&hash_in(record).unwrap_or_default());
         }
     }
 
@@ -112,10 +112,14 @@ fn packs_of(doc: &Value) -> Vec<String> {
     packs.map(str::to_string).collect()
 }
 
+fn hash_in(record: &Value) -> Option<String> {
+    Some(record["sha256"].as_str()?.to_ascii_lowercase())
+}
+
 fn held_by(doc: &Value) -> BTreeMap<String, String> {
     let records = doc["assets"].as_object().into_iter().flatten();
     records
-        .filter_map(|(id, r)| Some((id.clone(), r["sha256"].as_str()?.to_string())))
+        .filter_map(|(id, r)| Some((id.clone(), hash_in(r)?)))
         .collect()
 }
 
@@ -144,11 +148,11 @@ fn input_held(doc: &Value, output: &str, reference: &str) -> Option<Input> {
     let by_id = assets.get_key_value(reference);
     let (name, record) = by_id.or_else(|| {
         let mut others = assets.iter().filter(|(id, _)| *id != output);
-        others.find(|(_, r)| r["sha256"] == reference)
+        others.find(|(_, r)| hash_in(r) == Some(reference.to_ascii_lowercase()))
     })?;
     Some(Input {
         name: name.clone(),
-        sha256: record["sha256"].as_str()?.to_string(),
+        sha256: hash_in(record)?,
     })
 }
 
@@ -213,15 +217,14 @@ impl Hub<'_> {
     fn closure_records(&self, id: &str, doc: &Value) -> Vec<Entry> {
         let mut out = Vec::new();
         for (name, record) in doc["assets"].as_object().into_iter().flatten() {
-            let Some(sha) = record["sha256"].as_str().filter(|s| is_sha256(s)) else {
+            let Some(sha) = hash_in(record).filter(|s| is_sha256(s)) else {
                 continue;
             };
-            let sha = &sha.to_ascii_lowercase();
             out.push(match record.get("made_by") {
-                None => self.closure_entry(ASSET, name, sha),
+                None => self.closure_entry(ASSET, name, &sha),
                 Some(_) => Entry {
                     made_from: self.closure_inputs(id, doc, (name, record)).ok(),
-                    ..self.closure_entry(JOB_OUTPUT, name, sha)
+                    ..self.closure_entry(JOB_OUTPUT, name, &sha)
                 },
             });
         }
@@ -382,9 +385,9 @@ impl Hub<'_> {
         doc: &Value,
         (name, record): (&String, &Value),
     ) -> Result<Vec<Input>, Vec<String>> {
-        let sha = record["sha256"].as_str().unwrap_or_default();
+        let sha = hash_in(record).unwrap_or_default();
         let history = self.closures.histories.get(id);
-        let first = history.and_then(|h| h.entered.get(sha));
+        let first = history.and_then(|h| h.entered.get(&sha));
         let (mut inputs, mut unknown) = (Vec::new(), Vec::new());
         for reference in input_references(record) {
             let by_hash = is_name(&reference);
@@ -396,7 +399,7 @@ impl Hub<'_> {
             let held = input_held(doc, name, &reference);
             let lost = history.is_some_and(|h| {
                 let may_have_been_held = h.gap || h.held.contains(&reference);
-                h.older.contains(sha) && (!by_hash || (held.is_none() && may_have_been_held))
+                h.older.contains(&sha) && (!by_hash || (held.is_none() && may_have_been_held))
             });
             if lost {
                 unknown.push(reference);
@@ -473,7 +476,7 @@ impl Hub<'_> {
         };
         let mut known = Vec::new();
         for (name, record) in outputs_in(current) {
-            let sha = record["sha256"].as_str().unwrap_or_default().to_string();
+            let sha = hash_in(record).unwrap_or_default();
             if let Ok(inputs) = self.closure_inputs(id, current, (name, record)) {
                 known.push((sha, inputs));
             }
