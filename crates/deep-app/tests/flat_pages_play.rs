@@ -1104,14 +1104,14 @@ fn ink(image: &RenderImage) -> usize {
     bgra.iter().filter(|p| p[3] > 127).count()
 }
 
-fn rover_page_ink(stage: &mut Stage, still: &Value, rover: &Value) -> Option<usize> {
+fn page_ink_after_the_still(stage: &mut Stage, still: &Value, rover: &Value) -> Option<usize> {
     stage.present(("rover", Some("rover")), std::slice::from_ref(still));
     let held = stage.until(|stage, _| stage.pages().first().map(|image| image.id));
     let held = held.expect("the still is painted");
     let mut played = stage.played(rover);
     played["picture"] = still["picture"].clone();
     played["keys"] = json!(true);
-    let layer = json!({"page": played["page"], "from": played["from"]});
+    let layer = json!({"page": played["page"], "from": played["from"], "look": played["look"]});
     let view = deep_app::scene_view::Played::of(&layer).expect("the layer plays a page");
     let mut alone = deep_app::scene_view::SceneView::new(stage.evidence.clone(), true);
     alone.show(&view);
@@ -1142,15 +1142,59 @@ fn a_rover_held_as_a_still_plays_its_page_from_the_key_and_inks_the_horn() {
     let mut stage = Stage::open("rover-keyed", None, false);
     let still = stage.inked_all_over(30);
     let rover = rover_on(&stage, true);
-    let keyed = rover_page_ink(&mut stage, &still, &rover);
+    let keyed = page_ink_after_the_still(&mut stage, &still, &rover);
     println!("KEYED INK {keyed:?}");
     drop(stage);
     assert!(keyed.is_some(), "the still stays: no page is painted in its place");
     let mut stage = Stage::open("rover-unkeyed", None, false);
     let still = stage.inked_all_over(30);
     let rover = rover_on(&stage, false);
-    let unkeyed = rover_page_ink(&mut stage, &still, &rover);
+    let unkeyed = page_ink_after_the_still(&mut stage, &still, &rover);
     println!("UNKEYED INK {unkeyed:?}");
     assert!(unkeyed.is_some(), "the unkeyed rover page is painted too");
     assert!(keyed > unkeyed, "the horn's ring inks the page after the key: {keyed:?} against {unkeyed:?}");
+}
+
+fn lamp_figure(keyed: bool) -> Value {
+    let mut figure = json!({
+        "format": 1, "profile": "figure", "title": "A lamp a key lights", "description": "A figure whose lamp a key lights.",
+        "size": [640, 360], "seed": 6519, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+        "requires": {"modules": {"input": "^1", "marks2d": "^1"}},
+        "controls": {
+            "moves": {"kind": "actions", "class": "document", "label": "Moves", "role": "application",
+                "actions": {"jump": {"keys": ["Space"]}}},
+            "lamp": {"kind": "press", "class": "document", "label": "Lamp", "role": "button",
+                "default": 0, "keys": {"l": 1}},
+        },
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                "params": {"projection": "orthographic", "target": [320, 180, 0], "view_width": 640}},
+            "field": {"id": "field", "kind": "rect@1", "name": "Field", "order": "a1",
+                "params": {"box": [0, 0, 640, 360], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+            "glow": {"id": "glow", "kind": "circle@1", "name": "Glow", "order": "a2", "at": {"pos": [320, 180, 0]},
+                "params": {"center": [0, 0], "r": 60, "paint": {"fill": {"role": "accent"}}}},
+        },
+        "drivers": {"lit": {"target": "items/glow/adjust/opacity", "expr": "v", "vars": {"v": "controls/lamp/value"}}},
+    });
+    if keyed {
+        figure["track"] = json!([{"t": SPACE_DOWN_AT, "seq": 0, "control": "lamp", "value": 1,
+            "writer": "you", "serial": 3}]);
+    }
+    figure
+}
+
+#[test]
+fn a_lamp_held_as_a_still_plays_its_page_from_the_key_and_inks_the_glow() {
+    let mut stage = Stage::open("lamp-keyed", None, false);
+    let still = stage.inked_all_over(30);
+    let keyed = page_ink_after_the_still(&mut stage, &still, &lamp_figure(true));
+    println!("KEYED INK {keyed:?}");
+    drop(stage);
+    assert!(keyed.is_some(), "the still stays: no page is painted in its place");
+    let mut stage = Stage::open("lamp-unkeyed", None, false);
+    let still = stage.inked_all_over(30);
+    let unkeyed = page_ink_after_the_still(&mut stage, &still, &lamp_figure(false));
+    println!("UNKEYED INK {unkeyed:?}");
+    assert!(unkeyed.is_some(), "the unkeyed lamp page is painted too");
+    assert!(keyed > unkeyed, "the glow inks the page after the key: {keyed:?} against {unkeyed:?}");
 }
