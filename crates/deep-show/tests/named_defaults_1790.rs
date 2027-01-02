@@ -10,9 +10,13 @@ const FIELDS: &str = "req:01JB1790Q00000000000000081";
 const HALF_A_SECOND: i64 = 352_800_000;
 
 fn open(evidence: &Store, recorded: Value) -> Side {
+    open_judged(evidence, recorded, json!({"kind": "document.validate"}))
+}
+
+fn open_judged(evidence: &Store, recorded: Value, check: Value) -> Side {
     let session =
         json!({"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}});
-    let fields = json!({"id": FIELDS, "check": {"kind": "document.validate"}});
+    let fields = json!({"id": FIELDS, "check": check});
     Side::open(json!({"evidence": evidence.0, "record": {}, "packs": [],
         "sessions": {"alpha": session},
         "panels": {"main": {"rect": [0, 0, 320, 200]}},
@@ -57,11 +61,15 @@ fn page_with(sections: Value) -> Value {
     page
 }
 
-fn judged_valid(side: &mut Side, name: &str) {
+fn judged(side: &mut Side, name: &str) -> Value {
     let verdict = called(side, json!({"call": "verdict", "claim": CLAIM}))["reply"].take();
     let mut rows = verdict["requirements"].as_array().into_iter().flatten();
     let row = rows.find(|row| row["id"] == FIELDS);
-    let row = row.unwrap_or_else(|| panic!("{name}: {verdict}"));
+    row.unwrap_or_else(|| panic!("{name}: {verdict}")).clone()
+}
+
+fn judged_valid(side: &mut Side, name: &str) {
+    let row = judged(side, name);
     assert_eq!(row["result"], "PASS", "{name}: {row}");
 }
 
@@ -167,9 +175,78 @@ fn a_state_returns_a_field_to_its_default_first_shown_and_reopened() {
     let page = page_with(json!({"items": {"game": game}, "controls": {"press": press},
         "clips": {"slide": clip}, "placements": {"moves": {"recipe": recipe}}}));
 
+    let inner = |side: &mut Side, t: i64| {
+        let press = |seq: i64, t: i64| {
+            json!({"t": t, "seq": seq, "control": "press", "value": 1, "writer": "you"})
+        };
+        let track = json!([press(0, HALF_A_SECOND / 2), press(1, HALF_A_SECOND)]);
+        let path = "items/dot/params/inner_r";
+        let call = json!({"call": "eval", "doc": DOC, "t": t, "paths": [path], "track": track});
+        called(side, call)["reply"]["values"][path].as_f64()
+    };
+    let in_and_after = |side: &mut Side| [3, 6].map(|n| inner(side, HALF_A_SECOND * n / 4));
+
     let mut side = open(&evidence, json!([]));
     let shown = wrote(&mut side, "document", page, "presented");
     judged_valid(&mut side, "first shown");
+    assert_eq!(in_and_after(&mut side), [Some(12.0), Some(0.0)]);
     drop(side);
-    judged_valid(&mut open(&evidence, json!([shown])), "reopened");
+    let mut side = open(&evidence, json!([shown]));
+    judged_valid(&mut side, "reopened");
+    assert_eq!(in_and_after(&mut side), [Some(12.0), Some(0.0)]);
+}
+
+fn scene_with(sections: Value) -> Value {
+    let mark = |id: &str, x: u32| {
+        let mut mark = shape(id, "mark.box@1", json!({"size": [1.2, 1.2, 1.2]}));
+        mark["at"] = json!({"pos": [x, 0, 0]});
+        mark
+    };
+    let mut scene = json!({"format": 1, "profile": "scene", "title": "Probe",
+        "description": "A probe.", "size": [320, 180], "camera": "cam",
+        "transport": {"span": "1s"},
+        "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
+        "items": {"middle": mark("middle", 0), "aside": mark("aside", 2),
+            "cam": {"id": "cam", "kind": "camera@1", "name": "cam", "order": "a1",
+                "params": {"projection": "perspective", "position": [0, 0, 10],
+                    "target": [0, 0, 0]}}}});
+    for (section, entries) in sections.as_object().into_iter().flatten() {
+        scene[section] = entries.clone();
+    }
+    scene
+}
+
+#[test]
+fn a_framing_check_judges_the_lens_and_the_place_that_are_drawn_first_shown_and_reopened() {
+    let keys = json!({"a": {"t": "0s", "value": 5}, "b": {"t": "1s", "value": 5}});
+    let keyed = json!({
+        "shots": {"one": {"start": "0s", "end": "1s", "camera": "cam", "keyed": true}},
+        "channels": {"zoom": {"target": "items/cam/params/fov", "type": "f32", "keys": keys}}});
+    let slider = json!({"kind": "slider", "class": "document", "label": "Move",
+        "role": "slider", "range": [0, 30], "default": 0, "binds": ["items/middle/at/pos/0"]});
+    let bound = json!({"controls": {"move": slider}});
+    let framing = |kept: &str| json!({"kind": "camera.framing", "keep": [kept]});
+    let mut swept = framing("middle");
+    swept["sweeps"] = json!({"move": 2});
+    for (name, sections, check, kept) in [
+        ("still-lens", json!({}), framing("aside"), None),
+        ("keyed-lens", keyed, framing("aside"), Some("aside")),
+        ("slider", bound, swept, Some("middle")),
+    ] {
+        let evidence = Store::new(&format!("1790-framed-{name}"));
+        let cut = |side: &mut Side, when: &str| {
+            let row = judged(side, name);
+            let expected = if kept.is_some() { "FAIL" } else { "PASS" };
+            assert_eq!(row["result"], expected, "{name} {when}: {row}");
+            let mut issues = row["issues"].as_array().into_iter().flatten();
+            let cut = issues.find_map(|issue| issue["actual"]["cut"][0].as_str());
+            assert_eq!(cut, kept, "{name} {when}: {row}");
+        };
+        let mut side = open_judged(&evidence, json!([]), check.clone());
+        let scene = scene_with(sections);
+        let shown = wrote(&mut side, "document", scene, "presented");
+        cut(&mut side, "first shown");
+        drop(side);
+        cut(&mut open_judged(&evidence, json!([shown]), check), "reopened");
+    }
 }

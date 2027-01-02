@@ -293,7 +293,8 @@ fn a_camera_that_something_can_give_a_flat_view_is_listed() {
         "binds": ["items/cam/params/projection"]});
     let bound = json!({"controls": {"lens": switch}});
 
-    let widthless = json!({"projection": "orthographic", "target": [160, 90, 0]});
+    let widthless = json!({"projection": "orthographic", "target": [160, 90, 0],
+        "fit": {"keep": ["bar"]}});
     let wide = "items/cam/params/view_width";
     let keys = json!({"a": {"t": "0s", "value": 100}, "b": {"t": "2s", "value": 200}});
     let keyed = json!({"channels": {"zoom": {"target": wide, "type": "f32", "keys": keys}}});
@@ -310,6 +311,39 @@ fn a_camera_that_something_can_give_a_flat_view_is_listed() {
     ] {
         let listed = cameras_listed(&filmed(params.clone(), more.clone()));
         assert_eq!(listed, 1, "{more}");
+    }
+}
+
+#[test]
+fn a_camera_is_listed_for_what_a_placement_or_a_variant_writes_of_its_view() {
+    let perspective = json!({"projection": "perspective", "position": [160, 90, 300],
+        "target": [160, 90, 0], "view_width": 100});
+    let widthless = json!({"projection": "orthographic", "target": [160, 90, 0],
+        "fit": {"keep": ["bar"]}});
+    let played = |field: &str| {
+        let keys = json!({"a": {"t": "0s", "value": 100}, "b": {"t": "1s", "value": 200}});
+        let channel = json!({"target": format!("slot:who/params/{field}"), "type": "f32",
+            "keys": keys});
+        let slots = json!({"who": {"type": "camera@1", "required": true}});
+        json!({"clips": {"glide": {"slots": slots, "span": "1s", "channels": {"x": channel}}},
+            "placements": {"one": {"clip": "glide", "slots": {"who": "cam"}, "start": 0}}})
+    };
+    let patched = |op: Value| {
+        let option = json!({"name": "cam", "label": "Camera", "patch": [op]});
+        json!({"variants": {"look": {"options": [option]}}})
+    };
+    let bar = json!({"op": "set", "path": "items/bar/params/box/0", "value": 10});
+    let flat = json!({"id": "cam", "kind": "camera@1", "name": "cam", "order": "a5",
+        "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 100}});
+    let created = json!({"op": "create", "item": flat});
+    for (params, more, expected) in [
+        (&perspective, played("position/0"), 0),
+        (&perspective, patched(bar), 0),
+        (&widthless, played("view_width"), 1),
+        (&perspective, patched(created), 1),
+    ] {
+        let listed = cameras_listed(&filmed(params.clone(), more.clone()));
+        assert_eq!(listed, expected, "{more}");
     }
 }
 

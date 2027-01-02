@@ -234,6 +234,35 @@ fn a_length_a_row_sets_in_mm_is_that_long_on_its_page() {
 }
 
 #[test]
+fn a_row_sets_a_part_of_a_place_its_item_leaves_at_the_default() {
+    let root = common::root("1372-row-places");
+    let out = root.join("pages");
+    let table = stored(&root, b"name,left\nNear,200\nFar,400\n");
+    let sheet = json!({"size": "a4", "landscape": true, "margin": 10, "dpi": 300});
+    let page = json!({"box": [0, 0, 1188, 840], "page": sheet});
+    let bar = json!({"box": [0, 100, 200, 60], "paint": {"fill": {"role": "ink"}}});
+    let mut bar = item("rect@1", "bar", "a2", bar);
+    bar["parent"] = json!("page");
+    let source = json!({"name": "The #1372 test", "year": 2024, "edition": "first"});
+    let document = json!({
+        "format": 1, "profile": "figure", "title": "Rows", "description": "A bar placed by a table's rows.",
+        "size": [1188, 840], "requires": {"modules": {"marks2d": "^1"}},
+        "assets": {"rows": {"sha256": table, "kind": "table", "source": source}},
+        "items": {"page": item("frame@1", "page", "a1", page), "bar": bar},
+    });
+    let export = json!({"call": "export", "doc": DOC, "out": out, "target": {"page": {"format": "svg"}},
+        "series": {"by": {"rows": "rows"}, "set": [{"path": "items/bar/at/pos/0", "from": "left"}]}});
+    let reply = exported(&root, document, export);
+    let edges = [1, 2].map(|k| left_edge(&out, k));
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(
+        edges,
+        [Some(50.0), Some(100.0)],
+        "the bar's left edge in mm on each row's page: {reply}"
+    );
+}
+
+#[test]
 fn a_picture_on_a_page_covers_its_own_solid_and_not_the_edges_of_others() {
     let root = common::root("1372-own-picture");
     let out = root.join("blocks.svg");
