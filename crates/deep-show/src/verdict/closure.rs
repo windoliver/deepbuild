@@ -1,19 +1,24 @@
 use std::borrow::Cow;
-use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
+use std::io::Read;
 use std::mem;
 use std::path::Path;
+use std::sync::Arc;
 
 use deep_canvas::closure::{
     distinct, is_listing_of, listed_inputs, listing, stale, unlisted, Entry, Input, Stale, ASSET,
     JOB_OUTPUT, KIND, MADE_FROM_UNKNOWN, PACK, STALE, UNLISTED,
 };
 use deep_canvas::document::elements_in;
+use deep_canvas::document::packs::resolve;
+use deep_canvas::refs::is_sha256;
 use deep_canvas::stored::is_name;
 use serde_json::{json, Value};
 
 use crate::evidence;
+use crate::extended::{named_by_hash, named_in, Given, Named};
 use crate::hub::{Claim, Hub, PatchCall, Requirement, Show};
 
 const LISTS_EVERY_REVISION: bool = cfg!(feature = "test-closure-listing-every-revision");
@@ -30,6 +35,20 @@ pub(crate) struct Closures {
     pub(crate) unwritten: Cell<bool>,
     pub(crate) held_to_files: Cell<bool>,
     histories: BTreeMap<String, History>,
+    insides: RefCell<BTreeMap<String, Arc<Inside>>>,
+}
+
+#[derive(Default)]
+struct Inside {
+    named: Named,
+    packs: Value,
+}
+
+impl Inside {
+    fn names_nothing(&self) -> bool {
+        let Named { files, given } = &self.named;
+        files.is_empty() && given.is_empty() && packs_of(&self.packs).is_empty()
+    }
 }
 
 #[derive(Default)]
@@ -67,7 +86,12 @@ impl History {
                 continue;
             }
             match listed_inputs(row) {
-                Some(inputs) if !self.gap => self.enter(sha.to_string(), inputs),
+                Some(mut inputs) if !self.gap => {
+                    for input in &mut inputs {
+                        input.sha256.make_ascii_lowercase();
+                    }
+                    self.enter(sha.to_string(), inputs);
+                }
                 _ => self.forget(sha),
             }
         }
@@ -76,7 +100,7 @@ impl History {
     fn take_unlisted(&mut self, doc: &Value) {
         self.held.extend(held_by(doc).into_values());
         for (_, record) in outputs_in(doc) {
-            self.forget(record["sha256"].as_str().unwrap_or_default());
+            self.forget(&hash_in(record).unwrap_or_default());
         }
     }
 
@@ -93,10 +117,19 @@ pub(crate) fn made_a_revision(reply: &Value) -> bool {
         && !["refused", "no_change", "conflict", "superseded"].contains(&outcome)
 }
 
+fn packs_of(doc: &Value) -> Vec<String> {
+    let packs = elements_in(doc.get("packs")).filter_map(Value::as_str);
+    packs.map(str::to_string).collect()
+}
+
+fn hash_in(record: &Value) -> Option<String> {
+    Some(record["sha256"].as_str()?.to_ascii_lowercase())
+}
+
 fn held_by(doc: &Value) -> BTreeMap<String, String> {
     let records = doc["assets"].as_object().into_iter().flatten();
     records
-        .filter_map(|(id, r)| Some((id.clone(), r["sha256"].as_str()?.to_string())))
+        .filter_map(|(id, r)| Some((id.clone(), hash_in(r)?)))
         .collect()
 }
 
@@ -125,11 +158,11 @@ fn input_held(doc: &Value, output: &str, reference: &str) -> Option<Input> {
     let by_id = assets.get_key_value(reference);
     let (name, record) = by_id.or_else(|| {
         let mut others = assets.iter().filter(|(id, _)| *id != output);
-        others.find(|(_, r)| r["sha256"] == reference)
+        others.find(|(_, r)| hash_in(r) == Some(reference.to_ascii_lowercase()))
     })?;
     Some(Input {
         name: name.clone(),
-        sha256: record["sha256"].as_str()?.to_string(),
+        sha256: hash_in(record)?,
     })
 }
 
@@ -194,36 +227,92 @@ impl Hub<'_> {
     fn closure_records(&self, id: &str, doc: &Value) -> Vec<Entry> {
         let mut out = Vec::new();
         for (name, record) in doc["assets"].as_object().into_iter().flatten() {
-            let Some(sha) = record["sha256"].as_str().filter(|s| is_name(s)) else {
+            let Some(sha) = hash_in(record).filter(|s| is_sha256(s)) else {
                 continue;
             };
             out.push(match record.get("made_by") {
-                None => self.closure_entry(ASSET, name, sha),
+                None => self.closure_entry(ASSET, name, &sha),
                 Some(_) => Entry {
                     made_from: self.closure_inputs(id, doc, (name, record)).ok(),
-                    ..self.closure_entry(JOB_OUTPUT, name, sha)
+                    ..self.closure_entry(JOB_OUTPUT, name, &sha)
                 },
             });
         }
         out
     }
 
-    fn closure_needs(&self, id: &str, doc: &Value, follows_references: bool) -> Vec<Entry> {
-        let mut out = self.closure_records(id, doc);
-        let recorded: BTreeSet<String> = out.iter().map(|e| e.sha256.clone()).collect();
-        if follows_references {
-            let named_by_hash = crate::extended::files_by_hash(doc)
-                .into_iter()
-                .filter(|(_, sha)| !recorded.contains(sha));
-            for (path, sha) in named_by_hash {
-                out.push(self.closure_entry(ASSET, &path, &sha));
+    fn closure_files<'n>(&self, doc: &Value, named: &'n Named) -> Vec<(&'n str, &'n str)> {
+        let files = named.files.iter();
+        let mut files: Vec<(&str, &str)> = files.map(|(path, sha)| (&**path, &**sha)).collect();
+        if named.given.is_empty() {
+            return files;
+        }
+        let packs = resolve(doc, &self.packs, None, &mut Vec::new());
+        let takes_a_file = |given: &&Given| {
+            let recipe = packs.recipe(&given.kind).map(|(_, recipe)| recipe);
+            match recipe.and_then(|recipe| recipe.inputs.get(&given.input)) {
+                Some(input) => given.as_an_asset && input.ty == "asset",
+                None => given.as_a_file,
+            }
+        };
+        let given = named.given.iter().filter(takes_a_file);
+        files.extend(given.map(|g| (&*g.path, &*g.sha256)));
+        files
+    }
+
+    fn closure_list(
+        &self,
+        from: &str,
+        files: Vec<(&str, &str)>,
+        listed: &mut BTreeSet<String>,
+        out: &mut Vec<Entry>,
+    ) {
+        let mut first: HashMap<&str, &str> = HashMap::new();
+        for (path, sha) in files {
+            if !listed.contains(sha) {
+                let at = first.entry(sha).or_insert(path);
+                *at = path.min(*at);
             }
         }
-        let mut reached = BTreeSet::new();
-        let mut next: Vec<String> = elements_in(doc.get("packs"))
-            .filter_map(|p| p.as_str().map(str::to_string))
-            .collect();
-        while let Some(reference) = next.pop() {
+        for (sha, path) in first {
+            listed.insert(sha.to_string());
+            out.push(self.closure_entry(ASSET, &format!("{from}{path}"), sha));
+        }
+    }
+
+    fn closure_inside(&self, sha: &str) -> Arc<Inside> {
+        if let Some(known) = self.closures.insides.borrow().get(sha) {
+            return known.clone();
+        }
+        let root = &self.scenario.evidence;
+        let mut start = Vec::new();
+        let file = fs::File::open(evidence::file_of(root, sha));
+        if (file.and_then(|f| f.take(16).read_to_end(&mut start))).is_err() {
+            return Arc::default();
+        }
+        let mut inside = Inside::default();
+        if start.trim_ascii_start().starts_with(b"{") {
+            let Some(bytes) = evidence::read(root, sha) else {
+                return Arc::default();
+            };
+            let file: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+            inside.named = named_in(&file);
+            inside.packs = json!({"packs": file["packs"]});
+        }
+        let inside = Arc::new(inside);
+        let mut insides = self.closures.insides.borrow_mut();
+        insides.insert(sha.to_string(), inside.clone());
+        inside
+    }
+
+    fn closure_packs(
+        &self,
+        mut packs: Vec<String>,
+        follows_references: bool,
+        reached: &mut BTreeSet<String>,
+        out: &mut Vec<Entry>,
+    ) {
+        while let Some(reference) = packs.pop() {
             let Some(manifest) = crate::packs::manifest_of(&reference) else {
                 continue;
             };
@@ -251,9 +340,49 @@ impl Hub<'_> {
                 }
             }
             let requires = elements_in(manifest["requires"].get("packs"));
-            next.extend(requires.filter_map(|p| p.as_str().map(str::to_string)));
+            packs.extend(requires.filter_map(|p| p.as_str().map(str::to_string)));
+        }
+    }
+
+    fn closure_needs(&self, id: &str, doc: &Value, follows_references: bool) -> Vec<Entry> {
+        let mut out = self.closure_records(id, doc);
+        if follows_references {
+            let mut recorded = out.iter().map(|e| e.sha256.clone()).collect();
+            let named = named_by_hash(doc);
+            let files = self.closure_files(doc, &named);
+            self.closure_list("", files, &mut recorded, &mut out);
+        }
+        let mut reached = BTreeSet::new();
+        self.closure_packs(packs_of(doc), follows_references, &mut reached, &mut out);
+        if follows_references {
+            self.closure_follow(&mut reached, &mut out);
         }
         distinct(out)
+    }
+
+    fn closure_follow(&self, reached: &mut BTreeSet<String>, out: &mut Vec<Entry>) {
+        let mut listed = out.iter().map(|e| e.sha256.clone()).collect();
+        let mut opened = BTreeSet::new();
+        let mut from = 0;
+        while from < out.len() {
+            let mut naming = Vec::new();
+            for entry in out[from..].iter().filter(|entry| entry.role != PACK) {
+                let inside = self.closure_inside(&entry.sha256);
+                if !inside.names_nothing() {
+                    naming.push((entry.name.clone(), entry.sha256.clone(), inside));
+                }
+            }
+            from = out.len();
+            naming.sort_by(|a, b| a.0.cmp(&b.0));
+            for (name, sha, inside) in naming {
+                if !opened.insert(sha) {
+                    continue;
+                }
+                let files = self.closure_files(&inside.packs, &inside.named);
+                self.closure_list(&format!("{name}:"), files, &mut listed, out);
+                self.closure_packs(packs_of(&inside.packs), true, reached, out);
+            }
+        }
     }
 
     pub(crate) fn show_with_closure(&mut self, show: &Show) -> Value {
@@ -293,9 +422,9 @@ impl Hub<'_> {
         doc: &Value,
         (name, record): (&String, &Value),
     ) -> Result<Vec<Input>, Vec<String>> {
-        let sha = record["sha256"].as_str().unwrap_or_default();
+        let sha = hash_in(record).unwrap_or_default();
         let history = self.closures.histories.get(id);
-        let first = history.and_then(|h| h.entered.get(sha));
+        let first = history.and_then(|h| h.entered.get(&sha));
         let (mut inputs, mut unknown) = (Vec::new(), Vec::new());
         for reference in input_references(record) {
             let by_hash = is_name(&reference);
@@ -307,7 +436,7 @@ impl Hub<'_> {
             let held = input_held(doc, name, &reference);
             let lost = history.is_some_and(|h| {
                 let may_have_been_held = h.gap || h.held.contains(&reference);
-                h.older.contains(sha) && (!by_hash || (held.is_none() && may_have_been_held))
+                h.older.contains(&sha) && (!by_hash || (held.is_none() && may_have_been_held))
             });
             if lost {
                 unknown.push(reference);
@@ -384,7 +513,7 @@ impl Hub<'_> {
         };
         let mut known = Vec::new();
         for (name, record) in outputs_in(current) {
-            let sha = record["sha256"].as_str().unwrap_or_default().to_string();
+            let sha = hash_in(record).unwrap_or_default();
             if let Ok(inputs) = self.closure_inputs(id, current, (name, record)) {
                 known.push((sha, inputs));
             }
