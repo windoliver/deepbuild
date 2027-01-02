@@ -12,8 +12,8 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use deep_canvas::document::entries_in;
 use deep_canvas::document::variants::{self, class_of, picks_at, toggles_at};
+use deep_canvas::document::{entries_in, with_named_defaults};
 use deep_canvas::schedule::{with_whole_zeros, Scheduler, Session as DocSession};
 use deep_canvas_input::actions::write_prompts;
 use deep_canvas_input::track::{Entry, Writer};
@@ -310,8 +310,13 @@ impl Hub<'_> {
         ]
     }
 
+    pub(crate) fn with_named_defaults<'d>(&self, doc: Cow<'d, Value>) -> Cow<'d, Value> {
+        with_named_defaults(doc, self.startup.sealed.kinds_ref())
+    }
+
     pub(crate) fn chosen<'f>(&self, doc: &str, form: &'f Value) -> Cow<'f, Value> {
         let form = self.with_view(doc, self.tracked(doc, form));
+        let form = self.with_named_defaults(form);
         through(form, |form| at(form, self.still_time(doc, form)))
     }
 
@@ -339,7 +344,8 @@ impl Hub<'_> {
         document: Cow<'d, Value>,
         t: i64,
     ) -> Cow<'d, Value> {
-        let fed = through(document, |d| self.with_outputs(doc, d));
+        let named = self.with_named_defaults(document);
+        let fed = through(named, |d| self.with_outputs(doc, d));
         let shown = through(fed, |d| self.shown_at(doc, d, t));
         through(shown, |d| self.arranged(doc, d))
     }

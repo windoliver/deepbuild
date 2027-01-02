@@ -106,7 +106,7 @@ fn board() -> Value {
 }
 
 /// The item in its one checked form: numbers normalized (−0 as +0, whole numbers as
-/// integers), strings NFC, and a canvas module's kind drawn as the core kind it registered
+/// integers), strings but raw text NFC, a canvas module's kind drawn as the core kind it registered
 /// (`rect@1`, its `box` in the look's ink), or as a group, which draws nothing itself, when it
 /// registered none, until modules draw their own.
 fn lower(v: &mut View<'_>) -> Result<(), OpError> {

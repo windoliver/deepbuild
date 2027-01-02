@@ -7,6 +7,7 @@
 //! the reader may not read is `ref_unresolved`, never the value; an answer cut to its cap is cut
 //! depth first, so every row it keeps has its parent, and its coverage block names the cut.
 
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -587,8 +588,9 @@ impl Hub<'_> {
         let result = check_packed(document, &self.startup.sealed, &self.packs);
         let kept = crate::probe::notices_less_drawn(document, &result.notices);
         let skipped = crate::verdict::unknown_items(&kept);
-        let mut form =
+        let form =
             crate::verdict::without(&crate::packs::drawn(document, &result.expansions), &skipped);
+        let mut form = self.with_named_defaults(Cow::Owned(form)).into_owned();
         // #192: each provider's output by its hash, never the provider.
         self.sandbox.fill(&self.startup.sealed, &mut form);
         (form, result.expansions)

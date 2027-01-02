@@ -53,7 +53,8 @@ impl Hub<'_> {
         issues: &mut Vec<Issue>,
     ) -> Value {
         let drawn = crate::packs::drawn(doc, expansions);
-        let mut form = crate::verdict::without(&drawn, skipped);
+        let form = crate::verdict::without(&drawn, skipped);
+        let mut form = self.with_named_defaults(Cow::Owned(form)).into_owned();
         issues.extend(self.unresolved_look(doc));
         if let Err(r) = self.inline_tables(&mut form) {
             issues.push(unfit_issue(r.code, r.path));

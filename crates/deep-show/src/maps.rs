@@ -62,6 +62,10 @@ impl Hub<'_> {
     /// #1719: `doc` as its frames and `deep-gpu`'s view draw it, what each recipe instance, cue
     /// list and animation layer expands to in its place (#306); itself with none left to expand.
     pub(crate) fn expanded<'d>(&self, doc: &'d Value) -> Cow<'d, Value> {
+        self.with_named_defaults(self.instanced(doc))
+    }
+
+    pub(crate) fn instanced<'d>(&self, doc: &'d Value) -> Cow<'d, Value> {
         let items = || entries_in(doc.get("items")).map(|(_, item)| item);
         let kinds: BTreeSet<&str> = items().filter_map(|i| i["kind"].as_str()).collect();
         let resolved = resolve(doc, &self.packs, None, &mut Vec::new());
@@ -75,7 +79,7 @@ impl Hub<'_> {
 
     pub(crate) fn draws_3d(&self, doc: &Value) -> bool {
         let in_3d = crate::geometry::popup::draws_3d;
-        in_3d(doc) || in_3d(&self.expanded(doc))
+        in_3d(doc) || in_3d(&self.instanced(doc))
     }
 
     /// `doc` at `t` on a frame of `size`, evaluated with its assets, its maps' texels and its

@@ -251,7 +251,7 @@ impl Hub<'_> {
                     .collect();
                 let form = forms
                     .entry(b.doc.clone())
-                    .or_insert_with(|| Some(self.expanded(&current?.doc)))
+                    .or_insert_with(|| Some(self.instanced(&current?.doc)))
                     .as_ref();
                 // A 3D document is one frame, its writers' layers together: the first one names it.
                 let three = form.filter(|f| crate::geometry::popup::draws_3d(f));
