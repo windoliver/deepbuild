@@ -145,6 +145,9 @@ impl Media {
     }
 
     fn broken(&self, word: u32) -> Option<Failure> {
+        if word >> 30 == 3 {
+            return Some(Failure::Blocked(format!("loop_capped: loop {}", word & 0xff)));
+        }
         let code = match word >> 30 {
             1 => "majorant_exceeded",
             2 => "tracking_unfinished",

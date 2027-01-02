@@ -15,7 +15,13 @@ fn catcher_hit(ray: Ray, arrived: Arrived) -> Catcher {
     var out: Catcher;
     var rq: ray_query;
     rayQueryInitialize(&rq, catchers_as, RayDesc(FORCE_NO_OPAQUE, 0xffu, 0.0, 1e30, ray.o, ray.d));
+    var capped_n = 0u;
     while rayQueryProceed(&rq) {
+        capped_n += 1u;
+        if capped_n > CAP_CANDIDATES {
+            tell_capped(5u);
+            break;
+        }
         let c = rayQueryGetCandidateIntersection(&rq);
         let row = insts[c.instance_custom_data];
         if !in_time(c.instance_custom_data) || (out.hit.found && c.t >= out.hit.t) {
