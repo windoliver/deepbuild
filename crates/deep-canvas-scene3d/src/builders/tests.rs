@@ -617,3 +617,25 @@ fn letters_that_touch_stay_parts_of_their_own() {
         .collect();
     assert_eq!(open, [0, 1, 2, 3].map(|k| (format!("glyph{k}"), 0)));
 }
+
+#[test]
+fn an_extrude_has_the_same_true_shape_with_its_bevel_written_as_none_or_left_out() {
+    let shape = |bevel: Value| {
+        let mut p = json!({"outline": [[0, 0], [1, 0], [1, 1], [0, 1]], "depth": 0.1});
+        if !bevel.is_null() {
+            p["bevel"] = bevel;
+        }
+        both("extrude@1", p).0.true_shape
+    };
+    let left_out = shape(Value::Null);
+    assert!(left_out[0].get("prism").is_some(), "{left_out:?}");
+    assert_eq!(shape(json!(0)), left_out);
+}
+
+#[test]
+fn a_tube_has_the_same_true_shape_with_its_default_radius_written_or_left_out() {
+    let path = json!([[0, 0, 0], [0, 1, 0]]);
+    let written = both("tube@1", json!({"path": path, "radius": 0.05})).0;
+    let left_out = both("tube@1", json!({"path": path})).0;
+    assert_eq!(left_out.true_shape, written.true_shape);
+}

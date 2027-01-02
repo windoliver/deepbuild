@@ -482,4 +482,29 @@ mod tests {
             kit.rules.iter().map(|r| &r.why).collect::<Vec<_>>()
         );
     }
+
+    #[test]
+    fn a_verb_reads_the_same_bounds_from_a_circle_with_its_default_center_written_or_left_out() {
+        let entry = planted(
+            "land",
+            "move",
+            json!({}),
+            json!({"set": {"adjust/opacity": "(cx + w) / 400"}}),
+        );
+        let landed = |params: Value| {
+            let mut doc = document(1);
+            doc["items"]["a"]["kind"] = json!("circle@1");
+            doc["items"]["a"]["params"] = params;
+            let list = json!({"id": "kit", "kind": "cues@1", "name": "Kit", "order": "z0",
+                              "params": {"cues": [cue_of(&entry)]}});
+            let items = doc["items"].as_object().cloned().unwrap_or_default();
+            let verbs = |_: &str| Some(entry.clone());
+            lower(&doc, &items, "kit", &list, &verbs, None)
+                .map(|lowered| lowered.sections["channels"].clone())
+                .map_err(|refusals| refusals.into_iter().map(|r| r.what).collect::<Vec<_>>())
+        };
+        let written = landed(json!({"center": [0, 0], "r": 20}));
+        assert!(written.is_ok(), "{written:?}");
+        assert_eq!(landed(json!({"r": 20})), written);
+    }
 }

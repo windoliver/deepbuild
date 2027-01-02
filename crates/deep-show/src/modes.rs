@@ -1307,4 +1307,13 @@ mod tests {
             [(); 3].map(|()| (31, vec![0, 282_240_000]))
         );
     }
+
+    #[test]
+    fn a_circle_has_the_same_box_with_its_default_center_written_or_left_out() {
+        let boxed = |params: Value| local_box(&json!({"kind": "circle@1", "params": params}));
+        let about_the_origin = Some([-20.0, -20.0, 40.0, 40.0]);
+        let written = boxed(json!({"center": [0, 0], "r": 20}));
+        assert_eq!(written, about_the_origin);
+        assert_eq!(boxed(json!({"r": 20})), about_the_origin);
+    }
 }

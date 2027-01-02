@@ -239,3 +239,37 @@ fn a_status_binding_is_refused() {
     .unwrap();
     assert_eq!(r.code, "lottie.status_binding");
 }
+
+#[test]
+fn a_camera_with_no_projection_is_listed_as_a_written_perspective_one_is() {
+    let listed = |projection: Value| {
+        let mut params = json!({"position": [160, 90, 300], "target": [160, 90, 0]});
+        if !projection.is_null() {
+            params["projection"] = projection;
+        }
+        let mut doc = title();
+        doc["camera"] = json!("cam");
+        doc["items"]["cam"] = json!({"id": "cam", "kind": "camera@1", "layer": "main",
+            "name": "cam", "order": "a5", "params": params});
+        write(&doc, Plant::None).warnings
+    };
+    let perspective = listed(json!("perspective"));
+    assert_eq!(perspective.len(), 1, "{perspective:?}");
+    assert_eq!(listed(Value::Null), perspective);
+    assert!(listed(json!("orthographic")).is_empty());
+}
+
+#[test]
+fn a_circle_with_no_center_is_written_as_one_centered_at_its_default_is() {
+    let written = |center: Value| {
+        let mut params = json!({"r": 40, "paint": {"fill": {"role": "accent"}}});
+        if !center.is_null() {
+            params["center"] = center;
+        }
+        let mut doc = title();
+        doc["items"]["dot"] = json!({"id": "dot", "kind": "circle@1", "layer": "main",
+            "name": "dot", "order": "a5", "at": {"pos": [160, 90, 0]}, "params": params});
+        write(&doc, Plant::None).lottie
+    };
+    assert_eq!(written(Value::Null), written(json!([0, 0])));
+}
