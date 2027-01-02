@@ -2122,6 +2122,13 @@
                 ],
                 "description": "True when the client lists the tools again on the notification, false when it keeps its first list, null when this was not read."
               },
+              "modelReadsResources": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "True when the agent's model can read an MCP resource by a tool of the client's own, false when only the person can attach one, null when this was not read. Only a client whose model can is started with the lean list, since a guide is how it asks for a group."
+              },
               "source": {
                 "$ref": "#/$defs/text",
                 "description": "Where this was read, with the version read."
@@ -2130,6 +2137,7 @@
             "required": [
               "versions",
               "rereads",
+              "modelReadsResources",
               "source"
             ],
             "additionalProperties": false

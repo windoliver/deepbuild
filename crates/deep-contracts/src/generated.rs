@@ -2369,8 +2369,9 @@ deep_contracts::record!(AdapterFactsV16RuleLoad {
 deep_contracts::record!(AdapterFactsV16ToolListChangedEntriesItem {
     pub versions: Vec<String> => req, RULE_36;
     pub rereads: Option<bool> => req;
+    pub modelReadsResources: Option<bool> => req;
     pub source: String => req, RULE_3;
-} [req rereads, req source, req versions]);
+} [req modelReadsResources, req rereads, req source, req versions]);
 
 deep_contracts::record!(AdapterFactsV16ToolListChanged {
     pub readBy: String => req, RULE_3;

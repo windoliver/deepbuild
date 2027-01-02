@@ -3850,6 +3850,7 @@ export interface AdapterFactsV16 {
     entries: Array<{
       versions: Array<AdapterFactsV16Version>;
       rereads: boolean | null;
+      modelReadsResources: boolean | null;
       source: AdapterFactsV16Text;
     }>;
   };
@@ -4187,6 +4188,7 @@ export interface AdapterFactsV2 {
     entries: Array<{
       versions: Array<AdapterFactsV2Version>;
       rereads: boolean | null;
+      modelReadsResources: boolean | null;
       source: AdapterFactsV2Text;
     }>;
   };
@@ -7394,6 +7396,7 @@ export interface AdapterFactsV9 {
     entries: Array<{
       versions: Array<AdapterFactsV9Version>;
       rereads: boolean | null;
+      modelReadsResources: boolean | null;
       source: AdapterFactsV9Text;
     }>;
   };

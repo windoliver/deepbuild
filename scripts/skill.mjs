@@ -225,7 +225,7 @@ function rereadingClients() {
     const facts = JSON.parse(readFileSync(join(ROOT, 'adapters', file), 'utf8'));
     const fact = facts.toolListChanged;
     const bySearch = (facts.toolLoading?.entries ?? []).filter((entry) => entry.way === 'search').flatMap((entry) => entry.versions);
-    const versions = (fact?.entries ?? []).filter((entry) => entry.rereads === true).flatMap((entry) => entry.versions).filter((version) => !bySearch.includes(version));
+    const versions = (fact?.entries ?? []).filter((entry) => entry.rereads === true && entry.modelReadsResources === true).flatMap((entry) => entry.versions).filter((version) => !bySearch.includes(version));
     if (versions.length) clients[fact.client] = versions;
   }
   return clients;
