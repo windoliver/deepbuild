@@ -356,6 +356,11 @@ impl Tree {
         self.spatial[self.leaf_of(at)].child as usize
     }
 
+    pub fn mean_at(&self, at: [f32; 3]) -> f64 {
+        let leaf = self.spatial[self.leaf_of(at)];
+        self.quads[leaf.child as usize].energy as f64 / f64::from(FIXED) / leaf.count.max(1) as f64
+    }
+
     pub fn lobe_sample(&self, lobe: usize, u: [f64; 2]) -> [f32; 3] {
         let mut i = lobe;
         let mut left = u;
