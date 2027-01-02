@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::Read;
 use std::mem;
@@ -265,16 +265,20 @@ impl Hub<'_> {
     fn closure_list(
         &self,
         from: &str,
-        mut files: Vec<(&str, &str)>,
+        files: Vec<(&str, &str)>,
         listed: &mut BTreeSet<String>,
         out: &mut Vec<Entry>,
     ) {
-        files.sort_unstable();
+        let mut first: HashMap<&str, &str> = HashMap::new();
         for (path, sha) in files {
             if !listed.contains(sha) {
-                listed.insert(sha.to_string());
-                out.push(self.closure_entry(ASSET, &format!("{from}{path}"), sha));
+                let at = first.entry(sha).or_insert(path);
+                *at = path.min(*at);
             }
+        }
+        for (sha, path) in first {
+            listed.insert(sha.to_string());
+            out.push(self.closure_entry(ASSET, &format!("{from}{path}"), sha));
         }
     }
 
@@ -359,20 +363,27 @@ impl Hub<'_> {
     }
 
     fn closure_follow(&self, reached: &mut BTreeSet<String>, out: &mut Vec<Entry>) {
-        out.sort_by(|a, b| a.name.cmp(&b.name));
         let mut listed = out.iter().map(|e| e.sha256.clone()).collect();
         let mut opened = BTreeSet::new();
-        let mut next = 0;
-        while let Some(entry) = out.get(next) {
-            next += 1;
-            if entry.role == PACK || !opened.insert(entry.sha256.clone()) {
-                continue;
+        let mut from = 0;
+        while from < out.len() {
+            let mut naming = Vec::new();
+            for entry in out[from..].iter().filter(|entry| entry.role != PACK) {
+                let inside = self.closure_inside(&entry.sha256);
+                if !inside.names_nothing() {
+                    naming.push((entry.name.clone(), entry.sha256.clone(), inside));
+                }
             }
-            let from = format!("{}:", entry.name);
-            let inside = self.closure_inside(&entry.sha256);
-            let files = self.closure_files(&inside.packs, &inside.named);
-            self.closure_list(&from, files, &mut listed, out);
-            self.closure_packs(packs_of(&inside.packs), true, reached, out);
+            from = out.len();
+            naming.sort_by(|a, b| a.0.cmp(&b.0));
+            for (name, sha, inside) in naming {
+                if !opened.insert(sha) {
+                    continue;
+                }
+                let files = self.closure_files(&inside.packs, &inside.named);
+                self.closure_list(&format!("{name}:"), files, &mut listed, out);
+                self.closure_packs(packs_of(&inside.packs), true, reached, out);
+            }
         }
     }
 
