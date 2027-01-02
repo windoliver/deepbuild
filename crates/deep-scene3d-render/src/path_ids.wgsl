@@ -60,7 +60,13 @@ fn id_hit(o: vec3<f32>, d: vec3<f32>, skip: u32) -> IdHit {
     var inside: IdHit;
     var best = -1.0;
     var nearest = 3.0e38;
+    var capped_n = 0u;
     while rayQueryProceed(&rq) {
+        capped_n += 1u;
+        if capped_n > CAP_CANDIDATES {
+            tell_capped(6u);
+            break;
+        }
         let c = rayQueryGetCandidateIntersection(&rq);
         let row = insts[c.instance_custom_data];
         if !in_time(c.instance_custom_data) || (row.flags & skip) != 0u || alpha_passes(c, 0u, 0u, arrived) {
