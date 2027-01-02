@@ -1,0 +1,8 @@
+{
+  "scripts/skill.mjs": [
+    {
+      "find": ["    CRAFT_LINE,"],
+      "wrong": ["    CRAFT_LINE,", "    ...CRAFT.checks.map((c) => `- ${c.name}`),"]
+    }
+  ]
+}

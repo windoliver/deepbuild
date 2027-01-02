@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: it builds deep-show with cargo, in the checkout and in a copy of it, and starts a hub and deep mcp from packages/cli/dist, as tests/acceptance/2697/ does, so it runs alone like its parent suite", "slow": ["source.test.ts"] }
