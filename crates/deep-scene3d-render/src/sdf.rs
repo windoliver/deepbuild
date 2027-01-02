@@ -171,7 +171,7 @@ impl Sdf {
         if self
             .placed
             .as_ref()
-            .is_none_or(|(n, _)| *n < self.rows.len())
+            .is_none_or(|(n, ..)| *n < self.rows.len())
         {
             let rows = self.rows.len().next_power_of_two();
             self.rows_written.clear();
@@ -250,8 +250,8 @@ impl Renderer {
         }
     }
 
-    fn sdf_copies(&self, scene: &Scene) -> (Vec<(wgpu::Buffer, u64, u64)>, Vec<usize>) {
-        let (mut copies, mut loose) = (Vec::new(), Vec::new());
+    fn sdf_copies(&self, scene: &Scene) -> (Vec<(wgpu::Buffer, u64, u64)>, Vec<bool>) {
+        let (mut copies, mut loose) = (Vec::new(), vec![false; self.sdf.models.len()]);
         for (k, (layer, index, _)) in self.sdf.models.iter().enumerate() {
             let record = (scene.layers.iter().find(|l| l.id == *layer)).and_then(|l| {
                 let s = l.solids.get(*index)?;
@@ -269,7 +269,7 @@ impl Renderer {
             });
             match record {
                 Some((buffer, from)) => copies.push((buffer, from, k as u64 * MODEL)),
-                None => loose.push(k),
+                None => loose[k] = true,
             }
         }
         (copies, loose)
@@ -344,7 +344,7 @@ impl Renderer {
         let (copies, loose) = self.sdf_copies(scene);
         self.sdf.loose.resize(self.sdf.models.len(), None);
         for k in 0..self.sdf.models.len() {
-            if !loose.contains(&k) {
+            if !loose[k] {
                 self.sdf.loose[k] = None;
                 continue;
             }

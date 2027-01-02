@@ -41,7 +41,7 @@ fn at_of(m: mat3x4<f32>) -> vec3<f32> {
 fn field_distance(f: Placed, m: mat3x4<f32>, p: vec3<f32>, best: f32) -> f32 {
     let turn = turn_of(m);
     let at = at_of(m);
-    let q = vec3<f32>(dot(turn[0], p) - dot(turn[0], at), dot(turn[1], p) - dot(turn[1], at), dot(turn[2], p) - dot(turn[2], at));
+    let q = (p - at) * turn;
     let n = f.at.y;
     let cell = (f.hi.xyz - f.lo.xyz) / f32(n);
     let first = f.lo.xyz + 0.5 * cell;
