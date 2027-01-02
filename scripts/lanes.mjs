@@ -58,6 +58,7 @@ byHand.push(...['ac1-planted', 'ac2-invariants', 'ac3-checks', 'ac4-canvas'].map
 
 byHand.push('tests/acceptance/3605/ac09-shown.test.ts');
 byHand.push('tests/acceptance/1161/session.live.test.ts');
+byHand.push('tests/acceptance/4015/ac1-arch-hashes.test.ts');
 
 timed.push('tests/acceptance/3454/budgets.test.mjs');
 timed.push('tests/acceptance/3611/ac6-first-reply.test.mjs');

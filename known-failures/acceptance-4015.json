@@ -1,0 +1,20 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/4015/ac2-corner-fallback.test.ts › AC2 #4015.0c6109ff with ray queries withheld, the niche with a drifting cube has one pixel hash at 2.5 s played from 0 and sought from 5 s, both reading light: sdf_fallback",
+      "note": "",
+      "reason": "retired by #4015's two blind redrafts of AC2: the first draft seeks a frame that the test seam's view3d render-back, by its own text, never draws into its reply, and stops at 'sought: frame 25 is in the reply: expected undefined to be defined' on this branch. tests/acceptance/4015-redraft-b/ac2-seek-and-play.test.ts and tests/acceptance/4015-redraft-c/ac2-corner-fallback.test.ts's seek case are its tests: both pass it in mac4015d at f2d0bd7d1d, redraft b again in mac4015e at c3f7c59f8e, and both fail it on the merge base f04a3294fe at receipt.light 'without_history' (mac4015c, mac4015d). It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "RULING 4015-seek-redraft and the coordinator's RESULT-READ mac4015d (2027-01-02T04:36:05Z): two agreeing redrafts decide the seek case, and the first draft's case is retired by them, mapped in its own commit (RULING proof-4015, 2027-01-02T08:02:57Z)",
+      "retired": true,
+      "redraft": "tests/acceptance/4015-redraft-b/ac2-seek-and-play.test.ts"
+    },
+    {
+      "id": "tests/acceptance/4015-redraft-c/ac2-corner-fallback.test.ts › AC2 #4015.0c6109ff with ray queries withheld, the interior corner's floor darkens toward the corner monotonically against probe-only shading, and its receipt reads light: sdf_fallback",
+      "note": "",
+      "reason": "void, not a fail, by OWNER-WORD three (1): the case finds the floor in the view3d normal target, which since #968 holds the water's shaded normal alone (crates/deep-scene3d-render/src/water.rs), so it counts 0 floor rows in every frame and compares no light (mac4015d at f2d0bd7d1d). AC2's darkening rests on tests/acceptance/4015-redraft-b/ac2-corner-darkening.test.ts, which passes at c3f7c59f8e (mac4015e) and fails on the merge base f04a3294fe at receipt.light 'without_history', and on the pictures (docs/evidence/4015). It still runs, so the entry names that test and its run reads LISTED",
+      "approval": "OWNER-WORD three (1), the owner at 2027-01-02T05:17:06Z: 'yes to the void test' (OWNER-QUESTION 4015, choice A); recorded in tests/acceptance/4015-redraft-c/OWNER-WORD.txt; RULING proof-4015",
+      "retired": true,
+      "redraft": "tests/acceptance/4015-redraft-b/ac2-corner-darkening.test.ts"
+    }
+  ]
+}
