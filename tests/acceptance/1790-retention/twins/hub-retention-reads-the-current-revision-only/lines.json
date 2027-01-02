@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/retention.ts": [
+    {
+      "find": [
+        "  const rows = (await o.raw(\"SELECT DISTINCT j.value AS hash FROM events e, json_each(e.evidence) j WHERE e.kind = 'doc.patched' AND e.evidence IS NOT NULL\")) as { hash: string }[];"
+      ],
+      "wrong": [
+        "  const rows = (await o.raw(\"SELECT DISTINCT j.value AS hash FROM events e, json_each(e.evidence) j WHERE e.kind = 'doc.patched' AND e.evidence IS NOT NULL AND e.log_pos = (SELECT MAX(n.log_pos) FROM events n WHERE n.kind = 'doc.patched' AND n.subject = e.subject)\")) as { hash: string }[];"
+      ]
+    }
+  ]
+}

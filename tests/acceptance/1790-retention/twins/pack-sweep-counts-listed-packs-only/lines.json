@@ -1,0 +1,15 @@
+{
+  "crates/deep-show/src/retired.rs": [
+    {
+      "find": [
+        "    lists && resolve(doc, packs, None, &mut Vec::new()).names(key)"
+      ],
+      "wrong": [
+        "    let listed = |l: &Vec<Value>| l.iter().any(|p| p.as_str() == Some(key));",
+        "    lists",
+        "        && doc[\"packs\"].as_array().is_some_and(listed)",
+        "        && resolve(doc, packs, None, &mut Vec::new()).names(key)"
+      ]
+    }
+  ]
+}

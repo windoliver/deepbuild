@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and shared: each file builds deep-show with cargo into this checkout's target/debug (or CARGO_TARGET_DIR), then starts a real hub that runs it, with one agent stand-in and about 15 MiB of generated blobs; undo.test.ts also runs a stub job tool; nothing is timed", "timed": [], "slow": ["retention.test.ts", "undo.test.ts"] }
