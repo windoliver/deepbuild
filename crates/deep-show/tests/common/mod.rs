@@ -166,7 +166,7 @@ pub fn stamp_pack(store: &Path) -> Value {
     let words = json!({"type": "text", "default": "", "about": "words"});
     let recipe = json!({"id": "stamp.mark", "version": "1.0", "title": "Mark", "license": "Apache-2.0",
         "author": "deep-show's tests", "description": "One square.",
-        "inputs": {"picture": asset, "digest": words},
+        "inputs": {"label": asset, "raw": asset, "picture": asset, "title": words, "digest": words},
         "steps": {"block": {"op": "mark", "kind": "rect@1", "at": {"pos": [0, 0, 0]},
             "params": {"box": [0, 0, 20, 20], "paint": {"fill": {"role": "accent"}}}}},
         "outputs": {"parts": ["block"]}});

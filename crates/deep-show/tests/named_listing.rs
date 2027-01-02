@@ -149,22 +149,31 @@ fn a_document_in_a_state_folder_opens_again_and_names_the_same_listing() {
     assert_eq!(named, vec![first[0]["closure"].clone(); 3]);
 }
 
-fn names_listed(evidence: &Store, document: Value) -> Vec<(String, String)> {
-    let mut side = Side::open(world(evidence, json!([]), 320));
-    let call = json!({"call": "deep_show", "session": "alpha", "doc": DOC, "document": document});
-    let answer = side.line(json!({"call": call}));
-    assert_eq!(answer["reply"]["outcome"], "presented", "{answer}");
-    let sha = answer["reply"]["closure"].as_str();
-    let sha = sha.unwrap_or_else(|| panic!("no listing: {answer}"));
+fn names_in(evidence: &Store, closure: &Value) -> Vec<(String, String)> {
+    let sha = closure.as_str().expect("a listing");
     let listing: Value =
         serde_json::from_slice(&common::kept(&evidence.0, sha)).expect("a listing");
     let entries = listing["entries"].as_array().expect("its entries");
     let text = |e: &Value, k: &str| e[k].as_str().expect("text").to_string();
-    entries
+    let mut names: Vec<(String, String)> = entries
         .iter()
         .filter(|e| e["role"] != "pack")
         .map(|e| (text(e, "name"), text(e, "sha256")))
-        .collect()
+        .collect();
+    names.sort();
+    names
+}
+
+fn presented(side: &mut Side, document: Value) -> Value {
+    let call = json!({"call": "deep_show", "session": "alpha", "doc": DOC, "document": document});
+    let answer = side.line(json!({"call": call}));
+    assert_eq!(answer["reply"]["outcome"], "presented", "{answer}");
+    answer["presented"].clone()
+}
+
+fn names_listed(evidence: &Store, document: Value) -> Vec<(String, String)> {
+    let mut side = Side::open(world(evidence, json!([]), 320));
+    names_in(evidence, &presented(&mut side, document)["closure"])
 }
 
 #[test]
@@ -228,4 +237,192 @@ fn a_field_that_names_itself_is_listed_and_the_core_answers_the_next_call() {
     let entries = listing["entries"].as_array().expect("its entries");
     assert!(entries.iter().any(|e| e["name"] == path), "{listing}");
     shown(&mut side, OTHER, "a");
+}
+
+fn png(side: u32) -> Vec<u8> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(side, side, image::Rgb([255; 3]))
+        .write_to(&mut png, image::ImageFormat::Png)
+        .expect("a PNG");
+    png.into_inner()
+}
+
+#[test]
+fn a_picture_named_in_capitals_is_listed_by_the_name_its_file_has() {
+    let evidence = Store::new("1790-capitals");
+    let picture = common::put(&evidence.0, &png(8));
+    let document = json!({"format": 1, "profile": "scene", "title": "A picture", "description": "A picture in 3D.",
+        "size": [64, 64], "camera": "cam", "transport": {"span": "2s", "frame_rate": [60, 1]},
+        "requires": {"modules": {"scene3d": "^1"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "cam", "order": "a0", "params": {
+                "projection": "orthographic", "position": [0, 0, 5], "target": [0, 0, 0],
+                "view_width": 2, "near": 0.05, "far": 100}},
+            "shot": {"id": "shot", "kind": "mark.image@1", "name": "shot", "order": "a1", "at": {"pos": [0, 0, 0]}, "params": {
+                "asset": picture.to_ascii_uppercase(), "alt": "A white square",
+                "size": [1, 1], "size_space": "world"}}}});
+    assert_eq!(
+        names_listed(&evidence, document),
+        [("items/shot/params/asset".to_string(), picture)]
+    );
+}
+
+fn stamped(label: &str, raw: &str) -> Value {
+    let mut document = board("a");
+    document["packs"] = json!(["acme/stamp@1.0.0"]);
+    document["items"]["mark"] = json!({"id": "mark", "kind": "stamp.mark@1", "name": "mark", "order": "a1",
+        "params": {"label": label, "raw": format!("sha256:{raw}"), "title": "c3".repeat(32)}, "at": {"pos": [0, 0, 0]}});
+    document
+}
+
+#[test]
+fn a_listing_names_the_file_of_a_pack_input_whatever_the_input_is_called() {
+    let evidence = Store::new("1790-pack-input");
+    let [label, raw] = [8, 16].map(|side| common::put(&evidence.0, &png(side)));
+    let mut world = world(&evidence, json!([]), 320);
+    world["packs"] = json!([common::stamp_pack(&evidence.0)]);
+    let closure = presented(&mut Side::open(world), stamped(&label, &raw))["closure"].take();
+    assert_eq!(
+        names_in(&evidence, &closure),
+        [
+            ("image".to_string(), "a".repeat(64)),
+            ("items/mark/params/label".to_string(), label),
+            ("items/mark/params/raw".to_string(), raw),
+        ]
+    );
+}
+
+#[test]
+fn a_listing_leaves_out_a_hash_given_to_a_pack_input_that_takes_words() {
+    let evidence = Store::new("1790-pack-words");
+    let [picture, label] = [8, 16].map(|side| common::put(&evidence.0, &png(side)));
+    let mut document = stamped(&label, &label);
+    document["items"]["mark"]["params"] = json!({"digest": "c3".repeat(32), "picture": picture});
+    let mut world = world(&evidence, json!([]), 320);
+    world["packs"] = json!([common::stamp_pack(&evidence.0)]);
+    let closure = presented(&mut Side::open(world), document)["closure"].take();
+    assert_eq!(
+        names_in(&evidence, &closure),
+        [
+            ("image".to_string(), "a".repeat(64)),
+            ("items/mark/params/picture".to_string(), picture),
+        ]
+    );
+}
+
+#[test]
+fn a_followed_documents_pack_inputs_are_listed_once_its_pack_is_installed() {
+    let evidence = Store::new("1790-late-pack");
+    let [label, raw] = [8, 16].map(|side| common::put(&evidence.0, &png(side)));
+    let level = evidence.keep(&stamped(&label, &raw));
+    let mut document = board("a");
+    document["assets"]["level"] = document["assets"]["image"].clone();
+    document["assets"]["level"]["sha256"] = json!(level);
+    let mut install = common::stamp_pack(&evidence.0);
+    install["call"] = json!("install_pack");
+    let ops = json!([{"op": "set", "id": "card", "path": "items/card/params/box", "value": [0, 0, 50, 40]}]);
+    let patch = json!({"patch": "01JB1790P00000000000000041", "doc": DOC, "base": 1, "reason": "a test", "ops": ops});
+    let calls = json!([
+        {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document},
+        install,
+        {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "patch": patch}
+    ]);
+    let replies = common::replies(&common::scenario(&evidence.0, &[DOC], calls));
+    let outcomes = replies.iter().map(|r| r["outcome"].as_str());
+    let outcomes: Vec<&str> = outcomes.map(|o| o.expect("an outcome")).collect();
+    assert_eq!(
+        outcomes,
+        ["presented", "installed", "applied"],
+        "{replies:?}"
+    );
+    let [before, after] = [0, 2].map(|k| {
+        let mut named = names_in(&evidence, &replies[k]["closure"]);
+        named.retain(|(name, _)| name.starts_with("level:items/"));
+        named
+    });
+    assert!(before.is_empty(), "{before:?}");
+    assert_eq!(
+        after,
+        [
+            ("level:items/mark/params/label".to_string(), label),
+            ("level:items/mark/params/raw".to_string(), raw),
+        ]
+    );
+}
+
+fn with_a_look(evidence: &Store, mut document: Value, mut fields: Value) -> (Value, String) {
+    fields["roles"] = json!({"ink": "#101010"});
+    let look = common::put(&evidence.0, fields.to_string().as_bytes());
+    document["assets"]["grade"] = document["assets"]["image"].clone();
+    document["assets"]["grade"]["sha256"] = json!(look);
+    (document, look)
+}
+
+#[test]
+fn a_listing_names_the_files_a_look_names_and_a_patch_does_not_read_the_look_again() {
+    let evidence = Store::new("1790-look");
+    let [dirt, paper] = [8, 16].map(|side| common::put(&evidence.0, &png(side)));
+    let table = common::put(&evidence.0, b"LUT_3D_SIZE 2\n");
+    let fields = json!({"bloom": {"dirt": {"texture": dirt}},
+        "color_transform": {"asset": format!("sha256:{table}")},
+        "ground": {"kind": "paper", "params": {"tooth": {"from": paper}}},
+        "license": {"id": "c3".repeat(32)}});
+    let (document, look) = with_a_look(&evidence, board("a"), fields);
+    let mut side = Side::open(world(&evidence, json!([]), 320));
+    let first = presented(&mut side, document);
+    let named = |name: &str, sha: &str| (name.to_string(), sha.to_string());
+    assert_eq!(
+        names_in(&evidence, &first["closure"]),
+        [
+            named("grade", &look),
+            named("grade:bloom/dirt/texture", &dirt),
+            named("grade:color_transform/asset", &table),
+            named("grade:ground/params/tooth/from", &paper),
+            named("image", &"a".repeat(64)),
+        ]
+    );
+    let file = evidence.0.join(&look[..2]).join(&look[2..]);
+    let length = std::fs::metadata(&file).expect("the look's file").len();
+    std::fs::write(&file, " ".repeat(length as usize)).expect("torn");
+    let wider = widened(&mut side, "01JB1790P00000000000000023", &first, 50);
+    assert_eq!(wider["closure"], first["closure"], "the look is kept read");
+}
+
+#[test]
+fn a_listing_follows_the_documents_a_shell_shows_to_their_last_file() {
+    let evidence = Store::new("1790-shell");
+    let paper = common::put(&evidence.0, &png(8));
+    let fields = json!({"ground": {"kind": "paper", "params": {"tooth": {"from": paper}}}});
+    let (level, look) = with_a_look(&evidence, board("a"), fields);
+    let [level, screen] =
+        [level, board("a")].map(|d| common::put(&evidence.0, d.to_string().as_bytes()));
+    let screens: Value = [
+        "title",
+        "settings",
+        "levels",
+        "pause",
+        "game_over",
+        "credits",
+    ]
+    .iter()
+    .map(|name| (name.to_string(), json!({"doc": screen})))
+    .collect();
+    let mut game = board("a");
+    game.as_object_mut().expect("an object").remove("assets");
+    game["items"] = json!({"game": {"id": "game", "kind": "shell@1", "name": "Game", "order": "a0",
+        "params": {"screens": screens, "levels": [{"doc": level, "done": "card.done"}], "unlocked": [0]}}});
+    let named = |name: &str, sha: &str| (format!("items/game/params/{name}"), sha.to_string());
+    assert_eq!(
+        names_listed(&evidence, game),
+        [
+            named("levels/0/doc", &level),
+            named("levels/0/doc:assets/grade/sha256", &look),
+            named(
+                "levels/0/doc:assets/grade/sha256:ground/params/tooth/from",
+                &paper
+            ),
+            named("levels/0/doc:assets/image/sha256", &"a".repeat(64)),
+            named("screens/credits/doc", &screen),
+        ]
+    );
 }
