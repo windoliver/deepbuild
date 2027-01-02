@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { AC } from './criteria.ts';
-import { BUDGET, CANVAS, CORE, DRIVE, EVERY_TOOL, HOSTS, UNLISTED_CLIENT, fullList, grownAfter, leanSession, rereadReadings, sortedNames, startTokens, type Obj, type Tool } from './helpers.ts';
+import { BUDGET, CANVAS, CORE, DRIVE, EVERY_TOOL, HOSTS, UNLISTED_CLIENT, fullList, getsLeanList, grownAfter, leanSession, rereadReadings, sortedNames, startTokens, type Obj, type Tool } from './helpers.ts';
 
 const byName = (tools: readonly Tool[], name: string): Tool | undefined => tools.find((tool) => tool.name === name);
 
-it(`${AC.lean} ${AC.plantedTools} a fresh session in a client that re-reads tools/list starts with the core tools alone, listChanged on, within ${BUDGET} tokens across tools/list and the core SKILL.md`, { timeout: 120_000 }, async () => {
+it(`${AC.lean} ${AC.plantedTools} a fresh session in a client that re-reads tools/list and doesn't load tools by search starts with the core tools alone, listChanged on, within ${BUDGET} tokens across tools/list and the core SKILL.md`, { timeout: 120_000 }, async () => {
   const { initialize, tools, client } = await leanSession();
   expect(((initialize.capabilities as Obj | undefined)?.tools as Obj | undefined)?.listChanged, `initialize's tools.listChanged as ${client.client} ${client.version}`).toBe(true);
   expect(sortedNames(tools)).toEqual([...CORE].sort());
@@ -28,8 +28,8 @@ it(`${AC.lean} calling a canvas tool, or reading deep://guides/canvas, lists dee
   }
 });
 
-it(`${AC.lean} a client that doesn't re-read tools/list gets every tool from the start`, { timeout: 180_000 }, async () => {
-  const others = [UNLISTED_CLIENT, ...rereadReadings().filter((reading) => reading.rereads !== true).map((reading) => ({ name: reading.client, version: reading.version }))];
+it(`${AC.lean} a client that doesn't re-read tools/list, or that loads tools by search, gets every tool from the start`, { timeout: 180_000 }, async () => {
+  const others = [UNLISTED_CLIENT, ...rereadReadings().filter((reading) => !getsLeanList(reading)).map((reading) => ({ name: reading.client, version: reading.version }))];
   const seen = new Set<string>();
   for (const client of others) {
     if (seen.has(client.name)) continue;

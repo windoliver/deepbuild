@@ -45,15 +45,23 @@ export function clientNameOf(block: Obj): unknown {
   return block.client ?? block.clientName ?? (block.clientInfo as Obj | undefined)?.name ?? block.name;
 }
 
-export interface Reading { agent: string; client: string; version: string; rereads: boolean | null }
+export interface Reading { agent: string; client: string; version: string; rereads: boolean | null; loading: unknown }
+
+export function toolLoadingWay(facts: Obj, version: string): unknown {
+  const entries = Array.isArray((facts.toolLoading as Obj | undefined)?.entries) ? ((facts.toolLoading as Obj).entries as Obj[]) : [];
+  return entries.find((entry) => Array.isArray(entry.versions) && (entry.versions as unknown[]).includes(version))?.way;
+}
+
+export const getsLeanList = (reading: Reading): boolean => reading.rereads === true && reading.loading !== 'search';
 
 export function rereadReadings(): Reading[] {
   return SHIPPED_AGENTS.flatMap((agent) => {
-    const block = readFacts(agent).toolListChanged as Obj | undefined;
+    const facts = readFacts(agent);
+    const block = facts.toolListChanged as Obj | undefined;
     const client = block ? clientNameOf(block) : undefined;
     const entries = Array.isArray(block?.entries) ? (block.entries as Obj[]) : [];
     if (typeof client !== 'string') return [];
-    return entries.flatMap((entry) => (Array.isArray(entry.versions) ? (entry.versions as string[]) : []).map((version) => ({ agent, client, version, rereads: entry.rereads as boolean | null })));
+    return entries.flatMap((entry) => (Array.isArray(entry.versions) ? (entry.versions as string[]) : []).map((version) => ({ agent, client, version, rereads: entry.rereads as boolean | null, loading: toolLoadingWay(facts, version) })));
   });
 }
 
@@ -165,8 +173,8 @@ export class McpSession {
 }
 
 export function rereadingClient(): Reading {
-  const found = rereadReadings().find((reading) => reading.rereads === true);
-  if (!found) throw Error('BLOCKED: no shipped agent\'s facts say its client re-reads tools/list at any version, so no client gets the lean start list');
+  const found = rereadReadings().find(getsLeanList);
+  if (!found) throw Error('BLOCKED: no shipped agent\'s facts say, at any version, that its client re-reads tools/list and does not load tools by search, so no client gets the lean start list');
   return found;
 }
 
