@@ -3,6 +3,12 @@
   "criterion": "#476.7f015b78",
   "verdict": "looks_right",
   "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #476)",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": null
+    }
+  },
   "when": "2026-12-26T09:05:25Z",
   "screenshots": {
     "floor-lamp.png": "d59e679f0f742e60f94289b4b5eb6ffefba607e67b538b334e89e5c4b63fc166",

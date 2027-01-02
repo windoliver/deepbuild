@@ -3,6 +3,12 @@
   "criterion": "#5984.e682e752",
   "verdict": "looks_right",
   "who": "This session's agent, on the owner's delegation (AGENTS.md: a taste criterion is delegated; and \"show scrrenshot or video and vlidate for me and close the gaps\", Dec 21, 2026). The recording was shown to the owner in the session.",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
   "when": "2026-12-21T13:30:05Z",
   "screenshots": {
     "slow-spans.mp4": "d7f12a3a63c2144d8be11f384f89c58b7f19627da2a6dd2015fd8e87d99ae4ad"

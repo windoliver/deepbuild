@@ -3,6 +3,12 @@
   "criterion": "#1059.d4e3c62b",
   "verdict": "looks_right",
   "who": "the #1059 AC7 session (JingW6's Claude Code), on the owner's delegation: AGENTS.md (Delivery) delegates a taste criterion, and asked 'which surface should the recipe have?' the owner picked '[No preference]' (OWNER-WORD spark-decisions-1231 2026-12-31T07:43:42Z on the coordinator queue); the owner overrules by reopening #1059",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": "the #1059 AC7 session"
+    }
+  },
   "when": "2026-12-31T09:43:02Z",
   "screenshots": {
     "idle.png": "13ae81ca19829b4a9593dde6f64ef188fc6e2b2447f22807d4a33c201b4d0f8c",
