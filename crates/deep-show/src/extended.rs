@@ -183,11 +183,7 @@ pub(crate) fn drawn_from<'a>(
     records.iter().copied().filter(drawn).collect()
 }
 
-pub(crate) fn is_given_as_words(
-    doc: &Value,
-    path: &str,
-    packs: &Resolved<'_>,
-) -> bool {
+pub(crate) fn is_given_as_words(doc: &Value, path: &str, packs: &Resolved<'_>) -> bool {
     let steps: Vec<&str> = path.split('/').collect();
     let set = set_by_a_variant(doc, &steps);
     let as_words = |steps: &[&str]| {
