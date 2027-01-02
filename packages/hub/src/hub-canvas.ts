@@ -176,8 +176,14 @@ export class HubCanvas {
     const sessions = [...this.options.sessions().values()].filter((s) => !s.ended).map((s) => ({ id: s.id, thread: s.thread, name: nameOf(file, s.id, s.agent) }));
     return {
       sessions, record: (named) => this.worldOf(named), file, docs: [...this.shownDocs], recorded: (doc) => this.recordedRevisions(doc),
-      text: (hash) => this.options.store().read(hash).then((bytes) => Buffer.from(bytes).toString('utf8'), () => ''),
+      text: (hash) => this.revisionText(hash),
     };
+  }
+
+  private async revisionText(hash: string): Promise<string> {
+    const text = await this.options.store().read(hash).then((bytes) => Buffer.from(bytes).toString('utf8'), () => '');
+    if (!this.packsNeeded && text.includes('"packs":[') && pinsPacks(JSON.parse(text))) this.packsNeeded = 'pinned';
+    return text;
   }
 
   /**

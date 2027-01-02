@@ -467,13 +467,16 @@ export class Canvas {
   }
 
   private async worldFor(read: CanvasWorld | (() => Promise<CanvasWorld>), call: CanvasCall, opened = this.opened, named = this.named): Promise<{ world: Obj; key: string }> {
-    const world = typeof read === 'function' ? await read() : read;
+    let world = typeof read === 'function' ? await read() : read;
+    let reopened = false;
     for (const doc of world.docs) {
       if (opened.has(doc)) continue;
       const held = (await world.recorded?.(doc)) ?? [];
+      reopened ||= held.length > 0;
       for (const { hash } of held) this.name((await world.text?.(String(hash))) ?? '', named);
       opened.set(doc, held);
     }
+    if (reopened && typeof read === 'function') world = { ...world, file: (await read()).file };
     const shaped = shape(world, this.evidence, opened);
     const text = ` ${JSON.stringify(shaped)}`;
     if (opened !== this.opened || !this.world.endsWith(text)) this.name(text, named);
