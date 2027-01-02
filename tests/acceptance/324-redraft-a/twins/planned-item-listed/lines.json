@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/scope.ts": [
+    {
+      "find": ["      for (const c of itemChanges(await read(was?.hash), await read(after))) if (!named(c.id)) out.push({ doc, ...c });"],
+      "wrong": ["      for (const c of itemChanges(await read(was?.hash), await read(after))) if (!named(c.id) || plan.scope.parts.includes(c.id)) out.push({ doc, ...c });"]
+    }
+  ]
+}

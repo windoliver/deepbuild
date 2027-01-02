@@ -802,14 +802,8 @@ pub fn read_back(
             .into_iter()
             .chain(deep_gpu::readback::to_host(device)),
     );
-    let (tx, rx) = std::sync::mpsc::channel();
-    buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
     let _ = deep_gpu::wait::poll(device, "gpu::read_back");
-    if !matches!(rx.try_recv(), Ok(Ok(()))) {
-        return Err(refused("no_read_back", "2d picture"));
-    }
     let data = buffer
         .slice(..)
         .get_mapped_range()

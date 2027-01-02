@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and GPU: one Rust integration test of deep-scene3d-render, its own cargo test binary built in the shared target dir, that draws on the machine's GPU from one thread while a second thread waits on the same device; no file here is a vitest file, so none is timed or slow" }

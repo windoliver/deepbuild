@@ -125,14 +125,11 @@ impl Oit {
             return None;
         }
         deep_gpu::readback::submit_to_host(&device.device, &device.queue);
-        let (tx, rx) = std::sync::mpsc::channel();
         self.staging
             .slice(..)
-            .map_async(wgpu::MapMode::Read, move |r| {
-                let _ = tx.send(r);
-            });
-        let _ = deep_gpu::wait::poll(&device.device, "oit::check");
-        if !matches!(rx.try_recv(), Ok(Ok(()))) {
+            .map_async(wgpu::MapMode::Read, |_| {});
+        if deep_gpu::wait::poll(&device.device, "oit::check").is_err() {
+            self.staging.unmap();
             return None;
         }
         let count = {

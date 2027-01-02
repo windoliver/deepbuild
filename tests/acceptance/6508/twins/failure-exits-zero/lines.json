@@ -1,0 +1,8 @@
+{
+  "scripts/build-packages.mjs": [
+    {
+      "find": ["  process.exitCode = failed.length || waiting.size ? 1 : 0;"],
+      "wrong": ["  process.exitCode = waiting.size && !failed.length ? 1 : 0;"]
+    }
+  ]
+}
