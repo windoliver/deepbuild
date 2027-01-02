@@ -1083,7 +1083,7 @@ export class GateRunner {
       for (const e of slow) this.hold(session, e, 'background', `${loop.background.join(', ')} in the background`, writes);
       if (slow.length) this.o.waits?.(session, slow.map((e) => e.check.check), loop.background);
       // A newer stop that takes the place gets 30 minutes of its own; the planted wrong programs keep the first stop's, or none.
-      if (!this.caps.has(session)) this.caps.set(session, stopAt + BACKGROUND_MS);
+      if (plant !== 'holds-background-without-limit' && !(plant === 'caps-from-first-stop' && this.caps.has(session))) this.caps.set(session, stopAt + BACKGROUND_MS);
     } else {
       const now = this.o.now();
       const unforeseen = !loop.due && UNFORESEEN.has(loop.origin ?? '');
