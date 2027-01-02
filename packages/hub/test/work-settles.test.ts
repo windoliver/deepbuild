@@ -893,6 +893,16 @@ it("an approved issue starts while another issue's earlier pull request is still
   expect(await why(7)).toBe('FAIL: R1 FAIL');
 });
 
+it("a hub that closes while it starts an issue judges no other account's pull request after it", async () => {
+  approval.issues = [7, 8];
+  fromSam();
+  rounds = [async () => NOTHING];
+  start = () => { work.close(); return { status: 'refused', reason: 'the hub closes' }; };
+  await pass();
+  expect(tried()).toEqual(['#8']);
+  expect(rounds).toHaveLength(1);
+});
+
 it("a race's best change that waits for your yes to its head stays its best, and lands on the yes", async () => {
   Object.assign(approval, { attempts: 1 });
   const seven = await attempt(7);
