@@ -522,14 +522,44 @@ fn a_shot_films_through_a_lens_keyed_from_its_default() {
             "keys": {"a": {"t": "0s", "value": angle}, "b": {"t": "1s", "value": angle}}}});
         let mut side = open(&evidence, json!([]), &json!([]));
         wrote(&mut side, json!({ "document": scene }), "presented");
-        let back = json!({"call": "render_back", "session": "alpha", "doc": DOC, "t": "0.5s",
-            "rev": 1, "size": [320, 180]});
-        let back = side.line(json!({ "call": back }))["reply"].take();
-        let frame = back["snapshots"][0]["sha256"].clone();
-        assert!(frame.is_string(), "{back}");
-        frame
+        drawn_back(&mut side, "0.5s", [320, 180])
     });
     assert_ne!(wide, near);
+}
+
+fn drawn_back(side: &mut Side, t: &str, size: [u32; 2]) -> Value {
+    let back = json!({"call": "render_back", "session": "alpha", "doc": DOC, "t": t,
+        "rev": 1, "size": size});
+    let back = side.line(json!({ "call": back }))["reply"].take();
+    let frame = back["snapshots"][0]["sha256"].clone();
+    assert!(frame.is_string(), "{back}");
+    frame
+}
+
+#[test]
+fn a_flat_page_is_seen_from_the_target_its_camera_writes_first_shown_and_reopened() {
+    let origin = json!([0, 0, 0]);
+    let [from_the_corner, as_it_lies] = [Some(&origin), None].map(|target| {
+        let mut cam = camera();
+        cam["params"]["view_width"] = json!(200);
+        if let Some(target) = target {
+            cam["params"]["target"] = target.clone();
+        }
+        let mut page = board(json!({"card": unplaced(), "cam": cam}));
+        page["camera"] = json!("cam");
+        let name = format!("1790-reopen-target-{}", target.is_some());
+        let evidence = Store::new(&name);
+        let [first, again] = document_and_reopened(&evidence, &json!([]), page, &[], |side| {
+            let read = side.line(json!({"call": {"call": "read", "doc": DOC}}));
+            let params = &read["reply"]["document"]["items"]["cam"]["params"];
+            let kept = params.get("target").cloned();
+            (kept, drawn_back(side, "0s", [320, 200]))
+        });
+        assert_eq!(first.0.as_ref(), target, "{name}");
+        assert_eq!(first, again, "{name}");
+        first.1
+    });
+    assert_ne!(from_the_corner, as_it_lies);
 }
 
 fn code(tokens: Value) -> Value {

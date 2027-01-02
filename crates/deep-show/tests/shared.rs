@@ -433,6 +433,66 @@ fn restarted_whole(name: &str, document: Value, change: Value) -> [Value; 2] {
     [before.remove(0), after]
 }
 
+#[test]
+fn a_record_hashed_before_a_field_was_kept_as_written_restarts_whole() {
+    let moved = |n: u32, base: u64, x: i64| {
+        let path = "items/you.n1/at/pos";
+        you(
+            n,
+            base,
+            json!([{"op": "set", "id": "you.n1", "path": path, "value": [x, 40, 0]}]),
+        )
+    };
+    let holding = |kind: &str, params: &Value| {
+        let mut document = board();
+        document["items"]["you.held"] = json!({"id": "you.held", "kind": kind,
+            "layer": "you-main", "name": "Held", "order": "a3", "params": params});
+        document
+    };
+    let revised = |document: Value, state: &common::Store| {
+        let revisions = json!({"call": "revisions", "doc": DOC});
+        let calls = vec![moved(1, 0, 100), revisions];
+        let replies = run_on(document, calls, json!({"state": state.0}));
+        let hash = replies[1]["revisions"][1]["hash"].clone();
+        assert!(hash.is_string(), "{replies:?}");
+        hash
+    };
+    let camera = json!({"projection": "orthographic", "view_width": 320});
+    let mut aimed = camera.clone();
+    aimed["target"] = json!([0, 0, 0]);
+    let code = |raw: &str| {
+        json!({"font": "mono", "size": 8, "at": [10, 100], "raw": raw,
+            "code": {"language": "python", "tokens": [{"from": 0, "to": 3, "class": "variable"}]}})
+    };
+    let (decomposed, composed) = (code("cafe\u{301} = nothing"), code("caf\u{e9} = nothing"));
+    for (name, kind, written, hashed_as) in [
+        ("target", "camera@1", aimed, camera),
+        ("letters", "text@1", decomposed, composed),
+    ] {
+        let state = common::Store::new(&format!("shared-earlier-{name}"));
+        let beside = common::Store::new(&format!("shared-earlier-{name}-beside"));
+        let document = holding(kind, &written);
+        let now = revised(document.clone(), &state);
+        let earlier = revised(holding(kind, &hashed_as), &beside);
+        assert_ne!(now, earlier, "{name}");
+        let record = state.0.join("record.jsonl");
+        let line = std::fs::read_to_string(&record).expect("the record");
+        let mut line: Value = serde_json::from_str(&line).expect("one event");
+        line["event"]["data"]["hash"] = earlier.clone();
+        std::fs::write(&record, format!("{line}\n")).expect("the record rewritten");
+        let extra = json!({"state": state.0});
+        let calls = vec![read(), moved(2, 1, 200)];
+        let after = run_on(document.clone(), calls, extra.clone());
+        assert_eq!(after[0]["rev"], json!(1), "{name}: {}", after[0]);
+        assert_eq!(after[0]["hash"], earlier, "{name}: {}", after[0]);
+        let kept = &after[0]["document"]["items"]["you.held"]["params"];
+        assert_eq!(kept, &written, "{name}: {}", after[0]);
+        assert_eq!(after[1]["outcome"], "applied", "{name}: {}", after[1]);
+        let again = run_on(document, vec![read()], extra).remove(0);
+        assert_eq!(again["rev"], json!(2), "{name}: {again}");
+    }
+}
+
 /// #1412: a patch that changes only a field no layer file holds, a pack pin (#1961), restarts at
 /// its revision and hash, with the pin, and nothing stops.
 #[test]
