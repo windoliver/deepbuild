@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use deep_canvas::document::packs::{programs, Resolved};
-use deep_canvas::document::{CheckResult, Expansion, Issue, Pack, PackPlanted, Packs};
+use deep_canvas::document::{
+    with_state_defaults, CheckResult, Expansion, Issue, Pack, PackPlanted, Packs,
+};
 use deep_canvas::registry::Sealed;
 use serde_json::{json, Map, Value};
 
@@ -397,7 +399,8 @@ pub(crate) fn sized(
     let mut checked = deep_canvas::document::check_sized(doc, sealed, packs, sizes);
     let evaluator = packs.planted.module == Some(ADDS_EVALUATOR);
     checked.expansions.extend(blends(doc, evaluator));
-    checked.expansions.extend(state_tables(doc));
+    let named = with_state_defaults(doc, sealed.kinds_ref());
+    checked.expansions.extend(state_tables(&named));
     checked
 }
 

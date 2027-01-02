@@ -52,7 +52,7 @@ pub use check::{
 pub use chunks::each_index;
 pub use close::{field_names, kind_names, owners, undeclared};
 pub use merge::{merge, merge_as, merge_as_timed, merge_timed, Merged};
-pub use named::with_named_defaults;
+pub use named::{with_named_defaults, with_state_defaults};
 pub use order::key_between;
 pub use packs::{Expansion, Pack, PackId, Packs, Planted as PackPlanted};
 pub use referrers::Referrers;
@@ -62,8 +62,8 @@ pub(crate) use rules::NUMBER_WORDS;
 pub use rules::{shown_inside, story_issues, typed_numbers, STATUS_ROLE, STATUS_STATES};
 pub(crate) use shape::WrittenText;
 pub use shape::{
-    canonical, canonical_in, earlier_hash, extends_by_default, keeps_written_order, raw_text,
-    Canonical, DocShape,
+    canonical, canonical_in, earlier_hash, extends_by_default, keeps_written_order, param_default,
+    raw_text, Canonical, DocShape,
 };
 pub use touched::{touched, touched_in};
 

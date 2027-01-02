@@ -96,8 +96,7 @@ impl<'a> DocShape<'a> {
     }
 
     fn declared_default(&self, item: &Value, name: &str) -> Option<&Value> {
-        let param = self.param_of(item, name)?;
-        (!always_written(item, name)).then_some(&param.default)
+        param_default(self.registry, item, name)
     }
 
     pub fn reads_as(&self, path: &[&str]) -> Option<&Value> {
@@ -115,6 +114,11 @@ fn always_written(item: &Value, name: &str) -> bool {
 
 pub(super) fn param_in<'k>(kinds: &'k Registry, item: &Value, name: &str) -> Option<&'k Param> {
     version_of(kinds, item)?.param(name)
+}
+
+pub fn param_default<'k>(kinds: &'k Registry, item: &Value, name: &str) -> Option<&'k Value> {
+    let param = param_in(kinds, item, name)?;
+    (!always_written(item, name)).then_some(&param.default)
 }
 
 fn raw_text_param(item: &Value) -> Option<&'static str> {

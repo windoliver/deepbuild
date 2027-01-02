@@ -441,6 +441,8 @@ fn finish(
     sizes: &Sizes,
     packs: &Packs,
 ) {
+    let lowered = super::with_state_defaults(lowered, kinds);
+    let lowered = lowered.as_ref();
     let expansions = &head.expansions;
     let pool = packs.pool.as_deref();
     // A big document's estimate runs on its own thread, beside the others, and the findings
@@ -2083,7 +2085,8 @@ pub(crate) fn resolve(
             Ok(())
         }
         ["params", name, rest @ ..] if !rest.is_empty() => {
-            let mut cursor = member(target, "params").and_then(|p| member(p, name));
+            let held = member(target, "params").and_then(|p| member(p, name));
+            let mut cursor = held.or_else(|| super::param_default(kinds, target, name));
             for field in rest {
                 cursor = match cursor {
                     // A path op is an object with one key, its kind (Path `path@1`: ops), so a
@@ -2100,11 +2103,7 @@ pub(crate) fn resolve(
                     _ => None,
                 };
             }
-            if cursor.is_some() {
-                Ok(())
-            } else {
-                unreachable()
-            }
+            cursor.map_or_else(unreachable, |_| Ok(()))
         }
         ["params", name] => {
             let known = match kind_text(target).map(|text| lookup(kinds, text)) {
