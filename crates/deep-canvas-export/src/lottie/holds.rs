@@ -282,7 +282,7 @@ fn frames_document(doc: &Map<String, Value>, items: &Map<String, Value>, id: &st
         });
     p.get("projection")
         .and_then(Value::as_str)
-        .is_none_or(|x| x == "orthographic")
+        .is_some_and(|x| x == "orthographic")
         && target.len() >= 2
         && (target[0] - w / 2.0).abs() < 1e-9
         && (target[1] - h / 2.0).abs() < 1e-9
