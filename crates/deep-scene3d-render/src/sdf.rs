@@ -36,6 +36,8 @@ struct Placed {
 
 const MODEL: u64 = 48;
 
+type Named = (String, Arc<Field>);
+
 type Meshed = Option<(String, [f64; 3], [f64; 3], Vec<f32>)>;
 
 #[derive(Default)]
@@ -46,11 +48,11 @@ pub struct Sdf {
     baked: BTreeMap<String, (Option<Arc<Field>>, u64)>,
     rows: Vec<Placed>,
     models: Vec<(usize, usize, [u8; MODEL as usize])>,
-    fields: Vec<(String, Arc<Field>)>,
+    fields: Vec<Named>,
     lift: f32,
     reach: [f32; 4],
     built: Option<(wgpu::ComputePipeline, wgpu::BindGroupLayout)>,
-    uploaded: Option<(Vec<(String, Arc<Field>)>, wgpu::Buffer)>,
+    uploaded: Option<(Vec<Named>, wgpu::Buffer)>,
     placed: Option<(usize, wgpu::Buffer, wgpu::Buffer)>,
     loose: Vec<Option<[u8; MODEL as usize]>>,
     copies: Vec<(wgpu::Buffer, u64, u64)>,
@@ -132,9 +134,8 @@ impl Sdf {
             let Some(field) = field else {
                 continue;
             };
-            let length = |fields: &[(String, Arc<Field>)]| -> usize {
-                fields.iter().map(|(_, f)| f.values.len()).sum()
-            };
+            let length =
+                |fields: &[Named]| -> usize { fields.iter().map(|(_, f)| f.values.len()).sum() };
             let offset = match self.fields[..used].iter().position(|(m, _)| m == mesh) {
                 Some(k) => length(&self.fields[..k]),
                 None => {
@@ -174,9 +175,7 @@ impl Sdf {
 
     fn upload(&mut self, device: &Device) {
         let d = &device.device;
-        let same = |(m, f): &(String, Arc<Field>), (n, g): &(String, Arc<Field>)| {
-            m == n && (Arc::ptr_eq(f, g) || f == g)
-        };
+        let same = |(m, f): &Named, (n, g): &Named| m == n && (Arc::ptr_eq(f, g) || f == g);
         if (self.uploaded.as_ref()).is_none_or(|(k, _)| {
             k.len() != self.fields.len() || !k.iter().zip(&self.fields).all(|(a, b)| same(a, b))
         }) {
