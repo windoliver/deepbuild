@@ -10,8 +10,9 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::document::expands::{Lowered, Refusal, Request};
-use deep_canvas::document::{elements_in, entries_in, fnv1a};
+use deep_canvas::document::{elements_in, entries_in, fnv1a, param_default};
 use deep_canvas::grammar::FLICKS_PER_SECOND;
+use deep_canvas::kinds::Registry;
 use deep_canvas::refs::{kind as names, Decl, Holds};
 use serde_json::{json, Map, Value};
 
@@ -99,7 +100,14 @@ const SPAN: i64 = FLICKS_PER_SECOND;
 /// The check's expansion of one `cues@1` item: its verbs through the document's registries.
 pub fn expand(req: &Request<'_>) -> Result<Lowered, Vec<Refusal>> {
     let verbs = |name: &str| req.entries.get(REGISTRY, name).map(|(v, _)| v.clone());
-    lower(req.doc, req.items, req.id, req.item, &verbs, req.planted)
+    lower_in(
+        (req.doc, Some(req.kinds)),
+        req.items,
+        req.id,
+        req.item,
+        &verbs,
+        req.planted,
+    )
 }
 
 /// One cue as timed: its window on the timeline and each target's own window inside it.
@@ -143,6 +151,17 @@ pub fn lower(
     verbs: &dyn Fn(&str) -> Option<Value>,
     planted: Option<&str>,
 ) -> Result<Lowered, Vec<Refusal>> {
+    lower_in((doc, None), items, id, item, verbs, planted)
+}
+
+fn lower_in(
+    (doc, kinds): (&Value, Option<&Registry>),
+    items: &Map<String, Value>,
+    id: &str,
+    item: &Value,
+    verbs: &dyn Fn(&str) -> Option<Value>,
+    planted: Option<&str>,
+) -> Result<Lowered, Vec<Refusal>> {
     let empty = Map::new();
     let doc_map = doc.as_object().unwrap_or(&empty);
     let cues = time(doc_map, items, id, item, planted).map_err(|r| vec![r])?;
@@ -157,6 +176,7 @@ pub fn lower(
     let seed = deep_canvas::document::seed(doc_map);
     let mut writer = Writer::new(doc_map, items, id);
     writer.seed = seed;
+    writer.kinds = kinds;
     writer.twin = planted
         .and_then(|p| p.strip_prefix(TWIN))
         .map(str::to_string);
@@ -530,6 +550,7 @@ pub(crate) struct Writer<'a> {
     /// The document compiled without the list, once, when a from-value needs it.
     base: Option<Option<(crate::program::Program, Map<String, Value>)>>,
     pub(crate) seed: u64,
+    kinds: Option<&'a Registry>,
     /// The verb whose planted twin runs in its place.
     pub(crate) twin: Option<String>,
 }
@@ -549,6 +570,7 @@ impl<'a> Writer<'a> {
             tracks: BTreeMap::new(),
             base: None,
             seed: 0,
+            kinds: None,
             twin: None,
         }
     }
@@ -727,7 +749,19 @@ impl<'a> Writer<'a> {
             return Some(json!({"of": owner}));
         }
         let item = self.items.get(owner)?;
-        authored(item, &field).or_else(|| default_of(&field))
+        authored(item, &field)
+            .or_else(|| self.declared(item, &field))
+            .or_else(|| default_of(&field))
+    }
+
+    fn declared(&self, item: &Value, field: &[String]) -> Option<Value> {
+        let (section, param) = field.split_first()?;
+        let name = param.first().filter(|_| section == "params")?;
+        if item["params"].get(name).is_some() {
+            return None;
+        }
+        let default = param_default(self.kinds?, item, name)?;
+        authored(&json!({ (name.as_str()): default }), param).filter(|held| !held.is_null())
     }
 
     fn entering(&mut self, full: &str, t: i64) -> Option<Value> {

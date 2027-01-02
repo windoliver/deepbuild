@@ -13,6 +13,7 @@ use serde_json::{json, Map, Value};
 use super::packs::{Derived, Expansion, Packs, Resolved};
 use super::{kind_text, member, Issue};
 use crate::document::entries_in;
+use crate::kinds::Registry;
 use crate::registry::{Registrar, Sealed};
 use crate::schedule::{canonical, Hasher};
 
@@ -28,6 +29,7 @@ pub struct Request<'a> {
     pub id: &'a str,
     pub item: &'a Value,
     pub entries: &'a Entries<'a>,
+    pub kinds: &'a Registry,
     /// A planted wrong program of the module's, by name, off by default.
     pub planted: Option<&'static str>,
     pub module: Option<&'static str>,
@@ -217,6 +219,7 @@ pub(super) fn run(
             id: &id,
             item: &item,
             entries: &entries,
+            kinds: sealed.kinds_ref(),
             planted,
             module: packs.planted.module,
             reads: packs.reads.as_ref().map(|r| r.0.as_ref()),
