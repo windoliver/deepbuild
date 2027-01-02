@@ -58,7 +58,7 @@ function bodiesOf(nodes, known) {
     const key = `${node.mesh}/${id}`;
     const body = seen.get(key) ?? { id, at: node, points: node.points, faces: [], colors: [] };
     if (body.at !== node) continue;
-    body.faces.push(...node.faces.slice(g.from, g.to));
+    for (let f = g.from; f < g.to; f += 1) body.faces.push(node.faces[f]);
     body.colors.push(g.color);
     seen.set(key, body);
   }
@@ -157,12 +157,13 @@ export function meshHolds(params, mesh, reportBytes) {
     const diagonal = diagonalOf(corners);
     const exact = part.exact ?? {};
     const target = lengthOf(params.error, diagonal);
-    const measured = part.error?.measured ?? target;
-    if (measured > target) found.push(`tessellate.mesh: the body ${body.id}'s measured error ${measured.toPrecision(3)} m is past its target ${target.toPrecision(3)} m`);
+    const stated = part.error?.measured ?? target;
+    const measured = typeof stated === 'number' && stated >= 0 ? stated : Infinity;
+    if (measured > target) found.push(`tessellate.mesh: the body ${body.id}'s measured error ${typeof stated === 'number' ? `${stated.toPrecision(3)} m` : JSON.stringify(stated)} is past its target ${target.toPrecision(3)} m`);
     if (!(exact.volume > 0 && exact.area > 0 && exact.accuracy > 0 && exact.accuracy <= 1e-6)) found.push(`tessellate.mesh: the report gives the solid body ${body.id} no exact volume and area at a relative accuracy of 1e-6 or finer`);
     else {
       const { volume } = measure(body.points, body.faces);
-      const rounding = Math.max(...corners.flat().map(Math.abs)) * 2 ** -23;
+      const rounding = corners.reduce((most, p) => Math.max(most, Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2])), 0) * 2 ** -23;
       const bound = exact.accuracy * exact.volume + (measured + rounding) * exact.area;
       if (Math.abs(volume - exact.volume) > bound) found.push(`tessellate.mesh: the body ${body.id}'s mesh holds ${volume.toPrecision(6)} m³, and its exact volume is ${exact.volume.toPrecision(6)} m³: ${Math.abs(volume - exact.volume).toPrecision(3)} m³ apart, past the bound ${bound.toPrecision(3)} m³`);
     }
