@@ -240,36 +240,101 @@ fn a_status_binding_is_refused() {
     assert_eq!(r.code, "lottie.status_binding");
 }
 
-#[test]
-fn a_camera_with_no_projection_is_listed_as_a_written_perspective_one_is() {
-    let listed = |projection: Value| {
-        let mut params = json!({"position": [160, 90, 300], "target": [160, 90, 0]});
-        if !projection.is_null() {
-            params["projection"] = projection;
+fn filmed(params: Value, more: Value) -> Value {
+    let mut doc = title();
+    doc["camera"] = json!("cam");
+    doc["items"]["cam"] = json!({"id": "cam", "kind": "camera@1", "layer": "main",
+        "name": "cam", "order": "a5", "params": params});
+    for (section, entries) in more.as_object().into_iter().flatten() {
+        for (id, entry) in entries.as_object().into_iter().flatten() {
+            doc[section][id] = entry.clone();
         }
-        let mut doc = title();
-        doc["camera"] = json!("cam");
-        doc["items"]["cam"] = json!({"id": "cam", "kind": "camera@1", "layer": "main",
-            "name": "cam", "order": "a5", "params": params});
-        write(&doc, Plant::None).warnings
-    };
-    let perspective = listed(json!("perspective"));
-    assert_eq!(perspective.len(), 1, "{perspective:?}");
-    assert_eq!(listed(Value::Null), perspective);
-    assert!(listed(json!("orthographic")).is_empty());
+    }
+    doc
+}
+
+fn cameras_listed(doc: &Value) -> usize {
+    let listed = write(doc, Plant::None).warnings;
+    listed.iter().filter(|w| w.item == "cam").count()
+}
+
+#[test]
+fn a_camera_that_gives_a_flat_page_no_view_is_not_listed() {
+    let eye = json!({"position": [160, 90, 300], "target": [160, 90, 0]});
+    let mut perspective = eye.clone();
+    perspective["projection"] = json!("perspective");
+    let unaimed = json!({"projection": "orthographic", "view_width": 100});
+    for params in [eye, perspective, unaimed] {
+        let listed = cameras_listed(&filmed(params.clone(), json!({})));
+        assert_eq!(listed, 0, "{params}");
+    }
+}
+
+#[test]
+fn a_camera_that_gives_a_flat_page_another_view_is_listed() {
+    for (x, wide, expected) in [(160, 320, 0), (100, 320, 1), (160, 100, 1)] {
+        let params = json!({"projection": "orthographic", "target": [x, 90, 0],
+            "view_width": wide});
+        let listed = cameras_listed(&filmed(params.clone(), json!({})));
+        assert_eq!(listed, expected, "{params}");
+    }
+}
+
+#[test]
+fn a_camera_that_something_can_give_a_flat_view_is_listed() {
+    let perspective = json!({"projection": "perspective", "position": [160, 90, 300],
+        "target": [160, 90, 0], "view_width": 100});
+    let patch = json!([{"op": "set", "path": "items/cam/params/projection",
+        "value": "orthographic"}]);
+    let option = json!({"name": "flat", "label": "Flat", "patch": patch});
+    let chosen = json!({"variants": {"look": {"options": [option]}}});
+    let switch = json!({"kind": "choice", "class": "document", "label": "Lens",
+        "role": "choice", "options": ["perspective", "orthographic"],
+        "binds": ["items/cam/params/projection"]});
+    let bound = json!({"controls": {"lens": switch}});
+
+    let widthless = json!({"projection": "orthographic", "target": [160, 90, 0]});
+    let wide = "items/cam/params/view_width";
+    let keys = json!({"a": {"t": "0s", "value": 100}, "b": {"t": "2s", "value": 200}});
+    let keyed = json!({"channels": {"zoom": {"target": wide, "type": "f32", "keys": keys}}});
+    let driven = json!({"drivers": {"zoom": {"target": wide, "expr": "100 + t",
+        "vars": {"t": "time"}}}});
+    let shot = json!({"shots": {"one": {"start": "0s", "end": "2s", "camera": "cam",
+        "target": [160, 90, 0], "view_width": 100}}});
+    for (params, more) in [
+        (&perspective, chosen),
+        (&perspective, bound),
+        (&widthless, keyed),
+        (&widthless, driven),
+        (&widthless, shot),
+    ] {
+        let listed = cameras_listed(&filmed(params.clone(), more.clone()));
+        assert_eq!(listed, 1, "{more}");
+    }
+}
+
+fn ellipse_in(held: &Value) -> Option<&Value> {
+    match held {
+        Value::Object(fields) if fields.get("ty") == Some(&json!("el")) => Some(held),
+        Value::Object(fields) => fields.values().find_map(ellipse_in),
+        Value::Array(list) => list.iter().find_map(ellipse_in),
+        _ => None,
+    }
 }
 
 #[test]
 fn a_circle_with_no_center_is_written_as_one_centered_at_its_default_is() {
-    let written = |center: Value| {
+    for center in [Value::Null, json!([0, 0])] {
         let mut params = json!({"r": 40, "paint": {"fill": {"role": "accent"}}});
         if !center.is_null() {
-            params["center"] = center;
+            params["center"] = center.clone();
         }
         let mut doc = title();
         doc["items"]["dot"] = json!({"id": "dot", "kind": "circle@1", "layer": "main",
             "name": "dot", "order": "a5", "at": {"pos": [160, 90, 0]}, "params": params});
-        write(&doc, Plant::None).lottie
-    };
-    assert_eq!(written(Value::Null), written(json!([0, 0])));
+        let written = write(&doc, Plant::None).lottie;
+        let drawn = ellipse_in(layer(&written, "dot")).expect("its ellipse");
+        assert_eq!(drawn["p"], json!({"a": 0, "k": [0, 0]}), "{center}");
+        assert_eq!(drawn["s"], json!({"a": 0, "k": [80, 80]}), "{center}");
+    }
 }
