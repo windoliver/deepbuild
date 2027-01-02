@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-motion/src/shots/kinds.rs": [
+    {
+      "find": ["        Align::Reveal => cut - reveal.unwrap_or(span / 2),"],
+      "wrong": ["        Align::Reveal => cut - reveal.map_or(span / 2, |_| span / 2),"]
+    }
+  ]
+}
