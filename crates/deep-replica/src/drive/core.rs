@@ -18,6 +18,7 @@ use deep_canvas::scope::{Event, Planted, Scope, Texts};
 use deep_canvas::show::{stamp, Writer, WriterKind};
 use deep_canvas_cells::emulator::{glyphs, mouse_report, Terminal};
 use deep_canvas_cells::palette::{resolve_in, ANSI};
+use deep_canvas_input::actions::controls;
 use deep_canvas_marks::look::{self, Look};
 use deep_canvas_marks::scene::Record;
 use deep_canvas_marks::select::{self, TextBox};
@@ -356,12 +357,14 @@ impl Core {
                 json!({"id": id, "value": value, "box": page.to_px(b), "rows": rows, "source_lines": lines})
             })
             .collect();
-        Ok(json!({
-            "doc": doc, "rev": rev, "rect": rect, "session": session,
-            "layers": [{"layer": "agent", "owner": {"session": session}, "band": "agent", "outline": false,
-                        "name": null, "items": boxes.iter().map(|(id, _)| id).collect::<Vec<_>>(), "picture": sha}],
-            "items": items,
-        }))
+        let mut layer = json!({"layer": "agent", "owner": {"session": session}, "band": "agent", "outline": false,
+                               "name": null, "items": boxes.iter().map(|(id, _)| id).collect::<Vec<_>>(), "picture": sha});
+        if !controls(&document).is_empty() {
+            layer["keys"] = json!(true);
+        }
+        Ok(
+            json!({"doc": doc, "rev": rev, "rect": rect, "session": session, "layers": [layer], "items": items}),
+        )
     }
 
     /// Where the session page's text selection is drawn, in the panel's px.
