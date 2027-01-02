@@ -847,9 +847,6 @@ impl Hub<'_> {
         }
         let shared = &self.shared[doc];
         if let Some(state) = &self.scenario.state {
-            // The layers it changed: its items' layers before and after (those it migrated
-            // included, which only `before` lists), and every layer whose entry in `layers` or
-            // whose other entries it changed.
             let mut layers: BTreeSet<String> = BTreeSet::new();
             for id in next.changed.iter().chain(next.before.keys()) {
                 let now = shared.doc["items"][id]["layer"].as_str();

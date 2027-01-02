@@ -378,7 +378,11 @@ fn write_default(doc: &mut Value, op: &Value, kinds: &Registry, done: &mut Patch
         return;
     };
     let was = item.clone();
-    let params = item.get_mut("params").and_then(Value::as_object_mut);
+    let Some(fields) = item.as_object_mut() else {
+        return;
+    };
+    let params = fields.entry("params").or_insert_with(|| json!({}));
+    let params = params.as_object_mut();
     if let Some(params) = params.filter(|params| !params.contains_key(*name)) {
         params.insert(name.to_string(), default);
         done.before.entry(id.to_string()).or_insert(Some(was));
