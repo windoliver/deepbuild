@@ -27,8 +27,26 @@ fn sdf_open(pos: vec2<f32>) -> f32 {
     if any(px >= dims) {
         return 1.0;
     }
-    let t = textureLoad(sdf_t, px, 0);
-    return select(1.0, t.r, t.w > 0.5);
+    let centre = textureLoad(sdf_t, px, 0);
+    if centre.w <= 0.5 {
+        return 1.0;
+    }
+    var sum = 0.0;
+    var weight = 0.0;
+    for (var j = -2; j < 2; j++) {
+        for (var i = -2; i < 2; i++) {
+            let q = px + vec2<i32>(i, j);
+            if any(q < vec2<i32>(0)) || any(q >= dims) {
+                continue;
+            }
+            let t = textureLoad(sdf_t, q, 0);
+            if t.w > 0.5 && abs(t.g - centre.g) <= 0.02 * centre.g {
+                sum += t.r;
+                weight += 1.0;
+            }
+        }
+    }
+    return select(centre.r, sum / weight, weight > 0.0);
 }
 
 fn traced_tint(in: MeshOut, s: Surface) -> Surface {

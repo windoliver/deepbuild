@@ -58,7 +58,7 @@ fn scene_distance(p: vec3<f32>) -> f32 {
     return best;
 }
 
-fn cone_open(p: vec3<f32>, n: vec3<f32>, dir: vec3<f32>) -> f32 {
+fn cone_open(p: vec3<f32>, n: vec3<f32>, dir: vec3<f32>, shift: f32) -> f32 {
     let wide = sdf.size.z;
     let reach = sdf.size.w;
     let lift = bitcast<f32>(sdf.counts.w);
@@ -67,7 +67,7 @@ fn cone_open(p: vec3<f32>, n: vec3<f32>, dir: vec3<f32>) -> f32 {
     let steps = sdf.counts.z;
     let ratio = pow(max(reach / lift, 1.0), 1.0 / f32(max(steps, 2u) - 1u));
     var open = 1.0;
-    var t = lift;
+    var t = lift * pow(ratio, shift);
     for (var s = 0u; s < steps; s++) {
         let d = max(scene_distance(start + dir * t), 0.0);
         let width = min(t * wide, lift + t * rise);
@@ -95,6 +95,9 @@ fn sdf_main(@builtin(global_invocation_id) id: vec3<u32>) {
     let uv = (vec2<f32>(id.xy) + vec2<f32>(0.5)) / sdf.size.xy;
     let h = sdf.inv * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
     let p = h.xyz / h.w;
+    let near = sdf.inv * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0, 1.0);
+    let away = length(p - near.xyz / near.w);
+    let shift = (f32((id.x & 3u) + 4u * (id.y & 3u)) + 0.5) / 16.0;
     let n = normalize(raw);
     let side = select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.9);
     let u = normalize(cross(side, n));
@@ -105,7 +108,7 @@ fn sdf_main(@builtin(global_invocation_id) id: vec3<u32>) {
         let r = sqrt((f32(i) + 0.5) / f32(cones));
         let turn = f32(i) * GOLDEN_TURN;
         let dir = normalize(u * (r * cos(turn)) + v * (r * sin(turn)) + n * sqrt(max(1.0 - r * r, 0.0)));
-        open += cone_open(p, n, dir);
+        open += cone_open(p, n, dir, shift);
     }
-    textureStore(sdf_out, id.xy, vec4<f32>(open / f32(cones), 0.0, 0.0, 1.0));
+    textureStore(sdf_out, id.xy, vec4<f32>(open / f32(cones), away, 0.0, 1.0));
 }
