@@ -76,7 +76,8 @@ impl Page {
         session.set_readings(played.readings.clone());
         let named = form.pointer(ASSET).and(look.drawing.as_deref());
         let hand = named.and_then(|def| hand_of(def, &form));
-        let form = Arc::new(form);
+        let form = with_named_defaults(Cow::Owned(form), sealed.kinds_ref());
+        let form = Arc::new(form.into_owned());
         Ok(Page {
             untoured: untoured(&form).map_or_else(|| Arc::clone(&form), Arc::new),
             form,

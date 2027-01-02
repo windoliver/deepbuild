@@ -6,6 +6,7 @@
 //! asked for when the last one's `valid_until` has passed on the display's clock (Transport), so a still document
 //! draws once. A revision the view can't evaluate or draw gives its reason, which the panel shows in the layer's place.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
@@ -15,6 +16,7 @@ use std::sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use deep_canvas::camera::{Offsets, NO_TURN};
+use deep_canvas::document::with_named_defaults;
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas_effects::particles::spec::Refusal;
 use deep_canvas_marks::boil::Boil;
@@ -613,13 +615,15 @@ impl Held {
 }
 
 fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Reason> {
-    if let Some(why) = lacks(&doc, held()?) {
+    let sealed = held()?;
+    if let Some(why) = lacks(&doc, sealed) {
         return Err(why);
     }
     if let Some(issue) = deep_canvas_scene3d::inset::refusals(&doc).first() {
         return Err(format!("refused: {}", issue["path"].as_str().unwrap_or("items")).into());
     }
-    let mut doc = hosted::arranged(doc)?;
+    let doc = with_named_defaults(Cow::Owned(doc), sealed.kinds_ref());
+    let mut doc = hosted::arranged(doc.into_owned())?;
     if let Some(map) = doc.as_object_mut() {
         deep_canvas_marks::data::geo::inlined(map, read)
             .map_err(|r| format!("{}: {}", r.code, r.path))?;
