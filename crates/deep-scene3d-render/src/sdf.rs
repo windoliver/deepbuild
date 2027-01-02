@@ -50,7 +50,7 @@ pub struct Sdf {
     lift: f32,
     reach: [f32; 4],
     built: Option<(wgpu::ComputePipeline, wgpu::BindGroupLayout)>,
-    uploaded: Option<(Vec<String>, wgpu::Buffer)>,
+    uploaded: Option<(Vec<(String, Arc<Field>)>, wgpu::Buffer)>,
     placed: Option<(usize, wgpu::Buffer, wgpu::Buffer)>,
     loose: Vec<Option<[u8; MODEL as usize]>>,
     copies: Vec<(wgpu::Buffer, u64, u64)>,
@@ -174,9 +174,13 @@ impl Sdf {
 
     fn upload(&mut self, device: &Device) {
         let d = &device.device;
-        let names = || self.fields.iter().map(|(m, _)| m);
-        if (self.uploaded.as_ref()).is_none_or(|(k, _)| !k.iter().eq(names())) {
-            let keys: Vec<String> = names().cloned().collect();
+        let same = |(m, f): &(String, Arc<Field>), (n, g): &(String, Arc<Field>)| {
+            m == n && (Arc::ptr_eq(f, g) || f == g)
+        };
+        if (self.uploaded.as_ref()).is_none_or(|(k, _)| {
+            k.len() != self.fields.len() || !k.iter().zip(&self.fields).all(|(a, b)| same(a, b))
+        }) {
+            let keys = self.fields.clone();
             let values: Vec<f32> = (self.fields.iter())
                 .flat_map(|(_, f)| f.values.iter().copied())
                 .collect();
