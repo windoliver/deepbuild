@@ -61,8 +61,9 @@ pub const SETS: &[Set] = &[
         on: Some("core"),
         adds: &[
             "marks2d", "data", "geo", "vector", "motion", "input", "scene3d", "effects", "building",
+            "sandbox", "logic",
         ],
-        why: "the app's 3D view (#2494): the 2D items, shots and buildings it draws over a 3D scene, at the session's time and with its controls",
+        why: "the app's 3D view (#2494): the 2D items, shots and buildings it draws over a 3D scene, at the session's time and with its controls, and the logic items its pages step on their input track (#6519)",
     },
     Set {
         name: "player.figure",
