@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; the file builds deep-gpu with the test seam through scripts/lease and draws the corner on the Metal GPU with ray queries withheld", "timed": [], "slow": ["ac2-corner-fallback.test.ts"] }

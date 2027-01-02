@@ -1,0 +1,17 @@
+Base commit f04a3294fe0f142f430b4868ca71f58ccc0d9363 ("Merge pull request #6613 …"), the Spark (Linux aarch64).
+
+NOT RUN at the base. The job that wrote these tests may run no build, npm ci, vitest, node --test or tsc on this
+machine, and the GPU files need macOS's Metal device. Nothing here is a pass.
+
+Read from the base's source, each test would fail there, and for the reason its criterion names:
+- ac1-sdf-bake: packages/jobs/asset-tools/mesh/run-sdf.mjs does not exist, so the test fails on "the mesh.sdf@1 job's
+  tool is at …" before any field; no reading is written.
+- ac1-arch-hashes: with no reading written anywhere, it reads BLOCKED, naming the empty folder.
+- ac2-corner-fallback (both tests): deep-gpu's calls table (crates/deep-gpu-layer/src/calls.rs) has no sdf_inputs, so
+  it answers refused bad_input "unknown call" and the test fails on "sdf_inputs: meshes". Past that, the base's receipt
+  can only read rays or without_history (crates/deep-scene3d-render/src/rays.rs), never sdf_fallback, and its
+  withheld frame is un-occluded ambient, so the ratio to probe-only would be 1 along every diagonal.
+- ac3-ac4-golden-refusal: fails at the same sdf_inputs call. Past that, golden (crates/deep-gpu-layer/src/golden.rs)
+  compares by the fingerprint's os, gpu, driver and wgpu alone, so a frame without rays against a rays golden reads PASS
+  or FAIL by pixels, never a refusal naming both lights. The planted name sdf_fallback_omits_light is not in the table of
+  planted names, so --planted answers bad_input.

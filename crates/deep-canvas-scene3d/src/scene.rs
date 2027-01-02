@@ -724,7 +724,6 @@ pub struct Scene {
     pub exposure: Option<f64>,
     /// The view's water (#166; Material: water), which its own pass draws after the mirror's.
     pub water: Option<Arc<crate::water::Water>>,
-    /// #3034: under water, the height below which what the frame sees lies in the water.
     pub under: Option<f64>,
     /// #166: whether the view reads back each mirror part's lookup (view3d's `reflection`).
     pub read_reflection: bool,
@@ -738,7 +737,7 @@ pub struct Scene {
     pub probes: Vec<crate::probe::Probe>,
     pub media: crate::volume::Media,
     pub grids: Vec<(std::sync::Arc<crate::bake::Ready>, f32)>,
-    /// Each terrain plate's overlays at t (#537), which tint its cover's base color.
+    pub fields: std::collections::BTreeMap<String, std::sync::Arc<crate::sdf::Field>>,
     pub tints: Vec<crate::tints::Tint>,
     pub covers: Vec<crate::cover::Cover>,
     /// #462: each box, cylinder and sphere item's shape and world matrix (its size applied) at t,
@@ -2475,6 +2474,7 @@ fn evaluate_one(
         probes,
         media,
         grids: Vec::new(),
+        fields: std::collections::BTreeMap::new(),
         tints: match whole {
             true => crate::tints::tints((map, outlines.logic), look, t)?,
             false => Vec::new(),

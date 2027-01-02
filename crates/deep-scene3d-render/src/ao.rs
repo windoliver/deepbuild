@@ -121,6 +121,7 @@ struct Targets {
     shadows: Option<(wgpu::TextureFormat, wgpu::TextureView)>,
     traced: Option<[wgpu::TextureView; 2]>,
     tints: Option<wgpu::TextureView>,
+    sdf: Option<wgpu::TextureView>,
 }
 
 pub struct Passes {
@@ -372,6 +373,7 @@ impl Passes {
                 } else {
                     (&t.shade_raw, &t.raw)
                 };
+                let seen = t.sdf.as_ref().unwrap_or(seen);
                 (shade, [seen, &t.depth, shadows, reflect, indirect, tints])
             }
             _ => (
@@ -435,6 +437,12 @@ impl Passes {
                 })
                 .collect(),
         )
+    }
+
+    pub(crate) fn sdf_views(&self) -> Option<([&wgpu::TextureView; 4], [u32; 2])> {
+        let t = self.targets.as_ref().filter(|_| self.on.is_some())?;
+        let seen = if self.reads_blur { &t.blurred } else { &t.raw };
+        Some(([&t.depth, &t.normal, seen, t.sdf.as_ref()?], t.size))
     }
 
     pub(crate) fn ray_views(&self) -> Option<RayViews<'_>> {
@@ -526,6 +534,7 @@ impl Passes {
         light_sample: u32,
         planted: Planted,
         rays: Option<(bool, u32, bool)>,
+        sdf: bool,
     ) -> u32 {
         let was = self.on.map(|(_, s)| s);
         let (lit, tints) = rays.map_or((0, false), |(_, l, t)| (l, t));
@@ -541,7 +550,7 @@ impl Passes {
                 half: false,
                 ..Ao::default()
             }),
-            (a, None) if rays.is_some() => Some(Ao {
+            (a, None) if rays.is_some() || sdf => Some(Ao {
                 half: false,
                 ..a.unwrap_or(Ao {
                     strength: 0.0,
@@ -630,10 +639,11 @@ impl Passes {
                 || t.traced.is_some() != (lit != 0)
                 || t.tints.is_some() != tints
                 || t.blurs != (draws || reads)
+                || t.sdf.is_some() != sdf
         }) {
             self.targets = Some(deep_gpu::alloc::outside(|| {
                 let traced = (rays.is_some(), lit != 0, tints);
-                self.targets_at(d, ao_size, traced, draws || reads, lent)
+                self.targets_at(d, ao_size, traced, (draws || reads, sdf), lent)
             }));
             self.generation += 1;
         } else if was.is_none() || reads != self.reads_blur {
@@ -693,7 +703,7 @@ impl Passes {
         d: &deep_gpu::counted::Wgpu,
         size: [u32; 2],
         (rays, lit, tints): (bool, bool, bool),
-        blurs: bool,
+        (blurs, sdf): (bool, bool),
         lent: Option<wgpu::TextureView>,
     ) -> Targets {
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
@@ -740,6 +750,7 @@ impl Passes {
             )
         });
         let traced = lit.then(|| crate::rays::light::targets(d, size));
+        let sdf = sdf.then(|| traced_target(d, crate::sdf::PASS, size, crate::rays::light::FORMAT));
         let [reflect, indirect] = traced.as_ref().map_or([&self.dark; 2], |[r, i]| [r, i]);
         let tints = tints.then(|| traced_target(d, "scene3d rays tints", size, TINTS));
         let tint = tints.as_ref().unwrap_or(&self.untinted);
@@ -761,8 +772,8 @@ impl Passes {
             )
         };
         let seen = shadows.as_ref().map_or(&self.white_rays, |(_, s)| s);
-        let shade = shade_of(&blurred, seen);
-        let shade_raw = shade_of(&raw, seen);
+        let shade = shade_of(sdf.as_ref().unwrap_or(&blurred), seen);
+        let shade_raw = shade_of(sdf.as_ref().unwrap_or(&raw), seen);
         Targets {
             size,
             depth,
@@ -778,6 +789,7 @@ impl Passes {
             shadows,
             traced,
             tints,
+            sdf,
         }
     }
 
@@ -787,6 +799,7 @@ impl Passes {
         frame: &wgpu::BindGroup,
         solids: Vec<Solids>,
         rays: Option<crate::rays::Frame>,
+        sdf: Option<crate::sdf::Frame>,
     ) -> Option<Frame> {
         let (Some(_), Some(t), Some(p)) = (&self.on, &self.targets, &self.pipes) else {
             return None;
@@ -807,6 +820,7 @@ impl Passes {
                 .as_ref()
                 .is_none_or(|r| !r.traces_ao() && self.on.is_some_and(|(a, _)| a.strength > 0.0)),
             rays,
+            sdf,
         })
     }
 }
@@ -837,6 +851,7 @@ pub struct Frame {
     frame: wgpu::BindGroup,
     solids: Vec<Solids>,
     rays: Option<crate::rays::Frame>,
+    sdf: Option<crate::sdf::Frame>,
     ssao: bool,
 }
 
@@ -910,6 +925,9 @@ impl Frame {
                 });
             }
         }
+        if let Some(sdf) = &self.sdf {
+            sdf.record(clock, encoder);
+        }
         if let Some(rays) = &self.rays {
             rays.record(clock, encoder);
             if let Some((lit, lights)) = rays.lit_pass() {
@@ -942,7 +960,8 @@ impl crate::Renderer {
             })
             .collect();
         let rays = (self.rays.frame.clone()).map(|f| f.lit_by(&self.lights_bind));
-        self.ao.frame(&self.frame_bind, solids, rays)
+        self.ao
+            .frame(&self.frame_bind, solids, rays, self.sdf.frame.clone())
     }
 }
 

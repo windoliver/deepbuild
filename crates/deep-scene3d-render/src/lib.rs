@@ -99,6 +99,7 @@ pub mod rays;
 mod readouts;
 mod records;
 mod scene_source;
+mod sdf;
 mod set;
 mod shader_layout;
 pub mod shadow;
@@ -2118,6 +2119,7 @@ impl Renderer {
             sways: sway::Sways::default(),
             skins: skins::Skins::default(),
             rays: rays::Rays::default(),
+            sdf: sdf::Sdf::default(),
             paths: path::Paths::default(),
             motion: motion::MotionPass::planted(planted.motion),
             motion_frame: None,
@@ -3346,15 +3348,13 @@ impl Renderer {
         let dof = (dof::DOF_PASS, PassSet::DOF);
         self.spent(device, dof, scene.dof.is_some(), from);
         self.prepare_rays(device, scene);
+        self.prepare_sdf(device, scene);
         if self.log.warming {
             self.forget_undrawn_shadow_maps();
         }
         self.log_new();
     }
 
-    /// The core targets this frame reads (#431), made at the internal size, and their draws:
-    /// velocity from the scene's evaluations at t ± s/2 (no travel where it has none), emission
-    /// from every opaque solid's set.
     fn prepare_core(&mut self, device: &Device, scene: &Scene, edges: bool) {
         let Some((size, linear, depth)) = self
             .targets
@@ -3599,8 +3599,6 @@ impl Renderer {
     ) {
         self.crop = scene.crop;
         self.planted_per_item(device, scene);
-        // See-through parts reorder as the camera moves, so a frame holding one prepares whole;
-        // so does one whose level of detail the view chooses (#425).
         if self.planted.encodes_every_frame
             || self.rays.on
             || [self.capped, self.cut_clear, self.clear_air] != forward_draw::cut_for(scene)
@@ -3651,7 +3649,7 @@ impl Renderer {
             self.preskin(device, scene);
             self.count_draws(scene);
             self.update_culls(device);
-            return;
+            return self.prepare_sdf(device, scene);
         }
         let mut written = 0;
         for (&(l, i), &lobe) in moved.iter().zip(&lobes) {
@@ -3696,6 +3694,7 @@ impl Renderer {
         self.preskin(device, scene);
         self.count_draws(scene);
         self.update_culls(device);
+        self.prepare_sdf(device, scene);
     }
 
     /// The instances outputs this document's instancers draw from (#484).
@@ -4118,6 +4117,7 @@ impl Renderer {
         self.forward = cam.forward;
         let rays = self.rays_wanted(device, scene);
         self.plan_ray_ao(look.ao, scene);
+        let sdf = self.plan_sdf(device, scene);
         let rays = rays.then_some((self.rays.ao.is_some(), self.lit_bits(), self.rays.tinted));
         self.ao.lent = (self.subsurface.as_ref())
             .filter(|_| !self.recorded.has(PassSet::READ_BACK))
@@ -4143,9 +4143,8 @@ impl Renderer {
                 p => p,
             },
             rays,
+            sdf,
         );
-        // A sun shades the solids by its direction and illuminance (w: E ÷ π, the radiance a white
-        // surface facing it reflects); with none, the view's own key light, w 0.
         let (toward, w) = match &scene.sun {
             Some(s) => (s.toward, s.illuminance / std::f64::consts::PI),
             None => (LIGHT, 0.0),
@@ -4303,6 +4302,7 @@ impl Renderer {
         }
         self.prepare_lights(device, scene, policy, &scores, dropped);
         self.write_rays(device, scene, &camera, internal);
+        self.write_sdf(device, &camera, internal);
         if self.shafting && self.shafter.is_none() {
             self.shafter = Some(Box::new(shafts::Pass::new(
                 device,

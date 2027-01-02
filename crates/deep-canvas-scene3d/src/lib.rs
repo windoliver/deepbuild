@@ -90,6 +90,7 @@ pub mod road;
 pub mod rounding;
 pub mod samples;
 pub mod scene;
+pub mod sdf;
 pub mod sets;
 pub mod shade;
 pub mod shapes;

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; both files build deep-gpu with the test seam through scripts/lease and draw on the Metal GPU with ray queries withheld at device creation", "timed": [], "slow": ["ac2-corner-darkening.test.ts", "ac2-seek-and-play.test.ts"] }

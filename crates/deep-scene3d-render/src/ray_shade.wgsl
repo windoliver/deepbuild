@@ -85,6 +85,10 @@ const MET_SKY: f32 = 2.0;
 
 var<private> hit_gi: vec4<f32> = vec4<f32>(0.0);
 
+fn sdf_open(pos: vec2<f32>) -> f32 {
+    return 1.0;
+}
+
 fn gathered(in: MeshOut) -> vec4<f32> {
     if at_hit {
         return hit_gi;

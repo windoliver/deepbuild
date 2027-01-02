@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:e43432c88482f0d5cd95399e811e806db69e38f79d82e82168e6bdf89e93f474",
+  "digest": "d1:b93c8462e7b4ee26bdfce48a0aa937699ac9119cc10bfc7752fe6266f2edf67c",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -50,6 +50,7 @@
     "simulate",
     "render",
     "light",
+    "mesh.sdf",
     "tessellate",
     "navigate",
     "convert",
@@ -99,6 +100,10 @@
     {
       "kind": "light",
       "tool": "deep-light@1.2.0"
+    },
+    {
+      "kind": "mesh.sdf",
+      "tool": "deep-sdf@1.0.0"
     },
     {
       "kind": "navigate",

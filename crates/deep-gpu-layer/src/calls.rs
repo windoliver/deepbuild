@@ -51,6 +51,7 @@ impl App {
             Some("medium") => crate::medium::call(self, out, call),
             Some("medium_reference") => crate::medium::reference(self, out, call),
             Some("light_inputs") => crate::probes::light_inputs(self, out, call),
+            Some("sdf_inputs") => crate::probes::sdf_inputs(out, call),
             Some("relation") => relation::call(self, out, call),
             Some("shade_agree") => answered(crate::shade_agree::run(self, out, call)),
             Some("view_rectangle") => answered(view_rectangle::run(self, out, call)),
