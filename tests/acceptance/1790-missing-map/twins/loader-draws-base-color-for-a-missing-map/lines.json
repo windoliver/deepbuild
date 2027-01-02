@@ -12,10 +12,10 @@
   "crates/deep-show/src/export/run.rs": [
     {
       "find": [
-        "        if let Some(blocked) = self.closure_blocks(&job.doc) {"
+        "        if let Some(blocked) = self.closure_blocks(&job.doc, Some(job)) {"
       ],
       "wrong": [
-        "        if let Some(blocked) = self.closure_blocks(&job.doc).filter(|b| b[\"code\"] != \"asset_missing\") {"
+        "        if let Some(blocked) = self.closure_blocks(&job.doc, Some(job)).filter(|b| b[\"code\"] != \"asset_missing\") {"
       ]
     }
   ]
