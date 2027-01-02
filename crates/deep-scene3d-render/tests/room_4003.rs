@@ -78,20 +78,82 @@ fn nearest(slabs: &[Slab], o: V, d: V, most: f64) -> Option<(f64, V, f64)> {
     best
 }
 
-struct Rng(u64);
-impl Rng {
-    fn next(&mut self) -> f64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+fn lowbias32(v: u32) -> u32 {
+    let mut x = v;
+    x ^= x >> 16;
+    x = x.wrapping_mul(0x7feb_352d);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x846c_a68b);
+    x ^ (x >> 16)
+}
+fn mix32(h: u32, v: u32) -> u32 {
+    lowbias32(h ^ v)
+}
+fn owen(v: u32, seed: u32) -> u32 {
+    let mut x = v.reverse_bits().wrapping_add(seed);
+    for m in [0x6c50_b47c, 0xb82f_1e52, 0xc7af_e638, 0x8d22_f6e6u32] {
+        x ^= x.wrapping_mul(m);
     }
-    fn of(a: u64, b: u64, c: u64) -> Rng {
-        let mut r = Rng(a.wrapping_mul(0x1000_0000_01b3) ^ (b << 40) ^ c.wrapping_mul(0xff51_afd7_ed55_8ccd));
-        r.next();
-        r.next();
-        Rng(r.0 ^ (r.next() * 1e18) as u64)
+    x.reverse_bits()
+}
+const fn directions(s: usize, a: u32, m: [u32; 4]) -> [u32; 32] {
+    let mut v = [0u32; 32];
+    let mut k = 0;
+    while k < 32 {
+        if k < s {
+            v[k] = m[k] << (31 - k);
+        } else {
+            let mut w = v[k - s] ^ (v[k - s] >> s);
+            let mut j = 1;
+            while j < s {
+                if (a >> (s - 1 - j)) & 1 != 0 {
+                    w ^= v[k - j];
+                }
+                j += 1;
+            }
+            v[k] = w;
+        }
+        k += 1;
+    }
+    v
+}
+const SECOND: [u32; 32] = directions(1, 0, [1, 0, 0, 0]);
+const HIGH: [[u32; 32]; 4] = [
+    directions(2, 1, [1, 3, 0, 0]),
+    directions(3, 1, [1, 3, 1, 0]),
+    directions(3, 2, [1, 1, 1, 0]),
+    directions(4, 1, [1, 1, 3, 3]),
+];
+fn sobol(index: u32, v: &[u32; 32]) -> u32 {
+    let (mut x, mut i) = (0, index);
+    while i != 0 {
+        x ^= v[i.trailing_zeros() as usize];
+        i &= i - 1;
+    }
+    x
+}
+fn to_unit(v: u32) -> f64 {
+    f64::from(v >> 8) / 16_777_216.0
+}
+
+#[derive(Clone, Copy)]
+struct Draws {
+    pixel: u32,
+    index: u32,
+}
+impl Draws {
+    fn pixel(seed: u32, x: usize, y: usize) -> u32 {
+        [seed, 0, 0, x as u32, y as u32].into_iter().fold(0, mix32)
+    }
+    fn pair(self, group: u32) -> [f64; 2] {
+        let g = mix32(self.pixel, group);
+        let i = owen(self.index, mix32(g, 0));
+        [to_unit(owen(i.reverse_bits(), mix32(g, 1))), to_unit(owen(sobol(i, &SECOND), mix32(g, 2)))]
+    }
+    fn scatter(self, scatter: usize) -> [f64; 2] {
+        let g = mix32(self.pixel, 0);
+        let i = owen(self.index, mix32(g, 0));
+        std::array::from_fn(|k| to_unit(owen(sobol(i, &HIGH[2 * scatter + k]), mix32(g, (3 + 2 * scatter + k) as u32))))
     }
 }
 
@@ -100,6 +162,8 @@ enum Roulette {
     Throughput,
     WithoutTheGuide,
     None,
+    AtLeast(f64),
+    ByTheGuide(f64),
 }
 
 struct Way<'a> {
@@ -108,21 +172,25 @@ struct Way<'a> {
     roulette: Roulette,
 }
 
-fn path(slabs: &[Slab], px: usize, py: usize, way: &Way, rng: &mut Rng, rr: &mut [f64; 8], mut train: Option<&mut Vec<Record>>) -> [f64; BOUNCES + 1] {
+fn path(slabs: &[Slab], px: usize, py: usize, way: &Way, draws: Draws, rr: &mut [f64; 8], mut train: Option<&mut Vec<Record>>) -> ([f64; BOUNCES + 1], usize) {
     let eye = [0.5, 1.6, -1.1];
     let f = unit(add([3.2, 0.7, 0.9], eye, -1.0));
     let r = unit(cross(f, [0.0, 1.0, 0.0]));
     let u = cross(r, f);
     let half = (30f64.to_radians()).tan();
-    let sx = ((px as f64 + rng.next()) / SIDE as f64 * 2.0 - 1.0) * half;
-    let sy = (1.0 - (py as f64 + rng.next()) / SIDE as f64 * 2.0) * half;
+    let jitter = draws.pair(0);
+    let sx = ((px as f64 + jitter[0]) / SIDE as f64 * 2.0 - 1.0) * half;
+    let sy = (1.0 - (py as f64 + jitter[1]) / SIDE as f64 * 2.0) * half;
     let mut d = unit(add(add(f, r, sx), u, sy));
     let mut o = eye;
     let mut beta = 1.0;
     let mut undo = 1.0;
+    let mut first = None;
+    let mut traced = 0;
     let mut light = [0.0; BOUNCES + 1];
     let mut kept: Vec<(V, V, f64, f64)> = Vec::new();
     for scattered in 0..=BOUNCES {
+        traced += 1;
         let Some((t, n, albedo)) = nearest(slabs, o, d, 1e30) else { break };
         if albedo <= 0.0 {
             break;
@@ -140,8 +208,9 @@ fn path(slabs: &[Slab], px: usize, py: usize, way: &Way, rng: &mut Rng, rr: &mut
         let ty = cross(n, tx);
         let at = p.map(|v| v as f32);
         let lobe = way.guide.map(|g| (g, g.lobe_at(at)));
-        let (a, b) = (rng.next(), rng.next());
-        let pick = rng.next();
+        let group = 3 + scattered as u32 * 5;
+        let [a, b] = if scattered < 2 { draws.scatter(scattered) } else { draws.pair(group) };
+        let pick = draws.pair(0x6775_6964 + scattered as u32)[0];
         if lobe.is_none() || pick < way.own {
             let (rad, phi) = (a.sqrt(), b * 2.0 * PI);
             d = add(add(n.map(|v| v * (1.0 - a).sqrt()), tx, rad * phi.cos()), ty, rad * phi.sin());
@@ -152,17 +221,28 @@ fn path(slabs: &[Slab], px: usize, py: usize, way: &Way, rng: &mut Rng, rr: &mut
         if cos <= 1e-9 {
             break;
         }
+        let before = beta * albedo;
+        let mut expected = 0.0;
         beta *= albedo;
         if let Some((g, l)) = lobe {
             let own = cos / PI;
-            let mixed = way.own * own + (1.0 - way.own) * f64::from(g.lobe_pdf(l, d.map(|v| v as f32)));
+            let toward = f64::from(g.lobe_pdf(l, d.map(|v| v as f32)));
+            let mixed = way.own * own + (1.0 - way.own) * toward;
+            let mean = g.mean_at(at);
+            expected = before * mean * toward / mixed / *first.get_or_insert(before * mean);
             beta *= own / mixed;
             undo *= mixed / own;
         }
         let after = scattered + 1;
         if after >= ROULETTE_AFTER && way.roulette != Roulette::None {
-            let by = if way.roulette == Roulette::WithoutTheGuide { undo } else { 1.0 };
-            let q = (beta * by * 0.95).min(1.0);
+            let usual = beta * 0.95;
+            let q = match way.roulette {
+                Roulette::WithoutTheGuide => usual * undo,
+                Roulette::AtLeast(least) => usual.max(least),
+                Roulette::ByTheGuide(least) => expected.max(least),
+                _ => usual,
+            }
+            .min(1.0);
             let slot = after - ROULETTE_AFTER;
             let sum = rr[slot] + (1.0 - q);
             if sum >= 1.0 {
@@ -185,7 +265,7 @@ fn path(slabs: &[Slab], px: usize, py: usize, way: &Way, rng: &mut Rng, rr: &mut
             radiance: ((whole - l).max(0.0) / b) as f32,
         }));
     }
-    light
+    (light, traced)
 }
 
 fn rows<T: Send>(threads: usize, work: &(dyn Fn(usize) -> T + Sync)) -> Vec<T> {
@@ -208,8 +288,8 @@ fn rows<T: Send>(threads: usize, work: &(dyn Fn(usize) -> T + Sync)) -> Vec<T> {
     all.into_iter().map(|(_, v)| v).collect()
 }
 
-fn start(rng: &mut Rng) -> [f64; 8] {
-    std::array::from_fn(|_| rng.next())
+fn start(pixel: u32) -> [f64; 8] {
+    std::array::from_fn(|k| to_unit(lowbias32(mix32(pixel, 0x7272 + k as u32))))
 }
 
 fn tree(slabs: &[Slab], threads: usize, per_pixel: usize, nodes: u32, seed: u64) -> (Tree, usize) {
@@ -217,10 +297,10 @@ fn tree(slabs: &[Slab], threads: usize, per_pixel: usize, nodes: u32, seed: u64)
     let records: Vec<Record> = rows(threads, &|y| {
         let mut out = Vec::new();
         for x in 0..SIDE {
-            let mut rng = Rng::of(1000 + seed, (y * SIDE + x) as u64, 77);
-            let mut rr = start(&mut rng);
-            for _ in 0..per_pixel {
-                path(slabs, x, y, &way, &mut rng, &mut rr, Some(&mut out));
+            let pixel = mix32(Draws::pixel(seed as u32 + 1, x, y), 0x7472_6e67);
+            let mut rr = start(pixel);
+            for index in 0..per_pixel as u32 {
+                path(slabs, x, y, &way, Draws { pixel, index }, &mut rr, Some(&mut out));
             }
         }
         out
@@ -232,21 +312,23 @@ fn tree(slabs: &[Slab], threads: usize, per_pixel: usize, nodes: u32, seed: u64)
 struct Read {
     mean: f64,
     noise: f64,
+    traced: f64,
     parts: [f64; BOUNCES + 1],
 }
 
 fn read(slabs: &[Slab], threads: usize, trees: &[Tree], own: f64, roulette: Roulette, samples: usize, batches: usize) -> Read {
     let lines = rows(threads, &|y| {
-        let (mut mean, mut noise, mut parts) = (0.0, 0.0, [0.0; BOUNCES + 1]);
+        let (mut mean, mut noise, mut parts, mut traced) = (0.0, 0.0, [0.0; BOUNCES + 1], 0);
         for x in 0..SIDE {
             let takes: Vec<[f64; BOUNCES + 2]> = (0..batches)
                 .map(|b| {
                     let way = Way { guide: trees.get(b % trees.len().max(1)), own, roulette };
-                    let mut rng = Rng::of(b as u64 + 1, (y * SIDE + x) as u64, samples as u64);
-                    let mut rr = start(&mut rng);
+                    let pixel = Draws::pixel(b as u32 + 1, x, y);
+                    let mut rr = start(pixel);
                     let mut sum = [0.0; BOUNCES + 2];
-                    for _ in 0..samples {
-                        let l = path(slabs, x, y, &way, &mut rng, &mut rr, None);
+                    for index in 0..samples as u32 {
+                        let (l, n) = path(slabs, x, y, &way, Draws { pixel, index }, &mut rr, None);
+                        traced += n;
                         for k in 0..=BOUNCES {
                             sum[k] += l[k] / samples as f64;
                             sum[BOUNCES + 1] += l[k] / samples as f64;
@@ -266,12 +348,13 @@ fn read(slabs: &[Slab], threads: usize, trees: &[Tree], own: f64, roulette: Roul
                 *part += spread(k).1;
             }
         }
-        (mean, noise, parts)
+        (mean, noise, parts, traced)
     });
     let n = (SIDE * SIDE) as f64;
     Read {
         mean: lines.iter().map(|l| l.0).sum::<f64>() / n,
         noise: lines.iter().map(|l| l.1).sum::<f64>() / n,
+        traced: lines.iter().map(|l| l.3).sum::<usize>() as f64 / n / (samples * batches) as f64,
         parts: std::array::from_fn(|k| lines.iter().map(|l| l.2[k]).sum::<f64>() / n),
     }
 }
@@ -284,23 +367,28 @@ fn the_doorway_room_on_the_cpu() {
     let plain = read(&slabs, threads, &[], 1.0, Roulette::Throughput, 128, batches);
     let say = |name: &str, r: &Read| {
         println!(
-            "ROOM {name}: ratio {:.4}, mean {:.5}, noise {:.5e}, by scatter over unguided whole {:?}",
+            "ROOM {name}: ratio {:.4}, mean {:.5}, noise {:.4} of the mean squared, rays a path {:.3}, by scatter over unguided whole {:?}",
             r.noise / plain.noise,
             r.mean,
-            r.noise,
+            r.noise / (r.mean * r.mean),
+            r.traced,
             r.parts.map(|p| (p / plain.noise * 1e4).round() / 1e4)
         );
     };
     say("unguided", &plain);
     say("unguided, no roulette", &read(&slabs, threads, &[], 1.0, Roulette::None, 128, batches));
-    for (label, per_pixel, nodes, trees) in [("today's tree", 16, 1 << 15, 4), ("many nodes", 16, 1 << 20, 2), ("16 times the training, many nodes", 256, 1 << 20, 1)] {
-        let grown: Vec<(Tree, usize)> = (0..trees).map(|s| tree(&slabs, threads, per_pixel, nodes, s)).collect();
-        println!("ROOM {label}: {} records, {} nodes", grown[0].1, grown[0].0.nodes());
-        let grown: Vec<Tree> = grown.into_iter().map(|t| t.0).collect();
-        for own in [0.5, 0.25] {
-            for roulette in [Roulette::Throughput, Roulette::WithoutTheGuide, Roulette::None] {
-                say(&format!("{label}, own {own}, {roulette:?}"), &read(&slabs, threads, &grown, own, roulette, 112, batches));
-            }
+    let grown: Vec<Tree> = (0..4).map(|s| tree(&slabs, threads, 16, 1 << 15, s).0).collect();
+    for own in [0.5, 0.25] {
+        for roulette in [
+            Roulette::Throughput,
+            Roulette::WithoutTheGuide,
+            Roulette::None,
+            Roulette::AtLeast(0.1),
+            Roulette::AtLeast(0.25),
+            Roulette::ByTheGuide(0.05),
+            Roulette::ByTheGuide(0.1),
+        ] {
+            say(&format!("own {own}, {roulette:?}"), &read(&slabs, threads, &grown, own, roulette, 112, batches));
         }
     }
 }
