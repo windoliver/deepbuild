@@ -317,6 +317,10 @@
         "chrono": {
           "spec": "^0.4",
           "why": "Issue #1141: the blind notification test reads clock times through chrono's Local, a reference apart from the app's libc localtime (#4980 keeps it test-only)."
+        },
+        "deep-play": {
+          "spec": "* path=../deep-play",
+          "why": "Issue #6519: a flat page's test bakes the gallery rover as the hub bakes a page, with its logic items stepped on its track, through the played form the web player shares; with logic, in the test build only."
         }
       },
       "target.'cfg(not(target_os = \"macos\"))'.dependencies": {
