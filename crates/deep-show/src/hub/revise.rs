@@ -3,22 +3,36 @@
 //! the record (#1721).
 
 use super::*;
-use deep_canvas::canon::canonical_bytes;
-use deep_canvas::document::DocShape;
+use deep_canvas::cost::Sizes;
+use deep_canvas::document::{canonical_in, Canonical, CheckResult};
+use deep_canvas::registry::Sealed;
 use deep_canvas::schedule::with_whole_zeros;
 
+type Check = fn(&Value, &Sealed, &Packs, &Sizes) -> CheckResult;
+
 impl Hub<'_> {
-    pub(crate) fn drawn_form(
+    pub(crate) fn admit(
         &self,
-        doc: &Value,
-        expansions: &[Expansion],
-        skipped: &[String],
-    ) -> Value {
-        let form = crate::verdict::without(&crate::packs::drawn(doc, expansions), skipped);
-        let kinds = self.startup.sealed.kinds_ref();
-        let kept = canonical_bytes(&form, &DocShape::new(&form, kinds)).ok();
-        let reopened = kept.and_then(|bytes| serde_json::from_slice(&bytes).ok());
-        reopened.unwrap_or(form)
+        doc: &mut Value,
+        expansions: &mut Vec<Expansion>,
+        check: Check,
+        issues: &mut Vec<Issue>,
+    ) -> Option<Canonical> {
+        let sealed = &self.startup.sealed;
+        let kept = match canonical_in(doc, sealed.kinds_ref()) {
+            Ok(kept) => kept,
+            Err(e) => {
+                let issue = Issue::envelope("out_of_range", e.path, Value::Null, &e.what);
+                issues.push(issue);
+                return None;
+            }
+        };
+        let read: Value = serde_json::from_str(&kept.bytes).expect("canonical bytes are JSON");
+        let written = std::mem::replace(doc, read);
+        if !expansions.is_empty() && *doc != written {
+            *expansions = check(doc, sealed, &self.packs, &Sizes::new()).expansions;
+        }
+        Some(kept)
     }
 
     /// The form that draws: `doc` with each recipe instance's derived items in its place (#306),
@@ -38,7 +52,8 @@ impl Hub<'_> {
         timing: Option<&mut Map<String, Value>>,
         issues: &mut Vec<Issue>,
     ) -> Value {
-        let mut form = self.drawn_form(doc, expansions, skipped);
+        let drawn = crate::packs::drawn(doc, expansions);
+        let mut form = crate::verdict::without(&drawn, skipped);
         issues.extend(self.unresolved_look(doc));
         if let Err(r) = self.inline_tables(&mut form) {
             issues.push(unfit_issue(r.code, r.path));

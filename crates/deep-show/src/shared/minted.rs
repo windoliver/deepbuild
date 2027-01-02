@@ -5,6 +5,9 @@
 //! revision changed, is brought up to the newest row when a patch, a `read` or a history asks. A
 //! document's revisions in the record (`doc.patched`) open it again after a restart.
 
+use deep_canvas::canon::Shape;
+use deep_canvas::document::{Canonical, DocShape};
+
 use super::*;
 use crate::hub::Row;
 
@@ -139,12 +142,68 @@ pub(super) fn break_outs(prev: &Value, doc: &mut Value, layer: &str, patched: &m
     }
 }
 
+pub(super) struct Admitted {
+    form: Value,
+    pub(super) doc: Value,
+    kept: Canonical,
+}
+
+impl Admitted {
+    pub(super) fn hash(&self) -> OnceCell<String> {
+        OnceCell::from(self.kept.sha256.clone())
+    }
+
+    pub(super) fn into_shared(mut self, doc: &mut Value) -> Admitted {
+        std::mem::swap(&mut self.doc, doc);
+        self
+    }
+}
+
+pub(super) fn write_defaults(
+    doc: &mut Value,
+    patch: &Value,
+    sealed: &Sealed,
+    before: &mut Vec<(String, Value)>,
+) {
+    let ops = patch["ops"].as_array().into_iter().flatten();
+    for op in ops.filter(|op| op["op"] == "set") {
+        let path = op["path"].as_str().unwrap_or_default();
+        let steps: Vec<&str> = path.split('/').collect();
+        let ["items", id, "params", name, _, ..] = steps[..] else {
+            continue;
+        };
+        let item = doc["items"].get(id);
+        if item.is_none_or(|item| item["params"].get(name).is_some()) {
+            continue;
+        }
+        let shape = DocShape::new(doc, sealed.kinds_ref());
+        let default = shape.default_at(&steps[..4]).cloned();
+        let Some(default) = default.filter(|d| d.is_array() || d.is_object()) else {
+            continue;
+        };
+        let item = &mut doc["items"][id];
+        if before.iter().all(|(held, _)| held != id) {
+            before.push((id.to_string(), item.clone()));
+        }
+        item["params"][name] = default;
+    }
+}
+
 impl Shared {
     /// A minted document before its first revision: nothing in it, at revision 0.
     fn minted(id: &str) -> Shared {
         let mut shared = Shared::open(id, json!({"items": {}}), Vec::new(), Vec::new());
         shared.numbers = Some(0);
         shared
+    }
+
+    pub(super) fn requires_dropped(&self, written: &Value) -> Option<(Map<String, Value>, Owners)> {
+        let requires = written.get("requires")?;
+        (self.doc.get("requires") != Some(requires)).then(|| {
+            let (mut fields, owners) = self.envelope();
+            fields.insert("requires".into(), requires.clone());
+            (fields, owners)
+        })
     }
 
     /// The number the next revision takes: past one a refused whole revision took.
@@ -341,9 +400,30 @@ impl Hub<'_> {
         (form, found)
     }
 
+    pub(super) fn admitted(
+        &mut self,
+        id: &str,
+        mut doc: Value,
+        expansions: &mut Vec<Expansion>,
+        skipped: Vec<String>,
+        issues: &[Issue],
+    ) -> Result<Admitted, Vec<Issue>> {
+        let mut found = Vec::new();
+        let kept = self.admit(&mut doc, expansions, check_sized, &mut found);
+        let Some(kept) = kept else {
+            return Err(found);
+        };
+        let (form, mut errors) = self.form_of(id, &doc, expansions, skipped, issues);
+        errors.retain(|i| i.severity == "error");
+        match errors.is_empty() {
+            true => Ok(Admitted { form, doc, kept }),
+            false => Err(errors),
+        }
+    }
+
     /// A patch's revision, committed to the minted document `id`: its row, and its session's
     /// current one.
-    pub(super) fn adopt(&mut self, id: &str, form: Value) {
+    pub(super) fn adopt(&mut self, id: &str, admitted: Admitted) {
         let shared = &self.shared[id];
         let k = shared.revs.len() - 1;
         let r = &shared.revs[k];
@@ -361,7 +441,8 @@ impl Hub<'_> {
         let seen = self.shown_at.entry(id.to_string()).or_default();
         seen.push((at, row.rev));
         self.push_row(id, row);
-        self.make_current(id, form, 0);
+        self.pictures.admitted = Some(admitted.kept);
+        self.make_current(id, admitted.form, 0);
     }
 
     /// Brings what #96 holds of the minted document `id` up to its newest revision; false for a

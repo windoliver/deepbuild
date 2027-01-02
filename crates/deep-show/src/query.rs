@@ -587,7 +587,8 @@ impl Hub<'_> {
         let result = check_packed(document, &self.startup.sealed, &self.packs);
         let kept = crate::probe::notices_less_drawn(document, &result.notices);
         let skipped = crate::verdict::unknown_items(&kept);
-        let mut form = self.drawn_form(document, &result.expansions, &skipped);
+        let mut form =
+            crate::verdict::without(&crate::packs::drawn(document, &result.expansions), &skipped);
         // #192: each provider's output by its hash, never the provider.
         self.sandbox.fill(&self.startup.sealed, &mut form);
         (form, result.expansions)

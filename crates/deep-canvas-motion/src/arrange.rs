@@ -11,7 +11,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::camera::three;
-use deep_canvas::document::{elements_in, entries_in};
+use deep_canvas::canon::canonical_bytes;
+use deep_canvas::document::{elements_in, entries_in, DocShape};
+use deep_canvas::kinds::registry;
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
@@ -1187,6 +1189,19 @@ pub fn solve_doc(
     }
 }
 
+fn moved(was: Option<&Value>, now: Option<&Value>) -> bool {
+    if was == now {
+        return false;
+    }
+    let kinds = registry();
+    let kept = |at: Option<&Value>| {
+        let at = at.cloned().unwrap_or_else(|| json!({}));
+        let placed = json!({"items": {"placed": {"at": at}}});
+        canonical_bytes(&placed, &DocShape::new(&placed, &kinds)).ok()
+    };
+    kept(was) != kept(now)
+}
+
 /// A whole revision that moves an arranged item from where the last one had it breaks the item
 /// out of its arrangement, as a recipe instance's derived item breaks out: it joins the
 /// arrangement's `broken_out` and keeps the place the revision gives it. Earlier break-outs carry.
@@ -1203,9 +1218,9 @@ pub fn carry_break_outs(previous: Option<&Value>, doc: &mut Value) {
         out.extend(ids(before.and_then(|b| b.pointer("/params/broken_out"))));
         if let Some(prev) = previous {
             for m in ids(item.pointer("/params/items")) {
-                let was = prev.pointer(&format!("/items/{m}/at"));
+                let was = prev.pointer(&format!("/items/{m}"));
                 let now = items.get(&m).and_then(|i| i.get("at"));
-                if was.is_some() && was != now {
+                if was.is_some_and(|was| moved(was.get("at"), now)) {
                     out.insert(m);
                 }
             }

@@ -4,7 +4,8 @@
 //! a writer reads why a call was refused. A call to a frozen or closed session that would do
 //! nothing is refused with `session_frozen` or `session_closed`, never answered with success.
 
-use deep_canvas::document::{Issue, Patched};
+use deep_canvas::canon::canonical_bytes;
+use deep_canvas::document::{DocShape, Issue, Patched};
 use deep_canvas::registry::Sealed;
 use deep_canvas::schedule::{canonical, written_alike};
 use serde_json::{json, Map, Value};
@@ -197,12 +198,18 @@ pub fn session_call(call: &HubCall) -> Option<(&str, Call)> {
 
 /// Whether a patch's ops left every item they wrote with the content key it had: its canonical
 /// bytes.
-pub fn keys_unchanged(patched: &Patched, doc: &Value, sealed: &Sealed) -> bool {
+pub fn keys_unchanged(patched: &Patched, doc: &Value, sealed: &Sealed, minted: bool) -> bool {
+    let kept = |id: &str, item: &Value| {
+        let alone = json!({"items": {id: item}});
+        canonical_bytes(&alone, &DocShape::new(&alone, sealed.kinds_ref())).ok()
+    };
+    let alike = |a, b| canonical(a) == canonical(b) && !rewritten(a, b, sealed);
     patched
         .before
         .iter()
         .all(|(id, was)| match (was, doc["items"].get(id)) {
-            (Some(a), Some(b)) => canonical(a) == canonical(b) && !rewritten(a, b, sealed),
+            (Some(a), Some(b)) if minted => kept(id, a).is_some_and(|a| Some(a) == kept(id, b)),
+            (Some(a), Some(b)) => alike(a, b),
             (was, now) => was.is_none() && now.is_none(),
         })
 }

@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::{atomic::AtomicU32, Arc};
 use std::time::Instant;
 
-use deep_canvas::document::{canonical_in, check_costed, Expansion, Issue, Notice, Packs};
+use deep_canvas::document::{check_costed, Expansion, Issue, Notice, Packs};
 use deep_canvas::grammar::{Time, TimeContext};
 use deep_canvas::registry::{core_name, Sealed};
 use deep_canvas::schedule::{Options, Scheduler, Session as DocSession};
@@ -1637,6 +1637,7 @@ impl<'a> Hub<'a> {
         let mut skipped: Vec<String> = Vec::new();
         // The revision's expansions and its check's time (#306): the document's once it is current.
         let mut fresh: Option<(Vec<Expansion>, CheckTimes)> = None;
+        let mut kept = None;
         let (stamped, mut issues, diff) = match stamped {
             Err(issues) => (None, issues, None),
             Ok(mut doc) => {
@@ -1657,8 +1658,7 @@ impl<'a> Hub<'a> {
                 let rules_ms = timing.then(|| {
                     crate::packs::timings(&doc, &result, &self.startup.sealed, &self.packs)
                 });
-                let built = crate::packs::drawn(&doc, &result.expansions);
-                let (expansions, _) = &*fresh.insert((result.expansions, (check_ms, rules_ms)));
+                let (expansions, _) = fresh.insert((result.expansions, (check_ms, rules_ms)));
                 (notices, skipped) = self.drawn_notices(&doc, &show.doc, &result.notices);
                 blocked = self.blocked_in_claim(show, &result.notices);
                 let mut issues = crate::mixdown::score_plan::library_issues(&doc, result.issues);
@@ -1683,6 +1683,8 @@ impl<'a> Hub<'a> {
                     }
                 }
                 issues.extend(unreadable_handles(&doc, |h| self.can_read(&writer, h)));
+                kept = self.admit(&mut doc, expansions, crate::packs::sized, &mut issues);
+                let built = crate::packs::drawn(&doc, expansions);
                 // #238: the providers the document names run at its check, once per content key.
                 let rows = self.provided_rows(show, &built, &mut issues);
                 let off = crate::mech::follower_contact(&doc, &rows, &issues);
@@ -1792,11 +1794,7 @@ impl<'a> Hub<'a> {
                 &mut issues,
             )
         });
-        let hash = stamped
-            .as_ref()
-            .and_then(|d| canonical_in(d, &self.startup.sealed.kinds()).ok())
-            .map(|c| c.sha256)
-            .unwrap_or_default();
+        let hash = kept.as_ref().map_or_else(String::new, |k| k.sha256.clone());
 
         let mut reply = Map::new();
         if !notices.is_empty() {
@@ -1845,6 +1843,7 @@ impl<'a> Hub<'a> {
         if let Some(diff) = diff {
             diff_reply(diff, &mut reply);
         }
+        self.pictures.admitted = kept;
         // The checked revision becomes the session's current one; a snapshot is the session's
         // own frame at `t`.
         let doc = stamped.unwrap_or(Value::Null);

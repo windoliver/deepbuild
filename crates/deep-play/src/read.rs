@@ -69,19 +69,22 @@ pub fn item_value(
 
 pub fn default_value(sched: &Scheduler<'_>, s: &Session, id: &str, field: &str) -> Option<Value> {
     let drawn = s.document()?;
-    drawn.get("items")?.get(id)?;
-    let (named, rest) = match field.strip_prefix("params/") {
-        Some(param) => {
-            let (name, rest) = param.split_once('/').unwrap_or((param, ""));
-            (vec!["items", id, "params", name], rest)
-        }
-        None => (vec!["items", id, field], ""),
+    let item = drawn.get("items")?.get(id)?;
+    let steps: Vec<&str> = field.split('/').collect();
+    let whole = match steps[..] {
+        ["params" | "at", _, ..] => 2,
+        _ => 1,
     };
+    let (left_out, part) = steps.split_at(whole);
+    if at_field(item, &left_out.join("/")).is_some() {
+        return None;
+    }
     let shape = DocShape::new(drawn, sched.sealed.kinds_ref());
-    let whole = canonical_value(shape.default_at(&named)?, &NoShape).ok()?;
-    let value = match rest {
-        "" => &whole,
-        rest => at_field(&whole, rest)?,
+    let named = [&["items", id][..], left_out].concat();
+    let default = canonical_value(shape.default_at(&named)?, &NoShape).ok()?;
+    let value = match part {
+        [] => &default,
+        part => at_field(&default, &part.join("/"))?,
     };
     (!value.is_null()).then(|| value.clone())
 }

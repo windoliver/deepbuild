@@ -368,7 +368,10 @@ impl Hub<'_> {
         // The patch applies to the writer's layer as the load migrated it (#1960), so an op
         // names a param by its current name: the layer's pack-kind items take their migrated
         // kind and params first, and come back as stored when the patch doesn't commit.
-        let stored = pack_kinds::store_migrations(&mut shared.doc, &layer, &self.packs);
+        let mut stored = pack_kinds::store_migrations(&mut shared.doc, &layer, &self.packs);
+        if minted {
+            minted::write_defaults(&mut shared.doc, &patch, &self.startup.sealed, &mut stored);
+        }
         // An undo of a revision that deleted entries of this layer puts them back (#1801).
         let restores: Vec<(String, String, Value)> = undoing
             .and_then(|t| {
@@ -496,7 +499,7 @@ impl Hub<'_> {
         let envelope =
             added.is_some() || removed_entries.is_some() || patched.packs_before.is_some();
         let commits = self.scenario.planted == Some(Planted::NoOpCommits);
-        let same = keys_unchanged(&patched, &shared.doc, &self.startup.sealed);
+        let same = keys_unchanged(&patched, &shared.doc, &self.startup.sealed, minted);
         if undoing.is_none() && !envelope && !commits && same {
             take_back(shared, &patched);
             return Outcome::NoChange;
@@ -664,41 +667,8 @@ impl Hub<'_> {
                 return refused("over_quota", "items", &what);
             }
         }
-        // #1721: a minted document's revision is its session's too: what it draws is checked as a
-        // whole revision's is.
-        let mut form = None;
-        if minted {
-            let now = shared.doc.clone();
-            let drawn = expansions.as_deref().unwrap_or_default();
-            let (made, found) = self.form_of(&call.doc, &now, drawn, skipped, &issues);
-            let errors: Vec<Issue> = found
-                .into_iter()
-                .filter(|i| i.severity == "error")
-                .collect();
-            if !errors.is_empty() {
-                take_back(self.shared.get_mut(&call.doc).expect("open"), &patched);
-                return Outcome::Refused(errors);
-            }
-            form = Some(made);
-        }
-        let shared = self.shared.get_mut(&call.doc).expect("open");
         let achieved = patched.achieved(&shared.doc);
         let (undo, ids) = (patched.undo(&shared.doc), patched.ids.clone());
-        // A dry run returns what the commit would, and commits nothing.
-        if patch.get("dry_run") == Some(&json!(true)) {
-            take_back(shared, &patched);
-            reply.insert("dry_run".into(), json!(true));
-            return Outcome::Applied(Box::new(Applied {
-                rev: cur,
-                achieved,
-                cost,
-                undo: Vec::new(),
-                ids,
-                current_at: None,
-                carried: kept,
-                notices: self.notices_reply(&call.doc, &notices),
-            }));
-        }
         if shared.older.contains(&layer) {
             for (id, was) in store_migrations(&mut shared.doc, &layer) {
                 patched.before.entry(id).or_insert(Some(was));
@@ -718,8 +688,38 @@ impl Hub<'_> {
             }
             patched.before.insert(id.clone(), Some(was.clone()));
         }
+        // #1721: a minted document's revision is its session's too: what it draws is checked as a
+        // whole revision's is.
+        let mut admitted = None;
+        if minted {
+            let (doc, drawn) = (shared.doc.clone(), expansions.get_or_insert_default());
+            match self.admitted(&call.doc, doc, drawn, skipped, &issues) {
+                Ok(made) => admitted = Some(made),
+                Err(errors) => {
+                    take_back(self.shared.get_mut(&call.doc).expect("open"), &patched);
+                    return Outcome::Refused(errors);
+                }
+            }
+        }
+        let shared = self.shared.get_mut(&call.doc).expect("open");
+        // A dry run returns what the commit would, and commits nothing.
+        if patch.get("dry_run") == Some(&json!(true)) {
+            take_back(shared, &patched);
+            reply.insert("dry_run".into(), json!(true));
+            return Outcome::Applied(Box::new(Applied {
+                rev: cur,
+                achieved,
+                cost,
+                undo: Vec::new(),
+                ids,
+                current_at: None,
+                carried: kept,
+                notices: self.notices_reply(&call.doc, &notices),
+            }));
+        }
         let patch_id = patch["patch"].as_str().unwrap_or_default().to_string();
         let current_at = self.scenario.clock.map(|c| c.latch_from(checked));
+        let admitted = admitted.map(|made| made.into_shared(&mut shared.doc));
         let next = Rev {
             rev: next_rev,
             base_rev: base,
@@ -740,19 +740,20 @@ impl Hub<'_> {
                         fields.insert("packs".into(), packs.clone());
                         (fields, owners)
                     })
-                }),
+                })
+                .or_else(|| shared.requires_dropped(&admitted.as_ref()?.doc)),
             issues: Some(Rc::clone(&last))
                 .filter(|l| **l == issues)
                 .unwrap_or_else(|| Rc::new(issues)),
             // The check ran before the writer's layer was migrated and stored: `read` takes the
             // stored revision's notices when asked.
             notices: OnceCell::new(),
-            hash: OnceCell::new(),
+            hash: admitted.as_ref().map_or_else(OnceCell::new, minted::Admitted::hash),
             current_at,
         };
         if self.commit(&call.doc, next, session, &recorded_by(&call.via), &achieved) {
-            if let Some(form) = form {
-                self.adopt(&call.doc, form);
+            if let Some(made) = admitted {
+                self.adopt(&call.doc, made);
             }
             if let Some(expansions) = expansions {
                 let doc = &self.shared[&call.doc].doc;
@@ -793,6 +794,7 @@ impl Hub<'_> {
         } else {
             // Acknowledged as applied here, and never current: the writer hears on its next call.
             let shared = self.shared.get_mut(&call.doc).expect("open");
+            let _ = admitted.map(|made| made.into_shared(&mut shared.doc));
             take_back(shared, &patched);
             shared.lost.entry(writer.text()).or_default().push(patch_id);
         }

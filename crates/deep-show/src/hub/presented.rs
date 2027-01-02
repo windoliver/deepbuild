@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 
-use deep_canvas::document::entries_in;
+use deep_canvas::document::{canonical_in, entries_in, Canonical};
 use deep_canvas::scope::PickTarget;
 use deep_canvas_marks::look::Look;
 use deep_play::drawing::changes_next;
@@ -24,6 +24,7 @@ type SceneOf = (u64, String, [Value; 3], usize);
 #[derive(Default)]
 pub(crate) struct Pictures<'s> {
     layers: RefCell<LayerPictures>,
+    pub(crate) admitted: Option<Canonical>,
     pub(super) opened: RefCell<Option<(Scheduler<'s>, DocSession)>>,
     pub(super) renderer: RefCell<Option<Renderer>>,
 }
@@ -33,6 +34,7 @@ impl Pictures<'_> {
         let opened = self.opened.into_inner();
         Pictures {
             layers: self.layers,
+            admitted: self.admitted,
             opened: RefCell::new(opened.map(|(sched, session)| (sched.on(sealed), session))),
             renderer: self.renderer,
         }
@@ -210,8 +212,11 @@ impl Hub<'_> {
     /// hash it names; and every layer on screen on its panel, back to front, as the app draws them.
     pub fn presented_revision(&self, doc: &str, scale: f64) -> Option<Value> {
         let row = self.current(doc)?;
-        let kinds = self.startup.sealed.kinds();
-        let canonical = canonical_in(&row.doc, &kinds).ok()?;
+        let admitted = self.pictures.admitted.as_ref();
+        let canonical = match admitted.filter(|kept| kept.sha256 == row.hash) {
+            Some(kept) => Cow::Borrowed(kept),
+            None => Cow::Owned(canonical_in(&row.doc, self.startup.sealed.kinds_ref()).ok()?),
+        };
         let hash = evidence::put(&self.scenario.evidence, canonical.bytes.as_bytes()).ok()?;
         let items: Vec<&String> = row.doc["items"].as_object()?.keys().collect();
         let panel = self.scenario.docs.get(doc)?;
