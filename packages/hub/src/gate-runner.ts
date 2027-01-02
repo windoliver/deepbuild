@@ -1217,6 +1217,7 @@ export class GateRunner {
    */
   idle(session: string, facts: { background: number; crons: number }): void {
     if (facts.background || facts.crons) return;
+    this.backgroundEnded(session);
     if (this.o.plant !== 'holds-every-loop-check') this.release(session, (h) => h.record.reason === 'cron', 'loop_paused');
   }
   /** The session ended, and its wake-ups and cron jobs with it: no prompt comes, so everything it held starts. */
