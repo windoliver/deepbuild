@@ -1,0 +1,9 @@
+{
+  "servo": { "repo": null, "commit": null, "path": null, "sha256": null, "license": "MIT", "from": "step" },
+  "usd-brep box": { "repo": null, "commit": null, "path": null, "sha256": null, "from": "brep" },
+  "usd-brep plate with a hole": { "repo": null, "commit": null, "path": null, "sha256": null, "from": "brep", "dimensions_mm": null },
+  "usd-brep cylinder seam": { "repo": null, "commit": null, "path": null, "sha256": null, "from": "brep" },
+  "usd-brep sphere seam": { "repo": null, "commit": null, "path": null, "sha256": null, "from": "brep" },
+  "usd-brep torus seam": { "repo": null, "commit": null, "path": null, "sha256": null, "from": "brep" },
+  "occt sample shapes": { "repo": null, "commit": null, "path": null, "sha256": null, "from": "brep" }
+}

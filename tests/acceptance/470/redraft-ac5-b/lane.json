@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; the test file starts a real hub under /tmp/dh470-* that installs packages/jobs/asset-tools and two stub plug-ins and runs their job tools through the supervisor, and it may build deep-hook with cargo", "timed": [], "slow": ["ac5-inside-out.test.ts"] }

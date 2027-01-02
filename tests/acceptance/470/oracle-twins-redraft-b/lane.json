@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "shared: the Vitest worker runs the judge's synthetic outputs together in memory in the acceptance folder's own lane; pure tests, no process, no file written",
+  "timed": [],
+  "slow": []
+}
