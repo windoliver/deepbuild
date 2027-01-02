@@ -447,6 +447,7 @@ pub fn moves(entry: &Value) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cues::lower_in;
 
     #[test]
     fn each_rule_has_a_planted_entry_that_breaks_it_alone() {
@@ -510,5 +511,24 @@ mod tests {
         for params in [json!({"center": [0, 0], "r": 20}), json!({"r": 20})] {
             assert_eq!(landed(params.clone()), Ok(json!(0.35)), "{params}");
         }
+    }
+
+    #[test]
+    fn a_cue_starts_where_a_driver_that_reads_a_default_left_out_puts_its_target() {
+        let mut doc = document(1);
+        doc["items"]["cam"] = json!({"id": "cam", "kind": "camera@1", "name": "Cam",
+            "order": "a8", "params": {"projection": "perspective"}});
+        doc["drivers"] = json!({"push": {"target": "items/a/at/pos/0", "expr": "angle + 5",
+            "vars": {"angle": "items/cam/params/fov"}}});
+        let cue = json!({"id": "go", "targets": ["a"], "span": "1s", "set": {"at/pos/0": 300}});
+        let list = json!({"id": "list", "kind": "cues@1", "name": "List", "order": "z0",
+            "params": {"cues": [cue]}});
+        let items = doc["items"].as_object().cloned().unwrap_or_default();
+        let kinds = deep_canvas::kinds::registry();
+        let expanded = lower_in((&doc, Some(&kinds)), &items, "list", &list, &|_| None, None);
+        let channels = expanded.expect("the list expands").sections["channels"].take();
+        let mut written = channels.as_object().into_iter().flatten();
+        let (_, channel) = written.next().expect("the cue's channel");
+        assert_eq!(channel["keys"]["k0000"]["value"].as_f64(), Some(45.0));
     }
 }
