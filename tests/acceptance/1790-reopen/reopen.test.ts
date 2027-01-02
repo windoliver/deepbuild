@@ -23,7 +23,7 @@ afterEach(async () => {
 describe('a document opened by a fresh hub with the network denied', () => {
   it('#1790.6ede9a9b with its one physics.bake entry removed, a copy of closure.scene opens with document.closure PASS, the outputs and content keys it had before the restart, 0 fetches and 0 job runs', async () => {
     requireNetworkDenial();
-    shows.bin(CLEAN);
+    const bin = shows.bin(CLEAN);
     const world = await openWorld();
     server = await startPackServer(certs(), join(world.tmp, 'packs.sock'));
     await installStubMesh(world);
@@ -32,7 +32,7 @@ describe('a document opened by a fresh hub with the network denied', () => {
     await installPacks(world);
     await showFirstRevision(world, document);
 
-    const before = await evaluate(world, document);
+    const before = await evaluate(world, document, { bin, network: 'open' });
     const closureBefore = await closureRow(world);
     expect(closureBefore['result'], `document.closure passes before the restart: ${show(closureBefore)}`).toBe('PASS');
     const jobRunsBefore = await stubRunsStarted(world);
@@ -42,7 +42,7 @@ describe('a document opened by a fresh hub with the network denied', () => {
     removeKeptBake(world, before.kept);
     await startHubReachingOnly(world, server, certs().ca);
 
-    const after = await evaluate(world, document);
+    const after = await evaluate(world, document, { bin, network: 'denied' });
     const closureAfter = await closureRow(world);
     const jobRuns = await stubRunsStarted(world) - jobRunsBefore;
     expect(closureAfter['result'], `document.closure passes after the restart: ${show(closureAfter)}`).toBe('PASS');
