@@ -1063,7 +1063,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                 break;
             }
             var b = mat_bsdf(m, g.tint);
-            if scattered > 0u && params.path.w == 0u && (row.flags & I_CAUSTIC) == 0u {
+            if scattered > 0u && params.path.w == 0u {
                 regularize(&b);
             }
             b.fh = 2.0 * group_pair(pseed, sample, g0 + 4u).x - 1.0;
