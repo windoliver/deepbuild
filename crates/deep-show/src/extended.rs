@@ -176,6 +176,25 @@ pub(crate) fn drawn_from<'a>(
     records.iter().copied().filter(drawn).collect()
 }
 
+pub(crate) fn is_given_as_words(
+    doc: &Value,
+    path: &str,
+    packs: &deep_canvas::document::packs::Resolved<'_>,
+) -> bool {
+    let steps: Vec<&str> = path.split('/').collect();
+    let set = set_by_a_variant(doc, &steps);
+    let as_words = |steps: &[&str]| {
+        let at = (2..steps.len()).find(|&at| steps[at] == "params")?;
+        let kind = value_at(doc, &steps[..at])?["kind"].as_str()?;
+        let (_, recipe) = packs.recipe(kind)?;
+        let input = recipe.inputs.get(*steps.get(at + 1)?)?;
+        Some(input.ty != "asset")
+    };
+    as_words(&steps)
+        .or_else(|| as_words(&set?))
+        .unwrap_or(false)
+}
+
 /// Every hash a document names, with the item that names it ("" for the envelope) and its path:
 /// each item's by hash, and each envelope asset record's, all of them or (`all` false) only those
 /// an item or the envelope's look names by the record's name, which the document draws from. A

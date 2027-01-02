@@ -6,10 +6,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub use deep_canvas::canon::sha256_hex;
+use deep_canvas::document::packs::resolve;
 use deep_canvas::document::Issue;
 use serde_json::Value;
 
-use crate::extended::{drawn_from, files_by_hash, records_by_hash};
+use crate::extended::{drawn_from, files_by_hash, is_given_as_words, records_by_hash};
 
 pub(crate) fn file_of(root: &Path, sha: &str) -> PathBuf {
     root.join(&sha[..2]).join(&sha[2..])
@@ -155,6 +156,8 @@ impl crate::hub::Hub<'_> {
             missing.remove(sha);
         }
         let by_hash = files_by_hash(doc).into_iter();
+        let packs = resolve(doc, &self.packs, None, &mut Vec::new());
+        let by_hash = by_hash.filter(|(path, _)| !is_given_as_words(doc, path, &packs));
         named.extend(by_hash.filter(|(_, sha)| missing.remove(sha)));
         let what = "the evidence store holds no whole file with this sha256 (files named only inside another file are not checked)";
         named.retain(|(_, sha)| !crate::maps::embedded(doc, sha, root));
