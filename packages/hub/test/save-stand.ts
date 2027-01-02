@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openEvidenceStore } from '@deepbuild/evidence';
 import { openRecord, type Connection, type EventInput, type RecordStore } from '@deepbuild/record';
-import { docSpec } from '../src/doc-checks.js';
+import { docSpec, type Revision } from '../src/doc-checks.js';
 import { HubCanvas } from '../src/hub-canvas.js';
 import { Libraries } from '../src/libraries.js';
 import { rootOf } from '../src/paths.js';
@@ -19,7 +19,7 @@ export const BOARD = {
   assets: { image: { sha256: createHash('sha256').update(IMAGE).digest('hex'), license: { id: 'cc0', terms: 'CC0 1.0', shareable: true, credit: 'a hub test' } } },
   items: { card: { id: 'card', kind: 'rect@1', name: 'Card', order: 'a0', params: { box: [0, 0, 40, 40], paint: { fill: { role: 'ink' } } } } },
 };
-const VALID = docSpec({ kind: 'document.validate', doc: DOC, input: {} }, undefined);
+const validOf = (at: Revision | undefined) => docSpec({ kind: 'document.validate', doc: DOC, input: {} }, at);
 
 type Append = (record: RecordStore, connection: Connection, input: EventInput) => Promise<unknown>;
 interface Held { reached: Promise<void>; finish: () => void; fail: (error: Error) => void }
@@ -77,7 +77,7 @@ export async function hubAt(dir: string, documents: 'writable' | 'unwritable aft
     show: (doc = DOC, document: object = BOARD) => canvas.show(AGENT, { doc, document, include: ['issues'] }),
     revisions: async () => (await record.read({ after: 0, kinds: ['doc.patched'] })).map((event) => event.evidence),
     settled: () => Promise.all(left),
-    checked: () => canvas.documentCheck({ run: 'run:1', check: 'valid', claim: 'claim:1' }, VALID),
+    checked: (at?: Revision) => canvas.documentCheck({ run: 'run:1', check: 'valid', claim: 'claim:1' }, validOf(at)),
     close: async () => { canvas.close(); await record.close(); },
   };
 }

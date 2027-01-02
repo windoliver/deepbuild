@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { CheckKinds } from '../src/checks-port.js';
 import { docSpec, PLAYTEST_PLUGIN } from '../src/doc-checks.js';
 import { PlayedChecks } from '../src/played-checks.js';
@@ -72,6 +72,26 @@ it('while a later revision could not be saved, a check of the document is of tha
   expect((await w.canvas.docRevision(DOC))?.rev).toBe(3);
   const saved = await w.checked();
   expect(saved.outcome, saved.stdout).toBe('passed');
+}), 60_000);
+
+it('a check asked of a later revision that could not be saved stays blocked after the canvas core starts again and holds only the saved one', () => whileTheFirstSyncWaits(async (w) => {
+  await w.show();
+  w.finish();
+  await w.settled();
+  const second = w.holdTheNextSync();
+  expect((await w.show(DOC, { ...BOARD, title: 'A board, changed' })).rev).toBe(2);
+  second.fail(Error('the disk is gone'));
+  await w.settled();
+  const lost = await w.canvas.docRevision(DOC);
+  expect(lost?.rev).toBe(2);
+
+  w.canvas.close();
+  await vi.waitFor(async () => expect((await w.show(OTHER)).outcome).toBe('presented'), { timeout: 30_000, interval: 50 });
+  const held = await w.checked();
+  expect(held.evidence[0], 'the core that started again holds the saved revision').toContain(`doc:${DOC}@1 `);
+  const checked = await w.checked(lost);
+  expect(checked.outcome, checked.stdout).toBe('missing');
+  expect(checked.failures[0]?.message).toContain('revision_unrecorded');
 }), 60_000);
 
 it('a revision that could not be saved is not played: its played check is blocked, never failed, also once a later one is saved, which is played', () => whileTheFirstSyncWaits(async (w) => {
