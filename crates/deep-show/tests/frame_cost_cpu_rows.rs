@@ -292,6 +292,42 @@ fn a_board_with_no_camera_reads_its_logic_rows_and_its_marks_pass() {
 }
 
 #[test]
+fn a_figure_with_no_3d_mark_that_requires_scene3d_reads_its_particles_pass_as_a_row_of_its_own() {
+    let root = Store::new("frame-cost-puffs");
+    let figure = json!({"format": 1, "profile": "scene", "title": "Puffs",
+        "description": "Full-frame puffs before an orthographic camera, with no 3D mark.", "size": [320, 180],
+        "camera": "cam", "requires": {"modules": {"scene3d": "^1", "effects": "^1"}},
+        "transport": {"span": "2s", "frame_rate": [60, 1]},
+        "items": {
+            "cam": {"id": "cam", "name": "cam", "order": "a0", "kind": "camera@1",
+                    "params": {"projection": "orthographic", "target": [0, 0, 0],
+                               "orbit": {"azimuth": 0, "elevation": 0, "distance": 20}, "view_width": 8}},
+            "puffs": {"id": "puffs", "name": "puffs", "order": "b0", "kind": "particles@1", "at": {"pos": [0, 0, 0]},
+                      "params": {"count": 4, "emit": {"shape": "point", "bursts": [{"t": 0, "count": 4}]},
+                                 "life": [100, 100], "size": 600, "opacity": 0.1, "color": [{"at": 0, "role": "accent"}],
+                                 "motion": {"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}},
+                                 "draw": "puff", "resolution": "full", "seed": 5876}}}});
+    let mut read = frame_cost(None);
+    read["trace"] = json!(true);
+    let all = replies(&root, &[figure], vec![read]);
+    let (shown, reply) = (&all[0], &all[1]);
+    assert_eq!(shown["outcome"], "presented", "{shown}");
+    assert_eq!(reply["status"], "MEASURED", "{reply}");
+    let rows = reply["rows"].as_array().expect("rows").clone();
+    let pass = row(&rows, "pass", "effects.particles");
+    assert!(pass["gpu_ms"].as_f64().is_some_and(|ms| ms > 0.0), "{pass}");
+    let sha = reply["trace"].as_str().expect("a trace hash");
+    let trace: Value = serde_json::from_slice(&common::kept(&root.0, sha)).expect("trace JSON");
+    let spans = trace["traceEvents"]
+        .as_array()
+        .expect("events")
+        .iter()
+        .filter(|e| e["cat"] == "pass" && e["name"] == "effects.particles")
+        .count();
+    assert_eq!(spans, 30, "one particles pass span a frame of the window");
+}
+
+#[test]
 fn a_read_of_the_held_tracks_hash_measures_it_and_another_hash_is_blocked_naming_it() {
     let root = Store::new("frame-cost-track");
     let load = json!({"call": "track", "doc": DOC, "load": []});

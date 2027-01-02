@@ -17,7 +17,8 @@ import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from
 import { budgetsText } from '../scripts/budget-tasks.mjs';
 import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, BOX_VERTICES, ballVertices, sceneDoc, unlayered } from './effects-scene.mjs';
 import { costsFit, drawReading as at, fitDraws, fitPass, frameShares } from './pass-fit.mjs';
-import { DRAWS_SIZE, PASS_SIZES, passTerms } from './pass-terms.mjs';
+import { DRAWS_SIZE, PASS_SIZES, trafficTerms } from './pass-terms.mjs';
+import { costsCovered, priceCovered } from './particles-covered.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB96D0000000000000000001';
@@ -240,10 +241,6 @@ function guardOf(dir, doc, look) {
   return guard;
 }
 
-function trafficTerms(pass, rw, fixed, runs) {
-  return passTerms({ pass, rw_bytes_per_px: rw, readings: runs.map(({ size, times }) => ({ size, ns: (times[pass] ?? 0) - fixed })) });
-}
-
 function guarded(passes, scenes, refused) {
   const failed = scenes.filter((s) => s.guard.fails.length > 0 && planted() !== 'writes_unguarded_terms');
   return passes.filter((pass) => {
@@ -309,6 +306,7 @@ workloads.costs = () => {
           const { ns_per_pass } = fitPass({ px: 256 * 256, ns: fxSmall.times[pass] }, { px: 1024 * 1024, ns: fxLarge.times[pass] });
           terms[pass] = { ns_per_pass, bytes_per_px: EFFECT_BYTES[pass], ...trafficTerms(pass, EFFECT_RW_BYTES[pass], ns_per_pass, fxSized) };
         }
+        readings.covered = priceCovered(run, dir, terms);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -324,6 +322,8 @@ workloads.costs = () => {
   }
   console.log(JSON.stringify(report));
 };
+
+workloads['costs-covered'] = () => costsCovered(run, COSTS);
 
 workloads['costs-fit'] = () => costsFit({ costs: COSTS, planted: planted() });
 

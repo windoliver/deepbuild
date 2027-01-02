@@ -554,6 +554,7 @@ pub struct Pass {
     pub declared: Option<crate::cost::Terms>,
     pub on: Option<PassOn>,
     pub spread: Option<Spread>,
+    pub covers: Option<fn(&Value) -> f64>,
 }
 
 /// A document check kind a canvas module registers, which joins the core's in the document
@@ -934,20 +935,6 @@ impl Registrar {
         if let Some(last) = self.fixtures.last_mut() {
             last.assets = assets;
         }
-        self
-    }
-
-    pub fn pass(&mut self, name: &str, place: &str) -> &mut Self {
-        self.passes.push(Pass {
-            name: name.into(),
-            place: place.into(),
-            kind: String::new(),
-            shader: "",
-            steps: Vec::new(),
-            declared: None,
-            on: None,
-            spread: None,
-        });
         self
     }
 

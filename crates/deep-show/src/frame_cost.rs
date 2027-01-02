@@ -327,7 +327,7 @@ impl Hub<'_> {
         let track = &track.cloned().collect::<Vec<Value>>()[..];
         let size = crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)));
         let written = self.expanded(doc).into_owned();
-        let board = (!deep_canvas_scene3d::scene::has_3d(&written)).then_some(written);
+        let board = (!crate::probe::draws_3d(&written)).then_some(written);
         let doc = self.export_form(doc);
         let entries = track.iter().filter(|e| reads(&doc, e)).cloned();
         let mut doc = with_track(&doc, &entries.collect::<Vec<_>>());

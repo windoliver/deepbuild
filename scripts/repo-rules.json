@@ -2325,6 +2325,10 @@
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader for this crate's tests that shape text; test-only."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #5876: the motion module sealed beside scene3d and effects in this crate's tests that price the particles pass by its sprites' covered pixels; test-only, already in the workspace tree."
         }
       }
     },
