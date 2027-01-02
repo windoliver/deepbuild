@@ -576,12 +576,13 @@ class DeepPlayer extends HTMLElement {
     const id = sound.asked++;
     const heard = await new Promise((done) => {
       sound.asks.set(id, done);
-      sound.node.port.postMessage({ ask: id, pcm: ask.pcm, mix: ask.mix });
+      sound.node.port.postMessage({ ask: id, pcm: ask.pcm, mix: ask.mix, blocks: ask.blocks });
     });
     sound.asks.delete(id);
     p.audio = { underruns: heard.underruns, sample_rate: sound.rate, files: sound.files };
     if (ask.pcm) p.pcm = { ...ask.pcm, channels: sound.files[ask.pcm.file]?.channels, f32le: base64(heard.f32le) };
     if (ask.mix) p.mix = heard.f32le ? { ...ask.mix, f32le: base64(heard.f32le) } : null;
+    if (ask.blocks) p.blocks = heard.blocks && JSON.parse(new TextDecoder().decode(heard.blocks));
   }
 
   #gpuRaised() {
@@ -1238,9 +1239,7 @@ class DeepPlayer extends HTMLElement {
       this.#join.setAttribute('style', 'position:fixed;left:12px;bottom:12px;max-width:560px;padding:10px 12px;background:#1b1b20;color:#e8e8ec;border:1px solid #55555f;border-radius:6px');
       const text = document.createElement('p');
       text.setAttribute('style', 'margin:0 0 8px');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = 'Join';
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Join' });
       // Only a person's click joins: an event a script dispatched carries no user activation and is left alone.
       button.addEventListener('click', (e) => { if (e.isTrusted && navigator.userActivation?.isActive !== false) this.#joinMatch(false); });
       const find = Object.assign(document.createElement('button'), { type: 'button' });

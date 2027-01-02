@@ -248,15 +248,66 @@ pub(super) fn audio_max(job: &Job) -> Result<u64, Value> {
     }
 }
 
+#[derive(Clone, Copy)]
+enum By<'d> {
+    Strip(&'d str),
+    Spawn(&'d str),
+}
+
+impl By<'_> {
+    fn id(&self) -> &str {
+        match self {
+            By::Strip(id) | By::Spawn(id) => id,
+        }
+    }
+
+    fn path(&self) -> String {
+        match self {
+            By::Strip(id) => format!("strips/{id}/src"),
+            By::Spawn(id) => format!("spawns/{id}/play"),
+        }
+    }
+}
+
+impl std::fmt::Display for By<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            By::Strip(id) => write!(f, "the strip {id}"),
+            By::Spawn(id) => write!(f, "the spawn {id}"),
+        }
+    }
+}
+
+fn played<'d>(
+    strips: &'d Map<String, Value>,
+    spawns: &'d Map<String, Value>,
+) -> Vec<(By<'d>, Option<&'d str>)> {
+    let mut played: Vec<_> = (strips.iter())
+        .map(|(id, strip)| (By::Strip(id), strip_asset(strip)))
+        .collect();
+    for (id, spawn) in spawns {
+        let templates: Vec<&Value> = match &spawn["play"] {
+            Value::Array(takes) => takes.iter().map(|take| &take["template"]).collect(),
+            template => vec![template],
+        };
+        let templates = templates.into_iter();
+        played.extend(templates.map(|t| (By::Spawn(id), strip_asset(t))));
+    }
+    played.dedup_by(|a, b| a.0.id() == b.0.id() && a.1 == b.1);
+    played
+}
+
 impl Hub<'_> {
-    fn sound_of(&mut self, strip: &str, sha: &str) -> Result<Result<Sound, Value>, Value> {
+    fn sound_of(&mut self, by: By<'_>, sha: &str) -> Result<Result<Sound, Value>, Value> {
         let root = self.scenario.evidence.clone();
         let bytes = crate::evidence::read(&root, sha).ok_or_else(|| {
-            json!({"outcome": "refused", "code": "asset_missing", "path": format!("strips/{strip}/src"), "sha256": sha,
-                "why": format!("the document names {sha} at strips/{strip}/src, which the store doesn't hold")})
+            let path = by.path();
+            json!({"outcome": "refused", "code": "asset_missing", "path": path, "sha256": sha,
+                "why": format!("the document names {sha} at {path}, which the store doesn't hold")})
         })?;
+        let item = by.id();
         let refuse =
-            |code: &str, why: String| json!({"item": strip, "code": code, "file": sha, "why": why});
+            |code: &str, why: String| json!({"item": item, "code": code, "file": sha, "why": why});
         if self.planted(Planted::Export(Guard::WebSkipsWorkerDecode)) {
             return Ok(Ok(Sound {
                 sha: sha.to_string(),
@@ -281,7 +332,7 @@ impl Hub<'_> {
         Ok(Err(match r["code"].as_str() {
             Some("sound_format") if codec == "none" => refuse(
                 "web.strip",
-                format!("the strip {strip} plays media the bundle can't carry decoded"),
+                format!("{by} plays media the bundle can't carry decoded"),
             ),
             Some("sound_format") if self.planted(Planted::Export(Guard::WebPassesMp3)) => {
                 return Ok(Ok(Sound {
@@ -293,7 +344,7 @@ impl Hub<'_> {
             Some("sound_format") => {
                 let mut refusal = refuse(
                     "web.audio_format",
-                    format!("the strip {strip} plays the file {sha} in {codec}; the web player decodes only FLAC and Opus beside WAV and AIFF PCM, so transcode it to FLAC"),
+                    format!("{by} plays the file {sha} in {codec}; the web player decodes only FLAC and Opus beside WAV and AIFF PCM, so transcode it to FLAC"),
                 );
                 refusal["codec"] = json!(codec);
                 refusal["fix"] = json!("transcode to FLAC");
@@ -302,12 +353,16 @@ impl Hub<'_> {
             Some(code) => refuse(
                 "web.audio_undecoded",
                 format!(
-                    "the strip {strip} plays the file {sha}, which the decode worker doesn't decode whole: {}",
+                    "{by} plays the file {sha}, which the decode worker doesn't decode whole: {}",
                     r["why"].as_str().unwrap_or(code)
                 ),
             ),
-            None => return Err(json!({"outcome": "failed", "code": "web.sound_unread", "file": sha,
-                "why": reply["error"].as_str().unwrap_or("the decode worker gave no answer")})),
+            None => {
+                return Err(
+                    json!({"outcome": "failed", "code": "web.sound_unread", "file": sha,
+                "why": reply["error"].as_str().unwrap_or("the decode worker gave no answer")}),
+                )
+            }
         }))
     }
 
@@ -318,25 +373,25 @@ impl Hub<'_> {
         refused: &mut Vec<Value>,
     ) -> Result<Option<Carried>, Value> {
         let folded = deep_canvas_media::doc::with_strip_items(doc);
-        let Some(strips) = folded
-            .get("strips")
-            .and_then(Value::as_object)
-            .filter(|s| !s.is_empty())
-        else {
+        let none = Map::new();
+        let held = |key: &str| folded.get(key).and_then(Value::as_object).unwrap_or(&none);
+        let (strips, spawns) = (held("strips"), held("spawns"));
+        let placed = folded.get("scene").is_some_and(Value::is_object) && !spawns.is_empty();
+        if strips.is_empty() && !placed {
             return Ok(None);
-        };
+        }
         let cap = audio_max(job)? * MIB;
         let mut sounds: Vec<Sound> = Vec::new();
-        for (id, strip) in strips {
-            let Some(sha) = strip_asset(strip).filter(|s| s.len() == 64) else {
-                refused.push(json!({"item": id, "code": "web.strip",
-                    "why": format!("the strip {id} plays media the bundle can't carry decoded")}));
+        for (by, asset) in played(strips, spawns) {
+            let Some(sha) = asset.filter(|s| s.len() == 64) else {
+                refused.push(json!({"item": by.id(), "code": "web.strip",
+                    "why": format!("{by} plays media the bundle can't carry decoded")}));
                 continue;
             };
             if sounds.iter().any(|s| s.sha == sha) {
                 continue;
             }
-            match self.sound_of(id, sha)? {
+            match self.sound_of(by, sha)? {
                 Ok(sound) => sounds.push(sound),
                 Err(refusal) => refused.push(refusal),
             }
@@ -416,13 +471,24 @@ impl Hub<'_> {
         }
         self.inline_occurrences(&mut form, &job.track)
             .map_err(|i| json!({"outcome": "refused", "code": i.code, "issues": [i.to_json()]}))?;
-        let mix = self.mix_of(&form)?;
+        let (mix, extra, planning) = self.mix_with(&form)?;
+        let voices: Vec<Value> = (extra.get("voices").and_then(Value::as_array))
+            .into_iter()
+            .flatten()
+            .zip(&planning.voiced)
+            .map(|(v, strip)| {
+                json!({"strip": strip, "spawn": v["spawn"], "occurrence": v["occurrence"]})
+            })
+            .collect();
         let sources = &self.gate.sources;
         let named = plan::write(&mix, &|source| {
             (sources.iter())
                 .find(|(_, held)| Arc::ptr_eq(held, source))
                 .map(|(sha, _)| sha.clone())
         });
-        Ok(named.map(|plan| (plan.to_string().into_bytes(), mix.rate)))
+        Ok(named.map(|mut plan| {
+            plan["voices"] = json!(voices);
+            (plan.to_string().into_bytes(), mix.rate)
+        }))
     }
 }

@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use deep_canvas_media::mix::{Layout, Planted, Player, Samples, Source};
 use deep_canvas_media::{plan, FLICKS};
+use serde_json::{json, Value};
 
 pub const KEPT_SECONDS: i64 = 8;
 
@@ -29,6 +30,7 @@ pub fn held(file: &[u8]) -> Result<Vec<u8>, String> {
 pub struct Kernel {
     sources: BTreeMap<String, Arc<Source>>,
     player: Option<Player>,
+    voices: Value,
     rate: i64,
     at: i64,
     kept: VecDeque<(i64, Vec<f32>)>,
@@ -73,13 +75,14 @@ impl Kernel {
     }
 
     pub fn plan(&mut self, text: &[u8]) -> Result<(), String> {
-        let plan =
+        let mut plan: Value =
             serde_json::from_slice(text).map_err(|e| format!("the mix plan isn't JSON: {e}"))?;
         let mix = plan::read(&plan, &|name| self.sources.get(name).cloned())?;
         self.rate = mix.rate;
         let mut player = Player::new(Arc::new(mix), Planted::default());
         player.seek(0);
         self.player = Some(player);
+        self.voices = plan["voices"].take();
         self.at = 0;
         self.kept.clear();
         Ok(())
@@ -126,6 +129,21 @@ impl Kernel {
             }
         }
         &self.out
+    }
+
+    pub fn blocks(&self, from: i64, to: i64) -> Option<Value> {
+        let player = self.player.as_ref()?;
+        let spans = [(from, to)];
+        let (mut voiced, mut voices) = (Vec::new(), Vec::new());
+        for v in self.voices.as_array().into_iter().flatten() {
+            let strip = v["strip"].as_str().unwrap_or_default();
+            voiced.push(strip.to_string());
+            if let Some(blocks) = player.voice_rows(strip, &spans) {
+                let (spawn, occurrence) = (&v["spawn"], &v["occurrence"]);
+                voices.push(json!({"spawn": spawn, "occurrence": occurrence, "blocks": blocks}));
+            }
+        }
+        Some(json!({"emitters": player.emitter_rows(&voiced, &spans), "voices": voices}))
     }
 
     pub fn kept(&self, from: i64, frames: usize) -> Option<Vec<f32>> {
@@ -242,6 +260,14 @@ mod wasm {
     }
 
     #[no_mangle]
+    pub extern "C" fn deep_sound_blocks(from: f64, to: f64) -> u64 {
+        match KERNEL.with(|k| k.borrow().blocks(from as i64, to as i64)) {
+            Some(rows) => give(rows.to_string().into_bytes(), false),
+            None => give(Vec::new(), true),
+        }
+    }
+
+    #[no_mangle]
     pub extern "C" fn deep_sound_kept(from: f64, frames: u32) -> u64 {
         match KERNEL.with(|k| k.borrow().kept(from as i64, frames as usize)) {
             Some(samples) => give(floats(samples), false),
@@ -314,5 +340,54 @@ mod tests {
         );
         assert_eq!(sought.kept(0, 480), None, "a span before the seek");
         assert_eq!(played.samples("stem", 10, 2).len(), 4);
+    }
+
+    #[test]
+    fn a_plans_emitters_and_voices_answer_their_block_rows_each_under_its_own_name() {
+        let mut k = kernel();
+        let bits = f64::to_bits;
+        let still = |at: f64| json!([[0, bits(at), false]]);
+        let strip = |id: &str, heard_as: &str, metres: f64| {
+            json!({"id": id, "source": "stem", "start": 0, "in": 0, "out": FLICKS, "rate": [1, 1],
+                "ramp": null, "gain": bits(0.0), "pan": bits(0.0), "fade_in": null, "fade_out": null,
+                "looped": false, "span": FLICKS, "bus": 0, "disabled": [],
+                "emitter": {"id": heard_as, "air": null, "ear": 0, "yaw": null,
+                    "path": [still(metres), still(0.0), still(0.0)],
+                    "distance": {"model": "inverse", "ref": bits(1.0), "max": bits(10_000.0), "rolloff": bits(1.0)},
+                    "cone": {"inner": bits(360.0), "outer": bits(360.0), "outer_gain": bits(0.0)}}})
+        };
+        let master = json!({"id": "master", "gain": bits(0.0), "pan": bits(0.0), "mute": false,
+            "out": null, "processors": [], "sends": [], "duck": null});
+        let ear = json!({"at": [bits(0.0), bits(0.0), bits(0.0)], "right": [bits(1.0), bits(0.0), bits(0.0)]});
+        let plan = json!({"rate": 48_000, "buses": [master], "ears": [ear],
+            "strips": [strip("engine", "kart", 2.0), strip("horn.0", "horn.0", -4.0)],
+            "voices": [{"strip": "horn.0", "spawn": "horn", "occurrence": 3}]});
+        k.plan(plan.to_string().as_bytes()).unwrap();
+        let block = 128 * FLICKS / 48_000;
+        let got = k.blocks(block, 3 * block).unwrap();
+        let read = |rows: &Value| -> Vec<(i64, f64, f64)> {
+            (rows.as_array().unwrap().iter())
+                .map(|r| {
+                    let n = |key: &str| r[key].as_f64().unwrap();
+                    (r["t"].as_i64().unwrap(), n("gain"), n("pan").round())
+                })
+                .collect()
+        };
+        assert_eq!(
+            read(&got["emitters"]["kart"]),
+            [(block, 0.5, 1.0), (2 * block, 0.5, 1.0)]
+        );
+        assert_eq!(got["emitters"].as_object().unwrap().len(), 1);
+        let voices = got["voices"].as_array().unwrap();
+        assert_eq!(voices.len(), 1);
+        assert_eq!(
+            (&voices[0]["spawn"], &voices[0]["occurrence"]),
+            (&json!("horn"), &json!(3))
+        );
+        assert_eq!(
+            read(&voices[0]["blocks"]),
+            [(block, 0.25, -1.0), (2 * block, 0.25, -1.0)]
+        );
+        assert_eq!(Kernel::default().blocks(0, block), None, "no plan is held");
     }
 }

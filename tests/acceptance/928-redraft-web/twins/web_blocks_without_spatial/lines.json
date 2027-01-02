@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/export/web_sound.rs": [
+    {
+      "find": [
+        "        let (mix, extra, planning) = self.mix_with(&form)?;"
+      ],
+      "wrong": [
+        "        let (mut mix, extra, planning) = self.mix_with(&form)?;",
+        "        mix.spatial.clear();"
+      ]
+    }
+  ]
+}

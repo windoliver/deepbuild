@@ -44,9 +44,10 @@ class DeepMix extends AudioWorkletProcessor {
     } else if (m.play) [this.#playing, this.#pos, this.#at] = [true, m.play.pos, m.play.at];
     else if (m.pause) this.#playing = false;
     else if (m.ask !== undefined) {
-      const answer = { ask: m.ask, underruns: this.#underruns, f32le: null };
+      const answer = { ask: m.ask, underruns: this.#underruns, f32le: null, blocks: null };
       if (m.pcm) answer.f32le = this.#taken(sound.deep_sound_samples(...this.#given(ascii(m.pcm.file)), m.pcm.from, m.pcm.frames)).bytes;
       if (m.mix && this.#planned) answer.f32le = this.#taken(sound.deep_sound_kept(m.mix.from, m.mix.frames)).bytes ?? null;
+      if (m.blocks && this.#planned) answer.blocks = this.#taken(sound.deep_sound_blocks(m.blocks.from, m.blocks.to)).bytes ?? null;
       this.port.postMessage(answer, answer.f32le ? [answer.f32le.buffer] : []);
     }
   }

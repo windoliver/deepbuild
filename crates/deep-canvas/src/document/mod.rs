@@ -121,6 +121,7 @@ pub const ENVELOPE_KEYS: &[&str] = &[
     "processors",
     // #544: the media module's spawns (Spawn), which may read a logic item's occurrences.
     "spawns",
+    "scene",
     // #502: the media module's ducking entries (Ducking), each a bus's gain under speech spans.
     "ducking",
     // #503: the media module's bakes (Analysis bake), each baked at check into its array.
