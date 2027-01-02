@@ -729,7 +729,6 @@ impl Relay {
     fn rest(&mut self) {
         self.conns = BTreeMap::new();
         if self.state.planted != Some(Planted::KeepsClosedRooms) {
-            self.state.matches = BTreeMap::new();
             self.state.rooms = BTreeMap::new();
         }
         self.state.out = Vec::new();
@@ -1217,7 +1216,7 @@ fn forget(state: &mut State, game: MatchId) {
     if state.planted == Some(Planted::KeepsClosedRooms) {
         return;
     }
-    let Some(card) = state.matches.remove(&game).and_then(|held| held.card) else {
+    let Some(card) = state.matches.get(&game).and_then(|held| held.card) else {
         return;
     };
     if let Entry::Occupied(mut rooms) = state.rooms.entry(card) {
