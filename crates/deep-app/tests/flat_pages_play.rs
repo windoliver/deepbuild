@@ -1086,17 +1086,31 @@ const ROVER: &str = include_str!("../../deep-show/gallery/input_03_rover.json");
 const ROVER_PROGRAM: &[u8] = include_bytes!("../../deep-show/gallery/input_03_rover.wasm");
 const HONKED_AT: i64 = 1_423_195_200;
 
-fn rover(honked: bool) -> Value {
+fn the_app_set() -> deep_canvas::registry::Sealed {
+    use deep_canvas::registry::{BuildSet, Registry};
+    let modules = deep_module_catalog::modules("app.scene-view").expect("the app's set");
+    let registry = modules
+        .into_iter()
+        .fold(Registry::new(BuildSet::Full), Registry::with);
+    registry.seal().expect("the app's set seals")
+}
+
+fn rover_as_the_hub_plays_it(honked: bool) -> Value {
     let mut rover: Value = serde_json::from_str(ROVER).expect("the rover reads");
-    let program = deep_canvas::base64::encode(ROVER_PROGRAM);
-    rover["items"]["game"]["params"]["wasm"] = json!(program);
-    if honked {
-        let honk = json!({"action": 0, "repeat": 0});
-        let entry = json!({"t": HONKED_AT, "seq": 0, "control": "drive", "value": honk,
-            "writer": "you", "serial": 3});
-        rover["track"] = json!([entry]);
-    }
-    rover
+    rover["layers"] = layers();
+    let items = rover["items"].as_object_mut().expect("its items");
+    items
+        .values_mut()
+        .for_each(|item| item["layer"] = json!("main"));
+    let honk = json!({"action": 0, "repeat": 0});
+    let entry = json!({"t": HONKED_AT, "seq": 0, "control": "drive", "value": honk,
+        "writer": "you", "serial": 3});
+    let track = if honked { vec![entry] } else { Vec::new() };
+    let program = rover["assets"]["game_program"]["sha256"]
+        .as_str()
+        .map(str::to_owned);
+    let read = |sha: &str| (Some(sha) == program.as_deref()).then(|| ROVER_PROGRAM.to_vec());
+    deep_play::form::played(&the_app_set(), &rover, &track, &read).expect("the rover plays")
 }
 
 fn rover_in_place_of_its_still(honked: bool) -> Option<Vec<u8>> {
@@ -1105,7 +1119,7 @@ fn rover_in_place_of_its_still(honked: bool) -> Option<Vec<u8>> {
     stage.present(("rover", Some("rover")), std::slice::from_ref(&still));
     let held = stage.until(|stage, _| stage.pages().first().map(|image| image.id));
     let held = held.expect("the still is painted");
-    let mut played = stage.played(&rover(honked));
+    let mut played = stage.played(&rover_as_the_hub_plays_it(honked));
     played["picture"] = still["picture"].clone();
     stage.present(("rover", Some("rover")), &[played]);
     let page = |stage: &mut Stage| {
