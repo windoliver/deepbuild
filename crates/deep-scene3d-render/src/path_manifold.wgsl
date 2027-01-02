@@ -6,7 +6,6 @@ const MF_TRIES: u32 = 8u;
 const MF_TOLERANCE: f32 = 1e-4;
 const MF_SAME: f32 = 1e-2;
 const MF_NEAR: f32 = 1e-5;
-const MF_SPACINGS: f32 = 5e-7;
 const MF_CUT_HITS: u32 = 1u;
 
 struct MfVertex {
@@ -112,14 +111,15 @@ fn mf_across(v: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     return v - n * dot(v, n);
 }
 
-fn mf_vertex(inst: u32, prim: u32, bary: vec2<f32>, o2w: mat4x3<f32>, w2o: mat4x3<f32>) -> MfVertex {
+fn mf_vertex(inst: u32, prim: u32, bary: vec2<f32>, o2w: mat4x3<f32>, w2o: mat4x3<f32>, centre: vec3<f32>) -> MfVertex {
     let row = insts[inst];
     let a = vertex_at(row, prim, 0u);
     let b = vertex_at(row, prim, 1u);
     let c = vertex_at(row, prim, 2u);
-    let pa = o2w * vec4<f32>(v3(a, 0u), 1.0);
-    let e1 = o2w * vec4<f32>(v3(b, 0u), 1.0) - pa;
-    let e2 = o2w * vec4<f32>(v3(c, 0u), 1.0) - pa;
+    let linear = mat3x3<f32>(o2w[0], o2w[1], o2w[2]);
+    let pa = linear * v3(a, 0u) + (o2w[3] - centre);
+    let e1 = linear * (v3(b, 0u) - v3(a, 0u));
+    let e2 = linear * (v3(c, 0u) - v3(a, 0u));
     let area = cross(e1, e2);
     let k = 1.0 / dot(area, area);
     let na = transform_normal(w2o, v3(a, 3u));
@@ -151,6 +151,13 @@ fn mf_ball_of(inst: u32) -> vec4<f32> {
     return vec4<f32>(0.0);
 }
 
+fn mf_from_centre(light: MfLight, centre: vec3<f32>) -> MfLight {
+    if light.far {
+        return light;
+    }
+    return MfLight(light.at - centre, light.normal, false);
+}
+
 fn mf_met(inst: u32, leaving: vec3<f32>, along: vec3<f32>, inside: bool) -> MfVertex {
     var out: MfVertex;
     let len = length(along);
@@ -158,24 +165,24 @@ fn mf_met(inst: u32, leaving: vec3<f32>, along: vec3<f32>, inside: bool) -> MfVe
         return out;
     }
     let d = along / len;
-    let near = max(MF_NEAR, MF_SPACINGS * max(max(abs(leaving.x), abs(leaving.y)), abs(leaving.z)));
-    var far = 1e30;
     let ball = mf_ball_of(inst);
+    let origin = leaving + ball.xyz;
+    var far = 1e30;
     if ball.w > 0.0 {
-        let reach = ball.w * (1.0 + MF_SAME) + near;
-        let oc = leaving - ball.xyz;
+        let reach = ball.w * (1.0 + MF_SAME) + MF_NEAR;
+        let oc = leaving;
         let b = dot(oc, d);
         let disc = b * b - (dot(oc, oc) - reach * reach);
         if disc < 0.0 {
             return out;
         }
         far = -b + sqrt(disc);
-        if far <= near {
+        if far <= MF_NEAR {
             return out;
         }
     }
     var rq: ray_query;
-    rayQueryInitialize(&rq, scene_as, RayDesc(FORCE_NO_OPAQUE, 0xffu, near, far, leaving, d));
+    rayQueryInitialize(&rq, scene_as, RayDesc(FORCE_NO_OPAQUE, 0xffu, MF_NEAR, far, origin, d));
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
         if c.instance_custom_data == inst {
@@ -186,7 +193,7 @@ fn mf_met(inst: u32, leaving: vec3<f32>, along: vec3<f32>, inside: bool) -> MfVe
     if c.kind == 0u {
         return out;
     }
-    let v = mf_vertex(inst, c.primitive_index, c.barycentrics, c.object_to_world, c.world_to_object);
+    let v = mf_vertex(inst, c.primitive_index, c.barycentrics, c.object_to_world, c.world_to_object, ball.xyz);
     if (dot(d, v.face) > 0.0) != inside {
         return out;
     }
@@ -532,14 +539,17 @@ fn mf_connect(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
 }
 
 fn mf_sum(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3<f32>, look: Look, li: PLight, light: MfLight, level: vec3<f32>, chain: MfChain, channel: u32, k: u32, depth: u32, sample: u32, chance: f32, sought: vec4<f32>) -> vec4<f32> {
-    let ball = params.caster_at[k];
+    let ball = vec4<f32>(0.0, 0.0, 0.0, params.caster_at[k].w);
+    let centre = params.caster_at[k].xyz;
+    let receiver = p - centre;
+    let centred = mf_from_centre(light, centre);
     let kind = li.pos.w;
     var total = vec3<f32>(0.0);
     var found: array<vec3<f32>, MF_STARTS>;
     var count = 0u;
     let key = mf_key(p, light, k);
     for (var start = 0u; start < MF_STARTS; start++) {
-        let walk = mf_walk(p, light, chain, mf_start(ball, p, light, chain, start, key), min(params.caustics.x, 8u));
+        let walk = mf_walk(receiver, centred, chain, mf_start(ball, receiver, centred, chain, start, key), min(params.caustics.x, 8u));
         if !walk.converged {
             continue;
         }
@@ -556,8 +566,8 @@ fn mf_sum(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3<f32
         var toward = light.at;
         var reach = 1e30;
         if !light.far {
-            toward = normalize(light.at - last);
-            reach = distance(light.at, last);
+            toward = normalize(centred.at - last);
+            reach = distance(centred.at, last);
         }
         var weight = walk.weight;
         var from_light = level;
@@ -569,13 +579,14 @@ fn mf_sum(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3<f32
             from_light = li.color.rgb * falloff(li, reach * reach) * cone(li, toward);
             weight = weight / max(abs(dot(light.normal, toward)), 1e-6);
         }
-        let seen = mf_seen(b, frame, wo, p, ng, look, walk.at[0], li.info.y, depth, sample);
+        let seen = mf_seen(b, frame, wo, p, ng, look, walk.at[0] + centre, li.info.y, depth, sample);
         if all(seen.xyz <= vec3<f32>(0.0)) {
             continue;
         }
-        let o = last + toward * (1e-4 * max(max(abs(last.x), abs(last.y)), max(abs(last.z), 1.0)));
+        let lit_at = last + centre;
+        let o = lit_at + toward * (1e-4 * max(max(abs(lit_at.x), abs(lit_at.y)), max(abs(lit_at.z), 1.0)));
         let out = lit(o, toward, select(reach * 0.9999, 1e30, light.far), li.info.y, depth, sample, look.arrived, TINTS, false);
-        let add = seen.xyz * out.through * mf_passes(chain, walk, p, channel) * from_light * weight;
+        let add = seen.xyz * out.through * mf_passes(chain, walk, receiver, channel) * from_light * weight;
         let bounced = seen.w * weight;
         var share = 1.0;
         if chance > 0.0 && mf_shared && params.caustics.w == 0u {
@@ -613,7 +624,7 @@ fn mf_naive_share(li: PLight, ray: Ray, reach: f32, chance: f32) -> f32 {
         } else if li.pos.w == K_RECT || li.pos.w == K_DISK {
             light = MfLight(ray.o + ray.d * reach, li.dir.xyz, false);
         }
-        let own = mf_walk(mf_from, light, chain, mf_traced(mf_from, mf_first, chain), MF_RESOLVE);
+        let own = mf_walk(mf_from - ball.xyz, mf_from_centre(light, ball.xyz), chain, mf_traced(mf_from - ball.xyz, mf_first - ball.xyz, chain), MF_RESOLVE);
         if !own.converged {
             return 1.0;
         }
