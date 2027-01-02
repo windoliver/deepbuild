@@ -267,9 +267,7 @@ fn a_picture_named_in_capitals_is_listed_by_the_name_its_file_has() {
     );
 }
 
-#[test]
-fn a_listing_names_the_file_of_a_pack_input_whatever_the_input_is_called() {
-    let evidence = Store::new("1790-pack-input");
+fn stamp_pack(evidence: &Store) -> Value {
     let dir = evidence.0.join("stamp-1.0.0");
     std::fs::create_dir_all(&dir).expect("the pack's folder");
     let asset = json!({"type": "asset", "default": format!("sha256:{}", "0".repeat(64)), "about": "a file"});
@@ -285,20 +283,70 @@ fn a_listing_names_the_file_of_a_pack_input_whatever_the_input_is_called() {
     for (name, text) in [("pack.json", pack), ("mark.json", recipe)] {
         std::fs::write(dir.join(name), text.to_string()).expect("written");
     }
-    let [label, raw] = [8, 16].map(|side| common::put(&evidence.0, &png(side)));
+    json!({"id": "acme/stamp", "dir": dir})
+}
+
+fn stamped(label: &str, raw: &str) -> Value {
     let mut document = board("a");
     document["packs"] = json!(["acme/stamp@1.0.0"]);
     document["items"]["mark"] = json!({"id": "mark", "kind": "stamp.mark@1", "name": "mark", "order": "a1",
         "params": {"label": label, "raw": format!("sha256:{raw}"), "title": "c3".repeat(32)}, "at": {"pos": [0, 0, 0]}});
+    document
+}
+
+#[test]
+fn a_listing_names_the_file_of_a_pack_input_whatever_the_input_is_called() {
+    let evidence = Store::new("1790-pack-input");
+    let [label, raw] = [8, 16].map(|side| common::put(&evidence.0, &png(side)));
     let mut world = world(&evidence, json!([]), 320);
-    world["packs"] = json!([{"id": "acme/stamp", "dir": dir}]);
-    let closure = presented(&mut Side::open(world), document)["closure"].take();
+    world["packs"] = json!([stamp_pack(&evidence)]);
+    let closure = presented(&mut Side::open(world), stamped(&label, &raw))["closure"].take();
     assert_eq!(
         names_in(&evidence, &closure),
         [
             ("image".to_string(), "a".repeat(64)),
             ("items/mark/params/label".to_string(), label),
             ("items/mark/params/raw".to_string(), raw),
+        ]
+    );
+}
+
+#[test]
+fn a_followed_documents_pack_inputs_are_listed_once_its_pack_is_installed() {
+    let evidence = Store::new("1790-late-pack");
+    let [label, raw] = [8, 16].map(|side| common::put(&evidence.0, &png(side)));
+    let level = evidence.keep(&stamped(&label, &raw));
+    let mut document = board("a");
+    document["assets"]["level"] = document["assets"]["image"].clone();
+    document["assets"]["level"]["sha256"] = json!(level);
+    let mut install = stamp_pack(&evidence);
+    install["call"] = json!("install_pack");
+    let ops = json!([{"op": "set", "id": "card", "path": "items/card/params/box", "value": [0, 0, 50, 40]}]);
+    let patch = json!({"patch": "01JB1790P00000000000000041", "doc": DOC, "base": 1, "reason": "a test", "ops": ops});
+    let calls = json!([
+        {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document},
+        install,
+        {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "patch": patch}
+    ]);
+    let replies = common::replies(&common::scenario(&evidence.0, &[DOC], calls));
+    let outcomes = replies.iter().map(|r| r["outcome"].as_str());
+    let outcomes: Vec<&str> = outcomes.map(|o| o.expect("an outcome")).collect();
+    assert_eq!(
+        outcomes,
+        ["presented", "installed", "applied"],
+        "{replies:?}"
+    );
+    let [before, after] = [0, 2].map(|k| {
+        let mut named = names_in(&evidence, &replies[k]["closure"]);
+        named.retain(|(name, _)| name.starts_with("level:items/"));
+        named
+    });
+    assert!(before.is_empty(), "{before:?}");
+    assert_eq!(
+        after,
+        [
+            ("level:items/mark/params/label".to_string(), label),
+            ("level:items/mark/params/raw".to_string(), raw),
         ]
     );
 }
