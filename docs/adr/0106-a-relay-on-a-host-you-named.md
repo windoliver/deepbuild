@@ -5,7 +5,7 @@ Status: accepted (#5872). The issue states what the set-up does, what done means
 ## One command asks, and one check judges
 
 - **`deep host relay <host> <name> [--port <n>] [--cert <file> --key <file>]` sets nothing up.** It reads the host over SSH, and raises one root plan as one authority ask (`host.root_plan`). You answer it and run it with `deep host run <ask>`, as any root plan. `<host>` is a name from your SSH config. `<name>` is the host's public name, the one players reach. The port is 443 unless you give another. `--cert` and `--key` name a certificate chain and its key you already hold on the host. It exits 0 once the ask is raised and prints its handle. It exits 3 and prints `BLOCKED:` with the reason when the host can't take a relay, and then raises no root plan and writes nothing on the host. The hub's method is `host.relay`.
-- **The ask is also the Exposure ask.** Its question names the port, and says that a relay holds nothing and only forwards match messages, so it needs no API key. There is no second ask.
+- **The ask is also the Exposure ask.** Its question names the port, and says that a relay holds nothing but its open rooms and only forwards match messages, so it needs no API key. There is no second ask.
 - **Done is a check of kind `relay`, in `.deepbuild/done.yaml` or in a definition.** The command prints the one to use:
 
 ```yaml

@@ -35,7 +35,7 @@ class RelayLine extends EventTarget {
   }
 
   async #open(url, protocols) {
-    const ask = protocols.includes('relay.2') ? 'relay@2' : 'relay@1';
+    const ask = protocols.includes('relay.3') ? 'relay@3' : protocols.includes('relay.2') ? 'relay@2' : 'relay@1';
     if (await this.#overDatagrams(url.replace(/^wss:/, 'https:'), ask)) return;
     if (this.readyState === WebSocket.CONNECTING) this.#overWebSocket(url, protocols);
     else this.#ended();
