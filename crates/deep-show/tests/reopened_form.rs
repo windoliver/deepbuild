@@ -511,8 +511,8 @@ fn a_choice_a_switch_a_channel_and_a_driver_reach_a_field_written_at_its_default
 
 #[test]
 fn a_shot_films_through_a_lens_keyed_from_its_default() {
-    let evidence = Store::new("1790-reopen-keyed-lens");
     let [wide, near] = [60, 20].map(|angle| {
+        let evidence = Store::new(&format!("1790-reopen-keyed-lens-{angle}"));
         let mut scene = kicked();
         scene.as_object_mut().expect("a scene").remove("worlds");
         scene["requires"]["modules"]["motion"] = json!("^1");
