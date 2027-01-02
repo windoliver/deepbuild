@@ -394,3 +394,41 @@ impl Renderer {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use deep_canvas_scene3d::frames::Frames;
+    use deep_canvas_scene3d::look::Look3;
+    use deep_canvas_scene3d::scene::Labels;
+    use deep_gpu::device::{Backend, Gpu};
+    use serde_json::json;
+
+    use crate::tests::{orbiting_camera, stamped};
+    use crate::{Planted, Renderer};
+
+    #[test]
+    fn a_renderer_at_rest_keeps_no_view_the_fallback_bound() {
+        let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+        let device = gpu.device();
+        let look =
+            Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
+        let cube = json!({"kind": "mark.box@1", "params": {"size": 1, "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 0.5, 0]}});
+        let doc = stamped(&[("cam", orbiting_camera().0), ("box", cube)], json!({}));
+        let mut labels = Labels::new();
+        let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+        frames
+            .at(0, [128, 96], &Default::default(), &mut labels)
+            .unwrap();
+        let mut renderer = Renderer::new(&device, Planted::default());
+        renderer.prepare(&device, frames.scene(), &look);
+        assert!(
+            renderer.sdf.on && renderer.sdf.frame.is_some() && renderer.sdf.bound.is_some(),
+            "the fallback draws the box on a device without ray queries"
+        );
+        renderer.free_targets(&device);
+        assert!(
+            renderer.sdf.frame.is_none() && renderer.sdf.bound.is_none(),
+            "at rest the fallback still holds views of the prepass depth and normals, the visibility and its own output"
+        );
+    }
+}
