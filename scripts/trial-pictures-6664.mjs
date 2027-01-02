@@ -50,9 +50,9 @@ async function played(name, core, evidence, calls) {
 
 const folder = (...at) => { const made = join(...at); mkdirSync(made, { recursive: true }); return made; };
 const cases = {
-  'unwritable-document': async (name, core, evidence, out) => {
-    const { hash } = await played(`${name}-whole`, core, folder(out, 'whole'), [world(join(out, 'whole')), shown(board(40)), shown(board(320)), current]);
-    return [world(evidence), shown(board(40)), () => writeFileSync(join(evidence, hash.slice(0, 2)), 'a file where its folder goes', { flag: 'wx' }), shown(board(320)), current];
+  'unwritable-listing': async (name, core, evidence, out) => {
+    const { closure } = await played(`${name}-whole`, core, folder(out, 'whole'), [world(join(out, 'whole')), shown(board(40)), shown(board(320)), current]);
+    return [world(evidence), shown(board(40)), () => writeFileSync(join(evidence, closure.slice(0, 2)), 'a file where its folder goes', { flag: 'wx' }), shown(board(320)), current];
   },
   'missing-file': async (_name, _core, evidence) => [world(evidence), shown(boxes([1, 1, 1], {})), shown(boxes([4, 1, 1], { occlusion: LOST })), current],
 };
