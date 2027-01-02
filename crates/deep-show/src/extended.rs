@@ -6,6 +6,7 @@
 use std::borrow::Cow;
 
 use deep_canvas::document::check_packed;
+use deep_canvas::document::packs::Resolved;
 use deep_canvas::stored::is_name;
 use serde_json::{json, Map, Value};
 
@@ -89,6 +90,8 @@ fn is_words(doc: &Value, steps: &[&str]) -> bool {
     match steps {
         ["assets", _, "license" | "made_by" | "source", ..] | ["worlds", .., "source"] => true,
         ["sounds", _, "stems", _] => false,
+        ["controls", id, "default"] => doc["controls"][*id]["kind"] == "text",
+        [.., "certainty", "cite", _] => true,
         [.., last] => WORDS.contains(last),
         [] => false,
     }
@@ -164,6 +167,7 @@ const NAMES_NO_RECORD: [&str; 6] = ["kind", "layer", "order", "parent", "profile
 pub(crate) fn drawn_from<'a>(
     doc: &Value,
     records: Vec<(&'a String, &'a str)>,
+    packs: &Resolved<'_>,
 ) -> Vec<(&'a String, &'a str)> {
     let names = |s: &str, (name, sha): &(&String, &str)| {
         let rest = s.strip_prefix(name.as_str());
@@ -171,7 +175,10 @@ pub(crate) fn drawn_from<'a>(
     };
     let names_one = |s: &str| records.iter().any(|record| names(s, record));
     let mut named = named_but_in_words(doc, &names_one);
-    named.retain(|(steps, _)| !(steps.last()).is_some_and(|at| NAMES_NO_RECORD.contains(&&**at)));
+    named.retain(|(steps, _)| {
+        let names_none = (steps.last()).is_some_and(|at| NAMES_NO_RECORD.contains(&&**at));
+        !names_none && !is_given_as_words(doc, &steps.join("/"), packs)
+    });
     let drawn = |record: &(&String, &str)| named.iter().any(|(_, s)| names(s, record));
     records.iter().copied().filter(drawn).collect()
 }
@@ -179,7 +186,7 @@ pub(crate) fn drawn_from<'a>(
 pub(crate) fn is_given_as_words(
     doc: &Value,
     path: &str,
-    packs: &deep_canvas::document::packs::Resolved<'_>,
+    packs: &Resolved<'_>,
 ) -> bool {
     let steps: Vec<&str> = path.split('/').collect();
     let set = set_by_a_variant(doc, &steps);

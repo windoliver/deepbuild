@@ -145,7 +145,9 @@ impl crate::hub::Hub<'_> {
             return Vec::new();
         }
         let gone = records_by_hash(doc).filter(|(_, sha)| missing.contains(*sha));
-        let mut named: Vec<(String, String)> = (drawn_from(doc, gone.collect()).into_iter())
+        let packs = resolve(doc, &self.packs, None, &mut Vec::new());
+        let drawn = drawn_from(doc, gone.collect(), &packs).into_iter();
+        let mut named: Vec<(String, String)> = drawn
             .filter(|(name, sha)| {
                 let installed = || crate::kinds::installed_look(name);
                 self.stored_or_installed(sha, installed).is_err()
@@ -156,7 +158,6 @@ impl crate::hub::Hub<'_> {
             missing.remove(sha);
         }
         let by_hash = files_by_hash(doc).into_iter();
-        let packs = resolve(doc, &self.packs, None, &mut Vec::new());
         let by_hash = by_hash.filter(|(path, _)| !is_given_as_words(doc, path, &packs));
         named.extend(by_hash.filter(|(_, sha)| missing.remove(sha)));
         let what = "the evidence store holds no whole file with this sha256 (files named only inside another file are not checked)";
