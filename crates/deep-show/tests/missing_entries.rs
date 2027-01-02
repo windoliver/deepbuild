@@ -19,6 +19,10 @@ fn png(side: u32) -> Vec<u8> {
 }
 
 fn open(evidence: &Store) -> Side {
+    open_with(evidence, json!([]))
+}
+
+fn open_with(evidence: &Store, packs: Value) -> Side {
     let session =
         json!({"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}});
     let checks = json!([
@@ -26,7 +30,7 @@ fn open(evidence: &Store) -> Side {
         {"id": NUMBERS, "check": {"kind": "honest_numbers"}},
         {"id": FIELDS, "check": {"kind": "document.validate"}}
     ]);
-    Side::open(json!({"evidence": evidence.0, "record": {}, "packs": [],
+    Side::open(json!({"evidence": evidence.0, "record": {}, "packs": packs,
         "sessions": {"alpha": session},
         "panels": {"main": {"rect": [0, 0, 320, 200]}},
         "docs": {DOC: {"panel": "main"}},
@@ -136,20 +140,205 @@ fn a_listed_file_that_no_picked_form_reads_blocks_the_listings_check_alone() {
     assert_eq!(missing_in(&numbers).len(), 1, "{numbers}");
 }
 
-#[test]
-fn an_export_writes_no_file_while_a_picture_is_gone_and_completes_once_it_is_back() {
-    let evidence = Store::new("1790-missing-export");
-    let picture = common::put(&evidence.0, &png(8));
+fn one_tile(picture: &str) -> Value {
     let set = json!({"mark": "image", "n": 1, "grid": {"shape": "square", "cell": [8, 8]},
         "atlas": {"asset": picture, "cell": [8, 8], "margin": [0, 0], "separation": [0, 0]},
         "columns": {"cx": {"dtype": "i32", "len": 1, "data": "AgAAAA=="},
             "cy": {"dtype": "i32", "len": 1, "data": "AgAAAA=="},
             "tile": {"dtype": "u16", "len": 1, "data": "AAA="}}});
-    let document = json!({"format": 1, "profile": "figure", "title": "One picture", "description": "One stored picture.",
-        "size": [160, 120], "items": {"drawn": {"id": "drawn", "kind": "marks@1", "name": "Drawn", "order": "a0",
-            "params": set}}});
+    json!({"format": 1, "profile": "figure", "title": "One picture", "description": "One stored picture.",
+        "size": [160, 120], "transport": {"span": "2s", "frame_rate": [60, 1]},
+        "items": {"drawn": {"id": "drawn", "kind": "marks@1", "name": "Drawn", "order": "a0", "params": set}}})
+}
+
+fn first_frame(side: &mut Side, out: &std::path::Path, codec: &str, track: Value) -> Value {
+    let export = json!({"call": "export", "doc": DOC, "out": out, "range": {"still": {"t": "0s"}},
+        "video": {"codec": codec}, "track": track});
+    side.line(json!({"call": export}))["reply"].take()
+}
+
+fn forget(evidence: &Store, sha: &str) {
+    std::fs::remove_file(evidence.0.join(&sha[..2]).join(&sha[2..])).expect("removed");
+}
+
+#[test]
+fn a_png_sequence_writes_no_file_while_a_picture_is_gone_and_completes_once_it_is_back() {
+    let evidence = Store::new("1790-missing-frames");
+    let picture = common::put(&evidence.0, &png(8));
+    let mut side = open(&evidence);
+    show(&mut side, &one_tile(&picture));
+    let out = evidence.0.join("frames");
+
+    forget(&evidence, &picture);
+    let stopped = first_frame(&mut side, &out, "png_seq", json!([]));
+    assert_eq!(stopped["state"], "BLOCKED", "{stopped}");
+    assert_eq!(stopped["sha256"], json!(picture), "{stopped}");
+    assert!(common::walk(&out).is_empty(), "{stopped}");
+
+    common::put(&evidence.0, &png(8));
+    let reply = first_frame(&mut side, &out, "png_seq", json!([]));
+    assert_eq!(reply["outcome"], "exported", "{reply}");
+}
+
+#[test]
+fn an_export_is_blocked_by_the_file_of_an_option_its_track_picks_for_the_document_alone() {
+    let evidence = Store::new("1790-missing-picked");
+    let [plain, worn] = [8, 16].map(|side| common::put(&evidence.0, &png(side)));
+    let set = json!([{"op": "set", "path": "items/drawn/params/atlas/asset", "value": worn}]);
+    let mut document = one_tile(&plain);
+    document["variants"] = json!({"finish": {"default": "plain", "options": [
+        {"name": "plain", "patch": []}, {"name": "worn", "patch": set}]}});
+    for class in ["document", "view"] {
+        document["controls"] = json!({"finish": {"kind": "choice", "class": class, "variant": "finish",
+            "role": "radiogroup", "label": "Finish"}});
+        common::put(&evidence.0, &png(16));
+        let mut side = open(&evidence);
+        show(&mut side, &document);
+        forget(&evidence, &worn);
+        let track = json!([{"t": 0, "control": "finish", "value": "worn"}]);
+        let reply = first_frame(&mut side, &evidence.0.join(class), "png_seq", track);
+        match class {
+            "document" => assert_eq!(reply["sha256"], json!(worn), "{reply}"),
+            _ => assert_eq!(reply["outcome"], "exported", "{reply}"),
+        }
+    }
+}
+
+#[test]
+fn a_gltf_export_which_writes_no_texture_completes_without_the_map() {
+    let evidence = Store::new("1790-missing-gltf");
+    let map = common::put(&evidence.0, &png(8));
+    let mut side = open(&evidence);
+    show(&mut side, &box_wearing(&map));
+    forget(&evidence, &map);
+    let out = evidence.0.join("box.glb");
+    let reply = first_frame(&mut side, &out, "gltf", json!([]));
+    assert_eq!(reply["outcome"], "exported", "{reply}");
+}
+
+#[test]
+fn an_export_names_the_strip_whose_file_is_gone_and_when_it_starts() {
+    let evidence = Store::new("1790-missing-strip");
+    let gone = "0".repeat(64);
+    let mut document = one_tile(&common::put(&evidence.0, &png(8)));
+    document["requires"] = json!({"modules": {"media": "^1"}});
+    document["strips"] =
+        json!({"voice": {"track": 1, "src": gone, "start": "1s", "in": "0s", "out": "0.5s"}});
     let mut side = open(&evidence);
     show(&mut side, &document);
+    let stopped = first_frame(&mut side, &evidence.0.join("film"), "png_seq", json!([]));
+    let issue = &stopped["issues"][0];
+    let named = ["strip", "asset", "start"].map(|k| &issue[k]);
+    let start = json!(705_600_000);
+    assert_eq!(named, [&json!("voice"), &json!(gone), &start], "{stopped}");
+}
+
+fn board(assets: Value, items: Value) -> Value {
+    let mut document = json!({"format": 1, "profile": "board", "title": "Probe", "description": "A probe.",
+        "size": [320, 200], "assets": assets, "items": {"card": {"id": "card", "kind": "rect@1", "name": "card",
+            "order": "a0", "params": {"box": [0, 0, 40, 40], "paint": {"fill": {"role": "ink"}}}}}});
+    let held = document["items"].as_object_mut().expect("items");
+    held.extend(items.as_object().expect("items").clone());
+    document
+}
+
+fn record(sha: &str) -> Value {
+    json!({"sha256": sha, "license": {"id": "cc0", "terms": "CC0 1.0", "shareable": true,
+        "credit": "a #1790 test fixture"}})
+}
+
+#[test]
+fn a_gone_file_a_pack_input_names_and_the_recipe_never_draws_blocks_the_listings_check_alone() {
+    let evidence = Store::new("1790-missing-pack-input");
+    let gone = "0".repeat(64);
+    let mark = json!({"id": "mark", "kind": "stamp.mark@1", "name": "mark", "order": "a1",
+        "params": {"digest": "c3".repeat(32), "picture": gone}, "at": {"pos": [0, 0, 0]}});
+    let mut document = board(json!({}), json!({"mark": mark}));
+    document["packs"] = json!(["acme/stamp@1.0.0"]);
+    let mut side = open_with(&evidence, json!([common::stamp_pack(&evidence.0)]));
+    show(&mut side, &document);
+    let [listing, numbers, _] = rows(&mut side);
+    let named = [("items/mark/params/picture".to_string(), gone)];
+    assert_eq!(missing_in(&listing), named, "{listing}");
+    assert!(missing_in(&numbers).is_empty(), "{numbers}");
+}
+
+#[test]
+fn a_gone_file_beside_an_undrawn_records_own_blocks_the_listings_check_alone() {
+    let evidence = Store::new("1790-missing-beside");
+    let gone = "0".repeat(64);
+    let mut rig = record(&common::put(&evidence.0, b"a rig"));
+    rig["bone_map"] = json!(gone);
+    let mut side = open(&evidence);
+    show(&mut side, &board(json!({"rig": rig}), json!({})));
+    let [listing, numbers, _] = rows(&mut side);
+    let named = [("assets/rig/bone_map".to_string(), gone)];
+    assert_eq!(missing_in(&listing), named, "{listing}");
+    assert!(missing_in(&numbers).is_empty(), "{numbers}");
+}
+
+#[test]
+fn a_gone_file_inside_a_document_a_shell_shows_blocks_its_checks() {
+    let evidence = Store::new("1790-missing-inside");
+    let picture = common::put(&evidence.0, &png(8));
+    let image = json!({"id": "shot", "kind": "image@1", "name": "shot", "order": "a1",
+        "params": {"asset": picture, "box": [8, 8, 64, 64], "fit": "fill", "alt": "A white square"}});
+    let level = evidence.keep(&board(json!({}), json!({"shot": image})));
+    let names = ["title", "settings", "levels", "pause", "game_over", "credits"];
+    let screens = names.map(|name| (name.to_string(), json!({"doc": level})));
+    let screens: Value = screens.into_iter().collect();
+    let game = json!({"id": "game", "kind": "shell@1", "name": "Game", "order": "a1", "params": {
+        "screens": screens, "levels": [{"doc": level, "done": "card.done"}], "unlocked": [0]}});
+    let mut document = board(json!({}), json!({"game": game}));
+    document["items"].as_object_mut().expect("items").remove("card");
+    let mut side = open(&evidence);
+    show(&mut side, &document);
+    forget(&evidence, &picture);
+    let [_, numbers, _] = rows(&mut side);
+    let path = "items/game/params/levels/0/doc:items/shot/params/asset".to_string();
+    assert_eq!(numbers["result"], "BLOCKED", "{numbers}");
+    assert_eq!(missing_in(&numbers), [(path, picture)], "{numbers}");
+}
+
+fn mesh_holding(picture: &[u8]) -> Vec<u8> {
+    let corners: [f32; 9] = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+    let corners: Vec<u8> = corners.iter().flat_map(|x| x.to_le_bytes()).collect();
+    let uri = |kind: &str, bytes: &[u8]| {
+        format!("data:{kind};base64,{}", deep_canvas::base64::encode(bytes))
+    };
+    json!({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+        "images": [{"uri": uri("image/png", picture)}],
+        "buffers": [{"byteLength": 36, "uri": uri("application/octet-stream", &corners)}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+            "min": [0, 0, 0], "max": [1, 1, 0]}]})
+    .to_string()
+    .into_bytes()
+}
+
+#[test]
+fn a_picture_held_in_a_mesh_of_a_followed_document_is_not_gone() {
+    let evidence = Store::new("1790-held-in-a-mesh");
+    let picture = common::put(&evidence.0, &png(8));
+    let mesh = common::put(&evidence.0, &mesh_holding(&png(8)));
+    let mut level = box_wearing(&picture);
+    level["items"]["part"] = json!({"id": "part", "kind": "mesh.asset@1", "name": "part", "order": "a3",
+        "params": {"sha256": mesh, "node": {"scene": 0}}, "at": {"pos": [0, 0, 0]}});
+    let level = record(&evidence.keep(&level));
+    forget(&evidence, &picture);
+    let mut side = open(&evidence);
+    show(&mut side, &board(json!({"level": level}), json!({})));
+    let [listing, ..] = rows(&mut side);
+    assert_eq!(listing["result"], "PASS", "{listing}");
+}
+
+#[test]
+fn an_export_writes_no_file_while_a_picture_is_gone_and_completes_once_it_is_back() {
+    let evidence = Store::new("1790-missing-export");
+    let picture = common::put(&evidence.0, &png(8));
+    let mut side = open(&evidence);
+    show(&mut side, &one_tile(&picture));
     let out = evidence.0.join("web");
     let export = json!({"call": "export", "doc": DOC, "out": out, "video": {"codec": "web"}});
     let mut exported = || side.line(json!({"call": export}))["reply"].take();
