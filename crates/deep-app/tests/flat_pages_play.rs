@@ -1095,7 +1095,7 @@ fn the_app_set() -> deep_canvas::registry::Sealed {
     registry.seal().expect("the app's set seals")
 }
 
-fn rover_as_the_hub_plays_it(honked: bool) -> Value {
+fn rover_played_in_the_app_set(honked: bool) -> Value {
     let mut rover: Value = serde_json::from_str(ROVER).expect("the rover reads");
     rover["layers"] = layers();
     let items = rover["items"].as_object_mut().expect("its items");
@@ -1119,7 +1119,8 @@ fn rover_in_place_of_its_still(honked: bool) -> Option<Vec<u8>> {
     stage.present(("rover", Some("rover")), std::slice::from_ref(&still));
     let held = stage.until(|stage, _| stage.pages().first().map(|image| image.id));
     let held = held.expect("the still is painted");
-    let mut played = stage.played(&rover_as_the_hub_plays_it(honked));
+    let mut played = stage.played(&rover_played_in_the_app_set(honked));
+    played["from"] = json!(HONKED_AT);
     played["picture"] = still["picture"].clone();
     stage.present(("rover", Some("rover")), &[played]);
     let page = |stage: &mut Stage| {
@@ -1137,7 +1138,7 @@ fn rover_in_place_of_its_still(honked: bool) -> Option<Vec<u8>> {
 }
 
 #[test]
-fn a_page_that_steps_logic_items_is_painted_in_place_of_its_still_and_honks_on_its_key() {
+fn a_page_whose_logic_items_read_its_track_is_painted_in_place_of_its_still_and_draws_the_honk() {
     let quiet = rover_in_place_of_its_still(false);
     let honked = rover_in_place_of_its_still(true);
     let quiet = quiet.expect("the rover's page is painted in place of its still");
