@@ -88,7 +88,12 @@ impl History {
                 continue;
             }
             match listed_inputs(row) {
-                Some(inputs) if !self.gap => self.enter(sha.to_string(), inputs),
+                Some(mut inputs) if !self.gap => {
+                    for input in &mut inputs {
+                        input.sha256.make_ascii_lowercase();
+                    }
+                    self.enter(sha.to_string(), inputs);
+                }
                 _ => self.forget(sha),
             }
         }
@@ -247,8 +252,10 @@ impl Hub<'_> {
         let packs = resolve(doc, &self.packs, None, &mut Vec::new());
         let takes_a_file = |given: &&Given| {
             let recipe = packs.recipe(&given.kind).map(|(_, recipe)| recipe);
-            let input = recipe.and_then(|recipe| recipe.inputs.get(&given.input));
-            input.is_some_and(|input| input.ty == "asset")
+            match recipe.and_then(|recipe| recipe.inputs.get(&given.input)) {
+                Some(input) => given.as_an_asset && input.ty == "asset",
+                None => given.as_a_file,
+            }
         };
         let given = named.given.iter().filter(takes_a_file);
         files.extend(given.map(|g| (&*g.path, &*g.sha256)));

@@ -231,10 +231,17 @@ pub(crate) struct Given {
     pub(crate) input: String,
     pub(crate) path: String,
     pub(crate) sha256: String,
+    pub(crate) as_an_asset: bool,
+    pub(crate) as_a_file: bool,
 }
 
-fn given_to_an_input(doc: &Value, ways: [&[&str]; 2], spelled: &str) -> Option<Given> {
-    let hash = Some(without("sha256:", spelled)).filter(|hash| is_name(hash))?;
+fn given_to_an_input(
+    doc: &Value,
+    ways: [&[&str]; 2],
+    spelled: &str,
+    as_a_file: bool,
+) -> Option<Given> {
+    let hash = Some(without("sha256:", spelled)).filter(|hash| is_sha256(hash))?;
     let (kind, input) = ways.into_iter().find_map(|at| match at {
         [item @ .., "params", input] => Some((value_at(doc, item)?["kind"].as_str()?, *input)),
         _ => None,
@@ -243,7 +250,9 @@ fn given_to_an_input(doc: &Value, ways: [&[&str]; 2], spelled: &str) -> Option<G
         kind: kind.to_string(),
         input: input.to_string(),
         path: ways[0].join("/"),
-        sha256: hash.to_string(),
+        sha256: hash.to_ascii_lowercase(),
+        as_an_asset: is_name(hash),
+        as_a_file,
     })
 }
 
@@ -255,6 +264,7 @@ pub(crate) struct Named {
 
 pub(crate) fn named_by_hash(doc: &Value) -> Named {
     let varied = picture_columns_variants_pick(doc);
+    let has_packs = elements_in(doc.get("packs")).next().is_some();
     let mut out = Named::default();
     for (steps, spelled) in strings_that_may_name_files(doc, &spells_a_hash) {
         let steps: Vec<&str> = steps.iter().map(|step| &**step).collect();
@@ -263,10 +273,13 @@ pub(crate) fn named_by_hash(doc: &Value) -> Named {
         }
         let set = set_by_a_variant(doc, &steps);
         let at = set.as_ref().unwrap_or(&steps);
-        let is_read = !is_words(doc, at, &varied);
-        match file_read_at(at, spelled).filter(|_| is_read) {
-            Some(sha) => out.files.push((steps.join("/"), sha)),
-            None => out.given.extend(given_to_an_input(doc, [&steps, at], spelled)),
+        let file = file_read_at(at, spelled).filter(|_| !is_words(doc, at, &varied));
+        let as_a_file = file.is_some();
+        let given = has_packs.then(|| given_to_an_input(doc, [&steps, at], spelled, as_a_file));
+        match (given.flatten(), file) {
+            (Some(given), _) => out.given.push(given),
+            (None, Some(sha)) => out.files.push((steps.join("/"), sha)),
+            _ => {}
         }
     }
     out
