@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/size.ts": [
+    {
+      "find": ["      for (const name of names(await atHead(f.path))) if (!before.includes(name) && !out.some((b) => b.name === name)) out.push({ name, from: f.path });"],
+      "wrong": ["      for (const name of names(await atHead(f.path))) if (!before.includes(name) && !out.some((b) => b.name === name)) out.push({ name, from: 'the change' });"]
+    },
+    {
+      "find": ["    if (name && !top.has(name) && !folders.some((x) => x.name === name)) folders.push({ name, from: f.path });"],
+      "wrong": ["    if (name && !top.has(name) && !folders.some((x) => x.name === name)) folders.push({ name, from: 'the change' });"]
+    }
+  ]
+}

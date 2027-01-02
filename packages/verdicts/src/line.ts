@@ -32,6 +32,7 @@ export interface LineState {
   queued?: { check: string; about_s: number | null }[];
   /** Checks held in their places for a loop, each with what it waits for (#965). */
   held?: { check: string; reason: string }[];
+  unchecked?: string;
   /** The tests the claim's checks ran on its commit, as their reports counted them (#669); none shown when none were counted. */
   tests?: number;
   /** The verdict's own smallest case and where it points: the cause when no requirement holds it, as a review's finding (#1537). */
@@ -90,6 +91,7 @@ function parts(s: LineState): Parts {
     if (longest >= 0) running.push(about(longest));
   }
   if (s.held?.length) running.push(`${s.held.length} check${s.held.length === 1 ? ' waits' : 's wait'} for the loop`, [...new Set(s.held.map((h) => h.reason))].join(', '));
+  if (s.unchecked) running.push(s.unchecked);
   let cause = '';
   let points = '';
   if (s.outcome === 'FAIL' || s.outcome === 'BLOCKED') {

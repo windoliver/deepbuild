@@ -1293,7 +1293,7 @@ impl<'a> Hub<'a> {
                 self.vias.insert(show.doc.clone(), show.via.clone());
                 self.mode_show(show, args)
             }
-            Call::Patch(p) => self.patch(p, None, self.now),
+            Call::Patch(p) => self.patch_with_closure(p, None, self.now),
             Call::Read { doc, via } => self.as_shared(doc, |hub| hub.read(doc, via.as_ref())),
             Call::History { doc, item } => self.as_shared(doc, |hub| hub.history(doc, item)),
             Call::ByWriter(doc) => self.as_shared(doc, |hub| hub.by_writer(doc)),
