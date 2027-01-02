@@ -140,6 +140,16 @@ fn lamp_hit(row: u32, share: f32, ray: Ray, left: Left, reach: Reach) -> vec3<f3
     if lh.pdf <= 0.0 {
         return vec3<f32>(0.0);
     }
+    let holds = mf_cuts(MF_CUT_HITS) && (li.pos.w == K_SUN || lamp_weight(li, mf_from, mf_from_n) > 0.0);
+    if holds {
+        let order = mf_holdable;
+        mf_holdable += 1u;
+        if order < mf_window || order >= mf_window + MF_HELD {
+            return vec3<f32>(0.0);
+        }
+    } else if mf_window > 0u {
+        return vec3<f32>(0.0);
+    }
     let clear = lit(ray.o, ray.d, lh.t * 0.9999, li.info.y, reach.depth, reach.sample, reach.arrived, reach.casters, reach.enclosed);
     if clear.through.x <= 0.0 {
         return vec3<f32>(0.0);
@@ -152,6 +162,11 @@ fn lamp_hit(row: u32, share: f32, ray: Ray, left: Left, reach: Reach) -> vec3<f3
         if fogs_met(reach.depth, reach.scattered) > 0u {
             l *= fog_transmittance(ray.o, ray.d, lh.t, reach.seed + row);
         }
+    }
+    if holds {
+        mf_held_hits[mf_held] = MfHeld(l, row, lh.t, share * mf_chance(li.pos.w, lh.pdf, dot(li.dir.xyz, ray.d), lh.t));
+        mf_held += 1u;
+        return vec3<f32>(0.0);
     }
     if left.delta {
         return l;
@@ -172,6 +187,28 @@ fn crosses(nd: Node, o: vec3<f32>, inv: vec3<f32>) -> bool {
 }
 
 fn lamps_hit(ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
+    var l = vec3<f32>(0.0);
+    mf_window = 0u;
+    loop {
+        mf_held = 0u;
+        mf_holdable = 0u;
+        l += lamps_met(ray, left, reach);
+        if USES_CAUSTICS {
+            for (var i = 0u; i < mf_held; i++) {
+                let h = mf_held_hits[i];
+                l += h.light * mf_naive_share(lights[h.row], ray, h.reach, h.chance);
+            }
+        }
+        if mf_holdable <= mf_window + MF_HELD {
+            break;
+        }
+        mf_window += MF_HELD;
+    }
+    mf_window = 0u;
+    return l;
+}
+
+fn lamps_met(ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
     var l = vec3<f32>(0.0);
     let suns = u32(params.lamps.x);
     for (var i = 0u; i < suns; i++) {
@@ -196,8 +233,9 @@ fn lamps_hit(ray: Ray, left: Left, reach: Reach) -> vec3<f32> {
             continue;
         }
         var pl = 0.0;
-        if !left.delta {
-            pl = max(left_share(nd, left.p, left.n), 0.0);
+        let chained = left.delta && mf_cuts(MF_CUT_HITS);
+        if !left.delta || chained {
+            pl = max(left_share(nd, select(left.p, mf_from, chained), select(left.n, mf_from_n, chained)), 0.0);
         }
         stack[top] = Branch(nd.kids.y, at.pdf * (1.0 - pl));
         stack[top + 1u] = Branch(nd.kids.x, at.pdf * pl);

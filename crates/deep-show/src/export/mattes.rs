@@ -169,6 +169,7 @@ fn unlit(s: &mut Solid, mask: [f64; 3]) {
         catch: None,
         unlit: true,
         double_sided: of.is_some_and(|m| m.double_sided),
+        caustics: false,
         lobes: Lobes::default(),
     }));
     s.emission = [0.0; 3];

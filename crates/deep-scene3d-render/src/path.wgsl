@@ -24,6 +24,13 @@ struct Params {
     shown_sun_color: vec4<f32>,
     shown_from: vec4<f32>,
     shown_on: vec4<f32>,
+    caustics: vec4<u32>,
+    casters: vec4<u32>,
+    caster_at: array<vec4<f32>, 4>,
+    reading_at: vec4<f32>,
+    reading_u: vec4<f32>,
+    reading_v: vec4<f32>,
+    reading_n: vec4<f32>,
 };
 
 struct Inst {
@@ -156,7 +163,8 @@ const I_TWO_SIDED: u32 = 32u;
 const I_COVERED: u32 = 64u;
 const I_SHEET: u32 = 128u;
 const I_LEFT_OUT: u32 = 256u;
-const TIE_SHIFT: u32 = 9u;
+const I_CAUSTIC: u32 = 512u;
+const TIE_SHIFT: u32 = 11u;
 
 const M_UNLIT: u32 = 1u;
 const M_HAIR: u32 = 2u;
@@ -821,6 +829,23 @@ fn camera_ray(px: vec2<u32>, jitter: vec2<f32>, lens: vec2<f32>) -> Ray {
     return ray;
 }
 
+fn reading_ray(px: vec2<u32>, jitter: vec2<f32>) -> Ray {
+    let cell = (vec2<f32>(px) + jitter) / vec2<f32>(f32(params.size.x), f32(params.size.y));
+    let at = params.reading_at.xyz + params.reading_u.xyz * cell.x + params.reading_v.xyz * cell.y;
+    let n = params.reading_n.xyz;
+    return Ray(spawn(at, n, n), -n);
+}
+
+fn reading_white() -> Mat {
+    var m: Mat;
+    m.base = vec4<f32>(1.0);
+    m.surf = vec4<f32>(0.0, 1.0, 0.0, 0.0);
+    m.spec = vec4<f32>(1.0, 1.0, 1.0, 0.0);
+    m.coat = vec4<f32>(0.0, 0.0, 0.0, 1.5);
+    m.sss = vec4<f32>(-1.0, 0.0, 0.0, 0.0);
+    return m;
+}
+
 fn before_near(ray: Ray) -> f32 {
     if params.up.w < 0.5 || params.forward.w > 0.0 {
         return 0.0;
@@ -855,12 +880,22 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
     let extra = group_pair(pseed, sample, 2u);
     path_slot = min(u32(extra.x * f32(params.size.w)), max(params.size.w, 1u) - 1u) + 1u;
     var ray = camera_ray(px, jitter, lens);
+    let reading = params.reading_at.w > 0.5;
+    if reading {
+        ray = reading_ray(px, jitter);
+    }
+    mf_cut = 0u;
+    mf_may = false;
+    var mf_open = false;
+    var mf_len = 0u;
+    var mf_bits = 0u;
+    mf_chained = 0u;
     var arrived = first_arrival(ray);
     hit_starts(vec2<f32>(px) + jitter);
     var looked = false;
     var tinted = false;
     var enclosed = false;
-    var viewed = true;
+    var viewed = !reading;
     var beta = vec3<f32>(1.0);
     var l = vec3<f32>(0.0);
     var prev = Left(vec3<f32>(0.0), vec3<f32>(0.0), 0.0, true, 0xffffffffu);
@@ -891,7 +926,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             var t = select(1e30, hit.t, hit.found);
             var fog: FogHit;
             if USES_MEDIA {
-                let back = select(0.0, before_near(ray), depth == 0u);
+                let back = select(0.0, before_near(ray), depth == 0u && !reading);
                 fog = fog_collide(ray.o - ray.d * back, ray.d, t + back, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu), fogs_met(depth, scattered));
                 if fog.found {
                     t = fog.t - back;
@@ -931,6 +966,10 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                     if as_live() {
                         l += beta * lit_as_live(fog, ray.d, look, ul, uc, pseed, sample, depth, global_sample);
                         break;
+                    }
+                    if USES_CAUSTICS {
+                        mf_open = false;
+                        mf_cut = 0u;
                     }
                     l += beta * next_event(ph, pframe, to_local(pframe, -ray.d), fog.p, -ray.d, look, ul, uc.x, depth, global_sample);
                     let ud = group_pair(pseed, sample, g0);
@@ -994,6 +1033,10 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             var m = mats[row.mat];
             let unbent = g.ns;
             hit_surface(row, hit, arrived, wo_world, &m, &g);
+            if reading && depth == 0u {
+                m = reading_white();
+                g.tint = vec4<f32>(0.0);
+            }
             let passes = (row.flags & I_LIT_THROUGH) != 0u;
             if any(m.emit.rgb > vec3<f32>(0.0)) {
                 l += beta * m.emit.rgb;
@@ -1015,7 +1058,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                 break;
             }
             var b = mat_bsdf(m, g.tint);
-            if scattered > 0u && params.path.w == 0u {
+            if scattered > 0u && params.path.w == 0u && ((row.flags & I_CAUSTIC) == 0u || as_live()) {
                 regularize(&b);
             }
             b.fh = 2.0 * group_pair(pseed, sample, g0 + 4u).x - 1.0;
@@ -1084,7 +1127,25 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                 let ul = group_pair(pseed, sample, g0 + 2u);
                 let uc = group_pair(pseed, sample, g0 + 3u);
                 let look = Look(row.receivers, eta_scale, passes && looked, viewed && b.trans > 0.0 && !b.fiber, at_surface(arrived, t), select(g.rise, vec3<f32>(0.0), b.fiber));
+                if USES_CAUSTICS {
+                    let caster = (row.flags & I_CAUSTIC) != 0u;
+                    mf_may = !caster;
+                    mf_cut = 0u;
+                    if !caster {
+                        mf_b = b;
+                        mf_frame = frame;
+                        mf_wo = wo;
+                        mf_ng = ng;
+                        mf_look = look;
+                        mf_depth = depth;
+                        mf_sample = global_sample;
+                        mf_shared = scattered < bounces;
+                    }
+                }
                 l += beta * next_event(b, frame, wo, p, ng, look, ul, uc.x, depth, global_sample);
+                if USES_CAUSTICS {
+                    mf_may = false;
+                }
             }
             var ud = group_pair(pseed, sample, g0);
             if coupled < 2u && !delta_only {
@@ -1105,7 +1166,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                     if rg <= 0.0 {
                         rd = normalize(rd - ng * (2.0 * rg));
                     }
-                    held[pending] = Held(spawn(p, g.ng, rd), rd, bounced(arrived, p, ray.d, rd, false, footprint(arrived, t), 0.0), beta * parts.reflected, sigma, eta_scale, depth + 1u, row.receivers, scattered, coupled, channel);
+                    held[pending] = Held(mf_spawn(p, g.ng, rd, hit.inst, row.flags), rd, bounced(arrived, p, ray.d, rd, false, footprint(arrived, t), 0.0), beta * parts.reflected, sigma, eta_scale, depth + 1u, row.receivers, scattered, coupled, channel);
                     pending += 1u;
                     splits += 1u;
                     s.wi = parts.wi;
@@ -1149,6 +1210,27 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             let crosses = dot(next_n, ray.d) * dot(next_n, next_d) > 0.0;
             let refracts = s.lobe == L_GLASS && s.wi.z < 0.0;
             let inward = dot(next_n, next_d) < 0.0;
+            if USES_CAUSTICS {
+                let caster = (row.flags & I_CAUSTIC) != 0u;
+                if caster && s.delta && mf_open && (mf_len == 0u || hit.inst == mf_chained) && mf_len < MF_LONGEST {
+                    if mf_len == 0u {
+                        mf_first = p;
+                    }
+                    mf_hue = channel;
+                    mf_bits |= select(1u, 0u, refracts) << mf_len;
+                    mf_len += 1u;
+                    mf_chained = hit.inst;
+                } else if !caster && !s.delta && s.lobe != L_SSS {
+                    mf_open = true;
+                    mf_len = 0u;
+                    mf_bits = 0u;
+                    mf_from = p;
+                    mf_from_n = lamp_normal(b, frame);
+                } else {
+                    mf_open = false;
+                }
+                mf_cut = select(0u, MF_CUT_HITS, mf_open && mf_len > 0u && mf_handles(mf_chained, mf_len, mf_bits));
+            }
             viewed = viewed && refracts;
             if looked && passes && (refracts || (tinted && inward)) {
                 tinted = true;
@@ -1174,7 +1256,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             if TRAINING && !branched && channel > 2u && !s.delta {
                 train_record(next_p, next_d, l, beta);
             }
-            ray.o = spawn(next_p, next_n, next_d);
+            ray.o = mf_spawn(next_p, next_n, next_d, hit.inst, row.flags);
             ray.d = next_d;
         }
         if TRAINING && !branched {
@@ -1210,6 +1292,8 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
         coupled = h.coupled;
         channel = h.channel;
         prev = Left(h.o, vec3<f32>(0.0), 1.0, true, h.receivers);
+        mf_open = false;
+        mf_cut = 0u;
         aux_done = true;
         l = vec3<f32>(0.0);
         before_split = vec3<f32>(0.0);
@@ -1273,10 +1357,11 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     var dist: f32;
     var delta = false;
     var mask = CASTS_MASK;
+    var caustic = vec3<f32>(0.0);
     if uc < pick_sky {
         let s = sky_sample(u);
         if s.pdf <= 0.0 {
-            return vec3<f32>(0.0);
+            return caustic;
         }
         wi_world = s.d;
         pdf = s.pdf * pick_sky;
@@ -1284,19 +1369,22 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         dist = 1e30;
     } else {
         if params.path.z == 0u {
-            return vec3<f32>(0.0);
+            return caustic;
         }
         let chosen = pick_lamp(p, lamp_normal(b, frame), uc);
         if chosen.pdf <= 0.0 {
-            return vec3<f32>(0.0);
+            return caustic;
         }
         let li = lights[chosen.row];
         if !receives(li, look.receivers) {
-            return vec3<f32>(0.0);
+            return caustic;
         }
         let s = lamp_sample(li, p, u);
         if s.pdf <= 0.0 {
-            return vec3<f32>(0.0);
+            return caustic;
+        }
+        if USES_CAUSTICS && mf_may && !as_live() {
+            caustic = mf_through_casters(b, frame, wo, p, ng, look, li, s, chosen.pdf, depth, sample, mix32(mix32(bitcast<u32>(u.x), bitcast<u32>(u.y)), depth ^ 0x6d66u));
         }
         wi_world = s.wi;
         pdf = s.pdf * chosen.pdf;
@@ -1308,7 +1396,7 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     let wi = to_local(frame, wi_world);
     let e = bsdf_eval(b, wo, wi);
     if (e.w <= 0.0 && !delta) || all(e.xyz <= vec3<f32>(0.0)) || (look.reached && wi.z < 0.0) {
-        return vec3<f32>(0.0);
+        return caustic;
     }
     var o = select(spawn(p, ng, wi_world), p, USES_MEDIA && b.phase);
     var toward = wi_world;
@@ -1324,7 +1412,7 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     let enclosed = look.eta_scale * select(1.0, b.eta * b.eta, into) > IN_GLASS;
     let clear = lit(o, toward, dist * 0.9999, mask, depth, sample, look.arrived, TINTS, enclosed);
     if all(clear.through <= vec3<f32>(0.0)) {
-        return vec3<f32>(0.0);
+        return caustic;
     }
     var tr = vec3<f32>(1.0);
     if USES_MEDIA {
@@ -1336,7 +1424,7 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     if !delta && !clear.tinted {
         mis = power_heuristic(pdf, e.w);
     }
-    return e.xyz * radiance * clear.through * tr * (mis / pdf);
+    return caustic + e.xyz * radiance * clear.through * tr * (mis / pdf);
 }
 
 @compute @workgroup_size(8, 8)

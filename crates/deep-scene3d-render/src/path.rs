@@ -18,6 +18,7 @@ use crate::Renderer;
 
 mod buffers;
 mod catch;
+mod faces;
 pub mod guiding;
 mod lamps;
 mod layout;
@@ -36,6 +37,8 @@ pub(crate) use buffers::storage;
 pub use buffers::{read_back, unpacked};
 use catch::{catch_strength, catcher_row, in_the_way};
 pub use catch::{Caught, Planted as CatchPlanted, PLANTED as CATCH_PLANTED};
+pub use faces::Reading;
+use faces::{ball_of, face_of, Face};
 use lamps::{lum, scale_of, Lamps};
 use layout::{group_layout, OWN_BUFFERS};
 use placed::{top_structure, Placed, Structures};
@@ -68,12 +71,16 @@ const I_TWO_SIDED: u32 = 32;
 const I_COVERED: u32 = 64;
 const I_SHEET: u32 = 128;
 const I_LEFT_OUT: u32 = 256;
-const TIE_SHIFT: u32 = 9;
+const I_CAUSTIC: u32 = 512;
+const I_MARKED: u32 = 1024;
+const CASTERS: usize = 4;
+const TIE_SHIFT: u32 = 11;
 const FROM_NEIGHBOR: u64 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u64 = 0x80_0000;
 const SHEET_FOR_SOLID: u64 = 0x100_0000;
 const SKY_SHOWS_AMBIENT: u64 = 1 << 34;
-const SOURCES: [&str; 32] = [
+const UNSUPPRESSED: u64 = 1 << 38;
+const SOURCES: [&str; 33] = [
     deep_canvas::lens::WGSL,
     include_str!("path_lens.wgsl"),
     include_str!("path_sobol.wgsl"),
@@ -96,6 +103,7 @@ const SOURCES: [&str; 32] = [
     include_str!("around.wgsl"),
     include_str!("path_background.wgsl"),
     include_str!("path.wgsl"),
+    include_str!("path_manifold.wgsl"),
     include_str!("path_ids.wgsl"),
     include_str!("path_aov.wgsl"),
     include_str!("path_media.wgsl"),
@@ -112,7 +120,7 @@ const AT_HITS: &str = concat!(include_str!("op_slabs.wgsl"), include_str!("path_
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
 const LEAVES_OUT_MASKS_EVERY_PATH: u64 = 4096;
-pub const PLANTED: [(&str, u64); 38] = [
+pub const PLANTED: [(&str, u64); 39] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -160,6 +168,7 @@ pub const PLANTED: [(&str, u64); 38] = [
         uses::WITHOUT_FLAKES_OR_RETROREFLECTION,
     ),
     ("final_sky_shows_ambient", SKY_SHOWS_AMBIENT),
+    ("manifold_without_naive_suppression", UNSUPPRESSED),
 ];
 
 pub fn planted_bits(name: &str) -> u64 {
@@ -187,6 +196,7 @@ pub struct Final {
     pub aov: bool,
     pub straight: bool,
     pub guiding: Option<guiding::Guiding>,
+    pub caustics: Option<manifold::Caustics>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -219,12 +229,14 @@ pub struct Traced {
     pub ground: [f32; 3],
     pub caught: Option<Caught>,
     pub training: Vec<guiding::Record>,
+    pub irradiance: Vec<Vec<[f32; 3]>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AsLive {
     pub color: Vec<[f32; 4]>,
     pub ms: f64,
+    pub focused: bool,
 }
 
 pub fn shown_sky(scene: &Scene) -> Option<&str> {
@@ -310,6 +322,13 @@ struct Params {
     shown_sun_color: [f32; 4],
     shown_from: [f32; 4],
     shown_on: [f32; 4],
+    caustics: [u32; 4],
+    casters: [u32; 4],
+    caster_at: [[f32; 4]; 4],
+    reading_at: [f32; 4],
+    reading_u: [f32; 4],
+    reading_v: [f32; 4],
+    reading_n: [f32; 4],
 }
 }
 
@@ -324,6 +343,7 @@ struct Plan {
     asked: Final,
     hits: Option<Hits>,
     uses: Uses,
+    faces: Vec<(Face, [u32; 2])>,
 }
 
 struct Built {
@@ -372,6 +392,7 @@ pub struct Paths {
     pub finish: Option<Finish>,
     pub failed: Option<Failure>,
     pub shutter: Shutter,
+    pub readings: Vec<Reading>,
     pub reference: bool,
     blas: Structures,
     enclosing: BTreeMap<Vec<Shape>, bool>,
@@ -562,6 +583,7 @@ impl Renderer {
             return;
         };
         let (mut placed, mut catchers) = (Vec::new(), Vec::new());
+        let mut casters = Vec::new();
         let mut mats = Vec::new();
         let mut solids = Vec::new();
         let mut items: BTreeMap<&str, Vec<&Solid>> = BTreeMap::new();
@@ -586,7 +608,8 @@ impl Renderer {
                 mat.sss[3] = 0.0;
             }
             let glass = !caught && uses::transmits(s, &mat);
-            let shadowless = glass && !s.cast_shadow;
+            let marked = !caught && s.material.as_ref().is_some_and(|m| m.caustics);
+            let shadowless = glass && !s.cast_shadow && !marked;
             let sheet = asked.planted & SHEET_FOR_SOLID == 0
                 && glass
                 && !self.paths.encloses(s, &items[&*s.id]);
@@ -600,8 +623,10 @@ impl Renderer {
             let rank = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
             let two_sided = s.material.as_ref().is_none_or(|m| m.double_sided);
             let colored = crate::colored::colors(s);
+            let smooth = mat.surf[1] == 0.0 && if glass { !sheet } else { mat.surf[0] >= 1.0 };
+            let caustic = asked.caustics.is_some() && marked && smooth;
             let flags = [
-                (I_LIT_THROUGH, colored || shadowless),
+                (I_LIT_THROUGH, (colored && !marked) || shadowless),
                 (I_BODY, glass && !sheet && !passed),
                 (I_PASS, passed),
                 (I_CLEAR, crate::clear(s)),
@@ -610,6 +635,8 @@ impl Renderer {
                 (I_COVERED, covered),
                 (I_SHEET, sheet),
                 (I_LEFT_OUT, left_out),
+                (I_CAUSTIC, caustic),
+                (I_MARKED, marked),
             ]
             .into_iter()
             .filter(|(_, on)| *on)
@@ -635,10 +662,15 @@ impl Renderer {
             };
             let kind = if caught { &mut catchers } else { &mut placed };
             for (slot, m) in copies {
+                let held = caustic && casters.len() < CASTERS;
+                if held {
+                    casters.push((kind.len() as u32, ball_of(s, &m)));
+                }
+                let flags = if held { flags } else { flags & !I_CAUSTIC };
                 kind.push(Placed {
                     shape: s.shape,
                     transform: std::array::from_fn(|i| m[i / 4][i % 4] as f32),
-                    mask: (mask | if shadowless { EVERY_LIGHT } else { 0 }) as u8,
+                    mask: (mask | if shadowless || marked { EVERY_LIGHT } else { 0 }) as u8,
                     inst: Inst {
                         mat: mats.len() as u32,
                         flags,
@@ -676,11 +708,20 @@ impl Renderer {
             _ => sky.map_or(0.0, |s| (lum(s.ambient[0]) + lum(s.ambient[1])) * 0.5),
         };
         let lamps = lamps::lamps(scene, sky_power, asked.planted);
+        let Some(faces) = (self.paths.readings.iter())
+            .map(|r| Some((face_of(scene, r)?, r.grid)))
+            .collect::<Option<Vec<_>>>()
+        else {
+            let why = "path.irradiance names an item that is no unrotated box in the scene";
+            self.paths.failed = Some(Failure::Blocked(why.into()));
+            return;
+        };
         let mut uses = Uses {
             sheet: placed.iter().any(|p| p.inst.flags & I_SHEET != 0),
             media: media.count() > 0,
             catchers: !catchers.is_empty(),
             shaped_lamps: lamps.shaped,
+            caustics: placed.iter().any(|p| p.inst.flags & I_CAUSTIC != 0),
             reflects_round: self.planted.final_reflects_round,
             refracts_round: self.planted.final_refracts_round,
             ..Uses::of(
@@ -753,6 +794,17 @@ impl Renderer {
             shown_sun_color: shown.fields[4],
             shown_from: shown.from,
             shown_on: shown.on,
+            caustics: asked.caustics.map_or([0; 4], |c| {
+                [
+                    u32::from(c.max_iterations),
+                    u32::from(c.max_chain),
+                    casters.len() as u32,
+                    u32::from(asked.planted & UNSUPPRESSED != 0),
+                ]
+            }),
+            casters: std::array::from_fn(|k| casters.get(k).map_or(0, |c| c.0)),
+            caster_at: std::array::from_fn(|k| casters.get(k).map_or([0.0; 4], |c| c.1)),
+            ..Params::default()
         };
         self.paths.plan = Some(Plan {
             placed,
@@ -765,6 +817,7 @@ impl Renderer {
             asked,
             hits,
             uses,
+            faces,
         });
     }
 
@@ -1118,7 +1171,7 @@ impl Renderer {
             })
         };
         let params = uniform(bytemuck::bytes_of(&plan.params));
-        plan.params.tile[2] = plan.media.steps_as_live;
+        plan.params.tile[2] = plan.media.steps_as_live.max(1);
         let params_as_live = uniform(bytemuck::bytes_of(&plan.params));
         let samples = plan.asked.samples.max(1);
         let per = match plan.asked.batch {
@@ -1255,7 +1308,8 @@ impl Renderer {
             halves,
             splits,
         };
-        let mut as_live = (plan.media.count() > 0 && !given).then(|| Traced {
+        let focused = (plan.placed.iter()).any(|p| p.inst.flags & I_MARKED != 0);
+        let mut as_live = ((plan.media.count() > 0 || focused) && !given).then(|| Traced {
             caught: nothing_caught(),
             ..Traced::blank(samples.min(SAMPLES_AS_LIVE), size)
         });
@@ -1306,6 +1360,31 @@ impl Renderer {
                 accumulators.read_aov(device, cell, size[0], aov)?;
             }
         }
+        for (face, size) in &plan.faces {
+            let mut read = plan.params;
+            read.size[..2].copy_from_slice(size);
+            read.stop = [0.0, 0.0, 0.0, 1.0];
+            read.tile[2] = 0;
+            [
+                read.reading_at,
+                read.reading_u,
+                read.reading_v,
+                read.reading_n,
+            ] = *face;
+            let read = uniform(bytemuck::bytes_of(&read));
+            let mut cells = Traced::blank(samples, *size);
+            let batches = stop::batches(samples, per, None);
+            for cell in grid(*size, tile) {
+                trace(&mut submissions, &read, &batches, cell)?;
+                accumulators.read_into(device, cell, &mut cells)?;
+            }
+            let pi = std::f32::consts::PI;
+            let lux = cells
+                .color
+                .iter()
+                .map(|c| [c[0] * pi, c[1] * pi, c[2] * pi]);
+            traced.irradiance.push(lux.collect());
+        }
         traced.shade_catchers();
         if plan.asked.stop.is_some() && !batches.is_empty() {
             traced.tiles = Tiles::of(&read_stops(), across, samples)?;
@@ -1315,6 +1394,7 @@ impl Renderer {
             AsLive {
                 color: t.color,
                 ms: t.ms,
+                focused,
             }
         });
         traced.longest_submission_ms = submissions.longest_ms;

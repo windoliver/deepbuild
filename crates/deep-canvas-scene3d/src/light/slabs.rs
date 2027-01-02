@@ -189,6 +189,7 @@ pub(super) fn material(id: &str, item: &Value) -> Result<Material, Refused> {
         catch: None,
         unlit: false,
         double_sided: false,
+        caustics: false,
         lobes,
     })
 }
