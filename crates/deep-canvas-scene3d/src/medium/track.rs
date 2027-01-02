@@ -150,7 +150,10 @@ impl<'a> Cursor<'a> {
     }
 
     fn sampled(&self, o: V3, d: V3) -> Result<V3, Broken> {
-        let density = self.medium.density(add(o, scale(d, self.t)));
+        let at = add(o, scale(d, self.t));
+        let voxel = self.medium.unit(at).map(|u| (u * 256.0).floor() as i64);
+        let skipped = (0..3).any(|k| dot(d, self.medium.axes[k]) < 0.0 && voxel[k] % 8 == 7);
+        let density = if skipped { 0.0 } else { self.medium.density(at) };
         let sigma = scale(self.medium.extinction(), density);
         let most = sigma[0].max(sigma[1]).max(sigma[2]);
         if most > self.bound {
