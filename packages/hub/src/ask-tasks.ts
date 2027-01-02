@@ -719,8 +719,8 @@ export class AskTasks {
    * the repo's spec meanwhile and waits for the lock: the turn's own task only, never another the thread opened.
    * Answers the claims it made, in order; one task's failure is reported and the others still claimed.
    */
-  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; earlier?: string[]; standing?: string | undefined; afterStop?: boolean } = {}): Promise<string[]> {
-    const wentOn = o.afterStop ? await this.wentOnAfter(session) : undefined;
+  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; earlier?: string[]; standing?: string | undefined; afterStop?: string } = {}): Promise<string[]> {
+    const wentOn = o.afterStop ? await this.wentOnAfter(session, o.afterStop) : undefined;
     await this.locking.get(session);
     const made: string[] = [];
     // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
@@ -824,8 +824,8 @@ export class AskTasks {
   judgeMade(session: string, agent: string, from: string, task_ref: string, claim: string): Promise<string> {
     return this.judge(session, agent, from, task_ref, claim, false);
   }
-  private async wentOnAfter(session: string): Promise<() => Promise<boolean>> {
-    const [stop] = (await this.o.raw(`SELECT MAX(log_pos) AS pos FROM events WHERE session_id = ? AND kind = 'agent.stop' AND json_extract(data, '$.child') IS NULL`, [session])) as { pos: number | null }[];
+  private async wentOnAfter(session: string, stopId: string): Promise<() => Promise<boolean>> {
+    const [stop] = (await this.o.raw(`SELECT log_pos AS pos FROM events WHERE id = ? AND session_id = ? AND kind = 'agent.stop'`, [stopId, session])) as { pos: number }[];
     const reads = [...READS].map((k) => `'${sql(k)}'`).join(', ');
     return async () => ((await this.o.raw(`SELECT 1 FROM events WHERE session_id = ? AND kind = 'tool.before' AND log_pos > ? AND json_extract(data, '$.kind') NOT IN (${reads}) AND NOT (json_extract(data, '$.kind') = 'mcp' AND json_extract(data, '$.server') = 'deep') LIMIT 1`, [session, stop?.pos ?? 0])) as unknown[]).length > 0;
   }
