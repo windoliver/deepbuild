@@ -539,6 +539,53 @@ mod tests {
         assert_eq!(found, files);
     }
 
+    #[test]
+    fn a_hash_spelled_as_its_field_takes_it_is_a_file_under_its_small_letter_name() {
+        let sha = "a1".repeat(32);
+        let (capitals, cited) = (sha.to_ascii_uppercase(), format!("ev:{sha}"));
+        let doc = json!({
+            "items": {
+                "shot": {"params": {"asset": capitals}},
+                "unit": {"lod": {"bands": [{"params": {"image": {"assets": [capitals]}}}]}},
+                "code": {"params": {"quote": {"source": cited}, "text": capitals, "asset": cited}},
+                "grid": {"params": {"cells": {"[0,0]": {"doc": capitals}}}}},
+            "worlds": {"yard": {"shapes": {"block": {"from": {"asset": capitals}}}}},
+        });
+        let expected = [
+            "items/shot/params/asset",
+            "items/unit/lod/bands/0/params/image/assets/0",
+            "items/code/params/quote/source",
+        ];
+        assert_eq!(
+            files_by_hash(&doc),
+            expected.map(|path| (path.to_string(), sha.clone()))
+        );
+    }
+
+    #[test]
+    fn a_column_any_variant_makes_the_picture_column_holds_files() {
+        let sha = "a1".repeat(32);
+        let set = |path: &str, value: Value| json!([{"op": "set", "path": path, "value": value}]);
+        let doc = json!({
+            "items": {"set": {"params": {
+                "encode": {"asset": {"column": "day"}},
+                "columns": {"day": {"data": [sha]}, "night": {"data": [sha]},
+                    "dusk": {"const": sha}, "key": {"data": [sha]}}}}},
+            "variants": {"time": {"options": [
+                {"patch": set("items/set/params/encode/asset/column", json!("night"))},
+                {"patch": set("items/set/params/encode", json!({"asset": {"column": "dusk"}}))},
+                {"patch": set("items/other/params/encode/asset/column", json!("key"))}]}},
+        });
+        assert_eq!(
+            paths(&doc),
+            [
+                "items/set/params/columns/day/data/0",
+                "items/set/params/columns/night/data/0",
+                "items/set/params/columns/dusk/const",
+            ]
+        );
+    }
+
     fn fields_declared_to_hold_an_asset() -> Vec<(String, String)> {
         let sealed = crate::tests::shipped();
         let mut out = Vec::new();

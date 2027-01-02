@@ -149,22 +149,31 @@ fn a_document_in_a_state_folder_opens_again_and_names_the_same_listing() {
     assert_eq!(named, vec![first[0]["closure"].clone(); 3]);
 }
 
-fn names_listed(evidence: &Store, document: Value) -> Vec<(String, String)> {
-    let mut side = Side::open(world(evidence, json!([]), 320));
-    let call = json!({"call": "deep_show", "session": "alpha", "doc": DOC, "document": document});
-    let answer = side.line(json!({"call": call}));
-    assert_eq!(answer["reply"]["outcome"], "presented", "{answer}");
-    let sha = answer["reply"]["closure"].as_str();
-    let sha = sha.unwrap_or_else(|| panic!("no listing: {answer}"));
+fn names_in(evidence: &Store, closure: &Value) -> Vec<(String, String)> {
+    let sha = closure.as_str().expect("a listing");
     let listing: Value =
         serde_json::from_slice(&common::kept(&evidence.0, sha)).expect("a listing");
     let entries = listing["entries"].as_array().expect("its entries");
     let text = |e: &Value, k: &str| e[k].as_str().expect("text").to_string();
-    entries
+    let mut names: Vec<(String, String)> = entries
         .iter()
         .filter(|e| e["role"] != "pack")
         .map(|e| (text(e, "name"), text(e, "sha256")))
-        .collect()
+        .collect();
+    names.sort();
+    names
+}
+
+fn presented(side: &mut Side, document: Value) -> Value {
+    let call = json!({"call": "deep_show", "session": "alpha", "doc": DOC, "document": document});
+    let answer = side.line(json!({"call": call}));
+    assert_eq!(answer["reply"]["outcome"], "presented", "{answer}");
+    answer["presented"].clone()
+}
+
+fn names_listed(evidence: &Store, document: Value) -> Vec<(String, String)> {
+    let mut side = Side::open(world(evidence, json!([]), 320));
+    names_in(evidence, &presented(&mut side, document)["closure"])
 }
 
 #[test]
@@ -228,4 +237,68 @@ fn a_field_that_names_itself_is_listed_and_the_core_answers_the_next_call() {
     let entries = listing["entries"].as_array().expect("its entries");
     assert!(entries.iter().any(|e| e["name"] == path), "{listing}");
     shown(&mut side, OTHER, "a");
+}
+
+fn png(side: u32) -> Vec<u8> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(side, side, image::Rgb([255; 3]))
+        .write_to(&mut png, image::ImageFormat::Png)
+        .expect("a PNG");
+    png.into_inner()
+}
+
+#[test]
+fn a_picture_named_in_capitals_is_listed_by_the_name_its_file_has() {
+    let evidence = Store::new("1790-capitals");
+    let picture = common::put(&evidence.0, &png(8));
+    let document = json!({"format": 1, "profile": "scene", "title": "A picture", "description": "A picture in 3D.",
+        "size": [64, 64], "camera": "cam", "transport": {"span": "2s", "frame_rate": [60, 1]},
+        "requires": {"modules": {"scene3d": "^1"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "cam", "order": "a0", "params": {
+                "projection": "orthographic", "position": [0, 0, 5], "target": [0, 0, 0],
+                "view_width": 2, "near": 0.05, "far": 100}},
+            "shot": {"id": "shot", "kind": "mark.image@1", "name": "shot", "order": "a1", "at": {"pos": [0, 0, 0]}, "params": {
+                "asset": picture.to_ascii_uppercase(), "alt": "A white square",
+                "size": [1, 1], "size_space": "world"}}}});
+    assert_eq!(
+        names_listed(&evidence, document),
+        [("items/shot/params/asset".to_string(), picture)]
+    );
+}
+
+#[test]
+fn a_listing_names_the_file_of_a_pack_input_whatever_the_input_is_called() {
+    let evidence = Store::new("1790-pack-input");
+    let dir = evidence.0.join("stamp-1.0.0");
+    std::fs::create_dir_all(&dir).expect("the pack's folder");
+    let asset = json!({"type": "asset", "default": format!("sha256:{}", "0".repeat(64)), "about": "a file"});
+    let recipe = json!({"id": "stamp.mark", "version": "1.0", "title": "Mark", "license": "Apache-2.0",
+        "author": "deep-show's tests", "description": "One square.",
+        "inputs": {"label": asset, "raw": asset, "title": {"type": "text", "default": "", "about": "words"}},
+        "steps": {"block": {"op": "mark", "kind": "rect@1", "at": {"pos": [0, 0, 0]},
+            "params": {"box": [0, 0, 20, 20], "paint": {"fill": {"role": "accent"}}}}},
+        "outputs": {"parts": ["block"]}});
+    let pack = json!({"name": "stamp", "version": "1.0.0", "license": "Apache-2.0", "description": "A test's pack.",
+        "requires": {"core": ">=0.0.0", "modules": {"marks2d": ">=0.0.0"}},
+        "recipes": {"stamp.mark@1": "mark.json"}});
+    for (name, text) in [("pack.json", pack), ("mark.json", recipe)] {
+        std::fs::write(dir.join(name), text.to_string()).expect("written");
+    }
+    let [label, raw] = [8, 16].map(|side| common::put(&evidence.0, &png(side)));
+    let mut document = board("a");
+    document["packs"] = json!(["acme/stamp@1.0.0"]);
+    document["items"]["mark"] = json!({"id": "mark", "kind": "stamp.mark@1", "name": "mark", "order": "a1",
+        "params": {"label": label, "raw": format!("sha256:{raw}"), "title": "c3".repeat(32)}, "at": {"pos": [0, 0, 0]}});
+    let mut world = world(&evidence, json!([]), 320);
+    world["packs"] = json!([{"id": "acme/stamp", "dir": dir}]);
+    let closure = presented(&mut Side::open(world), document)["closure"].take();
+    assert_eq!(
+        names_in(&evidence, &closure),
+        [
+            ("image".to_string(), "a".repeat(64)),
+            ("items/mark/params/label".to_string(), label),
+            ("items/mark/params/raw".to_string(), raw),
+        ]
+    );
 }
