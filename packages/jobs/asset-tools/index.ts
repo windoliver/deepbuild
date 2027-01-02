@@ -8,7 +8,7 @@ import { recount } from './check/recount.mjs';
 import { remeshError, remeshQuads, texturesHeld } from './check/remesh.mjs';
 import { held } from './check/shading.mjs';
 import { booleanHolds, fractureHolds } from './check/solid.mjs';
-import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
+import { frameHolds, lookHolds, meshHolds, shadingHolds } from './check/cad.mjs';
 import { drainageHolds, volumeHolds } from './check/erode.mjs';
 import { descends, grounded } from './check/hydro.mjs';
 import { contentsHold, convertHolds, importHolds, occlusionHolds, sideHolds, unitsHold, videoHolds } from './check/outside.mjs';
@@ -262,16 +262,18 @@ const TESSELLATE = object({
   parts: { enum: ['body', 'face_group'], default: 'body' },
   max_triangles: { type: 'integer', minimum: 1, maximum: 4294967295, default: 500000 },
   look: { type: 'string', pattern: '^(generated|[a-z0-9][a-z0-9_-]*@[0-9]+)$', default: 'generated' },
+  assembly: { enum: ['keep', 'flatten'], default: 'keep' },
 }, ['from']);
 const files = (v: unknown): Buffer[] => (Array.isArray(v) ? v : []).map((x) => Buffer.from(String(x), 'base64'));
 
 async function cadJob(deep: any): Promise<void> {
   await deep.registerCheck('tessellate.frame', meshCheck('tessellate.frame', (p, s) => frameHolds(p, bytes(s.job?.inputs?.file), bytes(s.outputs?.mesh))));
   await deep.registerCheck('tessellate.mesh', meshCheck('tessellate.mesh', (p, s) => meshHolds(p, bytes(s.outputs?.mesh), bytes(s.outputs?.report))));
+  await deep.registerCheck('tessellate.shading', meshCheck('tessellate.shading', (_p, s) => shadingHolds(bytes(s.outputs?.mesh), bytes(s.outputs?.report), s.job?.plant)));
   await deep.registerCheck('tessellate.look', meshCheck('tessellate.look', (p, s) => lookHolds(p, bytes(s.outputs?.mesh), bytes(s.outputs?.report), bytes(s.outputs?.look), files(s.job?.inputs?.look))));
   await deep.registerJob('tessellate', {
     schema: { params: TESSELLATE, inputs: { file: { media: 'application/octet-stream' }, look: { ...JSON_FILE, many: true } } },
-    outputs: { mesh: GLB, report: JSON_FILE, look: JSON_FILE }, key: ['tool', 'params', 'inputs'], output_checks: ['tessellate.frame', 'tessellate.mesh', 'tessellate.look'],
+    outputs: { mesh: GLB, report: JSON_FILE, look: JSON_FILE }, key: ['tool', 'params', 'inputs'], output_checks: ['tessellate.mesh', 'tessellate.frame', 'tessellate.shading', 'tessellate.look'],
     qualification: { fixtures: [{ name: 'cube-1in', params: { from: 'step' }, inputs: { file: fixture('cube-1in.step') }, expect: {} }] }, outside: true,
   });
 }
