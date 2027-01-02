@@ -562,6 +562,8 @@ export class HubCanvas {
   }
   /** The canvas verdict for a claim holding just this document check, with the revision in its key. */
   async documentCheck(run: { run: string; check: string; claim: string }, spec: DocSpec): Promise<CheckResult & { stdout: string }> {
+    const unsaved = await this.unsavedCheck(spec);
+    if (unsaved) return unsaved;
     const [owner] = (await this.options.record().raw(`SELECT session_id FROM claims WHERE id = ?`, [run.claim.slice(6)])) as { session_id: string | null }[];
     await this.named(spec.doc);
     const read = await this.canvasWorld();
