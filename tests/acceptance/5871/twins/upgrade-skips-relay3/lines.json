@@ -1,0 +1,16 @@
+{
+  "crates/deep-relay/src/relay.rs": [
+    {
+      "find": [
+        "    let speaks_three = state.planted != Some(Planted::SpeaksNoRelay3);",
+        "    let three = ws::upgrade(request, wire::SUBPROTOCOL3);",
+        "    if let (Some((response, true)), true) = (three, speaks_three) {",
+        "        return Some((response, wire::PROTOCOL3));",
+        "    }"
+      ],
+      "wrong": [
+        "    let _ = state;"
+      ]
+    }
+  ]
+}

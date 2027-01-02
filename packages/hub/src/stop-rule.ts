@@ -19,10 +19,21 @@ export function isAnswer(plant: Plant, count: Counter): boolean {
 export function promptOpens(count: Counter, seq: string | undefined, id: string): void {
   count.fresh = false;
   count.changed = false;
+  count.inTurn = true;
   count.promptAt = seq === undefined ? undefined : { seq, id };
 }
 
-export function startsBeforeItsPrompt(seq: string | undefined, id: string, count: Counter): boolean {
+export function turnEnds(count: Counter): void {
+  count.worked = false;
+  count.changed = false;
+  count.inTurn = false;
+}
+
+export function startBegins(seq: string | undefined, id: string, source: unknown, count: Counter): boolean {
+  return !startsBeforeItsPrompt(seq, id, count) && !(source === 'compact' && count.inTurn === true);
+}
+
+function startsBeforeItsPrompt(seq: string | undefined, id: string, count: Counter): boolean {
   const prompt = count.promptAt;
   if (seq === undefined || prompt === undefined) return false;
   if (seq.length !== prompt.seq.length) return seq.length < prompt.seq.length;

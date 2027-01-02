@@ -76,4 +76,5 @@ export interface StopRequest {
   joins?: boolean;
   state?: StatePin;
   host?: string;
+  wentOn?: () => Promise<boolean>;
 }

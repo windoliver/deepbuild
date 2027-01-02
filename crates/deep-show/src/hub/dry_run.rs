@@ -8,12 +8,15 @@ pub const PLANTED: [&str; 2] = [IN_HELD_LOOK, KEEPS_LOOK];
 
 impl Hub<'_> {
     pub(super) fn show_or_dry_run(&mut self, show: &Show) -> Value {
-        if !show.dry_run || self.scenario.module_planted.as_deref() == Some(KEEPS_LOOK) {
+        if self.scenario.module_planted.as_deref() == Some(KEEPS_LOOK) {
             return self.show(show);
         }
         let held = (self.look.clone(), self.look_def.clone());
+        let stood = self.current_rev(&show.doc);
         let reply = self.show(show);
-        (self.look, self.look_def) = held;
+        if show.dry_run || reply["outcome"] == "refused" && stood == self.current_rev(&show.doc) {
+            (self.look, self.look_def) = held;
+        }
         reply
     }
 

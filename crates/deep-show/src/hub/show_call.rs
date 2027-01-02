@@ -13,6 +13,7 @@ pub struct Show {
     pub check: bool,
     pub dry_run: bool,
     pub claim: Option<String>,
+    pub refused: bool,
 }
 
 pub enum Include {

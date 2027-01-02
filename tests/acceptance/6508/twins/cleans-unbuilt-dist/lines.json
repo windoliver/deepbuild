@@ -1,0 +1,12 @@
+{
+  "scripts/build-packages.mjs": [
+    {
+      "find": ["import { existsSync, globSync, readFileSync } from 'node:fs';"],
+      "wrong": ["import { existsSync, globSync, readFileSync, rmSync } from 'node:fs';"]
+    },
+    {
+      "find": ["  const out = [], err = [];"],
+      "wrong": ["  rmSync(join(root, folder, 'dist'), { recursive: true, force: true });", "  const out = [], err = [];"]
+    }
+  ]
+}

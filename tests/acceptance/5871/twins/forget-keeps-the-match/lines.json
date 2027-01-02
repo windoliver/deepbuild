@@ -1,0 +1,21 @@
+{
+  "crates/deep-relay/src/relay.rs": [
+    {
+      "find": [
+        "            self.state.matches = BTreeMap::new();",
+        "            self.state.rooms = BTreeMap::new();"
+      ],
+      "wrong": [
+        "            self.state.rooms = BTreeMap::new();"
+      ]
+    },
+    {
+      "find": [
+        "    let Some(card) = state.matches.remove(&game).and_then(|held| held.card) else {"
+      ],
+      "wrong": [
+        "    let Some(card) = state.matches.get(&game).and_then(|held| held.card) else {"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "name": "app-refused-change-head.png",
+    "bytes": 16057,
+    "sha256": "7e25d30dcc876d7ddcaafb91a61f2228a21cb3201502ab6ec9922c83ef6728b7",
+    "commit": "5f614d8b6561fa4c6c65730d7a6770c7ae637c49"
+  },
+  {
+    "name": "app-refused-change-main.png",
+    "bytes": 16056,
+    "sha256": "afdf2c0dac02c7754d57ea3934c4cf1ee09ac9651cb8c25f32be7600f630feb5",
+    "commit": "5f614d8b6561fa4c6c65730d7a6770c7ae637c49"
+  },
+  {
+    "name": "app-refused-look-head.png",
+    "bytes": 16064,
+    "sha256": "1c6583345029b83a57258c3f0aab93b86330fbfb942f41f453d0cf0c9f39270c",
+    "commit": "5f614d8b6561fa4c6c65730d7a6770c7ae637c49"
+  },
+  {
+    "name": "app-refused-look-main.png",
+    "bytes": 16030,
+    "sha256": "f60eef46549e0cbf075cee244c40e200ea1be115ad12f1a20dca5a1e662feb9b",
+    "commit": "5f614d8b6561fa4c6c65730d7a6770c7ae637c49"
+  }
+]

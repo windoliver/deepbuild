@@ -1,0 +1,8 @@
+{
+  "scripts/build-packages.mjs": [
+    {
+      "find": ["const needs = new Map(chosen.map((folder) => [folder, new Set(['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].flatMap((field) => Object.keys(manifests.get(folder)[field] ?? {})).map((name) => folderOf.get(name)).filter((other) => other && other !== folder && chosen.includes(other)))]));"],
+      "wrong": ["const needs = new Map(chosen.map((folder) => [folder, new Set(['devDependencies', 'peerDependencies', 'optionalDependencies'].flatMap((field) => Object.keys(manifests.get(folder)[field] ?? {})).map((name) => folderOf.get(name)).filter((other) => other && other !== folder && chosen.includes(other)))]));"]
+    }
+  ]
+}

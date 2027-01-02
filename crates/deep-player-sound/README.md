@@ -2,7 +2,7 @@
 
 ## What it is for
 
-A web player's sound (#294; canvas primitives: Export: web player: compressed sound): the decode worker's own FLAC and Opus decoders and the media module's own mix, built to WebAssembly by `node scripts/player-sound-wasm.mjs` as `crates/deep-player/web/sound.wasm`, a file the export puts in the bundle of a piece with sound. The player's page runs one copy on its one thread to decode each sound file before `ready`, and its audio worklet runs another to mix, each in memory of its own.
+A web player's sound (#294; canvas primitives: Export: web player: compressed sound): the decode worker's own FLAC and Opus decoders and the media module's own mix, built to WebAssembly by `node scripts/player-sound-wasm.mjs` as `crates/deep-player/web/sound.wasm`, a file the export puts in the bundle of a piece with sound. The build also writes `built.json`, the digest of every file of ours it linked, which `node scripts/player-sound.mjs` compares with the checkout (#6620). The player's page runs one copy on its one thread to decode each sound file before `ready`, and its audio worklet runs another to mix, each in memory of its own.
 
 ## Where new code goes
 

@@ -99,6 +99,11 @@ impl Hub<'_> {
         super::back::push(self.revisions.entry(doc.to_string()).or_default(), row);
     }
 
+    pub(crate) fn current_rev(&self, doc: &str) -> u64 {
+        let shared = self.shared.get(doc).map(|shared| shared.current().rev);
+        shared.unwrap_or_else(|| self.current(doc).map_or(0, |row| row.rev))
+    }
+
     /// The checked revision that draws `form` becomes `doc`'s session's current one, shown at `t`.
     pub(crate) fn make_current(&mut self, doc: &str, form: Value, t: i64) {
         if !self.sessions.contains_key(doc) {

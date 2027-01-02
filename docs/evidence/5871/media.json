@@ -1,0 +1,26 @@
+[
+  {
+    "name": "join-prompt-app-head.png",
+    "bytes": 189983,
+    "sha256": "6fd0e7d2882f2098af1d51d1ab9bf2a478be1ff189d4455f33944cb37367937b",
+    "commit": "534b49fc8d2bb44c30a8e7574cd57a4508088cbc"
+  },
+  {
+    "name": "join-prompt-app-main.png",
+    "bytes": 186230,
+    "sha256": "0e426c91af4709608c001d7fa73483bd8e7a5c21e60a447ac7f1b88fe957d0c7",
+    "commit": "534b49fc8d2bb44c30a8e7574cd57a4508088cbc"
+  },
+  {
+    "name": "join-prompt-web-head.png",
+    "bytes": 73461,
+    "sha256": "d037194c81103e657e32f30060311377f73b73688ae50171e6bb0ac85939691b",
+    "commit": "534b49fc8d2bb44c30a8e7574cd57a4508088cbc"
+  },
+  {
+    "name": "join-prompt-web-main.png",
+    "bytes": 71811,
+    "sha256": "9ca1910a6df43e24d293d3c398d8ec772428f870e2d6f079a59d950f5f8f5b7b",
+    "commit": "534b49fc8d2bb44c30a8e7574cd57a4508088cbc"
+  }
+]

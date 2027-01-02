@@ -1,3 +1,5 @@
+use serde_json::{json, Map, Value};
+
 use super::*;
 use crate::emitter::{Doppler, Zone};
 
@@ -193,5 +195,36 @@ impl Player {
                 }
             })
             .collect()
+    }
+
+    pub fn rows(&self, strip: usize, spans: &[(i64, i64)]) -> Value {
+        self.readings(strip, spans)
+            .into_iter()
+            .map(|r| {
+                let sends: Map<String, Value> = (r.sends.iter())
+                    .filter(|(_, g)| *g > 0.0)
+                    .map(|(b, g)| (self.mix.buses[*b].id.clone(), json!(20.0 * ops::log10(*g))))
+                    .collect();
+                json!({"t": r.t, "pitch": r.pitch, "gain": r.gain, "pan": r.pan, "sends": sends})
+            })
+            .collect()
+    }
+
+    pub fn emitter_rows(&self, voiced: &[String], spans: &[(i64, i64)]) -> Map<String, Value> {
+        let mut emitters = Map::new();
+        for (i, s) in self.mix.strips.iter().enumerate() {
+            if let Some(e) = s.emitter.as_ref().filter(|_| !voiced.contains(&s.id)) {
+                let rows = emitters.entry(e.id.clone());
+                rows.or_insert_with(|| self.rows(i, spans));
+            }
+        }
+        emitters
+    }
+
+    pub fn voice_rows(&self, voice: &str, spans: &[(i64, i64)]) -> Option<Value> {
+        let mut strips = self.mix.strips.iter();
+        let at = strips.position(|s| s.id == voice)?;
+        self.mix.strips[at].emitter.as_ref()?;
+        Some(self.rows(at, spans))
     }
 }

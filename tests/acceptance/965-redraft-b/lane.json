@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: starts a hub per test on a stepped clock with two check slots, and reads when each stop's 300 s journey starts against a 60 s wake-up or a cron job due in 15 minutes, as tests/acceptance/965/ does" }

@@ -1,0 +1,8 @@
+{
+  "scripts/build-packages.mjs": [
+    {
+      "find": ["    if (running.size >= limit) break;"],
+      "wrong": []
+    }
+  ]
+}

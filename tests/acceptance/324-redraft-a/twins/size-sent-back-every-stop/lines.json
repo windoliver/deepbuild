@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/scope.ts": [
+    {
+      "find": ["    const sentBack = quiet ? [] : found.filter((f) => !sentBefore.has(f));"],
+      "wrong": ["    const sentBack = quiet ? [] : found.filter((f) => f === 'size' || !sentBefore.has(f));"]
+    }
+  ]
+}

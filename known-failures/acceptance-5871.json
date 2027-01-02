@@ -1,0 +1,19 @@
+{
+  "failures": {},
+  "skips": [
+    {
+      "id": "tests/acceptance/5871/ac4-no-room-kept.test.ts › AC4 #5871.2ddf24cf the relay keeps nothing of a room once its last connection closes › AC4 #5871.2ddf24cf after 1,000 rooms open and close the shipped relay's memory is within 5% of its start and it lists no room",
+      "note": "",
+      "reason": "retired by #5871: the first draft reads the relay's memory against its reading after its first line, and the owner changed that Surface sentence of #5871 on 2027-01-02 so the start is the reading after its first 1,000 connections have opened and closed; tests/acceptance/5871-redraft-ac4/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner, typed in the coordinator session 2027-01-02T07:54Z, \"yes to all your questions\", read by coord-test-runs as OWNER-WORD yes-to-all-0754 (3), way (a): the start reading moves to after the first 1,000 connections",
+      "redraft": "tests/acceptance/5871-redraft-ac4/ac4-rooms-memory.test.ts"
+    },
+    {
+      "id": "tests/acceptance/5871/ac4-no-room-kept.test.ts › AC4 #5871.2ddf24cf the relay keeps nothing of a room once its last connection closes › AC4 #5871.2ddf24cf a planted relay that keeps closed rooms fails, naming the count",
+      "note": "",
+      "reason": "retired by #5871: the first draft reads the relay's memory against its reading after its first line, and the owner changed that Surface sentence of #5871 on 2027-01-02 so the start is the reading after its first 1,000 connections have opened and closed; tests/acceptance/5871-redraft-ac4/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner, typed in the coordinator session 2027-01-02T07:54Z, \"yes to all your questions\", read by coord-test-runs as OWNER-WORD yes-to-all-0754 (3), way (a): the start reading moves to after the first 1,000 connections",
+      "redraft": "tests/acceptance/5871-redraft-ac4/ac4-rooms-memory.test.ts"
+    }
+  ]
+}
