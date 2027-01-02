@@ -526,7 +526,8 @@ mod tests {
         let items = doc["items"].as_object().cloned().unwrap_or_default();
         let kinds = deep_canvas::kinds::registry();
         let expanded = lower_in((&doc, Some(&kinds)), &items, "list", &list, &|_| None, None);
-        let channels = expanded.expect("the list expands").sections["channels"].take();
+        let mut expanded = expanded.ok().expect("the list expands");
+        let channels = expanded.sections["channels"].take();
         let mut written = channels.as_object().into_iter().flatten();
         let (_, channel) = written.next().expect("the cue's channel");
         assert_eq!(channel["keys"]["k0000"]["value"].as_f64(), Some(45.0));
