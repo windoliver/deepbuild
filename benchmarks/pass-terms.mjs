@@ -73,3 +73,7 @@ export function passTerms({ pass, rw_bytes_per_px, readings }) {
   }
   return { rw_bytes_per_px, us_per_mb: rounded(best.under, 4), step_mb: rounded(best.step, 1), us_per_mb_above: rounded(best.above, 4) };
 }
+
+export function trafficTerms(pass, rw, fixed, runs) {
+  return passTerms({ pass, rw_bytes_per_px: rw, readings: runs.map(({ size, times }) => ({ size, ns: (times[pass] ?? 0) - fixed })) });
+}

@@ -15,9 +15,10 @@ import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, showpiec
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
-import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, frameGpuNs, BOX_VERTICES, ballVertices, puffedEffectsDoc, sceneDoc, unlayered } from './effects-scene.mjs';
+import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, BOX_VERTICES, ballVertices, sceneDoc, unlayered } from './effects-scene.mjs';
 import { costsFit, drawReading as at, fitDraws, fitPass, frameShares } from './pass-fit.mjs';
-import { coveredTerm, DRAWS_SIZE, pairedReadings, PASS_SIZES, passTerms, pixelsNs } from './pass-terms.mjs';
+import { DRAWS_SIZE, PASS_SIZES, trafficTerms } from './pass-terms.mjs';
+import { costsCovered, priceCovered } from './particles-covered.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB96D0000000000000000001';
@@ -240,46 +241,12 @@ function guardOf(dir, doc, look) {
   return guard;
 }
 
-function trafficTerms(pass, rw, fixed, runs) {
-  return passTerms({ pass, rw_bytes_per_px: rw, readings: runs.map(({ size, times }) => ({ size, ns: (times[pass] ?? 0) - fixed })) });
-}
-
 function guarded(passes, scenes, refused) {
   const failed = scenes.filter((s) => s.guard.fails.length > 0 && planted() !== 'writes_unguarded_terms');
   return passes.filter((pass) => {
     for (const { name, guard } of failed) refused.push({ pass, scene: name, colors: guard.colors, off_modal: guard.off_modal, written: guard.written, fails: guard.fails });
     return failed.length === 0;
   });
-}
-
-const PARTICLES = 'effects.particles';
-const COVERED_SIZE = [1920, 1080];
-const COVERED_DEPTHS = [1, 2, 4, 8];
-const COVERED_ROUNDS = 5;
-const FRAME_WIDE_PX = 2400;
-
-const withoutPuffs = ({ items: { sparks, ...items }, ...doc }) => ({ ...doc, items });
-
-function particlesCovered(dir, term) {
-  const px = COVERED_SIZE[0] * COVERED_SIZE[1];
-  const charged = term.ns_per_pass + pixelsNs(term, px);
-  const time = (doc) => frameGpuNs(run, dir, COVERED_SIZE, doc);
-  const pairs = [];
-  for (let round = 0; round < COVERED_ROUNDS; round++) {
-    for (const depth of COVERED_DEPTHS) {
-      const puffed = puffedEffectsDoc(COVERED_SIZE, depth, FRAME_WIDE_PX);
-      const bare = withoutPuffs(puffed);
-      if (round % 2 === 0) {
-        const bare_ns = time(bare);
-        pairs.push({ depth, round, bare_ns, frame_ns: time(puffed) });
-      } else {
-        const frame_ns = time(puffed);
-        pairs.push({ depth, round, bare_ns: time(bare), frame_ns });
-      }
-    }
-  }
-  const readings = pairedReadings(pairs, charged, px);
-  return { ns_per_covered_px: coveredTerm(PARTICLES, readings), charged_ns: charged, readings };
 }
 
 workloads.costs = () => {
@@ -339,9 +306,7 @@ workloads.costs = () => {
           const { ns_per_pass } = fitPass({ px: 256 * 256, ns: fxSmall.times[pass] }, { px: 1024 * 1024, ns: fxLarge.times[pass] });
           terms[pass] = { ns_per_pass, bytes_per_px: EFFECT_BYTES[pass], ...trafficTerms(pass, EFFECT_RW_BYTES[pass], ns_per_pass, fxSized) };
         }
-        const covered = particlesCovered(dir, terms[PARTICLES]);
-        terms[PARTICLES].ns_per_covered_px = covered.ns_per_covered_px;
-        readings.covered = covered.readings;
+        readings.covered = priceCovered(run, dir, terms);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -358,26 +323,7 @@ workloads.costs = () => {
   console.log(JSON.stringify(report));
 };
 
-workloads['costs-covered'] = () => {
-  const machine = fingerprint();
-  if (process.platform !== 'darwin') throw Error('the particles pass is timed on a Mac');
-  const file = JSON.parse(readFileSync(COSTS, 'utf8'));
-  const write = process.argv.includes('--write');
-  const { model, chip } = file.fingerprint;
-  if (write && (machine.model !== model || machine.chip !== chip)) throw Error(`${COSTS} was measured on a ${model} (${chip}); this is a ${machine.model} (${machine.chip})`);
-  const dir = mkdtempSync(join(tmpdir(), 'deep-canvas-bench-'));
-  let covered;
-  try {
-    covered = particlesCovered(dir, file.terms[PARTICLES]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  console.log(JSON.stringify({ fingerprint: machine, ...covered }));
-  if (write) {
-    file.terms[PARTICLES].ns_per_covered_px = covered.ns_per_covered_px;
-    writeFileSync(COSTS, `${JSON.stringify(file, null, 2)}\n`);
-  }
-};
+workloads['costs-covered'] = () => costsCovered(run, COSTS);
 
 workloads['costs-fit'] = () => costsFit({ costs: COSTS, planted: planted() });
 

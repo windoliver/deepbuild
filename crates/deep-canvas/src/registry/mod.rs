@@ -938,21 +938,6 @@ impl Registrar {
         self
     }
 
-    pub fn pass(&mut self, name: &str, place: &str) -> &mut Self {
-        self.passes.push(Pass {
-            name: name.into(),
-            place: place.into(),
-            kind: String::new(),
-            shader: "",
-            steps: Vec::new(),
-            declared: None,
-            on: None,
-            spread: None,
-            covers: None,
-        });
-        self
-    }
-
     /// The `gpu.step@1` steps the last pass registered compiles from; the seal refuses a step
     /// no entry in the build fills (#200).
     pub fn pass_steps(&mut self, steps: &[&str]) -> &mut Self {
