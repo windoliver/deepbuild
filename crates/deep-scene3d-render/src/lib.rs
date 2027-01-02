@@ -3348,7 +3348,7 @@ impl Renderer {
         let dof = (dof::DOF_PASS, PassSet::DOF);
         self.spent(device, dof, scene.dof.is_some(), from);
         self.prepare_rays(device, scene);
-        self.prepare_sdf(device);
+        self.prepare_sdf(device, scene);
         if self.log.warming {
             self.forget_undrawn_shadow_maps();
         }
@@ -3601,7 +3601,6 @@ impl Renderer {
         self.planted_per_item(device, scene);
         if self.planted.encodes_every_frame
             || self.rays.on
-            || self.sdf.on
             || [self.capped, self.cut_clear, self.clear_air] != forward_draw::cut_for(scene)
             || self.core.want.velocity
             || self.core.want.emission
@@ -3650,6 +3649,7 @@ impl Renderer {
             self.preskin(device, scene);
             self.count_draws(scene);
             self.update_culls(device);
+            self.prepare_sdf(device, scene);
             return;
         }
         let mut written = 0;
@@ -3695,6 +3695,7 @@ impl Renderer {
         self.preskin(device, scene);
         self.count_draws(scene);
         self.update_culls(device);
+        self.prepare_sdf(device, scene);
     }
 
     /// The instances outputs this document's instancers draw from (#484).
