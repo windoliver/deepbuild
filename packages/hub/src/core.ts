@@ -811,6 +811,7 @@ export class Core {
           if (b.watch) void this.judging.watchEnded(id, call, ended).catch(() => undefined);
           else live.background.delete(call);
         }
+        if (live.state !== 'working' && this.options.plant !== 'rechecks-facts-at-stops-only') this.gate.idle(id, { background: live.background.size, crons: live.crons.size });
       }
       this.gate.tick();
       return this.state.live.size > 0 || this.gate.timing();
