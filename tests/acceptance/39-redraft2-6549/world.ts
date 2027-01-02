@@ -76,7 +76,7 @@ export class Engine {
     const n = ++this.sent;
     const timeoutMs = 150_000;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(Error(`the hook engine stand-in gave no answer for ${event}`)), timeoutMs + 5000);
+      const timer = setTimeout(() => reject(Error(`the hook engine stand-in gave no answer for ${event}`)), timeoutMs + 5000); // deadline: bounds the wait for the engine's answer to one hook
       this.waiting.set(n, (l) => {
         clearTimeout(timer);
         if (l.failed) { reject(Error(String(l.failed))); return; }

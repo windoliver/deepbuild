@@ -9,7 +9,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   const child = spawn(shell, ['-c', c.command], { cwd: c.cwd, stdio: ['pipe', 'pipe', 'pipe'] });
   let stdout = '';
   let stderr = '';
-  const timer = setTimeout(() => child.kill('SIGKILL'), c.timeoutMs);
+  const timer = setTimeout(() => child.kill('SIGKILL'), c.timeoutMs); // deadline: bounds one hook's run, as Codex's entry timeout does
   child.stdout.setEncoding('utf8').on('data', (d) => (stdout += d));
   child.stderr.setEncoding('utf8').on('data', (d) => (stderr += d));
   child.on('error', (e) => { clearTimeout(timer); out({ n: c.n, failed: String(e?.stack ?? e) }); });
