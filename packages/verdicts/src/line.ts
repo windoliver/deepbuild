@@ -107,7 +107,7 @@ function parts(s: LineState): Parts {
   const first = [...(files[0] ?? '')];
   const unprovenCount = files.length ? `unproven: ${files.length}` : '';
   const unproven = files.length ? `unproven: ${first.slice(0, NAME_WIDTH).join('')}${first.length > NAME_WIDTH ? ELLIPSIS : ''}${files.length > 1 ? ` +${files.length - 1}` : ''}` : '';
-  return { watch, unverified: unverified.length ? `not verified: ${unverified.join(', ')}` : '', outcome, unseen, spent, unproven, unprovenCount, cause, points, tests, running, owner: s.unchecked && s.outcome === null ? '' : `next: ${s.watch?.unsent && s.outcome === 'FAIL' ? 'you' : ownerOf(s.outcome)}`, receipt: s.receipt ?? '' };
+  return { watch, unverified: unverified.length ? `not verified: ${unverified.join(', ')}` : '', outcome, unseen, spent, unproven, unprovenCount, cause, points, tests, running, owner: `next: ${s.watch?.unsent && s.outcome === 'FAIL' ? 'you' : ownerOf(s.outcome)}`, receipt: s.receipt ?? '' };
 }
 
 /**

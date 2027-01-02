@@ -156,7 +156,7 @@ function loopHoldsIn(groups: SessionEvents) {
   const sessions: { session: string; places_taken: number; runs_saved: number; runs_started: number; starts: { check: string; claim: string; by: string; waited_ms: number | null }[] }[] = [];
   for (const [session, list] of groups) {
     const places = new Map<string, Record<string, unknown>>();
-    for (const e of list) if (e.kind === 'check.held' && e.data.reason !== SLOT_WAIT && e.data.reason !== WENT_ON) places.set(`${str(e.data.check)}\0${str(e.data.snapshot)}`, e.data);
+    for (const e of list) if (e.kind === 'check.held' && e.data.reason !== SLOT_WAIT) places.set(`${str(e.data.check)}\0${str(e.data.snapshot)}`, e.data);
     if (!places.size) continue;
     const taken = [...places.values()].filter((p) => p.replaced_by !== null && p.replaced_by !== undefined).length;
     const starts = [...places.values()].filter((p) => typeof p.started_at === 'number').map((p) => ({
