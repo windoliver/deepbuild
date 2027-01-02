@@ -366,7 +366,7 @@ pub(super) fn coverage(kind: &Kind, tr: &Transition, t: i64) -> Option<f64> {
         // A zoom-through blends its sides by its progress as it zooms (#142).
         Kind::CrossFade | Kind::Wipe { .. } | Kind::ZoomThrough { .. } => Some(p),
         // A push reveals when the incoming side has travelled 90% of the way (Transition).
-        Kind::Push { .. } => Some(if p >= 0.9 { 0.5 } else { 0.5 * p / 0.9 }),
+        Kind::Push { .. } => Some(p),
         Kind::Dip(d) => match d.at(tr, t, false) {
             (w, Under::Incoming) => Some(1.0 - w),
             _ => Some(0.0),
@@ -405,7 +405,7 @@ pub fn window(align: Align, cut: i64, span: i64, reveal: Option<i64>) -> (i64, i
         Align::Start => cut,
         Align::Center => cut - span / 2,
         Align::End => cut - span,
-        Align::Reveal => cut - reveal.map_or(span / 2, |_| span / 2),
+        Align::Reveal => cut - reveal.unwrap_or(span / 2),
     };
     (start, start + span)
 }
