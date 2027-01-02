@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and Chrome; its beforeAll builds deep-show with cargo and copies it out of target/, and web-blocks.test.ts reads an exported bundle in headless Chrome on WebGPU, muted" }

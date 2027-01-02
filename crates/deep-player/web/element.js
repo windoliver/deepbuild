@@ -576,12 +576,13 @@ class DeepPlayer extends HTMLElement {
     const id = sound.asked++;
     const heard = await new Promise((done) => {
       sound.asks.set(id, done);
-      sound.node.port.postMessage({ ask: id, pcm: ask.pcm, mix: ask.mix });
+      sound.node.port.postMessage({ ask: id, pcm: ask.pcm, mix: ask.mix, blocks: ask.blocks });
     });
     sound.asks.delete(id);
     p.audio = { underruns: heard.underruns, sample_rate: sound.rate, files: sound.files };
     if (ask.pcm) p.pcm = { ...ask.pcm, channels: sound.files[ask.pcm.file]?.channels, f32le: base64(heard.f32le) };
     if (ask.mix) p.mix = heard.f32le ? { ...ask.mix, f32le: base64(heard.f32le) } : null;
+    if (ask.blocks) p.blocks = heard.blocks && JSON.parse(new TextDecoder().decode(heard.blocks));
   }
 
   #gpuRaised() {

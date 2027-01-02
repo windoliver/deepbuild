@@ -1,6 +1,6 @@
 {
  "module": "crates/deep-player/web/sound.wasm",
- "wasm": "5a88fae2537dd67cf4027a15e157996bbbf26010644b3ee0d44ce6fa77d8ffe1",
+ "wasm": "857b0396d22bc78a2e86ab797b4ca7a1f25039297af59c1d15aa66b0a8ed217c",
  "crates": [
   "adler2 2.0.1",
   "arrayref 0.3.9",
@@ -134,15 +134,17 @@
   "crates/deep-canvas-media/src/heard/tags.rs": "bf6646b78a9d3dcf",
   "crates/deep-canvas-media/src/heard/zh_readings.tsv": "fc92758a8328bbc3",
   "crates/deep-canvas-media/src/held.rs": "34ea658501a6c263",
-  "crates/deep-canvas-media/src/lib.rs": "63e23ee2920a709c",
+  "crates/deep-canvas-media/src/lib.rs": "0d598069b42e9390",
   "crates/deep-canvas-media/src/marks.rs": "f28b4ca5ba13edf8",
-  "crates/deep-canvas-media/src/mix.rs": "c71e9834552a8b0d",
+  "crates/deep-canvas-media/src/mix.rs": "cd82d1e6bb07da07",
   "crates/deep-canvas-media/src/mix/aired.rs": "a5111f67ebae0987",
   "crates/deep-canvas-media/src/mix/player.rs": "9ab4b241342e2e9d",
   "crates/deep-canvas-media/src/mix/quiet.rs": "df73fe3f1e8dbe99",
-  "crates/deep-canvas-media/src/mix/spatial.rs": "840e10d1bc3e724e",
+  "crates/deep-canvas-media/src/mix/spatial.rs": "f09e05fa2464091a",
   "crates/deep-canvas-media/src/module.rs": "7a0138ace71d807d",
-  "crates/deep-canvas-media/src/plan.rs": "4d035a590a9225fd",
+  "crates/deep-canvas-media/src/place_keys.rs": "7a011f1168a2ba8f",
+  "crates/deep-canvas-media/src/plan.rs": "fb05e8bab52d5503",
+  "crates/deep-canvas-media/src/plan/placed.rs": "69f68de5941da6f7",
   "crates/deep-canvas-media/src/profiles.rs": "1421fdf5e9220ae6",
   "crates/deep-canvas-media/src/reverb.rs": "fdde4810f8f1ef6d",
   "crates/deep-canvas-media/src/ring.rs": "535ea5f330b33c1d",
@@ -192,7 +194,7 @@
   "crates/deep-canvas/src/document/close.rs": "137496e4466c8c04",
   "crates/deep-canvas/src/document/expands.rs": "b5cce148f8e4d20e",
   "crates/deep-canvas/src/document/merge.rs": "f3341600787e74eb",
-  "crates/deep-canvas/src/document/mod.rs": "5a518910bd83cc9e",
+  "crates/deep-canvas/src/document/mod.rs": "db9b3a59aa3740d0",
   "crates/deep-canvas/src/document/order.rs": "8ff9737be26a9735",
   "crates/deep-canvas/src/document/pack_kinds.rs": "c9b8b8e0cd7a73b2",
   "crates/deep-canvas/src/document/pack_kinds/migrate.rs": "3fe3e77dfe5e8278",
@@ -401,6 +403,6 @@
   "crates/deep-pixels/src/metadata.rs": "3a5d9851907527ba",
   "crates/deep-pixels/src/reader.rs": "ac2db26b4eae10a2",
   "crates/deep-player-sound/Cargo.toml": "3f0b47e9ab2964c4",
-  "crates/deep-player-sound/src/lib.rs": "40b9245815397988"
+  "crates/deep-player-sound/src/lib.rs": "e20fd42247179e52"
  }
 }

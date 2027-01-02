@@ -1,0 +1,17 @@
+Nothing in this folder was run. No cargo, npm, vitest, tsc, node script, lint or Chrome ran on the machine that wrote
+it; the run is owed on another machine. What follows is read from the base's code (7195dd22ce).
+
+web-blocks.test.ts
+  AC5 ... for one piece and its recorded track, probe({blocks}) in headless Chrome gives the pitch ratio and the sends
+    media_mix gives in the app ...: the assertions on the app's own readings should pass, since the base's media_mix
+    answers them. It should then fail at "a piece with an emitter and placed voices exports to the web; it is presented
+    with ... and exported with ...": expected ['presented', 'exported'], got ['refused', 'refused'].
+
+    The presentation is refused with unknown_field at `scene`, which is not one of the document envelope's keys
+    (ENVELOPE_KEYS, crates/deep-canvas/src/document/mod.rs), so the export finds no revision. Were `scene` taken, the
+    export would still answer refused: strip_out (crates/deep-canvas-media/src/plan.rs) refuses a strip with an
+    emitter, which the export gives as web.strip.
+
+    That is before Chrome starts, so a machine with no WebGPU meets the same assertion.
+
+If it fails earlier, at "the app reads pitch ratios other than 1 and sends", the fixture is wrong, not the base.
