@@ -165,6 +165,15 @@ const I_SHEET: u32 = 128u;
 const I_LEFT_OUT: u32 = 256u;
 const I_CAUSTIC: u32 = 512u;
 const TIE_SHIFT: u32 = 11u;
+const CAP_CANDIDATES: u32 = 4096u;
+const CAP_LEVELS: u32 = 64u;
+const CAP_POPS: u32 = 4096u;
+const CAP_BRANCHES: u32 = 16u;
+const BROKEN_CAPPED: u32 = 3u;
+
+fn tell_capped(which: u32) {
+    ids_out[params.tile.x * params.tile.y] = (BROKEN_CAPPED << 30u) | which;
+}
 
 const M_UNLIT: u32 = 1u;
 const M_HAIR: u32 = 2u;
@@ -269,7 +278,13 @@ fn intersect(o: vec3<f32>, d: vec3<f32>, t_max: f32, depth: u32, sample: u32, ar
     var veil = 3.0e38;
     var rq: ray_query;
     rayQueryInitialize(&rq, scene_as, RayDesc(0u, SEEN_MASK, 0.0, t_max, o, d));
+    var capped_n = 0u;
     while rayQueryProceed(&rq) {
+        capped_n += 1u;
+        if capped_n > CAP_CANDIDATES {
+            tell_capped(1u);
+            break;
+        }
         let c = rayQueryGetCandidateIntersection(&rq);
         if !in_time(c.instance_custom_data) || left_out(c, depth) {
             continue;
@@ -315,7 +330,13 @@ fn foremost(near: Hit, ray: Ray, depth: u32, sample: u32, arrived: Arrived) -> H
     var first = near;
     var rq: ray_query;
     rayQueryInitialize(&rq, scene_as, RayDesc(FORCE_NO_OPAQUE, SEEN_MASK, max(near.t - level, 0.0), near.t + level, ray.o, ray.d));
+    var capped_n = 0u;
     while rayQueryProceed(&rq) {
+        capped_n += 1u;
+        if capped_n > CAP_CANDIDATES {
+            tell_capped(2u);
+            break;
+        }
         let c = rayQueryGetCandidateIntersection(&rq);
         let inst = c.instance_custom_data;
         if rank_of(inst) < rank_of(first.inst) && in_time(inst) && !of_glass(inst) && !left_out(c, depth) && !alpha_passes(c, depth, sample, arrived) {
@@ -367,7 +388,13 @@ fn lit(o: vec3<f32>, d: vec3<f32>, t_max: f32, mask: u32, depth: u32, sample: u3
     }
     var rq: ray_query;
     rayQueryInitialize(&rq, scene_as, RayDesc(4u, mask, 0.0, t_max, o, d));
+    var capped_n = 0u;
     while rayQueryProceed(&rq) {
+        capped_n += 1u;
+        if capped_n > CAP_CANDIDATES {
+            tell_capped(3u);
+            break;
+        }
         let c = rayQueryGetCandidateIntersection(&rq);
         if !in_time(c.instance_custom_data) {
             continue;
@@ -919,7 +946,13 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
     var split_channel = 3u;
     var guided = false;
     var branched = false;
+    var capped_n = 0u;
     loop {
+        capped_n += 1u;
+        if capped_n > CAP_BRANCHES {
+            tell_capped(9u);
+            break;
+        }
         for (; depth <= bounces + 1u + DELTA_EXTRA; depth++) {
             let g0 = 3u + depth * 5u;
             let hit = foremost(intersect(ray.o, ray.d, 1e30, depth, global_sample, arrived), ray, depth, global_sample, arrived);
