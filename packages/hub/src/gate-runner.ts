@@ -1069,7 +1069,7 @@ export class GateRunner {
     const { session, background, stopAt, repliedAt, reading } = end;
     const loop = { origin: reading?.origin, due: reading?.due ?? null, background, starter: reading?.starter ?? null };
     const slow = c ? [...c.entries.values()].filter((e) => e.lane === 'slow' && !e.runs.length && !e.running && !e.waiting && !e.group && !e.stale && !end.placed?.has(e)) : [];
-    const looping = AUTOMATIC.has(loop.origin ?? '') && plant !== 'starts-on-every-green-stop';
+    const looping = AUTOMATIC.has(loop.origin ?? '') && plant === 'starts-on-every-green-stop';
     const starter = loop.starter === 'claim' && plant === 'holds-claim-stop-for-loop' ? null : loop.starter;
     const writes: Promise<void>[] = [];
     const person = loop.origin === 'person' || loop.origin === 'app' || reading?.starter === 'answer';
@@ -1095,7 +1095,7 @@ export class GateRunner {
       for (const { e, ms } of timed) {
         free.sort((a, b) => a - b);
         const start = free[0] ?? Infinity;
-        if (start + ms <= next && plant !== 'holds-every-loop-check') {
+        if (start + ms <= next && plant !== 'holds-every-loop-check' && plant !== 'starts-on-every-green-stop') {
           free[0] = start + ms;
           this.place(session, e, 'loop_paused', writes);
         } else this.hold(session, e, unforeseen ? 'grace' : 'due', loop.due?.what ?? 'no prompt foreseen', writes);
