@@ -1583,7 +1583,7 @@ export class Core {
         // checks at the next green turn end (#965), as the app's words do from when they're sent (`note`), unless the
         // planted wrong program counts only a turn's first.
         if (draft.queued && data.from === 'person' && verified) typed.push({ text: String(data.text), task: tasks[0] });
-        if (!draft.queued && data.from === 'person' && verified) live.words = 'words';
+        if (draft.queued && data.from === 'person' && verified) live.words = 'words';
         if (!childPrompt(meta)) promptOpens(count, draft.seq, draft.id);
         const session = this.state.sessions.get(meta.session);
         if (session && verified) {
