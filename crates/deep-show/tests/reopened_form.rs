@@ -390,6 +390,27 @@ fn a_patch_writes_one_part_of_a_default_its_own_create_left_out() {
 }
 
 #[test]
+fn a_patch_writes_one_part_of_a_default_in_an_item_it_creates_without_params() {
+    let mut bare = camera();
+    let params = bare.as_object_mut().expect("the camera").remove("params");
+    let mut ops = vec![
+        json!({"op": "create", "item": bare}),
+        set("items/cam/params/target/1", json!(5)),
+    ];
+    for (name, value) in params.expect("params").as_object().expect("fields") {
+        ops.push(set(&format!("items/cam/params/{name}"), value.clone()));
+    }
+    let both = document_and_reopened(
+        &Store::new("1790-reopen-bare"),
+        &json!([]),
+        board(json!({ "card": unplaced() })),
+        &[patching(PATCH, 1, &ops)],
+        |side| evaluated(side, &["items/cam/params/target"]),
+    );
+    assert_eq!(both, [[json!([0, 5, 0])], [json!([0, 5, 0])]]);
+}
+
+#[test]
 fn an_undo_of_a_move_from_or_to_the_default_place_keeps_a_later_turn() {
     for (from, to) in [(0, 5), (5, 0)] {
         let patches = [
