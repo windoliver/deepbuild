@@ -302,3 +302,80 @@ fn a_listing_names_the_file_of_a_pack_input_whatever_the_input_is_called() {
         ]
     );
 }
+
+fn with_a_look(evidence: &Store, mut document: Value, mut fields: Value) -> (Value, String) {
+    fields["roles"] = json!({"ink": "#101010"});
+    let look = common::put(&evidence.0, fields.to_string().as_bytes());
+    document["assets"]["grade"] = document["assets"]["image"].clone();
+    document["assets"]["grade"]["sha256"] = json!(look);
+    (document, look)
+}
+
+#[test]
+fn a_listing_names_the_files_a_look_names_and_a_patch_does_not_read_the_look_again() {
+    let evidence = Store::new("1790-look");
+    let [dirt, paper] = [8, 16].map(|side| common::put(&evidence.0, &png(side)));
+    let table = common::put(&evidence.0, b"LUT_3D_SIZE 2\n");
+    let fields = json!({"bloom": {"dirt": {"texture": dirt}},
+        "color_transform": {"asset": format!("sha256:{table}")},
+        "ground": {"kind": "paper", "params": {"tooth": {"from": paper}}},
+        "license": {"id": "c3".repeat(32)}});
+    let (document, look) = with_a_look(&evidence, board("a"), fields);
+    let mut side = Side::open(world(&evidence, json!([]), 320));
+    let first = presented(&mut side, document);
+    let named = |name: &str, sha: &str| (name.to_string(), sha.to_string());
+    assert_eq!(
+        names_in(&evidence, &first["closure"]),
+        [
+            named("grade", &look),
+            named("grade:bloom/dirt/texture", &dirt),
+            named("grade:color_transform/asset", &table),
+            named("grade:ground/params/tooth/from", &paper),
+            named("image", &"a".repeat(64)),
+        ]
+    );
+    let file = evidence.0.join(&look[..2]).join(&look[2..]);
+    let length = std::fs::metadata(&file).expect("the look's file").len();
+    std::fs::write(&file, " ".repeat(length as usize)).expect("torn");
+    let wider = widened(&mut side, "01JB1790P00000000000000023", &first, 50);
+    assert_eq!(wider["closure"], first["closure"], "the look is kept read");
+}
+
+#[test]
+fn a_listing_follows_the_documents_a_shell_shows_to_their_last_file() {
+    let evidence = Store::new("1790-shell");
+    let paper = common::put(&evidence.0, &png(8));
+    let fields = json!({"ground": {"kind": "paper", "params": {"tooth": {"from": paper}}}});
+    let (level, look) = with_a_look(&evidence, board("a"), fields);
+    let [level, screen] =
+        [level, board("a")].map(|d| common::put(&evidence.0, d.to_string().as_bytes()));
+    let screens: Value = [
+        "title",
+        "settings",
+        "levels",
+        "pause",
+        "game_over",
+        "credits",
+    ]
+    .iter()
+    .map(|name| (name.to_string(), json!({"doc": screen})))
+    .collect();
+    let mut game = board("a");
+    game.as_object_mut().expect("an object").remove("assets");
+    game["items"] = json!({"game": {"id": "game", "kind": "shell@1", "name": "Game", "order": "a0",
+        "params": {"screens": screens, "levels": [{"doc": level, "done": "card.done"}], "unlocked": [0]}}});
+    let named = |name: &str, sha: &str| (format!("items/game/params/{name}"), sha.to_string());
+    assert_eq!(
+        names_listed(&evidence, game),
+        [
+            named("levels/0/doc", &level),
+            named("levels/0/doc:assets/grade/sha256", &look),
+            named(
+                "levels/0/doc:assets/grade/sha256:ground/params/tooth/from",
+                &paper
+            ),
+            named("levels/0/doc:assets/image/sha256", &"a".repeat(64)),
+            named("screens/credits/doc", &screen),
+        ]
+    );
+}
