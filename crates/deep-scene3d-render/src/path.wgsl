@@ -940,7 +940,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                     prev = Left(fog.p, vec3<f32>(0.0), medium_phase(fog.g, z), false, 0xffffffffu);
                     scattered += 1u;
                     if scattered >= params.path.y && channel > 2u {
-                        let q = min(max(beta.x, max(beta.y, beta.z)) * eta_scale * 0.95, 1.0);
+                        let q = survival(max(beta.x, max(beta.y, beta.z)) * eta_scale * 0.95);
                         if !survives(scattered, q, uc.y) {
                             break;
                         }
@@ -1174,7 +1174,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             }
             if !s.delta && scattered >= params.path.y && channel > 2u {
                 let ur = group_pair(pseed, sample, g0 + 3u);
-                let q = min(max(beta.x, max(beta.y, beta.z)) * eta_scale * 0.95, 1.0);
+                let q = survival(max(beta.x, max(beta.y, beta.z)) * eta_scale * 0.95);
                 if !survives(scattered, q, ur.y) {
                     break;
                 }

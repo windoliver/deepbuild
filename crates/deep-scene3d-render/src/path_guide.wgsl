@@ -2,11 +2,16 @@ const NO_GUIDE: u32 = 0xffffffffu;
 const GUIDE_HEADER: u32 = 7u;
 const GUIDE_LEAF: u32 = 3u;
 const GUIDE_DRAW: u32 = 0x67756964u;
+const GUIDED_LEAST_SURVIVAL: f32 = 0.25;
 
 var<private> guide_at: u32 = NO_GUIDE;
 
 fn follows_guide(b: Bsdf) -> bool {
     return USES_GUIDING && !TRAINING && !b.fiber && b.trans <= 0.0 && b.stack == 0u;
+}
+
+fn survival(q: f32) -> f32 {
+    return min(select(q, max(q, GUIDED_LEAST_SURVIVAL), USES_GUIDING && !TRAINING), 1.0);
 }
 
 fn guide_word(at: u32) -> f32 {
