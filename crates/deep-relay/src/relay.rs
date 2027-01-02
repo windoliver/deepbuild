@@ -728,10 +728,8 @@ impl Relay {
 
     fn rest(&mut self) {
         self.conns = BTreeMap::new();
-        if self.state.planted != Some(Planted::KeepsClosedRooms) {
-            self.state.matches = BTreeMap::new();
-            self.state.rooms = BTreeMap::new();
-        }
+        self.state.matches = BTreeMap::new();
+        self.state.rooms = BTreeMap::new();
         self.state.out = Vec::new();
         self.unjoined = BTreeSet::new();
         self.touched = Vec::new();
@@ -745,7 +743,11 @@ impl Relay {
 }
 
 fn upgrade(request: &str, state: &State) -> Option<(String, &'static str)> {
-    let _ = state;
+    let speaks_three = state.planted != Some(Planted::SpeaksNoRelay3);
+    let three = ws::upgrade(request, wire::SUBPROTOCOL3);
+    if let (Some((response, true)), true) = (three, speaks_three) {
+        return Some((response, wire::PROTOCOL3));
+    }
     let (response, two) = ws::upgrade(request, wire::SUBPROTOCOL2)?;
     let protocol = if two { wire::PROTOCOL2 } else { wire::PROTOCOL };
     Some((response, protocol))
@@ -1210,9 +1212,6 @@ fn hand_card(state: &mut State, card: &Value, (game, from): (MatchId, u8)) {
 }
 
 fn forget(state: &mut State, game: MatchId) {
-    if state.planted == Some(Planted::KeepsClosedRooms) {
-        return;
-    }
     let Some(card) = state.matches.remove(&game).and_then(|held| held.card) else {
         return;
     };
