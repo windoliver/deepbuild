@@ -16,19 +16,17 @@ fn gathered(in: MeshOut) -> vec4<f32> {
     return vec4<f32>(0.0);
 }
 
-@group(2) @binding(7) var sdf_t: texture_2d<f32>;
-
 fn sdf_open(pos: vec2<f32>) -> f32 {
     if at_hit {
         return 1.0;
     }
-    let dims = vec2<i32>(textureDimensions(sdf_t));
+    let dims = vec2<i32>(textureDimensions(ao_t));
     let px = vec2<i32>(pos);
     if any(px >= dims) {
         return 1.0;
     }
-    let centre = textureLoad(sdf_t, px, 0);
-    if centre.w <= 0.5 {
+    let centre = textureLoad(ao_t, px, 0);
+    if centre.w >= 0.0 {
         return 1.0;
     }
     var sum = 0.0;
@@ -39,14 +37,14 @@ fn sdf_open(pos: vec2<f32>) -> f32 {
             if any(q < vec2<i32>(0)) || any(q >= dims) {
                 continue;
             }
-            let t = textureLoad(sdf_t, q, 0);
-            if t.w > 0.5 && abs(t.g - centre.g) <= 0.02 * centre.g {
-                sum += t.r;
+            let t = textureLoad(ao_t, q, 0);
+            if t.w < 0.0 && abs(t.w - centre.w) <= 0.02 * -centre.w {
+                sum += t.b;
                 weight += 1.0;
             }
         }
     }
-    return select(centre.r, sum / weight, weight > 0.0);
+    return select(centre.b, sum / weight, weight > 0.0);
 }
 
 fn traced_tint(in: MeshOut, s: Surface) -> Surface {

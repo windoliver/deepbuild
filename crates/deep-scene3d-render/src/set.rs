@@ -153,6 +153,7 @@ impl Set {
                     // A culled batch's vertex stage reads its records from storage (#484).
                     usage: wgpu::BufferUsages::VERTEX
                         | wgpu::BufferUsages::STORAGE
+                        | wgpu::BufferUsages::COPY_SRC
                         | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
                 }));

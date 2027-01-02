@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
-use deep_canvas_scene3d::scene::{Scene, Shape};
+use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
 use deep_canvas_scene3d::sdf::{self as baked, Field};
 use deep_gpu::device::Device;
 
@@ -20,6 +20,7 @@ struct Uniform {
     inv: [[f32; 4]; 4],
     size: [f32; 4],
     counts: [u32; 4],
+    reach: [f32; 4],
 }
 }
 
@@ -27,14 +28,13 @@ deep_gpu::paired! { sdf_placed: "sdf.wgsl", Placed;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct Placed {
-    row0: [f32; 4],
-    row1: [f32; 4],
-    row2: [f32; 4],
     lo: [f32; 4],
     hi: [f32; 4],
     at: [u32; 4],
 }
 }
+
+const MODEL: u64 = 48;
 
 type Meshed = Option<(String, [f64; 3], [f64; 3], Vec<f32>)>;
 
@@ -44,25 +44,37 @@ pub struct Sdf {
     meshed: BTreeMap<(Shape, [u64; 3]), Meshed>,
     baked: BTreeMap<String, Option<Arc<Field>>>,
     rows: Vec<Placed>,
+    models: Vec<(String, usize, [u8; MODEL as usize])>,
     fields: Vec<(String, Arc<Field>)>,
     lift: f32,
-    reach: f32,
+    reach: [f32; 4],
     built: Option<(wgpu::ComputePipeline, wgpu::BindGroupLayout)>,
     uploaded: Option<(Vec<String>, wgpu::Buffer)>,
-    placed: Option<(usize, wgpu::Buffer)>,
+    placed: Option<(usize, wgpu::Buffer, wgpu::Buffer)>,
+    loose: Vec<Option<[u8; MODEL as usize]>>,
     uniform: Option<wgpu::Buffer>,
+    rows_written: Vec<u8>,
+    uniform_written: Vec<u8>,
+    bound: Option<Bound>,
     pub(crate) frame: Option<Frame>,
 }
+
+type Bound = ([wgpu::TextureView; 4], [wgpu::Buffer; 4]);
 
 #[derive(Clone)]
 pub struct Frame {
     pipeline: wgpu::ComputePipeline,
     group: wgpu::BindGroup,
     size: wgpu::Extent3d,
+    models: wgpu::Buffer,
+    copies: Vec<(wgpu::Buffer, u64, u64)>,
 }
 
 impl Frame {
     pub(crate) fn record(&self, clock: &mut dyn crate::Clock, encoder: &mut wgpu::CommandEncoder) {
+        for (records, from, to) in &self.copies {
+            encoder.copy_buffer_to_buffer(records, *from, &self.models, *to, MODEL);
+        }
         clock.timed(PASS, encoder, &mut |encoder, timestamps| {
             dispatched(
                 encoder,
@@ -75,19 +87,22 @@ impl Frame {
     }
 }
 
-fn corners(lo: [f64; 3], hi: [f64; 3]) -> impl Iterator<Item = [f64; 3]> {
-    (0..8).map(move |k| std::array::from_fn(|a| if (k >> a) & 1 == 1 { hi[a] } else { lo[a] }))
-}
-
 impl Sdf {
     fn plan(&mut self, scene: &Scene) {
         let r = &scene.shadowing.rays;
         self.rows.clear();
+        self.models.clear();
         self.fields.clear();
-        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         let mut widest: f64 = 0.0;
+        let places: BTreeMap<*const Solid, (&str, usize)> = (scene.layers.iter())
+            .flat_map(|l| {
+                (l.solids.iter().enumerate()).map(|(i, s)| (s as *const Solid, (l.id.as_str(), i)))
+            })
+            .collect();
         for s in scene.traced_solids().filter(|s| baked::holds_still(s)) {
-            let Some((size, turn, at)) = baked::rigid(s) else {
+            let (Some((size, _, _)), Some(&(layer, index))) =
+                (baked::rigid(s), places.get(&(s as *const Solid)))
+            else {
                 continue;
             };
             let key = (s.shape, size.map(f64::to_bits));
@@ -116,32 +131,18 @@ impl Sdf {
                 }
             };
             let (flo, fhi) = baked::bounds(mesh_lo, mesh_hi, field.n);
-            let row = |k: usize| {
-                let t = turn[k];
-                let w = -(t[0] * at[0] + t[1] * at[1] + t[2] * at[2]);
-                [t[0] as f32, t[1] as f32, t[2] as f32, w as f32]
-            };
-            for c in corners(flo, fhi) {
-                let p: [f64; 3] = std::array::from_fn(|a| {
-                    at[a] + turn[0][a] * c[0] + turn[1][a] * c[1] + turn[2][a] * c[2]
-                });
-                for a in 0..3 {
-                    lo[a] = lo[a].min(p[a]);
-                    hi[a] = hi[a].max(p[a]);
-                }
-            }
+            let model: [[f32; 4]; 3] = s.model.map(|r| r.map(|v| v as f32));
+            let mut bytes = [0; MODEL as usize];
+            bytes.copy_from_slice(bytemuck::cast_slice(&model));
+            self.models.push((layer.to_string(), index, bytes));
             widest = (0..3).fold(widest, |w, a| w.max((fhi[a] - flo[a]) / f64::from(field.n)));
             self.rows.push(Placed {
-                row0: row(0),
-                row1: row(1),
-                row2: row(2),
                 lo: [flo[0] as f32, flo[1] as f32, flo[2] as f32, 0.0],
                 hi: [fhi[0] as f32, fhi[1] as f32, fhi[2] as f32, 0.0],
                 at: [offset as u32, field.n, 0, 0],
             });
         }
-        let across = (0..3).map(|a| (hi[a] - lo[a]).powi(2)).sum::<f64>().sqrt();
-        self.reach = if r.gi { across } else { r.ao_length } as f32;
+        self.reach = [r.ao_length as f32, if r.gi { 1.0 } else { 0.0 }, 0.0, 0.0];
         self.lift = (0.5 * widest) as f32;
     }
 
@@ -170,27 +171,31 @@ impl Sdf {
         if self
             .placed
             .as_ref()
-            .is_none_or(|(n, _)| *n < self.rows.len())
+            .is_none_or(|(n, ..)| *n < self.rows.len())
         {
             let rows = self.rows.len().next_power_of_two();
-            self.placed = Some((
-                rows,
+            self.rows_written.clear();
+            self.loose.clear();
+            let storage = |label, size: u64| {
                 deep_gpu::alloc::outside(|| {
                     d.create_buffer(&wgpu::BufferDescriptor {
-                        label: Some("scene3d sdf placed"),
-                        size: (rows * std::mem::size_of::<Placed>()) as u64,
+                        label: Some(label),
+                        size: rows as u64 * size,
                         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                         mapped_at_creation: false,
                     })
-                }),
+                })
+            };
+            self.placed = Some((
+                rows,
+                storage("scene3d sdf placed", std::mem::size_of::<Placed>() as u64),
+                storage("scene3d sdf models", MODEL),
             ));
         }
-        if let Some((_, b)) = &self.placed {
-            deep_gpu::alloc::outside(|| {
-                device
-                    .queue
-                    .write_buffer(b, 0, bytemuck::cast_slice(&self.rows))
-            });
+        let rows: &[u8] = bytemuck::cast_slice(&self.rows);
+        if let Some((_, b, _)) = self.placed.as_ref().filter(|_| self.rows_written != rows) {
+            deep_gpu::alloc::outside(|| device.queue.write_buffer(b, 0, rows));
+            self.rows_written = rows.to_vec();
         }
     }
 }
@@ -218,13 +223,14 @@ impl Renderer {
         let wide = (1.0 - cos * cos).sqrt() / cos;
         let u = Uniform {
             inv: std::array::from_fn(|c| std::array::from_fn(|k| inv[c * 4 + k] as f32)),
-            size: [size[0] as f32, size[1] as f32, wide as f32, self.sdf.reach],
+            size: [size[0] as f32, size[1] as f32, wide as f32, 0.0],
             counts: [
                 self.sdf.rows.len() as u32,
                 CONES,
                 STEPS,
                 self.sdf.lift.to_bits(),
             ],
+            reach: self.sdf.reach,
         };
         let buffer = self.sdf.uniform.get_or_insert_with(|| {
             deep_gpu::alloc::outside(|| {
@@ -236,15 +242,43 @@ impl Renderer {
                 })
             })
         });
-        deep_gpu::alloc::outside(|| device.queue.write_buffer(buffer, 0, bytemuck::bytes_of(&u)));
+        if self.sdf.uniform_written != bytemuck::bytes_of(&u) {
+            deep_gpu::alloc::outside(|| {
+                device.queue.write_buffer(buffer, 0, bytemuck::bytes_of(&u))
+            });
+            self.sdf.uniform_written = bytemuck::bytes_of(&u).to_vec();
+        }
     }
 
-    pub(crate) fn prepare_sdf(&mut self, device: &Device) {
-        self.sdf.frame = None;
-        if !self.sdf.on {
-            return;
+    fn sdf_copies(&self, scene: &Scene) -> (Vec<(wgpu::Buffer, u64, u64)>, Vec<bool>) {
+        let (mut copies, mut loose) = (Vec::new(), vec![false; self.sdf.models.len()]);
+        for (k, (layer, index, _)) in self.sdf.models.iter().enumerate() {
+            let record = (scene.layers.iter().find(|l| l.id == *layer)).and_then(|l| {
+                let s = l.solids.get(*index)?;
+                let batch = self.batches.get(&l.id)?;
+                let &(key, at, _, _) = batch.solid_slots.get(*index)?;
+                let sets = match scene.camera.draws(&s.id) {
+                    true => &batch.solids,
+                    false => &batch.casters,
+                };
+                let set = sets.get(&key)?;
+                let from = u64::from(at) * set.stride as u64;
+                let buffer =
+                    (set.buffer.as_ref()).filter(|b| at != u32::MAX && from + MODEL <= b.size())?;
+                Some((buffer.clone(), from))
+            });
+            match record {
+                Some((buffer, from)) => copies.push((buffer, from, k as u64 * MODEL)),
+                None => loose[k] = true,
+            }
         }
-        let Some((depth, normal, out, size)) = self.ao.sdf_views() else {
+        (copies, loose)
+    }
+
+    pub(crate) fn prepare_sdf(&mut self, device: &Device, scene: &Scene) {
+        let views = self.ao.sdf_views().filter(|_| self.sdf.on);
+        let Some(([depth, normal, seen, out], size)) = views else {
+            self.sdf.frame = None;
             return;
         };
         let d = &device.device;
@@ -276,6 +310,8 @@ impl Renderer {
                     storage(3),
                     storage(4),
                     written(5, crate::rays::light::FORMAT),
+                    tex(6, wgpu::TextureSampleType::Float { filterable: false }),
+                    storage(7),
                 ],
             });
             let pipeline_layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -292,14 +328,43 @@ impl Renderer {
             self.compiled += 1;
             self.names.push(PASS);
         }
-        let (Some((pipeline, layout)), Some(uniform), Some((_, fields)), Some((_, placed))) = (
+        let (Some((pipeline, layout)), Some(uniform), Some((_, fields)), Some((_, placed, models))) = (
             &self.sdf.built,
             &self.sdf.uniform,
             &self.sdf.uploaded,
             &self.sdf.placed,
         ) else {
+            self.sdf.frame = None;
             return;
         };
+        let bound = (
+            [depth, normal, seen, out].map(Clone::clone),
+            [uniform, fields, placed, models].map(Clone::clone),
+        );
+        let (copies, loose) = self.sdf_copies(scene);
+        self.sdf.loose.resize(self.sdf.models.len(), None);
+        for (k, &is_loose) in loose.iter().enumerate() {
+            if !is_loose {
+                self.sdf.loose[k] = None;
+                continue;
+            }
+            let bytes = self.sdf.models[k].2;
+            if self.sdf.loose[k] != Some(bytes) {
+                deep_gpu::alloc::outside(|| {
+                    device.queue.write_buffer(models, k as u64 * MODEL, &bytes)
+                });
+                self.sdf.loose[k] = Some(bytes);
+            }
+        }
+        if let Some(frame) = self
+            .sdf
+            .frame
+            .as_mut()
+            .filter(|_| self.sdf.bound.as_ref() == Some(&bound))
+        {
+            frame.copies = copies;
+            return;
+        }
         let group = crate::bind_group(
             d,
             PASS,
@@ -311,8 +376,11 @@ impl Renderer {
                 fields.as_entire_binding(),
                 placed.as_entire_binding(),
                 wgpu::BindingResource::TextureView(out),
+                wgpu::BindingResource::TextureView(seen),
+                models.as_entire_binding(),
             ],
         );
+        self.sdf.bound = Some(bound);
         self.sdf.frame = Some(Frame {
             pipeline: pipeline.clone(),
             group,
@@ -321,6 +389,8 @@ impl Renderer {
                 height: size[1],
                 depth_or_array_layers: 1,
             },
+            models: models.clone(),
+            copies,
         });
     }
 }

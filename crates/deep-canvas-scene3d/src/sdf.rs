@@ -1,3 +1,4 @@
+use deep_canvas::ops::sqrt;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -256,7 +257,7 @@ fn nearest(root: &Node, tris: &[Tri], p: V3) -> f64 {
             }
         }
     }
-    best.sqrt()
+    sqrt(best)
 }
 
 fn crossings(tris: &[Tri], y: f64, z: f64) -> Vec<f64> {
@@ -407,11 +408,8 @@ mod tests {
         let positions: Vec<f32> = faces.iter().flatten().flat_map(|n| v(n)).collect();
         let field = bake(&positions, 16).expect("the octahedron has an extent");
         let bytes: Vec<u8> = field.values.iter().flat_map(|f| f.to_le_bytes()).collect();
-        let pinned = std::fs::read(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../packages/jobs/asset-tools/fixtures/octahedron-16.sdf"
-        ))
-        .expect("the job's pinned field");
+        let pinned =
+            include_bytes!("../../../packages/jobs/asset-tools/fixtures/octahedron-16.sdf");
         let first = bytes
             .chunks(4)
             .zip(pinned.chunks(4))
