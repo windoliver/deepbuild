@@ -5,8 +5,8 @@ pub fn moves(was: Shifts, now: Shifts) -> Vec<(&'static str, &'static str)> {
         (was != now).then_some((code, if now { "down" } else { "up" }))
     };
     [
-        side("ShiftLeft", was.left, now.left),
-        side("ShiftRight", was.right, now.right),
+        side("ShiftLeft", was.left, now.left), // copy-exception: a key code sent to the piece, never drawn
+        side("ShiftRight", was.right, now.right), // copy-exception: a key code sent to the piece, never drawn
     ]
     .into_iter()
     .flatten()

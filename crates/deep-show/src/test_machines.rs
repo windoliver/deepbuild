@@ -11,6 +11,7 @@ use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::kinds::{Entry, Param};
 use deep_canvas::registry::{Manifest, Module, Raised, Registrar};
 use deep_canvas::schedule::{OpError, Val, View};
+use deep_canvas_effects::check::NS_PER_ELEMENT_RUN;
 use deep_effects_render::compile::{compile, Compiled};
 use deep_gpu::device::{Backend, Device, Gpu};
 use serde_json::{json, Value};
@@ -27,7 +28,7 @@ fn graph(id: &str, steps: Value) -> Value {
         "inputs": {"words": {"type": "u32", "count": WORDS, "from": {"storage": {"op": "core", "output": "slot"}}}},
         "steps": steps,
         "outputs": {"out": {"storage": {"type": "u32", "count": WORDS}}},
-        "elements": WORDS, "workgroup": 64, "cost": {"ns_per_element": 0.01},
+        "elements": WORDS, "workgroup": 64, "cost": {"ns_per_element": NS_PER_ELEMENT_RUN},
     })
 }
 

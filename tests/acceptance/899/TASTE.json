@@ -3,6 +3,12 @@
   "criterion": "#899.17d62d54",
   "verdict": "looks_right",
   "who": "The implementing agent (model Opus 5.5), on the owner's delegation (AGENTS.md: a taste criterion is delegated); not the owner's own call",
+  "maker": {
+    "agent": {
+      "model": "Opus 5.5",
+      "session": null
+    }
+  },
   "when": "2026-12-19T21:10:56Z",
   "screenshots": {
     "three-regions.png": "e9573c43b3e90699ba9e386b1c6d2f5db0a7d07e00e7e4e5d2a5ed75351117e3",

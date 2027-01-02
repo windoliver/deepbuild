@@ -3,6 +3,12 @@
   "criterion": "#1369.ce696299",
   "verdict": "looks_right",
   "who": "the implementing Claude session, under the owner's delegation of taste criteria (AGENTS.md: Delivery)",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
   "when": "2026-12-19T09:43:38.688Z",
   "screenshots": {
     "flat-map.png": "644bb7709243941b1d84a5e2c64a3f7b05e9e5966414bbd3b66cfbb8595f33f4",

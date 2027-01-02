@@ -40,6 +40,9 @@ impl Hub<'_> {
                 );
             }
             shared.find_older();
+            let cache = &mut self.expansion_cache;
+            let expansions =
+                crate::packs::planted_cache(self.scenario.planted, cache, &shared.doc, expansions);
             self.expansions.insert(id.clone(), expansions);
             self.shared.insert(id.clone(), shared);
             self.closure_history(id);
