@@ -276,7 +276,8 @@ fn read(slabs: &[Slab], threads: usize, trees: &[Tree], own: f64, roulette: Roul
     }
 }
 
-fn main() {
+#[test]
+fn the_doorway_room_on_the_cpu() {
     let slabs = room();
     let threads = std::env::var("ROOM_THREADS").ok().and_then(|t| t.parse().ok()).unwrap_or(6);
     let batches = 8;
