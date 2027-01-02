@@ -1070,7 +1070,7 @@ export class GateRunner {
     const { session, background, stopAt, repliedAt, reading } = end;
     const loop = { origin: reading?.origin, due: reading?.due ?? null, background, starter: reading?.starter ?? null };
     const slow = c ? [...c.entries.values()].filter((e) => e.lane === 'slow' && !e.runs.length && !e.running && !e.waiting && !e.group && !e.stale && !end.placed?.has(e)) : [];
-    const looping = AUTOMATIC.has('');
+    const looping = AUTOMATIC.has(loop.origin ?? '') && plant !== 'starts-on-every-green-stop';
     const starter = loop.starter === 'claim' && plant === 'holds-claim-stop-for-loop' ? null : loop.starter;
     const writes: Promise<void>[] = [];
     const person = loop.origin === 'person' || loop.origin === 'app' || reading?.starter === 'answer';
@@ -1083,7 +1083,7 @@ export class GateRunner {
       for (const e of slow) this.hold(session, e, 'background', `${loop.background.join(', ')} in the background`, writes);
       if (slow.length) this.o.waits?.(session, slow.map((e) => e.check.check), loop.background);
       // A newer stop that takes the place gets 30 minutes of its own; the planted wrong programs keep the first stop's, or none.
-      if (plant !== 'holds-background-without-limit' && !(plant === 'caps-from-first-stop' && this.caps.has(session))) this.caps.set(session, stopAt + BACKGROUND_MS);
+      this.caps.set(session, stopAt + BACKGROUND_MS * Infinity);
     } else {
       const now = this.o.now();
       const unforeseen = !loop.due && UNFORESEEN.has(loop.origin ?? '');
