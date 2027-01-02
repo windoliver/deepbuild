@@ -1081,3 +1081,38 @@ fn the_pointer_a_page_has_locked_is_free_once_another_page_shows() {
         assert_eq!(stage.told_behind(), ["a"]);
     }
 }
+
+const ROVER: &str = include_str!("../../deep-show/gallery/input_03_rover.json");
+const ROVER_PROGRAM: &[u8] = include_bytes!("../../deep-show/gallery/input_03_rover.wasm");
+const ROVER_PROGRAM_SHA: &str = "6a0d54bd5e11b4599213f3ff265c82a8803c9b58983ec501f9556e0ac5d0fd21";
+
+impl Stage {
+    fn keeps_the_rover(&self) -> Value {
+        let folder = self.evidence.join(&ROVER_PROGRAM_SHA[..2]);
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let program = folder.join(&ROVER_PROGRAM_SHA[2..]);
+        std::fs::write(program, ROVER_PROGRAM).expect("the program is kept");
+        serde_json::from_str(ROVER).expect("the rover reads")
+    }
+}
+
+#[test]
+fn a_page_that_steps_logic_items_is_painted_in_place_of_its_still() {
+    let mut stage = Stage::open("rover", None, false);
+    let still = stage.inked_all_over(30);
+    stage.present(("rover", Some("rover")), std::slice::from_ref(&still));
+    let held = stage.until(|stage, _| stage.pages().first().map(|image| image.id));
+    let held = held.expect("the still is painted");
+    let rover = stage.keeps_the_rover();
+    let mut played = stage.played(&rover);
+    played["picture"] = still["picture"].clone();
+    stage.present(("rover", Some("rover")), &[played]);
+    let page = stage.until(|stage, _| {
+        let pages = stage.pages();
+        pages.iter().any(|image| image.id != held).then_some(())
+    });
+    assert!(
+        page.is_some(),
+        "the rover's page is painted in place of its still"
+    );
+}
