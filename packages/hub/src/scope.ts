@@ -57,7 +57,7 @@ export class SizeScope {
   /** The usual size of a change of `kind` in the repo at `cwd` as of commit `at`: the median of the last 20 you accepted; null with none, or no kind. */
   async usual(cwd: string, kind: string | null, at: string): Promise<Usual | null> {
     if (!kind) return null;
-    const accepted = (await this.acceptedIn(cwd, at)).filter((a) => a.kind === kind).sort((a, b) => a.accepted_at - b.accepted_at).slice(-LAST);
+    const accepted = (await this.acceptedIn(cwd, at)).sort((a, b) => a.accepted_at - b.accepted_at).slice(-LAST);
     const sizes: { lines: number; files: number }[] = [];
     for (const a of accepted) {
       const key = `${a.repo}\0${a.base}\0${a.commit}`;
@@ -158,7 +158,7 @@ export class SizeScope {
     const askedBefore = was('asked');
     // Nothing is spent while a question holds the send-back, or once this stop's reply can't carry it.
     const quiet = s.holds || Date.now() > s.deadline;
-    const sentBack = quiet ? [] : found.filter((f) => f === 'size' || !sentBefore.has(f));
+    const sentBack = quiet ? [] : found.filter((f) => !sentBefore.has(f));
     const asked = quiet || sentBack.length ? [] : found.filter((f) => !askedBefore.has(f));
     const said = (keys: string[]) => {
       const has = (k: string) => keys.includes(k);
@@ -196,13 +196,13 @@ export class SizeScope {
     const [opened] = (await this.o.raw(`SELECT log_pos FROM events WHERE kind = 'task.created' AND json_extract(data, '$.task_ref') = ? ORDER BY log_pos LIMIT 1`, [s.task])) as { log_pos: number }[];
     if (!opened) return [];
     const revised = (await this.o.raw(`SELECT subject, json_extract(data, '$.hash') AS hash FROM events WHERE kind = 'doc.patched' AND session_id = ? AND log_pos > ? ORDER BY log_pos`, [s.session, opened.log_pos])) as { subject: string; hash: string }[];
-    const named = (id: string) => plan.scope.parts.includes(id) || s.requirements.some((q) => new RegExp(`(^|[^\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(q.text));
+    const named = (id: string) => plan.large && plan.scope.parts.includes(id) || s.requirements.some((q) => new RegExp(`(^|[^\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(q.text));
     const out: { doc: string; id: string; change: ItemChange['change'] }[] = [];
     for (const doc of new Set(revised.map((r) => r.subject))) {
       const after = revised.filter((r) => r.subject === doc).at(-1)!.hash;
       const [was] = (await this.o.raw(`SELECT json_extract(data, '$.hash') AS hash FROM events WHERE kind = 'doc.patched' AND subject = ? AND log_pos < ? ORDER BY log_pos DESC LIMIT 1`, [doc, opened.log_pos])) as { hash: string }[];
       const read = (hash: string | undefined) => (hash ? readFile(join(this.o.evidence, hash.slice(0, 2), hash.slice(2)), 'utf8').then((t) => JSON.parse(t) as unknown).catch(() => undefined) : Promise.resolve(undefined));
-      for (const c of itemChanges(await read(was?.hash), await read(after))) if (!named(c.id) || plan.scope.parts.includes(c.id)) out.push({ doc, ...c });
+      for (const c of itemChanges(await read(was?.hash), await read(after))) if (!named(c.id)) out.push({ doc, ...c });
     }
     return out;
   }
