@@ -159,6 +159,26 @@ pub fn put(store: &Path, bytes: &[u8]) -> String {
     sha
 }
 
+pub fn stamp_pack(store: &Path) -> Value {
+    let dir = store.join("stamp-1.0.0");
+    std::fs::create_dir_all(&dir).expect("the pack's folder");
+    let asset = json!({"type": "asset", "default": format!("sha256:{}", "0".repeat(64)), "about": "a file"});
+    let words = json!({"type": "text", "default": "", "about": "words"});
+    let recipe = json!({"id": "stamp.mark", "version": "1.0", "title": "Mark", "license": "Apache-2.0",
+        "author": "deep-show's tests", "description": "One square.",
+        "inputs": {"picture": asset, "digest": words},
+        "steps": {"block": {"op": "mark", "kind": "rect@1", "at": {"pos": [0, 0, 0]},
+            "params": {"box": [0, 0, 20, 20], "paint": {"fill": {"role": "accent"}}}}},
+        "outputs": {"parts": ["block"]}});
+    let pack = json!({"name": "stamp", "version": "1.0.0", "license": "Apache-2.0", "description": "A test's pack.",
+        "requires": {"core": ">=0.0.0", "modules": {"marks2d": ">=0.0.0"}},
+        "recipes": {"stamp.mark@1": "mark.json"}});
+    for (name, text) in [("pack.json", pack), ("mark.json", recipe)] {
+        std::fs::write(dir.join(name), text.to_string()).expect("written");
+    }
+    json!({"id": "acme/stamp", "dir": dir})
+}
+
 pub fn kept(store: &Path, sha: &str) -> Vec<u8> {
     std::fs::read(store.join(&sha[..2]).join(&sha[2..]))
         .unwrap_or_else(|e| panic!("the store holds {sha}: {e}"))
