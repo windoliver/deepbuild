@@ -1166,7 +1166,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                     if rg <= 0.0 {
                         rd = normalize(rd - ng * (2.0 * rg));
                     }
-                    held[pending] = Held(spawn(p, g.ng, rd), rd, bounced(arrived, p, ray.d, rd, false, footprint(arrived, t), 0.0), beta * parts.reflected, sigma, eta_scale, depth + 1u, row.receivers, scattered, coupled, channel);
+                    held[pending] = Held(mf_spawn(p, g.ng, rd, hit.inst, row.flags), rd, bounced(arrived, p, ray.d, rd, false, footprint(arrived, t), 0.0), beta * parts.reflected, sigma, eta_scale, depth + 1u, row.receivers, scattered, coupled, channel);
                     pending += 1u;
                     splits += 1u;
                     s.wi = parts.wi;
@@ -1256,7 +1256,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
             if TRAINING && !branched && channel > 2u && !s.delta {
                 train_record(next_p, next_d, l, beta);
             }
-            ray.o = spawn(next_p, next_n, next_d);
+            ray.o = mf_spawn(next_p, next_n, next_d, hit.inst, row.flags);
             ray.d = next_d;
         }
         if TRAINING && !branched {

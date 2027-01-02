@@ -6,6 +6,7 @@ const MF_TRIES: u32 = 8u;
 const MF_TOLERANCE: f32 = 1e-4;
 const MF_SAME: f32 = 1e-2;
 const MF_NEAR: f32 = 1e-5;
+const MF_SPACINGS: f32 = 4e-7;
 const MF_CUT_HITS: u32 = 1u;
 
 struct MfVertex {
@@ -149,6 +150,21 @@ fn mf_ball_of(inst: u32) -> vec4<f32> {
         }
     }
     return vec4<f32>(0.0);
+}
+
+fn mf_spawn(p: vec3<f32>, ng: vec3<f32>, d: vec3<f32>, inst: u32, flags: u32) -> vec3<f32> {
+    if !USES_CAUSTICS || (flags & I_CAUSTIC) == 0u {
+        return spawn(p, ng, d);
+    }
+    let ball = mf_ball_of(inst);
+    if ball.w <= 0.0 {
+        return spawn(p, ng, d);
+    }
+    let r = p - ball.xyz;
+    let side = select(-1.0, 1.0, dot(ng, d) >= 0.0);
+    let scale = max(max(abs(r.x), abs(r.y)), max(abs(r.z), 1.0));
+    let spacing = max(max(abs(p.x), abs(p.y)), abs(p.z));
+    return p + ng * side * (1e-4 * scale + MF_SPACINGS * spacing);
 }
 
 fn mf_from_centre(light: MfLight, centre: vec3<f32>) -> MfLight {
