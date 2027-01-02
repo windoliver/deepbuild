@@ -527,7 +527,10 @@ fn a_missing_record_that_only_a_pack_input_of_words_says_refuses_nothing() {
         let said = side.line(stamped(spare, json!({"digest": digest})));
         assert_eq!(said["reply"]["outcome"], "presented", "{said}");
     }
-    let refused = side.line(stamped(&drawn, json!({"digest": "spare", "picture": drawn})));
+    let refused = side.line(stamped(
+        &drawn,
+        json!({"digest": "spare", "picture": drawn}),
+    ));
     assert_eq!(refused["reply"]["outcome"], "refused", "{refused}");
     let issue = &refused["reply"]["issues"][0];
     assert_eq!(issue["code"], "asset_missing", "{refused}");
