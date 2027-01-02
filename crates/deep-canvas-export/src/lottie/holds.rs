@@ -2,6 +2,8 @@
 //! warnings as `lottie.cant_hold`, naming the item and what, never dropped silently.
 
 use deep_canvas::document::elements_in;
+use deep_canvas::scope::flat_camera;
+use deep_canvas_marks::drawn::is_page;
 use serde_json::{Map, Value};
 
 use super::Warning;
@@ -257,12 +259,15 @@ fn paints(paint: &Map<String, Value>, cant: &mut dyn FnMut(&str, &str)) {
     }
 }
 
-/// Whether a camera only frames the document: orthographic, aimed at its centre, as wide as it is,
-/// unkeyed, so the file's frame is what it shows.
+/// Whether a camera only frames the document: it gives a flat page no view, or is orthographic,
+/// aimed at its centre, as wide as it is and unkeyed, so the file's frame is what it shows.
 fn frames_document(doc: &Map<String, Value>, items: &Map<String, Value>, id: &str) -> bool {
-    let Some(p) = items.get(id).and_then(|c| c.get("params")) else {
+    let Some(p) = items.get(id).and_then(|c| c.get("params")?.as_object()) else {
         return false;
     };
+    if is_page(items) && flat_camera(p).is_none() {
+        return !can_get_a_flat_view(doc, id, p);
+    }
     let size: Vec<f64> = elements_in(doc.get("size"))
         .filter_map(Value::as_f64)
         .collect();
@@ -290,4 +295,50 @@ fn frames_document(doc: &Map<String, Value>, items: &Map<String, Value>, id: &st
             .and_then(Value::as_f64)
             .is_none_or(|v| (v - w).abs() < 1e-9)
         && !keyed
+}
+
+const WRITERS: [&str; 6] = [
+    "channels",
+    "controls",
+    "drivers",
+    "placements",
+    "shots",
+    "variants",
+];
+
+fn can_get_a_flat_view(doc: &Map<String, Value>, id: &str, params: &Map<String, Value>) -> bool {
+    ["projection", "target", "view_width"].iter().all(|field| {
+        let held = params.get(*field);
+        let suits = match *field {
+            "projection" => held.is_some_and(|p| p == "orthographic"),
+            "view_width" => held.and_then(Value::as_f64).is_some_and(|w| w > 0.0),
+            _ => held.is_some(),
+        };
+        let path = format!("items/{id}/params/{field}");
+        let written = || {
+            WRITERS.iter().any(|section| {
+                let by_id = match *section {
+                    "placements" | "variants" => true,
+                    "shots" => *field != "projection",
+                    _ => false,
+                };
+                let writes = |text: &str| {
+                    let part = text.trim_start_matches('/').strip_prefix(&path);
+                    part.is_some_and(|part| part.is_empty() || part.starts_with('/'))
+                        || (by_id && text == id)
+                };
+                doc.get(*section).is_some_and(|held| names(held, &writes))
+            })
+        };
+        suits || written()
+    })
+}
+
+fn names(held: &Value, named: &dyn Fn(&str) -> bool) -> bool {
+    match held {
+        Value::String(text) => named(text),
+        Value::Array(list) => list.iter().any(|held| names(held, named)),
+        Value::Object(fields) => fields.iter().any(|(k, held)| named(k) || names(held, named)),
+        _ => false,
+    }
 }
