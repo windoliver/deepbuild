@@ -51,8 +51,13 @@ pub struct Sdf {
     uploaded: Option<(Vec<String>, wgpu::Buffer)>,
     placed: Option<(usize, wgpu::Buffer)>,
     uniform: Option<wgpu::Buffer>,
+    rows_written: Vec<u8>,
+    uniform_written: Vec<u8>,
+    bound: Option<Bound>,
     pub(crate) frame: Option<Frame>,
 }
+
+type Bound = ([wgpu::TextureView; 4], [wgpu::Buffer; 3]);
 
 #[derive(Clone)]
 pub struct Frame {
@@ -173,6 +178,7 @@ impl Sdf {
             .is_none_or(|(n, _)| *n < self.rows.len())
         {
             let rows = self.rows.len().next_power_of_two();
+            self.rows_written.clear();
             self.placed = Some((
                 rows,
                 deep_gpu::alloc::outside(|| {
@@ -185,12 +191,10 @@ impl Sdf {
                 }),
             ));
         }
-        if let Some((_, b)) = &self.placed {
-            deep_gpu::alloc::outside(|| {
-                device
-                    .queue
-                    .write_buffer(b, 0, bytemuck::cast_slice(&self.rows))
-            });
+        let rows: &[u8] = bytemuck::cast_slice(&self.rows);
+        if let Some((_, b)) = self.placed.as_ref().filter(|_| self.rows_written != rows) {
+            deep_gpu::alloc::outside(|| device.queue.write_buffer(b, 0, rows));
+            self.rows_written = rows.to_vec();
         }
     }
 }
@@ -236,15 +240,18 @@ impl Renderer {
                 })
             })
         });
-        deep_gpu::alloc::outside(|| device.queue.write_buffer(buffer, 0, bytemuck::bytes_of(&u)));
+        if self.sdf.uniform_written != bytemuck::bytes_of(&u) {
+            deep_gpu::alloc::outside(|| {
+                device.queue.write_buffer(buffer, 0, bytemuck::bytes_of(&u))
+            });
+            self.sdf.uniform_written = bytemuck::bytes_of(&u).to_vec();
+        }
     }
 
     pub(crate) fn prepare_sdf(&mut self, device: &Device) {
-        self.sdf.frame = None;
-        if !self.sdf.on {
-            return;
-        }
-        let Some(([depth, normal, seen, out], size)) = self.ao.sdf_views() else {
+        let views = self.ao.sdf_views().filter(|_| self.sdf.on);
+        let Some(([depth, normal, seen, out], size)) = views else {
+            self.sdf.frame = None;
             return;
         };
         let d = &device.device;
@@ -299,8 +306,16 @@ impl Renderer {
             &self.sdf.uploaded,
             &self.sdf.placed,
         ) else {
+            self.sdf.frame = None;
             return;
         };
+        let bound = (
+            [depth, normal, seen, out].map(Clone::clone),
+            [uniform, fields, placed].map(Clone::clone),
+        );
+        if self.sdf.frame.is_some() && self.sdf.bound.as_ref() == Some(&bound) {
+            return;
+        }
         let group = crate::bind_group(
             d,
             PASS,
@@ -315,6 +330,7 @@ impl Renderer {
                 wgpu::BindingResource::TextureView(seen),
             ],
         );
+        self.sdf.bound = Some(bound);
         self.sdf.frame = Some(Frame {
             pipeline: pipeline.clone(),
             group,
