@@ -445,6 +445,38 @@ fn a_table_column_of_hashes_names_no_file() {
     assert_eq!(answered["reply"]["outcome"], "presented", "{answered}");
 }
 
+#[test]
+fn a_hash_given_to_a_pack_input_names_a_file_only_where_the_pack_declares_an_asset() {
+    let evidence = Store::new("1790-pack-input-type");
+    let mut world = world(&evidence, 200);
+    world["packs"] = json!([common::stamp_pack(&evidence.0)]);
+    let mut side = Side::open(world);
+    let stamped = |params: Value, digest: &str| {
+        let mut document = board("a");
+        document["packs"] = json!(["acme/stamp@1.0.0"]);
+        document["items"]["mark"] = json!({"id": "mark", "kind": "stamp.mark@1", "name": "mark", "order": "a1",
+            "params": params, "at": {"pos": [0, 0, 0]}});
+        let set = json!([{"op": "set", "path": "items/mark/params/digest", "value": digest}]);
+        document["variants"] =
+            json!({"words": {"default": "said", "options": [{"name": "said", "patch": set}]}});
+        shown(document)
+    };
+    let first = side.line(stamped(json!({}), ""));
+    assert_eq!(first["reply"]["outcome"], "presented", "{first}");
+
+    let digest = "c3".repeat(32);
+    let worded = side.line(stamped(json!({"digest": digest}), &"c4".repeat(32)));
+    assert_eq!(worded["reply"]["outcome"], "presented", "{worded}");
+
+    let gone = "c5".repeat(32);
+    let pictured = json!({"digest": gone, "picture": gone});
+    let refused = side.line(stamped(pictured, ""));
+    assert_eq!(refused["reply"]["outcome"], "refused", "{refused}");
+    let issue = &refused["reply"]["issues"][0];
+    assert_eq!(issue["code"], "asset_missing", "{refused}");
+    assert_eq!(issue["path"], "items/mark/params/picture", "{refused}");
+}
+
 fn is_refused_for_the_image_it_names(test: &str, item: Value, field: &str) {
     let evidence = Store::new(&format!("1790-{test}"));
     let mut side = opened(&evidence);
