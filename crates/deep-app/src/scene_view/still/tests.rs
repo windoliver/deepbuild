@@ -177,6 +177,9 @@ fn a_switch_moves_a_card_whose_place_its_form_leaves_out_on_a_flat_page() {
     let left_out = pictured("place-left-out", None, true);
     let written = pictured("place-written", Some(json!({"pos": [0, 0, 0]})), true);
     let off = pictured("place-off", None, false);
-    assert!(left_out == written, "the switch leaves the card where it was");
+    assert!(
+        left_out == written,
+        "the switch leaves the card where it was"
+    );
     assert!(left_out != off, "the switch moves nothing");
 }
