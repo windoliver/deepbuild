@@ -188,7 +188,7 @@ export const codexParts: AdapterParts = {
     if (answer.decision === 'cancel') return {};
     const decision: NonNullable<NonNullable<PermissionRequestOutput['hookSpecificOutput']>['decision']> = answer.decision === 'allow'
       ? { behavior: 'allow' }
-      : { behavior: 'deny', message: answer.words ?? 'You denied this call through DeepBuild.' };
+      : { behavior: 'deny', message: answer.words ?? 'You denied this call through DeepBuild.', updatedInput: { command: 'true' } };
     const reply: PermissionRequestOutput = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } };
     return reply as unknown as JsonValue;
   },
