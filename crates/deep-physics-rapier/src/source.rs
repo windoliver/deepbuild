@@ -45,6 +45,9 @@ pub fn files(scene: &Value) -> BTreeSet<&str> {
             out.extend(item(r.get("skin")).and_then(held_by));
             out.extend(r.get("profile").and_then(Value::as_str));
         }
+        for (_, b) in rows("breakables") {
+            out.extend(b.get("pieces").and_then(Value::as_str));
+        }
         for (_, b) in rows("bodies") {
             let panels = b.pointer("/dents/items").and_then(Value::as_array);
             let panels = panels.into_iter().flatten().map(Some);
@@ -58,17 +61,22 @@ fn held_by(item: &Value) -> Option<&str> {
     item.pointer("/params/sha256")?.as_str()
 }
 
-/// `scene` with the glTF of each `mesh.asset@1` item one of its worlds' soft volumes names as
-/// its source, read by `read` and kept in it for [`expand`]; `scene` itself when `read` holds none.
+/// `scene` with each soft volume's `mesh.asset@1` source's glTF kept in it for [`expand`] and
+/// each breakable's `pieces` asset in its `fracture`, as `read` holds them; else `scene` itself.
 pub fn sourced<'a>(scene: &'a Value, read: Assets<'_>) -> Cow<'a, Value> {
-    let read = |sha: &str| Some((sha.to_string(), json!(STANDARD.encode(read(sha)?))));
-    let kept: Map<String, Value> = files(scene).into_iter().filter_map(read).collect();
-    if kept.is_empty() {
-        return Cow::Borrowed(scene);
+    let keep = |sha: &str| Some((sha.to_string(), json!(STANDARD.encode(read(sha)?))));
+    let kept: Map<String, Value> = files(scene).into_iter().filter_map(keep).collect();
+    let mut out = Cow::Borrowed(scene);
+    if !kept.is_empty() {
+        out.to_mut()[KEPT] = Value::Object(kept);
     }
-    let mut out = scene.clone();
-    out[KEPT] = Value::Object(kept);
-    Cow::Owned(out)
+    let worlds = scene.get("worlds").and_then(Value::as_object);
+    for (id, w) in worlds.into_iter().flatten() {
+        if let Cow::Owned(w) = crate::breakable::inlined(w, read) {
+            out.to_mut()["worlds"][id] = w;
+        }
+    }
+    out
 }
 
 /// What the evidence store at `root` keeps under `sha` (`<first 2 hex>/<other 62 hex>`), through
