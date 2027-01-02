@@ -31,19 +31,21 @@ async function played(name, core, evidence, calls) {
   const child = spawn(core, ['canvas'], { env, stdio: ['pipe', 'pipe', 'inherit'] });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   let answer;
+  let handed;
   for (const call of calls) {
     if (typeof call === 'function') { call(); continue; }
     child.stdin.write(`${JSON.stringify(call)}\n`);
     const { value, done } = await lines.next();
     if (done) throw Error('the core ended before it answered');
     answer = JSON.parse(value);
+    handed = answer.presented ?? handed;
     const reply = answer.reply;
     if (reply?.outcome) console.log(`CORE ${name}: ${reply.outcome} rev ${reply.rev} ${reply.code ?? reply.issues?.[0]?.code ?? ''}`);
   }
   child.stdin.end();
   child.kill();
-  if (!answer.presented) throw Error(`the last call presents no revision: ${JSON.stringify(answer)}`);
-  return answer.presented;
+  if (!handed) throw Error(`no call presents a revision: ${JSON.stringify(answer)}`);
+  return handed;
 }
 
 const folder = (...at) => { const made = join(...at); mkdirSync(made, { recursive: true }); return made; };
