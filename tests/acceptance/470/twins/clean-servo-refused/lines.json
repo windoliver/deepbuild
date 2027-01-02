@@ -2,10 +2,10 @@
   "packages/jobs/asset-tools/check/cad.mjs": [
     {
       "find": [
-        "    if (!(exact.volume > 0 && exact.area > 0 && exact.accuracy > 0 && exact.accuracy <= 1e-6)) {"
+        "    if (!(exact.volume > 0 && exact.area > 0 && exact.accuracy > 0 && exact.accuracy <= 1e-6)) found.push(`tessellate.mesh: the report gives the solid body ${body.id} no exact volume and area at a relative accuracy of 1e-6 or finer`);"
       ],
       "wrong": [
-        "    if (!(exact.volume > 0 && exact.area > 0 && exact.accuracy > 0 && exact.accuracy < 1e-6)) {"
+        "    if (!(exact.volume > 0 && exact.area > 0 && exact.accuracy > 0 && exact.accuracy < 1e-6)) found.push(`tessellate.mesh: the report gives the solid body ${body.id} no exact volume and area at a relative accuracy of 1e-6 or finer`);"
       ]
     }
   ]
