@@ -19,6 +19,7 @@ struct Placed {
 @group(0) @binding(3) var<storage, read> sdf_fields: array<f32>;
 @group(0) @binding(4) var<storage, read> sdf_placed: array<Placed>;
 @group(0) @binding(5) var sdf_out: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(6) var sdf_seen: texture_2d<f32>;
 
 const GOLDEN_TURN: f32 = 2.3999632;
 
@@ -86,10 +87,11 @@ fn sdf_main(@builtin(global_invocation_id) id: vec3<u32>) {
     if any(id.xy >= dims) {
         return;
     }
+    let seen = textureLoad(sdf_seen, id.xy, 0).rg;
     let depth = textureLoad(sdf_depth, id.xy, 0);
     let raw = textureLoad(sdf_normal, id.xy, 0).xyz;
     if depth <= 0.0 || dot(raw, raw) <= 0.0 {
-        textureStore(sdf_out, id.xy, vec4<f32>(0.0));
+        textureStore(sdf_out, id.xy, vec4<f32>(seen, 0.0, 1.0));
         return;
     }
     let uv = (vec2<f32>(id.xy) + vec2<f32>(0.5)) / sdf.size.xy;
@@ -110,5 +112,5 @@ fn sdf_main(@builtin(global_invocation_id) id: vec3<u32>) {
         let dir = normalize(u * (r * cos(turn)) + v * (r * sin(turn)) + n * sqrt(max(1.0 - r * r, 0.0)));
         open += cone_open(p, n, dir, shift);
     }
-    textureStore(sdf_out, id.xy, vec4<f32>(open / f32(cones), away, 0.0, 1.0));
+    textureStore(sdf_out, id.xy, vec4<f32>(seen, open / f32(cones), -away));
 }

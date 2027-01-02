@@ -84,7 +84,6 @@ pub(crate) const NORMAL: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub(crate) const VISIBILITY: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 const RAY_SHADOWS: u32 = 5;
 pub(crate) const SHADE_BINDINGS: [u32; 7] = [0, 1, 2, RAY_SHADOWS, 6, 7, 8];
-const WITHOUT_RAYS: [usize; 4] = [0, 1, 2, 5];
 
 deep_gpu::paired! { ao_uniform: "ao.wgsl", Ao; "ao_shade.wgsl", Ao;
 #[repr(C)]
@@ -233,10 +232,7 @@ impl Passes {
             tex(7, float),
             tex(8, wgpu::TextureSampleType::Uint),
         ];
-        let shade: &[wgpu::BindGroupLayoutEntry] = &match binds_rays {
-            true => shade.to_vec(),
-            false => WITHOUT_RAYS.map(|k| shade[k]).to_vec(),
-        };
+        let shade = &shade[..if binds_rays { shade.len() } else { 3 }];
         let shade_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d ao shade"),
             entries: shade,
@@ -371,13 +367,13 @@ impl Passes {
                 let shadows = t.shadows.as_ref().map_or(&self.white_rays, |(_, s)| s);
                 let [reflect, indirect] =
                     t.traced.as_ref().map_or([&self.dark; 2], |[r, i]| [r, i]);
-                let indirect = t.sdf.as_ref().unwrap_or(indirect);
                 let tints = t.tints.as_ref().unwrap_or(&self.untinted);
                 let (shade, seen) = if self.reads_blur {
                     (&t.shade, &t.blurred)
                 } else {
                     (&t.shade_raw, &t.raw)
                 };
+                let seen = t.sdf.as_ref().unwrap_or(seen);
                 (shade, [seen, &t.depth, shadows, reflect, indirect, tints])
             }
             _ => (
@@ -443,16 +439,10 @@ impl Passes {
         )
     }
 
-    pub(crate) fn sdf_views(
-        &self,
-    ) -> Option<(
-        &wgpu::TextureView,
-        &wgpu::TextureView,
-        &wgpu::TextureView,
-        [u32; 2],
-    )> {
+    pub(crate) fn sdf_views(&self) -> Option<([&wgpu::TextureView; 4], [u32; 2])> {
         let t = self.targets.as_ref().filter(|_| self.on.is_some())?;
-        Some((&t.depth, &t.normal, t.sdf.as_ref()?, t.size))
+        let seen = if self.reads_blur { &t.blurred } else { &t.raw };
+        Some(([&t.depth, &t.normal, seen, t.sdf.as_ref()?], t.size))
     }
 
     pub(crate) fn ray_views(&self) -> Option<RayViews<'_>> {
@@ -520,7 +510,7 @@ impl Passes {
                 SHADE_BINDINGS[3..]
                     .iter()
                     .zip([shadows, reflect, indirect, tints])
-                    .filter(|(b, _)| self.binds_rays || **b == SHADE_BINDINGS[WITHOUT_RAYS[3]])
+                    .take(if self.binds_rays { 4 } else { 0 })
                     .map(|(&b, view)| entry(b, wgpu::BindingResource::TextureView(view))),
             )
             .collect::<Vec<_>>(),
@@ -762,7 +752,6 @@ impl Passes {
         let traced = lit.then(|| crate::rays::light::targets(d, size));
         let sdf = sdf.then(|| traced_target(d, crate::sdf::PASS, size, crate::rays::light::FORMAT));
         let [reflect, indirect] = traced.as_ref().map_or([&self.dark; 2], |[r, i]| [r, i]);
-        let indirect = sdf.as_ref().unwrap_or(indirect);
         let tints = tints.then(|| traced_target(d, "scene3d rays tints", size, TINTS));
         let tint = tints.as_ref().unwrap_or(&self.untinted);
         let shade_of = |seen: &wgpu::TextureView, shadows: &wgpu::TextureView| {
@@ -783,8 +772,8 @@ impl Passes {
             )
         };
         let seen = shadows.as_ref().map_or(&self.white_rays, |(_, s)| s);
-        let shade = shade_of(&blurred, seen);
-        let shade_raw = shade_of(&raw, seen);
+        let shade = shade_of(sdf.as_ref().unwrap_or(&blurred), seen);
+        let shade_raw = shade_of(sdf.as_ref().unwrap_or(&raw), seen);
         Targets {
             size,
             depth,
@@ -986,9 +975,8 @@ fn shade_group(
     let entries = resources
         .into_iter()
         .zip(SHADE_BINDINGS)
-        .enumerate()
-        .filter(|(k, _)| binds_rays || WITHOUT_RAYS.contains(k))
-        .map(|(_, (resource, binding))| wgpu::BindGroupEntry { binding, resource })
+        .take(if binds_rays { SHADE_BINDINGS.len() } else { 3 })
+        .map(|(resource, binding)| wgpu::BindGroupEntry { binding, resource })
         .collect::<Vec<_>>();
     d.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some(label),

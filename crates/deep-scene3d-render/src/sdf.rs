@@ -244,7 +244,7 @@ impl Renderer {
         if !self.sdf.on {
             return;
         }
-        let Some((depth, normal, out, size)) = self.ao.sdf_views() else {
+        let Some(([depth, normal, seen, out], size)) = self.ao.sdf_views() else {
             return;
         };
         let d = &device.device;
@@ -276,6 +276,7 @@ impl Renderer {
                     storage(3),
                     storage(4),
                     written(5, crate::rays::light::FORMAT),
+                    tex(6, wgpu::TextureSampleType::Float { filterable: false }),
                 ],
             });
             let pipeline_layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -311,6 +312,7 @@ impl Renderer {
                 fields.as_entire_binding(),
                 placed.as_entire_binding(),
                 wgpu::BindingResource::TextureView(out),
+                wgpu::BindingResource::TextureView(seen),
             ],
         );
         self.sdf.frame = Some(Frame {
