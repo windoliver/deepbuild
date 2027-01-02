@@ -14,7 +14,7 @@ use super::order::key_between;
 use super::packs::{self, Packs, Resolved};
 use super::patch_schema::{self, ENVELOPE};
 use super::requires::write_required_kinds;
-use super::shape::DocShape;
+use super::shape::{param_in, DocShape};
 use super::{
     kind_text, member, rows, transform, Issue, ADJUST_FIELDS, AT_VECTORS, ITEM_OPTIONAL_FIELDS,
     ITEM_OWN_FIELDS,
@@ -22,7 +22,7 @@ use super::{
 use crate::canon::{revision_hash, sha256_hex};
 use crate::document::{elements_in, entries_in};
 use crate::grammar::{HandleId, Id, Path, Section};
-use crate::kinds::{lookup, registry, Lookup};
+use crate::kinds::{lookup, registry, Lookup, Registry};
 
 /// A patch's optional field the core reads at admission: `coalesce_key`, a string (Admission and
 /// latch: a coalesce key keeps only the latest value).
@@ -282,6 +282,17 @@ pub fn apply_ops(
     doc_id: &str,
     writing: &Writing<'_>,
 ) -> Result<Patched, Refused> {
+    apply_ops_in(doc, patch, at, doc_id, writing, None)
+}
+
+pub fn apply_ops_in(
+    doc: &mut Value,
+    patch: &Value,
+    at: &str,
+    doc_id: &str,
+    writing: &Writing<'_>,
+    defaults_of: Option<&Registry>,
+) -> Result<Patched, Refused> {
     let ops = patch_ops(at, patch, doc_id)?;
     // A view of the record is rebuilt from projections, never patched (Patch: it can never edit
     // a view of the record).
@@ -339,6 +350,9 @@ pub fn apply_ops(
                 )));
             }
         }
+        if let Some(kinds) = defaults_of {
+            write_default(doc, &op, kinds, &mut done);
+        }
         let seed = format!("{}|{patch_id}|{j}", writing.writer);
         if let Err(issue) = apply_op(doc, writing, &resolved, j, &op, &seed, &mut done) {
             rollback(doc, &done);
@@ -346,6 +360,29 @@ pub fn apply_ops(
         }
     }
     Ok(done)
+}
+
+fn write_default(doc: &mut Value, op: &Value, kinds: &Registry, done: &mut Patched) {
+    let path = member(op, "path").and_then(Value::as_str);
+    let steps: Vec<&str> = path.unwrap_or_default().split('/').collect();
+    let (Some("set"), ["items", id, "params", name, _, ..]) =
+        (member(op, "op").and_then(Value::as_str), &steps[..])
+    else {
+        return;
+    };
+    let Some(item) = doc.get_mut("items").and_then(|items| items.get_mut(*id)) else {
+        return;
+    };
+    let default = param_in(kinds, item, name).map(|p| p.default.clone());
+    let Some(default) = default.filter(|d| d.is_array() || d.is_object()) else {
+        return;
+    };
+    let was = item.clone();
+    let params = item.get_mut("params").and_then(Value::as_object_mut);
+    if let Some(params) = params.filter(|params| !params.contains_key(*name)) {
+        params.insert(name.to_string(), default);
+        done.before.entry(id.to_string()).or_insert(Some(was));
+    }
 }
 
 /// Takes a patch applied in place back out of `doc`, leaving it as it was, its items in their

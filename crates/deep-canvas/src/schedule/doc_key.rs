@@ -1,7 +1,8 @@
 use serde_json::Value;
 
 use super::{canonical, HashVersion, Hasher, Item, Key, KeyTree, Scheduler};
-use crate::document::keeps_written_order;
+use crate::canon::nfc;
+use crate::document::{keeps_written_order, raw_text};
 
 pub(super) fn doc_key(v: HashVersion, doc: &Value, items: &[Item]) -> (Key, KeyTree, Key) {
     if v == HashVersion::V2 {
@@ -40,7 +41,8 @@ fn envelope_key(doc: &Value) -> Key {
 }
 
 pub(super) fn item_key(s: &Scheduler<'_>, item: &Value) -> Key {
-    let bytes = match keeps_written_order(s.sealed.kinds_ref(), item) {
+    let raw_differs = raw_text(item).is_some_and(|raw| nfc(raw) != raw);
+    let bytes = match raw_differs || keeps_written_order(s.sealed.kinds_ref(), item) {
         true => item.to_string().into_bytes(),
         false => canonical(item),
     };

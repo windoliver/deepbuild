@@ -41,8 +41,8 @@ mod word_kinds;
 use serde_json::{json, Map, Value};
 
 pub use apply::{
-    apply, apply_ops, rollback, store_migrations, writer_layer, ApplyResult, Patched, Refused,
-    Writing,
+    apply, apply_ops, apply_ops_in, rollback, store_migrations, writer_layer, ApplyResult, Patched,
+    Refused, Writing,
 };
 pub use check::{
     check, check_costed, check_in, check_packed, check_sized, check_with, duration, duration_in,
@@ -59,7 +59,7 @@ pub use rows::{dtype_numbers, dtype_width};
 pub(crate) use rules::NUMBER_WORDS;
 pub use rules::{shown_inside, story_issues, typed_numbers, STATUS_ROLE, STATUS_STATES};
 pub use shape::{
-    canonical, canonical_in, extends_by_default, keeps_written_order, Canonical, DocShape,
+    canonical, canonical_in, extends_by_default, keeps_written_order, raw_text, Canonical, DocShape,
 };
 pub use touched::{touched, touched_in};
 

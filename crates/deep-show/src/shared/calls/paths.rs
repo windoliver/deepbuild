@@ -53,15 +53,16 @@ pub(super) fn merge_paths(doc: &mut Value, on_base: &Value, patch: &Value) -> Pa
 /// each field of the item it changed, and each member of `params` and `at` (Patch: an undo is
 /// refused if another writer has touched those paths since).
 pub fn paths_of(before: &BTreeMap<String, Option<Value>>, doc: &Value) -> Paths {
+    let none = Value::Object(Map::new());
     let mut out = Paths::new();
     for (id, was) in before {
         match (was, doc["items"].get(id)) {
             (Some(Value::Object(a)), Some(Value::Object(b))) => {
                 let keys: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
                 for k in keys.into_iter().filter(|k| a.get(*k) != b.get(*k)) {
-                    match (a.get(k), b.get(k)) {
-                        (Some(Value::Object(x)), Some(Value::Object(y)))
-                            if k == "params" || k == "at" =>
+                    match (a.get(k).unwrap_or(&none), b.get(k).unwrap_or(&none)) {
+                        (Value::Object(x), Value::Object(y))
+                            if (k == "params" || k == "at") && x != y =>
                         {
                             let members: BTreeSet<&String> = x.keys().chain(y.keys()).collect();
                             for m in members.into_iter().filter(|m| x.get(*m) != y.get(*m)) {

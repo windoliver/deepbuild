@@ -5,8 +5,7 @@
 //! revision changed, is brought up to the newest row when a patch, a `read` or a history asks. A
 //! document's revisions in the record (`doc.patched`) open it again after a restart.
 
-use deep_canvas::canon::Shape;
-use deep_canvas::document::{Canonical, DocShape};
+use deep_canvas::document::Canonical;
 
 use super::*;
 use crate::hub::Row;
@@ -159,33 +158,20 @@ impl Admitted {
     }
 }
 
-pub(super) fn write_defaults(
-    doc: &mut Value,
-    patch: &Value,
+pub(super) fn settle(
+    changed: &mut BTreeSet<String>,
+    before: &BTreeMap<String, Option<Value>>,
+    doc: &Value,
     sealed: &Sealed,
-    before: &mut Vec<(String, Value)>,
 ) {
-    let ops = patch["ops"].as_array().into_iter().flatten();
-    for op in ops.filter(|op| op["op"] == "set") {
-        let path = op["path"].as_str().unwrap_or_default();
-        let steps: Vec<&str> = path.split('/').collect();
-        let ["items", id, "params", name, _, ..] = steps[..] else {
-            continue;
-        };
-        let item = doc["items"].get(id);
-        if item.is_none_or(|item| item["params"].get(name).is_some()) {
-            continue;
+    for (id, was) in before {
+        let (was, now) = (was.as_ref(), doc["items"].get(id));
+        let reordered = was.zip(now).is_some_and(|(a, b)| rewritten(a, b, sealed));
+        if was != now || reordered {
+            changed.insert(id.clone());
+        } else {
+            changed.remove(id);
         }
-        let shape = DocShape::new(doc, sealed.kinds_ref());
-        let default = shape.default_at(&steps[..4]).cloned();
-        let Some(default) = default.filter(|d| d.is_array() || d.is_object()) else {
-            continue;
-        };
-        let item = &mut doc["items"][id];
-        if before.iter().all(|(held, _)| held != id) {
-            before.push((id.to_string(), item.clone()));
-        }
-        item["params"][name] = default;
     }
 }
 
@@ -197,13 +183,23 @@ impl Shared {
         shared
     }
 
-    pub(super) fn requires_dropped(&self, written: &Value) -> Option<(Map<String, Value>, Owners)> {
-        let requires = written.get("requires")?;
-        (self.doc.get("requires") != Some(requires)).then(|| {
-            let (mut fields, owners) = self.envelope();
-            fields.insert("requires".into(), requires.clone());
-            (fields, owners)
-        })
+    pub(super) fn envelope_before(
+        &self,
+        packs: Option<&Value>,
+        written: Option<&Value>,
+    ) -> Option<(Map<String, Value>, Owners)> {
+        let requires = written.and_then(|written| written.get("requires"));
+        let dropped = requires.filter(|was| self.doc.get("requires") != Some(*was));
+        if packs.is_none() && dropped.is_none() {
+            return None;
+        }
+        let (mut fields, owners) = self.envelope();
+        for (field, was) in [("packs", packs), ("requires", dropped)] {
+            if let Some(was) = was {
+                fields.insert(field.into(), was.clone());
+            }
+        }
+        Some((fields, owners))
     }
 
     /// The number the next revision takes: past one a refused whole revision took.

@@ -92,8 +92,24 @@ impl<'a> DocShape<'a> {
     }
 
     fn param_of(&self, item: &Value, name: &str) -> Option<&Param> {
-        version_of(self.registry, item)?.param(name)
+        param_in(self.registry, item, name)
     }
+}
+
+pub(super) fn param_in<'k>(kinds: &'k Registry, item: &Value, name: &str) -> Option<&'k Param> {
+    version_of(kinds, item)?.param(name)
+}
+
+fn raw_text_param(item: &Value) -> Option<&'static str> {
+    let code = || member(member(item, "params")?, "code");
+    match kind_text(item) {
+        Some("vector@1") => Some("alt"),
+        _ => code().map(|_| "raw"),
+    }
+}
+
+pub fn raw_text(item: &Value) -> Option<&str> {
+    member(member(item, "params")?, raw_text_param(item)?)?.as_str()
 }
 
 fn version_of<'k>(kinds: &'k Registry, item: &Value) -> Option<&'k Version> {
@@ -133,6 +149,10 @@ impl Shape for ItemShape<'_, '_> {
         param_at(path)
             .and_then(|(_, name)| self.doc.param_of(self.item, name))
             .is_some_and(|p| p.keeps_written_order)
+    }
+
+    fn keeps_raw_text(&self, path: &[&str]) -> bool {
+        param_at(path).is_some_and(|(_, name)| raw_text_param(self.item) == Some(name))
     }
 }
 
@@ -202,6 +222,13 @@ impl Shape for DocShape<'_> {
         param_at(path)
             .and_then(|(id, name)| self.param(id, name))
             .is_some_and(|p| p.keeps_written_order)
+    }
+
+    fn keeps_raw_text(&self, path: &[&str]) -> bool {
+        param_at(path).is_some_and(|(id, name)| {
+            let item = member(self.doc, "items").and_then(|items| member(items, id));
+            item.and_then(raw_text_param) == Some(name)
+        })
     }
 }
 

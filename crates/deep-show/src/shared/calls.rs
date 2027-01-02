@@ -368,10 +368,7 @@ impl Hub<'_> {
         // The patch applies to the writer's layer as the load migrated it (#1960), so an op
         // names a param by its current name: the layer's pack-kind items take their migrated
         // kind and params first, and come back as stored when the patch doesn't commit.
-        let mut stored = pack_kinds::store_migrations(&mut shared.doc, &layer, &self.packs);
-        if minted {
-            minted::write_defaults(&mut shared.doc, &patch, &self.startup.sealed, &mut stored);
-        }
+        let stored = pack_kinds::store_migrations(&mut shared.doc, &layer, &self.packs);
         // An undo of a revision that deleted entries of this layer puts them back (#1801).
         let restores: Vec<(String, String, Value)> = undoing
             .and_then(|t| {
@@ -469,14 +466,16 @@ impl Hub<'_> {
                     knows: &known,
                     packs: Some(&self.packs),
                 };
+                let apply = |doc: &mut Value| {
+                    let defaults = minted.then_some(&kinds);
+                    apply_ops_in(doc, &patch, "patch", &call.doc, &writing, defaults)
+                };
                 match path_merge.take() {
-                    Some(mut on_base) => {
-                        match apply_ops(&mut on_base, &patch, "patch", &call.doc, &writing) {
-                            Ok(_) => Ok(merge_paths(&mut shared.doc, &on_base, &patch)),
-                            Err(e) => Err(e),
-                        }
-                    }
-                    None => apply_ops(&mut shared.doc, &patch, "patch", &call.doc, &writing),
+                    Some(mut on_base) => match apply(&mut on_base) {
+                        Ok(_) => Ok(merge_paths(&mut shared.doc, &on_base, &patch)),
+                        Err(e) => Err(e),
+                    },
+                    None => apply(&mut shared.doc),
                 }
             }
         };
@@ -720,6 +719,10 @@ impl Hub<'_> {
         let patch_id = patch["patch"].as_str().unwrap_or_default().to_string();
         let current_at = self.scenario.clock.map(|c| c.latch_from(checked));
         let admitted = admitted.map(|made| made.into_shared(&mut shared.doc));
+        if admitted.is_some() {
+            let sealed = &self.startup.sealed;
+            minted::settle(&mut changed, &patched.before, &shared.doc, sealed);
+        }
         let next = Rev {
             rev: next_rev,
             base_rev: base,
@@ -735,13 +738,9 @@ impl Hub<'_> {
                 .clone()
                 .or_else(|| removed_entries.clone())
                 .or_else(|| {
-                    patched.packs_before.as_ref().map(|packs| {
-                        let (mut fields, owners) = shared.envelope();
-                        fields.insert("packs".into(), packs.clone());
-                        (fields, owners)
-                    })
-                })
-                .or_else(|| shared.requires_dropped(&admitted.as_ref()?.doc)),
+                    let written = admitted.as_ref().map(|made| &made.doc);
+                    shared.envelope_before(patched.packs_before.as_ref(), written)
+                }),
             issues: Some(Rc::clone(&last))
                 .filter(|l| **l == issues)
                 .unwrap_or_else(|| Rc::new(issues)),

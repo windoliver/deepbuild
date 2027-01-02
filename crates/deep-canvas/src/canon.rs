@@ -48,6 +48,9 @@ pub trait Shape {
     fn keeps_written_order(&self, _path: &[&str]) -> bool {
         false
     }
+    fn keeps_raw_text(&self, _path: &[&str]) -> bool {
+        false
+    }
 }
 
 /// A shape that declares `f64` for every field and no defaults.
@@ -154,7 +157,10 @@ fn write_canonical<'a>(
             let n = canonical_number(n, width, &|| join(&owned(path), None))?;
             write_number(&n, width, out);
         }
-        Value::String(s) => write_string(&nfc_cow(s), out),
+        Value::String(s) => match with_steps(path, |p| shape.keeps_raw_text(p)) {
+            true => write_string(s, out),
+            false => write_string(&nfc_cow(s), out),
+        },
         Value::Array(items) => {
             out.push(b'[');
             for (i, item) in items.iter().enumerate() {
@@ -308,7 +314,10 @@ fn canonical_at(
         Value::Number(n) => {
             canonical_number(n, width_of(shape, path), &|| join(path, None)).map(Value::Number)
         }
-        Value::String(s) => Ok(Value::String(nfc(s))),
+        Value::String(s) => match with_steps(path, |p| shape.keeps_raw_text(p)) {
+            true => Ok(value.clone()),
+            false => Ok(Value::String(nfc(s))),
+        },
         Value::Array(items) => {
             let mut out = Vec::with_capacity(items.len());
             for (i, item) in items.iter().enumerate() {

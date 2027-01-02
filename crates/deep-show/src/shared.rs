@@ -23,9 +23,9 @@ use std::time::Instant;
 
 use deep_canvas::closure::is_listing_of;
 use deep_canvas::document::{
-    apply_ops, canonical_in, check_packed, check_sized, entries_in, expands, keeps_written_order,
-    pack_kinds, recheck_with, rollback, store_migrations, touched_in, Expansion, Issue, Notice,
-    Packs, Patched, Referrers, Writing, ID_MAPS,
+    apply_ops_in, canonical_in, check_packed, check_sized, entries_in, expands,
+    keeps_written_order, pack_kinds, raw_text, recheck_with, rollback, store_migrations,
+    touched_in, Expansion, Issue, Notice, Packs, Patched, Referrers, Writing, ID_MAPS,
 };
 use deep_canvas::grammar::{Path as FieldPath, Section};
 use deep_canvas::kinds::{lookup, registry, Lookup};
@@ -533,7 +533,8 @@ fn not_yours(id: &str, (item, path): (String, String)) -> Issue {
 }
 
 pub(crate) fn rewritten(was: &Value, now: &Value, sealed: &Sealed) -> bool {
-    keeps_written_order(sealed.kinds_ref(), now) && !written_alike(was, now)
+    raw_text(was) != raw_text(now)
+        || keeps_written_order(sealed.kinds_ref(), now) && !written_alike(was, now)
 }
 
 /// The IDs whose items or entries differ between two documents.
@@ -776,6 +777,9 @@ pub(crate) fn put_back(
                         Some(v) => map.insert(name.to_string(), v),
                         None => map.shift_remove(name),
                     };
+                    if map.is_empty() && old(field).is_none() {
+                        item.shift_remove(field);
+                    }
                 }
             }
             None => {

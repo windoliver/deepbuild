@@ -8,12 +8,13 @@
 //! Y is up, angles are degrees in and out, an item's front is its local +Z. All math is f64
 //! through the ops module, in a fixed order, so a document solves to the same bits everywhere.
 
+use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::camera::three;
 use deep_canvas::canon::canonical_bytes;
 use deep_canvas::document::{elements_in, entries_in, DocShape};
-use deep_canvas::kinds::registry;
+use deep_canvas::kinds::{registry, Registry};
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
@@ -1189,17 +1190,13 @@ pub fn solve_doc(
     }
 }
 
-fn moved(was: Option<&Value>, now: Option<&Value>) -> bool {
-    if was == now {
-        return false;
-    }
-    let kinds = registry();
+fn moved(was: Option<&Value>, now: Option<&Value>, kinds: &LazyCell<Registry>) -> bool {
     let kept = |at: Option<&Value>| {
         let at = at.cloned().unwrap_or_else(|| json!({}));
         let placed = json!({"items": {"placed": {"at": at}}});
-        canonical_bytes(&placed, &DocShape::new(&placed, &kinds)).ok()
+        canonical_bytes(&placed, &DocShape::new(&placed, kinds)).ok()
     };
-    kept(was) != kept(now)
+    was != now && kept(was) != kept(now)
 }
 
 /// A whole revision that moves an arranged item from where the last one had it breaks the item
@@ -1209,6 +1206,7 @@ pub fn carry_break_outs(previous: Option<&Value>, doc: &mut Value) {
     let Some(items) = doc.get("items").and_then(Value::as_object) else {
         return;
     };
+    let kinds: LazyCell<Registry> = LazyCell::new(registry);
     let mut updates = Vec::new();
     for (id, item) in items.iter().filter(|(_, i)| is_arrangement(i)) {
         let before = previous.and_then(|p| p.pointer(&format!("/items/{id}")));
@@ -1220,7 +1218,7 @@ pub fn carry_break_outs(previous: Option<&Value>, doc: &mut Value) {
             for m in ids(item.pointer("/params/items")) {
                 let was = prev.pointer(&format!("/items/{m}"));
                 let now = items.get(&m).and_then(|i| i.get("at"));
-                if was.is_some_and(|was| moved(was.get("at"), now)) {
+                if was.is_some_and(|was| moved(was.get("at"), now, &kinds)) {
                     out.insert(m);
                 }
             }
