@@ -1137,6 +1137,26 @@ fn a_step_inside_a_param_resolves_only_where_a_value_is() {
 }
 
 #[test]
+fn a_step_inside_a_param_left_out_at_its_default_resolves_where_the_default_has_it() {
+    for params in [json!({}), json!({"shift": [0, 0]})] {
+        let mut doc = base();
+        let mut cam = item("cam", "main", Value::Null);
+        cam["kind"] = json!("camera@1");
+        cam["params"] = params;
+        doc["items"] = json!({ "cam": cam });
+        for (step, code) in [
+            ("shift/0", None),
+            ("shift/2", Some("ref_unresolved")),
+            ("fov/x", Some("ref_unresolved")),
+            ("orbit/azimuth", Some("ref_unresolved")),
+        ] {
+            let target = format!("items/cam/params/{step}");
+            assert_eq!(target_code(&doc, &target), code, "{target}");
+        }
+    }
+}
+
+#[test]
 fn issues_and_notices_sort_the_same_whatever_order_they_were_found_in() {
     let issue = |path: &str| Issue::error("out_of_range", "x", path.into(), Value::Null, "w");
     let mut forward = vec![issue("items/x/a"), issue("items/x/b")];

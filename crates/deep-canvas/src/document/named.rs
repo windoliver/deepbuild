@@ -75,3 +75,6 @@ fn leaves_out(doc: &Value, [id, section, name]: &Field<'_>) -> bool {
         None => true,
     }
 }
+
+#[cfg(test)]
+mod tests;
