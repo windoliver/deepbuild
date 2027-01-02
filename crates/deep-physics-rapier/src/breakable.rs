@@ -710,15 +710,15 @@ pub fn inlined<'a>(doc: &'a Value, read: crate::source::Assets<'_>) -> Cow<'a, V
     let Some(all) = doc.get("breakables").and_then(Value::as_object) else {
         return Cow::Borrowed(doc);
     };
-    let mut out = doc.clone();
+    let mut out = Cow::Borrowed(doc);
     for (id, b) in all {
         let sha = b.get("pieces").and_then(Value::as_str);
         if let Some(asset) = sha
             .and_then(read)
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         {
-            out["breakables"][id]["fracture"] = asset;
+            out.to_mut()["breakables"][id]["fracture"] = asset;
         }
     }
-    Cow::Owned(out)
+    out
 }

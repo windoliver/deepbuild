@@ -1,0 +1,19 @@
+Expected at base commit e3f262d5dbe9fc04224b58569dfe94fb44d1e4ee (main, no implementation of #6644), by reading only:
+this job could not build or run anything on its machine, so no run is recorded here.
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs build --stall 720 -- cargo test -p deep-show --locked --test acceptance_6644
+
+  a_breakable_naming_a_stored_fracture_asset_by_hash_alone_is_presented_and_its_world_breaks_that_assets_bond   FAILED
+      AC1 #6644.68f46761: deep_show presents the scene whose breakable names <sha> held in the store: {"outcome":"refused",
+      "code":"physics_refused", ... "path":"breakables/tower/pieces" ... "isn't held where this world runs" ...}
+      Why: deep-play's worlds::inline takes the scene through source::sourced, whose source::files doesn't list a
+      breakable's pieces, so the breakable reaches the check with no fracture and is refused as
+      physics.fracture_unresolved. The world call and its break row are never reached.
+
+  a_breakable_naming_a_fracture_asset_the_store_lacks_is_refused_naming_its_pieces   expected to pass
+      The base refuses every hash-named breakable, naming breakables/tower/pieces; criterion 2 is a guard that the
+      fix keeps that refusal for an asset the store lacks. It fails under twins/missing_fracture_unrefused.
+
+Under twins/break_names_piece_by_length, over the fix, the first test is expected to fail at its break row: the rows
+name tower#3 and tower#4, not tower#low and tower#high.

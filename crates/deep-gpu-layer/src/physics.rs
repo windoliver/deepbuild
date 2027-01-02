@@ -50,10 +50,7 @@ pub(crate) fn bake(
         Some(path) => std::fs::read(path).ok(),
         None => deep_physics_rapier::source::stored(evidence?, sha),
     };
-    let mut scene = deep_physics_rapier::source::sourced(doc, &read).into_owned();
-    for (id, world) in &worlds {
-        scene["worlds"][id] = deep_physics_rapier::breakable::inlined(world, &read).into_owned();
-    }
+    let scene = deep_physics_rapier::source::sourced(doc, &read).into_owned();
     for id in worlds.keys() {
         let w = deep_physics_rapier::bound::expand(Some(&scene), &scene["worlds"][id])
             .and_then(|d| check(&d, &RAPIER3D, &TABLE))
