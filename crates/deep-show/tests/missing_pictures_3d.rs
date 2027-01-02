@@ -193,3 +193,19 @@ fn a_picture_named_in_capitals_that_is_gone_is_refused_at_its_field() {
         },
     );
 }
+
+#[test]
+fn a_missing_maps_hash_is_named_beside_its_path() {
+    let root = Store::new("1790-map-hash");
+    let items = json!({
+        "paper": {"kind": "material@1", "params": {"base_color": [1, 1, 1, 1],
+            "unlit": true, "maps": {"base_color": gone()}}},
+        "card": {"kind": "mark.box@1", "params": {"size": [1, 1, 0.02]},
+            "at": {"pos": [0, 0, 0]}, "material": "paper"},
+    });
+    let answer = shown(&mut opened(&root, json!([])), scene(items));
+    let issues = answer["reply"]["issues"].as_array().into_iter().flatten();
+    let at_the_map = issues.filter(|i| i["path"] == "items/paper/params/maps/base_color");
+    let hashes: Vec<&Value> = at_the_map.map(|i| &i["sha256"]).collect();
+    assert_eq!(hashes, [&json!(gone())], "{answer}");
+}

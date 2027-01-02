@@ -10,7 +10,15 @@ const NUMBERS: &str = "req:01JB1790Q00000000000000012";
 const FIELDS: &str = "req:01JB1790Q00000000000000013";
 
 fn hash_of(digit: &str) -> String {
-    digit.repeat(64)
+    deep_canvas::canon::sha256_hex(digit.as_bytes())
+}
+
+fn store_of_every_digit(name: &str) -> Store {
+    let evidence = Store::new(name);
+    for digit in ["8", "9", "a", "b", "c", "d", "e"] {
+        common::put(&evidence.0, digit.as_bytes());
+    }
+    evidence
 }
 
 fn open(evidence: &Store, recorded: Value) -> Side {
@@ -97,7 +105,7 @@ fn stale_inputs(row: &Value) -> Vec<[String; 4]> {
 
 #[test]
 fn a_check_that_evaluates_a_stale_document_is_blocked_and_one_that_reads_its_fields_is_not() {
-    let evidence = Store::new("1790-stale-checks");
+    let evidence = store_of_every_digit("1790-stale-checks");
     let mut side = open(&evidence, json!([]));
     shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
     let fresh = row_of(&mut side, NUMBERS);
@@ -120,7 +128,7 @@ fn judged(side: &mut Side) -> Value {
 
 #[test]
 fn a_verdict_names_an_output_whose_input_cannot_be_shown_and_keeps_its_result() {
-    let evidence = Store::new("1790-unproven-verdict");
+    let evidence = store_of_every_digit("1790-unproven-verdict");
     let fields = json!([{"id": FIELDS, "check": {"kind": "document.validate"}}]);
     let mut side = open_judging(&evidence, json!([]), fields.clone());
     let first = shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
@@ -143,7 +151,7 @@ fn stale_in_the_reply(side: &mut Side, document: &Value) -> Value {
 
 #[test]
 fn a_shown_revision_replies_with_each_stale_output_once_and_its_job_in_the_order_they_must_run() {
-    let evidence = Store::new("1790-stale-reply");
+    let evidence = store_of_every_digit("1790-stale-reply");
     let mut side = open(&evidence, json!([]));
     let jobs = json!({
         "zinc": {"tool": "stub", "version": "1.0.0", "input": {"one": hash_of("a"), "two": hash_of("b")}},
@@ -188,7 +196,7 @@ fn moving_the_card(side: &mut Side, patch: Value) -> Value {
 
 #[test]
 fn an_applied_patch_replies_with_the_stale_outputs_and_a_dry_run_with_no_list() {
-    let evidence = Store::new("1790-stale-patch-reply");
+    let evidence = store_of_every_digit("1790-stale-patch-reply");
     let mut side = open(&evidence, json!([]));
     shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
     let swapped = board_made_from(&hash_of("b"));
@@ -221,7 +229,7 @@ fn sent(field: &str, value: Value) -> Value {
 fn a_run_lists_the_stale_outputs_of_each_revision_it_makes_though_the_panel_is_hidden() {
     let clock = json!({"refresh_hz": 60, "lead": 0, "check": 0});
     for clock in [None, Some(clock)] {
-        let evidence = Store::new("1790-stale-hidden");
+        let evidence = store_of_every_digit("1790-stale-hidden");
         let swapped = board_made_from(&hash_of("b"));
         let patch = json!({"patch": "01JB1790P00000000000000041", "base": 2});
         let calls = json!([
@@ -250,7 +258,7 @@ fn a_run_lists_the_stale_outputs_of_each_revision_it_makes_though_the_panel_is_h
 
 #[test]
 fn a_patch_whose_save_failed_does_not_reply_with_the_listing_or_the_list_of_the_revision_before() {
-    let evidence = Store::new("1790-stale-unsaved");
+    let evidence = store_of_every_digit("1790-stale-unsaved");
     let patch = json!({"patch": "01JB1790P00000000000000051", "base": 2});
     let calls = json!([
         sent("document", board_made_from(&hash_of("a"))),
@@ -332,7 +340,7 @@ fn unproven_in(reply: &Value) -> Vec<Value> {
 
 #[test]
 fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_it() {
-    let evidence = Store::new("1790-stale-exports");
+    let evidence = store_of_every_digit("1790-stale-exports");
     let [source, output, later, before, after] =
         ["a source", "an output", "a later output", "before", "after"]
             .map(|text| common::put(&evidence.0, text.as_bytes()));
@@ -368,7 +376,7 @@ fn an_export_names_an_output_whose_input_cannot_be_shown_and_a_stale_one_blocks_
 
 #[test]
 fn an_export_names_each_output_made_from_one_whose_input_cannot_be_shown() {
-    let evidence = Store::new("1790-stale-exports-after-unknown");
+    let evidence = store_of_every_digit("1790-stale-exports-after-unknown");
     let [source, output, second, third] = ["a source", "an output", "a second", "a third"]
         .map(|text| common::put(&evidence.0, text.as_bytes()));
     let mut board = board_naming(&output, &source, json!("source"));
@@ -393,7 +401,7 @@ fn an_export_names_each_output_made_from_one_whose_input_cannot_be_shown() {
 
 #[test]
 fn a_saved_still_names_an_output_whose_input_cannot_be_shown() {
-    let evidence = Store::new("1790-stale-still");
+    let evidence = store_of_every_digit("1790-stale-still");
     let [source, output] =
         ["a source", "an output"].map(|text| common::put(&evidence.0, text.as_bytes()));
     let board = board_naming(&output, &source, json!("source"));
@@ -416,7 +424,7 @@ fn a_saved_still_names_an_output_whose_input_cannot_be_shown() {
 
 #[test]
 fn an_output_is_stale_after_a_restart_though_the_revision_that_first_held_it_is_gone() {
-    let evidence = Store::new("1790-stale-forgotten");
+    let evidence = store_of_every_digit("1790-stale-forgotten");
     let mut side = open(&evidence, json!([]));
     let first = shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
     let swapped = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
@@ -435,7 +443,7 @@ fn an_output_whose_revisions_name_no_one_readable_listing_is_blocked_until_its_j
     let by_id = (json!("source"), "source".to_string());
     let by_hash = (json!({"file": hash_of("a")}), hash_of("a"));
     for (input, said) in [by_id, by_hash] {
-        let evidence = Store::new("1790-stale-unlisted");
+        let evidence = store_of_every_digit("1790-stale-unlisted");
         let board = |output: &str, source: &str, input: &Value| {
             board_naming(&hash_of(output), &hash_of(source), input.clone())
         };
@@ -506,7 +514,7 @@ fn an_output_added_beside_an_unknown_one_of_the_same_bytes_is_never_fresh_once_i
         board["assets"]["other"]["sha256"] = json!(hash_of(other));
         board
     };
-    let evidence = Store::new("1790-stale-beside-unknown");
+    let evidence = store_of_every_digit("1790-stale-beside-unknown");
     let mut side = open(&evidence, json!([]));
     let first = shown_as_recorded(&mut side, board_made_from(&hash_of("a")));
     drop(side);
@@ -529,7 +537,7 @@ fn beside_one_made_again_from_a(output: &str) -> Value {
 #[test]
 fn an_output_put_back_after_a_restart_never_takes_the_input_of_another_of_the_same_bytes() {
     for loses_its_revision in [false, true] {
-        let evidence = Store::new("1790-stale-put-back-later");
+        let evidence = store_of_every_digit("1790-stale-put-back-later");
         let mut side = open(&evidence, json!([]));
         let first = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
         let replaced = shown_as_recorded(&mut side, beside_one_made_again_from_a("d"));
@@ -550,7 +558,7 @@ fn an_output_put_back_after_a_restart_never_takes_the_input_of_another_of_the_sa
 
 #[test]
 fn an_output_is_blocked_after_a_lost_revision_whatever_later_listings_say_of_its_bytes() {
-    let evidence = Store::new("1790-stale-listed-later");
+    let evidence = store_of_every_digit("1790-stale-listed-later");
     let mut side = open(&evidence, json!([]));
     let first = shown_as_recorded(&mut side, board_made_from(&hash_of("b")));
     let replaced = board_naming(&hash_of("d"), &hash_of("a"), json!("source"));
@@ -661,7 +669,7 @@ fn assert_a_restart_reads_only_what_the_history_shows(name: &str, named_by_hash:
     let every = History::every_one(named_by_hash);
     let doc = |n: usize| format!("01JB1790D{n:017}");
     let claim = |n: usize| format!("claim:01JB1790C{n:017}");
-    let evidence = Store::new(name);
+    let evidence = store_of_every_digit(name);
     let world = |recorded: &[Vec<Value>]| {
         let session =
             json!({"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}});
@@ -750,7 +758,7 @@ fn a_question_an_audit_would_ask_waits_until_the_document_is_no_longer_stale() {
     };
     let audit =
         json!({"kind": "geometry.audit", "scope": "scene", "support": {"floating": ["floor"]}});
-    let evidence = Store::new("1790-stale-question");
+    let evidence = store_of_every_digit("1790-stale-question");
     let requirements = json!([{"id": LISTING, "check": audit}]);
     let mut side = open_judging(&evidence, json!([]), requirements);
     shown_as_recorded(&mut side, vase_excused_by_its_own_document("a"));
@@ -793,7 +801,7 @@ fn a_film_that_speaks_and_cuts_one_take(evidence: &Store, source: &str) -> Value
 
 #[test]
 fn the_rows_a_claim_gets_for_its_brief_its_speech_and_its_cuts_are_blocked_while_it_is_stale() {
-    let evidence = Store::new("1790-stale-default-rows");
+    let evidence = store_of_every_digit("1790-stale-default-rows");
     let calls = ["a", "b"].map(|source| {
         let film = a_film_that_speaks_and_cuts_one_take(&evidence, &hash_of(source));
         let show = json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC,
@@ -832,7 +840,7 @@ fn a_still_saved_on_an_indexed_look_is_refused_while_its_document_is_stale() {
     look["basis"] = json!({"indexed": {"size": [160, 100], "scale": 2, "palette": ["ground", "ink"],
         "tables": {}, "protected": [], "snap": "integer"}});
     let saved = |name: &str, sources: &[&str]| {
-        let evidence = Store::new(name);
+        let evidence = store_of_every_digit(name);
         let look = evidence.keep(&look);
         let boards = sources.iter().map(|source| {
             let mut board = board_made_from(&hash_of(source));
