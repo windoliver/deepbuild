@@ -57,7 +57,7 @@ export class SizeScope {
   /** The usual size of a change of `kind` in the repo at `cwd` as of commit `at`: the median of the last 20 you accepted; null with none, or no kind. */
   async usual(cwd: string, kind: string | null, at: string): Promise<Usual | null> {
     if (!kind) return null;
-    const accepted = (await this.acceptedIn(cwd, at)).sort((a, b) => a.accepted_at - b.accepted_at).slice(-LAST);
+    const accepted = (await this.acceptedIn(cwd, at)).filter((a) => a.kind === kind).sort((a, b) => a.accepted_at - b.accepted_at).slice(-LAST);
     const sizes: { lines: number; files: number }[] = [];
     for (const a of accepted) {
       const key = `${a.repo}\0${a.base}\0${a.commit}`;
@@ -145,7 +145,7 @@ export class SizeScope {
     const folders = plan ? m.folders.filter((f) => !plan.scope.folders.includes(f.name) && !files.some((p) => p === f.name || p.startsWith(`${f.name}/`))) : [];
     // A service or cloud resource is in the plan when its parts name it, as `service api` or `aws_s3_bucket.logs`.
     const resources = plan ? m.resources.filter((r) => !plan.scope.parts.includes(r.name)) : [];
-    const unreached = !files.length ? [] : s.reached ? m.files.map((f) => f.path).filter((p) => !inPlan(p) && !s.reached!.includes(p)) : null;
+    const unreached = !files.length ? [] : s.reached ? m.files.map((f) => f.path).filter((p) => !inPlan(p)) : null;
     const items = plan ? await this.items(s, plan) : [];
     const found = [
       ...(big ? ['size'] : []), ...(unreached ?? []).map((p) => `file:${p}`), ...dependencies.map((d) => `dependency:${d.name}`),
@@ -196,7 +196,7 @@ export class SizeScope {
     const [opened] = (await this.o.raw(`SELECT log_pos FROM events WHERE kind = 'task.created' AND json_extract(data, '$.task_ref') = ? ORDER BY log_pos LIMIT 1`, [s.task])) as { log_pos: number }[];
     if (!opened) return [];
     const revised = (await this.o.raw(`SELECT subject, json_extract(data, '$.hash') AS hash FROM events WHERE kind = 'doc.patched' AND session_id = ? AND log_pos > ? ORDER BY log_pos`, [s.session, opened.log_pos])) as { subject: string; hash: string }[];
-    const named = (id: string) => plan.large && plan.scope.parts.includes(id) || s.requirements.some((q) => new RegExp(`(^|[^\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(q.text));
+    const named = (id: string) => plan.scope.parts.includes(id) || s.requirements.some((q) => new RegExp(`(^|[^\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(q.text));
     const out: { doc: string; id: string; change: ItemChange['change'] }[] = [];
     for (const doc of new Set(revised.map((r) => r.subject))) {
       const after = revised.filter((r) => r.subject === doc).at(-1)!.hash;
