@@ -1081,3 +1081,45 @@ fn the_pointer_a_page_has_locked_is_free_once_another_page_shows() {
         assert_eq!(stage.told_behind(), ["a"]);
     }
 }
+
+impl Stage {
+    fn refused(&mut self) -> Vec<Value> {
+        let panel = self.panel.clone();
+        self.cx.update(|cx| panel.read(cx).refused())
+    }
+
+    fn paints_beside_its_pictures(&mut self) -> bool {
+        let painted = self.cx.update_window(self.window, |_, window, _| {
+            window.scene().iter().any(|p| !matches!(p.paint, Paint::Image { .. }))
+        });
+        painted.expect("the window is open")
+    }
+}
+
+#[test]
+fn a_page_the_app_cannot_draw_keeps_its_picture_and_says_why_it_stays_still() {
+    let mut stage = Stage::open("refused", None, false);
+    let still = stage.inked_all_over(30);
+    stage.present(("a", Some("a")), std::slice::from_ref(&still));
+    let held = stage.until(|stage, _| stage.pages().first().map(|image| image.id));
+    let held = held.expect("the still is painted");
+    assert!(!stage.paints_beside_its_pictures(), "the still alone is painted");
+    let mut needs_logic = standing(20.0);
+    needs_logic["requires"]["modules"]["logic"] = json!("^1");
+    let mut played = stage.played(&needs_logic);
+    played["picture"] = still["picture"].clone();
+    stage.present(("a", Some("a")), &[played]);
+    let refused = stage.until(|stage, _| Some(stage.refused()).filter(|r| !r.is_empty()));
+    let refused = refused.expect("the page the app cannot draw is recorded as refused");
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert_eq!(refused[0]["doc"], "a");
+    assert_eq!(refused[0]["layer"], "main");
+    assert_eq!(refused[0]["reason"], "module_missing: logic");
+    let said = stage.until(|stage, _| stage.paints_beside_its_pictures().then_some(()));
+    assert!(said.is_some(), "why it stays still is painted over the panel");
+    let pages = stage.pages();
+    assert!(
+        pages.iter().any(|image| image.id == held),
+        "the still picture stays under it"
+    );
+}
